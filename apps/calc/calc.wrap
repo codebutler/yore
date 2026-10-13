@@ -66,6 +66,7 @@ forms:
         tabIndex: 0
         props:
           flow: column
+          gap: 8
           heightSizing: fill
           padding: 10
           widthSizing: fill
@@ -83,7 +84,10 @@ forms:
         parent: c_body
         props:
           text: "0"
+          background: accent@0.04
+          borderColor: accent@0.3
           font: display 26px
+          foreground: foreground@0.9
           textAlign: right
           widthSizing: fill
         mobile:
@@ -162,6 +166,7 @@ forms:
           Click: keyClick
         props:
           text: "÷"
+          background: accent@0.07
           tag: /
           group: keys
           heightSizing: fill
@@ -222,6 +227,7 @@ forms:
           Click: keyClick
         props:
           text: "×"
+          background: accent@0.07
           tag: "*"
           group: keys
           heightSizing: fill
@@ -282,6 +288,7 @@ forms:
           Click: keyClick
         props:
           text: "−"
+          background: accent@0.07
           tag: "-"
           group: keys
           heightSizing: fill
@@ -342,6 +349,7 @@ forms:
           Click: keyClick
         props:
           text: "+"
+          background: accent@0.07
           tag: "+"
           group: keys
           heightSizing: fill
@@ -387,6 +395,7 @@ forms:
           Click: keyClick
         props:
           text: "="
+          background: accent@0.18
           tag: "="
           group: keys
           heightSizing: fill
@@ -406,8 +415,7 @@ forms:
           this.background = Color.window
           body.background(Color.window)
           resultText.ariaLabel("Calculator display")
-            .background(Color.accent.withOpacity(0.04)).foreground(Color.foreground.withOpacity(0.9))
-            .border(Color.accent.withOpacity(0.3)).rounded(0).padX(mobile ? 20 : 10)
+            .rounded(0).padX(mobile ? 20 : 10)
             .padY(mobile ? 18 : 8).minW(0).lineHeight(1.05).displayFont().nowrap()
             .bindText(CalcState.displaySignal)
           for (button in this.group("keys")) {
@@ -415,12 +423,12 @@ forms:
             button.ariaLabel(button.text).noOutline().size(mobile ? 28 : 18)
               .rounded(0).minW(0).padX(0).padY(mobile ? 0 : 8)
             if (key == "=") {
-              button.background(Color.accent.withOpacity(0.18)).weight("bold")
+              button.weight("bold")
                 .hover(Style.new().background(Color.accent.withOpacity(0.28)))
                 .active(Style.new().background(Color.accent.withOpacity(0.28)))
             }
             if (["+", "-", "*", "/"].contains(key)) {
-              button.background(Color.accent.withOpacity(0.07)).weight("bold")
+              button.weight("bold")
                 .hover(Style.new().background(Color.accent.withOpacity(0.16)))
                 .active(Style.new().background(Color.accent.withOpacity(0.16)))
                 .bindSelected(Signal.computed { CalcState.pending == key })

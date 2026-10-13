@@ -58,6 +58,7 @@ forms:
           heightSizing: fill
           items: center
           padding: 14
+          foreground: foreground@0.9
           widthSizing: fill
         mobile:
           gap: 18
@@ -100,6 +101,7 @@ forms:
         props:
           text: "12:00:00 PM"
           font: default 22px
+          foreground: accent@0.95
           textAlign: center
           widthSizing: fill
         mobile:
@@ -115,6 +117,7 @@ forms:
         parent: c_readout
         props:
           text: Oct 12, 2003
+          foreground: foreground@0.7
           textAlign: center
           widthSizing: fill
         mobile:
@@ -143,6 +146,7 @@ forms:
         parent: c_calendar
         props:
           flow: row
+          foreground: accent@0.9
           items: center
           justify: between
           widthSizing: fill
@@ -210,6 +214,7 @@ forms:
         parent: c_calendargrid
         props:
           text: S
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -225,6 +230,7 @@ forms:
         parent: c_calendargrid
         props:
           text: M
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -240,6 +246,7 @@ forms:
         parent: c_calendargrid
         props:
           text: T
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -255,6 +262,7 @@ forms:
         parent: c_calendargrid
         props:
           text: W
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -270,6 +278,7 @@ forms:
         parent: c_calendargrid
         props:
           text: T
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -285,6 +294,7 @@ forms:
         parent: c_calendargrid
         props:
           text: F
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -300,6 +310,7 @@ forms:
         parent: c_calendargrid
         props:
           text: S
+          foreground: accent@0.8
           group: weekdays
           textAlign: center
           widthSizing: fill
@@ -314,7 +325,8 @@ forms:
         tabIndex: 18
         parent: c_calendargrid
         props:
-          text: "1"
+          text: "28"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -329,7 +341,8 @@ forms:
         tabIndex: 19
         parent: c_calendargrid
         props:
-          text: "2"
+          text: "29"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -344,7 +357,8 @@ forms:
         tabIndex: 20
         parent: c_calendargrid
         props:
-          text: "3"
+          text: "30"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -359,7 +373,7 @@ forms:
         tabIndex: 21
         parent: c_calendargrid
         props:
-          text: "4"
+          text: "1"
           group: days
           textAlign: center
           widthSizing: fill
@@ -374,7 +388,7 @@ forms:
         tabIndex: 22
         parent: c_calendargrid
         props:
-          text: "5"
+          text: "2"
           group: days
           textAlign: center
           widthSizing: fill
@@ -389,7 +403,7 @@ forms:
         tabIndex: 23
         parent: c_calendargrid
         props:
-          text: "6"
+          text: "3"
           group: days
           textAlign: center
           widthSizing: fill
@@ -404,7 +418,7 @@ forms:
         tabIndex: 24
         parent: c_calendargrid
         props:
-          text: "7"
+          text: "4"
           group: days
           textAlign: center
           widthSizing: fill
@@ -419,7 +433,7 @@ forms:
         tabIndex: 25
         parent: c_calendargrid
         props:
-          text: "8"
+          text: "5"
           group: days
           textAlign: center
           widthSizing: fill
@@ -434,7 +448,7 @@ forms:
         tabIndex: 26
         parent: c_calendargrid
         props:
-          text: "9"
+          text: "6"
           group: days
           textAlign: center
           widthSizing: fill
@@ -449,7 +463,7 @@ forms:
         tabIndex: 27
         parent: c_calendargrid
         props:
-          text: "10"
+          text: "7"
           group: days
           textAlign: center
           widthSizing: fill
@@ -464,7 +478,7 @@ forms:
         tabIndex: 28
         parent: c_calendargrid
         props:
-          text: "11"
+          text: "8"
           group: days
           textAlign: center
           widthSizing: fill
@@ -479,7 +493,7 @@ forms:
         tabIndex: 29
         parent: c_calendargrid
         props:
-          text: "12"
+          text: "9"
           group: days
           textAlign: center
           widthSizing: fill
@@ -494,7 +508,7 @@ forms:
         tabIndex: 30
         parent: c_calendargrid
         props:
-          text: "13"
+          text: "10"
           group: days
           textAlign: center
           widthSizing: fill
@@ -509,7 +523,7 @@ forms:
         tabIndex: 31
         parent: c_calendargrid
         props:
-          text: "14"
+          text: "11"
           group: days
           textAlign: center
           widthSizing: fill
@@ -524,7 +538,9 @@ forms:
         tabIndex: 32
         parent: c_calendargrid
         props:
-          text: "15"
+          text: "12"
+          foreground: accent
+          background: accent@0.25
           group: days
           textAlign: center
           widthSizing: fill
@@ -539,7 +555,7 @@ forms:
         tabIndex: 33
         parent: c_calendargrid
         props:
-          text: "16"
+          text: "13"
           group: days
           textAlign: center
           widthSizing: fill
@@ -554,7 +570,7 @@ forms:
         tabIndex: 34
         parent: c_calendargrid
         props:
-          text: "17"
+          text: "14"
           group: days
           textAlign: center
           widthSizing: fill
@@ -569,7 +585,7 @@ forms:
         tabIndex: 35
         parent: c_calendargrid
         props:
-          text: "18"
+          text: "15"
           group: days
           textAlign: center
           widthSizing: fill
@@ -584,7 +600,7 @@ forms:
         tabIndex: 36
         parent: c_calendargrid
         props:
-          text: "19"
+          text: "16"
           group: days
           textAlign: center
           widthSizing: fill
@@ -599,7 +615,7 @@ forms:
         tabIndex: 37
         parent: c_calendargrid
         props:
-          text: "20"
+          text: "17"
           group: days
           textAlign: center
           widthSizing: fill
@@ -614,7 +630,7 @@ forms:
         tabIndex: 38
         parent: c_calendargrid
         props:
-          text: "21"
+          text: "18"
           group: days
           textAlign: center
           widthSizing: fill
@@ -629,7 +645,7 @@ forms:
         tabIndex: 39
         parent: c_calendargrid
         props:
-          text: "22"
+          text: "19"
           group: days
           textAlign: center
           widthSizing: fill
@@ -644,7 +660,7 @@ forms:
         tabIndex: 40
         parent: c_calendargrid
         props:
-          text: "23"
+          text: "20"
           group: days
           textAlign: center
           widthSizing: fill
@@ -659,7 +675,7 @@ forms:
         tabIndex: 41
         parent: c_calendargrid
         props:
-          text: "24"
+          text: "21"
           group: days
           textAlign: center
           widthSizing: fill
@@ -674,7 +690,7 @@ forms:
         tabIndex: 42
         parent: c_calendargrid
         props:
-          text: "25"
+          text: "22"
           group: days
           textAlign: center
           widthSizing: fill
@@ -689,7 +705,7 @@ forms:
         tabIndex: 43
         parent: c_calendargrid
         props:
-          text: "26"
+          text: "23"
           group: days
           textAlign: center
           widthSizing: fill
@@ -704,7 +720,7 @@ forms:
         tabIndex: 44
         parent: c_calendargrid
         props:
-          text: "27"
+          text: "24"
           group: days
           textAlign: center
           widthSizing: fill
@@ -719,7 +735,7 @@ forms:
         tabIndex: 45
         parent: c_calendargrid
         props:
-          text: "28"
+          text: "25"
           group: days
           textAlign: center
           widthSizing: fill
@@ -734,7 +750,7 @@ forms:
         tabIndex: 46
         parent: c_calendargrid
         props:
-          text: "29"
+          text: "26"
           group: days
           textAlign: center
           widthSizing: fill
@@ -749,7 +765,7 @@ forms:
         tabIndex: 47
         parent: c_calendargrid
         props:
-          text: "30"
+          text: "27"
           group: days
           textAlign: center
           widthSizing: fill
@@ -764,7 +780,7 @@ forms:
         tabIndex: 48
         parent: c_calendargrid
         props:
-          text: "31"
+          text: "28"
           group: days
           textAlign: center
           widthSizing: fill
@@ -779,7 +795,7 @@ forms:
         tabIndex: 49
         parent: c_calendargrid
         props:
-          text: "1"
+          text: "29"
           group: days
           textAlign: center
           widthSizing: fill
@@ -794,7 +810,7 @@ forms:
         tabIndex: 50
         parent: c_calendargrid
         props:
-          text: "2"
+          text: "30"
           group: days
           textAlign: center
           widthSizing: fill
@@ -809,7 +825,7 @@ forms:
         tabIndex: 51
         parent: c_calendargrid
         props:
-          text: "3"
+          text: "31"
           group: days
           textAlign: center
           widthSizing: fill
@@ -824,7 +840,8 @@ forms:
         tabIndex: 52
         parent: c_calendargrid
         props:
-          text: "4"
+          text: "1"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -839,7 +856,8 @@ forms:
         tabIndex: 53
         parent: c_calendargrid
         props:
-          text: "5"
+          text: "2"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -854,7 +872,8 @@ forms:
         tabIndex: 54
         parent: c_calendargrid
         props:
-          text: "6"
+          text: "3"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -869,7 +888,8 @@ forms:
         tabIndex: 55
         parent: c_calendargrid
         props:
-          text: "7"
+          text: "4"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -884,7 +904,8 @@ forms:
         tabIndex: 56
         parent: c_calendargrid
         props:
-          text: "8"
+          text: "5"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -899,7 +920,8 @@ forms:
         tabIndex: 57
         parent: c_calendargrid
         props:
-          text: "9"
+          text: "6"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -914,7 +936,8 @@ forms:
         tabIndex: 58
         parent: c_calendargrid
         props:
-          text: "10"
+          text: "7"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -929,7 +952,8 @@ forms:
         tabIndex: 59
         parent: c_calendargrid
         props:
-          text: "11"
+          text: "8"
+          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill

@@ -204,6 +204,10 @@ selected control — or on the form itself when nothing is selected.
   The project stores only the mobile values you add, and a running form uses
   them when the desktop is in mobile mode. Names, events and bound values are
   shared between layouts.
+- In the designer toolbar, choose **Layout: Desktop → Mobile** to see the
+  mobile form size and overrides. Select a control and edit its **Mobile**
+  rows in Properties. The mobile canvas is a preview; dragging and resizing
+  there do not change the desktop layout.
 - **Font** sets the face, size, bold, italic and underline together: press
   the button at the end of the row. **Options** (ListView, Select) opens a
   box where you type one option per line. **Picture** (Image)

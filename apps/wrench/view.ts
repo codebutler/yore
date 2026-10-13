@@ -123,6 +123,7 @@ import {
   flowOfControl,
   slotNames,
   trayItemById,
+  withMobileOverrides,
   type ControlSpec,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
@@ -134,6 +135,7 @@ import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
+import { modesOf } from "../../sdk/wren/runtime/layout.ts";
 import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
@@ -535,6 +537,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  mode (theme colours and light/dark pairs with them), or null for the
    *  desktop's own mode. Design-time only: a run follows the desktop. */
   const designScheme = signal<"light" | "dark" | null>(null);
+  const mobilePreview = signal(false);
 
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
   // Delete with a cord's label selected unbinds it (F16 § 8.1).
@@ -1762,7 +1765,32 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
-    const formSize = computed(() => resizing.get() ?? form.formSize.get());
+    const visibleDoc = computed(() =>
+      mobilePreview.get() ? withMobileOverrides(form.doc.get()) : form.doc.get(),
+    );
+    const formSize = computed(() => {
+      const size = visibleDoc.get().form;
+      return resizing.get() ?? { width: size.width, height: size.height };
+    });
+    const visibleItems = computed((): readonly WrenchDesignItem[] => {
+      const items = form.items.get();
+      if (!mobilePreview.get()) return items;
+      const controls = new Map(visibleDoc.get().controls.map((control) => [control.id, control]));
+      return items.map((item) => {
+        const control = controls.get(item.id) ?? item.control;
+        return {
+          ...item,
+          x: control.x,
+          y: control.y,
+          width: control.width,
+          height: control.height,
+          sizing: modesOf(control.props),
+          control,
+          locked: true,
+          resizable: false,
+        };
+      });
+    });
     // Every control built so far, by id: a Label's access key underlines
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
@@ -1776,7 +1804,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       place: (image: Widget, instance: AnyControlInstance) => void,
     ): void => {
       effect(() => {
-        const props = untrack(() => controlById(form.doc.get(), id)?.props ?? {});
+        const props = untrack(() => controlById(visibleDoc.get(), id)?.props ?? {});
         const instance = types.get().type(type).build("design", props);
         const image = new Box()
           .relative()
@@ -1795,7 +1823,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (preview) onCleanup(() => preview.stop());
         untrack(() => place(image, instance));
         effect(() => {
-          const control = controlById(form.doc.get(), id);
+          const control = controlById(visibleDoc.get(), id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
           preview?.update(designProps(control));
@@ -1806,7 +1834,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const ghostRows = (id: string, widget: Widget) => {
       let ghosts: Widget[] = [];
       effect(() => {
-        const doc = form.doc.get();
+        const doc = visibleDoc.get();
         const control = controlById(doc, id);
         if (!control) return;
         untrack(() => {
@@ -1893,7 +1921,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         };
         // Push live prop edits (the Properties window) into the retained widget.
         effect(() => {
-          const control = controlById(form.doc.get(), item.id);
+          const control = controlById(visibleDoc.get(), item.id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
           if (instance.widget instanceof DataTable) {
@@ -1959,15 +1987,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // to the form (a template control moved, a Rows edit).
         if (kind.repeats) ghostRows(item.id, instance.widget);
       })
-      .bindDesignItems(form.items)
-      .onChange((change) => form.applyChange(change))
+      .bindDesignItems(visibleItems)
+      .onChange((change) => {
+        if (!mobilePreview.get()) form.applyChange(change);
+      })
       // Figma: double-clicking a resize handle makes those axes Hug.
-      .onHandleDoubleClick((sample) =>
-        form.hugContents(sample.id, [
-          ...(sample.width ? (["width"] as const) : []),
-          ...(sample.height ? (["height"] as const) : []),
-        ]),
-      );
+      .onHandleDoubleClick((sample) => {
+        if (!mobilePreview.get())
+          form.hugContents(sample.id, [
+            ...(sample.width ? (["width"] as const) : []),
+            ...(sample.height ? (["height"] as const) : []),
+          ]);
+      });
     // Properties shows a Hug or Fill control's laid-out size; the layout
     // lands after the items do, so it re-reads once they have.
     form.setLaidOut((id) => surface.placed().find((item) => item.id === id) ?? null);
@@ -2051,7 +2082,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
     // The form paints the window colour (or its own BackColor).
     effect(() => {
-      const color = form.doc.get().form.backColor;
+      const color = visibleDoc.get().form.backColor;
       // A file can carry text that is not a colour. Paint the theme instead of
       // throwing out of this effect, which would leave the artboard blank.
       surface.background(colorOf(color) ?? bgWindow());
@@ -2070,7 +2101,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .windowFrame()
         .bindLook(
           computed(() => {
-            const doc = form.doc.get();
+            const doc = visibleDoc.get();
             const info = project.project.get().project;
             const documentConfig = info.app.document;
             const wallpaper = info.app.entries.length
@@ -2114,6 +2145,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .surfaceMargin(GRID)
       .bindSurfaceSize(formSize)
       .onSurfaceResize(({ width, height, phase }) => {
+        if (mobilePreview.get()) return;
         if (phase === "preview") {
           resizing.set({ width, height });
           // Anchored controls follow the edges while the handle drags.
@@ -2130,7 +2162,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     effect(() => {
       const settings = opts.settings.get();
       surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
-      stage.resizable({ snap: snapStep(settings), min: isSurface ? USER_CONTROL_MIN : FORM_MIN });
+      if (mobilePreview.get()) stage.noResize();
+      else
+        stage.resizable({ snap: snapStep(settings), min: isSurface ? USER_CONTROL_MIN : FORM_MIN });
     });
 
     // ── Right-click: VB6's designer menu over the same commands ───────────────
@@ -3278,8 +3312,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           .bindPressed(computed(() => store.doc.get().form.locked))
           .bindEnabled(computed(() => !locked.get())),
         new ToolbarSeparator(),
+        layoutButton(),
         schemeButton(),
       ]);
+  }
+
+  function layoutButton(): Button {
+    const choice = (mobile: boolean): Menu =>
+      new Menu(mobile ? "Mobile" : "Desktop")
+        .indicator("radio")
+        .bindChecked(computed(() => mobilePreview.get() === mobile))
+        .onClick(() => {
+          store.pointerTool();
+          mobilePreview.set(mobile);
+        });
+    return new Button()
+      .look("tool")
+      .dropdown()
+      .bindText(computed(() => `Layout: ${mobilePreview.get() ? "Mobile" : "Desktop"}`))
+      .tooltip("Preview mobile layout and overrides; edit values in Properties")
+      .menu(new Menu().replaceItems([choice(false), choice(true)]));
   }
 
   /** Preview the forms in light or dark mode, whatever the desktop is in. */

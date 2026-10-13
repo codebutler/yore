@@ -70,6 +70,17 @@ export const TextDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description:
+        "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

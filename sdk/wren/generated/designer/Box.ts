@@ -165,6 +165,16 @@ export const BoxDesign: DesignerControl = {
       default: "free",
     },
     {
+      key: "foreground",
+      label: "Foreground",
+      description: "Paints the widget's text a colour (null: its own default again).",
+      kind: "color",
+      theme: true,
+      setter: "foreground",
+      reader: "getForeground",
+      default: null,
+    },
+    {
       key: "justify",
       label: "Justify",
       description:

@@ -1,0 +1,196 @@
+sdk/platform/renderer/dom/dialog-host.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 2-3,111-113,119-120,129,147
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 217-220,984-1058
+apps/slide/index.ts
+  s_83e181bafd77d8::t_c020093a7d850a 13,173-175
+sdk/wren/generated/gui/content/SlideObject.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/system/awareness-structural.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 18,20-22
+shell/bootstrap-input.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-5
+sdk/platform/renderer/types.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1624
+sdk/platform/z-bands.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 19
+sdk/wren/generated/gui/content/SlideTextRun.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/gui/internal/widgets/slide.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 2,4-5,7-8,11-28,31-78,81,84-111,113-125,129,132-135
+sdk/platform/native/native-desktop-value-adapter.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-5,536,576,605
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-2,52-86,228,238
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-8,10-79,81-85,87-93,95-100,102-123,125-179,182,185-188,190-191,195-196,198-289
+sdk/platform/renderer/dom/browser-desktop-input.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-100
+blog/2026-10-13-slide-from-toolkit-widgets.md
+  s_83e181bafd77d8::t_c020093a7d850a 1-153
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 164,167-171,204-205
+sdk/platform/renderer/dom/browser-input.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-110
+sdk/system/windows/internal/desktop-input-router.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,5,123-124,138,142-143,146-147,153-154,156-160,183,233,264-265,277,352-353,362,375-407,484,511,538,630
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 9-12,92-131
+sdk/wren/generated/gui/content/Slide.ts
+  s_83e181bafd77d8::t_c020093a7d850a 16,459,469,567-576,578-580,590
+sdk/platform/renderer/dom/styles/tokens.css
+  s_83e181bafd77d8::t_c020093a7d850a 25
+sdk/platform/z-bands.ts
+  s_83e181bafd77d8::t_c020093a7d850a 34-36
+sdk/gui/internal/slide-document.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-138
+sdk/wren/generated/designer/Slide.ts
+  s_83e181bafd77d8::t_c020093a7d850a 43,166
+docs/wren/SIGNATURES.md
+  s_83e181bafd77d8::t_c020093a7d850a 244,407,423-424,427-428,430
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 4,7,9-31,34-40,42-59,62-63,67,72-97,99-106,108,110,112-127
+sdk/platform/input.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-162
+sdk/wren/generated/gui/content/SlideCard.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/std/pixel.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 2,93-107
+  s_83e181bafd77d8::t_006c443e8f075e 108
+sdk/platform/renderer/dom/dialog-host.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,170,175,207,323,387
+sdk/platform/desktop-input-routing.ts
+  s_83e181bafd77d8::t_c020093a7d850a 17-20,123-129
+  s_83e181bafd77d8::t_c77042f781b18e 130
+sdk/wren/generated/gui/content/host.ts
+  s_83e181bafd77d8::t_c020093a7d850a 17,889-890,924-926,1104
+docs/dom-css-boundary.md
+  s_83e181bafd77d8::t_c020093a7d850a 29
+shell/awareness.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 5-8,16,25,28,45,50-52
+  s_83e181bafd77d8::t_302fe902db20ea 4
+shell/bootstrap-canvas-ui.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,35-44,74-78,82
+blog/2026-10-13-one-desktop-input-route.md
+  s_83e181bafd77d8::t_c020093a7d850a 1-129
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_83e181bafd77d8::t_c020093a7d850a 8-28,34-37,112-117
+  s_83e181bafd77d8::t_39f6571a8cf013 118-119
+shell/browser-host-release.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,23
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_83e181bafd77d8::t_c020093a7d850a 4,142-145,259-260
+sdk/gui/internal/widgets/print-host.ts
+  s_83e181bafd77d8::t_c020093a7d850a 21-37,52-55,59-66,68-80
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-92,94-117,119-134,136-137,141-248
+sdk/wren/generated/gui/content/SlidePlayLink.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_83e181bafd77d8::t_c020093a7d850a 48,537-544
+sdk/gui/internal/widgets/slide.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-5,7-8,10,12,14,17-31,45,55-65,82-109,116,143-158,162-177,180-183,190-192,197,202-203,208,218-222,227,231,235-246,248-300,306-313,319,323-343,353-354,358,363-364,373-478
+shell/browser-rollback.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 11,21,24-27,39-42,60-63,82,88-89,100,128,160
+sdk/platform/renderer/rich-text-stretches.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-31
+sdk/platform/renderer/skia-renderer.ts
+  s_83e181bafd77d8::t_c020093a7d850a 17,619,4694,5073
+shell/bootstrap-meta.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_83e181bafd77d8::t_c020093a7d850a 129
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_83e181bafd77d8::t_c020093a7d850a 4,5963-6020
+sdk/wren/generated/gui/content/SlideBackground.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+apps/slide/slide-design-view.ts
+  s_83e181bafd77d8::t_c020093a7d850a 81,95,105,109
+sdk/platform/renderer/rich-text-stretches.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-126
+sdk/platform/renderer/skia-window-context.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 262-278
+sdk/platform/renderer/dom/input-owner.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-15
+sdk/platform/renderer/skia-rich-text.ts
+  s_83e181bafd77d8::t_c020093a7d850a 30,83-84,217
+scripts/native/native-desktop-value-adapter.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 746-748,753
+sdk/platform/renderer/skia-capability-admission.ts
+  s_83e181bafd77d8::t_c020093a7d850a 12,24,36,136-138,140-141
+sdk/gui/toolkit.ts
+  s_83e181bafd77d8::t_c020093a7d850a 241-242
+docs/renderer-boundary-audit.md
+  s_83e181bafd77d8::t_c020093a7d850a 84-90
+sdk/wren/generated/gui/content/SlideDocument.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_83e181bafd77d8::t_c020093a7d850a 32
+.claude/rules/document-windows.md
+  s_83e181bafd77d8::t_c020093a7d850a 100
+docs/wren/declarations/gui/content.wren
+  s_83e181bafd77d8::t_c020093a7d850a 171-176,617,1082,1129-1132,1135-1138,1147-1155,1161-1162
+.claude/rules/platform-layering.md
+  s_83e181bafd77d8::t_c020093a7d850a 216-217
+sdk/gui/internal/widgets/print-host.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 5-6,62-106
+apps/slide/slide-adapter.ts
+  s_83e181bafd77d8::t_c020093a7d850a 360,400
+apps/slide/slide-adapter.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 378-381
+  s_83e181bafd77d8::t_b2c6b825681975 382
+sdk/platform/renderer/browser-input-bootstrap.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+sdk/platform/native/native-input-decoder.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-59
+sdk/gui/internal/slide-text.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-32
+blog/feed.xml
+  s_83e181bafd77d8::t_c020093a7d850a 8-39
+sdk/std/pixel.ts
+  s_83e181bafd77d8::t_c020093a7d850a 17-103
+sdk/platform/renderer/dom-bootstrap.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,20-21,74-75
+sdk/platform/renderer/rich-text-profiles.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-48
+apps/slide/slide-window.ts
+  s_83e181bafd77d8::t_c020093a7d850a 153-154,552,567-572,1203-1211,1319
+sdk/platform/renderer/dom/browser-input.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-55
+scripts/native/desktop.ts
+  s_83e181bafd77d8::t_c020093a7d850a 2-5,21,24,882-886,909-910,912,1137,1153-1167,1177-1199,1201,1204-1211,1214,1216-1228,1257
+shell/meta-tracker.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 6,18,28-30,32,46-47,49-65,88,100-101,139,159,183
+.claude/rules/gui-apps.md
+  s_83e181bafd77d8::t_c020093a7d850a 402-409,412-414
+sdk/wren/generated/gui/content/SlidePlayNavigation.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1
+shell/bootstrap-ui.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1,15-21,33-48,56,60
+sdk/platform/input.ts
+  s_83e181bafd77d8::t_c020093a7d850a 48-67,69,101-121,126-145,149-150,257-259,304-306,313-316,321-327,332-340,345-353,363-372,377-379,388-390,398-400,406,472-474
+sdk/platform/renderer/rich-text-contract.ts
+  s_83e181bafd77d8::t_c020093a7d850a 55-57
+sdk/gui/internal/slide-text.test.ts
+  s_83e181bafd77d8::t_c020093a7d850a 1-15
+sdk/platform/renderer/skia-rich-profile.ts
+  s_83e181bafd77d8::t_c020093a7d850a 2,355,361-368,370,372-375,383,386,391-392,399
+apps/help/sdk-index.json
+  s_83e181bafd77d8::t_e5c33c78a801a9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b127703f34ec09636d7dc00581e2970288c2018",
+  "prompts": {},
+  "sessions": {
+    "s_83e181bafd77d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13621-990e-7581-8d5a-9d8db05d1331",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

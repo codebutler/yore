@@ -1,0 +1,43 @@
+apps/wrench/collab-sync.test.ts
+  s_9c8ed149345100::t_d18c27baa57211 8-13,650-673
+  s_9c8ed149345100::t_5363d24f4c3c29 674
+apps/wrench/language-provider.ts
+  s_9c8ed149345100::t_cb2488ca98b4d2 643-646
+apps/wrench/project-store.ts
+  s_9c8ed149345100::t_07e28850fd6e93 47,61-62,65-66,173-175,239-241,264-269,338,436,603-604,614,638,650,713,820-826,870-894,1008,1015
+apps/wrench/view.ts
+  s_9c8ed149345100::t_04f6330c8a523e 632,3384-3386,3391-3392,3440-3454,3720-3725,4271,4360-4374,4481-4483,4491,4592-4595,4657-4660
+apps/wrench/language-provider.test.ts
+  s_9c8ed149345100::t_5e6abbb213a0dc 980-984,988-990
+  s_9c8ed149345100::t_9a0414515e406c 18-19,21,970-979,985-987,991-993
+apps/wrench/index.ts
+  s_9c8ed149345100::t_84a3b1a746871b 122,386-389,1432-1433,1437-1446
+apps/wrench/project-store.test.ts
+  s_9c8ed149345100::t_d99a21b2b190bf 576
+  s_9c8ed149345100::t_8678e2296d86d1 5,557-575,577-596
+  s_9c8ed149345100::t_1ef93ab3177a16 597
+apps/wrench/collab-model.ts
+  s_9c8ed149345100::t_84d1e5a20ce4b7 22-24,123-124,137-138,198,201,450-452,532-533,538-566,626-636,677,717-726,821,868-870
+  s_9c8ed149345100::t_2441fdb4982c7c 871
+apps/wrench/refactor.test.ts
+  s_9c8ed149345100::t_3d692a53b3adf5 17,20,151-168
+  s_9c8ed149345100::t_20076af3668803 169
+apps/wrench/refactor.ts
+  s_9c8ed149345100::t_cb2488ca98b4d2 97,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b803190d84163f6a48f6696a362089cae5050c4f",
+  "prompts": {},
+  "sessions": {
+    "s_9c8ed149345100": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28bd92d2-3ddc-4e18-99c2-c7d8b7f7d58d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

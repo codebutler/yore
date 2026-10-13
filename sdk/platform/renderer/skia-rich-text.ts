@@ -35,7 +35,7 @@ import { CaretBlink } from "./caret-blink.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
 import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
-import { EditorClicks } from "./editor-clicks.ts";
+import { EditorClicks } from "./click-sequence.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import type { RichEditingInput } from "./rich-editing-contract.ts";
 import { richEditorKeyCommand, richEditorNavigation } from "./rich-editor-key.ts";

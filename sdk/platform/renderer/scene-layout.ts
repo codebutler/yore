@@ -1,4 +1,3 @@
-import { fixedTableLayouts } from "./fixed-table-layout.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
@@ -162,7 +161,6 @@ export class SceneLayout {
       if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
         this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
     });
-    const tableLayouts = fixedTableLayouts(scene);
     const attachedIds = new Set(order);
     const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
     const staleViewports = [...this.#windowBodyViewports].filter(
@@ -349,8 +347,6 @@ export class SceneLayout {
           },
           frame,
         );
-        const tableLayout = tableLayouts.get(id);
-        if (tableLayout) resolved.layout = { ...resolved.layout, ...tableLayout };
         if (
           environment.frameOptions &&
           (node.kind === "window-titlebar" ||

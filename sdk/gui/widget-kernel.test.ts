@@ -478,7 +478,7 @@ describe("widget kernel", () => {
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     });
     const checkbox = new WidgetNode("checkbox")
@@ -1773,7 +1773,7 @@ describe("widget kernel", () => {
           },
         },
         sliderExecutor: { pointer: "shared", key: "shared" },
-        legacyKeyDefault: "renderer",
+        editingExecutor: "shared",
         scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
       } as const;
       mount(_root: RenderSnapshot, _target: string, _events: WidgetEventSink): never {
@@ -1887,7 +1887,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
@@ -1934,7 +1934,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
@@ -1954,7 +1954,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button").onPressEvent(() => pressResponse);
@@ -2057,7 +2057,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("row");
@@ -2109,7 +2109,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("column");

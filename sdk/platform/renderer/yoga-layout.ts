@@ -261,7 +261,9 @@ export class YogaLayoutBox {
     node.setJustifyContent(
       blockContent
         ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment!]]
-        : justification[layout.justify ?? "start"],
+        : layout.mode === "grid" && layout.justify === undefined
+          ? Justify.Stretch
+          : justification[layout.justify ?? "start"],
     );
     node.setAlignContent(
       layout.contentAlign === "between"

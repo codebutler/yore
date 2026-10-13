@@ -78,7 +78,10 @@ export class Select extends Box {
       })
       .onChangeEvent((event) => this.#pick(event.value));
     this.children([this.#label, this.#caret]);
-    this.flexRow().minW(0).padR(3);
+    // A Select is a `box`, so the kernel's pointer-owning kinds
+    // (`pointer-ownership.ts`) do not cover it: its press opens the list and
+    // must never start a drag of the window or row around it.
+    this.flexRow().minW(0).padR(3).noDrag();
     this.own(
       effect(() => {
         const value = this.#value.get();

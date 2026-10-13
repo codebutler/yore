@@ -21,7 +21,8 @@ export class TableBody extends Widget {
 
   /** Makes an empty body. */
   private constructor() {
-    super("table-body");
+    super("box");
+    this.semantics({ role: "rowgroup" });
   }
 
   /** Adds a row at the end and gives it back. */

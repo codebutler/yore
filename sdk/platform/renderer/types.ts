@@ -254,7 +254,6 @@ export type TextStyle =
   | "code"
   | "codeBlock"
   | "caption"
-  | "legend"
   | "section"
   | "heading1"
   | "heading2"
@@ -288,7 +287,6 @@ export type WidgetKind =
   | "image"
   | "separator"
   | "badge"
-  | "fieldset"
   | "button"
   | "text-field"
   | "text-area"
@@ -298,12 +296,6 @@ export type WidgetKind =
   | "progress"
   | "list"
   | "tree"
-  | "data-table"
-  | "table-head"
-  | "table-body"
-  | "table-row"
-  | "table-header-cell"
-  | "table-cell"
   | "popover"
   | "canvas"
   | "rich-text-editor"
@@ -430,9 +422,6 @@ export interface LayoutState {
    *  screen). A printed document's second and later pages. */
   readonly pageBreakBefore?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
-  readonly tableLayout?: "auto" | "fixed";
-  readonly borderCollapse?: boolean;
-  readonly tableColumnSpan?: number;
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
@@ -872,9 +861,31 @@ export type PaintRecipe =
   | "icon-grid-tile"
   | "desktop-icon";
 
+/** A line along a box edge. Endpoint outsets allow adjacent segments to
+ * meet without repainting their shared junction. Omitted: a square cap. */
+export interface EdgeStrokeState extends BorderState {
+  readonly startOutset?: number;
+  readonly endOutset?: number;
+}
+
 export interface PaintState {
+  /** Strokes along a box's edges, above its children and independent of layout. */
+  readonly edgeStrokes?: {
+    readonly top?: EdgeStrokeState;
+    readonly right?: EdgeStrokeState;
+    readonly bottom?: EdgeStrokeState;
+    readonly left?: EdgeStrokeState;
+  };
+  /** A frame whose top edge passes through a child title, leaving that
+   * child's bounds open. The stroke is paint only; it consumes no layout. */
+  readonly titledFrame?: {
+    readonly title: WidgetId;
+    readonly border: BorderState & { readonly pattern: "solid" };
+  };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** Insets of the background/gradient paint bounds; do not affect layout or content. */
+  readonly backgroundInset?: Insets;
   readonly linearGradient?: LinearGradientState;
   readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;
@@ -1194,6 +1205,10 @@ export interface SemanticsState {
     | "group"
     | "grid"
     | "gridcell"
+    | "table"
+    | "rowgroup"
+    | "cell"
+    | "columnheader"
     | "list"
     | "listbox"
     | "listitem"
@@ -2223,7 +2238,14 @@ export interface RendererInputConfig {
   };
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
-  readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who executes a focused text control's editing keys — clipboard chords
+   *  included. `"shared"` runs the toolkit's editing session
+   *  (`sdk/gui/internal/text-editing.ts`), reached through the renderer's
+   *  `keyDefault`, which hands the key to its projection of that session.
+   *  `"native-peer"` leaves text fields to the platform's own controls and
+   *  their clipboard events; what that delegation must match is
+   *  `TEXT_FIELD_DELEGATION` (`sdk/gui/internal/text-field-delegation.ts`). */
+  readonly editingExecutor: "shared" | "native-peer";
   /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
    *  control out of view. `"shared"` runs the toolkit's scroll policy
    *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`

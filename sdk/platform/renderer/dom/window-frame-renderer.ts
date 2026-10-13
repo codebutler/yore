@@ -53,11 +53,24 @@ export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classe
 const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
 
-/** Native descendants that always own pointer interaction instead of starting
- * a window drag. Document titles deliberately are not in this list: their
- * click-versus-drag intent is resolved by the movement threshold below. */
-export const WINDOW_DRAG_BLOCK_SELECTOR =
-  "input,textarea,button,select,[contenteditable],.yore-resize,[data-no-drag]";
+/** The attribute the DOM renderer projects from a widget's
+ * `interactions.dragBlock`: the kernel sets it on pointer-owning controls
+ * (`sdk/gui/internal/pointer-ownership.ts`) and `Widget.noDrag()` on anything
+ * else. A press under one never starts a window drag. Document titles are not
+ * marked: their click-versus-drag intent is resolved by the movement
+ * threshold below. */
+export const DRAG_BLOCK_ATTRIBUTE = "data-no-drag";
+
+/** Whether a press whose composed path is `path` lands on a drag-blocking
+ *  widget below `owner` (the element whose drag would start). Marks at or
+ *  above the owner do not count: a reorderable Button still drags itself. */
+export function dragBlockedBelow(path: readonly EventTarget[], owner: EventTarget): boolean {
+  for (const node of path) {
+    if (node === owner) return false;
+    if (node instanceof Element && node.hasAttribute(DRAG_BLOCK_ATTRIBUTE)) return true;
+  }
+  return false;
+}
 
 export { WINDOW_DRAG_START_DISTANCE, windowDragStarted } from "../window-frame-math.ts";
 
@@ -930,13 +943,7 @@ export class DomWindowFrameAttachment {
     if (!source) return;
     this.listen(source, "pointerdown", (event) => {
       const target = event.target as Element;
-      if (!this.options.dragAnywhere && target.closest(WINDOW_CONTROL_HOST_SELECTOR)) return;
-      if (
-        event
-          .composedPath()
-          .some((node) => node instanceof Element && node.matches(WINDOW_DRAG_BLOCK_SELECTOR))
-      )
-        return;
+      if (dragBlockedBelow(event.composedPath(), this.element)) return;
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused

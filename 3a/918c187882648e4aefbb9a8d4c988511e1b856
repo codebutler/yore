@@ -1,0 +1,22 @@
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_e54e13bde7cae0::t_b233d5758ee30f 257-264
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_e54e13bde7cae0::t_1a837a3af7372f 483,485,489,498
+  s_e54e13bde7cae0::t_9490b6c7cd2915 477-482,484,486-488,490-497,499-541
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a918c187882648e4aefbb9a8d4c988511e1b856",
+  "prompts": {},
+  "sessions": {
+    "s_e54e13bde7cae0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "531f50fc-331e-4920-8587-0d71ba146895",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

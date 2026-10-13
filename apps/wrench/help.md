@@ -980,7 +980,8 @@ the UserControl's class, with its own controls and fields.
   - **Code properties:** a getter and a setter whose parameter is
     annotated (`value=(n as Num)`) get a Properties row on a placed one.
     The form's value is set through the setter when the program starts,
-    before any Load. No code runs in the designer.
+    before any Load. A designer preview receives their stored values as
+    data; it does not call the setters.
   - **Raises** (a row of the surface): `Changed(value: num)`, one per line.
     `raise("Changed", {"value": 3})` in its code raises one. A placed one
     has an Events row for it, and its handler's `e` is a
@@ -1004,6 +1005,17 @@ the UserControl's class, with its own controls and fields.
   (`private-member`), and completion offers them only inside. Wren itself
   does not check this when the program runs, so expose what a form needs
   instead.
+- **Paint a design preview:** add a Canvas named by `#previewCanvas` above
+  the UserControl class, and a static `designPaint(painter, data)` method.
+  Other `#preview…` attributes supply literal data to that method; for
+  example `#previewHour = 10` supplies `data["hour"]`. Stored values on a
+  placed control override those defaults. The method uses the usual
+  `Painter`, `Paint`, and `Color` drawing API. Each placed control paints
+  once inside its own area, in its own worker. The designer does not send
+  input, run Load, start timers, or allow system service calls. A failed
+  preview shows an error in that control and opens **Output** with the full
+  message. `DesignContext.isDesignMode` is true in preview code and false
+  in a running Wren app; use it to keep runtime animation out of designs.
 - **Make UserControl…** turns the selected controls (one container's) into
   a new UserControl placed where they were, in one undo step. The handlers
   wired to their events move with them when they use nothing the form

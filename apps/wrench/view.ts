@@ -134,6 +134,7 @@ import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
+import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
   userControlsPlacing,
@@ -1780,14 +1781,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const image = new Box()
           .relative()
           .clip()
+          .inert(true)
           .widthSizing("fill")
           .heightSizing("fill")
           .child(instance.widget);
+        const preview = instance.preview?.(
+          untrack(() => project.project.get()),
+          (message) => {
+            output.appendEntries({ kind: "error", text: message });
+            dock.show("output").activatePanel("output");
+          },
+        );
+        if (preview) onCleanup(() => preview.stop());
         untrack(() => place(image, instance));
         effect(() => {
           const control = controlById(form.doc.get(), id);
           if (!control) return;
           for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
+          preview?.update(designProps(control));
         });
       });
     };
@@ -1908,7 +1919,37 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           }
           if (placed) untrack(() => registerSlots(control));
         });
-        surface.itemContent(item.id, instance.widget);
+        if (isSurface && instance.widget instanceof Canvas) {
+          const own = untrack(() =>
+            project.project.get().userControls.find((u) => u.id === formId),
+          );
+          if (own && controlPreview(own, {})?.canvas === item.control.name) {
+            const image = new Box()
+              .relative()
+              .clip()
+              .inert(true)
+              .widthSizing("fill")
+              .heightSizing("fill")
+              .child(instance.widget);
+            surface.itemContent(item.id, image);
+            effect(() => {
+              const doc = form.doc.get();
+              const unit = { id: formId, doc };
+              const handle = paintControlPreview(
+                untrack(() => project.project.get()),
+                unit,
+                {},
+                new Map([[item.id, instance]]),
+                image,
+                (message) => {
+                  output.appendEntries({ kind: "error", text: message });
+                  dock.show("output").activatePanel("output");
+                },
+              );
+              onCleanup(() => handle.stop());
+            });
+          } else surface.itemContent(item.id, instance.widget);
+        } else surface.itemContent(item.id, instance.widget);
         placed = true;
         registerSlots(item.control);
         // A Repeater sketches its rows (F16 § 6.1): the template sits in the

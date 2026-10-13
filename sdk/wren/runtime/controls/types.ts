@@ -70,6 +70,11 @@ export interface EventSpec {
  *  needs to route input to it. */
 export interface AnyControlInstance {
   readonly widget: Widget;
+  /** Start this design image's optional isolated Wren preview. */
+  preview?(
+    project: ProjectDoc,
+    onError: (message: string) => void,
+  ): { stop(): void; update(props: Readonly<Record<string, PropValue>>): void };
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
   /** A stored value, live at run time (what the user typed or picked). */
@@ -230,3 +235,4 @@ export function nameKeys(kind: ControlType): string[] {
     .filter((row) => typeof row.default === "object" && row.default !== null)
     .map((row) => row.key);
 }
+import type { ProjectDoc } from "../project-model.ts";

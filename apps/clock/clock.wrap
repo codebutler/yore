@@ -66,14 +66,12 @@ forms:
           padding: 20
           width: 390
       - id: c_face
-        type: Canvas
+        type: AnalogClock
         name: face
         width: 180
         height: 180
         tabIndex: 1
         parent: c_body
-        handlers:
-          Paint: facePaint
         props: {}
         mobile:
           height: 304
@@ -941,8 +939,8 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for Button, KeySample, PressSample, Text, Toolkit
-      import "gui/pictures" for Canvas, CanvasPaintEvent, Icon
+      import "gui/toolkit" for Button, KeySample, PressSample, Text
+      import "gui/pictures" for Icon
       import "std/color" for Color
       import "system/screen" for Screen
 
@@ -959,9 +957,11 @@ forms:
           } else {
             body.padT(12).padX(14).padB(14)
           }
-          face.backing(140, 140).pixelated().flexNone().ariaLabel("Analog clock face")
-            .maxW(mobile ? 320 : 180).maxH(mobile ? 320 : 180)
-          if (mobile) face.w(Toolkit.viewportWidth(78)).h(Toolkit.viewportWidth(78))
+          if (mobile) {
+            var diameter = (Screen.width() * 0.78).min(320)
+            face.width = diameter
+            face.height = diameter
+          }
           digital.size(mobile ? 32 : 22).foreground(Color.accent.withOpacity(0.95)).letterSpacing(0.05)
           dateText.size(mobile ? 18 : 14).foreground(Color.foreground.withOpacity(0.7)).letterSpacing(0.04)
           readout.lineHeight(1.1)
@@ -983,25 +983,35 @@ forms:
             cell.padY(mobile ? 8 : 2)
             if (mobile) cell.size(16)
           }
-          _model.attach(face, digital, dateText, monthTitle, [day0, day1, day2, day3, day4, day5, day6, day7, day8, day9, day10, day11, day12, day13, day14, day15, day16, day17, day18, day19, day20, day21, day22, day23, day24, day25, day26, day27, day28, day29, day30, day31, day32, day33, day34, day35, day36, day37, day38, day39, day40, day41])
+          _model.attach(digital, dateText, monthTitle, [day0, day1, day2, day3, day4, day5, day6, day7, day8, day9, day10, day11, day12, day13, day14, day15, day16, day17, day18, day19, day20, day21, day22, day23, day24, day25, day26, day27, day28, day29, day30, day31, day32, day33, day34, day35, day36, day37, day38, day39, day40, day41])
           this.onShowingChange {|event|
             if (event.showing) {
               _model.resync()
               _model.resume()
+              face.resume()
             } else {
               _model.pause()
+              face.pause()
             }
           }
           this.onSuspendedChange {|event|
-            if (event.suspended) _model.pause() else _model.resume()
+            if (event.suspended) {
+              _model.pause()
+              face.pause()
+            } else {
+              _model.resume()
+              face.resume()
+            }
           }
         }
-        formUnload(e as FormUnloadEvent) { _model.dispose() }
+        formUnload(e as FormUnloadEvent) {
+          _model.dispose()
+          face.pause()
+        }
         formKeyDown(e as KeySample) {
           if (e.key == "ArrowLeft") _model.navigate(-1)
           if (e.key == "ArrowRight") _model.navigate(1)
         }
-        facePaint(e as CanvasPaintEvent(of Canvas)) { _model.paint(e) }
         previousClick(e as PressSample(of Button)) { _model.navigate(-1) }
         nextClick(e as PressSample(of Button)) { _model.navigate(1) }
       }
@@ -1010,8 +1020,6 @@ modules:
     name: ClockModel
     code: |
       import "gui/toolkit" for Text
-      import "gui/pictures" for Canvas, CanvasPaintEvent
-      import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/time" for Date
       import "std/timers" for Timers, Timer
@@ -1019,7 +1027,6 @@ modules:
       class ClockModel {
         _year as Num
         _month as Num
-        _face as Canvas
         _digital as Text
         _date as Text
         _title as Text
@@ -1038,8 +1045,7 @@ modules:
           _todayMonth = 0
           _todayDay = 0
         }
-        attach(face as Canvas, digital as Text, date as Text, title as Text, cells as List(of Text)) {
-          _face = face
+        attach(digital as Text, date as Text, title as Text, cells as List(of Text)) {
           _digital = digital
           _date = date
           _title = title
@@ -1083,7 +1089,6 @@ modules:
           if (hour == 0) hour = 12
           _digital.text = "%(hour):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
           _date.text = "%(ClockModel.monthName(d.month)[0..2]) %(d.day), %(d.year)"
-          _face.refresh()
           if (d.year != _todayYear || d.month != _todayMonth || d.day != _todayDay) {
             _todayYear = d.year
             _todayMonth = d.month
@@ -1127,29 +1132,6 @@ modules:
           var y = month < 3 ? year - 1 : year
           return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
         }
-        paint(e as CanvasPaintEvent(of Canvas)) {
-          var p = e.painter
-          var cx = p.width / 2
-          var cy = p.height / 2
-          var r = cx.min(cy) - 3
-          p.clear()
-          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
-          for (i in 0...12) {
-            var a = i * Num.pi / 6
-            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
-              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
-              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
-          }
-          var d = Date.now()
-          hand_(p, cx, cy, (d.hour % 12 + d.minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
-          hand_(p, cx, cy, (d.minute + d.second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
-          hand_(p, cx, cy, d.second * Num.pi / 30, r * 0.85, 1, Color.danger)
-          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
-        }
-        hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
-          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
-            Paint.new().stroke(width).color(color).alpha(0.95))
-        }
         static monthName(m as Num) {
           return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]
         }
@@ -1165,6 +1147,88 @@ modules:
           var iso = "%(d.year)-%(ClockModel.pad(d.month))-%(ClockModel.pad(d.day))T%(ClockModel.pad(d.hour)):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second))"
           return {"iso": iso, "year": d.year, "month": d.month, "day": d.day,
             "hour": d.hour, "minute": d.minute, "second": d.second, "weekday": d.weekday}
+        }
+      }
+userControls:
+  - id: u_analog_clock
+    control:
+      name: AnalogClock
+      width: 180
+      height: 180
+      handlers:
+        Load: controlLoad
+        Unload: controlUnload
+    controls:
+      - id: c_analog_face
+        type: Canvas
+        name: face
+        x: 0
+        y: 0
+        width: 180
+        height: 180
+        tabIndex: 0
+        handlers:
+          Paint: facePaint
+        props:
+          widthSizing: fill
+          heightSizing: fill
+    code: |
+      import "gui/form" for FormLoadEvent, FormUnloadEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for Timers, Timer
+
+      #previewCanvas = "face"
+      #previewHour = 10
+      #previewMinute = 8
+      #previewSecond = 30
+      class AnalogClock is UserControl {
+        _timer as Timer or Null
+
+        controlLoad(e as FormLoadEvent) {
+          _timer = null
+          face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
+          if (!DesignContext.isDesignMode) resume()
+        }
+        controlUnload(e as FormUnloadEvent) { pause() }
+        pause() {
+          if (_timer != null) _timer.cancel()
+          _timer = null
+        }
+        resume() {
+          if (_timer != null || DesignContext.isDesignMode) return
+          face.refresh()
+          _timer = Timers.every(1000) { face.refresh() }
+        }
+        facePaint(e as CanvasPaintEvent(of Canvas)) {
+          var d = Date.now()
+          AnalogClock.paintFace(e.painter, d.hour, d.minute, d.second)
+        }
+        static designPaint(p as Painter, data as Map) {
+          AnalogClock.paintFace(p, data["hour"], data["minute"], data["second"])
+        }
+        static paintFace(p as Painter, hour as Num, minute as Num, second as Num) {
+          var cx = p.width / 2
+          var cy = p.height / 2
+          var r = cx.min(cy) - 3
+          p.clear()
+          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          for (i in 0...12) {
+            var a = i * Num.pi / 6
+            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
+              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
+              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          }
+          hand_(p, cx, cy, (hour % 12 + minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
+          hand_(p, cx, cy, (minute + second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
+          hand_(p, cx, cy, second * Num.pi / 30, r * 0.85, 1, Color.danger)
+          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
+        }
+        static hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
+          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
+            Paint.new().stroke(width).color(color).alpha(0.95))
         }
       }
 resources:

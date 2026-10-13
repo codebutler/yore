@@ -1,0 +1,71 @@
+sdk/wren/runtime/installed-app-program.test.ts
+  s_6e14a536df9991::t_0aff85fdee741d 1-9,11-54
+  s_6e14a536df9991::t_561d5339f541b8 10
+shell/bundled-wap-catalog.ts
+  s_6e14a536df9991::t_4f9aac26faaa80 3-4
+  s_6e14a536df9991::t_00766f215ea717 6,14,20,26,32
+  s_6e14a536df9991::t_e843177abe9b90 5
+shell/installed-apps.test.ts
+  s_6e14a536df9991::t_ed61ed8fbb19c0 5,14,86-122
+  s_6e14a536df9991::t_fe720687e12e44 123-125
+  s_6e14a536df9991::t_44d798655a7b06 126-131
+apps/wrench/index.ts
+  s_6e14a536df9991::t_3803a00d4a0c98 499-521,525
+  s_6e14a536df9991::t_16153a9e34e660 33
+  s_6e14a536df9991::t_0293e7bd6e7dda 1362-1368,1384-1385
+shell/wrap-app-provider.ts
+  s_6e14a536df9991::t_67b4e92397109f 178
+  s_6e14a536df9991::t_4f9aac26faaa80 16
+sdk/system/files/internal/static-fs.ts
+  s_6e14a536df9991::t_87a6bf6e38ea3a 141
+  s_6e14a536df9991::t_561d5339f541b8 58
+  s_6e14a536df9991::t_ffc2bd382a4d8b 13-14
+  s_6e14a536df9991::t_239546c2b54224 47,52-53,56-57,59-60,118-119,144-146
+scripts/native/desktop.ts
+  s_6e14a536df9991::t_9cd5c8b5ea5374 758-763,776-777
+  s_6e14a536df9991::t_561d5339f541b8 764-770
+sdk/wren/runtime/made-app.ts
+  s_6e14a536df9991::t_0293e7bd6e7dda 39,483,490-496,501-507
+shell/wap-presentation.ts
+  s_6e14a536df9991::t_4f9aac26faaa80 1-14,18-20
+  s_6e14a536df9991::t_561d5339f541b8 15-17
+sdk/wren/runtime/installed-copy.test.ts
+  s_6e14a536df9991::t_167438a4b1215d 24-25
+  s_6e14a536df9991::t_2a66609a15f4c1 1-6,15-23,26-39,43-51,60-63,68-70,77-81
+  s_6e14a536df9991::t_16153a9e34e660 7
+  s_6e14a536df9991::t_2222e9ec530226 58
+  s_6e14a536df9991::t_9d7a4cd0a6e43d 71-76
+  s_6e14a536df9991::t_39eaec928ef722 59
+  s_6e14a536df9991::t_e2e950493558ab 8-14,40-42,52-57,64-67
+sdk/wren/runtime/libraries.ts
+  s_6e14a536df9991::t_9e82efc0ee1853 446-447
+  s_6e14a536df9991::t_16153a9e34e660 50,436-445,448-489
+  s_6e14a536df9991::t_167438a4b1215d 70-83,92
+  s_6e14a536df9991::t_e1909d8073acb6 490
+sdk/system/apps/internal/native-app-vfs.ts
+  s_6e14a536df9991::t_9cd5c8b5ea5374 11,17-18,28-29,35
+sdk/system/apps/internal/native-file-volume.ts
+  s_6e14a536df9991::t_87a6bf6e38ea3a 24,50
+sdk/system/apps/internal/app-volumes.ts
+  s_6e14a536df9991::t_4f9aac26faaa80 14,46,50
+  s_6e14a536df9991::t_1f57055781e085 22-26,32,47-49,51-68,80-86
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6e14a536df9991::t_97600babfbd941 7-8,16,75-126
+  s_6e14a536df9991::t_885bca98c83706 127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9dfdbe98c1183c382df484cdfd62aae6eff9c02e",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

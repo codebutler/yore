@@ -9,6 +9,18 @@ import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
+import {
+  borderRadius,
+  boxShadows,
+  insets,
+  length,
+  linearGradient,
+  radialGradient,
+  repeatingLinearGradient,
+  SPIN_KEYFRAMES_CSS,
+  spinKeyframes,
+  transform,
+} from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -87,6 +99,7 @@ import type {
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
+import { paintRecipeCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -484,7 +497,7 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS =
+export const RETAINED_CSS =
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -504,34 +517,13 @@ const RETAINED_CSS =
 @keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
 @keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-[data-yore-recipe="link"] { color:inherit; }
-#preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
-[data-yore-recipe="window"] { box-sizing:border-box; }
 [data-yore-recipe="toolbar"] { box-sizing:${TOOLBAR_DEFAULTS.layout.boxSizing}; display:flex; align-items:${TOOLBAR_DEFAULTS.layout.align}; min-width:${length(TOOLBAR_DEFAULTS.layout.minWidth)}; min-height:${length(TOOLBAR_DEFAULTS.layout.minHeight)}; gap:${TOOLBAR_DEFAULTS.layout.gap}px; padding:${TOOLBAR_DEFAULTS.layout.padding.top}px ${TOOLBAR_DEFAULTS.layout.padding.right}px ${TOOLBAR_DEFAULTS.layout.padding.bottom}px ${TOOLBAR_DEFAULTS.layout.padding.left}px; border-bottom:${TOOLBAR_DEFAULTS.paint.borderBottom.width}px ${TOOLBAR_DEFAULTS.paint.borderBottom.pattern} ${color(TOOLBAR_DEFAULTS.paint.borderBottom.color)}; background:${color(TOOLBAR_DEFAULTS.paint.background)}; overflow-x:${TOOLBAR_DEFAULTS.layout.overflowX}; overflow-y:${TOOLBAR_DEFAULTS.layout.overflowY}; }
 ${buttonRecipeCss()}
-[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:${domFontFamily("ui")}; font-size:16px; letter-spacing:.03em; outline:none; }
-input[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; }
-textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4); outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
-[data-yore-recipe="select"]:hover { background:rgb(var(--c-accent) / .05); }
-[data-yore-recipe="select"]:focus-within { outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:${domFontFamily("ui")}; font-size:14px; pointer-events:auto; }
-[data-yore-recipe="list-row"] { box-sizing:border-box; }
+${paintRecipeCss()}
 ${statusHeaderRecipeCss()}
 ${tabsSegmentedRecipeCss()}
-[data-yore-recipe="taskbar-start"] { background:var(--bg-start); }
-[data-yore-recipe="taskbar-start"]:hover { background:rgb(var(--c-accent) / .12); }
-[data-yore-recipe="taskbar-start"]:active { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="taskbar-start"][aria-pressed="true"] { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="throbber"] { perspective:80px; }
-[data-yore-recipe="throbber"] .px-icon { transform-style:preserve-3d; }
-[data-yore-recipe="throbber"][aria-busy="true"] .px-icon, [data-yore-recipe="throbber"]:hover .px-icon { animation:yore-retained-throbber-spin 1.6s linear infinite; }
-[data-yore-recipe="throbber"]:hover:not([aria-busy="true"]) .px-icon { animation-duration:.9s; }
-[data-yore-recipe="throbber"]:hover { cursor:var(--cursor-pointer, pointer); }
-@keyframes yore-retained-throbber-spin { from { transform:rotateX(-12deg) rotateY(0deg); } to { transform:rotateX(-12deg) rotateY(360deg); } }
-@media (prefers-reduced-motion:reduce) { [data-yore-recipe="throbber"] .px-icon { animation:none !important; } }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:${PROGRESS_DEFAULTS.height}px; appearance:none; border:1px solid rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.borderOpacity}); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:${PROGRESS_DEFAULTS.chunkyHeight}px; border-color:rgb(var(--c-fg) / .4); }
 [data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
@@ -1282,10 +1274,6 @@ function elementFor(
       return document.createElement("div");
     case "text":
       return document.createElement(textElementTag(content.textStyle));
-    case "icon-grid-label":
-    case "desktop-icon-label":
-    case "selection-marquee":
-      return document.createElement("div");
     case "icon":
     case "badge":
       return document.createElement("span");
@@ -1295,7 +1283,6 @@ function elementFor(
       return document.createElement("section");
     case "window-body":
       return document.createElement("div");
-    case "screensaver-backdrop":
     case "preview-stamp":
     case "dialog":
       return document.createElement("section");
@@ -1319,43 +1306,6 @@ export function windowFrameTag(kind: WindowFrameHostKind): string {
   return windowFrameHostClass(kind);
 }
 
-function length(value: Length): string {
-  switch (value.unit) {
-    case "px":
-      return `${value.value}px`;
-    case "em":
-      return `${value.value}em`;
-    case "character":
-      return `${value.value}ch`;
-    case "percent":
-      return `${value.value}%`;
-    case "viewport-width":
-      return `${value.value}vw`;
-    case "viewport-height":
-      return `${value.value}vh`;
-    case "fraction":
-      return `${value.value}fr`;
-    case "calculation":
-      return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
-    case "environment":
-      return `env(${value.name})`;
-    case "none":
-      return "none";
-    case "fill":
-      return "100%";
-    case "content":
-      return "fit-content";
-    case "max-content":
-      return "max-content";
-    case "auto":
-      return "auto";
-  }
-}
-
-function insets(value: Insets): string {
-  return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
-}
-
 function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
@@ -1371,33 +1321,6 @@ function observedBoxSize(
   };
 }
 
-function linearGradient(value: PaintState["linearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
-}
-
-function repeatingLinearGradient(value: PaintState["repeatingLinearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map(
-      (stop) =>
-        `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
-    )
-    .join(", ");
-  return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
-}
-
-function radialGradient(value: PaintState["radialGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
-}
-
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -1405,26 +1328,6 @@ function setStyle(style: CSSStyleDeclaration, name: string, value: string | unde
 
 function px(value: number | undefined): string | undefined {
   return value === undefined ? undefined : `${value}px`;
-}
-
-function borderRadius(value: PaintState["radius"]): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === "number") return `${value}px`;
-  return `${value.topLeft}px ${value.topRight}px ${value.bottomRight}px ${value.bottomLeft}px`;
-}
-
-function transform(value: PaintState["transform"]): string | undefined {
-  if (!value) return undefined;
-  const parts: string[] = [];
-  if (value.translateX !== undefined || value.translateY !== undefined)
-    parts.push(
-      `translate(${typeof value.translateX === "number" ? `${value.translateX}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${value.translateY}px` : value.translateY ? length(value.translateY) : "0px"})`,
-    );
-  if (value.scaleX !== undefined || value.scaleY !== undefined)
-    parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
-  if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
-  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${value.rotateYDegrees}deg)`);
-  return parts.join(" ") || undefined;
 }
 
 function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
@@ -1829,16 +1732,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("shadows" in changes) {
     const shadows = changes.shadows;
-    setStyle(
-      style,
-      "box-shadow",
-      shadows
-        ?.map(
-          (shadow) =>
-            `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
-        )
-        .join(", "),
-    );
+    setStyle(style, "box-shadow", shadows && boxShadows(shadows));
   }
   if ("outline" in changes) {
     const outline = changes.outline;
@@ -1880,6 +1774,20 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(
       style,
+      "--yore-spin-perspective",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.perspective}px`
+        : undefined,
+    );
+    setStyle(
+      style,
+      "--yore-spin-tilt",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.tiltXDegrees}deg`
+        : undefined,
+    );
+    setStyle(
+      style,
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
@@ -1889,7 +1797,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
             ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
             : animation?.kind === "background-pulse"
               ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
-              : undefined,
+              : animation?.kind === "spin"
+                ? `${spinKeyframes(animation.axis)} ${animation.durationMs}ms linear infinite`
+                : undefined,
     );
   }
   if ("motion" in changes) {
@@ -2798,11 +2708,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     element.classList.add(desktopSurface ? DESKTOP_HOST_CLASS : SURFACE_HOST_CLASS);
   if (snapshot.state.paint.recipe === "desktop-icon")
     element.classList.add(DESKTOP_ICON_HOST_CLASS);
-  if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
-  if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
-  if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
-  if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
   if (snapshot.kind === "surface" && !desktopSurface) {

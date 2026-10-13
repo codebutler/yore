@@ -1,23 +1,7 @@
 /* Screen saver takeover. The orchestrator toggles body.saver-active
-   when a saver is running. While that class is set #saver-backdrop fades
-   to opaque (covers windows/dock underneath); the saver's own desktop
-   layer sits above it on a black of its own. Any input dismisses the
-   saver. */
-
-#saver-backdrop {
-  position: fixed;
-  inset: 0;
-  background: #000;
-  z-index: var(--z-saver);
-  opacity: 0;
-  transition: opacity 200ms ease;
-  pointer-events: none;
-}
-
-body.saver-active #saver-backdrop {
-  opacity: 1;
-  pointer-events: auto;
-}
+   while a saver runs; the ScreensaverBackdrop widget fades its black sheet
+   in over the windows and dock, and the saver's own desktop layer sits
+   above it. Any input dismisses the saver. */
 
 /* Hosted desktop: the desktop's layers live inside #yore-screen, so the
    sibling backdrop would cover every saver. Lift the host (inline

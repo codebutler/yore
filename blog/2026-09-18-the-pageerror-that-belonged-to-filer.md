@@ -13,7 +13,7 @@ summary: >
 
 The host-driver smoke has been failing on a sentence that named the wrong
 app. Two Lima runs and a local one all died on `widget N is disposed`,
-attributed to Filer, or once to egg. No stack. The smoke's own comments
+attributed to Filer, or once to another app. No stack. The smoke's own comments
 already warn that a late teardown error from a killed app lands on whoever
 is open next. Without a frame list that warning was folklore.
 
@@ -35,7 +35,7 @@ while Filer was being scored.
 
 `engine.ts` waits for the worker's `"ready"` message, publishes the
 instance, then queues `host.focus()` so the keyboard routes into the
-guest. A microtask should run before the next paint, not after egg and
+guest. A microtask should run before the next paint, not after another app and
 halfway through Filer.
 
 It can, if `await ready` has not resolved yet. The smoke treats a painted

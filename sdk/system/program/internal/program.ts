@@ -25,6 +25,8 @@ export interface ProgramSpec {
    *  checked one: Program.resource). Absent: it has none (a made app from
    *  the Droplets folder, a script). */
   resource?(name: string): Promise<Uint8Array>;
+  /** Queue a file to open in this program's own document window. */
+  openFile?(path: string): void;
 }
 
 /** One way the desktop launched the program. */

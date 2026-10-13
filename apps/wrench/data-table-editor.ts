@@ -1,0 +1,354 @@
+// Wrench's DataTable designer editor. The draft stays local until OK; the
+// form store records the whole change as one undo step.
+
+import {
+  Box,
+  Button,
+  Checkbox,
+  Input,
+  Select,
+  Text,
+  computed,
+  each,
+  signal,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
+import {
+  type DataTableSpec,
+  type TableColumnSpec,
+  type TableStaticRowSpec,
+} from "../../sdk/wren/runtime/form-model.ts";
+import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
+
+/** Use a Record's fields as the initial view of a Store-backed table. */
+export function tableForRecord(
+  fields: readonly RecordField[],
+  previous: DataTableSpec,
+  preserveColumns: boolean,
+): DataTableSpec {
+  const old = new Map(previous.columns.map((column) => [column.id, column]));
+  return {
+    ...previous,
+    source: "items",
+    columns: fields.map((field) => {
+      const kept = preserveColumns ? old.get(field.name) : undefined;
+      return {
+        id: field.name,
+        header: kept?.header ?? field.name,
+        cell: kept?.cell ?? `item.${field.name}.value`,
+        ...(kept?.sort ? { sort: kept.sort } : {}),
+        width: kept?.width ?? 160,
+        align: kept?.align ?? "left",
+        sortable: kept?.sortable ?? true,
+        ...(field.type === "Num" ? { valueType: "number" as const } : {}),
+      };
+    }),
+  };
+}
+
+interface ColumnDraft {
+  readonly id: string;
+  header: string;
+  cell: string;
+  sort: string;
+  width: string;
+  align: "left" | "center" | "right";
+  sortable: boolean;
+  valueType: "text" | "number";
+}
+
+interface RowDraft {
+  readonly id: string;
+  readonly cells: Record<string, string>;
+}
+
+const nextId = (prefix: string, used: readonly string[]): string => {
+  const all = new Set(used);
+  let i = 1;
+  while (all.has(`${prefix}${i}`)) i++;
+  return `${prefix}${i}`;
+};
+
+export async function editDataTable(
+  name: string,
+  initial: DataTableSpec,
+  parent: Window,
+): Promise<DataTableSpec | null> {
+  const source = signal(initial.source);
+  let persistKey = initial.persistKey ?? "";
+  const columns = signal<ColumnDraft[]>(
+    initial.columns.map((c) => ({
+      ...c,
+      sort: c.sort ?? "",
+      width: String(c.width),
+      valueType: c.valueType ?? "text",
+    })),
+  );
+  const rows = signal<RowDraft[]>(
+    initial.rows.map((r) => ({
+      id: r.id,
+      cells: Object.fromEntries(
+        Object.entries(r.cells).map(([key, value]) => [key, String(value)]),
+      ),
+    })),
+  );
+  const problem = signal("");
+  let dialog: ReturnType<typeof customDialog>;
+  const validate = () => {
+    const list = columns.get();
+    let error = "";
+    if (!list.length) error = "Add at least one column.";
+    else if (list.some((c) => !c.header.trim())) error = "Every column needs a header.";
+    else if (list.some((c) => !Number.isFinite(Number(c.width)) || Number(c.width) < 24))
+      error = "Column widths must be at least 24 pixels.";
+    else if (source.get() === "items" && list.some((c) => !c.cell.trim()))
+      error = "Every column needs a Cell formula for an Items source.";
+    else if (
+      source.get() === "static" &&
+      list.some(
+        (c) =>
+          c.valueType === "number" &&
+          rows
+            .get()
+            .some(
+              (r) =>
+                r.cells[c.id] !== undefined &&
+                r.cells[c.id] !== "" &&
+                !Number.isFinite(Number(r.cells[c.id])),
+            ),
+      )
+    )
+      error = "Numeric columns need numbers in every filled cell.";
+    problem.set(error);
+    dialog?.setPrimaryEnabled(!error);
+  };
+  const field = (label: string, value: string, width: number, change: (value: string) => void) =>
+    new Box()
+      .flexCol()
+      .gap(2)
+      .children([
+        new Text(label).size(11),
+        new Input()
+          .value(value)
+          .w(width)
+          .ariaLabel(label)
+          .onInput((text) => {
+            change(text);
+            validate();
+          }),
+      ]);
+  const reorder = <T>(list: T[], item: T, delta: number): T[] => {
+    const at = list.indexOf(item);
+    const to = at + delta;
+    if (to < 0 || to >= list.length) return list;
+    const next = [...list];
+    next.splice(at, 1);
+    next.splice(to, 0, item);
+    return next;
+  };
+  const columnRows = each(columns, (column) => {
+    const align = new Select()
+      .entries([
+        { value: "left", label: "Left" },
+        { value: "center", label: "Center" },
+        { value: "right", label: "Right" },
+      ])
+      .value(column.align)
+      .w(90)
+      .onChange((value) => {
+        column.align = value as ColumnDraft["align"];
+      });
+    const valueType = new Select()
+      .entries([
+        { value: "text", label: "Text" },
+        { value: "number", label: "Number" },
+      ])
+      .value(column.valueType)
+      .w(85)
+      .onChange((value) => {
+        column.valueType = value as ColumnDraft["valueType"];
+        validate();
+      });
+    return new Box()
+      .flexCol()
+      .gap(5)
+      .children([
+        new Box()
+          .flexRow()
+          .gap(6)
+          .children([
+            field("Header", column.header, 130, (value) => (column.header = value)),
+            field("Cell formula · item", column.cell, 255, (value) => (column.cell = value)),
+            field("Sort by (optional)", column.sort, 255, (value) => (column.sort = value)),
+          ]),
+        new Box()
+          .flexRow()
+          .items("end")
+          .gap(6)
+          .children([
+            field("Width", column.width, 60, (value) => (column.width = value)),
+            new Box()
+              .flexCol()
+              .gap(2)
+              .children([new Text("Align").size(11), align]),
+            new Box()
+              .flexCol()
+              .gap(2)
+              .children([new Text("Cells").size(11), valueType]),
+            new Checkbox("Sort", column.sortable).onChange((value) => {
+              column.sortable = value;
+            }),
+            new Button("↑").ariaLabel(`Move ${column.header} column up`).onClick(() => {
+              columns.set(reorder(columns.get(), column, -1));
+            }),
+            new Button("↓").ariaLabel(`Move ${column.header} column down`).onClick(() => {
+              columns.set(reorder(columns.get(), column, 1));
+            }),
+            new Button("×").ariaLabel(`Remove ${column.header} column`).onClick(() => {
+              columns.set(columns.get().filter((c) => c !== column));
+              validate();
+            }),
+          ]),
+      ]);
+  })
+    .flexCol()
+    .gap(6);
+  const staticRows = each(rows, (row) =>
+    new Box()
+      .flexRow()
+      .items("center")
+      .gap(5)
+      .children([
+        each(columns, (column) =>
+          field(column.header || column.id, row.cells[column.id] ?? "", 115, (value) => {
+            row.cells[column.id] = value;
+            validate();
+          }),
+        )
+          .flexRow()
+          .gap(5)
+          .scrollX(),
+        new Button("↑").ariaLabel("Move row up").onClick(() => {
+          rows.set(reorder(rows.get(), row, -1));
+        }),
+        new Button("↓").ariaLabel("Move row down").onClick(() => {
+          rows.set(reorder(rows.get(), row, 1));
+        }),
+        new Button("×").ariaLabel("Remove row").onClick(() => {
+          rows.set(rows.get().filter((r) => r !== row));
+        }),
+      ]),
+  )
+    .flexCol()
+    .gap(6);
+  const sourceSelect = new Select()
+    .entries([
+      { value: "static", label: "Static rows" },
+      { value: "items", label: "Items binding" },
+    ])
+    .bindValue(source)
+    .w(180)
+    .ariaLabel("Table source")
+    .onChange((value) => {
+      source.set(value as DataTableSpec["source"]);
+      validate();
+    });
+  dialog = customDialog({
+    title: `${name} — Table`,
+    body: new Box()
+      .flexCol()
+      .gap(10)
+      .w(830)
+      .h(390)
+      .scrollY()
+      .children([
+        new Box()
+          .flexRow()
+          .items("center")
+          .gap(8)
+          .children([
+            new Text("Source"),
+            sourceSelect,
+            new Text(
+              "Items uses the binding in Properties; each column reads item and index.",
+            ).size(12),
+          ]),
+        field("Remember layout as (optional)", persistKey, 240, (value) => (persistKey = value)),
+        new Text("Columns").weight("bold"),
+        columnRows,
+        new Button("Add Column").onClick(() => {
+          const list = columns.get();
+          const id = nextId(
+            "column",
+            list.map((c) => c.id),
+          );
+          columns.set([
+            ...list,
+            {
+              id,
+              header: "Column",
+              cell: "",
+              sort: "",
+              width: "120",
+              align: "left",
+              sortable: true,
+              valueType: "text",
+            },
+          ]);
+          validate();
+        }),
+        new Box()
+          .flexCol()
+          .gap(6)
+          .bindVisible(computed(() => source.get() === "static"))
+          .children([
+            new Text("Rows").weight("bold"),
+            staticRows,
+            new Button("Add Row").onClick(() => {
+              const list = rows.get();
+              rows.set([
+                ...list,
+                {
+                  id: nextId(
+                    "row",
+                    list.map((r) => r.id),
+                  ),
+                  cells: {},
+                },
+              ]);
+            }),
+          ]),
+        new Text("").bindText(problem).bindVisible(computed(() => !!problem.get())),
+      ]),
+    okLabel: "Apply",
+    parent,
+  });
+  validate();
+  if ((await dialog.result()) !== true) return null;
+  const resultColumns: TableColumnSpec[] = columns.get().map((c) => ({
+    id: c.id,
+    header: c.header.trim(),
+    cell: c.cell.trim(),
+    ...(c.sort.trim() ? { sort: c.sort.trim() } : {}),
+    width: Math.round(Number(c.width)),
+    align: c.align,
+    sortable: c.sortable,
+    ...(c.valueType === "number" ? { valueType: "number" as const } : {}),
+  }));
+  const resultRows: TableStaticRowSpec[] = rows.get().map((row) => ({
+    id: row.id,
+    cells: Object.fromEntries(
+      resultColumns.map((column) => {
+        const text = row.cells[column.id] ?? "";
+        return [column.id, column.valueType === "number" && text !== "" ? Number(text) : text];
+      }),
+    ),
+  }));
+  return {
+    source: source.get(),
+    ...(persistKey.trim() ? { persistKey: persistKey.trim() } : {}),
+    columns: resultColumns,
+    rows: resultRows,
+  };
+}

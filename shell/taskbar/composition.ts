@@ -1,5 +1,6 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // Shared taskbar composition: one widget tree and docking behavior for every host.
+import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import {
   Box,
   Icon,
@@ -20,8 +21,10 @@ export interface TaskbarDependencies {
   isMobile: () => boolean;
   taskbarEdge: ReadSignal<"top" | "bottom" | "left" | "right">;
   isVertical: (edge: string) => boolean;
-  hostsEnabled: () => boolean;
-  setHostedTaskbarDock: (edge: "top" | "bottom" | "left" | "right", thickness: number) => void;
+  /** The renderer gives the taskbar a frame of its own, which it fills. */
+  taskbarOwnsFrame: () => boolean;
+  /** Tell the renderer the taskbar's edge and thickness (taskbar-placement.ts). */
+  placeTaskbar: (edge: "top" | "bottom" | "left" | "right", thickness: number) => void;
   closeStartMenu: () => void;
   initStartMenu: (trigger: Box) => Dispose;
   positionQuickLaunchRoot: (root: Box) => Dispose;
@@ -46,8 +49,8 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     isMobile,
     taskbarEdge,
     isVertical,
-    hostsEnabled,
-    setHostedTaskbarDock,
+    taskbarOwnsFrame,
+    placeTaskbar,
     closeStartMenu,
     initStartMenu,
     positionQuickLaunchRoot,
@@ -75,18 +78,20 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
 
   const root = createTaskbarSurface();
   try {
-    // Hosted surfaces fill their compositor-owned target.
-    if (hostsEnabled()) root.absolute();
+    // Interactive wallpapers keep clear of the bar.
+    root.own(publishDesktopObstacle("taskbar", root));
+    // A taskbar in a renderer-owned frame fills that frame.
+    if (taskbarOwnsFrame()) root.absolute();
     else root.fixed();
     root.size(mobile ? 18 : 15);
     if (mobile) root.padTSafeArea();
     root.own(
       effect(() => {
         const upright = vertical.get();
-        const hosted = hostsEnabled();
+        const hosted = taskbarOwnsFrame();
         if (hosted) {
           const thickness = mobile ? 40 : upright ? 132 : 28;
-          setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
+          placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
         widgetKernel(root)
           .layout({

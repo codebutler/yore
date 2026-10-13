@@ -11,21 +11,29 @@ import { Canvas, type CanvasPaintEvent, type CanvasUpdateEvent } from "./canvas.
 function fakeThread() {
   const log: string[] = [];
   let events: DrawingSurfaceEvents | null = null;
+  let currentAppearance: DrawingAppearance | null = null;
   const thread: DrawingThread = {
     attach(_transfer, size: DrawingSurfaceSize, appearance: DrawingAppearance, e) {
       events = e;
+      currentAppearance = appearance;
       log.push(`attach ${size.width}x${size.height}@${size.density} ${appearance.colorScheme}`);
       return 7;
     },
     resize: (surface, size) => log.push(`resize ${surface} ${size.width}x${size.height}`),
     picture: (surface, frame, picture) =>
       log.push(`picture ${surface} frame=${frame} steps=${picture.length}`),
-    appearance: (surface, a) => log.push(`appearance ${surface} ${a.colorScheme}`),
+    appearance: (surface, a) => {
+      currentAppearance = a;
+      log.push(`appearance ${surface} ${a.colorScheme}`);
+    },
     detach: (surface) => log.push(`detach ${surface}`),
   };
   return {
     thread,
     log,
+    get appearance() {
+      return currentAppearance;
+    },
     /** The thread finished a piece of work (an event handler ran). */
     idle: () => events!.idle(),
     committed: () => events!.committed(),
@@ -141,6 +149,25 @@ test("a theme change repaints without an Update", () => {
   expect(s.t.log).toContain("appearance 7 dark");
   expect(s.paints).toHaveLength(2);
   expect(s.updates).toHaveLength(updates);
+  s.canvas.dispose();
+});
+
+test("a designer canvas uses its preview scheme and the matching theme palette", async () => {
+  const { canvasPainting } = await import("./canvas.ts");
+  const s = setup(false);
+  const painting = canvasPainting(s.canvas);
+  s.t.idle();
+  painting.previewColorScheme("dark");
+  expect(s.t.appearance?.colorScheme).toBe("dark");
+  expect(s.t.appearance?.palette.foreground.rgb).not.toEqual([40, 60, 120]);
+  expect(s.paints).toHaveLength(2);
+  s.t.idle();
+  s.setScheme("dark");
+  expect(s.t.appearance?.colorScheme).toBe("dark");
+  painting.previewColorScheme("light");
+  expect(s.t.appearance?.palette.foreground.rgb).toEqual([40, 60, 120]);
+  painting.previewColorScheme(null);
+  expect(s.t.appearance?.colorScheme).toBe("dark");
   s.canvas.dispose();
 });
 

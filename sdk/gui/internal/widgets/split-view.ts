@@ -71,7 +71,7 @@ export type SplitViewOpts = SplitViewOptions;
  * System.print(split.showA) //> false
  * ```
  *
- * @wren-control icon=blocks size=320x200 min=60x40
+ * @wren-control icon=blocks size=320x200 min=60x40 omit=flow,gridColumns
  * @wren-category Layout
  */
 export class SplitView extends Box {

@@ -32,7 +32,8 @@ try {
   await sheet.waitFor({ timeout: 20_000 });
   const formula = sheet.locator('input[type="text"]').first();
   await formula.waitFor({ timeout: 20_000 });
-  await sheet.locator('td.sheet-cell[data-col="1"][data-row="1"]').waitFor();
+  const grid = sheet.locator('[role="grid"]');
+  await grid.waitFor();
   await page.waitForTimeout(600);
 
   const metrics = await formula.evaluate((input) => {
@@ -54,10 +55,8 @@ try {
   await formula.fill("42");
   await formula.press("Enter");
   await page.waitForTimeout(100);
-  const value = await sheet
-    .locator('td.sheet-cell[data-col="1"][data-row="1"] .sheet-cell-text')
-    .textContent();
-  assert.equal(value, "42");
+  // The grid's cells are retained Text widgets: A1's shows the committed value.
+  await grid.getByText("42", { exact: true }).waitFor({ timeout: 5_000 });
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(metrics));
   console.log("PASS retained Sheet formula value, key commit, and visual geometry");

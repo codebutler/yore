@@ -22,7 +22,8 @@
     "sdk/system/**/*.ts",
     "sdk/net/**/*.ts",
     "sdk/lib/**/*.ts",
-    "sdk/wren/**/*.ts"
+    "sdk/wren/**/*.ts",
+    "sdk/wren/**/*.tsx"
   ],
   "exclude": [
     "apps/**/*.test.ts",
@@ -30,6 +31,8 @@
     "shell/**/*.test.ts",
     "shell/**/*.test.tsx",
     "sdk/**/*.test.ts",
-    "sdk/**/*.fixture.ts"
+    "sdk/**/*.test.tsx",
+    "sdk/**/*.fixture.ts",
+    "sdk/**/*.fixture.tsx"
   ]
 }

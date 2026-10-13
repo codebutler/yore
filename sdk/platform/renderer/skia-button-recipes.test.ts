@@ -188,23 +188,23 @@ test("disabled Tool direct-icon projection follows exact attached nonempty immed
     .child(new Box().flow("column").child(nestedIcon));
   const host = fixture([direct, nested]);
   try {
-    expect(host.style(direct).paint.background).toEqual({ token: "button" });
+    expect(host.style(direct).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
     expect(host.style(nested).paint.background).toEqual({ token: "button" });
     nested.background(rgbColor(1, 2, 3)).flush();
     expect(host.style(nested).paint.background).toEqual(colorPaint(rgbColor(1, 2, 3)));
 
     direct.background(rgbColor(4, 5, 6)).flush();
-    expect(host.style(direct).paint.background).toEqual({ token: "button" });
+    expect(host.style(direct).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
     icon.name("").flush();
     expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(4, 5, 6)));
     icon.name("play").flush();
-    expect(host.style(direct).paint.background).toEqual({ token: "button" });
+    expect(host.style(direct).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
     direct.remove(icon);
     direct.flush();
     expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(4, 5, 6)));
     direct.insert(icon, 0);
     direct.flush();
-    expect(host.style(direct).paint.background).toEqual({ token: "button" });
+    expect(host.style(direct).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
 
     direct.paint({ states: { selected: { background: colorPaint(rgbColor(7, 8, 9)) } } });
     direct.semantics({ selected: true }).flush();

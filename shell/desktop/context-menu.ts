@@ -1,5 +1,5 @@
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-// Desktop right-click menu. Two top-level rows with flyout submenus:
+// Desktop right-click menu. Two flyout submenus and an Appearance shortcut:
 //   Toys ▸ None, <all wallpaper apps>
 //   New  ▸ <every app's `creates:` entries>
 // All menu mechanics (submenus, triangle trick, keyboard nav, click
@@ -7,7 +7,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
 
-import { appsByCategory, currentVisualId, creatableFiles } from "../../sdk/system/apps.ts";
+import { appsByCategory, currentVisualId, creatableFiles, openApp } from "../../sdk/system/apps.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
 import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
 import { cursorPosition } from "../../sdk/system/appearance/internal/cursor.ts";
@@ -76,6 +76,7 @@ export function initDesktopContextMenu() {
           menu: new Menu().replaceItems([
             liveMenu("Toys", wallpaperItems),
             liveMenu("New", newItems),
+            new Menu("Appearance").onClick(() => void openApp("settings-display")),
           ]),
           x,
           y,

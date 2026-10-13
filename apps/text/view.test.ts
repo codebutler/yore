@@ -76,6 +76,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     // …and no code actions: no lightbulb gutter.
     codeActions: null,
     commandLine: false,
+    transparentBackground: false,
     placeholder: null,
     collaboration: null,
   });

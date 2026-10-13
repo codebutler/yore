@@ -136,13 +136,20 @@ as a live Query.
 
 The first record `fn` is true for, or null. Live when read in a formula.
 
+### seed(data)
+
+Starts the Store with records made from the maps in `data`, without adding
+undo steps. Call it before `persist` to provide default data when the file
+does not yet exist. An existing file takes precedence. Returns the Store:
+`Store.new(Todo).seed([{"text": "First", "done": false}]).persist(path)`.
+
 ### persist(path)
 
 Keeps the Store in the file at `path`: read now (`state` goes from
 `"loading"` to `"ready"`, or `"failed"`), saved 400 ms after each change as
 a JSON array of the records' plain shape, and read again when another
 program writes the file — the history then starts over, saying so. A
-missing file is an empty Store. Returns the Store, so
+missing file uses the rows from `seed`, or starts empty. Returns the Store, so
 `Store.new(Todo).persist(path)` reads as one.
 
 ### share(link, name)

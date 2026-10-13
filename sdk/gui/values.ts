@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Controls that show or pick a value: `Slider`, `Progress`, `ColorPicker`, `ColorPickerPanel` — the Toolbox's Values group.
+ * Controls that show or pick a value: `Slider`, `Progress`, and `ColorPicker` in the Toolbox's Values group, plus the shared `ColorPickerPanel`.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.

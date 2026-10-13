@@ -103,7 +103,7 @@ export const TreeDesign: DesignerControl = {
       kind: "font",
       setter: "font",
       reader: "getFont",
-      default: "default 14px",
+      default: "default 16px",
     },
     {
       key: "foreground",

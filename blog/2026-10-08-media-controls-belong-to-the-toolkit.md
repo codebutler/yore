@@ -53,12 +53,14 @@ list. MediaControls now uses the play glyph and appears in those expectations.
 Its generated Properties omit the inherited flow and grid settings so they
 cannot rearrange its internal transport. Cam's new image-encoding import also
 needed an exact dependency-review record against the frozen native inventory;
-that records the intentional change without claiming native camera support.
+that recorded the intentional change without claiming native camera support.
+Main subsequently retired the frozen inventory machinery, so the final merge
+also removes that temporary review record.
 
-Flick already has its own transport, shared between ASCII movies and decoded
-video. Replacing that with a widget bound specifically to MediaPlayer would
-have made its abstraction worse. Its transport stays intact; the obsolete
-native-controls opt-out disappears.
+Flick originally had its own transport, shared between ASCII movies and
+decoded video. The first version preserved it and removed only its obsolete
+native-controls opt-out. Main later retired Flick before this branch landed;
+the integration preserves that deletion.
 
 ## Pixels out, choices in
 

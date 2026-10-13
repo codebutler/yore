@@ -1,12 +1,8 @@
-// Filer — single-pane folder browser. Multi-window (new window per launch
-// unless one already shows the target folder — see filer-window.ts's
-// `openFiler`), so this file has no `create()` factory: like the classic
-// app, the module itself is the registry's instance (module-level
-// show/hide/isVisible/openFile). Every DOM-owning piece (mounting,
-// path-bar/folder-view adoption, followById, the key handler, Find) lives
-// in filer-window.ts (the typed successor to the retired dom-host.js — the
-// last plain-.js dom-host in the codebase); the reactive window lives in
-// view.ts.
+// Filer — a multi-window folder browser. Each window has its own folder tabs,
+// dockable panels and navigation state. Desktop file opens still create or
+// reuse a separate window for their target folder. The module is the
+// registry's multi-instance surface; filer-window.ts owns each window's
+// lifecycle and view.ts builds its retained toolkit chrome.
 
 import {
   openFiler,
@@ -21,9 +17,8 @@ import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file
 // too, NOT `openFiler`, which only opens FOLDERS).
 export const openEntry = openFileEntry;
 
-// Standardized registry surface. Filer is multi-instance — show() always
-// opens a new window at /. hide()/isVisible() are no-ops (matches the
-// classic contract: there is no single "the" Filer window to hide).
+// Standardized registry surface. Filer is multi-instance; there is no single
+// window for hide()/isVisible() to control.
 export function show(): Promise<unknown> {
   return openFiler("/");
 }

@@ -12,7 +12,6 @@ import { MediaPlayer } from "./MediaPlayer.ts";
 import { AudioPlayer } from "./AudioPlayer.ts";
 import { VideoPlayer } from "./VideoPlayer.ts";
 import { PdfPages } from "./PdfPages.ts";
-import { PdfThumbnails } from "./PdfThumbnails.ts";
 import { Slide } from "./Slide.ts";
 import { RichTextFailure } from "./RichTextFailure.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
@@ -32,6 +31,7 @@ import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
 import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
+import { PdfPageSize } from "./PdfPageSize.ts";
 import { PdfDocumentInfo } from "./PdfDocumentInfo.ts";
 import { PdfLoadError } from "./PdfLoadError.ts";
 import { PdfPasswordRequest } from "./PdfPasswordRequest.ts";
@@ -79,7 +79,6 @@ export {
   AudioPlayer,
   VideoPlayer,
   PdfPages,
-  PdfThumbnails,
   Slide,
   RichTextFailure,
   CodeEditorSelection,
@@ -99,6 +98,7 @@ export {
   RichTextContextMenuRequest,
   RichTextEmbedClick,
   RichTextEmbedGeometry,
+  PdfPageSize,
   PdfDocumentInfo,
   PdfLoadError,
   PdfPasswordRequest,
@@ -137,7 +137,7 @@ export {
   SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, PdfThumbnails, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -152,7 +152,6 @@ export const MODULE = {
     AudioPlayer,
     VideoPlayer,
     PdfPages,
-    PdfThumbnails,
     Slide,
     RichTextFailure,
     CodeEditorSelection,
@@ -172,6 +171,7 @@ export const MODULE = {
     RichTextContextMenuRequest,
     RichTextEmbedClick,
     RichTextEmbedGeometry,
+    PdfPageSize,
     PdfDocumentInfo,
     PdfLoadError,
     PdfPasswordRequest,

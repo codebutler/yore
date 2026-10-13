@@ -8,7 +8,7 @@ import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
-import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
+import { closeEffect, openEffect, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { WidgetId } from "../../../gui/widget-kernel.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
@@ -19,6 +19,7 @@ import {
 } from "./window-policy-state.ts";
 import type { DesktopWindowCloseOperation, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
+import { minimizeAnchorRect } from "./minimize-anchors.ts";
 import type {
   WindowEffectsHost,
   WindowEffectRect,
@@ -80,10 +81,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (readLocalStorage("yore.fx.revealDebug") === "1") console.log("[fx-reveal]", ...args);
   }
 
-  function finishTarget(host: WindowEffectsHost, win: Window): void {
-    host.clearMinimizeTarget(frameSystem(win).frameId());
-  }
-
   function finishPlainMinimize(win: Window): void {
     const members = clusterMembers(win);
     windowSystem.minimize(win);
@@ -103,7 +100,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   /**
    * The arrival animation — the close fade's tilt in reverse, or the
-   * interlaced bands while Cyber FX is on — for windows that just became
+   * selected interlaced bands — for windows that just became
    * visible (a fresh mount, or a re-show). Under hosts the effects host plays
    * it from a snapshot; elsewhere the frame's own `.fade-in` transition
    * already draws the plain arrival, so this is a no-op.
@@ -121,7 +118,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       return;
     }
     revealDbg("policy-play", { n: values.length });
-    void host.reveal(effectMembers(values), cyberFx() ? "interlace" : "fade");
+    void host.reveal(effectMembers(values), openEffect());
   }
 
   function requestAttention(value: Window): void {
@@ -165,6 +162,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       return;
     }
     if (!registration.current()) return;
+    // Hosted frames do not paint the CSS visibility transition; animate a
+    // captured frame before the retained hide removes it from the composite.
+    if (!frameSystem(win).frameState().closed && effects().hostsEnabled() && !isMobile())
+      effects().dissolve(closeEffect(), effectMembers(clusterMembers(win)));
     windowSystem.hide(semanticWindow);
   }
 
@@ -285,7 +286,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return;
     {
       const host = effects();
-      const target = host.minimizeTarget(frameSystem(win).frameId());
+      const target = minimizeAnchorRect(win);
       if (!target) {
         busEmit(TOPIC_BEFORE_MINIMIZE, win);
         finishPlainMinimize(win);
@@ -294,7 +295,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
       const members = clusterMembers(win).filter((member) => !isWindowUserClosed(member));
       if (!members.length) {
-        finishTarget(host, win);
         windowSystem.focusPrevious();
         return;
       }
@@ -315,7 +315,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (!transition.current()) continue;
           windowSystem.notifyDeactivated(member);
         }
-        finishTarget(host, win);
         windowSystem.focusPrevious();
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
@@ -361,7 +360,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           frameSystem(member).applyFrameState({ closed: false, minimized: false }),
         ]),
       );
-      const target = host.minimizeTarget(frameSystem(win).frameId());
+      const target = minimizeAnchorRect(win);
       if (!target) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
@@ -369,7 +368,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (expected.get(member)?.current())
             frameSystem(member).applyFrameState({ visible: true });
         }
-        finishTarget(host, win);
         return;
       }
       const done = () => {
@@ -379,7 +377,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           if (expected.get(member)?.current())
             frameSystem(member).applyFrameState({ visible: true });
         }
-        finishTarget(host, win);
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
         void host
@@ -426,9 +423,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       );
   }
 
-  function maximizeWindow(value: Window): void {
+  function maximizeWindow(value: Window, forceMobile = false): void {
     const win = value;
-    if (frameSystem(win).frameState().maximized || !win.canMaximize()) return;
+    if (frameSystem(win).frameState().maximized || (!forceMobile && !win.canMaximize())) return;
     if (snapRegion(win) === null) {
       const { left, top, width, height } = frameSystem(win).authoredGeometry();
       animationState(win).preMaxRect = { left, top, width, height };

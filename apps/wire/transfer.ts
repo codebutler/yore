@@ -540,7 +540,7 @@ function buildRecord(
     };
   }
   if (kind === "image") return { type: "image", file: dataUrl };
-  if (kind === "video") return { type: "movie", creator: "flick", file: dataUrl };
+  if (kind === "video") return { type: "movie", file: dataUrl };
   if (kind === "doc" && (ext === "txt" || ext === "md" || ext === "note")) {
     // Decode the data URL back to text for note-style records.
     return { type: "note", body: dl.name.replace(/\.[^.]+$/, "") };

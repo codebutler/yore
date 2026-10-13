@@ -1,3 +1,5 @@
+import { provideMeshHost } from "../sdk/gui/internal/mesh-host.ts";
+import { createMeshHost } from "../sdk/platform/renderer/mesh-host.ts";
 import { installCursorTracker } from "../sdk/system/appearance/internal/cursor.ts";
 import { installMetaTracker } from "./meta-tracker.ts";
 import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
@@ -27,18 +29,12 @@ import { seedSystemDefaults } from "./system-defaults.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
-import { installDesktopHost } from "../sdk/platform/renderer/dom/compositor.ts";
-import { reportBootPhase } from "./boot-session.ts";
-import { installCyberFx } from "./cyber-fx/index.ts";
-import {
-  notifyDesktopHostLayoutChanged,
-  prepareGridHighlightTitles,
-} from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
+import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
@@ -47,13 +43,17 @@ export interface DesktopBootOptions {
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
   vfs: AppVfs;
+  platform: Pick<DesktopHostPlatform, "desktop">;
 }
 
 export interface DesktopBoot {
   dispose(): Promise<void>;
 }
 
-export async function startDesktop(options: DesktopBootOptions): Promise<DesktopBoot> {
+export async function startDesktop(
+  options: DesktopBootOptions,
+  progress: (label: string, fraction: number) => void = () => {},
+): Promise<DesktopBoot> {
   const stops: Array<() => void | Promise<void>> = [];
   let active = true;
   let virtualNetwork: typeof VirtualNetwork | null = null;
@@ -95,10 +95,10 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
   try {
     own(installMetaTracker());
     own(installCursorTracker());
-    // VFS is already open; the first phase report starts the readout's clock.
-    reportBootPhase("vfs");
 
     // Canvas.painterWorker(url): a TypeScript app's drawing worker.
+    provideMeshHost(createMeshHost);
+    own(() => provideMeshHost(null));
     providePainterWorkers(spawnPainterWorker);
     own(() => providePainterWorkers(null));
     // A Gecko EngineSurface's disc, network and prompts (a program supplies
@@ -125,34 +125,34 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
       ),
     );
 
+    // Providers populate app files, then register from those files before
+    // defaults create shortcuts and the desktop begins listing apps.
+    progress("Discovering applications…", 0.35);
+    const stopProviders = await startAppProviders();
+    if (stopProviders) own(stopProviders);
+
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
-    reportBootPhase("defaults");
+    progress("Preparing your files and settings…", 0.5);
     await seedSystemDefaults(options.environment.services.assets);
 
     // Register the shared layered surface styles before taskbar and desktop
     // startup can create body-mounted toolkit surfaces. The renderer owns this
     // contract; app-styles remains lazy until the first isolated surface needs it.
 
-    // Taskbar must mount before eager apps so Egg can register its tray
+    // Taskbar must mount before eager apps can register their tray
     // icon during boot.
-    reportBootPhase("taskbar");
+    progress("Building the desktop…", 0.55);
     const desktopSession = createDesktopShell(options);
     own(desktopSession.dispose);
-    own(installCyberFx());
 
-    // Permanent html-in-canvas hosts (desktop + nested window canvases + the
-    // taskbar) when the flag is on and the browser supports nesting. The bar
-    // is lifted into the screen host so cube faces capture it with the
-    // desktop. No-op otherwise — plain-DOM desktop; effects fall back to
-    // FLIP/fade/instant/tooltip (no reparent-capture middle path).
-    reportBootPhase("hosts");
-    installDesktopHost();
+    // The renderer's turn with the mounted shell (the DOM renderer installs
+    // its html-in-canvas hosts here when the flag is on).
+    options.platform.desktop.shellMounted();
 
     // Network service: registers its own (always-present) tray icon so the
     // dial-up status is visible from boot. Must run after initTaskbar() so
     // the tray container exists.
-    reportBootPhase("network");
     own(initNetwork());
 
     // Virtual network (vnet): enabled by default, unless the user explicitly
@@ -182,39 +182,14 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     }
 
     // Tray icons are now registered by each app the first time it boots
-    // (Amp on first show, Buzz on first show, Egg eagerly). The
-    // tray icon IS the "this app is running" indicator — no pre-registering
+    // (Amp and Buzz on first show). The tray icon IS the "this app is running"
+    // indicator — no pre-registering
     // from the system.
 
-    // Start the app providers — Wren droplets and made apps
-    // (/Home/Library/Scripts/Droplets/) — BEFORE the Startup folder runs, so
-    // a Startup alias to a droplet resolves like any other app.
-    await startAppProviders();
-
-    // Boot-time autostart: open every entry in /Home/Library/Startup via
-    // the standard file-opener. Empty on a fresh install. Replaces the
-    // per-app `eager: true` boot hook — apps no longer self-register at
-    // boot; whatever the user drops in Startup gets launched.
-    // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
-    // must pass that unless they are explicitly testing the welcome chrome.
-    reportBootPhase("startup");
-    await runStartupItems();
-
-    // Now that every startup item has had a chance to register its tray
-    // icon, drop the bootstrapping flag so subsequent add/remove animates.
-    // Doing this before the await above was racing the async launches —
-    // late registrations slid in.
-    desktopSession.finishBootstrap();
-
-    // Auto-set window title from inner card-title text for any grid-highlight
-    // element that doesn't already have one.
-    prepareGridHighlightTitles();
-
-    reportBootPhase("desktop");
     own(initWindows());
     own(await initDesktop());
-    // Desktop icons may change yore-desktop's box — refresh absolute pins.
-    notifyDesktopHostLayoutChanged();
+    // Desktop icons may change the desktop's box (the DOM hosts re-pin).
+    options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());
     own(initWindowShortcuts());
     own(initVirtualDesktops());
@@ -233,6 +208,14 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     installScriptingBridges();
     own(_uninstallScriptingBridges);
     own(installAwareness());
+
+    // Startup applications can now rely on a complete desktop and services.
+    progress("Preparing Quick Launch…", 0.75);
+    await desktopSession.quickLaunch.ready();
+    progress("Opening startup items…", 0.85);
+    await runStartupItems((name) => progress(`Opening ${name}…`, 0.85));
+    desktopSession.finishBootstrap();
+    progress("Finishing the desktop…", 0.95);
 
     return { dispose };
   } catch (error) {

@@ -4,11 +4,8 @@
 // prints every job's measured peak and names any job that outgrows its number
 // here; raise it then.
 //
-// These live beside the scripts, not in e2e.yml, because `pull_request_target`
-// runs the DEFAULT branch's workflow file for every PR (whatever the PR's
-// base), while the scripts come from the PR head. Numbers in the workflow
-// only reached a PR once they landed on main (#1132 ran every job at the
-// default estimate).
+// Keep estimates beside the scenario runner so the scheduler and its measured
+// budgets can change together without editing the workflow's command list.
 //
 // A label not listed gets run-parallel's DEFAULT_JOB_MB.
 export const MEMORY_ESTIMATES_MB = {

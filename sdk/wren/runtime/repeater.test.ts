@@ -11,7 +11,7 @@ import { startTestRun } from "./test-run.ts";
 import { rowDoc, templateExtent, templateMap, withoutTemplates } from "./repeater-model.ts";
 import { bootFormParts, formBaseSource, formObjects, formRepeaters } from "./prelude.ts";
 
-const SAMPLES = new URL("../../../apps/wrench/samples/", import.meta.url);
+const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
 const todoForm = (): ProjectDoc =>
   parseProject(readFileSync(new URL("todo-form.wrench", SAMPLES), "utf8"));
 

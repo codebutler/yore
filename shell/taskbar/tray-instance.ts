@@ -7,6 +7,7 @@ import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 //
 // Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
+import { publishTrayAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import {
   trayIcons,
   type TrayIcon,
@@ -15,10 +16,9 @@ import {
 import { openMenu } from "../../sdk/gui/menu.ts";
 import type { Menu } from "../../sdk/gui/toolkit.ts";
 import {
-  Icon,
   Box,
   Canvas,
-  Glyph,
+  Icon,
   accentColor,
   computed,
   each,
@@ -98,7 +98,7 @@ export function createTrayInstance({
       }
       const icon = source.get();
       if (typeof icon === "string") return new Icon(icon).w(size).h(size);
-      return new Glyph(null, { box: size, icon: size }).w(size).h(size);
+      return new Icon(null, { box: size, icon: size }).w(size).h(size);
     })
       .inlineFlex()
       .items("center")
@@ -197,6 +197,8 @@ export function createTrayInstance({
         root.ariaLabel(icon.spec.get().label || icon.id);
       }),
     );
+    // A tray-resident window (mounted with this `trayId`) minimizes here.
+    root.own(publishTrayAnchor(icon.id, root));
     // flashActivity() in the model bumps `activity`; each bump is one pulse.
     let flashes = untrack(() => icon.activity.get());
     root.own(

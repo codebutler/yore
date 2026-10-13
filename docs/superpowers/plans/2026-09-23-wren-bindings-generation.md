@@ -688,7 +688,7 @@ rewritten; `help.md` and the Wrench Help pages regenerate.
 ToolButton, ToolbarSeparator, Spacer, StatusBar, SplitView, Sidebar, Tabs/
 TabbedPane, Segmented, SearchField, Panel, Notice, Badge, Tree, DataTable,
 VirtualList/ListRow, IconGrid, HtmlView, WebView, CodeEditor, Console,
-MediaPlayer/AudioPlayer/VideoPlayer, LcdDevice, AssistantCharacter,
+MediaPlayer/AudioPlayer/VideoPlayer, AssistantCharacter,
 DocumentTabs and Link (Decision 6), plus the generator features they need
 (slots, flow containers, `Signal` constructor parameters, generic erasure,
 value classes for `TreeNode`/`DataTableColumn`). The widgets with

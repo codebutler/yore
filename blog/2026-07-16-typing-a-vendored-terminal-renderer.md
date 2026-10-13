@@ -6,7 +6,7 @@ session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [typescript, shell-migration, terminal, ghostty, mediapipe]
 summary: >
   Converting seven media/renderer backends — Terminal's two VT renderers,
-  Flick's two playback backends, Retro's EmulatorJS bridge, Amp's sequencer,
+  Retro's EmulatorJS bridge, Amp's sequencer,
   and Cam's MediaPipe segmenter — to DOM-typed .ts drivers, and the recipe
   for casting an untyped vendored bundle exactly once instead of everywhere.
 ---
@@ -22,8 +22,7 @@ iframe bridge, and (almost) the video backend.
 ## The seven, and why they group oddly
 
 `js/apps/terminal/renderer-ghostty.js` + `renderer-xterm.js` (the two VT100
-backends behind Terminal's "+" menu), `js/apps/flick/asciimation-backend.js` +
-`video-backend.js` (Flick's two playback engines), `js/apps/retro/player.js`
+backends behind Terminal's "+" menu), `js/apps/retro/player.js`
 (the postMessage bridge inside Retro's EmulatorJS iframe), `js/apps/amp/
 sequencer.js` (Amp's two-pane MIDI activity view), and `js/apps/cam/
 segmenter.js` (the MediaPipe Selfie Segmentation wrapper behind Cam's NO BG
@@ -134,7 +133,7 @@ ash cleanly:
 
 ![Terminal tab 2, running xterm.js, echoing "xterm-works" back from the shell](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/c5cefbe96b302d517c29e3030e4769c4.png)
 
-Flick's asciimation autoplayed through several frames of the *Star Wars* ASCII
+The asciimation autoplayed through several frames of the *Star Wars* ASCII
 crawl, and Amp's sequencer — once fed a real MIDI file from `/Home/Music` —
 rendered its per-track colored note grid exactly as before:
 
@@ -165,9 +164,7 @@ and left the real boot to a deploy-preview smoke test.
   loads it needs `type="module"` too — sw.js's transpile doesn't rewrite
   `import`/`export` syntax away.
 - **A shared contract only when two files actually share it.** Terminal's two
-  renderers earned a hoisted `renderer-types.ts`; Flick's two backends earned
-  a hoisted `PlaybackBackend`/`PlaybackCallbacks` (their *opts* shapes differ,
-  but their return contract doesn't). Retro's player and Amp's sequencer had
+  renderers earned a hoisted `renderer-types.ts`; Retro's player and Amp's sequencer had
   nothing to share with anything else in their app, so they didn't get one.
 - **Status text is a better test oracle than a screenshot diff for
   async-loaded content.** "NO BG · 807×429 · 19fps" only renders after a real

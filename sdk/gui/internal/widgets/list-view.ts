@@ -119,6 +119,7 @@ class ItemRow<K extends ListKey> extends Box {
     super();
     this.#item.set(item);
     this.flexRow()
+      .flexNone()
       .gap(6)
       .padX(10)
       .padY(3)
@@ -346,7 +347,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       .relative()
       .semantics({ role: "listbox", focusable: true })
       .focusStop()
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "solid"))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;
         const key = listNavigationKey(event);

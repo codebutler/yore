@@ -10,6 +10,7 @@ import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
+  applySheetLayout,
   applyWindowGroupPresentation,
 } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
@@ -41,6 +42,7 @@ import type {
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import { WindowTitleBar } from "../window-frame/title-bar.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
@@ -53,6 +55,7 @@ import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
@@ -195,6 +198,8 @@ export interface WindowSystem {
   onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
   /** Sets the window's identity in the desktop's policy: its app and instance. */
   configure(identity: WindowFrameIdentity): Window;
+  /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
+  prepareSheet(): Window;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -266,6 +271,7 @@ export class Window extends WindowBody {
       if (!(#system in w)) return w as unknown as WindowSystem;
       return (w.#system ??= {
         frameId: () => w.frameId(),
+        prepareSheet: () => w.prepareSheet(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -312,7 +318,7 @@ export class Window extends WindowBody {
   #label: string;
   #app: string | null = null;
   #instanceKey: string | number | null = null;
-  readonly #frameOptions: WindowFrameOptions;
+  #frameOptions: WindowFrameOptions;
   #groupLead: boolean;
   #independentClose: boolean;
   #independentStack = false;
@@ -576,13 +582,13 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
    * ```
    */
-  show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
-    if (drawing) setWindowDrawing(this, drawing);
-    if (signal && this.#frame.lifecycle !== "mounted") {
-      if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.dispose());
-    }
-    return this.present(owner, { sheet: false, center: false });
+  show(
+    owner: Window | null = null,
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+  ): this {
+    return this.present(owner, { sheet: false, center: false }, signal, drawing, program);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -590,13 +596,22 @@ export class Window extends WindowBody {
   protected present(
     owner: Window | null,
     how: { readonly sheet: boolean; readonly center: boolean },
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
   ): this {
+    if (drawing) setWindowDrawing(this, drawing);
+    if (signal && this.#frame.lifecycle !== "mounted") {
+      if (signal.aborted) throw new Error("the program that showed the window has ended");
+      keepWindow(signal, this, () => this.dispose());
+    }
     if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();
     if (!presenter) throw new Error("there is no desktop to show the window on");
     presenter.present(this, {
       owner,
+      ...(program ? { program } : {}),
       title: this.#label,
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,
@@ -1027,6 +1042,19 @@ export class Window extends WindowBody {
 
   private onFrameEvent(event: WindowFrameEventSink): Dispose {
     return this.#policy.onEvent(event);
+  }
+
+  private prepareSheet(): this {
+    if (this.#frame.lifecycle !== "detached")
+      throw new Error("Sheet presentation must be configured before mounting");
+    if (this.#frameOptions.sheet) return this;
+    this.#frameOptions = Object.freeze({ ...this.#frameOptions, sheet: true, noTitlebar: true });
+    widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
+    this.#frame.replaceChildren(
+      this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
+    );
+    applySheetLayout(this.#frame);
+    return this;
   }
 
   private configure(identity: WindowFrameIdentity): this {

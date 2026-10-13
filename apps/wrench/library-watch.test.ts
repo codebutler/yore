@@ -81,7 +81,9 @@ const STARS = "/Home/Library/Wrench/Controls/Stars.wrench";
 async function starsPack(): Promise<string> {
   const { parseProject } = await import("../../sdk/wren/runtime/project-model.ts");
   const stars = parseProject(
-    await Bun.file(new URL("./samples/star-rating.wrench", import.meta.url)).text(),
+    await Bun.file(
+      new URL("../../test-fixtures/wrench/star-rating.wrench", import.meta.url),
+    ).text(),
   );
   return serializeProject({
     ...stars,

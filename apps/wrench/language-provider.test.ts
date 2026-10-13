@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../test-fixtures/test-app-table.ts";
 import { completionMembersAt } from "../../sdk/platform/renderer/code-editor-completion.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
 import {
@@ -14,7 +14,11 @@ import {
   type WrenLanguageService,
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
-import { parseProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  parseProject,
+  terminalProject,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
 import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -27,7 +31,14 @@ beforeAll(async () => {
 });
 
 async function sample(file: string): Promise<ProjectDoc> {
-  return parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+  const shipped = Bun.file(join(import.meta.dir, "samples", file));
+  return parseProject(
+    await (
+      (await shipped.exists())
+        ? shipped
+        : Bun.file(join(import.meta.dir, "../../test-fixtures/wrench/legacy-samples", file))
+    ).text(),
+  );
 }
 
 function serviceFor(project: ProjectDoc): WrenLanguageService {
@@ -66,11 +77,18 @@ function cell(
   return { definition, hover, members: members?.map((m) => m.name) ?? null, pos };
 }
 
+test("terminal projects complete their attached console API", () => {
+  const project = terminalProject();
+  const svc = serviceFor(project);
+  const members = completionMembersAt(svc.completionScope("m_main"), ["Terminal"], 3);
+  expect(members?.slice(0, 3).map((m) => m.name)).toEqual(["args", "readLine", "write"]);
+});
+
 describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   let p: ProjectDoc;
   let svc: WrenLanguageService;
   beforeAll(async () => {
-    p = await sample("address-book.wrench");
+    p = await fixture("address-book.wrench");
     svc = serviceFor(p);
   });
 
@@ -332,7 +350,12 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       expect.arrayContaining(["addPerson", "split", "summary", "people"]),
     );
     const add = cell(svc, p, "f_1", "_bill.addPerson(name)", "_bill.addPerson");
-    expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
+    expect(add.definition).toEqual({
+      kind: "source",
+      unit: "m_1",
+      line: at(p, "m_1", "addPerson(name as String)", "addPerson").line,
+      col: 3,
+    });
     // A getter's declared result types what it gives.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
     expect(people.hover?.text).toBe("(variable) people as List(of String)");
@@ -341,8 +364,8 @@ describe("Bill Splitter: fields, closures and handler events", () => {
   test("closures see the enclosing names; block parameters are locals", () => {
     const f = cell(svc, p, "f_1", "var f = Fiber.new(fn)", "f");
     expect(f.hover?.text).toBe("(variable) f as Fiber");
-    const s = cell(svc, p, "f_1", '|s| "%(s[', "s");
-    expect(s.hover?.text).toBe("(parameter) s");
+    const s = cell(svc, p, "f_1", '|s as Map(of String, Any)| "%(s[', "s");
+    expect(s.hover?.text).toBe("(parameter) s as Map(of String, Any)");
     // `_bill` inside a closure body is still the form's field.
     const inside = cell(
       svc,
@@ -416,7 +439,11 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       member: "abort",
     });
     const money = cell(svc, p, "m_1", "money(sum)", "money");
-    expect(money.definition).toMatchObject({ kind: "source", unit: "m_1", line: 174 });
+    expect(money.definition).toMatchObject({
+      kind: "source",
+      unit: "m_1",
+      line: at(p, "m_1", "static money(cents as Num)", "money").line,
+    });
   });
 });
 
@@ -453,7 +480,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
   beforeAll(async () => {
     bill = await sample("bill-splitter.wrench");
     clock = await sample("analog-clock.wrench");
-    book = await sample("address-book.wrench");
+    book = await fixture("address-book.wrench");
     beat = await sample("beat-box.wrench");
   });
 
@@ -461,14 +488,16 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const svc = serviceFor(bill);
     expect(
       signatureAt(svc, bill, "f_1", '_bill.addItem("Wine", 3200, "shares", [1, 1, 0])', "3200, "),
-    ).toBe("Bill.addItem(name, cents, [split], parts)");
+    ).toBe(
+      "Bill.addItem(name as String, cents as Num, [split as String], parts as List(of Num) or Null)",
+    );
   });
 
   test("a bare call inside the class: the form's own method", () => {
     const svc = serviceFor(bill);
     expect(
       signatureAt(svc, bill, "f_1", 'return say_("Pick someone in the list to remove.")', "say_("),
-    ).toBe("BillSplitter.say_([text])");
+    ).toBe("BillSplitter.say_([text as String])");
   });
 
   test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
@@ -517,13 +546,13 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const svc = serviceFor(bill);
     const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
     expect(name.hover?.text).toBe("(variable) name as String");
-    const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
+    const i = cell(svc, bill, "f_1", "(0...people.count).map {|i as Num| i == who", "i");
     expect(i.hover?.text).toBe("(parameter) i as Num");
-    // fromJson declares its result: `static fromJson(text) as Bill`.
+    // fromJson declares its result: `static fromJson(text as String) as Bill`.
     const fromJson = svc.resolve(
       "m_1",
       "Bill.fromJson",
-      at(bill, "m_1", "static fromJson(text)", "fromJson"),
+      at(bill, "m_1", "static fromJson(text as String)", "fromJson"),
     );
     expect(fromJson?.type).toEqual({ kind: "class", name: "Bill" });
   });
@@ -640,14 +669,14 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
   async function withLibrary(code?: (c: string) => string) {
     const { resolveLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
     const { libraryUnitId } = await import("./language-provider.ts");
-    let book = await sample("phone-book.wrench");
+    let book = await fixture("phone-book.wrench");
     if (code)
       book = {
         ...book,
         forms: book.forms.map((f) => ({ ...f, doc: { ...f.doc, code: code(f.doc.code) } })),
       };
     const libText = await Bun.file(
-      join(import.meta.dir, "samples", "contacts-library.wrench"),
+      join(import.meta.dir, "../../test-fixtures/wrench", "contacts-library.wrench"),
     ).text();
     const resolved = await resolveLibraries(book, "/Home/Documents/Phone Book.wrench", async (p) =>
       p === LIB ? libText : null,
@@ -696,7 +725,7 @@ describe("a form that places a library's UserControl (F15.5)", () => {
   async function withLibrary() {
     const { resolveLibraries, libraryUnitId } = await import("../../sdk/wren/runtime/libraries.ts");
     const { serializeProject } = await import("../../sdk/wren/runtime/project-model.ts");
-    const stars = await sample("star-rating.wrench");
+    const stars = await fixture("star-rating.wrench");
     const lib = { ...stars, forms: [], project: { ...stars.project, startup: "main" } };
     const p: ProjectDoc = {
       ...stars,
@@ -775,7 +804,7 @@ describe("a control whose type nothing provides (F15.1)", () => {
 
 describe("Star Rating: a UserControl (F15.2)", () => {
   test("its code is a unit; its controls are its members; a placed one is its class", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const svc = serviceFor(p);
     expect(svc.diagnostics("u_rating")).toEqual([]);
     expect(svc.diagnostics("f_1")).toEqual([]);
@@ -797,7 +826,7 @@ describe("Star Rating: a UserControl (F15.2)", () => {
 
 describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", () => {
   test("a form's send to one is private-member; the UserControl's own code is clean", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const form = p.forms[0]!;
     const peeking: ProjectDoc = {
       ...p,
@@ -839,7 +868,7 @@ describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", (
 
 describe("Star Rating: what a UserControl exposes (F15.3)", () => {
   test("its event's e is typed; raise and its forwarded property resolve", async () => {
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const svc = serviceFor(p);
     // The form's handler: e.source is a Rating, e.value a Num.
     const value = cell(svc, p, "f_1", 'heard.text = "%(which): %(e.value)', "e.value");
@@ -856,7 +885,7 @@ describe("Star Rating: what a UserControl exposes (F15.3)", () => {
 
   test("an unannotated pair is a hint; a forward to a control that is gone, a warning", async () => {
     const { userControlProblems } = await import("./language-provider.ts");
-    const p = await sample("star-rating.wrench");
+    const p = await fixture("star-rating.wrench");
     const u = p.userControls[0]!;
     const broken = {
       ...p,
@@ -892,7 +921,7 @@ describe("Records (F16 § 3): the project's Todo in Todo (Code)", () => {
   let p: ProjectDoc;
   let svc: WrenLanguageService;
   beforeAll(async () => {
-    p = await sample("todo-code.wrench");
+    p = await fixture("todo-code.wrench");
     svc = serviceFor(p);
   });
 
@@ -929,3 +958,9 @@ describe("Records (F16 § 3): the project's Todo in Todo (Code)", () => {
     ]);
   });
 });
+
+async function fixture(file: string): Promise<ProjectDoc> {
+  return parseProject(
+    await Bun.file(join(import.meta.dir, "../../test-fixtures/wrench", file)).text(),
+  );
+}

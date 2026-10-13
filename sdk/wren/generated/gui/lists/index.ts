@@ -8,7 +8,6 @@ import { FileTile } from "./FileTile.ts";
 import { FileList } from "./FileList.ts";
 import { FolderList } from "./FolderList.ts";
 import { IconGrid } from "./IconGrid.ts";
-import { IconGridLabel } from "./IconGridLabel.ts";
 import { ListView } from "./ListView.ts";
 import { ListViewRow } from "./ListViewRow.ts";
 import { Select } from "./Select.ts";
@@ -56,7 +55,6 @@ export {
   FileList,
   FolderList,
   IconGrid,
-  IconGridLabel,
   ListView,
   ListViewRow,
   Select,
@@ -99,7 +97,7 @@ export {
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for Lists, DataTable, FileTile, FileList, FolderList, IconGrid, IconGridLabel, ListView, ListViewRow, Select, Tree, Repeater, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, ListViewRowRequest, IndexRange, TreeSelection, TreeContext, TreeKey, TreeReorder, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, ListViewContentHeightChangeEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for Lists, DataTable, FileTile, FileList, FolderList, IconGrid, ListView, ListViewRow, Select, Tree, Repeater, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, ListViewRowRequest, IndexRange, TreeSelection, TreeContext, TreeKey, TreeReorder, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, ListViewContentHeightChangeEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
@@ -110,7 +108,6 @@ export const MODULE = {
     FileList,
     FolderList,
     IconGrid,
-    IconGridLabel,
     ListView,
     ListViewRow,
     Select,

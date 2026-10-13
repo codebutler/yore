@@ -1,0 +1,509 @@
+version: 11
+project:
+  name: Walls
+  description: Grow walls, capture territory, and dodge bouncing balls.
+  defaultTarget: walls-app
+  icon: px-volleyball
+  app:
+    scheme: walls
+    entries:
+      - id: walls
+        label: Walls
+        kind: wallpaper
+        category: wallpaper
+        startup: f_desktop
+      - id: walls-app
+        label: Walls
+        kind: app
+        category: game
+        startup: f_window
+forms:
+  - id: f_desktop
+    form:
+      name: WallsDesktop
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_desktopboard
+        type: Canvas
+        name: desktopBoard
+        x: 0
+        y: 0
+        width: 640
+        height: 480
+        tabIndex: 0
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+      import "system/program" for Program
+      import "system/screen" for Screen, ScreenPointerEvent
+
+      class WallsDesktop is Form {
+        _game as WallsGame
+        formLoad(e as Any) {
+          _game = WallsGame.new(true)
+          desktopBoard.animate = true
+          Screen.onPointer {|pointer as ScreenPointerEvent|
+            if (pointer.phase == "move") _game.moveCursor(pointer.x, pointer.y)
+            if (pointer.phase == "down" && pointer.button == "left" && !pointer.overChrome) {
+              _game.press(pointer.x, pointer.y, "left")
+            }
+          }
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "Escape") Program.end()
+          if (e.key == " ") _game.turn()
+        }
+        boardMouseDown(e as Any) { _game.press(e.x, e.y, e.button) }
+        boardMouseMove(e as Any) { _game.moveCursor(e.x, e.y) }
+        boardUpdate(e as CanvasUpdateEvent) { _game.step(e.elapsed.min(0.033)) }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+  - id: f_window
+    form:
+      name: WallsWindow
+      text: Walls
+      width: 640
+      height: 480
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_new
+        type: Button
+        name: newButton
+        x: 8
+        y: 4
+        width: 90
+        height: 26
+        tabIndex: 0
+        handlers:
+          Click: newClick
+        props:
+          text: New Game
+      - id: c_direction
+        type: Button
+        name: directionButton
+        x: 104
+        y: 4
+        width: 70
+        height: 26
+        tabIndex: 1
+        handlers:
+          Click: directionClick
+        props:
+          text: Vertical
+      - id: c_score
+        type: Text
+        name: scoreText
+        x: 184
+        y: 9
+        width: 180
+        height: 20
+        tabIndex: 2
+        props:
+          text: "Level 1 · Lives 3 · 0%"
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 34
+        width: 640
+        height: 420
+        tabIndex: 3
+        handlers:
+          MouseDown: boardMouseDown
+          MouseMove: boardMouseMove
+          Paint: boardPaint
+          Update: boardUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
+      import "gui/toolkit" for KeySample
+
+      class WallsWindow is Form {
+        _game as WallsGame
+        formLoad(e as Any) {
+          _game = WallsGame.new(false)
+          board.animate = true
+        }
+        sync_() {
+          scoreText.text = "Level %(_game.level) · Lives %(_game.lives) · %(_game.coverage) percent · Score %(_game.score)"
+          directionButton.text = _game.direction == "v" ? "Vertical" : "Horizontal"
+        }
+        newClick(e as Any) {
+          _game.reset()
+          sync_()
+        }
+        directionClick(e as Any) {
+          _game.turn()
+          sync_()
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == " ") {
+            _game.turn()
+            sync_()
+          }
+        }
+        boardMouseDown(e as Any) {
+          _game.press(e.x, e.y, e.button)
+          sync_()
+        }
+        boardMouseMove(e as Any) { _game.moveCursor(e.x, e.y) }
+        boardUpdate(e as CanvasUpdateEvent) {
+          _game.step(e.elapsed.min(0.033))
+          sync_()
+        }
+        boardPaint(e as CanvasPaintEvent) {
+          _game.resize(e.painter.width, e.painter.height)
+          _game.paint(e.painter)
+        }
+      }
+modules:
+  - id: m_walls
+    name: WallsGame
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/font" for Font
+      import "system/screen" for Screen
+      import "random" for Random
+
+      class WallsGame {
+        _desktop as Bool
+        _random as Random
+        _width as Num
+        _height as Num
+        _cols as Num
+        _rows as Num
+        _permanent as List(of Num)
+        _obstacles as List(of Bool)
+        _balls as Any
+        _wall as Any
+        _level as Num
+        _lives as Num
+        _score as Num
+        _coverage as Num
+        _direction as String
+        _phase as String
+        _cursorX as Num
+        _cursorY as Num
+
+        construct new(desktop as Bool) {
+          _desktop = desktop
+          _random = Random.new()
+          _width = 0
+          _height = 0
+          _cols = 0
+          _rows = 0
+          _permanent = []
+          _obstacles = []
+          _balls = []
+          _wall = null
+          _level = 1
+          _lives = 3
+          _score = 0
+          _coverage = 0
+          _direction = "v"
+          _phase = "play"
+          _cursorX = 0
+          _cursorY = 0
+        }
+        level { _level }
+        lives { _lives }
+        score { _score }
+        coverage { (_coverage * 100).floor }
+        direction { _direction }
+        phase { _phase }
+        resize(width as Num, height as Num) {
+          var cols = (width / 10).ceil
+          var rows = (height / 10).ceil
+          if (cols == _cols && rows == _rows) return
+          _width = width
+          _height = height
+          _cols = cols
+          _rows = rows
+          reset()
+        }
+        markObstacles_() {
+          _obstacles = List.filled(_cols * _rows, false)
+          if (!_desktop) return
+          for (rect in Screen.obstacles()) {
+            var c0 = (rect.left / 10).floor.max(0).min(_cols)
+            var c1 = ((rect.left + rect.width) / 10).ceil.max(0).min(_cols)
+            var r0 = (rect.top / 10).floor.max(0).min(_rows)
+            var r1 = ((rect.top + rect.height) / 10).ceil.max(0).min(_rows)
+            for (r in r0...r1) {
+              for (c in c0...c1) _obstacles[r * _cols + c] = true
+            }
+          }
+        }
+        solid_(c as Num, r as Num) {
+          if (c < 0 || r < 0 || c >= _cols || r >= _rows) return true
+          var i = r * _cols + c
+          return _permanent[i] != 0 || _obstacles[i]
+        }
+        collide_(x as Num, y as Num) {
+          if (x < 6 || x > _width - 6 || y < 6 || y > _height - 6) return true
+          for (r in ((y - 6) / 10).floor..((y + 6) / 10).floor) {
+            for (c in ((x - 6) / 10).floor..((x + 6) / 10).floor) {
+              if (solid_(c, r)) return true
+            }
+          }
+          return false
+        }
+        spawn_() {
+          _balls = []
+          for (i in 0...(_level + 1)) {
+            var x = _width / 2
+            var y = _height / 2
+            for (attempt in 0...200) {
+              x = 6 + _random.float() * (_width - 12).max(1)
+              y = 6 + _random.float() * (_height - 12).max(1)
+              if (!collide_(x, y)) break
+            }
+            var angle = (_random.float() * 0.5 + 0.25) * Num.pi + _random.int(4) * Num.pi / 2
+            _balls.add({"x": x, "y": y, "vx": angle.cos * 180, "vy": angle.sin * 180})
+          }
+        }
+        startLevel_() {
+          _phase = "play"
+          _wall = null
+          _permanent = List.filled(_cols * _rows, 0)
+          markObstacles_()
+          spawn_()
+          _coverage = 0
+        }
+        reset() {
+          _level = 1
+          _lives = 3
+          _score = 0
+          _direction = "v"
+          startLevel_()
+        }
+        turn() { _direction = _direction == "v" ? "h" : "v" }
+        moveCursor(x as Num, y as Num) {
+          _cursorX = x
+          _cursorY = y
+        }
+        press(x as Num, y as Num, button as String) {
+          if (button != "left") return
+          if (_phase == "gameover") {
+            reset()
+            return
+          }
+          if (_phase == "levelclear") {
+            _level = _level + 1
+            _lives = _lives + 1
+            startLevel_()
+            return
+          }
+          if (_wall != null) return
+          markObstacles_()
+          var cx = (x / 10).floor
+          var cy = (y / 10).floor
+          if (solid_(cx, cy)) return
+          _wall = {"cx": cx, "cy": cy, "dir": _direction,
+            "end1": 0, "end2": 0, "lock1": false, "lock2": false}
+        }
+        tipSolid_(wall as Any, sign as Num, end as Num) {
+          var next = end.floor + 1
+          if (wall["dir"] == "v") return solid_(wall["cx"], wall["cy"] + sign * next)
+          return solid_(wall["cx"] + sign * next, wall["cy"])
+        }
+        advance_(wall as Any, sign as Num, end as Num, cells as Num) {
+          var remaining = cells
+          var current = end
+          while (remaining > 0) {
+            var next = current.floor + 1
+            if (wall["dir"] == "v" ? solid_(wall["cx"], wall["cy"] + sign * next) :
+                solid_(wall["cx"] + sign * next, wall["cy"])) return current.floor
+            var increment = remaining.min(next - current)
+            current = current + increment
+            remaining = remaining - increment
+          }
+          return current
+        }
+        wallBounds_(wall as Any) {
+          var a = wall["end1"].floor
+          var b = wall["end2"].floor
+          if (wall["dir"] == "v") return [wall["cx"] * 10, (wall["cy"] - a) * 10, 10, (a + b + 1) * 10]
+          return [(wall["cx"] - a) * 10, wall["cy"] * 10, (a + b + 1) * 10, 10]
+        }
+        updateWall_(dt as Num) {
+          if (_wall == null) return
+          var wall = _wall
+          var step = 700 * dt / 10
+          if (!wall["lock1"]) wall["end1"] = advance_(wall, -1, wall["end1"], step)
+          if (!wall["lock2"]) wall["end2"] = advance_(wall, 1, wall["end2"], step)
+          wall["lock1"] = wall["lock1"] || tipSolid_(wall, -1, wall["end1"])
+          wall["lock2"] = wall["lock2"] || tipSolid_(wall, 1, wall["end2"])
+          var bounds = wallBounds_(wall)
+          for (ball in _balls) {
+            if (ball["x"] + 6 > bounds[0] && ball["x"] - 6 < bounds[0] + bounds[2] &&
+                ball["y"] + 6 > bounds[1] && ball["y"] - 6 < bounds[1] + bounds[3]) {
+              _wall = null
+              _lives = _lives - 1
+              if (_lives <= 0) _phase = "gameover"
+              return
+            }
+          }
+          if (wall["lock1"] && wall["lock2"]) commit_(wall)
+        }
+        commit_(wall as Any) {
+          var a = wall["end1"].floor
+          var b = wall["end2"].floor
+          for (offset in -a..b) {
+            var c = wall["cx"] + (wall["dir"] == "h" ? offset : 0)
+            var r = wall["cy"] + (wall["dir"] == "v" ? offset : 0)
+            if (c >= 0 && r >= 0 && c < _cols && r < _rows) _permanent[r * _cols + c] = 2
+          }
+          _wall = null
+          capture_()
+          var area = 0
+          var filled = 0
+          for (i in 0..._permanent.count) {
+            if (_obstacles[i]) continue
+            if (_permanent[i] == 0 || _permanent[i] == 3) area = area + 1
+            if (_permanent[i] == 3) filled = filled + 1
+          }
+          _coverage = area == 0 ? 1 : filled / area
+          if (_coverage >= 0.75) {
+            _phase = "levelclear"
+            _score = _score + (_coverage * 100).floor * 10 * _level
+          }
+        }
+        capture_() {
+          var seen = List.filled(_permanent.count, false)
+          var queue = []
+          for (ball in _balls) {
+            var c = (ball["x"] / 10).floor
+            var r = (ball["y"] / 10).floor
+            var seed = -1
+            for (radius in 0...20) {
+              if (seed >= 0) break
+              for (dy in -radius..radius) {
+                for (dx in -radius..radius) {
+                  var x = c + dx
+                  var y = r + dy
+                  if (!solid_(x, y)) {
+                    seed = y * _cols + x
+                    break
+                  }
+                }
+                if (seed >= 0) break
+              }
+            }
+            if (seed >= 0 && !seen[seed]) {
+              seen[seed] = true
+              queue.add(seed)
+            }
+          }
+          var head = 0
+          while (head < queue.count) {
+            var i = queue[head]
+            head = head + 1
+            var c = i % _cols
+            var r = (i / _cols).floor
+            for (neighbor in [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) {
+              var x = neighbor[0]
+              var y = neighbor[1]
+              if (x < 0 || y < 0 || x >= _cols || y >= _rows) continue
+              var index = y * _cols + x
+              if (!seen[index] && !solid_(x, y)) {
+                seen[index] = true
+                queue.add(index)
+              }
+            }
+          }
+          for (i in 0..._permanent.count) {
+            if (!seen[i] && _permanent[i] == 0 && !_obstacles[i]) _permanent[i] = 3
+          }
+        }
+        step(dt as Num) {
+          if (_phase != "play") return
+          markObstacles_()
+          updateWall_(dt)
+          for (ball in _balls) {
+            var x = ball["x"] + ball["vx"] * dt
+            if (collide_(x, ball["y"])) { ball["vx"] = -ball["vx"] } else { ball["x"] = x }
+            var y = ball["y"] + ball["vy"] * dt
+            if (collide_(ball["x"], y)) { ball["vy"] = -ball["vy"] } else { ball["y"] = y }
+          }
+        }
+        paint(p as Painter) {
+          if (_desktop) { p.clear() } else { p.clear(Color.window) }
+          var captured = Paint.new().color(Color.adaptive("#a5c4e8", "#274063")).alpha(0.75)
+          var wallInk = Paint.new().color(Color.adaptive("#28468c", "#8cc3ff"))
+          var ballInk = Paint.new().color(Color.adaptive("#143278", "#e2efff"))
+          for (i in 0..._permanent.count) {
+            var x = i % _cols * 10
+            var y = (i / _cols).floor * 10
+            if (_permanent[i] == 3) p.drawRect(x, y, 10, 10, captured)
+            if (_permanent[i] == 2) p.drawRect(x, y, 10, 10, wallInk)
+          }
+          if (_wall != null) {
+            var bounds = wallBounds_(_wall)
+            p.drawRect(bounds[0], bounds[1], bounds[2], bounds[3], wallInk)
+          }
+          for (ball in _balls) p.drawCircle(ball["x"], ball["y"], 6, ballInk)
+          if (_desktop) {
+            p.drawRect(20, 20, 300, 36, Paint.new().color(Color.adaptive("#ffffff", "#142139")).alpha(0.9))
+          p.drawText("WALLS · LV %(_level) · %((_coverage * 100).floor) percent", 32, 44, wallInk, Font.new("", 20))
+          }
+          if (_phase != "play") {
+            var caption = _phase == "levelclear" ? "LEVEL CLEAR" : "GAME OVER"
+            var font = Font.new("", 56)
+            p.drawText(caption, (_width - p.measureText(caption, font)) / 2, _height / 2, wallInk, font)
+          }
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Walls
+
+      Fence off the playfield while bouncing balls try to break through — a take on
+      the arcade classic Qix / Jezzball.
+
+      ## How to play
+
+      Click to start building a wall that grows outward from that point. When the
+      wall reaches a boundary or another wall, it locks in and seals off the area
+      behind it. Capture enough of the field — 75% or more — to clear the level. But
+      if a bouncing ball strikes a wall while it's still growing, you lose a life.
+
+      ## Controls
+
+      | Action  | Effect                                             |
+      | ------- | -------------------------------------------------- |
+      | Click   | Start a wall at that spot                          |
+      | `Space` | Toggle wall direction (vertical / horizontal)      |
+      | `Esc`   | Quit                                               |
+      | Click   | Restart / advance after a game over or level clear |
+
+      ## Tips
+
+      - Build walls when the balls are far away from where you're sealing.
+      - Carve off small sections at a time to limit your exposure.
+      - Set the wall direction before you click so it grows the way you want.

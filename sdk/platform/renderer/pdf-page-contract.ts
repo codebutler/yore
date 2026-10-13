@@ -1,7 +1,7 @@
 // The closed contract between a PDF page surface (sdk/gui's internal
 // PdfPageView) and its realization: one page of an open document, drawn at a
 // scale. Which pages to draw, when, how they are laid out and what Find found
-// are the viewer's (sdk/gui PdfPages/PdfThumbnails); the realization only
+// are the caller's (sdk/gui PdfPages or an app); the realization only
 // rasterizes the page, lays its text out for selection and marks the ranges it
 // is given. The document is named by its engine id (sdk/platform/pdf.ts).
 

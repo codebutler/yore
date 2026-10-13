@@ -234,3 +234,11 @@ test("document loading waits for admission and preserves failure identity", asyn
   });
   expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
 });
+
+test("editability can be configured before the editor is mounted", () => {
+  const editor = new RichTextEditor("word-processor");
+  editor.setEditable(false);
+  expect(editor.state.control.readOnly).toBe(true);
+  editor.setEditable(true);
+  expect(editor.state.control.readOnly).toBe(false);
+});

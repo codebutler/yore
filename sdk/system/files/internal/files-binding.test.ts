@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as files from "../../files.ts";
 import { bindFileSystem } from "./files-binding.ts";
-import { createNativeVfs } from "./native-vfs.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 
 test("the existing public file policy reads and writes the bound real native VFS", async () => {

@@ -34,6 +34,20 @@ describe("Program.resource", () => {
     run.vm.dispose();
   });
 
+  test("reads embedded bytes without a project folder, ahead of sidecar files", async () => {
+    const p = {
+      ...project(`    var bytes = Program.resource("inside.bin")
+    System.print(bytes.bytes[0])`),
+      resources: [{ name: "inside.bin", base64: "TQ==" }],
+    };
+    const run = await startTestRun(p, {
+      resources: new Map([["inside.bin", new Uint8Array([65])]]),
+    });
+    expect(run.vm.output()).toBe("77\n");
+    expect(run.vm.errors()).toEqual([]);
+    run.vm.dispose();
+  });
+
   test("a name that is not there is NOT_FOUND", async () => {
     const run = await startTestRun(
       project(`    var f = Fiber.new { Program.resource("gone.mid") }

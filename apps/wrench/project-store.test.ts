@@ -4,14 +4,99 @@ import { addControl } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
   parseProject,
+  projectResource,
   serializeProject,
   STARTUP_MAIN,
   DEFAULT_APP_SPEC,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { MAIN_WINDOW, createProjectStore, designTabId, codeTabId } from "./project-store.ts";
+import {
+  MAIN_WINDOW,
+  createProjectStore,
+  designTabId,
+  codeTabId,
+  resourceTabId,
+  storeDataTabId,
+  parseTabId,
+} from "./project-store.ts";
 
 describe("project store", () => {
+  test("editing a form keeps embedded resources in the saved project", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    store.addForm();
+    expect(parseProject(store.serialize()).resources).toEqual([
+      { name: "data.json", base64: "e30=" },
+    ]);
+  });
+
+  test("editing an embedded resource saves its bytes and respects project locks", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    expect(store.setResource("data.json", new TextEncoder().encode('{"word":"café"}'))).toBeNull();
+    const saved = parseProject(store.serialize());
+    expect(new TextDecoder().decode(projectResource(saved, "data.json")!)).toBe('{"word":"café"}');
+    expect(store.setResource("missing.json", new Uint8Array())).toContain("no resource");
+    store.running.set(true);
+    expect(store.setResource("data.json", new Uint8Array())).toContain("running");
+    store.running.set(false);
+    store.readOnly.set(true);
+    expect(store.setResource("data.json", new Uint8Array())).toContain("read only");
+  });
+
+  test("Markdown resources stay readable when added and edited", () => {
+    const store = createProjectStore(blankProject());
+    expect(store.addResource("Help.md", new TextEncoder().encode("# Help\n"))).toBeNull();
+    expect(store.serialize()).toContain("name: Help.md\n    text: |\n      # Help");
+    expect(store.setResource("Help.md", new TextEncoder().encode("# Café\n"))).toBeNull();
+    expect(parseProject(store.serialize()).resources).toEqual([
+      { name: "Help.md", text: "# Café\n" },
+    ]);
+  });
+
+  test("an embedded resource opens, closes, and restores as a document tab", () => {
+    const store = createProjectStore({
+      ...blankProject(),
+      resources: [{ name: "data.json", base64: "e30=" }],
+    });
+    const id = resourceTabId("data.json");
+    store.openResource("data.json");
+    expect(store.activeTab.get()).toBe(id);
+    expect(store.tabs.get().find((tab) => tab.id === id)?.kind).toBe("resource");
+    store.closeTab(id);
+    expect(store.tabs.get().some((tab) => tab.id === id)).toBe(false);
+    expect(store.restoreTabs([id])).toEqual([id]);
+    expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
+    store.openResource("missing.json");
+    expect(store.tabs.get().map((tab) => tab.id)).toEqual([id]);
+  });
+
+  test("Store data tabs are unique, belong to their form, and restore only existing Stores", () => {
+    const project = createProjectStore(blankProject());
+    const first = project.activeForm.get();
+    const form = project.storeOf(first)!;
+    const item = form.addTrayItem("Store")!;
+    const id = storeDataTabId(first, item);
+    project.addForm();
+    project.openStoreData(first, item);
+    project.openStoreData(first, item);
+    expect(project.tabs.get().filter((tab) => tab.id === id)).toHaveLength(1);
+    expect(project.activeTab.get()).toBe(id);
+    expect(project.activeForm.get()).toBe(first);
+    expect(parseTabId(id)).toEqual({ id, kind: "data", unit: first, item });
+    expect(project.restoreTabs([id, storeDataTabId(first, "gone")])).toEqual([id]);
+    project.closeTab(id);
+    project.openStoreData(first, "gone");
+    expect(project.tabs.get()).toEqual([]);
+    project.openStoreData(first, item);
+    project.removeForm(first);
+    expect(project.tabs.get().some((tab) => tab.id === id)).toBe(false);
+  });
+
   test("starts on the startup form's designer; the panels follow the active form", () => {
     const store = createProjectStore(blankProject());
     expect(store.tabs.get().map((t) => t.id)).toEqual(["design:f_1"]);
@@ -129,14 +214,15 @@ describe("project store", () => {
     store.follow.applyChange({ type: "create", token: "Text", x: 0, y: 0, dragged: false });
     const mod = store.addModule();
     store.setModuleCode(mod, "class Main {\n  static run() {}\n}\n");
-    store.setInfo({ startup: STARTUP_MAIN, name: "Demo" });
+    store.setInfo({ name: "Demo" });
     expect(seen.length).toBe(4);
     const text = store.serialize();
     expect(serializeProject(parseProject(text))).toBe(text);
     expect(parseProject(text).project).toEqual({
       name: "Demo",
       description: "",
-      startup: STARTUP_MAIN,
+      defaultTarget: "",
+      startup: "f_1",
       icon: "",
       app: DEFAULT_APP_SPEC,
     });
@@ -369,7 +455,9 @@ describe("Controls packs (F15.5)", () => {
     const { parseLibrary } = await import("../../sdk/wren/runtime/libraries.ts");
     const STARS = "/Home/Library/Wrench/Controls/Stars.wrench";
     const stars = parseProject(
-      await Bun.file(new URL("./samples/star-rating.wrench", import.meta.url)).text(),
+      await Bun.file(
+        new URL("../../test-fixtures/wrench/star-rating.wrench", import.meta.url),
+      ).text(),
     );
     const pack = parseLibrary(
       STARS,
@@ -408,6 +496,12 @@ describe("Records (F16 § 3)", () => {
     expect(store.records.get().map((r) => r.name)).toEqual(["Record1"]);
     expect(store.renameRecord(id, "Form1")).toMatch(/already the form Form1/);
     expect(store.renameRecord(id, "Todo")).toBeNull();
+    store.openRecord(id);
+    expect(store.activeTab.get()).toBe(`record:${id}`);
+    expect(store.tabs.get().filter((tab) => tab.id === `record:${id}`)).toHaveLength(1);
+    store.openRecord(id);
+    expect(store.tabs.get().filter((tab) => tab.id === `record:${id}`)).toHaveLength(1);
+    expect(store.restoreTabs([`record:${id}`])).toEqual([`record:${id}`]);
     store.setRecordSpec(
       id,
       [
@@ -433,5 +527,29 @@ describe("Records (F16 § 3)", () => {
     expect(store.renameModule(mod, "TodoData")).toMatch(/plain shape/);
     store.removeRecord(id);
     expect(store.snapshot().records).toEqual([]);
+    expect(store.tabs.get().some((tab) => tab.id === `record:${id}`)).toBe(false);
   });
+});
+
+test("importing and removing model resources persists bytes, closes tabs, and respects locks", () => {
+  const store = createProjectStore(blankProject());
+  const bytes = new TextEncoder().encode("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+  expect(store.addResource("triangle.obj", bytes)).toBeNull();
+  expect(projectResource(parseProject(store.serialize()), "triangle.obj")).toEqual(bytes);
+  expect(store.addResource("triangle.obj", bytes)).toContain("already exists");
+  expect(store.addResource("../bad.obj", bytes)).toContain("plain resource");
+  store.openResource("triangle.obj");
+  store.running.set(true);
+  expect(store.addResource("other.obj", bytes)).toContain("running");
+  store.removeResource("triangle.obj");
+  expect(store.tabs.get().some((t) => t.id === resourceTabId("triangle.obj"))).toBe(true);
+  store.running.set(false);
+  store.readOnly.set(true);
+  expect(store.addResource("other.obj", bytes)).toContain("read only");
+  store.removeResource("triangle.obj");
+  expect(projectResource(store.snapshot(), "triangle.obj")).toEqual(bytes);
+  store.readOnly.set(false);
+  store.removeResource("triangle.obj");
+  expect(projectResource(store.snapshot(), "triangle.obj")).toBeNull();
+  expect(store.tabs.get().some((t) => t.kind === "resource")).toBe(false);
 });

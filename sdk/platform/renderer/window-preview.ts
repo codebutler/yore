@@ -1,5 +1,3 @@
-import { hostsEnabled } from "./dom/compositor.ts";
-
 interface PreviewOwner {
   readonly available: () => boolean;
   readonly previous: PreviewOwner | null;
@@ -19,5 +17,6 @@ export function registerWindowPreviews(available: () => boolean): () => void {
   };
 }
 export function previewCaptureEnabled(): boolean {
-  return owner ? owner.available() : hostsEnabled();
+  // No renderer registered: nothing can mirror a window.
+  return owner ? owner.available() : false;
 }

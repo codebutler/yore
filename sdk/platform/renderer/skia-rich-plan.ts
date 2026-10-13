@@ -2,7 +2,7 @@ import { resolveRichFontStack } from "./rich-text-families.ts";
 import { richParagraphLayoutStyle } from "./rich-text-style.ts";
 import type { RichComputedStyle, RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichParagraphPlan } from "./skia-rich-document.ts";
-import type { StyledParagraphPaint } from "./skia-paragraph.ts";
+import type { ParagraphRangeFormat, StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor } from "./skia-api.ts";
 
 type Paragraph = Extract<RichStyleFlow, { kind: "paragraph" }>;
@@ -41,6 +41,9 @@ export function skiaRichParagraphPlan(
   placement: RichParagraphPlacement,
   fonts: Parameters<typeof resolveRichFontStack>[1],
   paint: Pick<StyledParagraphPaint, "color">,
+  /** The box an embedded object takes in the line (its art is the host's to
+   * draw); without it, an object is refused. */
+  object?: (run: Paragraph["runs"][number]) => NonNullable<ParagraphRangeFormat["box"]>,
 ): { readonly plan: RichParagraphPlan; readonly missingFamilies: readonly string[] } {
   const base = paragraph.computed;
   const direction = richParagraphLayoutStyle(base.paragraph);
@@ -62,7 +65,23 @@ export function skiaRichParagraphPlan(
   const fontFamilies = font(base);
   const backgrounds: { start: number; end: number; color: InputColor }[] = [];
   const ranges = paragraph.runs.map((run) => {
-    if (run.kind === "embed") throw new Error("Rich paragraph embed requires object layout");
+    if (run.kind === "embed") {
+      if (!object) throw new Error("Rich paragraph embed requires object layout");
+      // An atomic inline box: decorations and inline backgrounds do not reach
+      // into it, but a raised or lowered baseline carries it along.
+      return Object.freeze({
+        start: run.start,
+        end: run.end,
+        format: Object.freeze({
+          fontFamilies: font(run.computed),
+          scale: run.computed.size / base.size,
+          box: Object.freeze({ ...object(run) }),
+          ...(run.computed.text.baselineShift
+            ? { baselineShift: run.computed.text.baselineShift }
+            : {}),
+        }),
+      });
+    }
     if (run.computed.paragraph.direction !== base.paragraph.direction)
       throw new Error("Rich inline direction requires bidi context layout");
     const text = run.computed.text;

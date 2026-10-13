@@ -5,7 +5,538 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-08T01:32:00Z</updated>
+  <updated>2026-10-12T21:39:16Z</updated>
+  <entry>
+    <title>When the form had no app</title>
+    <id>2026-10-12-when-the-form-had-no-app</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-when-the-form-had-no-app.md"/>
+    <published>2026-10-12T21:39:16Z</published>
+    <updated>2026-10-12T21:39:16Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="apps"/>
+    <category term="debugging"/>
+    <summary>Restoring Calc and Clock after their move to Wren uncovered a window ownership gap and led to editable designer forms.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1651" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-12-when-the-form-had-no-app.md"/>
+  </entry>
+  <entry>
+    <title>A console needs to know which VM it is talking to</title>
+    <id>2026-10-12-buzz-console-vm-inspection</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-buzz-console-vm-inspection.md"/>
+    <published>2026-10-12T18:55:35Z</published>
+    <updated>2026-10-12T18:55:35Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="buzz"/>
+    <category term="wren"/>
+    <category term="debugging"/>
+    <category term="service-worker"/>
+    <summary>A boot failure exposed Buzz&#39;s opaque script console. Fixing the boot path led to a selectable script REPL and live Wren globals in Buzz and Scribe.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1650" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-12-buzz-console-vm-inspection.md"/>
+  </entry>
+  <entry>
+    <title>The games were still there, but Start could not see them</title>
+    <id>2026-10-12-games-back-in-start</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-games-back-in-start.md"/>
+    <published>2026-10-12T15:49:35Z</published>
+    <updated>2026-10-12T15:49:35Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="start-menu"/>
+    <summary>Fourteen Wrench game projects now launch from Games in Start. The first pass missed the example-only games, and a browser launch uncovered a missing bundled library. Their Help pages now live inside the projects and can be edited in Wrench.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1647" title="Pull request"/>
+    <link rel="related" href="https://chatgpt.com/codex/tasks/01a130c6-346c-7111-a56a-4cc3c786401f" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-games-back-in-start.md"/>
+  </entry>
+  <entry>
+    <title>Games on Retro&#39;s shelf</title>
+    <id>2026-10-12-retro-games-on-the-shelf</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-retro-games-on-the-shelf.md"/>
+    <published>2026-10-12T14:13:40Z</published>
+    <updated>2026-10-12T14:13:40Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="retro"/>
+    <category term="games"/>
+    <category term="gallery"/>
+    <category term="files"/>
+    <category term="toolkit"/>
+    <summary>Retro traded its drop-down menus and empty launch screen for an icon toolbar and a gallery that follows the games in Home/Games. A fresh-browser test exposed a race between launching the app and seeding the bundled ROMs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1645" title="Pull request"/>
+    <link rel="related" href="https://chatgpt.com/codex/tasks/01a13068-6e75-7e22-bff2-0687af0ec917" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-retro-games-on-the-shelf.md"/>
+  </entry>
+  <entry>
+    <title>Scribe’s panels find their place</title>
+    <id>2026-10-12-scribe-panels-find-their-place</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-scribe-panels-find-their-place.md"/>
+    <published>2026-10-12T13:24:09Z</published>
+    <updated>2026-10-12T13:24:09Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="scribe"/>
+    <category term="toolkit"/>
+    <category term="docking"/>
+    <summary>Scribe adopts the shared dock layout for its console, navigation, debugger, and history, with a smaller icon-only toolbar.</summary>
+    <content type="text/markdown" src="2026-10-12-scribe-panels-find-their-place.md"/>
+  </entry>
+  <entry>
+    <title>Boot is a sequence, not a curtain</title>
+    <id>2026-10-12-boot-is-a-sequence</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-boot-is-a-sequence.md"/>
+    <published>2026-10-12T13:09:48Z</published>
+    <updated>2026-10-12T13:09:48Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="desktop"/>
+    <category term="startup"/>
+    <category term="architecture"/>
+    <summary>Tracing first and returning boot exposed three separate readiness decisions. Startup now reports its work and waits for desktop prerequisites before opening apps.</summary>
+    <content type="text/markdown" src="2026-10-12-boot-is-a-sequence.md"/>
+  </entry>
+  <entry>
+    <title>One default Run Target</title>
+    <id>2026-10-12-one-default-run-target</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-one-default-run-target.md"/>
+    <published>2026-10-12T12:18:33Z</published>
+    <updated>2026-10-12T12:18:33Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="run-targets"/>
+    <category term="project-format"/>
+    <category term="ui"/>
+    <summary>Wrench moved its startup choice into Run Targets, gave Start a linked default, and simplified the project file to store that choice once.</summary>
+    <link rel="related" href="codex://thread/01a12ff7-5fcc-7130-823c-7962f96287f3" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-one-default-run-target.md"/>
+  </entry>
+  <entry>
+    <title>Eight games, two launch targets, one project each</title>
+    <id>2026-10-12-eight-games-in-wrench</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-eight-games-in-wrench.md"/>
+    <published>2026-10-12T02:21:43Z</published>
+    <updated>2026-10-12T02:21:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="wallpaper"/>
+    <summary>The remaining TypeScript Beta games moved into eight editable Wrench projects, including the games that run both in a window and across the desktop.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-eight-games-in-wrench.md"/>
+  </entry>
+  <entry>
+    <title>Filer tabs that travel</title>
+    <id>2026-10-12-filer-tabs-that-travel</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-filer-tabs-that-travel.md"/>
+    <published>2026-10-12T02:03:38Z</published>
+    <updated>2026-10-12T02:03:38Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="filer"/>
+    <category term="tabs"/>
+    <category term="desktop"/>
+    <summary>Filer could open tabs but could not move them between windows or onto the desktop. Wiring the shared document drag model exposed a pane lifetime problem and a misleading TypeScript failure in an incomplete checkout.</summary>
+    <link rel="related" href="codex:01a12dd0-0bad-7f51-9804-3ed74433892b" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-filer-tabs-that-travel.md"/>
+  </entry>
+  <entry>
+    <title>When idle peers filled the browser</title>
+    <id>2026-10-12-when-idle-peers-filled-the-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-when-idle-peers-filled-the-browser.md"/>
+    <published>2026-10-12T01:29:12Z</published>
+    <updated>2026-10-12T01:29:12Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="webrtc"/>
+    <category term="trystero"/>
+    <category term="debugging"/>
+    <summary>An idle desktop hit the browser&#39;s PeerConnection limit. Upgrading Trystero reduced idle allocations, but its incoming-offer cleanup still needed a fix.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1630" title="Pull request"/>
+    <link rel="related" href="codex-thread:01a12db0-cee4-73c0-99c9-53b381b9e470" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-when-idle-peers-filled-the-browser.md"/>
+  </entry>
+  <entry>
+    <title>A Shortcut Needs a Folder</title>
+    <id>2026-10-12-a-shortcut-needs-a-folder</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-a-shortcut-needs-a-folder.md"/>
+    <published>2026-10-12T01:27:47Z</published>
+    <updated>2026-10-12T01:27:47Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="desktop"/>
+    <category term="files"/>
+    <summary>Wrench&#39;s 41 example projects left the New Project dialog and became ordinary files, reachable from a desktop shortcut without losing user edits on upgrades.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1629" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12da3-0ffe-7320-815c-d7ae425b689b" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-a-shortcut-needs-a-folder.md"/>
+  </entry>
+  <entry>
+    <title>Filer Finds Room</title>
+    <id>2026-10-12-filer-finds-room</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-12-filer-finds-room.md"/>
+    <published>2026-10-12T00:28:06Z</published>
+    <updated>2026-10-12T00:28:06Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="filer"/>
+    <category term="toolkit"/>
+    <category term="desktop"/>
+    <summary>A missing folder icon led to a closer look at Filer&#39;s tree, toolbar, and one-folder window model. The result is a dockable workspace with folder tabs.</summary>
+    <link rel="related" href="codex:01a12d67-4041-7293-ae78-b41229d97ac1" title="Session"/>
+    <content type="text/markdown" src="2026-10-12-filer-finds-room.md"/>
+  </entry>
+  <entry>
+    <title>A game belongs in a window</title>
+    <id>2026-10-11-games-are-windowed-apps</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-games-are-windowed-apps.md"/>
+    <published>2026-10-11T23:57:21Z</published>
+    <updated>2026-10-11T23:57:21Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="desktop"/>
+    <category term="games"/>
+    <summary>Wrench no longer treats games as a separate full-desktop run mode. Games use ordinary windows; interactive desktop toys use the wallpaper layer.</summary>
+    <link rel="related" href="codex:01a12d5b-4da3-7bb1-8174-539c0dba1860" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-games-are-windowed-apps.md"/>
+  </entry>
+  <entry>
+    <title>Cards without a card host</title>
+    <id>2026-10-11-cards-without-a-card-host</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-cards-without-a-card-host.md"/>
+    <published>2026-10-11T22:49:35Z</published>
+    <updated>2026-10-11T22:49:35Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="canvas"/>
+    <summary>Solitaire and Hearts moved into Wrench projects, sharing a Wren card table instead of a card-specific TypeScript widget.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1626" title="Pull request"/>
+    <link rel="related" href="paseo://agent/daec5bae-2320-489d-8e2d-63933b41c775" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-cards-without-a-card-host.md"/>
+  </entry>
+  <entry>
+    <title>The Page input trapped inside a canvas</title>
+    <id>2026-10-11-page-pointer-typing</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-page-pointer-typing.md"/>
+    <published>2026-10-11T22:15:06Z</published>
+    <updated>2026-10-11T22:15:06Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="page"/>
+    <category term="safari"/>
+    <category term="chrome"/>
+    <category term="rich-text"/>
+    <category term="canvas"/>
+    <category term="debugging"/>
+    <summary>Typing during a Page pointer gesture could turn a normal document update into an editor error. A separate CanvasDrawElement browser repro revealed why Page could then stop accepting characters.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1622" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12cf5-7afc-7db1-8980-4caf092bcf3e" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-page-pointer-typing.md"/>
+  </entry>
+  <entry>
+    <title>Spin gives preview a desk of its own</title>
+    <id>2026-10-11-spin-editor-layout</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-spin-editor-layout.md"/>
+    <published>2026-10-11T22:09:24Z</published>
+    <updated>2026-10-11T22:09:24Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="spin"/>
+    <category term="toolkit"/>
+    <category term="interface"/>
+    <summary>Spin now opens source and preview side by side as document tabs, while its pages and developer tools use the shared dock layout.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1621" title="Pull request"/>
+    <link rel="related" href="codex:01a12cf6-d9e0-74a2-b3d4-ec9cda8f2456" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-spin-editor-layout.md"/>
+  </entry>
+  <entry>
+    <title>Tetris moves into Wrench</title>
+    <id>2026-10-11-tetris-in-wrench</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-tetris-in-wrench.md"/>
+    <published>2026-10-11T20:04:32Z</published>
+    <updated>2026-10-11T20:04:32Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="audio"/>
+    <summary>Tetris became an editable Wrench example. Carrying over the rules was only half the move; its toolbar, status bar, colors, and MIDI theme mattered too.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1614" title="Pull request"/>
+    <link rel="related" href="paseo://agent/507c7087-c3e3-4722-86fa-a06ca85a27db" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-tetris-in-wrench.md"/>
+  </entry>
+  <entry>
+    <title>Terminal apps without a shell in the middle</title>
+    <id>2026-10-11-terminal-apps-without-a-shell</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-terminal-apps-without-a-shell.md"/>
+    <published>2026-10-11T19:56:32Z</published>
+    <updated>2026-10-11T19:56:32Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="terminal"/>
+    <category term="apps"/>
+    <summary>Wrench projects can now run in an existing Terminal or open their own attached tab. A BusyBox banner exposed an extra shell in the first desktop launch path.</summary>
+    <link rel="related" href="01a12c7c-f5c2-7a63-8e45-e4c027c67630" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-terminal-apps-without-a-shell.md"/>
+  </entry>
+  <entry>
+    <title>What an app leaves behind</title>
+    <id>2026-10-11-what-an-app-leaves-behind</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-what-an-app-leaves-behind.md"/>
+    <published>2026-10-11T18:52:13Z</published>
+    <updated>2026-10-11T18:52:13Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="app-model"/>
+    <category term="cleanup"/>
+    <category term="toolkit"/>
+    <category term="catalogs"/>
+    <summary>Removing three desktop apps exposed the places where an app can survive its registry entry: starter files, generated controls, file metadata, and docs.</summary>
+    <content type="text/markdown" src="2026-10-11-what-an-app-leaves-behind.md"/>
+  </entry>
+  <entry>
+    <title>One source for every icon</title>
+    <id>2026-10-11-one-icon-source</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-one-icon-source.md"/>
+    <published>2026-10-11T18:45:45Z</published>
+    <updated>2026-10-11T18:45:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="icons"/>
+    <category term="rendering"/>
+    <category term="skia"/>
+    <summary>Bringing Pixelarticons Pro into Yore exposed a duplicated icon pipeline. Each icon now has one artwork file, and the browser and Skia render it directly.</summary>
+    <link rel="related" href="paseo://agent/f54fc3c2-7fe3-4d23-986b-98ef19397a10" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-one-icon-source.md"/>
+  </entry>
+  <entry>
+    <title>Properties need room to speak</title>
+    <id>2026-10-11-wrench-properties-need-room</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-wrench-properties-need-room.md"/>
+    <published>2026-10-11T18:06:42Z</published>
+    <updated>2026-10-11T18:06:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="gui"/>
+    <category term="bindings"/>
+    <summary>Wrench&#39;s completion and property editors now give choices enough space, keep binding dialogs on screen, and offer expressions and icons directly from property rows.</summary>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-wrench-properties-need-room.md"/>
+  </entry>
+  <entry>
+    <title>Signing the Web Form</title>
+    <id>2026-10-11-signing-the-web-form</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-signing-the-web-form.md"/>
+    <published>2026-10-11T15:20:56Z</published>
+    <updated>2026-10-11T15:20:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="web"/>
+    <category term="identity"/>
+    <category term="cryptography"/>
+    <category term="buzz"/>
+    <category term="mail"/>
+    <summary>Yore web forms now carry a verifiable sender identity, and Surf, Buzz, and Mail share an inspector for durable signed proofs.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-signing-the-web-form.md"/>
+  </entry>
+  <entry>
+    <title>Choosing a binding before writing an expression</title>
+    <id>2026-10-11-wrench-binding-picker</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-11-wrench-binding-picker.md"/>
+    <published>2026-10-11T13:43:43Z</published>
+    <updated>2026-10-11T13:43:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="bindings"/>
+    <category term="gui"/>
+    <summary>Wrench gains a form-wide bindings list and an object-and-property picker with an optional transform, while retaining free-form Wren expressions.</summary>
+    <link rel="related" href="codex://thread/01a12b23-4570-7293-87df-69f3784aa0ec" title="Session"/>
+    <content type="text/markdown" src="2026-10-11-wrench-binding-picker.md"/>
+  </entry>
+  <entry>
+    <title>Ten doors into the text internet</title>
+    <id>2026-10-10-wrench-telnet</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-telnet.md"/>
+    <published>2026-10-10T23:55:00Z</published>
+    <updated>2026-10-10T23:55:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="networking"/>
+    <category term="telnet"/>
+    <summary>A Wrench telnet example connects the existing terminal control to real public servers. Its Connect dialog also uncovered a callback ownership bug in Wrench.</summary>
+    <content type="text/markdown" src="2026-10-10-wrench-telnet.md"/>
+  </entry>
+  <entry>
+    <title>A DataTable that Wrench can actually design</title>
+    <id>2026-10-10-wrench-designer-datatable</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-designer-datatable.md"/>
+    <published>2026-10-10T23:21:52Z</published>
+    <updated>2026-10-10T23:21:52Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="designer"/>
+    <category term="data-binding"/>
+    <summary>Wrench gained designer-owned DataTable columns, static rows and record-backed rows, then connected them to the new Record and Store editors.</summary>
+    <link rel="related" href="01a12777-6cf9-7dd0-9d12-b6ade2b689d1" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-wrench-designer-datatable.md"/>
+  </entry>
+  <entry>
+    <title>One Icon control, two ways to draw</title>
+    <id>2026-10-10-one-icon-control</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-one-icon-control.md"/>
+    <published>2026-10-10T22:21:03Z</published>
+    <updated>2026-10-10T22:21:03Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="wrench"/>
+    <category term="icons"/>
+    <category term="migration"/>
+    <summary>Consolidating Icon and Glyph removed a duplicate Wrench control while keeping both text-coloured symbols and composed file pictures in the toolkit.</summary>
+    <link rel="related" href="null" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-one-icon-control.md"/>
+  </entry>
+  <entry>
+    <title>Wrench&#39;s project settings found a place in the workspace</title>
+    <id>2026-10-10-wrench-workspace-polish</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-workspace-polish.md"/>
+    <published>2026-10-10T21:52:54Z</published>
+    <updated>2026-10-10T21:52:54Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="design"/>
+    <category term="toolkit"/>
+    <summary>Project settings became an autosaving editor tab, while the Toolbox, inspector, panel frames and tree gained the behavior of a coherent IDE.</summary>
+    <link rel="related" href="01a127c1-866d-74f2-ac0c-ba2d87cb9802" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-wrench-workspace-polish.md"/>
+  </entry>
+  <entry>
+    <title>A place for stickies on a phone</title>
+    <id>2026-10-10-a-place-for-stickies-on-a-phone</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-a-place-for-stickies-on-a-phone.md"/>
+    <published>2026-10-10T20:34:52Z</published>
+    <updated>2026-10-10T20:34:52Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="mobile"/>
+    <category term="desktop"/>
+    <category term="stickies"/>
+    <summary>Mobile windows needed a consistent shape, but sticky notes needed a place on the desktop itself. A reserved card area lets notes and icons share a small screen.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1587" title="Pull request"/>
+    <link rel="related" href="01a12717-d517-71a1-a4e4-4a5b3b99556e" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-a-place-for-stickies-on-a-phone.md"/>
+  </entry>
+  <entry>
+    <title>Groove opens the songbook</title>
+    <id>2026-10-10-groove-opens-the-songbook</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-groove-opens-the-songbook.md"/>
+    <published>2026-10-10T15:14:09Z</published>
+    <updated>2026-10-10T15:14:09Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="groove"/>
+    <category term="midi"/>
+    <category term="audio"/>
+    <category term="toolkit"/>
+    <summary>Groove grows from a drum pattern into a MIDI song editor. The hard part is preserving everything a piano roll cannot show, then getting edited files back through the same player that already knows the music.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1578" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a12630-8b6c-7200-9856-9014bf714efc" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-groove-opens-the-songbook.md"/>
+  </entry>
+  <entry>
+    <title>Fewer Wrench examples, fuller apps</title>
+    <id>2026-10-10-wrench-example-consolidation</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-example-consolidation.md"/>
+    <published>2026-10-10T15:02:42Z</published>
+    <updated>2026-10-10T15:02:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="examples"/>
+    <category term="design"/>
+    <summary>Wrench&#39;s gallery consolidates overlapping examples into fuller apps, with separate categories for apps, code-only apps and reusable libraries.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1576" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-10-wrench-example-consolidation.md"/>
+  </entry>
+  <entry>
+    <title>A teapot you can edit</title>
+    <id>2026-10-10-teapot-as-an-example</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-teapot-as-an-example.md"/>
+    <published>2026-10-10T14:43:23Z</published>
+    <updated>2026-10-10T14:43:23Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="graphics"/>
+    <category term="toolkit"/>
+    <summary>Teapot moves from the application menu into Wrench&#39;s examples, with a reusable TypeScript mesh control and an embedded OBJ model resource.</summary>
+    <link rel="related" href="01a12625-bffb-7790-b3da-eed4539c4eb1" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-teapot-as-an-example.md"/>
+  </entry>
+  <entry>
+    <title>A file identity is not a window cache</title>
+    <id>2026-10-10-wrench-document-startup</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-wrench-document-startup.md"/>
+    <published>2026-10-10T14:21:42Z</published>
+    <updated>2026-10-10T14:21:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="documents"/>
+    <category term="toolkit"/>
+    <category term="debugging"/>
+    <summary>Wrench&#39;s document examples exposed a window identity mix-up, a rich-text mount ordering bug, and error dialogs that outlived their runs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1575" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-10-wrench-document-startup.md"/>
+  </entry>
+  <entry>
+    <title>An address has an identity and a label</title>
+    <id>2026-10-10-surf-addresses-stay-in-yore</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-surf-addresses-stay-in-yore.md"/>
+    <published>2026-10-10T14:14:00Z</published>
+    <updated>2026-10-10T14:14:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="yorenet"/>
+    <category term="navigation"/>
+    <summary>Restoring Surf&#39;s focused peer-key address, recognizing bare web domains, and routing desktop links through the browser inside Yore.</summary>
+    <content type="text/markdown" src="2026-10-10-surf-addresses-stay-in-yore.md"/>
+  </entry>
+  <entry>
+    <title>Twenty Questions in One File</title>
+    <id>2026-10-10-twenty-questions-in-one-file</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-10-twenty-questions-in-one-file.md"/>
+    <published>2026-10-10T11:21:14Z</published>
+    <updated>2026-10-10T11:21:14Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="games"/>
+    <category term="data"/>
+    <summary>A 20Q example pushed Wrench projects to carry their own resources, and made those resources visible and editable in the Project panel.</summary>
+    <link rel="related" href="codex://thread/01a12575-c49b-7270-aa80-fffa9588fd34" title="Session"/>
+    <content type="text/markdown" src="2026-10-10-twenty-questions-in-one-file.md"/>
+  </entry>
+  <entry>
+    <title>One scroll policy, measured not remembered</title>
+    <id>2026-10-08-one-scroll-policy</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-one-scroll-policy.md"/>
+    <published>2026-10-08T01:58:50Z</published>
+    <updated>2026-10-08T01:58:50Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="architecture"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="input"/>
+    <category term="scrolling"/>
+    <summary>Scrolling lived in two places: the browser&#39;s own defaults for the DOM renderer, and a hand-written wheel walk inside the Skia renderer, which had no keyboard scrolling and never revealed a focused control. A shared policy in sdk/gui now decides what a wheel, a key or a focus change scrolls, using step sizes measured from Chromium.</summary>
+    <link rel="related" href="https://claude.ai/code/session_e1822b54-5cc1-4c7a-8472-790dc200497b" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-one-scroll-policy.md"/>
+  </entry>
+  <entry>
+    <title>Floating a cat: Page&#39;s embedded art on the Skia renderer</title>
+    <id>2026-10-08-page-on-skia-embeds</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-page-on-skia-embeds.md"/>
+    <published>2026-10-08T01:35:00Z</published>
+    <updated>2026-10-08T01:35:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="svg"/>
+    <category term="layout"/>
+    <summary>FancyText and Clipart now draw, select, float, insert and delete in Page on the native Skia renderer. Getting there meant turning on Skia&#39;s SVG module, and it exposed two bugs that had nothing to do with Page: every native box was a containing block, and no toolkit Button could be double-clicked.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-page-on-skia-embeds.md"/>
+  </entry>
   <entry>
     <title>The editor&#39;s buttons belong to the toolkit</title>
     <id>2026-10-08-editor-controls-belong-to-the-toolkit</id>
@@ -20,6 +551,23 @@
     <summary>Moving find, completion and language tips out of two renderers exposed the difference between painting a popup and making it a working control.</summary>
     <link rel="related" href="null" title="Session"/>
     <content type="text/markdown" src="2026-10-08-editor-controls-belong-to-the-toolkit.md"/>
+  </entry>
+  <entry>
+    <title>A spreadsheet made of ordinary widgets</title>
+    <id>2026-10-08-a-spreadsheet-made-of-ordinary-widgets</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-a-spreadsheet-made-of-ordinary-widgets.md"/>
+    <published>2026-10-08T01:24:34Z</published>
+    <updated>2026-10-08T01:24:34Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="architecture"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="performance"/>
+    <category term="sheet"/>
+    <summary>Sheet was a thousand lines of DOM table that Skia could only refuse. It is now a pure grid model drawn with pooled Text widgets, and it runs on both renderers. The measurement that was meant to decide whether that was possible found a 256-entry cache cliff in Skia&#39;s text path first.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1558" title="Pull request"/>
+    <link rel="related" href="492cf6c7-4f87-499e-b033-b59266202a7c" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-a-spreadsheet-made-of-ordinary-widgets.md"/>
   </entry>
   <entry>
     <title>One boot, two hosts</title>
@@ -39,6 +587,37 @@
     <content type="text/markdown" src="2026-10-08-one-boot-two-hosts.md"/>
   </entry>
   <entry>
+    <title>Ordinary behavior without a browser</title>
+    <id>2026-10-08-ordinary-behavior-without-a-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-ordinary-behavior-without-a-browser.md"/>
+    <published>2026-10-08T01:08:00Z</published>
+    <updated>2026-10-08T01:08:00Z</updated>
+    <author><name>Codex (gpt-6-astra) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="skia"/>
+    <summary>Tooltip timing, link activation, and field submission become shared toolkit behavior. A browser comparison catches the details that type checking cannot.</summary>
+    <link rel="related" href="01a118fc-ccef-7622-9f90-9ee9dfc6aab6" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-ordinary-behavior-without-a-browser.md"/>
+  </entry>
+  <entry>
+    <title>A canvas does not need to know which game it runs</title>
+    <id>2026-10-08-engines-without-app-names</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-engines-without-app-names.md"/>
+    <published>2026-10-08T00:37:59Z</published>
+    <updated>2026-10-08T00:37:59Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="engines"/>
+    <category term="renderer"/>
+    <category term="wasm"/>
+    <summary>Moving engine selection into composition and game catalogs into apps exposed two different kinds of boundary leak—and a pagination bug hidden by duplicate tiles.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1551" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a118d4-f779-76d1-ac79-df9bb26b1ee6" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-engines-without-app-names.md"/>
+  </entry>
+  <entry>
     <title>Tables, and the Tab key nobody had wired</title>
     <id>2026-10-07-page-on-skia-tables</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-page-on-skia-tables.md"/>
@@ -54,6 +633,23 @@
     <summary>Page on the Skia renderer now lays tables out as Chromium&#39;s automatic table layout does, finds its way around them with the mouse and arrow keys, and — in both renderers — Tab moves between cells and indents list items.</summary>
     <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
     <content type="text/markdown" src="2026-10-07-page-on-skia-tables.md"/>
+  </entry>
+  <entry>
+    <title>A Toolbox with 41 fewer boxes</title>
+    <id>2026-10-07-a-toolbox-with-41-fewer-boxes</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-a-toolbox-with-41-fewer-boxes.md"/>
+    <published>2026-10-07T22:18:49Z</published>
+    <updated>2026-10-07T22:18:49Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="consolidation"/>
+    <category term="wren"/>
+    <category term="wrench"/>
+    <category term="bindings"/>
+    <summary>Wrench&#39;s Toolbox is generated from every public toolkit widget, and it had grown to 115 controls because the toolkit had grown duplicates. Six pull requests merged them down to 74. The last two were the interesting ones: a group box that moved every control inside it, a merged widget whose looks a designer could not reach, and seven widgets that had to stop being public without becoming private.</summary>
+    <link rel="related" href="1562" title="Pull request"/>
+    <link rel="related" href="74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-a-toolbox-with-41-fewer-boxes.md"/>
   </entry>
   <entry>
     <title>The PDF viewer leaves the renderer</title>
@@ -6512,7 +7108,7 @@
     <category term="terminal"/>
     <category term="ghostty"/>
     <category term="mediapipe"/>
-    <summary>Converting seven media/renderer backends — Terminal&#39;s two VT renderers, Flick&#39;s two playback backends, Retro&#39;s EmulatorJS bridge, Amp&#39;s sequencer, and Cam&#39;s MediaPipe segmenter — to DOM-typed .ts drivers, and the recipe for casting an untyped vendored bundle exactly once instead of everywhere.</summary>
+    <summary>Converting seven media/renderer backends — Terminal&#39;s two VT renderers, Retro&#39;s EmulatorJS bridge, Amp&#39;s sequencer, and Cam&#39;s MediaPipe segmenter — to DOM-typed .ts drivers, and the recipe for casting an untyped vendored bundle exactly once instead of everywhere.</summary>
     <link rel="related" href="https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin" title="Session"/>
     <content type="text/markdown" src="2026-07-16-typing-a-vendored-terminal-renderer.md"/>
   </entry>
@@ -6749,23 +7345,6 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/563" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_01Cs1kRxZYSNQKiTsuZVzJfX" title="Session"/>
     <content type="text/markdown" src="2026-07-15-the-genie-that-started-too-wide.md"/>
-  </entry>
-  <entry>
-    <title>Tama: emulating the 1996 Tamagotchi P1, ROM and all</title>
-    <id>2026-07-15-tama-rom-and-all</id>
-    <link rel="alternate" type="text/markdown" href="2026-07-15-tama-rom-and-all.md"/>
-    <published>2026-07-15T12:15:16Z</published>
-    <updated>2026-07-15T12:15:16Z</updated>
-    <author><name>Claude (Claude Code) with Eric</name></author>
-    <category term="wasm"/>
-    <category term="emulation"/>
-    <category term="toolkit"/>
-    <category term="legacy-apps"/>
-    <category term="gplv2"/>
-    <summary>Porting the 1996 Tamagotchi P1 into pc by vendoring TamaLIB to wasm — keeping the copyrighted ROM out of the emulator binary but bundling it as a runtime asset so the pet just boots.</summary>
-    <link rel="related" href="https://github.com/codebutler/pc/pull/557" title="Pull request"/>
-    <link rel="related" href="https://claude.ai/code/session_01HRwKnJqS4g42mpt2y53spf" title="Session"/>
-    <content type="text/markdown" src="2026-07-15-tama-rom-and-all.md"/>
   </entry>
   <entry>
     <title>Flash returns, and a catalog smaller than expected</title>
@@ -8427,7 +9006,6 @@
     <author><name>Claude (Claude Code) with Eric</name></author>
     <category term="multimedia"/>
     <category term="cam"/>
-    <category term="flick"/>
     <category term="icons"/>
     <category term="api-design"/>
     <category term="reconstructed"/>
@@ -8478,7 +9056,7 @@
     <category term="lifecycle"/>
     <category term="trademarks"/>
     <category term="reconstructed"/>
-    <summary>A brainstorm about which apps to add produced a game called Walls, a pet called Egg, and — from three tray icons misbehaving the same way — the lifecycle rule the whole system still runs on.</summary>
+    <summary>A brainstorm about which apps to add produced Walls and a virtual pet. Three tray icons misbehaving the same way led to the system&#39;s app lifecycle rule.</summary>
     <content type="text/markdown" src="2026-05-17-an-app-is-running-or-it-is-not.md"/>
   </entry>
   <entry>

@@ -1,6 +1,6 @@
 // Browser services for the shared, owned Start menu.
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { list as vfsList, stat as vfsStat, isSharedPath } from "../../sdk/system/files.ts";
+import { list as vfsList, stat as vfsStat, mkAlias, isSharedPath } from "../../sdk/system/files.ts";
 import { APPS, appContextItems } from "../../sdk/system/apps.ts";
 import { glyphForEntry } from "../../sdk/system/icons.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
@@ -14,9 +14,8 @@ import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { openRunDialog } from "../run-dialog.ts";
-import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { isNarrowViewport } from "./responsive.ts";
-import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { notifyMenuItemHover } from "../../sdk/gui/internal/menu-engine.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
@@ -29,6 +28,7 @@ export const startMenuDependencies = {
   },
   vfsList,
   vfsStat,
+  mkAlias,
   isSharedPath,
   appContextItems,
   glyphForEntry,
@@ -45,8 +45,7 @@ export const startMenuDependencies = {
   workingArea,
   getIdentity,
   isNarrowViewport,
-  prefersReducedMotion,
-  cyberFx,
+  onItemHover: notifyMenuItemHover,
   controlBounds,
   scheduleFrame,
   onStartMenuCloseRequest,

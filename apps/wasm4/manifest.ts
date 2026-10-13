@@ -6,7 +6,7 @@
 export const manifest = {
   label: "WASM-4",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-wasm4",
   description: "WASM-4 fantasy console — play tiny cartridge games.",
   keywords: ["wasm4", "wasm-4", "fantasy", "console", "cartridge", "wasm", "game", "retro"],

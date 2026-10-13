@@ -1,5 +1,6 @@
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
+import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
 import {
   RICH_TEXT_COLOR_INPUT_TYPE,
@@ -86,6 +87,7 @@ import { richTextColorAttribute } from "../rich-text-color-value.ts";
 //    Page's word/character counts and its Butler awareness payload have always
 //    been computed from.
 
+import { openLink } from "../../link-opener.ts";
 import { buildOffsetMap, type OffsetMap, type OffsetNode } from "../../text-offsets.ts";
 import {
   keySampleFrom,
@@ -347,7 +349,10 @@ export class RichTextSurface {
             throw new Error("Rich navigation requires the current presentation");
           const projection = this.sharedView.projection;
           const editable = this.editor.getAttribute("contenteditable");
-          const focused = this.root.activeElement;
+          // Canvas mode mounts the OS receiver in document.body, outside this
+          // shadow root. Selection.modify may move focus to the projection;
+          // restore whichever element owned it before navigation.
+          const focused = this.root.activeElement ?? this.editor.ownerDocument.activeElement;
           try {
             // Chromium's scoped Selection has no endpoints for the inert
             // projection. Enable its selection geometry only for this single
@@ -417,6 +422,12 @@ export class RichTextSurface {
     };
     const presses = new EditorClicks();
     const down = (event: PointerEvent) => {
+      richTextDebug("pointer:down", {
+        id: event.pointerId,
+        button: event.button,
+        revision: this.sharedView?.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (event.button !== 0 || !this.sharedView) return;
       try {
         const focus = hit(event);
@@ -464,21 +475,30 @@ export class RichTextSurface {
       }
     };
     const up = (event: PointerEvent) => {
+      richTextDebug("pointer:up", {
+        id: event.pointerId,
+        pending: pointer?.id,
+        revision: this.sharedView?.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (!pointer || pointer.id !== event.pointerId) return;
       const captured = pointer;
       pointer = null;
       try {
-        const stale = new Error("Rich selection changed during pointer gesture");
-        if (this.sharedOwner?.presented?.presentation.html !== captured.html) throw stale;
+        // An OS text event can arrive while a pointer is still down (Safari
+        // does this when typing begins promptly after a click). The new
+        // presentation already owns the caret; the old gesture must simply
+        // stop instead of turning an ordinary edit into an editor failure.
+        if (this.sharedOwner?.presented?.presentation.html !== captured.html) return;
         const focus = hit(event);
         const selection = focus
           ? richGestureSelection(captured.origin, focus)
           : { anchor: captured.anchor, focus: captured.focus };
-        // Committed after the input queued before it, against the document the
-        // gesture measured; an edit in between makes its points stale.
+        // Committed after input queued before it. If that input changes the
+        // document before this turn, preserve its current selection rather
+        // than applying points measured against the old presentation.
         const accepted = owner.selectFromHost(async (value) => {
-          if (value.presentation.html !== captured.html) throw stale;
-          return selection;
+          return value.presentation.html === captured.html ? selection : value.selection;
         });
         this.sharedInput!.observeCommand(accepted);
         this.sharedInput!.focus(false);
@@ -517,6 +537,10 @@ export class RichTextSurface {
     value: RichTextTreePresentation,
     signal: AbortSignal,
   ): Promise<() => void> {
+    richTextDebug("projection:prepare", {
+      revision: value.revision,
+      active: richTextActiveElement(this.editor.ownerDocument),
+    });
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich text surface requires a shared owner attachment");
     const projection = await buildRichTextProjection(this.editor.ownerDocument, value.root, {
@@ -524,11 +548,19 @@ export class RichTextSurface {
     });
     if (this.disposed) throw this.retiredError;
     return () => {
+      richTextDebug("projection:commit-start", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       if (this.disposed) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
       const selection = rootSelection(this.root);
       if (!selection) throw new Error("Rich text host has no selection service");
       projection.install(this.editor);
+      richTextDebug("projection:installed", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       this.paintSharedHighlights();
       this.editor.setAttribute("contenteditable", "false");
       this.hitSpans = [];
@@ -536,6 +568,10 @@ export class RichTextSurface {
       this.embedIds = new WeakMap();
       this.clearEmbedSelection();
       projection.select(selection, value.selection);
+      richTextDebug("projection:selected", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
       const caret = projection.caret(value.selection.focus);
       const anchor = projection.caret(value.selection.anchor);
       const selected = this.editor.ownerDocument.createRange();
@@ -558,6 +594,18 @@ export class RichTextSurface {
       };
       this.paintSharedSelection(selected);
       this.refreshSharedCaret(true);
+      richTextDebug("projection:committed", {
+        revision: value.revision,
+        active: richTextActiveElement(this.editor.ownerDocument),
+      });
+      setTimeout(
+        () =>
+          richTextDebug("projection:next-task", {
+            revision: value.revision,
+            active: richTextActiveElement(this.editor.ownerDocument),
+          }),
+        0,
+      );
     };
   }
 
@@ -1475,7 +1523,7 @@ export class RichTextSurface {
     }
     if (existing) {
       existing.setAttribute("href", link.href);
-      existing.setAttribute("target", "_blank");
+      existing.removeAttribute("target");
       existing.setAttribute("rel", "noopener noreferrer");
       const text = link.text;
       if (text && text !== existing.textContent) existing.textContent = text;
@@ -1483,7 +1531,6 @@ export class RichTextSurface {
     }
     const a = document.createElement("a");
     a.href = link.href;
-    a.setAttribute("target", "_blank");
     a.setAttribute("rel", "noopener noreferrer");
     a.textContent = link.text ?? link.href;
     this.insertBrowserInline(a.outerHTML, r);
@@ -1924,19 +1971,25 @@ export class RichTextSurface {
     return () => this.geometryHandlers.delete(fn);
   }
 
-  /** An `<a href>` click. `true` consumes it (the browser navigation and any
-   *  embed handling are both suppressed). */
+  /** An `<a href>` activation. `true` consumes it; otherwise the desktop
+   *  link handler opens it. Native navigation and embed handling are suppressed. */
   onLinkClick(fn: (href: string) => boolean): Dispose {
-    return this.listen(this.editor, "click", (evt) => {
-      const target = (evt as MouseEvent).target as HTMLElement | null;
+    const activate = (evt: Event) => {
+      if (evt.type === "auxclick" && (evt as MouseEvent).button !== 1) return;
+      const target = evt.target as HTMLElement | null;
       const anchor = target?.closest("a[href]");
       if (!anchor) return;
       const href = anchor.getAttribute("href")!;
-      if (fn(href)) {
-        evt.preventDefault();
-        evt.stopImmediatePropagation();
-      }
-    });
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+      if (!fn(href)) openLink(href);
+    };
+    const offClick = this.listen(this.editor, "click", activate);
+    const offAux = this.listen(this.editor, "auxclick", activate);
+    return () => {
+      offClick();
+      offAux();
+    };
   }
 
   /** The flat offset of the caret position under a client point, or null

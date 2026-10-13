@@ -10,7 +10,7 @@ import type {
 import type { appContextItems } from "../../sdk/system/apps.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import {
-  Glyph,
+  Icon,
   Box,
   accentColor,
   computed,
@@ -30,7 +30,8 @@ import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { KeyInput as KeySample } from "../../sdk/platform/keyboard.ts";
 import type { OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { glyphFromName } from "../../sdk/system/icons/policy.ts";
+import { fileIconForGlyph, glyphFromName } from "../../sdk/system/icons/policy.ts";
+import type { mkAlias } from "../../sdk/system/files.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -62,6 +63,7 @@ interface AppInfo {
   icon?: string;
   category?: string;
   kind?: string;
+  startMenu?: boolean;
   subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
 }
 
@@ -78,6 +80,7 @@ export interface StartMenuDependencies {
   appsById: Record<string, AppInfo | undefined>;
   vfsList: (path: string) => Promise<unknown[]>;
   vfsStat: (path: string) => Promise<unknown>;
+  mkAlias: typeof mkAlias;
   isSharedPath: (path: string) => boolean;
   appContextItems: typeof appContextItems;
   glyphForEntry: (entry: FileEntry) => GlyphSpec | null;
@@ -98,8 +101,7 @@ export interface StartMenuDependencies {
   unpinFromQuickLaunch: typeof unpinFromQuickLaunch;
   findPinByTarget: typeof findPinByTarget;
   isNarrowViewport: () => boolean;
-  prefersReducedMotion: () => boolean;
-  cyberFx: () => boolean;
+  onItemHover: () => void;
   controlBounds: (
     id: string,
   ) => { left: number; top: number; right: number; bottom: number } | null;
@@ -112,6 +114,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     appsById,
     vfsList,
     vfsStat,
+    mkAlias,
     isSharedPath,
     appContextItems,
     glyphForEntry,
@@ -132,8 +135,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     unpinFromQuickLaunch,
     findPinByTarget,
     isNarrowViewport,
-    prefersReducedMotion,
-    cyberFx,
+    onItemHover,
     controlBounds,
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
@@ -203,7 +205,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     };
   }
 
-  /** Emitted each time the Start menu opens (Cyber FX plays its click on it). */
+  /** Emitted each time the Start menu opens (the optional UI sound plays its click on it). */
 
   let disposed = false;
   const surfaces = new Set<StartMenuSurface>();
@@ -219,8 +221,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     scheduled.add(cancel);
   }
   const scheduleFrame = (callback: () => void) => schedule(hostScheduleFrame, callback);
-  const delay = (callback: () => void, milliseconds: number) =>
-    schedule((run) => desktopEnvironment().services.scheduler.delay(milliseconds, run), callback);
   function cancelScheduled() {
     const pending = [...scheduled];
     scheduled.clear();
@@ -330,10 +330,13 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     );
     root.bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
     const refresh = () => {
-      if (!visibleInMenu.get() || !quickLaunchSlot) return;
+      if (!visibleInMenu.get() || !quickLaunchSlot || !main) return;
       const rect = quickLaunchSlot.rect();
-      left.set(rect.left);
-      top.set(rect.top);
+      // The menu slides in with a transform. Measure the slot relative to
+      // the menu so its animated offset never moves the fixed launcher away.
+      const menuRect = main.rect();
+      left.set(rect.left - menuRect.left);
+      top.set(rect.top - menuRect.top + (controlBounds("yore-taskbar")?.bottom ?? 0));
       width.set(rect.width);
     };
     refreshQuickLaunchLayout = refresh;
@@ -363,10 +366,10 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     };
   }
 
-  function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Glyph {
+  function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Icon {
     const size = isMobile() ? 22 : 16;
     const resolved = spec || "px-file";
-    const glyph = new Glyph(resolved, {
+    const glyph = new Icon(resolved, {
       isAlias: entry?.type === "alias" || entry?.type === "shortcut",
       isShared: entry?.type === "folder" && isSharedPath(entry.path || ""),
       box: size,
@@ -382,12 +385,28 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   function pinTargetForEntry(e: FileEntry | undefined) {
     if (
       !e?.type ||
-      !new Set(["folder", "alias", "shortcut", "app", "game", "wallpaper", "saver", "webpage"]).has(
-        e.type,
-      )
+      !new Set(["folder", "alias", "shortcut", "app", "wallpaper", "saver", "webpage"]).has(e.type)
     )
       return null;
     return e.type === "alias" ? e.target || e.path : e.path;
+  }
+
+  async function addToDesktop(entry: FileEntry) {
+    if (!entry.path) return;
+    const desktop = "/Home/Desktop";
+    const label = entry.label || entry.name || "Item";
+    try {
+      const names = new Set(
+        ((await vfsList(desktop)) as FileEntry[]).map((item) => item.name || item.label),
+      );
+      let name = label;
+      for (let n = 2; names.has(name); n++) name = `${label} ${n}`;
+      await mkAlias(`${desktop}/${name}`, entry.path, {
+        icon: fileIconForGlyph(glyphForEntry(entry)),
+      });
+    } catch (error) {
+      console.error("[start-menu] Add to desktop failed:", error);
+    }
   }
 
   function hasSubItems(entry: FileEntry) {
@@ -399,11 +418,19 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     return Object.values(appsById).some((app) => (app?.category || app?.kind) === "droplet");
   }
 
+  // Menus identify special folders by their symbol; Filer keeps the folder shape.
+  function folderMenuIcon(entry: FileEntry | null): GlyphSpec {
+    const glyph = entry ? glyphForEntry(entry) : null;
+    return glyph && typeof glyph !== "string" && glyph.base === "px-folder" && glyph.inside
+      ? glyph.inside
+      : glyph || "px-folder";
+  }
+
   async function folderShortcut(path: string, label: string): Promise<StartMenuItem> {
     const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
     return {
       label,
-      icon: entry?.icon || "px-folder",
+      icon: folderMenuIcon(entry),
       submenuPath: path,
       openOnClick: true,
       activate: () => openEntry({ type: "folder", path }),
@@ -424,11 +451,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           : 1
         : (a.label || a.name || "").localeCompare(b.label || b.name || "");
     });
-    return entries.map((entry) => {
+    const visibleEntries = entries.filter(
+      (entry) => !entry.appId || appsById[entry.appId]?.startMenu !== false,
+    );
+    return visibleEntries.map((entry) => {
       if (entry.type === "folder")
         return {
           label: entry.label || entry.name,
-          icon: glyphForEntry(entry) || "px-folder",
+          icon: folderMenuIcon(entry),
           submenuPath: entry.path,
           openOnClick: opts.openOnClick,
           vfsEntry: entry,
@@ -698,7 +728,11 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     item: StartMenuItem,
     ownerDepth: number,
   ): { row: Box; kb: StartMenuKeyboardRow | null } {
-    if (item.separator) return { row: new Box().h(1).background(accentColor(0.35)), kb: null };
+    if (item.separator)
+      return {
+        row: new Box().flexNone().h(1).marginX(8).marginY(4).background(accentColor(0.5)),
+        kb: null,
+      };
     const mobile = isMobile();
     const highlighted = signal(false);
     const folder = !!(item.submenuPath || item.submenuItems);
@@ -735,6 +769,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         safeZone().cancelPending();
         return;
       }
+      onItemHover();
       if (folder)
         safeZone().open(
           sample.x,
@@ -759,7 +794,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     });
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
-    // The app's own right-click verbs (manifest `contextItems`) follow Pin.
+    // The app's own right-click verbs (manifest `contextItems`) follow the shortcuts.
     const appItems = appContextItems(pinEntry?.appId);
     if (pinEntry && (target || appItems.length))
       row.onRightClick((event) => {
@@ -767,7 +802,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           const menu = new Menu();
           if (target)
             menu.add(
-              new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+              new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(() => {
                 void (async () => {
                   if (pinned) {
                     const pin = await findPinByTarget(target);
@@ -780,6 +815,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
                     });
                   }
                 })();
+              }),
+            );
+          if (target)
+            menu.add(
+              new Menu("Add to desktop").onClick(() => {
+                void addToDesktop(pinEntry);
               }),
             );
           if (target && appItems.length) menu.add(new Menu().separator());
@@ -818,8 +859,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const token = ++openToken;
     const items = await buildItems("/Apps", { openOnClick: true });
     if (token !== openToken) return;
-    items.push({ separator: true });
     if (hasStartMenuDroplets()) items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
+    if (items.length) items.push({ separator: true });
     items.push(
       await folderShortcut("/", "Yore Computer"),
       await folderShortcut("/System/Settings", "Settings"),
@@ -986,17 +1027,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
     outsideOff = wireOutside(surface);
     surface.enter(rootSlideTransform(), 180);
-    if (cyberFx() && !prefersReducedMotion()) {
-      // CRT "power-on" blink as the slide lands. The slide transitions
-      // transform only, so these opacity steps are instant, not faded.
-      delay(() => {
-        if (main !== surface) return;
-        surface.opacity(0.35);
-        delay(() => {
-          if (main === surface) surface.opacity(1);
-        }, 45);
-      }, 180);
-    }
   }
 
   function initStartMenu(trigger: Box): Dispose {

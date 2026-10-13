@@ -1,0 +1,380 @@
+version: 11
+project:
+  name: Notes
+  description: "Plain or formatted notes: documents, drafts, undo, sharing, a tray, and one window per file."
+  defaultTarget: notes
+  icon: book
+  app:
+    scheme: notes
+    opens:
+      - wrennote
+    creates:
+      - label: Note
+        type: wrennote
+        defaultName: Untitled note
+    closeToTray: true
+    verbs:
+      - name: newNote
+        description: Opens a new note with the text; answers its path.
+        args:
+          - name: text
+            type: string
+        returns: string
+    document:
+      form: f_memo
+      label: Notes
+      type: wrennote
+      icon: book
+      content: json
+      share: true
+      exports:
+        - txt
+        - md
+        - html
+        - pdf
+    entries:
+      - id: notes
+        label: Notes
+        kind: app
+        category: app
+        startup: f_memo
+forms:
+  - id: f_memo
+    form:
+      name: Note
+      text: Notes
+      width: 480
+      height: 360
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_bar
+        type: Toolbar
+        name: bar
+        x: 0
+        y: 0
+        width: 480
+        height: 30
+        tabIndex: 0
+        props:
+          widthSizing: fill
+      - id: c_mode
+        type: Button
+        name: modeButton
+        width: 110
+        height: 22
+        tabIndex: 1
+        parent: c_bar
+        handlers:
+          Click: modeClick
+        props:
+          text: Format Text
+      - id: c_bold
+        type: Button
+        name: boldButton
+        width: 24
+        height: 22
+        tabIndex: 2
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: bold
+          group: format
+          iconName: bold-solid
+          look: tool
+          tooltip: Bold
+      - id: c_italic
+        type: Button
+        name: italicButton
+        width: 24
+        height: 22
+        tabIndex: 3
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: italic
+          group: format
+          iconName: italics-solid
+          look: tool
+          tooltip: Italic
+      - id: c_under
+        type: Button
+        name: underlineButton
+        width: 24
+        height: 22
+        tabIndex: 4
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: underline
+          group: format
+          iconName: underline-solid
+          look: tool
+          tooltip: Underline
+      - id: c_bullets
+        type: Button
+        name: bulletsButton
+        width: 24
+        height: 22
+        tabIndex: 5
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: insertUnorderedList
+          group: format
+          iconName: bulletlist
+          look: tool
+          tooltip: Bulleted list
+      - id: c_numbers
+        type: Button
+        name: numbersButton
+        width: 24
+        height: 22
+        tabIndex: 6
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: insertOrderedList
+          group: format
+          iconName: numbered-list
+          look: tool
+          tooltip: Numbered list
+      - id: c_page
+        type: RichTextEditor
+        name: page
+        x: 0
+        y: 30
+        width: 480
+        height: 330
+        tabIndex: 7
+        handlers:
+          Input: pageInput
+          SelectionChange: pageSelectionChange
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_plain
+        type: TextArea
+        name: plain
+        x: 0
+        y: 30
+        width: 480
+        height: 330
+        tabIndex: 8
+        handlers:
+          Input: plainInput
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/document" for DocumentChange, DocumentShare
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/content" for RichTextEditor, RichTextInputSample, RichTextSelection
+      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, TextArea
+      import "system/dialog" for Dialog
+
+      // Both editors edit one document. The document service supplies saving,
+      // drafts, one window per file, undo, recents, export and YoreLink.
+      class Note is Form {
+        _ready as Bool or Null
+
+        formLoad(e as FormLoadEvent) {
+          if (document.value.count == 0) document.set(NoteFiles.value(""), "New note")
+          document.onChange {|change as DocumentChange|
+            if (!change.local) show_()
+          }
+          document.onShareChange {|share as DocumentShare| editable_() }
+          NotesHub.attach(this)
+          show_()
+        }
+        show_() {
+          var value = document.value
+          plain.value = value["text"]
+          if (_ready == true) page.receiveHtml(value["html"]) else page.setHtml(value["html"])
+          _ready = true
+          plain.visible = !value["rich"]
+          page.visible = value["rich"]
+          modeButton.text = value["rich"] ? "Plain Text" : "Format Text"
+          for (b in this.group("format")) b.visible = value["rich"]
+          editable_()
+        }
+        editable_() {
+          plain.readOnly = !document.editable
+          page.setEditable(document.editable)
+          modeButton.enabled = document.editable
+          for (b in this.group("format")) b.enabled = document.editable
+        }
+        plainInput(e as TextControlInputEvent(of TextArea)) {
+          document.set(NoteFiles.value(plain.value), "Typing")
+        }
+        pageInput(e as RichTextInputSample) { saveRich_("Typing") }
+        pageSelectionChange(e as RichTextSelection(of RichTextEditor)) { showFormat() }
+        saveRich_(label as String) {
+          var html = page.checkpointHtml()
+          document.set({"text": page.plainText(), "html": html, "rich": true}, label)
+        }
+        modeClick(e as PressSample(of Button)) {
+          var value = document.value
+          if (value["rich"] && !Dialog.confirm("Switch to plain text and remove formatting?")) return
+          if (value["rich"]) {
+            document.set(NoteFiles.value(value["text"]), "Plain text")
+          } else {
+            value["rich"] = true
+            document.set(value, "Formatted text")
+          }
+          show_()
+        }
+        formatClick(e as PressSample(of Button)) {
+          page.format(e.source.tag)
+          // Input fires after the formatting command has been committed.
+        }
+        showFormat() {
+          var on = page.formatState(["bold", "italic", "underline", "insertUnorderedList", "insertOrderedList"]).active
+          for (b in this.group("format")) b.pressed(on.contains(b.tag))
+        }
+      }
+
+      class Exports {
+        static txt(value as Map(of String, Any)) { value["text"] }
+        static md(value as Map(of String, Any)) { value["text"] }
+        static pdf(value as Map(of String, Any)) { value["text"] }
+        static html(value as Map(of String, Any)) { "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Note</title>\n%(value["html"])\n" }
+      }
+  - id: f_board
+    form:
+      name: Board
+      text: Notes
+      width: 300
+      height: 260
+      handlers:
+        Load: formLoad
+    controls:
+      - id: board_c_notes
+        type: ListView
+        name: notes
+        x: 10
+        y: 10
+        width: 280
+        height: 170
+        tabIndex: 0
+        handlers:
+          ItemDoubleClick: notesItemDoubleClick
+        props: {}
+      - id: board_c_new
+        type: Button
+        name: newButton
+        x: 10
+        y: 190
+        width: 110
+        height: 30
+        tabIndex: 1
+        handlers:
+          Click: newButtonClick
+        props:
+          text: "&New Note"
+      - id: board_c_status
+        type: Text
+        name: status
+        x: 10
+        y: 228
+        width: 280
+        height: 22
+        tabIndex: 2
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for PressSample, Button
+      import "gui/lists" for ListViewItemDoubleClickEvent, ListView
+      import "system/program" for Program
+
+      class Board is Form {
+        _paths as List(of String)
+
+        formLoad(e as FormLoadEvent) { refresh() }
+        refresh() {
+          _paths = NoteFiles.all
+          notes.options = _paths.map {|path as String| NoteFiles.title(path) }.toList
+          status.text = "%(_paths.count) notes"
+        }
+        newButtonClick(e as PressSample(of Button)) {
+          Verbs.newNote({})
+          refresh()
+        }
+        notesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
+          var index = notes.selectedIndex
+          if (index != null) Program.openFile(_paths[index])
+        }
+      }
+modules:
+  - id: m_notes
+    name: NotesHub
+    code: |
+      import "system/program" for Program, UrlEvent
+      import "system/files" for Files, FileEntry
+      import "system/tray" for Tray, TrayClickSample
+      import "gui/toolkit" for Menu, MenuClickEvent
+      import "std/json" for JSON
+
+      // The tray belongs to the running app, and survives closing its documents.
+      class NotesHub {
+        __ready as Bool or Null
+
+        static attach(note as Note) {
+          if (__ready == true) return
+          __ready = true
+          var menu = Menu.new()
+            .add(Menu.new("New Note").onClick {|e as MenuClickEvent| Verbs.newNote({}) })
+            .add(Menu.new("Show Notes").onClick {|e as MenuClickEvent| show() })
+            .add(Menu.new("Quit").onClick {|e as MenuClickEvent| Program.end() })
+          Tray.add({"id": "notes", "icon": "px-note", "label": "Notes", "menu": menu})
+          Tray.onClick("notes") {|e as TrayClickSample| show() }
+          Program.onUrl {|e as UrlEvent|
+            if (e.rest == "new") Verbs.newNote({})
+          }
+        }
+        static show() {
+          Forms.Board.show()
+          Forms.Board.refresh()
+        }
+      }
+
+      class Verbs {
+        static newNote(args as Map(of String, Any)) {
+          var text = args.containsKey("text") ? args["text"] : ""
+          var path = NoteFiles.create(text)
+          Program.openFile(path)
+          return path
+        }
+      }
+
+      class NoteFiles {
+        static folder { "/Home/Documents/Notes" }
+        static all {
+          if (!Files.exists(folder)) return []
+          return Files.list(folder).where {|e as FileEntry| e.type == "wrennote" }.map {|e as FileEntry| "%(folder)/%(e.name)" }.toList
+        }
+        static title(path as String) { path.split("/")[-1].replace(".wrennote", "") }
+        static escaped(text as String) { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+        static value(text as String) { {"text": text, "html": "<pre>%(escaped(text))</pre>", "rich": false} }
+        static create(text as String) {
+          if (!Files.exists(folder)) Files.mkdir(folder)
+          var n = 1
+          while (Files.exists("%(folder)/Note %(n).wrennote")) n = n + 1
+          var path = "%(folder)/Note %(n).wrennote"
+          Files.write(path, {"type": "wrennote", "body": JSON.stringify(value(text))})
+          return path
+        }
+      }

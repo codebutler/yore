@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
-  readSkiaDesktopObstacles,
   skiaControlBounds,
   skiaKeyboardIngress,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
@@ -756,18 +755,26 @@ export async function startNativeDesktop(options: {
     const { bindIdentityPersistence } =
       await import("../../sdk/system/identity/internal/identity-persistence.ts");
     cleanups.push(bindIdentityPersistence(identity));
-    const [{ APP_TABLE }, { createNativeVfs }, { applicationVfs }, { bindFileSystem }] =
-      await Promise.all([
-        import("../../shell/app-table.ts"),
-        import("../../sdk/system/files/internal/native-vfs.ts"),
-        import("../../sdk/system/files/internal/vfs-instance.ts"),
-        import("../../sdk/system/files/internal/files-binding.ts"),
-      ]);
+    const [
+      { APP_TABLE },
+      { SHIPPED_WRAP_PROJECTS },
+      { createNativeVfs },
+      { applicationVfs },
+      { bindFileSystem },
+    ] = await Promise.all([
+      import("../../shell/app-table.ts"),
+      import("../../shell/bundled-wap-catalog.ts"),
+      import("../../sdk/system/apps/internal/native-app-vfs.ts"),
+      import("../../sdk/system/files/internal/vfs-instance.ts"),
+      import("../../sdk/system/files/internal/files-binding.ts"),
+    ]);
     const { identityParticipants } =
       await import("../../sdk/system/files/internal/session-participants.ts");
     const files = createNativeVfs({
       rootDirectory: options.profile,
       catalog: APP_TABLE,
+      bundledWaps: SHIPPED_WRAP_PROJECTS,
+      readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
       participants: identityParticipants,
     });
     cleanups.push(() => files.dispose());
@@ -949,15 +956,6 @@ export async function startNativeDesktop(options: {
         isAppInputCaptured: () => false,
       }),
     );
-    const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
-    cleanups.push(
-      bindDesktopObstacleHost({
-        read: (kinds) => readSkiaDesktopObstacles(renderer.host, kinds),
-        punch() {
-          throw new Error("Native obstacle punching is not implemented");
-        },
-      }),
-    );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
       bindClipboardHost({
@@ -986,12 +984,15 @@ export async function startNativeDesktop(options: {
       for (const off of resizeSubscriptions) off();
       unbindDisplay();
     });
-    const [{ createDesktopRuntime }, { endSession }, { faultFromError, errorFromRejection }] =
-      await Promise.all([
-        import("../../shell/desktop-runtime.ts"),
-        import("../../sdk/platform/session.ts"),
-        import("../../sdk/platform/lifecycle.ts"),
-      ]);
+    const [
+      { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION },
+      { endSession },
+      { faultFromError, errorFromRejection },
+    ] = await Promise.all([
+      import("../../shell/desktop-runtime.ts"),
+      import("../../sdk/platform/session.ts"),
+      import("../../sdk/platform/lifecycle.ts"),
+    ]);
     const owner = await createDesktopRuntime({
       environment: renderer.host.environment,
       vfs,
@@ -1027,6 +1028,7 @@ export async function startNativeDesktop(options: {
         },
         // A native launch carries no invite link.
         launchLink: () => null,
+        desktop: PLAIN_DESKTOP_PRESENTATION,
       },
       onSuspend(callback) {
         suspendListeners.add(callback);

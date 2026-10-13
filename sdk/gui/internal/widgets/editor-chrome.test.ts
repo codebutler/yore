@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./code-editor.ts";
+import { Box } from "./box.ts";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import type { EditingPresentation } from "../../../platform/renderer/editing-contract.ts";
@@ -121,6 +122,72 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
     expect(host.environment.mountedRoots).toBe(0);
     editor.dispose();
   } finally {
+    await host.environment.dispose();
+  }
+});
+
+test("chrome drops delayed input from a moved editor and accepts its new session", async () => {
+  const host = recordingEnvironment();
+  const editor = new CodeEditor().doc("value").dataTips(true);
+  const first = new Box().child(editor);
+  const second = new Box();
+  const mounted = host.environment.mount(new Box().children([first, second]));
+  const inputs = host.renderer.mounts[0].inputs;
+  const show = (view: EditingPresentation) => {
+    host.renderer.emit(
+      {
+        type: "code-editor-chrome",
+        id: editor.id,
+        chrome: {
+          session: view.session,
+          search: {
+            open: view.search.open,
+            focusRevision: view.search.focusRevision,
+            query: view.search.query,
+            matchCount: view.search.matches.length,
+            error: view.search.error,
+            pending: view.search.pending,
+          },
+          goToLine: view.goToLine,
+          completion: view.completion,
+          signatureHelp: view.signatureHelp,
+          dataTip: view.dataTip,
+          focused: true,
+          space: geometry,
+          caret: geometry,
+          signature: null,
+          tip: null,
+        },
+      },
+      host.renderer.mounts[0],
+    );
+  };
+  try {
+    const before = inputs.editing(editor.id, { input: { type: "read" } });
+    show(before);
+    await Promise.resolve();
+    host.renderer.emit({ type: "code-editor-hover-position", id: editor.id, offset: 2 });
+    second.append(editor);
+    const after = inputs.editing(editor.id, { input: { type: "read" } });
+    expect(after.session).not.toBe(before.session);
+    host.scheduler.advance(200);
+    expect(inputs.editing(editor.id, { input: { type: "read" } }).hover).toBeNull();
+
+    // A retained renderer can still report its old projection after the move.
+    show(before);
+    host.renderer.emit({ type: "code-editor-hover-position", id: editor.id, offset: 2 });
+    host.scheduler.advance(200);
+    expect(inputs.editing(editor.id, { input: { type: "read" } }).hover).toBeNull();
+
+    // Session IDs stringify identically, so this also checks the chrome's
+    // identity comparison when all visible presentation data is unchanged.
+    show(after);
+    await Promise.resolve();
+    host.renderer.emit({ type: "code-editor-hover-position", id: editor.id, offset: 2 });
+    host.scheduler.advance(200);
+    expect(inputs.editing(editor.id, { input: { type: "read" } }).hover?.expression).toBe("value");
+  } finally {
+    mounted.dispose();
     await host.environment.dispose();
   }
 });

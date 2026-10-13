@@ -20,6 +20,18 @@ site, which other people can read in Surf.
 - The preview tabs let you inspect the page's data store, simulate a request,
   and read the console output of its scripts.
 
+## Forms and identity
+
+Surf signs every form POST with the visitor's Yore identity. The receiving
+computer verifies the destination, query, and form fields before running the
+page script. An invalid or missing signature rejects the POST.
+
+In a `<?wren ?>` block, `Req.post("field")` reads a field. On a verified
+POST, `Req.signed` is true, and `Req.screenName`, `Req.signer` (public key),
+`Req.signedAt`, and `Req.signature` describe who submitted it. GET requests
+have no signer. Use `Req.markdown(text)` before inserting visitor text into
+Markdown output.
+
 ## Keyboard
 
 - `Tab` indents in the editor and `Shift-Tab` dedents.

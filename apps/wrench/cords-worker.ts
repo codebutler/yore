@@ -113,6 +113,7 @@ let clock = 0;
 /** A connect drag letting go: the free end springs from `start` to `target`. */
 let recoil: { start: Point; target: Point; t: number } | null = null;
 let wasAwake = false;
+let sleepSerial = -1;
 
 const canvas = workerCanvas();
 
@@ -164,7 +165,7 @@ function receive(command: CordsCommand): void {
         for (const c of cords.values()) {
           c.points = catenary(c.rope.from, c.rope.to);
           if (!reducedMotion) {
-            // Back to physics: start from the catenary, awake.
+            // Back to physics: start at rest in the catenary.
             c.rope = createRope(c.rope.from, c.rope.to);
           }
         }
@@ -272,7 +273,10 @@ canvas
     }
     const nowAwake = awake();
     if (moved || nowAwake) postMidpoints();
-    if (wasAwake && !nowAwake) {
+    // A command can leave every rope asleep (including newly shown cords).
+    // Acknowledge it too, so the view stops requesting animation frames.
+    if (!nowAwake && (wasAwake || sleepSerial !== serial)) {
+      sleepSerial = serial;
       dbg("asleep", { cords: cords.size });
       canvas.post({ kind: "asleep", serial });
     } else if (!wasAwake && nowAwake) dbg("awake");

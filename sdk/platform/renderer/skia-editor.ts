@@ -156,6 +156,7 @@ export class SkiaEditorSurface {
     );
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
+  transparentBackground = false;
 
   constructor(
     readonly kit: SkiaApi,
@@ -1182,7 +1183,7 @@ export class SkiaEditorSurface {
         false,
       );
       paint.setColor(this.colorFor?.({ token: "accent", opacity: 0.05 }) ?? selectionColor);
-      for (const line of geometry.view.activeLines) {
+      for (const line of this.transparentBackground ? [] : geometry.view.activeLines) {
         const first = this.#shaped!.row(this.#toRendered(line.from));
         const last = this.#shaped!.row(this.#toRendered(line.to));
         canvas.drawRect(

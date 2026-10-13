@@ -18,7 +18,7 @@ The rule for epic #420 is simple and merciless: port an app off its
 template.html + style.css onto the sdk/gui toolkit, then screenshot it on
 both revisions and demand **zero differing pixels**. Not "looks the same."
 Zero. This session took ten apps through that gauntlet — clock, installer,
-groove, server, flick, beacon, help, surf, omnia, weave — one commit each,
+groove, server, beacon, help, surf, omnia, weave — one commit each,
 plus the Phase 0 harness work that made the gauntlet trustworthy in the
 first place.
 

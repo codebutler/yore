@@ -1,18 +1,18 @@
 import { expect, test } from "bun:test";
-import { FileTile } from "./file-tile.ts";
-import { Glyph } from "./glyph.ts";
+import { type FileTile, makeFileTile } from "./file-tile.ts";
+import { Icon } from "./icon.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 
 function parts(tile: FileTile) {
   const [glyph, label] = tile.childNodes;
-  expect(glyph).toBeInstanceOf(Glyph);
+  expect(glyph).toBeInstanceOf(Icon);
   expect(label).toBeInstanceOf(IconGridLabel);
-  return { glyph: (glyph as Glyph).snapshot().state, label: (label as IconGridLabel).snapshot() };
+  return { glyph: (glyph as Icon).snapshot().state, label: (label as IconGridLabel).snapshot() };
 }
 
 test("FileTile draws the icon-view glyph over the file's name", () => {
   const { glyph, label } = parts(
-    new FileTile("Projects", "px-folder", { isShared: true, isAlias: false }),
+    makeFileTile("Projects", "px-folder", { isShared: true, isAlias: false }),
   );
   expect(glyph.content.glyph).toMatchObject({
     spec: "px-folder",
@@ -25,7 +25,7 @@ test("FileTile draws the icon-view glyph over the file's name", () => {
 });
 
 test("FileTile's syncing badge names its direction and upgrades its glyph", () => {
-  const tile = new FileTile("a.txt", null, { syncing: "up" });
+  const tile = makeFileTile("a.txt", null, { syncing: "up" });
   expect(parts(tile).glyph.content).toMatchObject({
     glyph: { isSyncing: true },
     tooltip: "Uploading…",

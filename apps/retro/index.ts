@@ -6,7 +6,6 @@
 // bridge — is composed in retro-window.ts. The emulation engine is vendored
 // EmulatorJS.
 
-import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildRetroView, type RetroView } from "./view.ts";
@@ -24,18 +23,12 @@ export function create(context: AppFactoryContext) {
       app: "retro",
       title: "Retro",
       singleton: true,
-      width: 660,
-      height: 580,
+      width: 850,
+      height: 460,
     },
     (window) => {
-      const menus = { file: new Menu(), emulation: new Menu(), help: new Menu() };
-      const view = buildRetroView(window, menus);
-      driver = createRetroDriver(
-        view.stageHost,
-        view.parentWindow,
-        { setStatus: (text) => view.setStatus(text) },
-        menus,
-      );
+      const view = buildRetroView(window);
+      driver = createRetroDriver(view);
       return view;
     },
     {

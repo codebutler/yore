@@ -22,6 +22,28 @@ import type { WidgetId, WidgetRenderer } from "../types.ts";
 export interface BrowserWindowPresentation {
   readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
   readonly loadCanvasKit: CanvasKitLoader;
+  /** Settles when windows may appear (the page's font-ready batch). */
+  readonly revealReady: () => Promise<void>;
+}
+
+/** What the window system hands the DOM root: its answers to the renderer's
+ *  frame callbacks, and how a mounted frame joins it. */
+export interface DomWindowComposition {
+  register(win: Window, frame: WindowHandle): void;
+  /** The window system registered `win`; bind its DOM frame's observers. */
+  attach(win: Window, frame: WindowHandle): void;
+  genieEnabled(): boolean;
+  // The window system's half of a Window (its frame identity, geometry and
+  // mount) is not program API; the composition hands it in.
+  mount<TTarget, TTree>(
+    win: Window,
+    renderer: WidgetRenderer<TTarget, TTree>,
+    root: TTarget,
+    environment: UiEnvironment,
+  ): UiMount;
+  frameId(win: Window): WidgetId;
+  zIndex(win: Window): number | null;
+  policy: DomDesktopPolicy;
 }
 
 /** The desktop policy the DOM renderer's frame callbacks reach. The window
@@ -47,21 +69,7 @@ interface DomWindowPresentationRequest {
 /** DOM destinations and effects; the composition supplies semantic registration. */
 export function createDomWindowRoot(
   environment: UiEnvironment,
-  presentation: BrowserWindowPresentation & {
-    register(win: Window, frame: WindowHandle): void;
-    genieEnabled(): boolean;
-    // The window system's half of a Window (its frame identity, geometry and
-    // mount) is not program API; the composition hands it in.
-    mount<TTarget, TTree>(
-      win: Window,
-      renderer: WidgetRenderer<TTarget, TTree>,
-      root: TTarget,
-      environment: UiEnvironment,
-    ): UiMount;
-    frameId(win: Window): WidgetId;
-    zIndex(win: Window): number | null;
-    policy: DomDesktopPolicy;
-  },
+  presentation: BrowserWindowPresentation & DomWindowComposition,
 ) {
   const { policy } = presentation;
   registerWindowFrameDetachBridge((frame) => policy.detach(frame));
@@ -75,6 +83,12 @@ export function createDomWindowRoot(
   const modalDestinations = new WeakMap<Window, ModalHost>();
   const frames = new WeakMap<Window, WindowHandle>();
   return {
+    revealReady: presentation.revealReady,
+    attachWindow(win: Window) {
+      const frame = frames.get(win);
+      if (!frame) throw new Error("Window DOM peer is not mounted");
+      presentation.attach(win, frame);
+    },
     async mountWindow(
       win: Window,
       manifest?: { readonly modal?: boolean; readonly sheet?: Window | null },

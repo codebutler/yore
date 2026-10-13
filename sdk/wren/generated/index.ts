@@ -3,7 +3,6 @@
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
-import { MODULE as m_gui_card_table } from "./gui/card-table/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
 import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
@@ -12,6 +11,7 @@ import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
+import { MODULE as m_gui_mesh } from "./gui/mesh/index.ts";
 import { MODULE as m_gui_pictures } from "./gui/pictures/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
 import { MODULE as m_gui_sheet } from "./gui/sheet/index.ts";
@@ -33,6 +33,7 @@ import { MODULE as m_net_socket } from "./net/socket/index.ts";
 import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
+import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
 import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
@@ -50,6 +51,7 @@ import { MODULE as m_system_packages } from "./system/packages/index.ts";
 import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
+import { MODULE as m_system_proof } from "./system/proof/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
@@ -63,7 +65,6 @@ import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_bars,
-  m_gui_card_table,
   m_gui_content,
   m_gui_design_surface_geom,
   m_gui_document,
@@ -72,6 +73,7 @@ export const GENERATED_MODULES = [
   m_gui_engines,
   m_gui_form,
   m_gui_lists,
+  m_gui_mesh,
   m_gui_pictures,
   m_gui_printer,
   m_gui_sheet,
@@ -93,6 +95,7 @@ export const GENERATED_MODULES = [
   m_net_yorelink,
   m_std_color,
   m_std_font,
+  m_std_number_format,
   m_std_time,
   m_std_timers,
   m_system_appearance,
@@ -110,6 +113,7 @@ export const GENERATED_MODULES = [
   m_system_prefs,
   m_system_presence,
   m_system_program,
+  m_system_proof,
   m_system_screen,
   m_system_screensaver,
   m_system_scripting_apps,

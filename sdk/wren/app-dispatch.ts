@@ -116,8 +116,8 @@ function entryOrThrow(registry: DispatchRegistry, id: string) {
   return entry;
 }
 
-// Only show/hide need a window to act on. A wallpaper, screensaver or
-// desktop game is a full-screen takeover with none, so the queries
+// Only show/hide need a window to act on. A wallpaper or screensaver
+// is a full-desktop visual with none, so the queries
 // (isVisible, windows, windowCount) still answer for it — it simply has no
 // windows — and launch/quit are how a script starts and stops it.
 function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {

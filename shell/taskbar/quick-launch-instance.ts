@@ -36,7 +36,7 @@ export interface QuickLaunchDependencies {
 }
 import {
   Box,
-  Glyph,
+  Icon,
   accentColor,
   computed,
   each,
@@ -95,6 +95,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
   } = dependencies.vfs;
   let retired = false;
   const views = new Set<Box>();
+  const initialReads: Promise<void>[] = [];
   const cleanupFailures: unknown[] = [];
   let contextMenu: MenuHandle | null = null;
   function assertLive() {
@@ -293,7 +294,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       const glyph = bindWidget(() => {
         const spec = model.resolved.get()?.glyph;
         if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
-        return new Glyph(spec, {
+        return new Icon(spec, {
           box: glyphSize,
           icon: glyphSize,
           overlay: 9,
@@ -536,7 +537,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       host.dispose();
       throw error;
     }
-    void rebuild()
+    const initialRead = rebuild()
       .catch((error) => {
         if (!disposed && !retired) onError("Read pins", error);
       })
@@ -550,6 +551,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
           });
         });
       });
+    initialReads.push(initialRead);
     return host;
   }
 
@@ -580,6 +582,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     unpinFromQuickLaunch,
     findPinByTarget,
     createQuickLaunch,
+    ready: () => Promise.all(initialReads).then(() => {}),
     dispose,
   };
 }

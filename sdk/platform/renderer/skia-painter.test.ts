@@ -14,7 +14,7 @@ import { resolveThemeColor } from "../theme-palette.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
-import { WindowFramePreview } from "../../gui/internal/widgets/window-frame-preview.ts";
+import { makeWindowFramePreview } from "../../gui/internal/widgets/window-frame-preview.ts";
 import { signal } from "../../std/signal.ts";
 import { FRAME_RESIZE_GRIP_MARKS } from "./frame-defaults.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
@@ -507,11 +507,11 @@ test("every window-resize part paints the shared grip marks, in the scheme's col
     // Dark marks are lighter than light ones on the same backdrop.
     expect(dark.mark[0]).toBeGreaterThan(live.mark[0]);
 
-    const preview = new WindowFramePreview(new Box().w(100).h(60)).bindLook(
+    const preview = makeWindowFramePreview(new Box().w(100).h(60)).bindLook(
       signal({ title: "Form1" }),
     );
     expectMark(sample(preview.snapshot(), "light").mark, "light");
-    const fixed = new WindowFramePreview(new Box().w(100).h(60)).bindLook(
+    const fixed = makeWindowFramePreview(new Box().w(100).h(60)).bindLook(
       signal({ title: "Form1", border: "fixed" as const }),
     );
     expect(() => sample(fixed.snapshot(), "light")).toThrow("no window-resize part");

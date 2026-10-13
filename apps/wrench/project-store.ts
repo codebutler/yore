@@ -64,6 +64,7 @@ import {
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
+  type ProjectResource,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
@@ -73,18 +74,34 @@ import {
   type WrenchStoreOptions,
 } from "./store.ts";
 
+function resourceFromBytes(name: string, bytes: Uint8Array, asText: boolean): ProjectResource {
+  if (asText) {
+    try {
+      return { name, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      // An imported file with invalid UTF-8 remains a binary resource.
+    }
+  }
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return { name, base64: btoa(binary) };
+}
+
 /** The project window itself; editor windows have keys of their own. */
 export const MAIN_WINDOW = "main";
+export const PROJECT_PREFERENCES_TAB = "preferences:project";
 
 /** A tab in the document well: a form's designer, a form's or module's
- *  code, or the read-only declaration of a class with no user source (the
- *  Wren language service's). The id is `design:<formId>`, `code:<unitId>` or
- *  `decl:<ClassName>`. */
+ *  code, a Record editor, an embedded resource, or a read-only class
+ *  declaration. */
 export interface ProjectTab {
   readonly id: string;
-  readonly kind: "design" | "code" | "decl";
-  /** The form or module it shows; a declaration's class name. */
+  readonly kind: "design" | "code" | "record" | "decl" | "resource" | "preferences" | "data";
+  /** The form, module, or Record it shows; a declaration's class name or resource's name. */
   readonly unit: string;
+  /** Store component id for a default-data tab. */
+  readonly item?: string;
 }
 
 export function designTabId(formId: string): string {
@@ -93,13 +110,36 @@ export function designTabId(formId: string): string {
 export function codeTabId(unitId: string): string {
   return `code:${unitId}`;
 }
+export function recordTabId(unitId: string): string {
+  return `record:${unitId}`;
+}
 export function declTabId(className: string): string {
   return `decl:${className}`;
+}
+export function resourceTabId(name: string): string {
+  return `resource:${name}`;
+}
+export function storeDataTabId(formId: string, itemId: string): string {
+  return `data:${formId}:${itemId}`;
 }
 export function parseTabId(id: string): ProjectTab | null {
   const at = id.indexOf(":");
   const kind = id.slice(0, at);
-  if (kind !== "design" && kind !== "code" && kind !== "decl") return null;
+  if (
+    kind !== "design" &&
+    kind !== "code" &&
+    kind !== "record" &&
+    kind !== "decl" &&
+    kind !== "resource" &&
+    kind !== "data" &&
+    kind !== "preferences"
+  )
+    return null;
+  if (kind === "data") {
+    const split = id.indexOf(":", at + 1);
+    if (split < 0 || split === id.length - 1) return null;
+    return { id, kind, unit: id.slice(at + 1, split), item: id.slice(split + 1) };
+  }
   return { id, kind, unit: id.slice(at + 1) };
 }
 
@@ -172,12 +212,17 @@ export interface ProjectStore {
   /** Open (or bring forward) a form's designer / a form's or module's code. */
   openDesign(formId: string): void;
   openCode(unitId: string): void;
+  openRecord(recordId: string): void;
+  openStoreData(formId: string, itemId: string): void;
+  /** An embedded resource's editor tab. */
+  openResource(name: string): void;
+  openPreferences(): void;
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
-  /** Reopen stored tab ids (a saved layout): the design and code tabs whose
-   *  form or module still exists, replacing the open ones. Declarations are
-   *  not reopened. Returns the ids opened; none opened changes nothing. */
+  /** Reopen stored tab ids (a saved layout) whose source still exists.
+   *  Declarations are not reopened. Returns the ids opened; none opened
+   *  changes nothing. */
   restoreTabs(ids: readonly string[]): string[];
 
   // ── Project edits ────────────────────────────────────────────────────
@@ -227,6 +272,10 @@ export interface ProjectStore {
     params?: readonly string[],
   ): Caret | null;
   setInfo(info: Partial<ProjectInfo>): void;
+  /** Replace an embedded resource's bytes and save them with the project. */
+  setResource(name: string, bytes: Uint8Array): string | null;
+  addResource(name: string, bytes: Uint8Array): string | null;
+  removeResource(name: string): void;
 
   /** True while a Run is live: forms and the project's shape are locked;
    *  code (forms' and modules') stays editable for Edit and Continue. */
@@ -270,6 +319,7 @@ export function createProjectStore(
   const userControlEntries = computed(() => entries.get().filter((e) => e.kind === "usercontrol"));
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
   const records = signal<readonly RecordUnit[]>(initial.records);
+  const resources = signal<ProjectDoc["resources"]>(initial.resources);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
   const lastForm = signal<string>(initial.forms[0]?.id ?? "");
@@ -367,6 +417,7 @@ export function createProjectStore(
       modules: modules.get(),
       userControls: assembledUserControls(),
       records: records.get(),
+      ...(resources.get()?.length ? { resources: resources.get() } : {}),
     };
   }
   // Reads every form store's document, so it follows each commit.
@@ -403,6 +454,7 @@ export function createProjectStore(
       // A project is one Wren module: the other forms' names, their
       // controls, and the modules are taken.
       projectNames: () => projectNames(untrack(assemble), id),
+      recordNames: () => records.get().map((record) => record.name),
       // The control types the project can use (F15).
       controls: () => untrack(() => controls.get()),
       // A pack's UserControl brings its import (F15.5).
@@ -487,14 +539,20 @@ export function createProjectStore(
   }
 
   function closeTabsOf(unit: string): void {
-    const left = tabs.get().filter((t) => t.unit !== unit);
+    const left = tabs.get().filter((t) => t.kind === "resource" || t.unit !== unit);
     if (left.length === tabs.get().length) return;
     const removed = tabs
       .get()
-      .filter((t) => t.unit === unit)
+      .filter((t) => t.kind !== "resource" && t.unit === unit)
       .map((t) => t.id);
     tabs.set(left);
     forgetTabs(removed);
+  }
+  function closeResourceTab(name: string): void {
+    const id = resourceTabId(name);
+    if (!tabs.get().some((tab) => tab.id === id)) return;
+    tabs.set(tabs.get().filter((tab) => tab.id !== id));
+    forgetTabs([id]);
   }
 
   const followStore = createFollowStore(active);
@@ -523,11 +581,17 @@ export function createProjectStore(
         }
       for (const m of untrack(() => modules.get()))
         if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
+      for (const record of untrack(() => records.get()))
+        if (!next.records.some((nextRecord) => nextRecord.id === record.id)) closeTabsOf(record.id);
+      for (const resource of untrack(() => resources.get()) ?? [])
+        if (!next.resources?.some((nextResource) => nextResource.name === resource.name))
+          closeResourceTab(resource.name);
       entries.set(kept);
       if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
         lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
       records.set(next.records);
+      resources.set(next.resources);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
     } finally {
@@ -550,6 +614,7 @@ export function createProjectStore(
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
     records.set(next.records);
+    resources.set(next.resources);
     info.set(next.project);
     emit();
   }
@@ -597,18 +662,53 @@ export function createProjectStore(
     },
     openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
+    openPreferences: () =>
+      open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" }),
+    openStoreData: (formId, itemId) => {
+      if (
+        storeOf(formId)
+          ?.doc.get()
+          .tray?.some((item) => item.id === itemId && item.kind === "Store")
+      )
+        open({ id: storeDataTabId(formId, itemId), kind: "data", unit: formId, item: itemId });
+    },
+    openRecord: (recordId) => {
+      if (records.get().some((record) => record.id === recordId))
+        open({ id: recordTabId(recordId), kind: "record", unit: recordId });
+    },
+    openResource: (name) => {
+      if (resources.get()?.some((resource) => resource.name === name))
+        open({ id: resourceTabId(name), kind: "resource", unit: name });
+    },
     openDeclaration: (className) =>
       open({ id: declTabId(className), kind: "decl", unit: className }),
     restoreTabs(ids) {
       const known = new Set([
         ...untrack(() => entries.get()).map((e) => e.id),
         ...untrack(() => modules.get()).map((m) => m.id),
+        ...untrack(() => records.get()).map((r) => r.id),
       ]);
+      const resourceNames = new Set(untrack(() => resources.get())?.map((r) => r.name) ?? []);
       const reopen: ProjectTab[] = [];
       for (const id of ids) {
         const tab = parseTabId(id);
-        if (!tab || tab.kind === "decl" || !known.has(tab.unit)) continue;
+        if (!tab || tab.kind === "decl") continue;
+        if (
+          tab.kind === "resource"
+            ? !resourceNames.has(tab.unit)
+            : tab.kind !== "preferences" && !known.has(tab.unit)
+        )
+          continue;
         if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
+          continue;
+        if (tab.kind === "record" && !untrack(() => records.get()).some((r) => r.id === tab.unit))
+          continue;
+        if (
+          tab.kind === "data" &&
+          !storeOf(tab.unit)
+            ?.doc.get()
+            .tray?.some((item) => item.id === tab.item && item.kind === "Store")
+        )
           continue;
         if (!reopen.some((t) => t.id === id)) reopen.push(tab);
       }
@@ -711,6 +811,7 @@ export function createProjectStore(
     },
     removeRecord(recordId) {
       if (runningFlag.get() || readOnlyFlag.get()) return;
+      closeTabsOf(recordId);
       editProject(removeRecordFrom(untrack(assemble), recordId));
     },
     renameRecord(recordId, name) {
@@ -765,6 +866,51 @@ export function createProjectStore(
       const next = setProjectInfo(current, change);
       if (next !== current) editProject(next);
     },
+    addResource(name, bytes) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to add a resource.";
+      const current = untrack(assemble);
+      if ((current.resources ?? []).some((r) => r.name === name))
+        return `A resource named ${name} already exists.`;
+      if (
+        !name ||
+        /[\\/]/.test(name) ||
+        [...name].some((char) => char.charCodeAt(0) < 32) ||
+        name === "." ||
+        name === ".."
+      )
+        return "Choose a plain resource file name.";
+      if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
+      editProject({
+        ...current,
+        resources: [
+          ...(current.resources ?? []),
+          resourceFromBytes(name, bytes, name.toLowerCase().endsWith(".md")),
+        ],
+      });
+      return null;
+    },
+    removeResource(name) {
+      if (readOnlyFlag.get() || runningFlag.get()) return;
+      const current = untrack(assemble);
+      editProject({ ...current, resources: current.resources?.filter((r) => r.name !== name) });
+      closeResourceTab(name);
+    },
+    setResource(name, bytes) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change a resource.";
+      const current = untrack(assemble);
+      const resources = current.resources ?? [];
+      const previous = resources.find((resource) => resource.name === name);
+      if (!previous) return `There is no resource named ${name}.`;
+      const replacement = resourceFromBytes(name, bytes, previous.text !== undefined);
+      if (previous.text === replacement.text && previous.base64 === replacement.base64) return null;
+      editProject({
+        ...current,
+        resources: resources.map((resource) => (resource.name === name ? replacement : resource)),
+      });
+      return null;
+    },
 
     running: {
       get: () => runningFlag.get(),
@@ -802,8 +948,14 @@ export function createProjectStore(
       for (const id of before.keys()) if (!designed.some((f) => f.id === id)) dropStore(id);
       entries.set(kept);
       modules.set(next.modules);
+      records.set(next.records);
+      resources.set(next.resources);
       info.set(next.project);
-      const units = new Set([...designed.map((f) => f.id), ...next.modules.map((m) => m.id)]);
+      const units = new Set([
+        ...designed.map((f) => f.id),
+        ...next.modules.map((m) => m.id),
+        ...next.records.map((r) => r.id),
+      ]);
       const left = tabs.get().filter((t) => units.has(t.unit));
       if (left.length) {
         const removed = tabs
@@ -883,14 +1035,19 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     selectedTray: read((x) => x.selectedTray),
     selectObject: (value) => now().selectObject(value),
     addTrayItem: (kind, name) => now().addTrayItem(kind, name),
+    setStoreInitial: (id, rows) => now().setStoreInitial(id, rows),
     bound: read((x) => x.bound),
     bindFormula: (key, formula, twoWay) => now().bindFormula(key, formula, twoWay),
     moveBinding: (fromId, fromKey, toId, toKey, formula, twoWay) =>
       now().moveBinding(fromId, fromKey, toId, toKey, formula, twoWay),
     unbind: (key) => now().unbind(key),
+    setTable: (table) => now().setTable(table),
+    connectTableToStore: (table, storeName) => now().connectTableToStore(table, storeName),
     setFormulaText: (objectId, key, text, label) =>
       now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),
+    setMobileOverride: (key, enabled) => now().setMobileOverride(key, enabled),
+    hasMobileOverride: (key) => now().hasMobileOverride(key),
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),
     resizeForm: (width, height) => now().resizeForm(width, height),
@@ -909,6 +1066,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     paste: () => now().paste(),
     canPaste: () => now().canPaste(),
     duplicate: () => now().duplicate(),
+    wrapSelection: (direction) => now().wrapSelection(direction),
     bringToFront: () => now().bringToFront(),
     sendToBack: () => now().sendToBack(),
     format: (id) => now().format(id),

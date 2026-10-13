@@ -105,7 +105,7 @@ export const Console = defineClass("Console", {
     continuation: method(
       { value: t.bool },
       t.void,
-      "Marks the prompt as continuing an unfinished entry (it shows … instead of >).",
+      "Marks the prompt as continuing an unfinished entry.",
       { fluent: true },
     ),
     clear: method({}, t.void, "Empties the transcript.", { fluent: true }),

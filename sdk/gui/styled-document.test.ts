@@ -226,7 +226,7 @@ test("inline images survive prose, nested links, headings, lists and table cells
     ),
   );
   expect(
-    all.filter((node) => node.kind === "link").map((node) => node.state.content.externalHref),
+    all.filter((node) => node.kind === "link").map((node) => node.state.content.linkHref),
   ).toEqual(["https://example.test/posts/next.md", "https://example.test/posts/next.md"]);
   const bold = all.find((node) => node.state.content.text === "Before bold ");
   expect(

@@ -11,7 +11,10 @@
 //
 // What a page script can do, and nothing more:
 //   • read request info        — Req.path, Req.method, Req.query("k"),
-//                                Req.post("k") (form fields on a POST)
+//                                Req.post("k") (form fields on a POST),
+//                                Req.signed / signer / screenName / signature /
+//                                signedAt (host-verified POST identity),
+//                                Req.markdown(text) (safe Markdown text)
 //   • read/write a sandbox KV  — Store.get("k") / Store.set("k", v),
 //                                backed by sdk/system/web/storage.js (NOT the
 //                                VFS — a script physically cannot write an
@@ -37,6 +40,8 @@
 import { createVM } from "../../wren/index.ts";
 import { kvSnapshot, kvSet } from "./storage.ts";
 import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
+import type { PostSignature } from "./post-signature.ts";
+import { postDebug } from "./post-signature.ts";
 
 // Either tag form. Group 1 is the marker ("=" for short echo, "wren" for a
 // full block); group 2 is the body. The echo form's body is an expression
@@ -50,6 +55,12 @@ const BLOCK_RE = /<\?(=|wren\b)([\s\S]*?)\?>/g;
 const RS = String.fromCharCode(30);
 const US = String.fromCharCode(31);
 const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
+
+function markdownText(value: string): string {
+  return value.replace(/[\\`*_{}[\]()#+.!|<>\r\n]/g, (ch) =>
+    ch === "\r" || ch === "\n" ? " " : "\\" + ch,
+  );
+}
 
 export function hasScript(body: string) {
   return typeof body === "string" && /<\?(=|wren\b)/.test(body);
@@ -79,13 +90,18 @@ class Store {
   }
 }
 class Req {
-  static prime(p, mth, qk, qv, bk, bv) {
+  static prime(p, mth, qk, qv, bk, bv, who, name, sig, at, proof) {
     __p = p
     __m = mth
     __q = {}
     for (i in 0...qk.count) { __q[qk[i]] = qv[i] }
     __b = {}
     for (i in 0...bk.count) { __b[bk[i]] = bv[i] }
+    __who = who
+    __name = name
+    __sig = sig
+    __at = at
+    __proof = proof
   }
   static path { __p }
   static method { __m }
@@ -93,6 +109,13 @@ class Req {
   static query(k) { (__q && __q.containsKey(k)) ? __q[k] : null }
   static post { __b }
   static post(k) { (__b && __b.containsKey(k)) ? __b[k] : null }
+  static signed { __who != "" }
+  static signer { __who }
+  static screenName { __name }
+  static signature { __sig }
+  static signedAt { __at }
+  static proof { __proof }
+  static markdown(value) { Host.call("markdown", value.toString) }
 }
 class Console {
   static log(x) { Host.call("log", x.toString) }
@@ -107,6 +130,8 @@ export interface RenderCtx {
   query?: Record<string, string>;
   method?: string;
   post?: Record<string, string>;
+  /** Already verified by the receiving host, never copied from form fields. */
+  signer?: PostSignature | null;
   preview?: boolean;
   storeOverlay?: Map<string, unknown>;
   onError?: (e: { type: number; line: number; message: string }) => void;
@@ -159,6 +184,11 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   const kv = wrenKeysVals(store);
   const q = wrenKeysVals(ctx.query || {});
   const b = wrenKeysVals(ctx.post || {});
+  postDebug("render", {
+    method: ctx.method,
+    fieldSizes: Object.entries(ctx.post || {}).map(([name, value]) => [name, value.length]),
+    signer: ctx.signer?.pubkey || null,
+  });
 
   // Split the body into literal text segments and the script blocks between
   // them. `segments` has one more entry than `codes`: text, block, …, text,
@@ -195,6 +225,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       buf += t;
     },
     methods: {
+      markdown: (value) => markdownText(value),
       // Console.log(x) — a debug channel separate from System.write (which
       // builds the page). Surfaced in Spin's console; on a served page it
       // just goes to the host's browser console.
@@ -217,7 +248,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     await vm.interpret(
       RUNTIME +
         `\nStore.prime(${kv.keys}, ${kv.vals})` +
-        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`,
+        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")}, ${wrenStrExpr(ctx.signer?.proof ? JSON.stringify(ctx.signer.proof) : "")})\n`,
     );
     for (let i = 0; i < codes.length; i++) {
       buf = "";
@@ -264,5 +295,6 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       }
     }
   }
+  postDebug("render-complete", { method: ctx.method, writes: writes.map(([k]) => k) });
   return result;
 }

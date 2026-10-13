@@ -4,7 +4,7 @@
 // toolkit.ts, which re-exports this file.
 
 /**
- * Pictures: `Canvas` (painted with `gui/drawing`'s Painter), `Image`, `Shape`, `Icon`, `Glyph`, `LcdDevice` and `AssistantCharacter` — the Toolbox's Pictures group.
+ * Pictures: `Canvas` (painted with `gui/drawing`'s Painter), `Image`, `Shape`, `Icon` and `AssistantCharacter` — the Toolbox's Pictures group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
@@ -31,15 +31,13 @@ export {
   type CanvasUpdateEvent,
 } from "./internal/widgets/canvas.ts";
 export {
-  Glyph,
-  type GlyphComposite,
-  type GlyphIcon,
-  type GlyphMetrics,
-  type GlyphOptions,
-  type GlyphSpec,
-} from "./internal/widgets/glyph.ts";
-export { Icon } from "./internal/widgets/icon.ts";
+  Icon,
+  type IconComposite,
+  type IconMetrics,
+  type IconName,
+  type IconOptions,
+  type IconSpec,
+} from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
 export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
-export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";

@@ -22,7 +22,6 @@
   --z-modal:         800;
   --z-taskbar:      1000;
   --z-vignette:     1800;
-  --z-game:        10000;
   /* Boot curtain (css/boot-session.css).
      Dialogs sit above the curtain (distinct band, no DOM-order reliance);
      the screensaver deliberately paints above an open dialog (a
@@ -33,5 +32,6 @@
   --z-saver:      100600;
   --z-lock:       100700;
   --z-menu:       110000;
+  --z-tooltip:    110100;
   --z-crash:      120000;
 }

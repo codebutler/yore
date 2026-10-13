@@ -77,7 +77,7 @@ canvas context `as any`) and fixed in place.
 Stages A through E, landed as one verified line: KeySample/WheelSample/
 pointer-stream/pointer-lock typed input events; ToyHost v2 with every toy
 game on it; **EngineHost with DOOM as the proof** (the entire
-sdl-emscripten folklore as typed options); the media host with cam and flick;
+sdl-emscripten folklore as typed options); the media host with cam;
 xterm/ghostty and MediaPipe behind platform vendor wrappers; atlas, tic80,
 classicube, crosshair, burst's SvgSurface seam, and the machines backends on
 opaque handles. The drivers ledger went from 137 files to 103 — 34 files

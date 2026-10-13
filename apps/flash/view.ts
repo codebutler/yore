@@ -1,69 +1,218 @@
-// Flash body view — the toolkit window for the movie window: a classic
-// Win32-style menubar (File / Movie / Help, each a MenuButton owning its own
-// popup) over the stage host, with a status bar below. The stage itself (the
-// launch view, the per-movie Ruffle iframe, the postMessage bridge) is the
-// retained FlashConsole. Native catalog/player realization stays private to
-// the renderer.
-
-import { signal } from "../../sdk/std/signal.ts";
+// The app owns catalog UI and navigation; the capability owns only Ruffle.
+import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
-  FlashConsole,
-  type Menu,
-  StatusBar,
-  Toolbar,
-  foregroundColor as fg,
-  windowColor as bgWindow,
+  Box,
   Button,
+  EmptyState,
+  Icon,
+  IconGrid,
+  Image,
+  SearchField,
+  StatusBar,
+  Text,
+  Throbber,
+  Toolbar,
+  foregroundColor,
+  windowColor,
+  hexColor,
+  rgbColor,
+  type Menu,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-
+import { createFlashStore, thumbUrl, type CatalogGame } from "./store.ts";
+import { FlashConsole } from "./player.ts";
+const COLORS = [
+  "#3b5dc9",
+  "#257179",
+  "#38b764",
+  "#b13e53",
+  "#5d275d",
+  "#29366f",
+  "#41a6f6",
+  "#7b5e2a",
+];
 export interface FlashViewOpts {
   readonly file: Menu;
   readonly movie: Menu;
   readonly help: Menu;
 }
-
 export interface FlashView {
   root: Window;
   console: FlashConsole;
+  openFiles: Button;
+  backToCatalog(): void;
   setStatus(text: string): void;
   dispose(): void;
 }
-
-type FlashViewBody = Omit<FlashView, "dispose">;
-
-function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
-  const status = signal("No movie loaded");
-
-  const menubar = new Toolbar()
-    .child(new Button("File").look("tool").menu(opts.file))
-    .child(new Button("Movie").look("tool").menu(opts.movie))
-    .child(new Button("Help").look("tool").menu(opts.help));
-
-  // The movie stage host — relative + black, filled by the driver's launch
-  // view / iframe. grow + minH 0 so the window can resize into it.
-  const player = new FlashConsole().fill();
-
-  const statusbar = new StatusBar().bindText(status);
-
-  const root = cx.window;
-  root
+function flashView(cx: ViewCx, opts: FlashViewOpts): Omit<FlashView, "dispose"> {
+  const hovered = signal(false);
+  const store = createFlashStore();
+  cx.window.own(() => store.dispose());
+  const playerStatus = signal("No movie loaded");
+  const status = computed(() =>
+    store.mode.get() === "catalog" ? store.status.get() : playerStatus.get(),
+  );
+  const menubar = new Toolbar().children([
+    new Button("File").look("tool").menu(opts.file),
+    new Button("Movie").look("tool").menu(opts.movie),
+    new Button("Help").look("tool").menu(opts.help),
+  ]);
+  const player = new FlashConsole()
+    .absolute()
+    .inset(0)
+    .bindHidden(computed(() => store.mode.get() !== "playing"))
+    .onState(store.playerState);
+  const openFiles = new Button()
+    .flexRow()
+    .gap(4)
+    .children([new Icon("folder"), new Text("Open from Files…")])
+    .look("tool")
+    .tooltip("Open a Flash movie from Files");
+  const grid = new IconGrid().tileWidth(132).gridAutoColumns(132).gap(6).p(8).alignContent("start");
+  const launch = (game: CatalogGame) => {
+    void store.launch(game).then((movie) => {
+      if (movie) player.loadMovie(movie.bytes, movie.name);
+    });
+  };
+  grid.onOpen((id) => {
+    const game = store.games.get().find((game) => game.id === id);
+    if (game) launch(game);
+  });
+  let rendered: readonly CatalogGame[] = [];
+  effect(() => {
+    const games = store.games.get();
+    if (!rendered.every((game, index) => games[index] === game)) {
+      grid.clear();
+      rendered = [];
+      grid.scrollTo(0, 0);
+    }
+    for (let i = rendered.length; i < games.length; i++) {
+      const game = games[i];
+      const image = new Image()
+        .lazy()
+        .fill()
+        .pixelated()
+        .widthSizing("fill")
+        .heightSizing("hug")
+        .aspectRatio(4 / 3)
+        .fit("cover")
+        .onError(() => image.source(null));
+      const label = game.year ? `${game.title} (${game.year})` : game.title;
+      const tile = new Box()
+        .flexCol()
+        .clip()
+        .cursor("pointer")
+        .background(hexColor(COLORS[i % COLORS.length]))
+        .w("100%")
+        .tooltip(label)
+        .onClick(() => launch(game))
+        .children([
+          image,
+          new Text(label)
+            .size(12)
+            .lineHeight(1.4)
+            .textAlign("left")
+            .padX(7)
+            .padY(5)
+            .ellipsis()
+            .foreground(hexColor("#f4f4f4")),
+        ]);
+      tile.observeVisibility(
+        grid,
+        200,
+        () => {
+          image.source(thumbUrl(game.id));
+          if (store.games.get().at(-1) === game) void store.loadMore();
+        },
+        () => image.source(null),
+      );
+      grid.tile(tile, { id: game.id });
+      grid.tileWidget(game.id)?.p(0).w("100%").maxW(200).items("stretch");
+    }
+    rendered = games;
+  });
+  const catalog = new Box()
+    .fill()
+    .flexCol()
+    .bindHidden(computed(() => store.mode.get() !== "catalog"))
+    .children([
+      new Toolbar().children([
+        new SearchField({ placeholder: "Search Flash games…" }).grow().onInput(store.search),
+        openFiles,
+      ]),
+      new Box()
+        .grow()
+        .minH(0)
+        .relative()
+        .flexCol()
+        .children([
+          grid,
+          new EmptyState(undefined, { variant: "overlay" })
+            .bindText(store.catalogMessage)
+            .bindHidden(computed(() => store.games.get().length > 0)),
+        ]),
+    ]);
+  const backToCatalog = () => {
+    player.stop();
+    store.back();
+  };
+  const overlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(14)
+    .p(24)
+    .background(hexColor("#000"))
+    .foreground(hexColor("#9a9a9a"))
+    .bindHidden(computed(() => store.mode.get() !== "loading" && store.mode.get() !== "error"))
+    .children([
+      new Throbber("zap").bindHidden(computed(() => store.mode.get() !== "loading")),
+      new Icon("info-box")
+        .w(32)
+        .h(32)
+        .bindHidden(computed(() => store.mode.get() !== "error")),
+      new Text().bindText(store.message).size(14).textAlign("center"),
+      new Button("Back to Catalog").tooltip("Cancel and return to games").onClick(backToCatalog),
+    ]);
+  const backButton = new Button("Catalog")
+    .absolute()
+    .top(8)
+    .left(8)
+    .z(20)
+    .bindOpacity(computed(() => (hovered.get() ? 1 : 0)))
+    .background(rgbColor(0, 0, 0, 0.55))
+    .foreground(hexColor("#f4f4f4"))
+    .tooltip("Back to catalog")
+    .onClick(backToCatalog)
+    .bindHidden(computed(() => store.mode.get() !== "playing"));
+  cx.window
     .flexCol()
     .fill()
-    .background(bgWindow())
-    .foreground(fg())
-    .child(menubar)
-    .child(player)
-    .child(statusbar);
-
+    .background(windowColor())
+    .foreground(foregroundColor())
+    .children([
+      menubar,
+      new Box()
+        .grow()
+        .minH(0)
+        .relative()
+        .clip()
+        .onHoverChange((on) => hovered.set(on))
+        .children([catalog, player, overlay, backButton]),
+      new StatusBar().bindText(status),
+    ]);
+  void store.start();
   return {
-    root,
+    root: cx.window,
     console: player,
-    setStatus: (text) => status.set(text),
+    openFiles,
+    backToCatalog,
+    setStatus: (text) => playerStatus.set(text),
   };
 }
-
 export function buildFlashView(window: Window, opts: FlashViewOpts): FlashView {
   return mountView(window, (cx) => flashView(cx, opts));
 }

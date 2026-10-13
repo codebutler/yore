@@ -1,13 +1,13 @@
 import { notify } from "../../sdk/system/notify.ts";
-import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
+import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
 import {
   Box,
   Surface,
-  Glyph,
-  IconGridLabel,
+  Icon,
   accentColor,
   foregroundColor,
   transparentColor,
@@ -216,7 +216,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     views.clear();
     for (const model of nextModels) {
       models.set(model.id, model);
-      const glyph = new Glyph(model.glyph || "px-file", {
+      const glyph = new Icon(model.glyph || "px-file", {
         box: 32,
         icon: 28,
         overlay: 14,
@@ -242,6 +242,8 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         .tooltip(model.name)
         .ariaLabel(model.name)
         .children([glyph, label]);
+      // Interactive wallpapers keep clear of the icons.
+      tile.own(publishDesktopObstacle("icon", tile));
       tile.onClick((event) => {
         select(model.id);
         if (event.pointerType === "touch") model.onOpen();

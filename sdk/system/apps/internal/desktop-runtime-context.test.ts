@@ -26,7 +26,7 @@ import {
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../../files/internal/native-vfs.ts";
+import { createNativeVfs } from "./native-app-vfs.ts";
 import { applicationVfs } from "../../files/internal/vfs-instance.ts";
 
 const unusedVfs = Object.freeze({}) as AppVfs;

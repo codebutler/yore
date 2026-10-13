@@ -228,7 +228,7 @@ async function iconForApp(appVfsPath: string): Promise<string> {
   } catch (err) {
     console.warn("[executor] app icon lookup failed:", err);
   }
-  return "px-apple";
+  return "px-apple-finder";
 }
 
 const BROWSER_KEY = "browser";
@@ -332,7 +332,7 @@ function createManager() {
           instanceKey: FRAMED_KEY,
           group: "executor-framed",
           appLabel: "Executor",
-          appIcon: "px-apple",
+          appIcon: "px-apple-finder",
           idbfsDir: idbfsDirFor(FRAMED_KEY),
         });
         return null;
@@ -466,7 +466,7 @@ function createManager() {
 
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
     const out: HubApp[] = [
-      { key: BROWSER_KEY, name: "Browser", icon: "px-apple", startupApp: null },
+      { key: BROWSER_KEY, name: "Browser", icon: "px-apple-finder", startupApp: null },
     ];
     const kids = await vfs.list(MAC_DIR).catch(() => []);
     const apps: { path: string; name: string }[] = [];
@@ -578,7 +578,7 @@ function createManager() {
       launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), appIcon);
     } else {
       // A document / disk image → the Browser (opened from there for now).
-      launch(BROWSER_KEY, null, "Browser", "px-apple");
+      launch(BROWSER_KEY, null, "Browser", "px-apple-finder");
     }
   }
 

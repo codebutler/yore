@@ -58,8 +58,8 @@ long-hold heavy jobs can never block the PR path:
 
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
-| `namespace-profile-xxs` | 1 / 2  | ci.yml's `format` job (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `checks` job (lint+typecheck+test); e2e `changes` gate; rebuild-catalogs.yml |
+| `namespace-profile-xxs` | 1 / 2  | no current CI job |
+| `namespace-profile-xs` | 2 / 4  | e2e `changes` gate; rebuild-catalogs.yml |
 | `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
@@ -67,15 +67,23 @@ long-hold heavy jobs can never block the PR path:
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
-**Correction (measured 2026-09-24, #1098):** `ci.yml`'s two check jobs now
-run on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
-lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
+**Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
+on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
+lima]`), not Namespace. The `xs` in `check (checks, xs)` is only a name.
 They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
 wall time there can be several times its time on an idle 2-CPU box. Size
 test timeouts for that (see the Wren tests' comments). `bun run test`
-(`scripts/test.mjs`) reruns, once and serially, the files of tests that
+(`scripts/test.mjs`) uses two file workers to match the 2-vCPU runner and a
+15-second default test timeout; explicit per-test limits still apply. It
+reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
+
+The `checks` jobs across PRs and `main` use a job-level concurrency group
+with `queue: max`. This runs one at a time on the shared Lima host without
+canceling other PRs waiting for a check. Format runs first in the same job,
+sharing checkout and dependency install with the other gates. Workflow-level
+per-PR concurrency continues to cancel superseded commits.
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
@@ -84,11 +92,11 @@ concurrently-running PR contributes 3 more queued runner *requests* to that
 one pool. Under a burst of parallel pushes this measured as 5-6+ minute queue
 waits for jobs that ran in 20-40s once they got a runner — the bottleneck was
 request count against the pool's concurrency cap, not job cost. Fixed by
-merging them into ONE `checks` job (steps run with `if: ${{ !cancelled() }}`
-so a lint failure doesn't hide a typecheck/test failure — but a *cancelled*
-run, e.g. superseded by a rapid second push, still tears down instead of
-burning more `xs` time; `always()` would keep running through a cancellation,
-which is exactly the concurrent-push case this change targets) — same total
+merging them into ONE `checks` job. Lint/typecheck/test still run if another
+gate fails, while a *cancelled* run (e.g. superseded by a
+rapid second push) tears down instead of burning more runner time. Using
+`always()` would keep running through a cancellation, which is exactly the
+concurrent-push case this change targets — same total
 `xs` work, one queued request instead of three. Prefer this shape for any new xs/xxs-pool
 gate: minimize the *number* of jobs hitting a shared pool per push, not just
 their individual size. The GitHub check name changed from three contexts
@@ -142,7 +150,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `ci.yml` (bun-only jobs: `format` (oxfmt), `checks` (lint+typecheck+test)),
+- `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test),
   `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
   (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
@@ -167,6 +175,13 @@ Rules ruleset only protects the default branch, so the deploy key's push to
 so a main → wrench-integration sync can conflict on it: take either side —
 the job regenerates it after the merge is pushed. The feed stays `main`-only
 so it never conflicts.
+
+The catalog-only follow-up push is excluded from `ci.yml` and `e2e.yml` by
+their `push.paths-ignore` filters. A push that changes source alongside a
+catalog still runs CI (and the E2E path gate on main); PR checks still run
+through `pull_request_target`. Production deployment continues to publish
+the regenerated catalogs. `regenerate-wren-bindings.yml` also skips that
+catalog-only push because neither derived file can change Wren bindings.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
@@ -237,19 +252,14 @@ needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
 the job log shows) — that reproduces the runner's apt view.
 
-`e2e.yml` (and `ci.yml`) run on `pull_request_target`, so a PR executes the
-**default branch's (`main`'s)** workflow file with the PR head's scripts,
-whatever the PR's base is. That is why every `bun test` in `ci.yml` goes
-through a package script (`bun run test`, `bun run test:renderer`, both
-`scripts/test.mjs`): the PR controls the script, not the step. Measured on #1132: base `wrench-integration`, whose e2e.yml
-already carried new job settings, yet the run received `main`'s job list.
-Anything a PR must control goes in a checked-out file, not the workflow
-(run-parallel's memory estimates live in `scripts/e2e/memory-estimates.mjs`
-for this reason). A fix to a script is tested by the
-PR; a fix to `e2e.yml` itself is NOT exercised until it reaches `main` — watch the
-push-to-`main` run afterwards. A job that only runs when a shared path changes
-(`dev-server.py`, `package.json`) can stay broken on `main` for weeks unseen,
-which is how this one did.
+`ci.yml` runs on `pull_request_target`, so a PR executes the default branch's
+workflow file with the PR head's scripts. That is why every `bun test` in
+`ci.yml` goes through a package script (`bun run test`, `bun run test:renderer`,
+both `scripts/test.mjs`): the PR controls the script, not the step. Anything a
+PR must control goes in a checked-out file, not the workflow. The main E2E
+workflow now runs only after a push to `main`; its path filter selects heavy
+scenarios from the push's changed files. A change to `e2e.yml` is exercised
+after it reaches `main`.
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**

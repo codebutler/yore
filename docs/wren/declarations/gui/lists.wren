@@ -22,12 +22,6 @@ record DataTableRow {
   muted as Bool or Null
 }
 
-record FileTileBadges {
-  isAlias as Bool or Null
-  isShared as Bool or Null
-  syncing as "up" or "down" or Null
-}
-
 record GlyphComposite {
   img as String or Null
   avatarImg as String or Null
@@ -35,6 +29,26 @@ record GlyphComposite {
   base as String or Null
   inside as String or Null
   overlay as String or Null
+}
+
+record IconGridFileTileOptions {
+  title as String
+  id as String
+  selected as Bool or Null
+  selectable as Bool or Null
+  dimmed as Bool or Null
+  isAlias as Bool or Null
+  isShared as Bool or Null
+  syncing as "up" or "down" or Null
+}
+
+record IconGridIconTileOptions {
+  icon as String
+  label as String
+  id as String
+  selected as Bool or Null
+  selectable as Bool or Null
+  dimmed as Bool or Null
 }
 
 record IconGridKeyInput {
@@ -188,27 +202,14 @@ class DataTable is Box {
   // Runs when the table's empty area is right-clicked.
   onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))
 
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   onRowBuilt(fn as Fn(DataTableRowBuiltEvent))
 }
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
-// syncing badges. Place it in an `IconGrid` tile.
+// syncing badges. `IconGrid.fileTile` makes one in a tile.
 class FileTile is Text {
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new()
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String)
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String, spec as String or GlyphComposite)
-
-  // A tile named `title`, with the glyph `spec` (a plain file's when null).
-  construct new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)
-
   // The file's name, under its glyph.
   title as String
 
@@ -233,8 +234,8 @@ class FileTile is Text {
   // The syncing badge, and the tooltip naming its direction.
   syncing(value as "up" or "down") as FileTile
 
-  // Edits the name in place (see `IconGridLabel.beginRename`): the new name,
-  // or null when the edit was cancelled or changed nothing.
+  // Edits the name in place: the new name, or null when the edit was
+  // cancelled or changed nothing.
   beginRename() as String or Null
 }
 
@@ -341,8 +342,8 @@ class FolderList is Widget {
 }
 
 // A grid of icon tiles: selection (click, marquee, arrow keys), open and
-// right-click. Each tile's content is a widget of the caller's — a
-// `FileTile`, or an icon over an `IconGridLabel`.
+// right-click. A tile shows a file (`fileTile`), an icon over its name
+// (`iconTile`), or any widget of the caller's (`tile`).
 class IconGrid is Widget {
   // An empty grid.
   construct new()
@@ -356,8 +357,24 @@ class IconGrid is Widget {
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
 
+  // Starts a labelled group. Tiles added after this call belong to it.
+  group(label as String) as IconGrid
+
   // Adds a tile showing `content`.
   tile(content as Widget, opts as IconGridTileOptions) as IconGrid
+
+  // Adds a tile of an icon over its name.
+  iconTile(opts as IconGridIconTileOptions) as IconGrid
+
+  // Adds a file's tile — its `glyph` (a plain file's when null) over its
+  // name, with the alias, shared and syncing badges — and returns it (to
+  // update its badges, give it a better glyph, or rename it).
+  fileTile(opts as IconGridFileTileOptions) as FileTile
+
+  // Adds a file's tile — its `glyph` (a plain file's when null) over its
+  // name, with the alias, shared and syncing badges — and returns it (to
+  // update its badges, give it a better glyph, or rename it).
+  fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile
 
   // The tile (the box around its content) with this id, if there is one.
   tileWidget(id as String) as Widget or Null
@@ -397,21 +414,6 @@ class IconGrid is Widget {
 
   // The grid's empty area was right-clicked.
   onEmptyContextMenu(fn as Fn(IconGridPoint))
-}
-
-// The name under an icon grid tile, editable in place.
-class IconGridLabel is Widget {
-  // A label showing `text`.
-  construct new()
-
-  // A label showing `text`.
-  construct new(text as String)
-
-  // Edits the name in place: the label becomes a field until Enter, Escape or
-  // a click elsewhere. Resolves with the new name, or null when the edit was
-  // cancelled or left the name as it was (the label shows the new name either
-  // way; refusing it is the caller's, by setting the text back).
-  beginRename() as String or Null
 }
 
 // A list of rows, one per item: a `ListViewItem` (an id, a label and, when
@@ -1335,9 +1337,8 @@ class DataTableRowDblClickEvent(of T as DataTable) {
 
 // What a DataTable's RowBuilt event carries.
 class DataTableRowBuiltEvent(of T as DataTable) {
-  // A row's widget was built (the table rebuilds its rows when the data,
-  // columns or sorting change): style it, or make it a drag source, through
-  // `rowWidget(id)`.
+  // A row's widget is ready after a data, column or sorting update. Rows with
+  // the same id retain their widget; access it through `rowWidget(id)`.
   id as String
 
   // The object the event happened to: the one whose handler or block it is.

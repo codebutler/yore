@@ -155,6 +155,41 @@ with `"restart"` — the path that used to be `location.reload()`.
   with `build-skia-ffi.mjs` took 46 seconds and turned two "pre-existing"
   native failures green.
 
+## The second half: shell anchors by name
+
+The same session went on to #1502, the DOM coupling left in the shared
+mount and boot code. Two of the findings were string lookups, and they were
+the same bug in two places.
+
+**Minimize targets.** Both renderers found where a window minimizes to with
+`yore-task-button-${frameId}` — the DOM with `getElementById`, Skia by walking
+its scene for a node with that element id. Only the DOM had a fallback for
+tray-resident windows, read from a `data-tray-id` it stamped on the frame;
+Skia refused any window with a `trayId` outright ("Skia windows do not
+project tray targets"), so a tray app could not open on the native desktop at all.
+Now the task button publishes itself as its window's anchor, a tray icon
+publishes itself under its tray id, and window actions measure the anchor
+(`Widget.measure()`) and hand the renderer a rectangle. `minimizeTarget` and
+`clearMinimizeTarget` left the effects contract; `trayId` left the frame
+identity and became window policy. A native test now minimizes Calc into its
+task button and a tray-resident window into its tray icon, comparing the
+animated target against the controls' real bounds.
+
+**Desktop obstacles.** Wallpapers and desktop games avoid
+`.yore-window:not(.minimized), #yore-taskbar, .yore-desktop-icon` in the DOM
+and `paint.recipe === "desktop-icon"` / `elementId === "yore-taskbar"` on
+Skia; native `punch` threw. Obstacles are now what the window system and the
+shell publish — windows from the window system, the taskbar and icons as
+widgets — measured the same way everywhere, and `punch` collapses and nudges
+a window cluster through the window API. The DOM and canvas reads came back
+identical to the reference render, rect for rect.
+
+The mount transaction's `frame ? … : …` branches became one injected root:
+the browser builds its DOM window root from `bootstrapDomUi().windowRoot()`,
+the root attaches a registered window, and every host waits on one reveal
+gate — the page's font-ready batch in the browser, the fonts elsewhere.
+Eleven of the gate's twenty-six ledger lines went across the two PRs.
+
 ## Lessons
 
 1. **An entry point is a policy file in disguise.** Every line added to

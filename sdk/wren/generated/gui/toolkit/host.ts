@@ -27,22 +27,6 @@ import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
-export const membersFieldGroup = (o: M.FieldGroup): ClassImpl<typeof D.FieldGroup> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: { ...base.methods },
-    events: {
-      ...base.events,
-      Submit: (fire) => {
-        o.onSubmit(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapFieldGroup = handleClass(D.FieldGroup, M.FieldGroup, membersFieldGroup);
 export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
   const base = membersWidget(o);
   return {
@@ -598,9 +582,6 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       backgroundPulse: (a, _c) => {
         o.backgroundPulse(a.on);
-      },
-      feltSurface: (_a, _c) => {
-        o.feltSurface();
       },
       checkerboardSurface: (_a, _c) => {
         o.checkerboardSurface();
@@ -1608,26 +1589,6 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
   };
 };
 export const wrapTextControl = handleClass(D.TextControl, M.TextControl, membersTextControl);
-export const membersPrintHost = (o: M.PrintHost): ClassImpl<typeof D.PrintHost> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      printContent: (a, _c) => {
-        o.printContent(
-          wrapWidgetNode.unwrap(a.content),
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
-        );
-      },
-      clearContent: (_a, _c) => {
-        o.clearContent();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapPrintHost = handleClass(D.PrintHost, M.PrintHost, membersPrintHost);
 export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
   const base = membersBox(o);
   return {
@@ -1971,7 +1932,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         return r == null ? null : wrapMenu.wrap(r);
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined);
+        o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
       },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),
@@ -2243,6 +2204,13 @@ export const membersText = (o: M.Text): ClassImpl<typeof D.Text> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
       style: (a, _c) => {
         o.style(a.value);
       },
@@ -2496,7 +2464,6 @@ export const bindings: readonly ServiceBinding[] = [
     warningColor: (a, _c) => M.warningColor(opt(a.opacity)),
     windowColor: (_a, _c) => M.windowColor(),
   }),
-  constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Frame, { new: (a, _c) => wrapFrame.wrap(new M.Frame(opt(a.title))) }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
   constructorsOf(D.Widget, {}),
@@ -2519,7 +2486,6 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.CheckControl, {}),
   constructorsOf(D.TextControl, {}),
-  constructorsOf(D.PrintHost, { new: (_a, _c) => wrapPrintHost.wrap(new M.PrintHost()) }),
   constructorsOf(D.FormRow, {
     new: (a, _c) =>
       wrapFormRow.wrap(

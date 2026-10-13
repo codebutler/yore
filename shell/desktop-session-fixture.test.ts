@@ -99,7 +99,7 @@ export function desktopSessionFixture(
       getIdentity: async () => ({}),
       isNarrowViewport,
       prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
-      cyberFx: () => false,
+      onItemHover: () => {},
       controlBounds: (id) => {
         const find = (node: WidgetNode): WidgetNode | undefined =>
           node.state.content.elementId === id ? node : node.childNodes.map(find).find(Boolean);
@@ -152,8 +152,8 @@ export function desktopSessionFixture(
       isMobile,
       taskbarEdge,
       isVertical,
-      hostsEnabled: () => false,
-      setHostedTaskbarDock: () => {},
+      taskbarOwnsFrame: () => false,
+      placeTaskbar: () => {},
       createDesktopPager: null,
       initEdge: (root) => {
         bar = root;

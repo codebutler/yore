@@ -34,6 +34,7 @@ import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 //   'txt'   → editable plaintext record (Markdown, plain text)
 //   'image' → image record backed by a data: URL (PNG)
 const FORMAT_META: Record<string, ExportFormatMeta> = {
+  mid: { label: "MIDI", ext: "mid", mime: "audio/midi", record: "file" },
   pdf: { label: "PDF", ext: "pdf", mime: "application/pdf", record: "file" },
   md: { label: "Markdown", ext: "md", mime: "text/markdown", record: "txt" },
   txt: { label: "Plain Text", ext: "txt", mime: "text/plain", record: "txt" },

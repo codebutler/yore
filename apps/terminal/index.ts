@@ -19,7 +19,8 @@ import { openMenu } from "../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
-import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+import { createTerminalDriver, type TerminalDriver, type NewTabOpts } from "./terminal-window.ts";
+import { createCommandSession, type CommandRunner } from "./command-session.ts";
 import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
 
@@ -57,6 +58,7 @@ export function create() {
   async function makeTerminalWindow(
     firstShell?: string,
     adopt?: { tab: string; rect: { x: number; y: number; width: number; height: number } },
+    firstTab?: NewTabOpts,
   ): Promise<unknown> {
     // Assigned synchronously inside build (view.withHost runs immediately).
     let driver!: TerminalDriver;
@@ -167,7 +169,7 @@ export function create() {
       return win;
     }
     showWindowGroup(win);
-    void inst.driver.newTab({ shell: firstShell }); // the first tab
+    void inst.driver.newTab(firstTab ?? { shell: firstShell }); // the first tab
     return win;
   }
 
@@ -178,8 +180,17 @@ export function create() {
   // Published intent: open a terminal whose first tab runs the given provider
   // (the Linux app passes { shell: "linux" }). Reached via
   // loadAppModule("terminal") — never a cross-app import.
-  function openWith({ shell }: { shell?: string } = {}): Promise<unknown> {
-    return makeTerminalWindow(shell);
+  function openWith({
+    shell,
+    command,
+  }: { shell?: string; command?: { title: string; run: CommandRunner } } = {}): Promise<unknown> {
+    return makeTerminalWindow(
+      shell,
+      undefined,
+      command
+        ? { title: command.title, session: async () => createCommandSession(command.run) }
+        : { shell },
+    );
   }
 
   function hide(): void {

@@ -283,6 +283,7 @@ export interface ToolkitAdHocWindowOpts {
   contentWidth?: number | null;
   contentHeight?: number | null;
   center?: boolean;
+  defaultRightInset?: number;
   startClosed?: boolean;
   userClosed?: boolean;
   group?: string;

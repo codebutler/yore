@@ -10,7 +10,7 @@ test("media player exposes playback as value commands and events", async () => {
     .onLoaded(() => events.push("loaded"))
     .onTime((currentTime, duration) => events.push(["time", currentTime, duration]))
     .onPlayingChange((playing) => events.push(["playing", playing]));
-  player.mount(renderer, "flick");
+  player.mount(renderer, "media-test");
 
   await player.load("blob:movie");
   const playing = player.play();
@@ -53,7 +53,7 @@ test("media player exposes playback as value commands and events", async () => {
 test("media player rejects failed and abandoned play requests", async () => {
   const renderer = new RecordingRenderer();
   const player = new VideoPlayer();
-  player.mount(renderer, "flick");
+  player.mount(renderer, "media-test");
 
   const failed = player.play();
   renderer.emit({

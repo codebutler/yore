@@ -1,5 +1,6 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
+import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import type {
   isPinned,
   pinToQuickLaunch,
@@ -9,7 +10,6 @@ import type {
 import type { attachPreview } from "./task-preview.ts";
 import {
   Button,
-  Glyph,
   Icon,
   Box,
   computed,
@@ -217,7 +217,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .grow()
       .minW(0)
       .uppercase();
-    const glyph = new Glyph(model.glyph.get(), {
+    const glyph = new Icon(model.glyph.get(), {
       box: 14,
       icon: 14,
       overlay: 8,
@@ -296,6 +296,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     });
     button.own(effect(() => button.ariaLabel(model.title.get())));
     if (canPreview()) attachPreview(button, () => model.win);
+    // The window minimizes to (and restores from) this button.
+    button.own(publishWindowAnchor(model.win, button));
     const slot = new Box().overflow("hidden").child(button);
     // Workspace switches remount these slots under the cube overlay. Motion
     // here would capture a collapsed bar and then grow it after the spin.
@@ -442,7 +444,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .selectedStyle(new Style().background(accentColor(0.18)))
       .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
     switcher.own(effect(() => widgetKernel(switcher).semantics({ pressed: drawerOpen.get() })));
-    const switcherIcon = new Glyph(switcherGlyph.get(), {
+    const switcherIcon = new Icon(switcherGlyph.get(), {
       box: 14,
       icon: 14,
       overlay: 8,
@@ -592,7 +594,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
               else win.activate();
               closeDrawer();
             });
-          const icon = new Glyph(model.glyph.get(), {
+          const icon = new Icon(model.glyph.get(), {
             box: 18,
             icon: 16,
             overlay: 9,

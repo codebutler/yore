@@ -187,7 +187,7 @@ record TabOption {
 }
 
 record TabsOptions {
-  variant as "connected" or "strip" or "subtle" or Null
+  variant as "connected" or "connected-bottom" or "strip" or "subtle" or Null
   subtle as Bool or Null
 }
 
@@ -356,15 +356,6 @@ class Toolkit {
 
   // A window's background colour.
   static windowColor() as Color
-}
-
-// Fields that submit together: Enter in one of them raises onSubmit.
-class FieldGroup is Widget {
-  // Makes an empty group.
-  construct new()
-
-  // The user submitted the group (Enter in one of its fields).
-  onSubmit(fn as Fn(FieldGroupSubmitEvent))
 }
 
 // A box with a border and a title that groups related widgets. Its `look`
@@ -717,7 +708,7 @@ class Widget is WidgetNode {
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
   // list.
-  role(role as "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
+  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden() as Widget
@@ -1343,9 +1334,6 @@ class Widget is WidgetNode {
   // Follows a signal with whether the background pulses (see
   // `backgroundPulse`).
   bindBackgroundPulse(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
-
-  // Paints the widget's background as card-table felt.
-  feltSurface() as Widget
 
   // Paints the widget's background as a transparency checkerboard.
   checkerboardSurface() as Widget
@@ -2009,7 +1997,7 @@ class Box is Widget {
   construct new()
 
   // Makes an empty box.
-  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
+  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")
 
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow as "free" or "row" or "column" or "grid"
@@ -2337,25 +2325,6 @@ class TextControl is Widget {
 
   // The field lost the focus: its text.
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
-}
-
-// An invisible place to build what is only for paper (a report, a listing):
-// `printContent` puts content in it and prints it without ever showing it.
-class PrintHost is Box {
-  // Makes an empty, zero-size host.
-  construct new()
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode) as PrintHost
-
-  // Print `content` without ever showing it. It replaces — and disposes —
-  // whatever the previous print left here. The host must be mounted.
-  printContent(content as WidgetNode, options as PrintOptions) as PrintHost
-
-  // Drop the last printed content now (it is otherwise kept until the next
-  // print, for the print-hold flag).
-  clearContent() as PrintHost
 }
 
 // A form row: a fixed-width, right-aligned label beside one or more controls.
@@ -3320,6 +3289,16 @@ class Text is Widget {
   // Makes text from its parts: strings and runs, in order.
   construct new(parts as String or Run or List(of String or Run))
 
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor=(value as Color)
+
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's
   // own typography applies unless the caller has set that property; set the
@@ -3333,6 +3312,19 @@ class Text is Widget {
   // style before the widget is shown, since a block/inline style decides how
   // it is placed in its line.
   style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor() as Text
+
+  // The colour of a one-pixel frame around the text (null: no frame). Stored
+  // as a designer property so a form can show its frame without running its
+  // Load handler.
+  borderColor(value as Color) as Text
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "legend", "section" or "heading1" to "heading6". The style's
@@ -4350,12 +4342,6 @@ class TextSelection {
 
   // Which end the caret is at: "forward", "backward" or "none".
   direction as "forward" or "backward" or "none" or Null
-}
-
-// What a FieldGroup's Submit event carries.
-class FieldGroupSubmitEvent(of T as FieldGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
 }
 
 // What a Widget's Link event carries.

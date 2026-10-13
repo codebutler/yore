@@ -35,6 +35,10 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.read(a.id);
       return nul(r);
     },
+    proofFor: async (a, _c) => {
+      const r = await M.proofFor(a.id);
+      return nul(r);
+    },
     markRead: async (a, _c) => {
       await M.markRead(a.id);
     },

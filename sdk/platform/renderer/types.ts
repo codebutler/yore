@@ -74,18 +74,6 @@ import type {
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import type {
-  SlideObjectViewState,
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-  SlideAction,
-  SlidePlayLink,
-  SlidePlayNavigation,
-  SlidePlayStop,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
-} from "./slide-contract.ts";
-import type {
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
@@ -201,27 +189,6 @@ export type {
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
-  SlideObjectViewState,
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-  SlideAction,
-  SlideBackground,
-  SlideCard,
-  SlideDocument,
-  SlideLayer,
-  SlideMode,
-  SlideObject,
-  SlidePaintChange,
-  SlidePaintTool,
-  SlidePlayLink,
-  SlidePlayNavigation,
-  SlidePlayStop,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
-  SlideTextRun,
-} from "./slide-contract.ts";
-export type {
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasColorStop,
@@ -335,9 +302,6 @@ export type WidgetKind =
   | "tree"
   | "menu"
   | "dialog"
-  | "slide-object"
-  | "slide-paint-layer"
-  | "slide"
   | "popover"
   | "tooltip"
   | "canvas"
@@ -1126,9 +1090,6 @@ export interface ContentState {
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly pdfPage?: PdfPageState;
-  readonly slide?: SlideState;
-  readonly slideObject?: SlideObjectViewState;
-  readonly slidePaintLayer?: SlidePaintLayerState;
   readonly vectorCanvas?: VectorCanvasScene;
 }
 
@@ -1398,11 +1359,6 @@ export interface InteractionState {
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly slideTextEdit?: boolean;
-  readonly slidePaintLayerChange?: boolean;
-  readonly slidePlayLink?: boolean;
-  readonly slidePlayNavigation?: boolean;
-  readonly slidePlayStop?: boolean;
   readonly vectorCanvasPointer?: boolean;
   readonly vectorCanvasDoubleClick?: boolean;
 }
@@ -1606,11 +1562,6 @@ export type RenderCommand =
       readonly action: CanvasSurfaceAction;
     }
   | {
-      readonly type: "slide";
-      readonly id: WidgetId;
-      readonly action: SlideAction;
-    }
-  | {
       readonly type: "vector-canvas";
       readonly id: WidgetId;
       readonly action: VectorCanvasAction;
@@ -1670,8 +1621,7 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
-  | { readonly type: "slide"; readonly result: SlideResult };
+  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
@@ -2099,31 +2049,6 @@ export type WidgetEvent =
        *  It paces the worker; it does not confirm the commit was presented. */
       readonly type: "canvas-worker-frame";
       readonly id: WidgetId;
-    }
-  | {
-      readonly type: "slide-text-edit";
-      readonly id: WidgetId;
-      readonly edit: SlideTextEdit;
-    }
-  | {
-      readonly type: "slide-paint-layer-change";
-      readonly id: WidgetId;
-      readonly change: SlidePaintLayerChange;
-    }
-  | {
-      readonly type: "slide-play-link";
-      readonly id: WidgetId;
-      readonly link: SlidePlayLink;
-    }
-  | {
-      readonly type: "slide-play-navigation";
-      readonly id: WidgetId;
-      readonly navigation: SlidePlayNavigation;
-    }
-  | {
-      readonly type: "slide-play-stop";
-      readonly id: WidgetId;
-      readonly stop: SlidePlayStop;
     }
   | {
       readonly type: "vector-canvas-pointer";

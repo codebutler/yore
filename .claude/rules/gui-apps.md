@@ -399,13 +399,19 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (an outline) put it in. It has no surface grip — a host that lets the user resize
   the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and Slide's only author view: the old
-  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
-  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
-  player only (in-window Play, Present, PDF); do not put authoring back in it.
+  its first content and Slide's only author view. Both are COMPOSITIONS, not
+  renderer kinds (#1513, audit A2): an object is a `Text` of styled runs, a
+  `Button`, an `Image` or a one-node `VectorCanvas`; a paint layer is a pixel
+  `Canvas` whose tools stamp Painter rectangles (`lineStamps`/`rectStamps`/
+  `ellipseStamps` in `sdk/std/pixel.ts`) and report the layer as a PNG data
+  URL. `Slide` is the player only (in-window Play, a full-screen `Surface` for
+  Present, `printCards` for paper), built from the same object views; do not
+  put authoring back in it, and never reintroduce a slide renderer kind.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
-  dismiss); the result arrives as an `onTextEdit` value.
+  dismiss) in a `RichTextEditor("text-box")`; leaving reports an
+  `onTextEdit` value synchronously, and a view disposed mid-edit still
+  reports it.
   `overlay(widget | null)` puts a layer above the chrome and capture layers,
   filling the surface, for a designer MODE that takes the pointer (Wrench's
   Tab Order view: numbered badges, clicks renumber). The caller maps press

@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+import {
+  decodeNativePointer,
+  decodeNativeWheel,
+} from "../../sdk/platform/native/native-input-decoder.ts";
 import type { NativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
 import { notify } from "../../sdk/system/notify.ts";
 // Native host capabilities for the one shared shell boot. Application source
@@ -14,9 +18,10 @@ import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-de
 import {
   skiaControlBounds,
   skiaKeyboardIngress,
+  skiaDesktopBackgroundAt,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
-import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
+import type { RawInputSample } from "../../sdk/platform/input.ts";
 import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
@@ -874,15 +879,12 @@ export async function startNativeDesktop(options: {
         import("../../sdk/platform/input.ts"),
         import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
       ]);
-    const keyObservers = new Set<(sample: KeySample) => void>();
-    const blurObservers = new Set<() => void>();
-    const pointerObservers = new Set<(position: { x: number; y: number }) => void>();
+    const inputObservers = new Set<(input: RawInputSample) => void>();
+    const observeInput = (input: RawInputSample) => {
+      for (const callback of Array.from(inputObservers))
+        if (inputObservers.has(callback)) callback(input);
+    };
     const visibilityObservers = new Set<(hidden: boolean) => void>();
-    const activityObservers = new Set<() => void>();
-    const idleObservers = new Set<() => void>();
-    const awarenessObservers = new Set<() => void>();
-    const saverPointers = new Set<ScreensaverPointerActivity>();
-    const pointerShields = new Set<() => boolean>();
     let previousPointer: { x: number; y: number } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
@@ -904,52 +906,10 @@ export async function startNativeDesktop(options: {
     );
     cleanups.push(
       bindInputObservers({
-        onScreensaverPointerActivity(handlers) {
-          saverPointers.add(handlers);
+        onInput(callback) {
+          inputObservers.add(callback);
           return () => {
-            saverPointers.delete(handlers);
-          };
-        },
-        onContextMenuShield(shouldBlock) {
-          pointerShields.add(shouldBlock);
-          return () => {
-            pointerShields.delete(shouldBlock);
-          };
-        },
-        onUserActivity(callback) {
-          activityObservers.add(callback);
-          return () => {
-            activityObservers.delete(callback);
-          };
-        },
-        onIdleResetActivity(callback) {
-          idleObservers.add(callback);
-          return () => {
-            idleObservers.delete(callback);
-          };
-        },
-        onAwarenessActivity(callback) {
-          awarenessObservers.add(callback);
-          return () => {
-            awarenessObservers.delete(callback);
-          };
-        },
-        onGlobalKeys(callback) {
-          keyObservers.add(callback);
-          return () => {
-            keyObservers.delete(callback);
-          };
-        },
-        onWindowBlur(callback) {
-          blurObservers.add(callback);
-          return () => {
-            blurObservers.delete(callback);
-          };
-        },
-        onGlobalPointerPosition(callback) {
-          pointerObservers.add(callback);
-          return () => {
-            pointerObservers.delete(callback);
+            inputObservers.delete(callback);
           };
         },
         // Native has no admitted pointer-lock/exclusive-input surface yet.
@@ -1151,18 +1111,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 13 && kind <= 16) {
-          if ([...pointerShields].some((block) => block())) {
-            externalDrop.cancel();
-            continue;
-          }
           externalDrop.event(kind, v[2], v[3], text);
           continue;
         }
-        if (kind === 2 || kind === 6) for (const callback of activityObservers) callback();
-        if (kind === 2 || kind === 3 || kind === 5 || kind === 6)
-          for (const callback of idleObservers) callback();
-        if (kind === 3 || kind === 5 || kind === 6)
-          for (const callback of awarenessObservers) callback();
         options.trace?.({
           kind: "input-received",
           time: performance.now(),
@@ -1183,7 +1134,7 @@ export async function startNativeDesktop(options: {
           renderer.window.textInput(null);
           renderer.accessibility.update(false);
           externalDrop.cancel();
-          for (const callback of blurObservers) callback();
+          observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
           continue;
@@ -1193,37 +1144,27 @@ export async function startNativeDesktop(options: {
           renderer.host.renderer.textInput({ type: "focus", focused: true });
           continue;
         }
-        if (kind >= 2 && kind <= 5) {
-          const shielded = [...pointerShields].some((block) => block());
-          const oldPointer = previousPointer;
-          if (kind !== 5) previousPointer = { x: v[2], y: v[3] };
-          const pointerObserversAtDispatch = [...saverPointers];
-          for (const observer of pointerObserversAtDispatch) {
-            if (!saverPointers.has(observer)) continue;
-            if (kind === 2)
-              observer.onMove(
-                oldPointer ? v[2] - oldPointer.x : 0,
-                oldPointer ? v[3] - oldPointer.y : 0,
-              );
-            else if (kind === 3 || kind === 5) observer.onPress();
-          }
-          if (shielded || [...pointerShields].some((block) => block())) {
-            if (buttons) {
-              router.recoverGeometry(() => {});
-              renderer.window.capture(false);
-            }
-            buttons = 0;
-            continue;
-          }
-        }
         if (kind >= 2 && kind <= 4) {
-          if (kind === 2 || kind === 3)
-            for (const callback of pointerObservers) callback({ x: v[2], y: v[3] });
           const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
           const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
           if (kind === 2) buttons = (v[5] & 1) | ((v[5] & 2) << 1) | ((v[5] & 4) >> 1);
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
+          const at = { x: v[2], y: v[3] };
+          observeInput({
+            type: "pointer",
+            movementX: previousPointer ? at.x - previousPointer.x : 0,
+            movementY: previousPointer ? at.y - previousPointer.y : 0,
+            sample: {
+              phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
+              ...at,
+              button: kind === 2 ? -1 : button,
+              buttons,
+              overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
+              ...nativeShortcutModifiers(v[8]),
+            },
+          });
+          previousPointer = at;
           let capture: "confirmed" | "refused" | undefined;
           if (kind === 3) {
             try {
@@ -1233,23 +1174,58 @@ export async function startNativeDesktop(options: {
               capture = "refused";
             }
           }
+          const mods = nativeShortcutModifiers(v[8]);
+          const modifierBits =
+            Number(mods.shift) |
+            (Number(mods.alt) << 1) |
+            (Number(mods.ctrl) << 2) |
+            (Number(mods.meta) << 3);
+          const pointer = decodeNativePointer({
+            kind: 3,
+            phase: kind === 2 ? 1 : kind === 3 ? 2 : 3,
+            x: v[2],
+            y: v[3],
+            pointerId: 1n,
+            button: kind === 2 ? 0xffff : button,
+            buttons,
+            modifiers: modifierBits,
+            pointerType: 1,
+            primary: true,
+            pressure: buttons ? 0.5 : 0,
+            capture: capture === "confirmed" ? 2 : capture === "refused" ? 3 : 1,
+            deltaX: 0,
+            deltaY: 0,
+            sampleCount: 1,
+          });
           router.pointer(
-            {
-              type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-              x: v[2],
-              y: v[3],
-              button,
-              buttons,
-              modifiers: nativeShortcutModifiers(v[8]),
-              pointerType: "mouse",
-              streamCapture: capture,
-            },
+            { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
             admission,
           );
+          if (kind === 3 && button === 2)
+            observeInput({
+              type: "contextmenu",
+              sample: { x: v[2], y: v[3], ...mods },
+              background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]),
+              // There is no additional OS context-menu default after observation.
+              consume() {},
+            });
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
+          observeInput({ type: "wheel" });
           router.wheel(
-            { x: v[2], y: v[3], deltaX: -v[10], deltaY: -v[11], unit: "line", lineStep: 16 },
+            decodeNativeWheel(
+              {
+                kind: 4,
+                x: v[2],
+                y: v[3],
+                deltaX: -v[10],
+                deltaY: -v[11],
+                unit: 2,
+                modifiers: 0,
+                sampleCount: 1,
+              },
+              16,
+            ),
             admission,
           );
         } else if (kind === 6 || kind === 7) {
@@ -1278,10 +1254,9 @@ export async function startNativeDesktop(options: {
               stopped = true;
             },
           };
-          for (const callback of keyObservers) callback(sample);
+          observeInput({ type: "key", sample });
           if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
         } else if (kind === 8 || kind === 9) {
-          if ([...pointerShields].some((block) => block())) continue;
           if (!inputFocused) continue;
           const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
           renderer.host.renderer.textInput(

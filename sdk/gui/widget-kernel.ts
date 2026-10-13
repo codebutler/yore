@@ -464,11 +464,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
-  if (type === "slide-text-edit") return "slideTextEdit";
-  if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
-  if (type === "slide-play-link") return "slidePlayLink";
-  if (type === "slide-play-navigation") return "slidePlayNavigation";
-  if (type === "slide-play-stop") return "slidePlayStop";
   if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
   if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
   if (type === "media-loaded") return "mediaLoaded";
@@ -1255,41 +1250,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
-  }
-
-  protected onSlideTextEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-text-edit", handler, phase);
-  }
-
-  protected onSlidePaintLayerChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-paint-layer-change", handler, phase);
-  }
-
-  protected onSlidePlayLinkEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-link" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-link", handler, phase);
-  }
-
-  protected onSlidePlayNavigationEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-navigation" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-navigation", handler, phase);
-  }
-
-  protected onSlidePlayStopEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-stop" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-stop", handler, phase);
   }
 
   protected onVectorCanvasPointerEvent(

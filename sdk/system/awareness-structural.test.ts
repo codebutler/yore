@@ -15,9 +15,11 @@ test("awareness consumes semantic shell capabilities", () => {
   );
 });
 
-test("awareness activity capability owns the exact shell event set", () => {
+test("awareness activity capability derives activity from the host stream", () => {
   expect(inputSource).toContain("export function onAwarenessActivity");
-  expect(inputSource).toContain('"pointerdown", "keydown", "wheel", "touchstart"');
+  // The physical event set is exercised through the browser adapter in
+  // renderer/dom/browser-input.test.ts; shared policy owns the classification.
+  expect(inputSource).not.toMatch(/(?:window|document)\.addEventListener\([^)]*handler/);
 });
 
 test("shared window system owns modality policy state", () => {

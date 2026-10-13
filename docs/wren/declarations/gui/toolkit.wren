@@ -128,12 +128,6 @@ record PopoverOptions {
   trigger as Widget or Null
 }
 
-record PrintOptions {
-  title as String or Null
-  orientation as "portrait" or "landscape" or Null
-  margin as "normal" or "narrow" or "none" or Null
-}
-
 record QuickOpenItem {
   id as String
   label as String

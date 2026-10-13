@@ -14,6 +14,7 @@ import {
 } from "./editing-accessibility.ts";
 import { SkiaEditorSurface } from "./skia-editor.ts";
 import { SkiaRichText } from "./skia-rich-text.ts";
+import { RICH_TEXT_PROFILE_LOOKS } from "./rich-text-profiles.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
@@ -615,6 +616,7 @@ export class SkiaTree {
         {
           kit: this.target.kit,
           text: this.target.text,
+          look: RICH_TEXT_PROFILE_LOOKS[node.state.content.richTextProfile ?? "word-processor"],
           attach: (prepare) => this.inputs.attachRichEditing!(id, prepare),
           origin: () => ({ left: this.left, top: this.top }),
           emit: (event) => this.events(event),
@@ -4689,6 +4691,7 @@ export class SkiaWidgetRenderer
     if (
       sample.type === "down" &&
       sample.button === 2 &&
+      !sample.suppressContextMenu &&
       richHit !== undefined &&
       !targetWidgets.some((candidate) => tree.isEditor(candidate)) &&
       this.#eligible(tree, richHit)
@@ -5067,6 +5070,7 @@ export class SkiaWidgetRenderer
     if (
       sample.type === "down" &&
       sample.button === 2 &&
+      !sample.suppressContextMenu &&
       (sample.pointerType === "mouse" || sample.pointerType === "pen") &&
       this.#current(tree) &&
       tree.pointerPresentation === observation &&

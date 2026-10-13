@@ -150,7 +150,8 @@ export interface SlideDriver {
   startPlay(): void;
   startPresentation(): void;
   stopPresentation(): void;
-  exportPdf(): Promise<Uint8Array>;
+  /** Print the stack, one card to a page. */
+  print(): void;
   applyCollab(): Promise<void>;
 }
 
@@ -548,7 +549,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         sync();
         return;
       }
-      applyRuns(object, { ...edit, layer });
+      applyRuns(object, edit);
       changed("Edit Text");
     });
     entry.view.root.onKey((event) => {
@@ -559,6 +560,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (command.type === "undo" || command.type === "redo") {
         const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
         if (!done) return;
+        event.preventDefault();
+        event.consume();
+        return;
+      }
+      if (command.type === "print") {
+        print();
         event.preventDefault();
         event.consume();
         return;
@@ -1193,6 +1200,15 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   }
 
+  // Paper is Slide's PDF: the print dialog's "Save as PDF" writes one.
+  function print(): void {
+    endTextEdit();
+    endPainting();
+    if (!entry.stack) return;
+    const name = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "";
+    host.printCards(mapSlideDocument(entry.stack), name ? { title: name } : {});
+  }
+
   function stopPresentation(): void {
     if (!presentationActive) return;
     presentationActive = false;
@@ -1300,10 +1316,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     startPlay,
     startPresentation,
     stopPresentation,
-    exportPdf: async () => {
-      if (!entry.stack) return new Uint8Array();
-      return host.exportPdf(mapSlideDocument(entry.stack));
-    },
+    print,
     applyCollab: async () => {
       endTextEdit();
       endPainting();

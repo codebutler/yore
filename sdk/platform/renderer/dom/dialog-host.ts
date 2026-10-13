@@ -1,3 +1,4 @@
+import { bindDomInputOwner } from "./input-owner.ts";
 // Browser realization of a modal or sheet: the backdrop (with its fade), the
 // inert block that realizes the shared modality decision, and the sheet genie.
 // Where things go, z, Escape and focus are the shared policy's
@@ -166,10 +167,12 @@ export interface ModalBackdrop {
  * the window system's screen-modal block).
  */
 export function hostModal(
+  frame: WindowHandle,
   hostCapability: ModalHost,
   options: { readonly onDismiss?: () => void },
 ): ModalBackdrop {
   const host = modalHostElement(hostCapability);
+  const releaseInputOwner = bindDomInputOwner(host, frame._platformElement());
   const backdrop = host.querySelector<HTMLElement>(".yore-modal-backdrop");
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let resolveClosed!: () => void;
@@ -201,6 +204,7 @@ export function hostModal(
   const release = (mode: "rollback" | "close"): unknown[] => {
     if (finished) return [];
     finished = true;
+    releaseInputOwner();
     const failures: unknown[] = [];
     if (raf !== null) {
       const owned = raf;
@@ -316,6 +320,7 @@ export function attachSheet(
     nativeFrame = frame._platformElement();
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";
+  const releaseInputOwner = bindDomInputOwner(dim, nativeFrame);
   const parentHost = windowHostOf(nativeParent) ?? nativeParent;
   (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
   nativeFrame.classList.add("yore-dialog-sheet");
@@ -379,6 +384,7 @@ export function attachSheet(
   const finish = () => {
     if (finished) return;
     finished = true;
+    releaseInputOwner();
     dim.removeEventListener("mousedown", down);
     releaseSheetBody(body);
     dim.remove();

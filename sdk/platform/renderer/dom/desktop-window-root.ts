@@ -13,7 +13,6 @@ import type {
   WindowPresentationRequest,
 } from "../transient-presentation-contract.ts";
 import {
-  registerDesktopPointerBridge,
   registerWindowFrameDetachBridge,
   registerWindowFrameOwnerBridge,
 } from "./window-frame-renderer.ts";
@@ -53,8 +52,6 @@ export interface DomDesktopPolicy {
   detach(frame: WindowHandle): void;
   /** A frame was given (or lost) an owner window. */
   setOwner(frame: WindowHandle, owner: WindowHandle | null): void;
-  /** The bare desktop was pressed. */
-  deactivateDesktop(): void;
 }
 
 /** DOM destinations and effects; the composition supplies semantic registration. */
@@ -65,7 +62,6 @@ export function createDomWindowRoot(
   const { policy } = presentation;
   registerWindowFrameDetachBridge((frame) => policy.detach(frame));
   registerWindowFrameOwnerBridge((frame, owner) => policy.setOwner(frame, owner));
-  registerDesktopPointerBridge(() => policy.deactivateDesktop());
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination
   // through nested sheets so a child of a screen modal cannot fall behind the
@@ -130,7 +126,7 @@ export function createDomWindowRoot(
       if (request.modal) {
         const modal = modals.get(win);
         if (!modal) throw new Error("Modal destination is not mounted");
-        const backdrop = hostModal(modal, { onDismiss: request.dismiss });
+        const backdrop = hostModal(frame, modal, { onDismiss: request.dismiss });
         return {
           backdrop: backdrop.place,
           appear() {},

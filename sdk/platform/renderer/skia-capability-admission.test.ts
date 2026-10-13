@@ -6,6 +6,10 @@ import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { CameraSource } from "../../gui/internal/widgets/camera-source.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
+import { Slide } from "../../gui/internal/widgets/slide.ts";
+import { SlideObjectView } from "../../gui/internal/widgets/slide-object-view.ts";
+import { SlidePaintLayer } from "../../gui/internal/widgets/slide-paint-layer.ts";
+import { Color } from "../../std/color.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
@@ -17,9 +21,6 @@ const unsupportedKinds = [
   "engine-surface",
   "flash-console",
   "wasm4-console",
-  "slide",
-  "slide-object",
-  "slide-paint-layer",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
@@ -88,23 +89,46 @@ test("Skia admits a word-processor rich-text editor; its layout refuses document
   expect(result.type === "rejected" && result.issue.required).toBe("rich-text-surface");
 });
 
-test("Slide's author objects are refused rather than admitted and never painted", () => {
-  for (const kind of ["slide-object", "slide-paint-layer"] as const) {
-    const node = new WidgetNode(kind);
-    const result = admitSkiaSnapshots(
-      [new WidgetNode("column").append(node).snapshot()],
-      "inserted-subtree",
-    );
-    expect(result.type === "rejected" && result.issue).toEqual({
-      type: "unsupported-renderer-capability",
-      renderer: "skia",
-      phase: "inserted-subtree",
-      widget: { id: node.id, kind },
-      operation: { type: "realize-widget", kind },
-      required: "slide-surface",
-      owner: "native-editor:slide",
-    });
-  }
+test("Slide composes admitted widgets: its objects, paint layers and player all paint", () => {
+  const base = { x: 0, y: 0, width: 120, height: 40 };
+  const objects = [
+    { ...base, id: "t", kind: "text" as const, text: "Hi", runs: [{ text: "Hi", bold: true }] },
+    { ...base, id: "b", kind: "button" as const, label: "Go" },
+    { ...base, id: "i", kind: "image" as const, src: "data:image/png;base64,AA==", alt: "" },
+    {
+      ...base,
+      id: "s",
+      kind: "shape" as const,
+      shape: "ellipse" as const,
+      stroke: "accent",
+      strokeWidth: 2,
+      fill: "none",
+    },
+  ];
+  const document = {
+    version: 1,
+    width: 320,
+    height: 200,
+    backgrounds: [{ id: "bg", paint: "data:image/png;base64,AA==", objects }],
+    cards: [{ id: "c", backgroundId: "bg", transition: "none", objects }],
+  };
+  const views = [
+    ...objects.map((object) => widgetKernel(new SlideObjectView(object)).snapshot()),
+    widgetKernel(
+      new SlidePaintLayer({
+        width: 320,
+        height: 200,
+        active: true,
+        tool: "pencil",
+        color: Color.hex("#000000"),
+        size: 1,
+      }),
+    ).snapshot(),
+    widgetKernel(new Slide(document).mode("present")).snapshot(),
+  ];
+  expect(admitSkiaSnapshots(views, "initial-snapshot")).toEqual({
+    type: "admitted-for-current-checks",
+  });
 });
 
 test("a CameraSource is refused at admission, named as the camera it needs", () => {

@@ -29,7 +29,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { profile: t.optional(t.literals(t.string, ["word-processor"])) },
+      { profile: t.optional(t.enum(["word-processor", "text-box"])) },
       "An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).",
       { host: true },
     ),

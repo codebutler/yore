@@ -139,6 +139,7 @@ import { modesOf } from "../../sdk/wren/runtime/layout.ts";
 import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
+  testById,
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -3992,9 +3993,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                     ? "book"
                     : tab.kind === "resource"
                       ? "file-text"
-                      : isModule
-                        ? "file-text"
-                        : "script",
+                      : testById(project.snapshot(), tab.unit)
+                        ? "check-double"
+                        : isModule
+                          ? "file-text"
+                          : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });

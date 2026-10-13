@@ -22,6 +22,12 @@
 //       code: |
 //         class Module1 {
 //         }
+//   resources:               (left out when there are none)
+//     - name: Help.md
+//       text: |
+//         # Help
+//     - name: catalogue.json
+//       base64: eyJ...
 //   tests:                   (left out when there are none)
 //     - id: t_1
 //       name: Test1
@@ -34,12 +40,7 @@
 //       code: |
 //         class Rating is UserControl {
 //         }
-//   resources:               (left out when there are none)
-//     - name: Help.md
-//       text: |
-//         # Help
-//     - name: catalogue.json
-//       base64: eyJ...
+//   records: [ … ]           (left out when there are none)
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the

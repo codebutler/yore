@@ -1,0 +1,26 @@
+blog/2026-10-08-workers-send-pictures.md
+  s_36282c3290b7d9::t_26b3808fbfa527 1-73,79-86,90-104
+  s_36282c3290b7d9::t_c3e05c7252e5ab 74-78,87-89
+apps/internals/view-performance.ts
+  s_36282c3290b7d9::t_24251b65100049 7-8,28-29,157,163,183,185,195
+sdk/gui/canvas-surface.ts
+  s_36282c3290b7d9::t_24251b65100049 10-12,23
+sdk/platform/renderer/skia-renderer.ts
+  s_36282c3290b7d9::t_ec9cb143d00701 635
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eee2566e4247ace591a2704179383b6c7fbec6e0",
+  "prompts": {},
+  "sessions": {
+    "s_36282c3290b7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a11976-dcfc-7610-8b8b-be898041422a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

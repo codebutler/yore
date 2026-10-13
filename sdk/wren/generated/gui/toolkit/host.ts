@@ -1932,7 +1932,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         return r == null ? null : wrapMenu.wrap(r);
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined);
+        o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
       },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),
@@ -2204,6 +2204,13 @@ export const membersText = (o: M.Text): ClassImpl<typeof D.Text> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
       style: (a, _c) => {
         o.style(a.value);
       },

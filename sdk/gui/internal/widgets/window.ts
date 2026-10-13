@@ -55,6 +55,7 @@ import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
@@ -581,8 +582,13 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
    * ```
    */
-  show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
-    return this.present(owner, { sheet: false, center: false }, signal, drawing);
+  show(
+    owner: Window | null = null,
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+  ): this {
+    return this.present(owner, { sheet: false, center: false }, signal, drawing, program);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -592,6 +598,7 @@ export class Window extends WindowBody {
     how: { readonly sheet: boolean; readonly center: boolean },
     signal?: AbortSignal,
     drawing?: DrawingThread,
+    program?: ProgramContext,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
     if (signal && this.#frame.lifecycle !== "mounted") {
@@ -604,6 +611,7 @@ export class Window extends WindowBody {
     if (!presenter) throw new Error("there is no desktop to show the window on");
     presenter.present(this, {
       owner,
+      ...(program ? { program } : {}),
       title: this.#label,
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,

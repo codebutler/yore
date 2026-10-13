@@ -241,6 +241,9 @@ export type VMOptions = {
   /** Defaults to main for compatibility. Use worker for untrusted compute. */
   thread?: "main" | "worker";
   stdlib?: boolean;
+  /** A designer preview may use the stdlib's VM-local values and drawing,
+   *  while only its embedder's explicit host methods can reach the page. */
+  hostAccess?: "all" | "embedder-only";
   /** Extra Wren source compiled into the bootstrap after the stdlib/host
    *  classes. Its declarations are visible to every interpret, and errors in
    *  it are reported under module "stdlib" (see source-lines.ts), never at a

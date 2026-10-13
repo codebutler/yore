@@ -124,11 +124,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     ...(opts.program ? { program: opts.program } : {}),
   });
   const methods: NonNullable<VMOptions["methods"]> = {
-    ...generated?.methods,
+    ...(opts.hostAccess === "embedder-only" ? {} : generated?.methods),
     ...opts.methods,
   };
   const binMethods: NonNullable<VMOptions["binMethods"]> = {
-    ...generated?.binMethods,
+    ...(opts.hostAccess === "embedder-only" ? {} : generated?.binMethods),
     ...opts.binMethods,
   };
   // Set once the bootstrap is known; see source-lines.ts. Bootstrap errors

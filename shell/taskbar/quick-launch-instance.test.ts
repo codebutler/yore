@@ -6,7 +6,7 @@ import { Box, Surface, signal } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { resolveEntryGlyph, glyphFromName } from "../../sdk/system/icons/policy.ts";
 import {

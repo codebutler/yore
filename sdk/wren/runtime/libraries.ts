@@ -47,6 +47,7 @@ import {
 import {
   locateLine,
   parseProject,
+  serializeProject,
   type ProjectDoc,
   type ProjectSource,
   type SourceUnit,
@@ -66,6 +67,20 @@ export interface LibraryImport {
   readonly end: number;
 }
 
+function importPathLiteral(text: string): string {
+  return text
+    .slice(1, -1)
+    .replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (_, escaped: string) => {
+      if (escaped === "n") return "\n";
+      if (escaped === "r") return "\r";
+      if (escaped === "t") return "\t";
+      if (escaped === "0") return "\0";
+      if (/^[xuU]/.test(escaped) && escaped.length > 1)
+        return String.fromCodePoint(Number.parseInt(escaped.slice(1), 16));
+      return escaped;
+    });
+}
+
 /** Every library import in one file's code, in order. */
 export function libraryImports(code: string): LibraryImport[] {
   const tokens = tokenize(code);
@@ -74,7 +89,7 @@ export function libraryImports(code: string): LibraryImport[] {
     const t = tokens[i]!;
     const path = tokens[i + 1]!;
     if (t.text !== "import" || path.kind !== "string") continue;
-    const name = path.text.slice(1, -1);
+    const name = importPathLiteral(path.text);
     if (!isLibraryImport(name)) continue;
     const names: string[] = [];
     let j = i + 2;
@@ -416,6 +431,61 @@ export async function snapshotLibraries(
   // Only what resolved: a file that was read but is not a project is a problem.
   for (const p of Object.keys(texts)) if (!libraries.has(p)) delete texts[p];
   return { texts, problems };
+}
+
+function rewriteImports(
+  project: ProjectDoc,
+  fromPath: string,
+  copies: ReadonlyMap<string, string>,
+): ProjectDoc {
+  const rewrite = (code: string) => {
+    let updated = code;
+    for (const imported of libraryImports(code).reverse()) {
+      const target = copies.get(resolveLibraryPath(fromPath, imported.name));
+      if (target)
+        updated =
+          updated.slice(0, imported.start) + wrenString(target) + updated.slice(imported.end);
+    }
+    return updated;
+  };
+  return {
+    ...project,
+    forms: project.forms.map((form) => ({
+      ...form,
+      doc: { ...form.doc, code: rewrite(form.doc.code) },
+    })),
+    modules: project.modules.map((module) => ({ ...module, code: rewrite(module.code) })),
+    userControls: project.userControls.map((control) => ({
+      ...control,
+      doc: { ...control.doc, code: rewrite(control.doc.code) },
+    })),
+  };
+}
+
+/** Files for Save a Copy, with imports rebased onto the copied snapshot. */
+export function editableInstalledCopy(
+  body: string,
+  sourcePath: string,
+  libraryFolder: string,
+  libraries: Readonly<Record<string, string>>,
+): { body: string; libraries: ReadonlyMap<string, string> } {
+  const copies = new Map<string, string>();
+  Object.keys(libraries)
+    .sort()
+    .forEach((original, index) => {
+      const name = original.slice(original.lastIndexOf("/") + 1);
+      copies.set(original, `${libraryFolder}/${index + 1} ${name}`);
+    });
+  const copiedLibraries = new Map<string, string>();
+  for (const [original, copy] of copies) {
+    const project = parseProject(libraries[original]!);
+    copiedLibraries.set(copy, serializeProject(rewriteImports(project, original, copies)));
+  }
+  const project = parseProject(body);
+  return {
+    body: serializeProject(rewriteImports(project, sourcePath, copies)),
+    libraries: copiedLibraries,
+  };
 }
 
 interface UnitCode {

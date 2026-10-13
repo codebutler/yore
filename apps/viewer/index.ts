@@ -1,5 +1,5 @@
-// One PDF per document window, keyed by VFS inode so a renamed file keeps its
-// window and opening an already visible PDF raises that window.
+// One document per window, keyed by VFS inode so a renamed file keeps its
+// window and opening an already visible document raises that window.
 
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as files from "../../sdk/system/files.ts";
@@ -10,10 +10,11 @@ import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView } from "./view.ts";
 import { mountViewerEngine, type ViewerEngine } from "./engine.ts";
+import { mountObjViewer } from "./obj-view.ts";
 
 interface ViewerEntry {
   win: Window;
-  engine: ViewerEngine;
+  engine: Pick<ViewerEngine, "dispose">;
   unfollow: () => void;
 }
 
@@ -34,17 +35,17 @@ export function create() {
     open: (path) => show(path),
   };
 
-  async function pickPdf(): Promise<void> {
+  async function pickDocument(): Promise<void> {
     const path = await openFileDialog({
-      title: "Open PDF",
+      title: "Open Document",
       okLabel: "Open",
       folder: "/",
-      fileAccept: ".pdf",
+      fileAccept: ".pdf,.obj",
     });
     if (path && !retired) await show(path);
   }
 
-  async function open(path: string, id: string): Promise<void> {
+  async function open(path: string, id: string, format: "pdf" | "obj"): Promise<void> {
     const { win, value } = await mountToolkitInstanceWindow(
       {
         app: "viewer",
@@ -54,12 +55,13 @@ export function create() {
         document: documentCfg,
         minimized: true,
         isolated: true,
-        width: 880,
-        height: 680,
+        width: format === "obj" ? 640 : 880,
+        height: format === "obj" ? 420 : 680,
         minWidth: 480,
         minHeight: 360,
       },
       (window) => {
+        if (format === "obj") return mountObjViewer(window);
         let engine: ViewerEngine | null = null;
         const view = buildViewerView(window, {
           onToggleSidebar: () => engine?.toggleSidebar(),
@@ -68,7 +70,7 @@ export function create() {
           onZoomOut: () => engine?.zoomOut(),
           onZoomIn: () => engine?.zoomIn(),
           onFind: () => engine?.openFind(),
-          onOpen: () => void engine?.openViaPicker(),
+          onOpen: () => void pickDocument(),
           onPageCommit: (raw) => engine?.commitPageInput(raw),
           onZoomChange: (v) => engine?.onZoomChange(v),
           onTabChange: (v) => engine?.onTabChange(v),
@@ -110,13 +112,24 @@ export function create() {
         for (const entry of entries.values()) showWindowGroup(entry.win);
         return;
       }
-      await pickPdf();
+      await pickDocument();
       return;
     }
     const file = await files.stat(path);
-    if (!file?.id) throw new Error(`PDF not found: ${path}`);
-    if (file.mime !== "application/pdf" && !/\.pdf$/i.test(file.origName || file.name || path)) {
-      await alertDialog("That file isn't a PDF.", { title: "Can't open" });
+    if (!file?.id) throw new Error(`Document not found: ${path}`);
+    const name = file.origName || file.name || path;
+    const format =
+      file.mime === "application/pdf"
+        ? "pdf"
+        : file.mime === "model/obj"
+          ? "obj"
+          : /\.pdf$/i.test(name)
+            ? "pdf"
+            : /\.obj$/i.test(name)
+              ? "obj"
+              : null;
+    if (!format) {
+      await alertDialog("Viewer opens PDF and OBJ files.", { title: "Can't open" });
       return;
     }
     const existing = entries.get(file.id);
@@ -126,7 +139,7 @@ export function create() {
     }
     const inFlight = pending.get(file.id);
     if (inFlight) return inFlight;
-    const task = open(path, file.id).finally(() => pending.delete(file.id!));
+    const task = open(path, file.id, format).finally(() => pending.delete(file.id!));
     pending.set(file.id, task);
     return task;
   }

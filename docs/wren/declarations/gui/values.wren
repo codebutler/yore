@@ -272,6 +272,9 @@ class ColorPickerPanel is Box {
   // The half the hex field and the palette edit while split.
   activeHalf() as "light" or "dark"
 
+  // Set a colour's opacity from the graphical 0–100% control.
+  setOpacity(percent as Num)
+
   // Split the colour into light and dark halves (both starting at the hex it
   // paints now), or join it back into the active half's hex. Previews.
   setSplit(on as Bool)

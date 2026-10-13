@@ -99,7 +99,7 @@ export class TerminalSurface {
     if (readLocalStorage("yore.terminal.backend") !== "xterm") {
       this.#imageProtocol = "kitty";
       void Promise.all([import("../../vendors/ghostty-terminal.ts"), faceReady])
-        .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
+        .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer(state.cursorBlink !== false))
         .then((terminal) => this.#openInteractive(terminal))
         .catch((error) => this.#fail(error));
       return;
@@ -107,7 +107,7 @@ export class TerminalSurface {
     void faceReady.then(() => {
       if (this.#disposed) return;
       try {
-        this.#openInteractive(createXtermRenderer());
+        this.#openInteractive(createXtermRenderer(state.cursorBlink !== false));
       } catch (error) {
         this.#fail(error);
       }

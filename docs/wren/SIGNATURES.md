@@ -3618,8 +3618,13 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 
 - `static new()` (Wren) — `new()`. Makes text from its parts: strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `borderColor()` → `gui/toolkit.Text.borderColor` — `borderColor()`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `borderColor(_)` → `gui/toolkit.Text.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `getBorderColor()` → `gui/toolkit.Text.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
 - `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
 - `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
@@ -5093,6 +5098,7 @@ The picker body: palette grid, theme row, recents, a hex field and the "Differen
 - `currentValue()` → `gui/values.ColorPickerPanel.currentValue` — `currentValue() as Color`. The live provisional value.
 - `isSplit()` → `gui/values.ColorPickerPanel.isSplit` — `isSplit() as Bool`. Whether the colour is split into light and dark halves.
 - `activeHalf()` → `gui/values.ColorPickerPanel.activeHalf` — `activeHalf() as "light" or "dark"`. The half the hex field and the palette edit while split.
+- `setOpacity(_)` → `gui/values.ColorPickerPanel.setOpacity` — `setOpacity(percent as Num)`. Set a colour's opacity from the graphical 0–100% control.
 - `setSplit(_)` → `gui/values.ColorPickerPanel.setSplit` — `setSplit(on as Bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
 - `editHalf(_)` → `gui/values.ColorPickerPanel.editHalf` — `editHalf(half as "light" or "dark")`. Choose which half the hex field and the palette edit while split.
 - `moveFocus(_)` → `gui/values.ColorPickerPanel.moveFocus` — `moveFocus(direction as "left" or "right" or "up" or "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
@@ -5915,6 +5921,13 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline as Bool) as Font`. A copy, underlined or not.
 - `equals(_)` → `std/font.Font.equals` — `equals(other as Font) as Bool`. Whether other has the same face, size and styles (what `==` asks).
 
+## NumberFormat (service, import "std/number-format")
+
+Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toString has different precision from JavaScript's formatting methods.
+
+- `static significant(_,_)` → `std/number-format.NumberFormat.significant` — `significant(value as Num, digits as Num) as String`. Round to significant decimal digits, then write the shortest decimal form.
+- `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
+
 ## Time (service, import "std/time")
 
 The desktop's clock: the time now, and a pause.
@@ -6262,7 +6275,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## FileWriter (class, import "system/files")
@@ -6362,7 +6375,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
 - `y` — `y as Num or Null`. Its position on the desktop, top.
-- `hidden` — `hidden as Bool or Null`. Present on former-label aliases: list() omits them, stat() still finds them.
+- `hidden` — `hidden as Bool or Null`. Omitted from directory listings but still accessible by path.
 - `creator` — `creator as String or Null`. The app that made it ("script" for a script's).
 
 ## SessionParticipant (value, import "system/files")
@@ -6812,6 +6825,7 @@ A flattened JWS carrying one signed payload.
 The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.
 
 - `static width()` → `system/screen.Screen.width` — `width() as Num`. The desktop's width, in pixels.
+- `static mobile()` → `system/screen.Screen.mobile` — `mobile() as Bool`. Whether this desktop is using the phone layout. Unlike width, this follows the desktop's mobile mode, including its manual override.
 - `static height()` → `system/screen.Screen.height` — `height() as Num`. The desktop's height, in pixels.
 - `static cell()` → `system/screen.Screen.cell` — `cell() as Int`. The size of one cell of the desktop's grid, in pixels.
 - `static obstacles()` → `system/screen.Screen.obstacles` — `obstacles() as List(of ScreenRect)`. What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.

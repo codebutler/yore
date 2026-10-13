@@ -1,0 +1,121 @@
+version: 11
+project:
+  name: Glyph Finder
+  description: Http.fetch the desktop's icon catalogue; search it; copy a name.
+  defaultTarget: glyph-finder
+  icon: search
+  app:
+    entries:
+      - id: glyph-finder
+        label: Glyph Finder
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Glyphs
+      text: Glyph Finder
+      width: 320
+      height: 340
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_findlabel
+        type: Text
+        name: findLabel
+        x: 10
+        y: 14
+        width: 50
+        height: 26
+        tabIndex: 0
+        props:
+          text: "&Find:"
+      - id: c_query
+        type: Input
+        name: query
+        x: 60
+        y: 10
+        width: 250
+        height: 30
+        tabIndex: 1
+        handlers:
+          Input: queryInput
+        props: {}
+      - id: c_results
+        type: ListView
+        name: results
+        x: 10
+        y: 50
+        width: 300
+        height: 240
+        tabIndex: 2
+        handlers:
+          ItemDoubleClick: resultsItemDoubleClick
+        props:
+          font: default 14px
+      - id: c_status
+        type: Text
+        name: status
+        x: 10
+        y: 300
+        width: 300
+        height: 30
+        tabIndex: 3
+        props:
+          text: "Loading…"
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "net/http" for Http
+      import "system/clipboard" for Clipboard
+      import "gui/toolkit" for TextControlInputEvent, Input
+      import "gui/lists" for ListViewItemDoubleClickEvent, ListView
+
+      // The icon catalogue is a JSON file the desktop serves: a Map from each
+      // icon set to its file names. Http.fetch reads it the way any page's
+      // fetch would; its reply is read once, here as JSON.
+      class Glyphs is Form {
+        _all as List(of String)
+        _shown as List(of String)
+
+        formLoad(e as FormLoadEvent) {
+          var reply = Http.fetch("img/icons/manifest.json")
+          if (!reply.ok) {
+            status.text = "No catalogue (HTTP %(reply.status))."
+            return
+          }
+          var sets = reply.json()
+          _all = []
+          for (set in sets.keys) {
+            for (file in sets[set]) _all.add("%(set)/%(file.replace(".svg", ""))")
+          }
+          show_()
+        }
+
+        queryInput(e as TextControlInputEvent(of Input)) { show_() }
+
+        // Up to 200 names holding the search text.
+        show_() {
+          var text = query.value.trim()
+          var found = _all.where {|name as String| text == "" || name.contains(text) }.toList
+          _shown = found.take(200).toList
+          results.options = _shown
+          var count = found.count
+          status.text = count == 1 ? "1 glyph" : "%(count) glyphs"
+          if (count > 200) status.text = status.text + " (first 200 shown)"
+        }
+
+        // A double-click copies the glyph's name: what a toolbar's icon takes.
+        resultsItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
+          var index = results.selectedIndex
+          if (index == null) return
+          var name = _shown[index]
+          name = name[name.indexOf("/") + 1..-1]
+          Clipboard.write(name)
+          status.text = "Copied \"%(name)\"."
+        }
+      }
+modules: []

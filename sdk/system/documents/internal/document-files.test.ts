@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = ${JSON.stringify(root)};
 const { bindFileSystem, boundFileSystem } = await import(root + "system/files/internal/files-binding.ts");
-const { createNativeVfs } = await import(root + "system/files/internal/native-vfs.ts");
+const { createNativeVfs } = await import(root + "system/apps/internal/native-app-vfs.ts");
 const { applicationVfs } = await import(root + "system/files/internal/vfs-instance.ts");
 const { createDraft, restoreDrafts, nextDraftName, currentPath } = await import(root + "system/documents.ts");
 const { consumeRestoredDocumentEdited } = await import(root + "system/documents/model.ts");

@@ -79,6 +79,8 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                       key: t.string,
                       label: t.string,
                       description: t.optional(t.string),
+                      ariaLabel: t.optional(t.string),
+                      indent: t.optional(t.bool),
                       modeKey: t.optional(t.string),
                       modes: t.optional(
                         t.list(
@@ -186,6 +188,8 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         key: t.string,
                         label: t.string,
                         description: t.optional(t.string),
+                        ariaLabel: t.optional(t.string),
+                        indent: t.optional(t.bool),
                         modeKey: t.optional(t.string),
                         modes: t.optional(
                           t.list(

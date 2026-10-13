@@ -506,6 +506,7 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
  * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
+  #designMode = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
     to: Color.accent.withOpacity(0.4),
@@ -531,6 +532,19 @@ export class Widget extends WidgetNode {
     // A recipe that holds absolutely placed parts (a Select's caret, a
     // scroller's overlays) is their containing block, in every renderer.
     if (CONTAINING_RECIPES.has(recipe)) this.relative();
+  }
+
+  /** The per-widget context supplied by a designer before the widget mounts.
+   *  @wren-hidden The designer, not user code, owns this context. */
+  designMode(value: boolean): this {
+    this.#designMode = value;
+    return this;
+  }
+
+  /** Whether this widget is being presented on an inert design surface.
+   *  @wren-hidden The designer, not user code, owns this context. */
+  isDesignMode(): boolean {
+    return this.#designMode;
   }
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */

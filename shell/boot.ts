@@ -125,14 +125,16 @@ export async function startDesktop(
       ),
     );
 
+    // Providers populate app files, then register from those files before
+    // defaults create shortcuts and the desktop begins listing apps.
+    progress("Discovering applications…", 0.35);
+    const stopProviders = await startAppProviders();
+    if (stopProviders) own(stopProviders);
+
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
-    progress("Preparing your files and settings…", 0.35);
+    progress("Preparing your files and settings…", 0.5);
     await seedSystemDefaults(options.environment.services.assets);
-
-    // Resolve user-created applications before desktop and Quick Launch aliases.
-    progress("Discovering applications…", 0.5);
-    await startAppProviders();
 
     // Register the shared layered surface styles before taskbar and desktop
     // startup can create body-mounted toolkit surfaces. The renderer owns this

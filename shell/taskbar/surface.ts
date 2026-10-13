@@ -33,6 +33,7 @@ export class StartMenuSurface extends Surface {
     super({ shadow: false });
     this.fixed()
       .z(801)
+      .thinScrollbarScope()
       .font('"VT323", monospace')
       .size(15)
       .letterSpacing(0.03)

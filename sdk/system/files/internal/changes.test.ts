@@ -15,7 +15,7 @@ const addChangeListener = (path: string, fn: (event: unknown) => void) => {
 };
 import { bindFileSystem } from "./files-binding.ts";
 import { applicationVfs } from "./vfs-instance.ts";
-import { createNativeVfs } from "./native-vfs.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import type { VfsBroadcastChannel } from "./broadcast.ts";
 
 test("importing VFS change policy creates no channel and exits naturally", () => {

@@ -139,13 +139,16 @@ export async function fetchText(path: string): Promise<string> {
   return res.text();
 }
 
-/** Built-in Wrench apps may carry their Markdown Help as a project resource. */
+/** Installed project Help uses an explicit reference to its VFS file. */
 export async function fetchAppHelp(path: string): Promise<string> {
-  const source = await fetchText(path);
-  if (!path.endsWith(".wrench")) return source;
+  if (!path.startsWith("wap:")) return fetchText(path);
+  const projectPath = path.slice("wap:".length);
+  const source = await import("../../sdk/system/files.ts").then((files) =>
+    files.readText(projectPath),
+  );
   const { parseProject, projectResource } = await import("../../sdk/wren/runtime/project-model.ts");
   const bytes = projectResource(parseProject(source), "Help.md");
-  if (!bytes) throw new Error(`No Help.md resource in ${path}`);
+  if (!bytes) throw new Error(`No Help.md resource in ${projectPath}`);
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 

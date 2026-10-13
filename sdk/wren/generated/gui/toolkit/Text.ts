@@ -27,6 +27,11 @@ export const Text = defineClass("Text", {
     ),
   },
   props: {
+    borderColor: prop(
+      t.optional(t.value(Color)),
+      "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
+    ),
     style: prop(
       t.enum([
         "body",
@@ -49,6 +54,17 @@ export const Text = defineClass("Text", {
     ),
   },
   methods: {
+    borderColor: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      { fluent: true, nowait: true },
+    ),
+    getBorderColor: method(
+      {},
+      t.optional(t.value(Color)),
+      "The frame colour chosen with `borderColor`, or null.",
+    ),
     style: method(
       {
         value: t.enum([

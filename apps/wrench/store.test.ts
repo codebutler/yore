@@ -7,6 +7,22 @@ function seeded(): FormDoc {
 }
 
 describe("createWrenchStore", () => {
+  test("mobile rows are opt-in, editable, removable, and undoable", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    expect(store.hasMobileOverride("text")).toBe(false);
+    expect(store.setMobileOverride("text", true)).toBeNull();
+    expect(store.hasMobileOverride("text")).toBe(true);
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).toContain("mobile:text");
+    expect(store.editProperty({ key: "mobile:text", value: "Phone", phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.text).toBe("Phone");
+    expect(store.doc.get().controls[0]!.props.text).not.toBe("Phone");
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls[0]!.mobile?.text).not.toBe("Phone");
+    expect(store.setMobileOverride("text", false)).toBeNull();
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).not.toContain("mobile:text");
+  });
+
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];

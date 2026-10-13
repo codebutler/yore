@@ -1046,6 +1046,8 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setFormulaText: (objectId, key, text, label) =>
       now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),
+    setMobileOverride: (key, enabled) => now().setMobileOverride(key, enabled),
+    hasMobileOverride: (key) => now().hasMobileOverride(key),
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),
     resizeForm: (width, height) => now().resizeForm(width, height),

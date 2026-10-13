@@ -15,6 +15,7 @@ function out_ScreenRect(v: unknown): unknown {
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Screen, {
     width: (_a, _c) => M.width(),
+    mobile: (_a, _c) => M.mobile(),
     height: (_a, _c) => M.height(),
     cell: (_a, _c) => M.cell(),
     obstacles: async (_a, _c) => {

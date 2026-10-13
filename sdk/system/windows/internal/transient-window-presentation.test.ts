@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../gui/toolkit.ts";
+import { Box, Input } from "../../../gui/toolkit.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -177,6 +180,7 @@ test("a failed presentation releases admission and the mounted window exactly on
   const error = new Error("appear failed");
   let disposed = 0;
   const host = fixture(() => ({
+    backdrop() {},
     appear() {
       throw error;
     },
@@ -206,6 +210,7 @@ test("dismissal awaits the host effect and a second close cannot dispose its rep
   let finish!: (value: boolean) => void;
   let disposed = 0;
   const host = fixture(() => ({
+    backdrop() {},
     appear() {},
     dismiss(hide) {
       hide();
@@ -295,6 +300,7 @@ test("dismissal failure preserves its identity while retiring the failed window 
   const failure = new Error("effect failed");
   let disposed = 0;
   const host = fixture(() => ({
+    backdrop() {},
     appear() {},
     dismiss() {
       throw failure;
@@ -317,5 +323,154 @@ test("dismissal failure preserves its identity while retiring the failed window 
     expect(host.system.inputWindow(parent)).toBe(parent);
   } finally {
     host.dispose();
+  }
+});
+
+const escape = (kind: "down" | "up"): KeyInput => ({
+  kind,
+  key: "Escape",
+  code: "Escape",
+  keyCode: 27,
+  location: 0,
+  repeat: false,
+  shift: false,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: false,
+  composing: false,
+  preventDefault() {},
+  consume() {},
+});
+
+function withViewport(width: number, height: number): () => void {
+  return shellViewport.install({
+    read: () => ({ width, height }),
+    scrollY: () => 0,
+    subscribe: () => () => {},
+  });
+}
+
+test("Escape asks a screen modal to dismiss on every host; a sheet leaves Escape to its dialog", async () => {
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    const modal = await host.mounts.mountWindow(
+      { app: "dialog", title: "Modal", modal: true, width: 200, height: 100, body: new Box() },
+      null,
+    );
+    let dismissed = 0;
+    setDialogDismiss(modal, () => dismissed++);
+    host.keyboard.dispatch(escape("down"));
+    host.keyboard.dispatch(escape("up"));
+    expect(dismissed).toBe(1);
+    await closeWindowPresentation(modal);
+
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    let sheetDismissed = 0;
+    setDialogDismiss(sheet, () => sheetDismissed++);
+    host.keyboard.dispatch(escape("down"));
+    host.keyboard.dispatch(escape("up"));
+    expect(sheetDismissed).toBe(0);
+    await closeWindowPresentation(sheet);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("closing a modal or sheet gives focus back to the widget that held it", async () => {
+  const host = fixture();
+  try {
+    const field = new Input();
+    const parent = await host.mounts.mountWindow(
+      { app: "probe", title: "Parent", width: 300, height: 200, body: new Box().child(field) },
+      null,
+    );
+    const frameId = frameSystem(parent).frameId();
+    const inputs = host.renderer.mounts.find((mount) => mount.root.id === frameId)!.inputs;
+    inputs.observeFocus({ id: field.id, focused: true });
+    for (const manifest of [{ modal: true }, { sheet: parent }]) {
+      const transient = await host.mounts.mountWindow(
+        { app: "dialog", title: "Ask", width: 180, height: 100, body: new Box(), ...manifest },
+        null,
+      );
+      // The transient takes focus away (a dialog focuses its own field).
+      inputs.observeFocus({ id: field.id, focused: false });
+      const before = host.renderer.focusRequests.length;
+      await closeWindowPresentation(transient);
+      expect(host.renderer.focusRequests.slice(before).map((request) => request.id)).toContain(
+        field.id,
+      );
+      inputs.observeFocus({ id: field.id, focused: true });
+    }
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a sheet that does not fit moves its parent, which slides back when the sheet closes", async () => {
+  const stopViewport = withViewport(1024, 720);
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    parent.setGeometry({ left: 100, top: 600 });
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 150, body: new Box() },
+      null,
+    );
+    for (let i = 0; i < 20; i++) host.scheduler.advance(16);
+    const moved = parent.frame();
+    expect(moved.left).toBe(100);
+    expect(moved.top).toBeLessThan(600);
+    // The sheet hangs centred from the parent's titlebar.
+    expect(sheet.frame().left).toBe(Math.round(100 + 300 / 2 - 180 / 2));
+    expect(sheet.frame().top + 150).toBeLessThanOrEqual(720);
+    const closing = closeWindowPresentation(sheet);
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      host.scheduler.advance(16);
+    }
+    await closing;
+    expect(parent.frame()).toMatchObject({ left: 100, top: 600 });
+  } finally {
+    host.dispose();
+    stopViewport();
+  }
+});
+
+test("a parent the user moved while its sheet was open stays where they put it", async () => {
+  const stopViewport = withViewport(1024, 720);
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    parent.setGeometry({ left: 100, top: 600 });
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 150, body: new Box() },
+      null,
+    );
+    for (let i = 0; i < 20; i++) host.scheduler.advance(16);
+    const frameId = frameSystem(parent).frameId();
+    const tree = host.renderer.mounts.find((mount) => mount.root.id === frameId)!;
+    host.renderer.emit(
+      {
+        type: "window-frame",
+        id: frameId,
+        event: { type: "drag-start", gesture: { pointer: { x: 0, y: 0 }, frame: parent.frame() } },
+      },
+      tree,
+    );
+    parent.setGeometry({ left: 40, top: 50 });
+    host.scheduler.advance(16);
+    // The sheet follows the drag.
+    expect(sheet.frame().top).toBeGreaterThan(50);
+    expect(sheet.frame().top).toBeLessThan(100);
+    await closeWindowPresentation(sheet);
+    expect(parent.frame()).toMatchObject({ left: 40, top: 50 });
+  } finally {
+    host.dispose();
+    stopViewport();
   }
 });

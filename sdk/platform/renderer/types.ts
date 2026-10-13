@@ -363,7 +363,7 @@ export interface LayoutState {
    *  the room left, and the container's height includes its floats. Its
    *  children's margins are not collapsed by every renderer: give each gap
    *  one margin. */
-  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack";
   readonly inline?: boolean;
   /** In a `flow` container: sit against this side, out of the flow, with
    *  the following text wrapping beside it. */
@@ -951,8 +951,11 @@ export interface PaintState {
         readonly fallback: "default" | "pointer";
       };
   readonly pointerEvents?: "auto" | "none";
-  readonly touchAction?: "auto" | "none" | "manipulation";
-  readonly userSelect?: "auto" | "none" | "text";
+  /** A finger's drags on the widget are the widget's own: the platform
+   *  neither scrolls nor zooms under it. */
+  readonly ownsTouch?: boolean;
+  /** Whether the user may select the widget's text (absent: as its parent). */
+  readonly selectableText?: boolean;
   readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
   readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
   readonly willChange?: "transform";
@@ -1060,7 +1063,8 @@ export interface ContentState {
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly imageFit?: "contain" | "cover" | "fill";
-  readonly imageLoading?: "lazy" | "eager";
+  /** Load the picture only once it is near the view. */
+  readonly imageDeferred?: boolean;
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaVolume?: number;

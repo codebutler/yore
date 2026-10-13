@@ -875,7 +875,7 @@ export class PropertyGrid extends Box {
       .right(-5)
       .w(9)
       .z(1)
-      .touchAction("none")
+      .ownsTouch()
       .cursor("col-resize")
       .child(line)
       .onDrag((event: DragSample) => {

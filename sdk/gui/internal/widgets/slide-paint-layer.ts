@@ -99,7 +99,7 @@ export class SlidePaintLayer extends Box {
       .w(state.width)
       .h(state.height)
       .pixelated()
-      .touchAction("none");
+      .ownsTouch();
     canvasModes(this.#canvas).claimDrawing();
     this.#drawing = new CanvasDrawing(this.#canvas);
     this.fill().relative().child(this.#canvas);

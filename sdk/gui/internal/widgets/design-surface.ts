@@ -223,7 +223,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #gridView = new VectorCanvas().absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
-  #capture = new Box().absolute().inset(0).z(2).touchAction("none");
+  #capture = new Box().absolute().inset(0).z(2).ownsTouch();
   #overlay: Widget | null = null;
   /** "No items" while it has none. */
   readonly #emptyNote = new EmptyNote(

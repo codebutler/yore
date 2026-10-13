@@ -79,7 +79,7 @@ function makeSlider() {
     .background(accentColor(0.06))
     .border(accentColor(0.55))
     .cursor("pointer")
-    .touchAction("none")
+    .ownsTouch()
     .children([fill, thumb]);
 
   function paint() {

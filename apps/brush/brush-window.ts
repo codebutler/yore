@@ -185,7 +185,7 @@ export function createBrushDriver(
     claimCanvasDrawing(
       new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated(),
     );
-  const base = mkCanvas().cursor("crosshair").touchAction("none");
+  const base = mkCanvas().cursor("crosshair").ownsTouch();
   const preview = mkCanvas().pointerEvents("none");
   // Peer cursors: shapes + name tags, not pixels — a VectorCanvas, not a
   // bitmap one, so share.ts never needs a drawing thread to paint them.

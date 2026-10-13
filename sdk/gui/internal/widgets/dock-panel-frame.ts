@@ -255,7 +255,7 @@ export class DockPanelFrame extends Box {
         .background(foregroundColor(0.05))
         .borderBottom(foregroundColor(0.18))
         .cursor("grab")
-        .touchAction("none")
+        .ownsTouch()
         .noSelect(),
     )
       .semantics({ role: "heading", label: item.title })

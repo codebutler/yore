@@ -978,8 +978,8 @@ class Widget is WidgetNode {
   sendToBack() as Widget
 
   // How the widget lays out its children: "block", "flex", "inline-flex",
-  // "grid", "contents", "none" (hidden) or "" (its default).
-  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents") as Widget
+  // "grid", "none" (hidden) or "" (its default).
+  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid") as Widget
 
   // Sets the smallest width the widget may have.
   minW(value as String or Num or Length) as Widget
@@ -1652,10 +1652,13 @@ class Widget is WidgetNode {
   // Whether the widget takes presses ("auto") or lets them through ("none").
   pointerEvents(value as "auto" or "none") as Widget
 
-  // What a finger on the widget does by itself: "auto" (scroll and zoom),
-  // "none" (nothing: the widget handles it) or "manipulation" (scroll, no
-  // zoom).
-  touchAction(value as "auto" or "none" or "manipulation") as Widget
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch() as Widget
+
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch(value as Bool) as Widget
 
   // Stops the user selecting the widget's text.
   noSelect() as Widget

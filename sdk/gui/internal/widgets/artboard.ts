@@ -299,7 +299,7 @@ export class Artboard extends Box {
         .border(windowColor())
         .boxContent()
         .z(5)
-        .touchAction("none")
+        .ownsTouch()
         .opacity(0)
         .pointerEvents("none")
         .motion(["opacity"], 80, "linear")

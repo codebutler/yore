@@ -813,8 +813,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       pointerEvents: (a, _c) => {
         o.pointerEvents(a.value);
       },
-      touchAction: (a, _c) => {
-        o.touchAction(a.value);
+      ownsTouch: (a, _c) => {
+        o.ownsTouch(opt(a.value));
       },
       noSelect: (_a, _c) => {
         o.noSelect();

@@ -2889,7 +2889,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
 - `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
 - `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
-- `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default).
+- `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).
 - `minW(_)` → `gui/toolkit.Widget.minW` — `minW(value as String or Num or Length)`. Sets the smallest width the widget may have.
 - `minH(_)` → `gui/toolkit.Widget.minH` — `minH(value as String or Num or Length)`. Sets the smallest height the widget may have.
 - `maxW(_)` → `gui/toolkit.Widget.maxW` — `maxW(value as String or Num or Length)`. Sets the largest width the widget may have.
@@ -3082,7 +3082,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `cursorImage(_,_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num, fallback as "default" or "pointer")`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `noPointer()` → `gui/toolkit.Widget.noPointer` — `noPointer()`. Lets presses pass through the widget to what is under it.
 - `pointerEvents(_)` → `gui/toolkit.Widget.pointerEvents` — `pointerEvents(value as "auto" or "none")`. Whether the widget takes presses ("auto") or lets them through ("none").
-- `touchAction(_)` → `gui/toolkit.Widget.touchAction` — `touchAction(value as "auto" or "none" or "manipulation")`. What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).
+- `ownsTouch()` → `gui/toolkit.Widget.ownsTouch` — `ownsTouch()`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
+- `ownsTouch(_)` → `gui/toolkit.Widget.ownsTouch` — `ownsTouch(value as Bool)`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
 - `noSelect()` → `gui/toolkit.Widget.noSelect` — `noSelect()`. Stops the user selecting the widget's text.
 - `reorderable()` → `gui/toolkit.Widget.reorderable` — `reorderable()`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
 - `reorderable(_)` → `gui/toolkit.Widget.reorderable` — `reorderable(options as ReorderableOptions)`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.

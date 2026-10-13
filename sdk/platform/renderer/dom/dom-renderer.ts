@@ -1306,6 +1306,10 @@ function observedBoxSize(
   };
 }
 
+function userSelectCss(selectable: boolean | undefined): string | undefined {
+  return selectable === undefined ? undefined : selectable ? "text" : "none";
+}
+
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -1371,16 +1375,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : "flex"
           : mode === "grid"
             ? "grid"
-            : mode === "contents"
-              ? "contents"
-              : mode === "flow"
-                ? // A block formatting context: it contains its floats.
-                  changes.inline
-                  ? "inline-block"
-                  : "flow-root"
-                : changes.inline
-                  ? "inline-block"
-                  : "block",
+            : mode === "flow"
+              ? // A block formatting context: it contains its floats.
+                changes.inline
+                ? "inline-block"
+                : "flow-root"
+              : changes.inline
+                ? "inline-block"
+                : "block",
     );
     setStyle(
       style,
@@ -1855,8 +1857,10 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
-  if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
-  if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
+  if ("ownsTouch" in changes)
+    setStyle(style, "touch-action", changes.ownsTouch ? "none" : undefined);
+  if ("selectableText" in changes)
+    setStyle(style, "user-select", userSelectCss(changes.selectableText));
   if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
   if ("objectFit" in changes) setStyle(style, "object-fit", changes.objectFit);
   if ("willChange" in changes) setStyle(style, "will-change", changes.willChange);
@@ -2206,7 +2210,7 @@ function applyContent(
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
     if ("imageFit" in changes) element.style.objectFit = changes.imageFit ?? "";
-    if ("imageLoading" in changes) element.loading = changes.imageLoading ?? "eager";
+    if ("imageDeferred" in changes) element.loading = changes.imageDeferred ? "lazy" : "eager";
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {

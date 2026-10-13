@@ -224,7 +224,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       return { type: "consume" };
     });
     // The row is a drag grip: no browser pan on touch, no text selection.
-    row.touchAction("none").noSelect();
+    row.ownsTouch().noSelect();
     row.onPointer((event: PointerSample) => this.#grip(row, event));
     return row;
   }

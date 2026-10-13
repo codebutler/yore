@@ -146,7 +146,7 @@ export interface AtlasEngine {
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
   // The pushpin-label prompt is about this map — a sheet on Atlas's window.
-  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
+  const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch();
   host.child(canvasEl);
   // The map draws in its painter worker (map-worker.ts): each draw posts the
   // view as a list of steps in screen pixels. The canvas's laid-out size is

@@ -1,5 +1,5 @@
+import { resetBrowserDatabases } from "./browser-session-reset.ts";
 import { expect, test } from "bun:test";
-import { browserStorage } from "./browser-storage.ts";
 
 test("factory reset rejects blocked and failed deletion instead of claiming success", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
@@ -18,13 +18,12 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
           },
         },
       });
-      if (outcome === "success") await browserStorage.resetDatabases();
-      else if (outcome === "error")
-        await expect(browserStorage.resetDatabases()).rejects.toBe(failure);
-      else await expect(browserStorage.resetDatabases()).rejects.toThrow("close other Yore tabs");
+      if (outcome === "success") await resetBrowserDatabases();
+      else if (outcome === "error") await expect(resetBrowserDatabases()).rejects.toBe(failure);
+      else await expect(resetBrowserDatabases()).rejects.toThrow("close other Yore tabs");
     }
     Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} });
-    await expect(browserStorage.resetDatabases()).rejects.toThrow("cannot enumerate");
+    await expect(resetBrowserDatabases()).rejects.toThrow("cannot enumerate");
   } finally {
     if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
     else Reflect.deleteProperty(globalThis, "indexedDB");

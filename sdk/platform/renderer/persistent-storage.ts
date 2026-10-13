@@ -4,7 +4,7 @@ import { storageHost } from "../storage-host.ts";
 
 export function readPersistentValue(key: string): string | null {
   try {
-    return storageHost().local.getItem(key);
+    return storageHost().local.get(key);
   } catch {
     return null;
   }
@@ -12,7 +12,7 @@ export function readPersistentValue(key: string): string | null {
 
 export function writePersistentValue(key: string, value: string): boolean {
   try {
-    storageHost().local.setItem(key, value);
+    storageHost().local.set(key, value);
     return true;
   } catch {
     return false;

@@ -1,4 +1,3 @@
-import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 /**
  * The desktop a program runs on: how big it is, the grid it is laid out
  * on, and what stands on it — the windows, the taskbar and the icons a
@@ -13,6 +12,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
  * @wren-service
  */
 
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { viewport } from "../platform/viewport.ts";
 import { isMobile } from "./environment.ts";
 import { CELL } from "./windows/internal/state.ts";

@@ -1,3 +1,5 @@
+import "./bootstrap-preferences.ts";
+import { resetBrowserDatabases } from "../sdk/platform/browser-session-reset.ts";
 import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
 import { reloadPage } from "../sdk/platform/lifecycle.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
@@ -34,12 +36,12 @@ const releaseSession = bindSessionHost(
   createSessionHost({
     stop: () => desktopUi.dispose(),
     async reset() {
-      await browserStorage.resetDatabases();
+      await resetBrowserDatabases();
       browserStorage.local.clear();
       browserStorage.session.clear();
     },
     restart(action) {
-      if (action === "logoff") browserStorage.session.setItem("yore.session.loggedOut", "1");
+      if (action === "logoff") browserStorage.session.set("yore.session.loggedOut", "1");
       releaseSession();
       reloadPage();
     },

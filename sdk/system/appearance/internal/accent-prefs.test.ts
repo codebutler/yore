@@ -1,4 +1,5 @@
-import { describe, expect, test, beforeEach } from "bun:test";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { describe, expect, test, beforeEach, afterAll } from "bun:test";
 import {
   accentId,
   setAccent,
@@ -9,6 +10,8 @@ import {
 } from "./accent-prefs.ts";
 
 describe("accent-prefs", () => {
+  const release = bindTestStorage(new Map());
+  afterAll(release);
   beforeEach(() => {
     setAccent(DEFAULT_ACCENT);
   });

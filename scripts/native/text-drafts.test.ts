@@ -18,11 +18,10 @@ if (phases.includes(phase)) {
     await import("../../sdk/system/windows/internal/window-policy-state.ts");
   const profile = process.argv[2]!;
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
-  if (process.env.YORE_TEXT_LIFECYCLE_DEBUG) storage.local.setItem("yore.text.lifecycleDebug", "1");
-  if (process.env.YORE_TEXT_DRAFT_DEBUG)
-    storage.local.setItem("yore.window.presentationDebug", "1");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  if (process.env.YORE_TEXT_LIFECYCLE_DEBUG) storage.local.set("yore.text.lifecycleDebug", "1");
+  if (process.env.YORE_TEXT_DRAFT_DEBUG) storage.local.set("yore.window.presentationDebug", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,

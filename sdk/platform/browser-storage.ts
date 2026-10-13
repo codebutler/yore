@@ -1,36 +1,64 @@
-import type { StorageHost } from "./storage-host.ts";
+import type { KeyValueStorage, StorageChange, StorageHost } from "./storage-host.ts";
 
-/** Browser implementation of the unchanged storage capability. */
+const listeners = new Set<(change: StorageChange) => void>();
+function changed(key: string | null, origin: StorageChange["origin"]): void {
+  for (const listener of [...listeners]) listener({ key, origin });
+}
+function browserMap(
+  storage: () => Storage,
+  publish: (key: string | null) => void,
+): KeyValueStorage {
+  return {
+    get: (key) => storage().getItem(key),
+    set(key, value) {
+      const target = storage();
+      if (target.getItem(key) === value) return;
+      target.setItem(key, value);
+      publish(key);
+    },
+    delete(key) {
+      const target = storage();
+      if (target.getItem(key) === null) return;
+      target.removeItem(key);
+      publish(key);
+    },
+    clear() {
+      const target = storage();
+      if (!target.length) return;
+      target.clear();
+      publish(null);
+    },
+    entries(prefix = "") {
+      const target = storage();
+      const rows: [string, string][] = [];
+      for (let index = 0; index < target.length; index++) {
+        const key = target.key(index);
+        if (key === null || !key.startsWith(prefix)) continue;
+        const value = target.getItem(key);
+        if (value !== null) rows.push([key, value]);
+      }
+      return rows;
+    },
+  };
+}
+const externalChange = (event: StorageEvent) => {
+  if (event.storageArea === localStorage) changed(event.key, "external");
+};
 export const browserStorage: StorageHost = {
-  // Resolve lazily: private-mode access can throw, and public storage helpers
-  // retain their existing unavailable/failure results in that case.
-  get local() {
-    return localStorage;
-  },
-  get session() {
-    return sessionStorage;
-  },
+  local: browserMap(
+    () => localStorage,
+    (key) => changed(key, "local"),
+  ),
+  session: browserMap(
+    () => sessionStorage,
+    () => {},
+  ),
   onLocalChange(listener) {
-    const handler = (event: StorageEvent) => listener(event.key);
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  },
-  async resetDatabases() {
-    if (typeof indexedDB.databases !== "function")
-      throw new Error("This browser cannot enumerate databases for factory reset");
-    const databases = await indexedDB.databases();
-    await Promise.all(
-      databases.map((database) => {
-        if (!database.name) return Promise.resolve();
-        return new Promise<void>((resolve, reject) => {
-          const request = indexedDB.deleteDatabase(database.name!);
-          request.onsuccess = () => resolve();
-          request.onerror = () =>
-            reject(request.error ?? new Error(`Cannot erase ${database.name}`));
-          request.onblocked = () =>
-            reject(new Error(`Cannot erase ${database.name}: close other Yore tabs and try again`));
-        });
-      }),
-    );
+    if (!listeners.size) window.addEventListener("storage", externalChange);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) window.removeEventListener("storage", externalChange);
+    };
   },
 };

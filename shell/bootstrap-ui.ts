@@ -12,6 +12,13 @@ import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
+  const cleanups: Array<() => void | Promise<void>> = [];
+  const release = (first: readonly unknown[] = []) =>
+    runReleases(
+      [...cleanups.splice(0).reverse(), ...BROWSER_HOST_RELEASES, () => host?.dispose()],
+      "Browser desktop cleanup failed",
+      first,
+    );
   try {
     host = bootstrapDomUi();
     installDomStyles();
@@ -23,21 +30,22 @@ async function bootstrapBrowserUi() {
       scrollY: host.scrollY,
       root: host.windowRoot(browserWindowComposition),
     });
+    cleanups.push(owner.dispose);
     const router = new DesktopInputRouter(host.input.source, owner.windows, host.keyboard.ingress);
+    cleanups.push(() => router.dispose());
     let active = true;
+    cleanups.push(() => {
+      active = false;
+    });
     const admission = { current: () => active };
     const stopKeys = host.keyboard.routeDesktop((sample) => router.key(sample, admission));
+    cleanups.push(stopKeys);
     const stopPointer = host.input.attach({
       pointer: (sample) => router.pointer(sample, admission),
       wheel: (sample) => router.wheel(sample, admission),
       blur: () => router.blur(),
     });
-    const stopInput = () => {
-      active = false;
-      stopKeys();
-      stopPointer();
-      router.dispose();
-    };
+    cleanups.push(stopPointer);
     const ownedHost = host;
     let disposal: Promise<void> | null = null;
     return {
@@ -45,19 +53,11 @@ async function bootstrapBrowserUi() {
       apps: owner.runtime,
       revealWindows: ownedHost.revealWindows,
       dispose(): Promise<void> {
-        return (disposal ??= runReleases(
-          [stopInput, owner.dispose, ...BROWSER_HOST_RELEASES, () => ownedHost.dispose()],
-          "Browser desktop cleanup failed",
-        ));
+        return (disposal ??= release());
       },
     };
   } catch (error) {
-    const owned = host;
-    await runReleases(
-      [...BROWSER_HOST_RELEASES, () => owned?.dispose()],
-      "Browser desktop acquisition and rollback failed",
-      [error],
-    );
+    await release([error]);
     throw error;
   }
 }

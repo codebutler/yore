@@ -37,6 +37,14 @@ admission, raises the admitted window, or deactivates windows for a bare
 desktop press. An admitted event continues to its original browser control.
 A rejected event cannot reach its default action.
 
+Post-push review caught an ownership omission: a backdrop is a sibling of
+its window, not a child of its frame. The router correctly rejected an
+unowned hit during a modal, but that also suppressed backdrop dismissal.
+A browser repro confirmed it. The host now records the backdrop's exact
+frame owner, so the normal semantic admission applies to that physical
+peer too. The same mapping covers sheet dim layers and is released with
+the presentation.
+
 Keyboard delivery takes the same detour through the router without replacing
 the keyboard broker. Its exact local and desktop lanes, initial text context,
 and repeat/key-up ownership remain intact. Modal presentation and removal of
@@ -60,6 +68,16 @@ The context-menu shield suppresses context menus. It no longer becomes a
 native-only blanket rejection of scrolling, text input and external drops.
 Wallpaper right-click ownership and the default desktop menu are selected
 in the shared observation layer too.
+
+Review caught a remaining coupling in my first native pass: I used context
+consumption to skip the pointer itself. That also skipped window activation
+and desktop deactivation. The corrected path always routes the pointer;
+shared admission suppresses only its secondary context default. A physical
+canvas right-click activated the test window with zero context callbacks
+while shielded, then delivered one context callback after removing the
+shield. Review also caught an unreleased drag capture and outdated rollback
+fixtures; the latter led to testing cleanup after late input attachment
+fails, not just after runtime construction fails.
 
 Native still has two different transport envelopes: the FFI pump and the
 sequenced helper protocol. Their pointer and wheel payloads now go through

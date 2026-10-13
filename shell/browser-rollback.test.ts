@@ -8,7 +8,7 @@ async function runIsolated(source: string) {
   expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
 }
 
-for (const stage of ["host", "styles", "runtime", "cleanup"]) {
+for (const stage of ["host", "styles", "runtime", "input", "cleanup"]) {
   test(`browser acquisition rolls back ${stage} failure without losing the original error`, async () => {
     await runIsolated(`
 import { mock } from "bun:test";
@@ -18,9 +18,13 @@ const stage = ${JSON.stringify(stage)};
 const calls = [];
 const original = new Error(stage + " failed");
 const module = (path, exports) => mock.module(root + path, () => exports);
+module("shell/bootstrap-input.ts", { releaseBrowserInput: () => {}, browserInputContext: {} });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
   if (stage === "host") throw original;
-  return { environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {}, dispose: () => {
+  return {
+    input: { source: { target: () => ({ windowId: null, background: true }), cancelSession() {} }, attach: () => { if (stage === "input") throw original; return () => {}; } },
+    keyboard: { ingress: { captureCancellation: () => ({ finish() {} }) }, routeDesktop: () => () => { calls.push("keys"); } },
+    environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {}, dispose: () => {
     calls.push("host");
     if (stage === "cleanup") throw new Error("host cleanup failed");
   } };
@@ -32,7 +36,10 @@ module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposit
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
-module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => { throw original; } });
+module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
+  if (stage === "input") return { windows: {}, dispose: () => { calls.push("owner"); } };
+  throw original;
+} });
 module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
 module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => {
   calls.push("identity");
@@ -50,7 +57,10 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   if (stage === "cleanup") throw new Error("files cleanup failed");
 } });
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
-assert.deepEqual(calls, stage === "host" ? ["identity", "files", "service", "storage"] : ["identity", "files", "service", "storage", "host"]);
+assert.deepEqual(calls, [
+  ...(stage === "input" ? ["keys", "owner"] : []),
+  "identity", "files", "service", "storage", ...(stage === "host" ? [] : ["host"])
+]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
   assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "files cleanup failed", "storage cleanup failed", "host cleanup failed"]);
@@ -69,11 +79,14 @@ const mode = ${JSON.stringify(mode)};
 const calls = [];
 const failures = [new Error("apps"), new Error("identity"), new Error("storage"), new Error("files"), new Error("host")];
 const module = (path, exports) => mock.module(root + path, () => exports);
+module("shell/bootstrap-input.ts", { releaseBrowserInput: () => {}, browserInputContext: {} });
 let finishApps, finishIdentity;
 const apps = new Promise(resolve => { finishApps = resolve; });
 const identity = new Promise(resolve => { finishIdentity = resolve; });
 module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
   environment: {}, loadCanvasKit: () => {}, scrollY: () => 0, windowRoot: () => ({}), revealWindows: () => {},
+  input: { source: { target: () => ({ windowId: null, background: true }), cancelSession() {} }, attach: () => () => {} },
+  keyboard: { ingress: { captureCancellation: () => ({ finish() {} }) }, routeDesktop: () => () => {} },
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
@@ -84,7 +97,7 @@ module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice:
 module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (mode === "acquisition-error") throw failures[0];
-  return { runtime: {}, dispose: async () => {
+  return { runtime: {}, windows: {}, dispose: async () => {
     calls.push("apps"); await apps; calls.push("apps-done");
     if (mode === "cleanup-error") throw failures[0];
   } };
@@ -112,7 +125,7 @@ else {
 let settled = false;
 const result = disposal.then(() => { settled = true; }, error => { settled = true; return error; });
 if (mode !== "acquisition-error") {
-  await Promise.resolve();
+  while (!calls.includes("apps")) await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(calls, ["apps"]);
   assert.equal(settled, false);
   finishApps();
@@ -144,6 +157,7 @@ const stage = ${JSON.stringify(stage)};
 const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
+module("shell/bootstrap-input.ts", { releaseBrowserInput: () => {}, browserInputContext: {} });
 for (const path of ["shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
   "shell/bootstrap-pdf.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])

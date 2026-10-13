@@ -266,7 +266,6 @@ export type WidgetKind =
   | "application-window"
   | "window-body"
   | "surface"
-  | "preview-stamp"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -1113,6 +1112,10 @@ export interface SurfaceState {
   readonly shadow: boolean;
   /** Optional finite compatibility marker stamped by the renderer. */
   readonly marker?: "context-menu" | "desktop";
+  /** Where the surface sits: on the desktop, beneath every window
+   *  (`desktop`), instead of over them. Placement only: input and
+   *  isolation are unchanged. */
+  readonly layer?: "desktop";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }

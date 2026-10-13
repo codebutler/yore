@@ -1263,8 +1263,6 @@ function elementFor(
       return document.createElement("section");
     case "window-body":
       return document.createElement("div");
-    case "preview-stamp":
-      return document.createElement("section");
     case "surface":
       return document.createElement("div");
     default:
@@ -2418,6 +2416,26 @@ function applySemantics(
     );
 }
 
+/** Under the html-in-canvas compositor a desktop-layer root's `bottom` does
+ *  not resolve against the viewport, so a root placed from the bottom edge
+ *  is placed from the top instead and moved on every viewport resize. */
+function anchorDesktopLayerToViewport(tree: DomTree, element: HTMLElement): void {
+  const view = element.ownerDocument.defaultView;
+  if (!view || !element.ownerDocument.documentElement.dataset.htmlCanvasHosts) return;
+  const computed = view.getComputedStyle(element);
+  if (computed.bottom === "auto" || element.style.top) return;
+  const left = parseFloat(computed.left) || 0;
+  const bottom = parseFloat(computed.bottom) || 0;
+  const place = (): void => {
+    element.style.left = `${left}px`;
+    element.style.bottom = "auto";
+    element.style.top = `${Math.max(0, (view.innerHeight || 0) - bottom - element.offsetHeight)}px`;
+  };
+  place();
+  view.addEventListener("resize", place);
+  tree.listeners.push(() => view.removeEventListener("resize", place));
+}
+
 function applyInteractions(
   tree: DomTree,
   attachment: Attachment,
@@ -2695,10 +2713,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     element.classList.add(desktopSurface ? DESKTOP_HOST_CLASS : SURFACE_HOST_CLASS);
   if (snapshot.state.paint.recipe === "desktop-icon")
     element.classList.add(DESKTOP_ICON_HOST_CLASS);
-  if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
-  if (snapshot.kind === "surface" && !desktopSurface) {
+  if (snapshot.kind === "surface" && !desktopSurface && surface?.layer !== "desktop") {
     element.classList.add("yore-popup");
     if (surface?.marker === "context-menu") element.classList.add("yore-context-menu");
   }
@@ -5008,14 +5025,16 @@ export class DomWidgetRenderer
           }),
         );
       }
-      // The desktop precedes the window container at the same authored layer,
-      // as the original static desktop did. Keep it inside the capturable screen.
-      const desktopContent =
-        admittedRoot.state.content.surface?.marker === "desktop"
-          ? nativeTarget.ownerDocument?.getElementById("content")
-          : null;
+      // A desktop-layer surface (the desktop, the preview stamp) precedes the
+      // window container at the same authored layer, as the original static
+      // desktop did. Keep it inside the capturable screen.
+      const desktopLayer = admittedRoot.state.content.surface?.layer === "desktop";
+      const desktopContent = desktopLayer
+        ? nativeTarget.ownerDocument?.getElementById("content")
+        : null;
       if (desktopContent?.parentNode) desktopContent.before(rootAttachment.element);
       else nativeTarget.append(rootAttachment.element);
+      if (desktopLayer) anchorDesktopLayerToViewport(tree, rootAttachment.element);
       // Permanent html-canvas hosts pass background input through the desktop.
       // Keep the original document-level desktop input ownership while routing
       // it to the same semantic root used by every host.

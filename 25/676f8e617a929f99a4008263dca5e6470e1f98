@@ -1,0 +1,27 @@
+apps/slide/slide-window.ts
+  s_01953a17a9941e::t_1cffbf40c69b17 17,845,887
+docs/wren/SIGNATURES.md
+  s_01953a17a9941e::t_74d24f8115d498 3666
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_01953a17a9941e::t_74d24f8115d498 41
+docs/wren/declarations/gui/toolkit.wren
+  s_01953a17a9941e::t_74d24f8115d498 3400
+sdk/gui/internal/widgets/input.ts
+  s_01953a17a9941e::t_1cffbf40c69b17 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25676f8e617a929f99a4008263dca5e6470e1f98",
+  "prompts": {},
+  "sessions": {
+    "s_01953a17a9941e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4dc19829-bbf7-444d-96e5-34786d93c1f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T13:33:21Z</updated>
+  <updated>2026-10-14T13:46:51Z</updated>
+  <entry>
+    <title>A Caret as Tall as Its Text</title>
+    <id>2026-10-14-a-caret-as-tall-as-its-text</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-caret-as-tall-as-its-text.md"/>
+    <published>2026-10-14T13:46:51Z</published>
+    <updated>2026-10-14T13:46:51Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="native"/>
+    <category term="page"/>
+    <category term="rich-text"/>
+    <category term="caret"/>
+    <summary>Native Page drew its caret as tall as the line, so beside a 90px FancyText it was a 120px bar. Chromium draws the text&#39;s own height. The fix narrows only the caret that is drawn, and leaves the line box to navigation.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1699" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-caret-as-tall-as-its-text.md"/>
+  </entry>
   <entry>
     <title>A Print Shrunk by an Invisible Box</title>
     <id>2026-10-14-a-print-shrunk-by-an-invisible-box</id>

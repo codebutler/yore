@@ -66,7 +66,7 @@ import {
 } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import {
@@ -82,14 +82,23 @@ import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
 import { preludeForms, preludeSource } from "../../sdk/wren/runtime/prelude.ts";
 import {
+  askRuntimeError,
   startRun,
   type RunOutput,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
   type RunState,
+  type WatchValue,
 } from "../../sdk/wren/runtime/runtime.ts";
-import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
+import {
+  createBreakpointStore,
+  endTarget,
+  handleTestStop,
+  refuseDebugSession,
+  type BreakpointStore,
+  type DebugSessions,
+} from "./debug-model.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -104,9 +113,16 @@ import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./v
 import { memoryClipboard, wrenchShortcut } from "./store.ts";
 import { formatShortcut } from "../../sdk/gui/view.ts";
 import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
-import type { TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
+import type { TestRunDebug, TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
+import {
+  createTestsModel,
+  TEST_OUTPUT_SEPARATOR,
+  testOutputPlan,
+  type TestsModel,
+} from "./tests-model.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
@@ -130,7 +146,15 @@ import {
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
 import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
-import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import {
+  SETTINGS_KEY,
+  TESTS_ON_SAVE_KEY,
+  normalizeSettings,
+  parseTestsOnSave,
+  testsOnSave,
+  withTestsOnSave,
+  type WrenchSettings,
+} from "./settings.ts";
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import type { InstalledProject, NewProjectChoice, NewProjectResult } from "./new-project.ts";
@@ -180,6 +204,11 @@ interface WrenchEntry {
   pause: Signal<RunPause | null>;
   /** Run ▸ Run Tests, while one runs (only one at a time per window). */
   testRun: TestRunHandle | TestRunStarting | null;
+  /** The Tests panel's rows and the ▶ marks' results. */
+  tests: TestsModel;
+  /** Show the live checks' marks and the test failures' (the Tests
+   *  model's `failureMarks`) together. */
+  showMarks(): void;
 }
 
 /** Marks on the project's one text → each form's or module's own lines. */
@@ -196,6 +225,16 @@ function marksByUnit(
     out.set(at.unit.id, mine);
   }
   return out;
+}
+
+/** Each unit's marks with the test failures' added (test files are not in
+ *  the project's one text, so these are their only marks). */
+function withTestMarks(
+  byUnit: Map<string, CodeEditorDiagnostic[]>,
+  tests: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>,
+): Map<string, CodeEditorDiagnostic[]> {
+  for (const [unit, list] of tests) byUnit.set(unit, [...(byUnit.get(unit) ?? []), ...list]);
+  return byUnit;
 }
 
 /** A Run's per-file marks → lines of the project's one text. */
@@ -325,6 +364,9 @@ export function create() {
   // dialog, launch notices) goes with the app when it is killed or quit.
   const proc = getProc("wrench");
   const settings = signal<WrenchSettings>(readSettings());
+  /** Which projects run their tests on save (inode → true). */
+  const testsOnSaveMap = () => parseTestsOnSave(storage.get(TESTS_ON_SAVE_KEY));
+
   function saveSettings(raw: WrenchSettings): void {
     const next = normalizeSettings(raw);
     settings.set(next);
@@ -667,6 +709,8 @@ export function create() {
     const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
     const breakpoints = cached?.breakpoints ?? createBreakpointStore();
     const pause = cached?.pause ?? signal<RunPause | null>(null);
+    const tests = cached?.tests ?? createTestsModel();
+    tests.testsOnSave.set(testsOnSave(testsOnSaveMap(), id));
     loadLibrary();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -696,6 +740,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            tests,
             false,
             "wrench:" + id,
             "wrench.layout." + id,
@@ -719,6 +764,7 @@ export function create() {
         units: () => entryRef?.units ?? [],
         breakpoints,
         pause,
+        tests,
       });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
@@ -774,8 +820,18 @@ export function create() {
     units: () => readonly SourceUnit[];
     breakpoints: BreakpointStore;
     pause: Signal<RunPause | null>;
+    tests: TestsModel;
   }): WrenchEntry {
     const { store, view } = init;
+    /** The live checks' last marks, on the project's one text. */
+    let live: readonly CodeEditorDiagnostic[] = [];
+    const showMarks = () =>
+      view.setDiagnostics(
+        withTestMarks(
+          marksByUnit(init.units(), live),
+          untrack(() => init.tests.failureMarks.get()),
+        ),
+      );
     return {
       win: init.win,
       view,
@@ -795,6 +851,8 @@ export function create() {
       isPeer: init.isPeer,
       shareInfo: null,
       testRun: null,
+      tests: init.tests,
+      showMarks,
       breakpoints: init.breakpoints,
       pause: init.pause,
       diagnostics: createLiveDiagnostics({
@@ -808,7 +866,10 @@ export function create() {
           const parts = preludeForms(snapshot.userControls);
           return `${await loadStdlib()}\n${preludeSource(forms, parts, snapshot.records)}`;
         }),
-        publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
+        publish: (list) => {
+          live = list;
+          showMarks();
+        },
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
       }),
     };
@@ -830,11 +891,29 @@ export function create() {
     appliedCode: Signal<ReadonlyMap<string, string> | null>,
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
+    tests: TestsModel,
     isPeer: boolean,
     dragKey: string,
     layoutKey?: string,
   ): WrenchViewOpts {
-    const runDebug = () => entryOf()?.run?.debug ?? null;
+    // A test stopped under Debug Test first, else the Run's debugger.
+    const runDebug = (): Pick<
+      TestRunDebug,
+      "resume" | "evaluate" | "children" | "setBreakpoints"
+    > | null => {
+      const entry = entryOf();
+      return testDebug(entry) ?? entry?.run?.debug ?? null;
+    };
+    const notForTests = (command: string): boolean => {
+      const entry = entryOf();
+      if (!entry || !testDebug(entry)) return false;
+      entry.view.output({
+        kind: "info",
+        text: `// ${command} is not available while debugging a test.`,
+      });
+      entry.view.dock.show("output");
+      return true;
+    };
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       dragKey,
@@ -883,12 +962,36 @@ export function create() {
         const entry = entryOf();
         if (entry) void runProjectTests(entry, filter);
       },
+      onDebugTest: (filter) => {
+        const entry = entryOf();
+        if (entry) void debugProjectTest(entry, filter);
+      },
+      onTestsOnSave: (on) => {
+        const entry = entryOf();
+        if (!entry || entry.isPeer) return;
+        storage.set(
+          TESTS_ON_SAVE_KEY,
+          JSON.stringify(withTestsOnSave(testsOnSaveMap(), entry.id, on)),
+        );
+        entry.tests.testsOnSave.set(on);
+      },
+      onStopTests: () => {
+        const entry = entryOf();
+        if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();
+      },
+      tests,
       breakpoints,
       pause,
       debug: {
         resume: (action) => runDebug()?.resume(action),
         breakNow: () => {
           const entry = entryOf();
+          const tests = testDebug(entry);
+          if (tests) {
+            if (!tests.breakNow())
+              entry!.view.output({ kind: "info", text: "// Break: no test is running." });
+            return;
+          }
           if (!entry?.run) return;
           if (!entry.run.debug.breakNow())
             entry.view.output({
@@ -897,6 +1000,7 @@ export function create() {
             });
         },
         runToCursor: (unit, line) => {
+          if (notForTests("Run To Cursor")) return;
           const entry = entryOf();
           if (entry?.run && !entry.run.debug.runToCursor(unit, line))
             entry.view.output({
@@ -905,6 +1009,7 @@ export function create() {
             });
         },
         setNextStatement: (unit, line) => {
+          if (notForTests("Set Next Statement")) return;
           const entry = entryOf();
           const debug = entry?.run?.debug;
           if (!entry || !debug) return;
@@ -952,7 +1057,7 @@ export function create() {
             : project?.project.app.entries.find((item) => item.id === id);
         if (entry && target) run(entry, false, target);
       },
-      onEnd: () => entryOf()?.run?.end(),
+      onEnd: () => endSession(entryOf()),
       onRestart: () => {
         const entry = entryOf();
         if (entry) void restart(entry, selectedRunTarget(entry));
@@ -1693,6 +1798,7 @@ export function create() {
     // Breakpoints are this peer's own (session state, never synced).
     const breakpoints = createBreakpointStore();
     const pause = signal<RunPause | null>(null);
+    const tests = createTestsModel();
     let winRef: WinHandle | null = null;
     let entryRef: WrenchEntry | null = null;
     const { win, value: view } = await mountToolkitWindow(
@@ -1720,6 +1826,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            tests,
             true,
             // One key per session: tab ids are per project, so two peer
             // windows sharing a key would take each other's panes.
@@ -1742,6 +1849,7 @@ export function create() {
       units: () => entryRef?.units ?? [],
       breakpoints,
       pause,
+      tests,
     });
     setWindowInstance(win, wrenchWindowInstanceKey, entry);
     entryRef = entry;
@@ -1824,31 +1932,91 @@ export function create() {
     return tab?.kind === "code" && testById(entry.store.snapshot(), tab.unit) ? tab.unit : null;
   }
 
+  /** The debugger of a Debug Test run, while one runs in this window. */
+  function testDebug(entry: WrenchEntry | null | undefined): TestRunDebug | null {
+    const run = entry?.testRun;
+    return run && "debug" in run ? run.debug : null;
+  }
+
+  /** Debug Test: the tests the filter selects, under the debugger in the
+   *  test worker. The window's breakpoints (a test file's F9 marks) stop;
+   *  so does a failure. Break mode shows in Locals, Call Stack and Watches
+   *  as a Run's does; the project's own code runs without the debugger. */
+  function debugProjectTest(entry: WrenchEntry, filter: TestFilter): Promise<void> {
+    if (refuseSession(entry, "debug-test")) return Promise.resolve();
+    return runProjectTests(entry, filter, { debug: true });
+  }
+
+  /** What this window runs, as the one-debugger rule reads it. */
+  function sessionsOf(entry: WrenchEntry): DebugSessions {
+    return {
+      run: isRunning(entry) || entry.runState.get() === "starting",
+      debugTest: entry.tests.debugging.get(),
+    };
+  }
+
+  /** One debug session per window: says why in Output when `want` may not
+   *  start now. */
+  function refuseSession(entry: WrenchEntry, want: "run" | "debug-test"): boolean {
+    const why = refuseDebugSession(want, sessionsOf(entry));
+    if (!why) return false;
+    entry.view.output({ kind: "info", text: why });
+    entry.view.dock.show("output");
+    return true;
+  }
+
+  /** End (toolbar, Shift+F5's first half, scripting): a test under Debug
+   *  Test stops (its summary still lands) and break mode ends; else the
+   *  program ends. */
+  function endSession(entry: WrenchEntry | null | undefined): void {
+    if (!entry) return;
+    const target = endTarget(sessionsOf(entry));
+    if (target === "run") entry.run?.end();
+    if (target !== "debug-test") return;
+    if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
+    entry.pause.set(null);
+  }
+
   function stopTests(entry: WrenchEntry): void {
     if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
     entry.testRun = null;
+    entry.tests.debugging.set(false);
   }
 
-  async function runProjectTests(entry: WrenchEntry, filter?: TestFilter): Promise<void> {
+  async function runProjectTests(
+    entry: WrenchEntry,
+    filter?: TestFilter | readonly TestFilter[],
+    how: { debug?: boolean; onSave?: boolean } = {},
+  ): Promise<void> {
     if (entry.testRun) return;
     const snapshot = entry.store.snapshot();
-    entry.view.dock.show("output").activatePanel("output");
+    const plan = testOutputPlan({ onSave: !!how.onSave, programRunning: isRunning(entry) });
     if (!snapshot.tests.length) {
+      if (!plan.sayNoTests) return;
+      entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
         kind: "info",
         text: "// No tests. Add one with Add Test in the titlebar menu.",
       });
       return;
     }
+    if (plan.raise) entry.view.dock.show("tests").activatePanel("tests");
+    const filters = filter === undefined ? undefined : Array.isArray(filter) ? filter : [filter];
     let mine: TestRunHandle | TestRunStarting = { starting: true };
     entry.testRun = mine;
+    if (how.debug) entry.tests.debugging.set(true);
     /** Writes to Output only while this run is still the window's: a closed
      *  window or a stopped run hears nothing more. */
     const show = (line: RunOutput | null) => {
       if (line && entry.testRun === mine) entry.view.output(line);
     };
+    const model = entry.tests;
+    let begun = false;
+    let stopped = false;
+    /** A Run-time error sheet still up when the run ends goes with it. */
+    const sheets = new AbortController();
     try {
-      const [{ runTests }, libraries] = await Promise.all([
+      const [{ runTests, testPause }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
         // The libraries as Make App reads them; the runner reports any that
         // do not resolve.
@@ -1856,27 +2024,96 @@ export function create() {
       ]);
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
-      entry.view.clearOutput();
+      if (plan.clear) entry.view.clearOutput();
+      if (plan.separator) show({ kind: "info", text: TEST_OUTPUT_SEPARATOR });
+      const only =
+        filters?.length === 1 && !filters[0]!.path ? testName(snapshot, filters[0]!.file) : null;
       show({
         kind: "info",
-        text: `// Running tests${filter ? ` in ${testName(snapshot, filter.file)}` : ""}…`,
+        text: `// Running ${filters && !only ? "the selected tests" : `tests${only ? ` in ${only}` : ""}`}…`,
       });
+      // The rows come from each file's outline now; with filters only theirs
+      // go pending. The last run's failure marks go with it.
+      model.begin(
+        snapshot.tests.map((t) => ({ file: t.id, name: t.name, outline: testOutline(t.code) })),
+        filters,
+      );
+      begun = true;
+      // The tests this run re-runs lose their failure marks; others keep theirs.
+      entry.showMarks();
       const handle = runTests({
         project: snapshot,
         files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
-        filter,
+        filter: filters,
         file: entry.path,
         libraries: new Map(Object.entries(libraries.texts)),
-        onResult: (r) => show(testResultLine(snapshot, r)),
+        onResult: (r) => {
+          model.result(r);
+          if (r.failure?.line) entry.showMarks();
+          show(testResultLine(snapshot, r));
+        },
         onOutput: (text) => show(testStdoutLine(text)),
         onProblem: (p) => show(testProblemLine(snapshot, p)),
+        onWaiting: () => model.waiting(),
+        ...(how.debug
+          ? {
+              debug: {
+                breakpoints: entry.breakpoints.lines.get(),
+                // As a Run's stop: a breakpoint or step enters break mode; a
+                // failing Expect first shows the Run-time error sheet.
+                onPause: (p) => {
+                  if (entry.testRun !== mine) return;
+                  const pause = testPause(p, p.file);
+                  void handleTestStop(pause, (unit) => testName(snapshot, unit) || unit, {
+                    ask: (message, where) =>
+                      askRuntimeError({
+                        title: projectTitle(snapshot, entry.path),
+                        message,
+                        where,
+                        parent: entry.win,
+                        signal: sheets.signal,
+                      }),
+                    enterBreak: (at) => {
+                      entry.pause.set(at);
+                      refreshWatches(entry);
+                    },
+                    resume: () => handle.debug?.resume("continue"),
+                    end: () => {
+                      if ("stop" in mine) mine.stop();
+                    },
+                    current: () => entry.testRun === mine && handle.debug?.paused() === p,
+                  });
+                },
+              },
+            }
+          : {}),
       });
-      entry.testRun = mine = handle;
+      // Continue and the steps leave break mode: the panels clear until the
+      // next stop.
+      const debug: TestRunDebug | null = handle.debug && {
+        ...handle.debug,
+        resume(action) {
+          entry.pause.set(null);
+          handle.debug!.resume(action);
+        },
+      };
+      // The panel's Stop ends the run but keeps it this window's, so its
+      // summary (what ran before Stop) still lands.
+      entry.testRun = mine = {
+        done: handle.done,
+        debug,
+        stop() {
+          stopped = true;
+          handle.stop();
+        },
+      };
       const summary = await handle.done;
+      model.finish(summary);
+      begun = false;
       // A stopped run (the window closed) sums nothing up: show() drops it.
       show({
         kind: summary.failed ? "error" : "info",
-        text: `// ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
+        text: `// ${stopped ? "Stopped. " : ""}${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
       });
     } catch (error) {
       show({
@@ -1884,7 +2121,17 @@ export function create() {
         text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
       });
     } finally {
-      if (entry.testRun === mine) entry.testRun = null;
+      // Never leave the panel saying "Running…".
+      sheets.abort();
+      if (begun) model.finish({ passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 });
+      if (entry.testRun === mine) {
+        entry.testRun = null;
+        // Break mode ends with the run (no program runs beside a Debug Test).
+        if (how.debug) {
+          entry.pause.set(null);
+          entry.tests.debugging.set(false);
+        }
+      }
     }
   }
 
@@ -1899,6 +2146,7 @@ export function create() {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
     }
+    if (refuseSession(entry, "run")) return;
     target ??= defaultRunTarget(entry.store.snapshot()) ?? undefined;
     if (!target) return;
     if (target.kind === "terminal") {
@@ -2067,6 +2315,8 @@ export function create() {
    *  a time; a pass requested while one runs is folded into the next. */
   const watching = new WeakMap<WrenchEntry, "busy" | "again">();
   function refreshWatches(entry: WrenchEntry): void {
+    const tests = testDebug(entry);
+    if (tests) return void refreshTestWatches(entry, tests);
     const run = entry.run;
     const exprs = entry.view.watchExpressions();
     if (!run || !exprs.length) return;
@@ -2081,6 +2331,26 @@ export function create() {
       watching.delete(entry);
       if (again) refreshWatches(entry);
     });
+  }
+
+  /** Watches while a test is stopped under Debug Test: each expression in
+   *  the selected frame. */
+  async function refreshTestWatches(entry: WrenchEntry, tests: TestRunDebug): Promise<void> {
+    const exprs = entry.view.watchExpressions();
+    if (!exprs.length || !tests.paused()) return;
+    const frame = entry.view.selectedFrame();
+    const values: WatchValue[] = [];
+    for (const expr of exprs) {
+      const r = await tests.evaluate(expr, frame).catch(() => null);
+      values.push(
+        !r
+          ? { value: "", type: null }
+          : r.ok
+            ? { value: r.value.value, type: r.value.type }
+            : { value: `<${r.message}>`, type: null },
+      );
+    }
+    if (testDebug(entry) === tests) entry.view.setWatchValues(values);
   }
 
   // ── Edit and Continue ──────────────────────────────────────────────────
@@ -2187,6 +2457,8 @@ export function create() {
     } catch (e) {
       console.warn("[wrench] Save Now could not keep a version:", e);
     }
+    if (testsOnSave(testsOnSaveMap(), entry.id) && !entry.testRun)
+      void runProjectTests(entry, undefined, { onSave: true });
   }
 
   function flushSave(entry: WrenchEntry | undefined): Promise<void> | void {
@@ -2303,7 +2575,7 @@ export function create() {
     run(entry, false, selectedRunTarget(entry));
   }
   function endProject(): void {
-    frontEntry().run?.end();
+    endSession(frontEntry());
   }
 
   return {

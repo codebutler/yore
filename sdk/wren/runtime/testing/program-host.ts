@@ -348,6 +348,9 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  busy even after it is disposed: give a worker `thread` where a boot may
    *  be abandoned (the test runner does). */
   readonly signal?: AbortSignal;
+  /** Hears everything the program's System.print/write writes, as it is
+   *  written (the VM's `output()` keeps it too). */
+  readonly write?: (text: string) => void;
 }
 
 /** The host's VM, its output and errors captured. */
@@ -381,6 +384,9 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** The id of the control named `name` on run form `formId`; null when it
    *  has none. */
   controlId(name: string, formId: string): string | null;
+  /** The container control `id` was designed in (its ControlSpec.parent),
+   *  or null when it sits on the form itself. */
+  parentOf(id: string): { readonly id: string; readonly name: string } | null;
   /** A control's widget, by id or name. */
   widget(id: string): Widget;
   /** Show form `name` on the running program (loading it first if need
@@ -910,7 +916,10 @@ export async function startProgramHost(
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
-    write: (text) => chunks.push(text),
+    write: (text) => {
+      chunks.push(text);
+      opts.write?.(text);
+    },
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
     ...(stepInto
       ? {
@@ -1570,6 +1579,11 @@ export async function startProgramHost(
         if (c.formId === formId && c.spec.name === name && !rowOfControl.has(c.spec.id))
           return c.spec.id;
       return null;
+    },
+    parentOf(id) {
+      const parent = all.get(idOf(id))?.spec.parent;
+      const c = parent ? all.get(parent) : undefined;
+      return c ? { id: c.spec.id, name: c.spec.name || c.spec.id } : null;
     },
     widget(id) {
       const c = all.get(idOf(id));

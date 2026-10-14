@@ -4373,11 +4373,15 @@ set of rules.
   `PAGE_DROP_RESULT` (`docs/repros/page-drop-fixture.ts`), and the link
   launches nothing.
 - **Gaps:** a large photo is embedded whole (up to 8 MB; bigger is linked)
-  and decoded on the page's thread when first drawn; a Filer window opened
-  natively with a file selected throws in its preview ("Paragraph emergency
-  word breaking is not implemented yet": Skia's paragraph has no
-  `break-all`/`wrapAnywhere`), so the native journey reveals into the open
-  window.
+  and decoded on the page's thread when first drawn. A Filer window opened
+  natively with a file selected used to throw in its preview ("Paragraph
+  emergency word breaking is not implemented yet"); since #1688 Skia breaks
+  long words, and the journey now opens one on a file with a 56-character
+  name and checks its preview, laid out as Chromium lays it out. That
+  journey found the file deselected in both renderers once the window
+  settled: Filer's find effect runs as a window opens and reverted an
+  already-unfiltered folder view (`setEntries(null)`), which cleared the
+  selection. Reverting what is already shown is now a no-op.
 
 ## Collaboration over native WebRTC (step 7)
 
@@ -4491,6 +4495,50 @@ set of rules.
   hardware is for Eric (the Goal allows physical verification to be his).
   Hit testing (`accessibilityHitTest`) is AppKit's default over these
   elements.
+
+## Every Page repro on both renderers (box 7)
+
+The older `docs/repros/page-*.mjs` journeys were browser-only: they imported
+the services by root-absolute URL and mixed model checks with DOM reads.
+Their model halves now import relatively and are exported functions, so
+the browser runs them through `docs/repros/page-repros-browser.ts` (raw
+CDP: trusted keys and `Input.insertText`, one JSON object) and the native
+desktop through `scripts/native/page-repros-gpu.test.ts` (the same modules,
+SDL events for input), with the same expected values:
+
+- run as written in both: `page-failed-open` (`probeFailedOpen`),
+  `page-persistence` (`probePersistence`), `page-owner-retirement`
+  (`probeOwnerRetirement`), `page-checkpoint` (its three probes),
+  `page-share-checkpoint` (seed cancellation and publication ordering);
+- shared state, each host's input: `page-navigation` (`prepare` +
+  Shift+Down + `inspectModel`), `page-shared-production` (`prepare`, type
+  "Typed ", `finish`), `page-review-threads` (Cmd+Z undoes one step through
+  Page's history once);
+- DOM-only by nature: `page-share-checkpoint`'s `probeRichReceiveDocument`
+  (the DOM projection; the Skia surface's remote receive is
+  `page-share-gpu.test.ts`'s), `page-review-threads`' context-menu findings
+  (the shared target is `rich-context-target.test.ts`; the native menu is
+  `page-clipboard-gpu.test.ts`'s) and `page-shared-production`'s
+  `rejectInput` (a browser `beforeinput` type no native path produces).
+
+What running them found:
+
+- **The repros no longer ran in the browser.** Three called
+  `surface.setHtml`, which the shared owner refuses ("Rich text document
+  commands require the shared owner"). They now use `receiveHtml`, the
+  admission that keeps the save baseline.
+- **Native refused a document the browser opens.** The shared sanitizer
+  keeps attributes such as `title`, so `<P title='…'>` (the persistence
+  repro's source) opened in the browser and was refused natively by name.
+  `INERT_ATTRIBUTES` (`rich-page-vocabulary.ts`: `title`, `lang`,
+  `translate`) are carried by the native profile; a paste still drops them.
+  `class`, `id` and `data-` stay refused: in the DOM they can match the
+  toolkit's own rules. Gap: the DOM shows `title` as the browser's tooltip,
+  Skia shows none.
+- **A sub-pixel tie.** Shift+Down from after "fi" lands within 0.1px of
+  the midpoint between "s" and "se" on the next line; Chromium and Skia
+  broke it apart (offset 12 against 13). The journey starts after "fir",
+  where the nearest boundary is clear; both land on 13.
 
 ## Goal progress and how to resume
 

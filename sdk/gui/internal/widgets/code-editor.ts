@@ -24,6 +24,7 @@ import type {
   CodeEditorContextCompletion,
   CodeEditorSignatureHelp,
   CodeEditorState,
+  CodeEditorTestMark,
   CodeEditorTextEdit,
 } from "../../../platform/renderer/types.ts";
 import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
@@ -74,6 +75,7 @@ export class CodeEditor extends Widget {
     diagnostics: [],
     separators: [],
     breakpoints: null,
+    testMarks: null,
     executionLine: null,
     dataTips: false,
     dataTip: null,
@@ -276,6 +278,23 @@ export class CodeEditor extends Widget {
    *  line drops its mark) and `onBreakpointsMoved` reports the new set. */
   breakpoints(lines: readonly number[] | null): this {
     return this.#setState({ breakpoints: lines });
+  }
+
+  /** Show the run gutter with a ▶ beside each marked test line, tinted by
+   *  its last result, or remove the gutter with `null` (the default).
+   *  An empty list keeps the gutter with no marks. A click on a ▶ reports
+   *  `onTestMarkClick`; the app decides what runs.
+   *
+   * @example
+   * ```wren
+   * import "gui/content" for CodeEditor
+   * var code = CodeEditor.new().language("wren").doc("test(\"adds\") {}")
+   * code.testMarks([{"line": 1, "status": "pass"}])
+   * code.onTestMarkClick {|e| System.print("run line %(e.line)") }
+   * ```
+   */
+  testMarks(marks: readonly CodeEditorTestMark[] | null): this {
+    return this.#setState({ testMarks: marks });
   }
 
   /** Highlight the 1-based line a stopped program resumes at; `null` clears
@@ -633,6 +652,19 @@ export class CodeEditor extends Widget {
    *  menu of the line's code actions opens under it). */
   onCodeActionClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
     return this.onCodeEditorCodeActionEvent((event) => handler(event.line, event.bounds));
+  }
+
+  /** A test's ▶ was clicked: its 1-based line and where it is drawn.
+   *
+   * @example
+   * ```wren
+   * import "gui/content" for CodeEditor
+   * var code = CodeEditor.new().testMarks([{"line": 1, "status": "none"}])
+   * code.onTestMarkClick {|e| System.print("run the test on line %(e.line)") }
+   * ```
+   */
+  onTestMarkClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
+    return this.onCodeEditorTestMarkEvent((event) => handler(event.line, event.bounds));
   }
 
   /** The link of the data tip shown for this place was clicked. */

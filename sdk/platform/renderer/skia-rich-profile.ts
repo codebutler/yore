@@ -22,7 +22,7 @@ import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
 import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
-import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
+import { INERT_ATTRIBUTES, PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
 import { richTableGrid } from "./rich-table-grid.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import {
@@ -60,7 +60,7 @@ function admit(root: RichTextTreeNode): void {
           `Native rich document layout is not implemented for ${node.tagName ?? node.nodeType}`,
         );
       for (const name of Object.keys(node.attributes))
-        if (!PAGE_VOCABULARY.attributes.has(name))
+        if (!PAGE_VOCABULARY.attributes.has(name) && !INERT_ATTRIBUTES.has(name))
           throw new Error(`Native rich document attribute is not implemented: ${name}`);
       for (const declaration of parseRichStyle(node.attributes.style ?? ""))
         if (

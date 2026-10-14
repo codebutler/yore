@@ -125,6 +125,7 @@ import { SkiaPdfPages } from "./skia-pdf-pages.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
+import { nextPointerPress } from "./pointer-press.ts";
 
 /** Theme colours as they print (ink on paper). */
 const PRINT_PALETTE = printPalette();
@@ -3278,35 +3279,6 @@ export class SkiaWidgetRenderer
     );
   }
 
-  #outsidePress(
-    tree: SkiaTree,
-    sample: SkiaPointerSample,
-    targetWidgets: readonly WidgetId[],
-  ): void {
-    const candidates: WidgetId[] = [];
-    tree.scene.walk((node) => {
-      if (
-        node.state.interactions.outsidePress &&
-        !targetWidgets.includes(node.id) &&
-        this.#eligible(tree, node.id)
-      )
-        candidates.push(node.id);
-    });
-    // Snapshot before callbacks: opening a new overlay must not dismiss it on
-    // the same press, and disposing a root must stop delivery to its children.
-    for (const id of candidates) {
-      if (tree.stopped) return;
-      if (!tree.scene.has(id)) continue;
-      tree.events({
-        type: "outside-press",
-        id,
-        clientX: sample.x,
-        clientY: sample.y,
-        targetWidgets,
-      });
-    }
-  }
-
   #press(
     tree: SkiaTree,
     id: WidgetId,
@@ -4768,7 +4740,13 @@ export class SkiaWidgetRenderer
       tree.lastPress = null;
     if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
       tree.inputs.observePointerPress(targetWidgets[0]);
-    if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
+    if (sample.type === "down")
+      tree.inputs.pointerDown({
+        press: nextPointerPress(),
+        clientX: sample.x,
+        clientY: sample.y,
+        targetWidgets,
+      });
     if (
       !this.#current(tree) ||
       tree.pointerPresentation !== observation ||

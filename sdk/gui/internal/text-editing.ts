@@ -909,6 +909,11 @@ export class TextEditingSession {
           )
         )
           intent = { type: "action", line, bounds: input.bounds };
+        else if (
+          input.kind === "test" &&
+          constraints.codeState?.testMarks?.some((mark) => mark.line === line)
+        )
+          intent = { type: "test", line, bounds: input.bounds };
         else handled = false;
         break;
       }

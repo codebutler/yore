@@ -1,0 +1,23 @@
+sdk/platform/renderer/scene-layout.ts
+  s_6a0096c796d23b::t_a255fd12c86647 29
+  s_6a0096c796d23b::t_58c343cf334fc9 487,1089-1125
+sdk/platform/renderer/scene-layout.test.ts
+  s_6a0096c796d23b::t_10ab7b1456db66 1023-1046,1048-1066
+  s_6a0096c796d23b::t_5547af1aa4a610 1047
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68e0ad4e7c1d749cff6a47d4c2a7f43e6f106873",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

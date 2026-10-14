@@ -17,6 +17,7 @@ import {
 } from "./raster-core.ts";
 import type { PainterCommand } from "./recording-surface.ts";
 import { loadOnceUntilFailure } from "./load-once.ts";
+import { comparePixels, type PixelDiff } from "./image-diff.ts";
 
 export type RasterRequest =
   | { readonly op: "init"; readonly root: string; readonly kitModule?: WebAssembly.Module }
@@ -28,10 +29,11 @@ export type RasterRequest =
       readonly scheme: "light" | "dark";
     }
   | { readonly id: number; readonly op: "encode"; readonly image: RasterImage }
-  | { readonly id: number; readonly op: "decode"; readonly png: Uint8Array };
+  | { readonly id: number; readonly op: "decode"; readonly png: Uint8Array }
+  | { readonly id: number; readonly op: "diff"; readonly a: RasterImage; readonly b: RasterImage };
 
 export type RasterResponse =
-  | { readonly id: number; readonly result: RasterImage | Uint8Array }
+  | { readonly id: number; readonly result: RasterImage | Uint8Array | PixelDiff | null }
   | { readonly id: number; readonly error: string };
 
 interface Scope {
@@ -68,6 +70,16 @@ function own(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 async function answer(request: Exclude<RasterRequest, { op: "init" }>): Promise<void> {
   try {
+    if (request.op === "diff") {
+      // No kit needed: a walk over the two images' pixels.
+      const found = comparePixels(request.a, request.b);
+      const rgba = found && own(found.diff.rgba);
+      scope.postMessage(
+        { id: request.id, result: found && { ...found, diff: { ...found.diff, rgba: rgba! } } },
+        rgba ? [rgba.buffer] : [],
+      );
+      return;
+    }
     if (!ready) throw new Error("The raster worker was not initialised.");
     const { kit, fonts } = await ready();
     if (request.op === "rasterize") {

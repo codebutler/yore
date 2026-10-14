@@ -28,6 +28,18 @@ function solid(width: number, height: number, rgb = [10, 20, 30]): RasterImage {
   return { width, height, rgba };
 }
 
+test("comparing asks the rasterizer for the difference (its worker walks the pixels)", async () => {
+  const store = mapStore();
+  await matchSnapshot(store, raster, "board", solid(4, 3));
+  let asked = 0;
+  const counting = {
+    ...raster,
+    diff: (a: RasterImage, b: RasterImage) => (asked++, raster.diff(a, b)),
+  };
+  await matchSnapshot(store, counting, "board", solid(4, 3));
+  expect(asked).toBe(1);
+});
+
 test("a first snapshot is written and new; the same image again matches", async () => {
   const store = mapStore();
   const first = await matchSnapshot(store, raster, "board", solid(4, 3));
@@ -56,6 +68,8 @@ test("a changed pixel is different: three images, nothing written", async () => 
   expect(out.actual.rgba[0]).toBe(200);
   expect(out.diff).toMatchObject({ width: 4, height: 3 });
   expect([...out.diff!.rgba.subarray(0, 4)]).toEqual([255, 0, 0, 255]);
+  // The changed areas come with the difference (the raster worker found them).
+  expect(out.regions).toEqual([{ x: 0, y: 0, width: 4, height: 3 }]);
   // Each image carries its PNG too (what Accept stores, the review shows).
   for (const image of [out.expected!, out.actual, out.diff!])
     expect([...image.png.subarray(0, 4)]).toEqual([137, 80, 78, 71]);
@@ -70,6 +84,7 @@ test("a different size is different with no diff and nothing written", async () 
   expect(out.status).toBe("different");
   expect(out.differing).toBe(0);
   expect(out.diff).toBeNull();
+  expect(out.regions).toEqual([]);
   expect(out.expected).toMatchObject({ width: 4, height: 3 });
   expect(out.actual).toMatchObject({ width: 5, height: 3 });
 });

@@ -87,3 +87,20 @@ test("diffImages counts differing pixels and marks them red", () => {
   expect(diffImages(a, a)!.differing).toBe(0);
   expect(diffImages(a, { width: 1, height: 4, rgba: new Uint8Array(16) })).toBeNull();
 });
+
+test("diff compares two images off the caller's thread, with the changed areas", async () => {
+  const a = await raster.rasterize(FRAME, { width: 40, height: 40 }, "light");
+  const b = await raster.rasterize(
+    [...FRAME, { op: "drawRect", x: 30, y: 30, width: 4, height: 4, paint: fill("#000000") }],
+    { width: 40, height: 40 },
+    "light",
+  );
+  const found = (await raster.diff(a, b))!;
+  expect(found.differing).toBe(16);
+  expect(found.regions).toEqual([{ x: 16, y: 16, width: 24, height: 24 }]);
+  expect(pixel(found.diff as RasterImage, 31, 31)).toEqual([255, 0, 0, 255]);
+  // The caller keeps its images.
+  expect(a.rgba.length).toBe(40 * 40 * 4);
+  expect((await raster.diff(a, a))!).toMatchObject({ differing: 0, regions: [] });
+  expect(await raster.diff(a, { width: 1, height: 1, rgba: new Uint8Array(4) })).toBeNull();
+});

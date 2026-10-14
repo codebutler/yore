@@ -5,7 +5,8 @@
 // and the snapshot is new. Different: nothing is written; the caller reports
 // the three images (stored, drawn, and where they differ) for review.
 
-import { diffImages, type RasterImage, type Rasterizer } from "../../../platform/drawing/raster.ts";
+import type { Region } from "../../../platform/drawing/image-diff.ts";
+import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import { SNAPSHOT_PREFIX, checkSnapshotName, snapshotResourceName } from "../project-model.ts";
 import type { SnapshotImage } from "./protocol.ts";
 
@@ -33,6 +34,8 @@ export interface SnapshotOutcome {
   readonly actual: SnapshotImage;
   /** Red where they differ; null unless different with the same size. */
   readonly diff: SnapshotImage | null;
+  /** The changed areas (empty unless different with the same size). */
+  readonly regions: readonly Region[];
 }
 
 /** Compare `image` with the picture `store` holds under `name`: none → it
@@ -48,20 +51,23 @@ export async function matchSnapshot(
   const stored = await store.read(name);
   if (stored === null) {
     await store.write(name, actual.png);
-    return { status: "new", differing: 0, expected: null, actual, diff: null };
+    return { status: "new", differing: 0, expected: null, actual, diff: null, regions: [] };
   }
   const decoded = await raster.decodePng(stored);
   const expected: SnapshotImage = { ...decoded, png: stored };
-  const compared = diffImages(decoded, image);
-  if (compared === null) return { status: "different", differing: 0, expected, actual, diff: null };
+  // The pixels are walked in the raster worker, off the page's thread.
+  const compared = await raster.diff(decoded, image);
+  if (compared === null)
+    return { status: "different", differing: 0, expected, actual, diff: null, regions: [] };
   if (compared.differing === 0)
-    return { status: "match", differing: 0, expected, actual, diff: null };
+    return { status: "match", differing: 0, expected, actual, diff: null, regions: [] };
   return {
     status: "different",
     differing: compared.differing,
     expected,
     actual,
     diff: await withPng(raster, compared.diff),
+    regions: compared.regions,
   };
 }
 

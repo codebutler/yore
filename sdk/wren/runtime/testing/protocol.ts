@@ -2,6 +2,8 @@
 // run is narrowed to one file/suite/test, and the per-suite plan the VM hands
 // back. Plain values only, so it crosses a worker boundary unchanged.
 
+import type { Region } from "../../../platform/drawing/image-diff.ts";
+
 export type TestStatus = "pass" | "fail" | "skip" | "new-snapshot";
 
 export interface TestFailure {
@@ -71,6 +73,9 @@ export interface SnapshotEntry {
   readonly diff: SnapshotImage | null;
   /** How many pixels differ (0 for a new snapshot and when the sizes differ). */
   readonly differing: number;
+  /** The changed areas, found with the difference (empty or absent when
+   *  there is none): what the review steps through. */
+  readonly regions?: readonly Region[];
 }
 
 export interface TestFilter {

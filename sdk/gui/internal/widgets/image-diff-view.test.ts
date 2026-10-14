@@ -102,6 +102,17 @@ test("Next and Previous Change step through the changed areas", () => {
   expect(view.selectedRegion()).toEqual({ x: 48, y: 48, width: 16, height: 16 });
 });
 
+test("changed areas that came with the value are stepped through as given", () => {
+  const { view, button, click } = setup({
+    ...different(),
+    regions: [{ x: 10, y: 20, width: 5, height: 6 }],
+  });
+  click(button("Next Change"));
+  expect(view.selectedRegion()).toEqual({ x: 10, y: 20, width: 5, height: 6 });
+  click(button("Next Change"));
+  expect(view.selectedRegion()).toEqual({ x: 10, y: 20, width: 5, height: 6 });
+});
+
 test("Accept and Reject report through their handlers; the Accept label is the caller's", () => {
   const { view, log, button, click } = setup(different());
   view.acceptLabel("Keep");

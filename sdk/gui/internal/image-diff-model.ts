@@ -6,6 +6,9 @@
 // same way on every renderer. Headless: no widgets, no environment.
 
 import type { CanvasPixels } from "../../platform/renderer/canvas-values-contract.ts";
+import { changedRegions, type Region } from "../../platform/drawing/image-diff.ts";
+
+export { changedRegions, type Region };
 
 /** How the review shows the two pictures. */
 export type ImageDiffMode = "side" | "difference" | "onion" | "swipe" | "zoom";
@@ -30,14 +33,9 @@ export interface ImageDiffValue {
   readonly diff: DiffImage | null;
   /** How many pixels differ. */
   readonly differing: number;
-}
-
-/** A rectangle of a picture, in its pixels. */
-export interface Region {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+  /** The changed areas, when the comparison found them already (a test's
+   *  snapshot, compared in the raster worker); else worked out from `diff`. */
+  readonly regions?: readonly Region[];
 }
 
 /** The zoom factors Zoom mode offers. */
@@ -58,61 +56,6 @@ export function imageModes(value: ImageDiffValue): readonly ImageDiffMode[] {
   return expected && diff && expected.width === actual.width && expected.height === actual.height
     ? ALL_MODES
     : SINGLE_MODES;
-}
-
-/** The changed areas, merged from a `cell`-pixel grid over the diff image's
- *  non-transparent pixels, top-to-bottom then left-to-right. */
-export function changedRegions(diff: DiffImage, cell = 16): Region[] {
-  const { width, height, rgba } = diff;
-  const cols = Math.ceil(width / cell);
-  const rows = Math.ceil(height / cell);
-  const hit = new Uint8Array(cols * rows);
-  for (let y = 0; y < height; y++) {
-    const row = Math.floor(y / cell) * cols;
-    for (let x = 0; x < width; x++)
-      if (rgba[(y * width + x) * 4 + 3] !== 0) hit[row + Math.floor(x / cell)] = 1;
-  }
-  // Cells that share an edge are one region: its bounding box.
-  const regions: Region[] = [];
-  const stack: number[] = [];
-  for (let start = 0; start < hit.length; start++) {
-    if (hit[start] !== 1) continue;
-    hit[start] = 2;
-    stack.push(start);
-    let minC = cols,
-      minR = rows,
-      maxC = -1,
-      maxR = -1;
-    while (stack.length) {
-      const at = stack.pop()!;
-      const c = at % cols,
-        r = Math.floor(at / cols);
-      minC = Math.min(minC, c);
-      maxC = Math.max(maxC, c);
-      minR = Math.min(minR, r);
-      maxR = Math.max(maxR, r);
-      const next = [
-        c > 0 ? at - 1 : -1,
-        c < cols - 1 ? at + 1 : -1,
-        r > 0 ? at - cols : -1,
-        r < rows - 1 ? at + cols : -1,
-      ];
-      for (const n of next)
-        if (n >= 0 && hit[n] === 1) {
-          hit[n] = 2;
-          stack.push(n);
-        }
-    }
-    const x = minC * cell,
-      y = minR * cell;
-    regions.push({
-      x,
-      y,
-      width: Math.min(width, (maxC + 1) * cell) - x,
-      height: Math.min(height, (maxR + 1) * cell) - y,
-    });
-  }
-  return regions.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 /** [r, g, b, a] at (x, y), or null outside the image. */

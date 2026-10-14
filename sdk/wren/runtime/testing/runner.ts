@@ -837,6 +837,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             actual: found.actual,
             diff: found.diff,
             differing: found.differing,
+            regions: found.regions,
           });
         return {
           status: found.status,

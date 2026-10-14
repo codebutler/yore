@@ -88,8 +88,9 @@ export class ImageDiffView extends Box {
     return this.#offered.get().includes(mode) ? mode : "side";
   });
   readonly #regions = computed<readonly Region[]>(() => {
-    const diff = this.#value.get()?.diff;
-    return diff ? changedRegions(diff) : [];
+    const value = this.#value.get();
+    if (!value?.diff) return [];
+    return value.regions ?? changedRegions(value.diff);
   });
   #pictures: Picture[] = [];
   #paintQueued = false;

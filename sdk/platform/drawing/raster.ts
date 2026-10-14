@@ -16,8 +16,10 @@ import type { RasterRequest, RasterResponse } from "./raster-worker.ts";
 import type { PainterCommand } from "./recording-surface.ts";
 import { kitModule } from "./kit-module.ts";
 import { loadOnceUntilFailure } from "./load-once.ts";
+import { comparePixels, type PixelDiff } from "./image-diff.ts";
 
 export type { RasterImage, RasterSize } from "./raster-core.ts";
+export { diffImages, type PixelDiff } from "./image-diff.ts";
 
 /** Draws recorded frames and reads and writes PNGs. */
 export interface Rasterizer {
@@ -31,6 +33,10 @@ export interface Rasterizer {
   encodePng(image: RasterImage): Promise<Uint8Array>;
   /** The pixels of PNG bytes. */
   decodePng(png: Uint8Array): Promise<RasterImage>;
+  /** Where two images differ, and the changed areas; null when their sizes
+   *  differ. On the page the pixels are walked in the worker (the images
+   *  are copied there, not transferred: the caller keeps them). */
+  diff(a: RasterImage, b: RasterImage): Promise<PixelDiff | null>;
   /** Stops the worker (or frees nothing, in-process); requests in flight reject. */
   dispose(): void;
 }
@@ -43,7 +49,8 @@ export function createRasterizer(): Rasterizer {
   return typeof document === "undefined" ? inProcessRasterizer() : workerRasterizer();
 }
 
-type Pending = { resolve(value: RasterImage | Uint8Array): void; reject(error: Error): void };
+type Result = Extract<RasterResponse, { result: unknown }>["result"];
+type Pending = { resolve(value: Result): void; reject(error: Error): void };
 type Job = Exclude<RasterRequest, { op: "init" }>;
 /** A request without its id (the client numbers it). */
 type JobBody = Job extends infer J ? (J extends Job ? Omit<J, "id"> : never) : never;
@@ -84,7 +91,7 @@ function workerRasterizer(): Rasterizer {
   };
 
   const request = (body: JobBody, transfer: Transferable[] = []) =>
-    new Promise<RasterImage | Uint8Array>((resolve, reject) => {
+    new Promise<Result>((resolve, reject) => {
       worker ??= spawn();
       const id = ++nextId;
       pending.set(id, { resolve, reject });
@@ -100,6 +107,9 @@ function workerRasterizer(): Rasterizer {
     },
     async decodePng(png) {
       return (await request({ op: "decode", png })) as RasterImage;
+    },
+    async diff(a, b) {
+      return (await request({ op: "diff", a, b })) as PixelDiff | null;
     },
     dispose() {
       failAll("The rasterizer was disposed.");
@@ -144,30 +154,9 @@ function inProcessRasterizer(): Rasterizer {
       const [{ kit }, { decodePngWith }] = await Promise.all([loadInProcess(), core]);
       return decodePngWith(kit, png);
     },
+    async diff(a, b) {
+      return comparePixels(a, b);
+    },
     dispose() {},
   };
-}
-
-/** The pixels where two images differ: `differing` counts them, and `diff` is
- *  red there and transparent elsewhere. Null when the sizes differ. */
-export function diffImages(
-  a: RasterImage,
-  b: RasterImage,
-): { differing: number; diff: RasterImage } | null {
-  if (a.width !== b.width || a.height !== b.height) return null;
-  const rgba = new Uint8Array(a.width * a.height * 4);
-  let differing = 0;
-  for (let i = 0; i < rgba.length; i += 4) {
-    if (
-      a.rgba[i] !== b.rgba[i] ||
-      a.rgba[i + 1] !== b.rgba[i + 1] ||
-      a.rgba[i + 2] !== b.rgba[i + 2] ||
-      a.rgba[i + 3] !== b.rgba[i + 3]
-    ) {
-      differing++;
-      rgba[i] = 255;
-      rgba[i + 3] = 255;
-    }
-  }
-  return { differing, diff: { width: a.width, height: a.height, rgba } };
 }

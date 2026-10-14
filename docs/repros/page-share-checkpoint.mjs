@@ -1,3 +1,7 @@
+// YoreLink's Page binding: seed cancellation, held checkpoints and remote
+// receipt. The first two are renderer-neutral and also run natively
+// (scripts/native/page-repros-gpu.test.ts); probeRichReceiveDocument checks
+// the DOM projection. Browser: docs/repros/page-repros-browser.ts.
 // Cancels before transport creation: no room is joined and no document is sent.
 export async function probePageShareSeedCancellation() {
   const { createYoreLink } = await import("../../sdk/net/yorelink/internal/yorelink-doc.ts");

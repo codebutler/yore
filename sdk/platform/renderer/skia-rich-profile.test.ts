@@ -39,6 +39,27 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
   expect(allocated).toBe(0);
 });
 
+test("native profile carries attributes that change no layout or paint", async () => {
+  // The shared sanitizer keeps them, so the browser opens such a document
+  // (docs/repros/page-persistence.mjs's `<P title=…>`); refusing them would
+  // refuse the whole document natively.
+  const failure = { stop: "admitted" };
+  const text = {
+    resolveFontFamily: () => {
+      throw failure;
+    },
+    fontFamilies: () => [],
+    editingLayoutAsync: async () => {
+      throw new Error("Unexpected shaping");
+    },
+  };
+  const source = '<p title="tip" lang="fr" translate="no">bonjour</p>';
+  // Admission passes; the first font request is the next step.
+  await expect(
+    prepareSkiaRichProfile(text, root(source), 200, paint, new AbortController().signal),
+  ).rejects.toBe(failure);
+});
+
 test("native profile preserves cancellation and font-service failure identity", async () => {
   const failure = { font: "provider unavailable" };
   let requested = 0;

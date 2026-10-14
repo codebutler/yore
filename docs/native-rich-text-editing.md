@@ -4147,8 +4147,16 @@ offset so it fails once the patch lands.
   pages with the browser export's geometry (`pdf-image-pages.ts`: 36pt
   margins, page-wide slices), each page a native JPEG (`ys_image_jpeg`, new
   in the binding) written by a small PDF writer; one page is drawn per task.
-  The browser's own PDF is wrong (see box 6): html2canvas loses the
-  shadow-root styles (a sans face, no padding, doubled spacing).
+  The browser's PDF used to be wrong: html2canvas clones the whole
+  document and flattens a shadow root's children into the light DOM, so the
+  editor lost its shadow root's adopted sheets and picked up document rules
+  (a stray `p { font-family: Cairo }`). `pdf-raster.ts` now gives each
+  element of the drawn subtree its own computed style inline in the clone,
+  walking the original and the clone side by side without touching the
+  original. It also draws each loaded `<img>` into a canvas there, because
+  html2canvas loaded Clipart pictures and drew nothing. Browser and native
+  exports of `PAGE_EXPORT_FIXTURE` now match, apart from html2canvas's own
+  list markers (`runExportPdf` in `docs/repros/page-blocks.mjs`).
 - **Parity**: on `PAGE_EXPORT_FIXTURE`, Markdown, styled blocks and
   standalone HTML match browser Page byte for byte (light scheme;
   `docs/repros/page-exports.browser.json`, `runExports`).

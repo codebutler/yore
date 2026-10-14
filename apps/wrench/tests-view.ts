@@ -153,7 +153,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   const table = new DataTable()
     .columns([
       { id: "status", header: "Status", width: 72, sortable: true, align: "center" },
-      { id: "test", header: "Test", width: 260, sortable: true },
+      { id: "test", header: "Test", width: 230, sortable: true },
       { id: "file", header: "File", width: 120, sortable: true },
       { id: "time", header: "Time", width: 64, sortable: true, align: "right" },
     ])

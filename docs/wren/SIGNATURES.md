@@ -7209,9 +7209,9 @@ One frame of a Canvas: what its Paint handler drew in a test.
 
 ## Snapshot (value, import "system/testing")
 
-Picture snapshots: what a Canvas, or a whole form, draws, compared with a picture the project keeps.
+Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
 
-- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to compare with `matches`.
+- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
 
 ## SnapshotMatch (class, import "system/testing")
 

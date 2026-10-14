@@ -329,6 +329,7 @@ export class TestForm {
    *
    * The handler gets a Painter that records instead of drawing; the frame
    * answers what was drawn, and its pixels as the light theme paints them.
+   * The form need not be shown: a loaded form's Canvas paints as well.
    *
    * @example
    * ```wren
@@ -612,17 +613,26 @@ export class TestFrame {
 }
 
 /**
- * Picture snapshots: what a Canvas, or a whole form, draws, compared with a picture the project keeps.
+ * Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
  *
  * `Snapshot.of(frame).matches("name")` draws the frame at 1× in the light
  * theme and compares it with the project's resource `snapshots/name.png`.
  * When there is none yet it is written and the test is marked new; when the
  * pictures differ the test fails and the Tests panel shows both for review
- * (Accept keeps the new one). `Snapshot.of(form)` draws the whole form: its
- * window colour, then each shown Canvas's Paint and each Shape at its place,
- * in the designed order. Not drawn: controls a Row or Column lays out or a
- * container holds in a pane (a SplitView's, a TabbedPane's), the parts
- * inside a UserControl, and controls the program creates while it runs.
+ * (Accept keeps the new one).
+ *
+ * `Snapshot.of(form)` is not a screenshot of the form. It draws the form's
+ * background colour (its BackColor, or the window colour), then each shown
+ * Canvas's Paint and each Shape at its place, in the designed order, and
+ * nothing else. Not drawn: buttons, labels, text and input fields,
+ * checkboxes, lists and every other ordinary control; controls a Row or
+ * Column lays out or a container holds in a pane (a SplitView's, a
+ * TabbedPane's); the parts inside a UserControl; and controls the program
+ * creates while it runs. A form with no Canvas or Shape to draw is refused,
+ * so a snapshot never passes on a blank picture: snapshot a Canvas with
+ * `TestForm.paint` instead, and check other controls by reading them
+ * (`form["label1"].text`). A Canvas with a fixed backing is drawn scaled to
+ * its box, as the desktop shows it.
  *
  * @example
  * ```wren
@@ -638,7 +648,10 @@ export class Snapshot {
   private constructor() {}
 
   /**
-   * A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to compare with `matches`.
+   * A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+   *
+   * A form with no Canvas or Shape is refused when `matches` runs: its
+   * other controls are not drawn (see the class's description).
    *
    * @example
    * ```wren

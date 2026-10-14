@@ -98,7 +98,7 @@ export const TestForm = defineClass("TestForm", {
       t.handle(TestFrame),
       "Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.",
       {
-        docs: 'The handler gets a Painter that records instead of drawing; the frame\nanswers what was drawn, and its pixels as the light theme paints them.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var frame = TestRun.start().paint("canvas1")\n  System.print(frame.rects.count)\n}\n```',
+        docs: 'The handler gets a Painter that records instead of drawing; the frame\nanswers what was drawn, and its pixels as the light theme paints them.\nThe form need not be shown: a loaded form\'s Canvas paints as well.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var frame = TestRun.start().paint("canvas1")\n  System.print(frame.rects.count)\n}\n```',
       },
     ),
     advance: method(

@@ -11,17 +11,17 @@ export const Snapshot = defineValue("Snapshot", {
   module: "system/testing",
   wire: "system/testing.Snapshot",
   description:
-    "Picture snapshots: what a Canvas, or a whole form, draws, compared with a picture the project keeps.",
-  docs: '`Snapshot.of(frame).matches("name")` draws the frame at 1× in the light\ntheme and compares it with the project\'s resource `snapshots/name.png`.\nWhen there is none yet it is written and the test is marked new; when the\npictures differ the test fails and the Tests panel shows both for review\n(Accept keeps the new one). `Snapshot.of(form)` draws the whole form: its\nwindow colour, then each shown Canvas\'s Paint and each Shape at its place,\nin the designed order. Not drawn: controls a Row or Column lays out or a\ncontainer holds in a pane (a SplitView\'s, a TabbedPane\'s), the parts\ninside a UserControl, and controls the program creates while it runs.\n\n```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) {\n  var form = TestRun.start()\n  Snapshot.of(form.paint("board")).matches("empty board")\n  Snapshot.of(form).matches("start screen")\n}\n```',
+    "Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.",
+  docs: '`Snapshot.of(frame).matches("name")` draws the frame at 1× in the light\ntheme and compares it with the project\'s resource `snapshots/name.png`.\nWhen there is none yet it is written and the test is marked new; when the\npictures differ the test fails and the Tests panel shows both for review\n(Accept keeps the new one).\n\n`Snapshot.of(form)` is not a screenshot of the form. It draws the form\'s\nbackground colour (its BackColor, or the window colour), then each shown\nCanvas\'s Paint and each Shape at its place, in the designed order, and\nnothing else. Not drawn: buttons, labels, text and input fields,\ncheckboxes, lists and every other ordinary control; controls a Row or\nColumn lays out or a container holds in a pane (a SplitView\'s, a\nTabbedPane\'s); the parts inside a UserControl; and controls the program\ncreates while it runs. A form with no Canvas or Shape to draw is refused,\nso a snapshot never passes on a blank picture: snapshot a Canvas with\n`TestForm.paint` instead, and check other controls by reading them\n(`form["label1"].text`). A Canvas with a fixed backing is drawn scaled to\nits box, as the desktop shows it.\n\n```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) {\n  var form = TestRun.start()\n  Snapshot.of(form.paint("board")).matches("empty board")\n  Snapshot.of(form).matches("start screen")\n}\n```',
   fields: {},
   fieldDocs: {},
   statics: {
     of: method(
       { target: t.oneOf(t.handle(TestForm), t.handle(TestFrame)) },
       t.handle(SnapshotMatch),
-      "A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to compare with `matches`.",
+      "A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.",
       {
-        docs: '```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) Snapshot.of(TestRun.start()).matches("start screen")\n```',
+        docs: 'A form with no Canvas or Shape is refused when `matches` runs: its\nother controls are not drawn (see the class\'s description).\n\n```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) Snapshot.of(TestRun.start()).matches("start screen")\n```',
       },
     ),
   },

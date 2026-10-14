@@ -1519,13 +1519,23 @@ export async function startProgramHost(
       0,
       0,
     );
+    // Only Canvases and Shapes are drawn: a form with neither would be a
+    // plain rectangle that matches whatever its other controls show.
+    if (
+      !placed.some(
+        ({ c }) => c.instance.widget instanceof Canvas || c.instance.widget instanceof Drawn,
+      )
+    )
+      throw new Error(
+        `${formName} has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).`,
+      );
     // Each Canvas's Paint first (each settles what it ran), then what the
     // others show once that has settled.
-    const frames = new Map<Placed, readonly PainterCommand[]>();
+    const frames = new Map<Placed, PaintedFrame>();
     for (const at of placed) {
       const w = at.c.instance.widget;
       if (w instanceof Canvas && routeOf(formId, at.c.spec.id, "Paint"))
-        frames.set(at, (await paintFrame(at.c.spec.id)).commands);
+        frames.set(at, await paintFrame(at.c.spec.id));
     }
     const rc = await settled();
     if (rc !== 0) throw new Error(`${formName} could not be drawn: ${errorText()}`);
@@ -1533,7 +1543,9 @@ export async function startProgramHost(
     const height = doc.form.height;
     const surface = new RecordingSurface({ images: "bytes" });
     const b = surface.begin(1);
-    b.clear("window");
+    // The form's own colour, as the desktop paints it (a theme colour stays
+    // a token, resolved when the frame is drawn).
+    b.clear(doc.form.backColor ?? "window");
     for (const at of placed) {
       const frame = frames.get(at);
       const w = at.c.instance.widget;
@@ -1549,7 +1561,12 @@ export async function startProgramHost(
       b.save();
       b.translate(at.x, at.y);
       b.clipRect(0, 0, at.width, at.height, false);
-      if (frame !== undefined) replayCommands(b, frame);
+      // A Canvas with a fixed backing is drawn at the backing's size and
+      // shown scaled to its box, as the desktop shows it.
+      const backing = w instanceof Canvas ? fixedBacking(w) : null;
+      if (backing && backing.width > 0 && backing.height > 0)
+        b.scale(at.width / backing.width, at.height / backing.height);
+      if (frame !== undefined) replayCommands(b, frame.commands);
       else replayPicture(b, picture!);
       b.restore();
     }

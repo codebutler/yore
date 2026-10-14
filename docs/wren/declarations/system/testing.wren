@@ -106,11 +106,11 @@ class TestFrame {
   pixel(x as Int, y as Int) as List(of Num)
 }
 
-// Picture snapshots: what a Canvas, or a whole form, draws, compared with a
-// picture the project keeps.
+// Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes,
+// compared with a picture the project keeps.
 class Snapshot {
-  // A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to
-  // compare with `matches`.
+  // A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's
+  // background, Canvases and Shapes, to compare with `matches`.
   static of(target as TestForm or TestFrame) as SnapshotMatch
 }
 

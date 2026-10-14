@@ -15,6 +15,7 @@ import type { RasterImage, RasterSize } from "./raster-core.ts";
 import type { RasterRequest, RasterResponse } from "./raster-worker.ts";
 import type { PainterCommand } from "./recording-surface.ts";
 import { kitModule } from "./kit-module.ts";
+import { loadOnceUntilFailure } from "./load-once.ts";
 
 export type { RasterImage, RasterSize } from "./raster-core.ts";
 
@@ -113,25 +114,20 @@ interface InProcessKit {
   readonly fonts: Map<string, Typeface | null>;
 }
 
-let inProcess: Promise<InProcessKit> | null = null;
-
 /** CanvasKit and the UI faces in this thread, read from the files on disk
- *  (bun: `typeof document === "undefined"`). */
-function loadInProcess(): Promise<InProcessKit> {
-  inProcess ??= (async () => {
-    const [{ default: init }, { loadFaces }] = await Promise.all([
-      import("../../../vendor/canvaskit/canvaskit.cjs"),
-      import("./canvaskit-surface.ts"),
-    ]);
-    const kit = await init({
-      // The emscripten loader reads a file path here, not a URL.
-      locateFile: (name: string) =>
-        decodeURIComponent(new URL(`vendor/canvaskit/${name}`, SITE_ROOT).pathname),
-    });
-    return { kit, fonts: await loadFaces(kit, { root: SITE_ROOT }) };
-  })();
-  return inProcess;
-}
+ *  (bun: `typeof document === "undefined"`); a failed load is tried again. */
+const loadInProcess = loadOnceUntilFailure(async (): Promise<InProcessKit> => {
+  const [{ default: init }, { loadFaces }] = await Promise.all([
+    import("../../../vendor/canvaskit/canvaskit.cjs"),
+    import("./canvaskit-surface.ts"),
+  ]);
+  const kit = await init({
+    // The emscripten loader reads a file path here, not a URL.
+    locateFile: (name: string) =>
+      decodeURIComponent(new URL(`vendor/canvaskit/${name}`, SITE_ROOT).pathname),
+  });
+  return { kit, fonts: await loadFaces(kit, { root: SITE_ROOT }) };
+});
 
 function inProcessRasterizer(): Rasterizer {
   const core = import("./raster-core.ts");

@@ -16,6 +16,7 @@ import {
   type RasterSize,
 } from "./raster-core.ts";
 import type { PainterCommand } from "./recording-surface.ts";
+import { loadOnceUntilFailure } from "./load-once.ts";
 
 export type RasterRequest =
   | { readonly op: "init"; readonly root: string; readonly kitModule?: WebAssembly.Module }
@@ -39,15 +40,18 @@ interface Scope {
 }
 const scope = self as unknown as Scope;
 
-let ready: Promise<{ kit: CanvasKit; fonts: Map<string, Typeface | null> }> | null = null;
+/** The kit and the faces, loaded on the first request after `init`; a
+ *  failed load is tried again by the next request, not kept as the answer. */
+let ready: (() => Promise<{ kit: CanvasKit; fonts: Map<string, Typeface | null> }>) | null = null;
 
 scope.onmessage = ({ data }) => {
   if (data.op === "init") {
     const assets = { root: data.root, ...(data.kitModule ? { kitModule: data.kitModule } : {}) };
-    ready = loadDrawingKit(assets).then(async (kit) => ({
-      kit,
-      fonts: await loadFaces(kit, assets),
-    }));
+    ready = loadOnceUntilFailure(async () => {
+      const kit = await loadDrawingKit(assets);
+      return { kit, fonts: await loadFaces(kit, assets) };
+    });
+    void ready().catch(() => {});
     return;
   }
   void answer(data);
@@ -65,7 +69,7 @@ function own(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 async function answer(request: Exclude<RasterRequest, { op: "init" }>): Promise<void> {
   try {
     if (!ready) throw new Error("The raster worker was not initialised.");
-    const { kit, fonts } = await ready;
+    const { kit, fonts } = await ready();
     if (request.op === "rasterize") {
       const drawn = rasterizeWith(kit, fonts, request.commands, request.size, request.scheme);
       const rgba = own(drawn.rgba);

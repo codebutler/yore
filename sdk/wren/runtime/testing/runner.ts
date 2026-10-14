@@ -22,8 +22,8 @@
 // fakes. The context, the program and the fakes' state last until the
 // test's last interpret — the failed_ that runs afterEach included.
 //
-// A picture snapshot (`Snapshot.of(…).matches(name)`) is drawn by the run's
-// one rasterizer and compared with `snapshots` (snapshots.ts): a new one is
+// A picture snapshot (`Snapshot.of(…).matches(name)`) is drawn by the runs'
+// shared rasterizer and compared with `snapshots` (snapshots.ts): a new one is
 // written and its test reported `new-snapshot` unless it fails; a
 // different one fails its test. Both ride the result for review.
 //
@@ -65,7 +65,7 @@ import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
-import { createRasterizer } from "../../../platform/drawing/raster.ts";
+import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
 import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
@@ -263,6 +263,13 @@ let runLock: Promise<void> = Promise.resolve();
 /** Runs queued or running: a new one with any ahead of it waits. */
 let runsPending = 0;
 
+/** Draws the frames tests paint and snapshot (TestFrame.pixel, Snapshot):
+ *  one for every run on this page, its worker started on the first frame
+ *  drawn and kept, so a run does not pay for a fresh CanvasKit and its fonts
+ *  inside its first test's time limit. A failed load is tried again on the
+ *  next request (raster.ts). */
+let sharedRaster: Rasterizer | null = null;
+
 /** One test's TestingContext and what it booted. */
 interface TestScope {
   readonly context: TestingContext;
@@ -293,9 +300,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
   let interpreting = false;
-  /** Draws the frames tests paint (TestFrame.pixel): one per run, its
-   *  worker started on the first frame drawn, stopped when the run ends. */
-  const raster = createRasterizer();
+  const raster = (sharedRaster ??= createRasterizer());
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
   const started = performance.now();
   // Nothing reaches the caller after stop(): it may have closed its view.
@@ -333,7 +338,6 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     try {
       return await runAll();
     } finally {
-      raster.dispose();
       runsPending--;
       release();
     }
@@ -939,7 +943,6 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // runs — no further test, no finish_, no further file.
     stop() {
       stopped = true;
-      raster.dispose();
       stopWaiting?.();
       interruptCurrent?.();
       void active?.dispose();

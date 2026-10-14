@@ -4298,9 +4298,12 @@ set of rules.
   (`PAGE_PASTE_SHEETS`) through a real paste event in the browser
   (`runPaste`) and through the macOS pasteboard and Cmd+V natively
   (`scripts/native/page-paste-gpu.test.ts`) gives the same document, which
-  native lays out. Known: the shared range code puts a pasted table inside the
-  paragraph the caret is in (`<p><table>…</table>Start</p>`), the same in
-  both renderers and kept by a reload (the parser is in quirks mode).
+  native lays out. A pasted block (a table, a heading, a list) splits the
+  paragraph at the caret, as a browser's paste does: the halves either side
+  of it, an empty half dropped, inline text among pasted blocks made a
+  paragraph of its own, the caret at the start of the second half
+  (`replaceRichRange`'s `splitBlocks`, paste only; `session.test.ts`).
+  Before, it landed inside the paragraph (`<p><table>…</table>Start</p>`).
 
 ## File drops (step 6)
 

@@ -24,6 +24,23 @@
     <content type="text/markdown" src="2026-10-14-a-pdf-export-that-left-the-shadow.md"/>
   </entry>
   <entry>
+    <title>The Find Field&#39;s Clear Button</title>
+    <id>2026-10-14-the-find-fields-clear-button</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-the-find-fields-clear-button.md"/>
+    <published>2026-10-14T13:58:34Z</published>
+    <updated>2026-10-14T13:58:34Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="skia"/>
+    <category term="native"/>
+    <category term="page"/>
+    <category term="renderer-boundary"/>
+    <summary>Native Page&#39;s Find field had no × to clear it. The browser&#39;s × was never Page&#39;s: Chromium draws it on any type=&quot;search&quot; input. The fix was not to teach Skia Chromium&#39;s trick, but to use the toolkit&#39;s own search box.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1700" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-the-find-fields-clear-button.md"/>
+  </entry>
+  <entry>
     <title>A Caret as Tall as Its Text</title>
     <id>2026-10-14-a-caret-as-tall-as-its-text</id>
     <link rel="alternate" type="text/markdown" href="2026-10-14-a-caret-as-tall-as-its-text.md"/>

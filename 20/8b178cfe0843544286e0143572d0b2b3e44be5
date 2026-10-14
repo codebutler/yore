@@ -1,0 +1,19 @@
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_0066d3c60f10ad 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "208b178cfe0843544286e0143572d0b2b3e44be5",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

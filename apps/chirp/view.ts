@@ -1,15 +1,17 @@
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
-// view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
-// the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
-// search, relay, notifications) are toolkit widgets driven by the reactive
-// store (store.ts). The feed is a signal-backed `each()` list of post-card
-// widgets — retention keyed on the (immutable) event objects, so a live prepend
-// keeps every existing row's scroll/hover. The only DOM the toolkit can't model
-// — the media file <input> and the caret-aware @mention popover — lives in the
-// chirp-window.ts driver, reached through a TextArea's `.hostEl()`.
+// view.ts — Chirp's main window: a narrow pager. Top to bottom: the
+// "What's happening?" line (an action — it opens the New Chirp window), the
+// view tabs (Home, Network, Mentions, Messages, and Find pinned at the end),
+// a breadcrumb band while you are drilled into a thread / profile / #tag /
+// titlebar-menu view, the body, and the status bar. Where the window is lives
+// in nav.ts; posting, replying and quoting pop out into compose-view.ts
+// windows that index.ts mounts. The feed is a signal-backed `each()` list of
+// post rows — retention keyed on the (immutable) event objects, so a live
+// prepend keeps every existing row's scroll/hover.
 
 import {
   Menu,
+  Badge,
   Box,
   Button,
   EmptyState,
@@ -24,6 +26,7 @@ import {
   em,
   accentColor as accent,
   foregroundColor as fg,
+  inputColor,
   windowColor as bgWindow,
   transparentColor as transparent,
   autoLength,
@@ -33,22 +36,21 @@ import {
   Text,
   Image,
   Segmented,
+  type SegmentedOption,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
+import { liveMenu, openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
-import { getMedia, hasMedia, putMedia, type MediaRec } from "./service/store.ts";
+import { getMedia, hasMedia, type MediaRec } from "./service/store.ts";
 import {
   react as netReact,
-  post as netPost,
-  reply as netReply,
   repost as netRepost,
   requestMedia as netRequestMedia,
   resolveMention,
@@ -64,7 +66,7 @@ import {
   type DirectMessage,
   type Nip05Status,
 } from "../../sdk/system/nostr.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
+import { mediaKind } from "./service/media.ts";
 import {
   addToList,
   createList,
@@ -85,32 +87,18 @@ import {
 } from "./service/lists.ts";
 import {
   linkLabel,
-  MAX_CHARS,
   NOTIF_GLYPH,
   NOTIF_VERB,
   relTime,
   shortPubkey,
   snippet,
 } from "./chirp-model.ts";
-import {
-  attachAutocomplete,
-  openEditProfile,
-  openFilePicker,
-  openChirpSettings,
-} from "./chirp-window.ts";
+import { openEditProfile, openChirpSettings } from "./chirp-window.ts";
+import { chirpAvatar } from "./avatar.ts";
+import { createChirpNav, type TabKey, type ViewKey } from "./nav.ts";
+import type { ComposeRequest } from "./compose-view.ts";
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
-
-const TABS = [
-  { value: "following", label: "Following" },
-  { value: "firehose", label: "Network" },
-  { value: "messages", label: "Messages" },
-  { value: "bookmarks", label: "Bookmarks" },
-  { value: "lists", label: "Lists" },
-  { value: "search", label: "Search" },
-  { value: "notifications", label: "Notifications" },
-  { value: "profile", label: "Profile" },
-];
 
 /** NIP-25 reaction picker contents (+ is the default like). */
 const REACTION_EMOJIS = ["+", "❤️", "😂", "🔥", "👍", "🎉"] as const;
@@ -120,18 +108,14 @@ const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
 
 const TRAY_ID = "chirp";
 
-// A queued composer/reply attachment, mirroring prepareMedia's resolved shape
-// (apps/chirp/service/media.ts) plus the local object URL used for the preview.
-interface PendingMedia {
-  hash: string;
-  mime: string;
-  w?: number;
-  h?: number;
-  url: string;
-}
+/** The feeds whose rows wash in when they arrived since you last left them. */
+const FEED_TABS = ["home", "network"] as const;
+type FeedTab = (typeof FEED_TABS)[number];
 
 export interface ChirpViewOpts {
   store: ChirpStore;
+  /** Opens a New Chirp / Re: / Quote: window (index.ts mounts it). */
+  compose(request: ComposeRequest): void;
 }
 
 export interface ChirpViewHandle {
@@ -159,26 +143,12 @@ export function buildChirpView(window: Window, opts: ChirpViewOpts): ChirpViewHa
   };
 }
 
-interface ChirpViewInternal {
-  root: Window;
-  openNotifications(): void;
-  openProfileByPk(pk: string): void;
-  openMessages(pk?: string): void;
-  openThread(id: string): void;
-  bumpStatus(): void;
-  refreshLists(): void;
-}
-
-function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
-  // Chirp's dialogs are all about this window's own timeline/post — sheets.
-  // (errors raised from inside another sheet pass that sheet's window instead)
+function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   const store = opts.store;
-  const coverSig = computed((): "cover" => "cover");
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
+  const nav = createChirpNav("home");
 
-  // ---- Navigation state -----------------------------------------------------
-  const tabSel = signal("following"); // home = Following
-  const bodyView = signal("following");
+  // ---- Per-view state ---------------------------------------------------------
   const profilePk = signal<string | null>(null);
   const threadRoot = signal<ChirpEvent | null>(null);
   const hashtagTag = signal<string | null>(null);
@@ -189,7 +159,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   );
   const listsSig = signal<AuthorList[]>([]);
   const statusVersion = signal(0);
-  const dmPeer = signal<string | null>(null);
+  const dmPeer = signal("");
   const dmDraft = signal("");
   const dmVersion = signal(0);
   // The DMs with the peer typed above: re-read (the service answers
@@ -211,49 +181,24 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     bookmarksVersion.set(bookmarksVersion.get() + 1);
   }
   void refreshBookmarks();
+  void Promise.resolve().then(() => refreshLists());
 
-  let returnView = "following";
+  // The newest note each feed showed when you last left it: rows newer than
+  // that wash in as new. Clock-free (a note's own time against a note's own
+  // time), so the desktop's pinned date cannot skew it.
+  const seenUpTo = signal<Partial<Record<FeedTab, number>>>({});
+  const feedOf: Record<FeedTab, () => ChirpEvent[]> = {
+    home: () => store.following(),
+    network: () => store.firehose(),
+  };
+  let lastView: ViewKey = nav.view.get();
 
   function me() {
     return store.me();
   }
 
-  // ---- Small builders -------------------------------------------------------
   function avatar(pk: string, size: number, onClick?: () => void): Image {
-    // The default is a deterministic identicon (instant, offline), upgraded to
-    // the author's uploaded avatar once their profile carries one. Both async
-    // resolutions land in a signal the widget binds — NOT a re-typed
-    // `.hostEl()` handout driving `el.src` directly (that shape only compiled
-    // because the old handout was `unknown`; `Host` rejects it, correctly —
-    // see `.claude/rules/platform-layering.md`).
-    const srcSig = signal<string | null>(null);
-    const img = new Image()
-      .lazy()
-      .fill()
-      .pixelated()
-      .w(size)
-      .h(size)
-      .flexNone()
-      .rounded(999)
-      .background(fg(0.08))
-      .bindFit(coverSig)
-      .bindSource(srcSig);
-    let custom = false;
-    store.identiconDataUri(pk, size).then((uri) => {
-      if (!custom) srcSig.set(uri);
-    });
-    const stopAvatar = effect(() => {
-      store.profilesVersion.get();
-      store.customAvatarUrl(pk).then((url) => {
-        if (url) {
-          custom = true;
-          srcSig.set(url);
-        }
-      });
-    });
-    onCleanup(stopAvatar);
-    if (onClick) img.cursor("pointer").onClick(() => onClick());
-    return img;
+    return chirpAvatar(store, pk, size, onClick);
   }
 
   // Linkified text → inline spans with clickable mention/hashtag tokens.
@@ -299,7 +244,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   // A post's media attachment — an <img>/<video>/<audio> loaded on demand.
   function mediaWidget(ev: ChirpEvent): Box {
-    const slot = new Box().mT(6);
+    const slot = new Box().mT(5);
     const media = ev.media;
     if (!media || !media.hash) return slot;
     const kind = mediaKind(media.mime) || "image";
@@ -309,9 +254,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.child(
-          mediaSlot(new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4)),
-        );
+        slot.child(mediaSlot(new VideoPlayer().source(url).maxW(percent(100)).maxH(240)));
         mediaUrls.add(url);
       } else if (kind === "audio") {
         slot.child(mediaSlot(new AudioPlayer().source(url)));
@@ -323,8 +266,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .pixelated()
           .source(url)
           .maxW(percent(100))
-          .maxH(320)
-          .rounded(4)
+          .maxH(240)
+          .border(fg(0.2))
           .cursor("zoom-in");
         // Reclaim this object URL as soon as the bitmap is decoded (or fails).
         // `onLoad`/`onError` fire for the widget's whole lifetime, not once, so
@@ -343,268 +286,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     return slot;
   }
 
-  function quoteCard(target: ChirpEvent | undefined): Box {
-    const card = new Box().border(fg(0.2)).rounded(4).p(6).mT(4);
-    if (!target) return card.opacity(0.5).child(new Text("post unavailable").style("inline"));
-    const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
-    return card
-      .child(
-        new Box()
-          .flexRow()
-          .gap(6)
-          .child(avatar(target.author, 24))
-          .child(new Text(name).style("bold"))
-          .child(new Text("@" + shortPubkey(target.author)).style("inline").opacity(0.55))
-          .child(
-            new Text(relTime(target.ts, now())).style("inline").opacity(0.55).mL(autoLength()),
-          ),
-      )
-      .child(linkify(target.text || "").mT(2));
-  }
-
-  function actionButton(
-    glyph: string,
-    count: ReadSignal<string>,
-    active?: ReadSignal<ReturnType<typeof accent>>,
-  ): Box {
-    const btn = new Box()
-      .inlineFlex()
-      .items("center")
-      .gap(4)
-      .padX(4)
-      .padY(2)
-      .cursor("pointer")
-      .foreground(fg(0.6))
-      .hover(new Style().foreground(fg(0.9)))
-      .child(new Icon(glyph).w(16).h(16))
-      .child(new Text().style("inline").tabularNums().bindText(count));
-    if (active) btn.bindForeground(active);
-    return btn;
-  }
-
-  function postCard(ev: ChirpEvent): Box {
-    const card = new Box().p(8).borderBottom(fg(0.1)).flexCol();
-    const displayName = store.nameForAuthor(ev.author) || shortPubkey(ev.author);
-
-    if (ev.kind === "repost") {
-      card.child(
-        new Box()
-          .flexRow()
-          .gap(4)
-          .opacity(0.6)
-          .size(em(0.9))
-          .child(new Icon("repeat").w(14).h(14))
-          .child(new Text(" " + displayName + " reposted").style("inline")),
-      );
-      if (ev.comment) card.child(new Box().preWrap().child(new Text(ev.comment).style("inline")));
-      card.child(quoteCard(store.knownEvents.get(ev.target || "")));
-    } else {
-      card.child(
-        new Box()
-          .flexRow()
-          .gap(6)
-          .child(avatar(ev.author, 36, () => openProfile(ev.author, displayName)))
-          .child(
-            new Text(displayName)
-              .style("bold")
-              .cursor("pointer")
-              .onClick(() => openProfile(ev.author, displayName)),
-          )
-          .child(new Text("@" + shortPubkey(ev.author)).style("inline").opacity(0.55))
-          .child(new Text(relTime(ev.ts, now())).style("inline").opacity(0.55).mL(autoLength())),
-      );
-      card.child(linkify(ev.text || "").mT(2));
-      if (ev.media) card.child(mediaWidget(ev));
-    }
-
-    // Action row engages the ORIGINAL post for a repost card; omit if uncached.
-    const target = ev.kind === "repost" ? store.knownEvents.get(ev.target || "") : ev;
-    if (!target) return card;
-    const id = target.id;
-    const likeColor = computed(() => (store.likedByMe(id) ? accent(1) : fg(0.6)));
-    const bookmarked = signal(false);
-    void getBookmarks().then((ids) => bookmarked.set(ids.includes(id)));
-    card.child(
-      new Box()
-        .flexRow()
-        .gap(16)
-        .mT(6)
-        .child(
-          actionButton(
-            "message",
-            computed(() => String(store.replyCount(id))),
-          ).onClick(() => openThread(target)),
-        )
-        .child(
-          actionButton(
-            "repeat",
-            computed(() => String(store.repostCount(id))),
-          ).onClick(() => openRepost(target)),
-        )
-        .child(
-          actionButton(
-            "heart",
-            computed(() => String(store.likeCount(id))),
-            likeColor,
-          ).onClick((e) => {
-            const items: Menu[] = REACTION_EMOJIS.map((emoji) =>
-              new Menu(emoji === "+" ? "+ Like" : emoji).onClick(async () => {
-                if (emoji === "+" && store.likedByMe(id)) return;
-                await netReact(id, target.author, emoji);
-              }),
-            );
-            openMenu(
-              { x: e.left, y: e.bottom, menu: new Menu().replaceItems(items) },
-              desktopEnvironment(),
-            );
-          }),
-        )
-        .child(
-          (() => {
-            const bmColor = computed(() => (bookmarked.get() ? accent(1) : fg(0.6)));
-            return new Box()
-              .inlineFlex()
-              .items("center")
-              .gap(4)
-              .padX(4)
-              .padY(2)
-              .cursor("pointer")
-              .bindForeground(bmColor)
-              .hover(new Style().foreground(fg(0.9)))
-              .child(new Icon("bookmark").w(16).h(16))
-              .onClick(async () => {
-                if (bookmarked.get()) {
-                  await doUnbookmark(id);
-                  bookmarked.set(false);
-                } else {
-                  await doBookmark(id);
-                  bookmarked.set(true);
-                }
-                await refreshBookmarks();
-              });
-          })(),
-        )
-        .child(
-          (() => {
-            const m = me();
-            if (!m || target.author !== m.pubkey) return new Box();
-            return new Button("Delete").tint().onClick(async () => {
-              const ok = await confirmDialog(
-                "Publish a deletion request (NIP-09)?\n\n" +
-                  "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
-                { parent: cx.window, title: "Request deletion", okLabel: "Request delete" },
-              );
-              if (!ok) return;
-              try {
-                await netDelete([target.id]);
-              } catch (e) {
-                console.error("[Chirp] delete failed", e);
-              }
-            });
-          })(),
-        ),
-    );
-    return card;
-  }
-
-  // ---- Feed view shells -----------------------------------------------------
-  function feedList(feedSig: ReadSignal<ChirpEvent[]>): Box {
-    return new Box()
-      .grow()
-      .minH(0)
-      .scrollY()
-      .child(each(feedSig, postCard, new Box().flexCol()));
-  }
-
-  function feedWithEmpty(feedSig: ReadSignal<ChirpEvent[]>, emptyText: string): Box {
-    const feed = new Box().grow().minH(0).relative().child(feedList(feedSig));
-    feed.child(
-      new EmptyState(emptyText, { overlay: true }).bindVisible(
-        computed(() => feedSig.get().length === 0),
-      ),
-    );
-    return feed;
-  }
-
-  function viewShell(key: string): Box {
-    return new Box()
-      .absolute()
-      .inset(0)
-      .flexCol()
-      .bindVisible(computed(() => bodyView.get() === key));
-  }
-
-  // ---- Composer -------------------------------------------------------------
-  const composeText = signal("");
-  const pendingMedia = signal<PendingMedia | null>(null);
-
-  function autocompleteCandidates(fragment: string): string[] {
-    const frag = fragment.toLowerCase();
-    const seen = new Set<string>();
-    const names: string[] = [];
-    const add = (sn: string | undefined) => {
-      const s = (sn || "").trim();
-      if (s && s.toLowerCase().startsWith(frag) && !seen.has(s.toLowerCase())) {
-        seen.add(s.toLowerCase());
-        names.push(s);
-      }
-    };
-    for (const r of store.getRosterList()) add(r.screenName);
-    for (const f of store.getFollowsList()) add(f.screenName);
-    return names.slice(0, 6);
-  }
-
-  async function attachMediaFromPicker(): Promise<void> {
-    openFilePicker("image/*,video/*,audio/*", async (file) => {
-      try {
-        const prepared = await prepareMedia(file as Blob);
-        // The video/audio pass-through branch doesn't carry w/h at all (only
-        // the downscaled-image branch does) — narrow per-field via `in`.
-        const w = "w" in prepared ? prepared.w : undefined;
-        const h = "h" in prepared ? prepared.h : undefined;
-        await putMedia(prepared.hash, { blob: prepared.blob, mime: prepared.mime, w, h });
-        const prev = pendingMedia.get();
-        if (prev && prev.url) URL.revokeObjectURL(prev.url);
-        pendingMedia.set({
-          hash: prepared.hash,
-          mime: prepared.mime,
-          w,
-          h,
-          url: URL.createObjectURL(prepared.blob),
-        });
-      } catch (e) {
-        if (e instanceof MediaTooLargeError) {
-          await alertDialog(
-            `That file is too large to attach. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
-            { parent: cx.window, title: "Attachment too large" },
-          );
-        } else {
-          console.error("[Chirp] media attach failed", e);
-          await alertDialog("Sorry, that file couldn't be attached.", {
-            parent: cx.window,
-            title: "Attach failed",
-          });
-        }
-      }
-    });
-  }
-
-  function clearAttachment(): void {
-    const prev = pendingMedia.get();
-    if (prev && prev.url) URL.revokeObjectURL(prev.url);
-    pendingMedia.set(null);
-  }
-
-  function mediaPreviewEl(mime: string, url: string): Box {
-    const kind = mediaKind(mime);
-    if (kind === "video")
-      return mediaSlot(new VideoPlayer().source(url).maxW(120).maxH(120).border(fg(0.2)));
-    if (kind === "audio") return mediaSlot(new AudioPlayer().source(url));
-    return new Box().child(
-      new Image().lazy().fill().pixelated().source(url).maxW(120).maxH(120).border(fg(0.2)),
-    );
-  }
-
   function mediaSlot(media: MediaPlayer): Box {
     const slot = new Box().flexCol().gap(4).wFull().maxW(480);
     if (media.mediaType === "audio") media.h(0);
@@ -612,175 +293,372 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     return slot;
   }
 
-  function composer(): Box {
-    const ta = new TextArea()
-      .maxLen(MAX_CHARS)
-      .placeholder("What's happening?")
-      .resizable("vertical")
-      .minH(56)
-      .wFull()
-      .onInput((v) => composeText.set(v));
-    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
-
-    const preview = new Box()
-      .relative()
-      .mT(4)
-      .mB(4)
-      .child(
-        bindWidget(() => {
-          const m = pendingMedia.get();
-          return m && m.url ? mediaPreviewEl(m.mime, m.url) : new Box();
-        }),
-      )
+  function quoteCard(target: ChirpEvent | undefined): Box {
+    const card = new Box().border(fg(0.2)).background(inputColor()).padX(6).padY(4).mT(4);
+    if (!target) return card.opacity(0.5).child(new Text("post unavailable").style("inline"));
+    const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
+    return card
       .child(
         new Box()
-          .absolute()
-          .top(2)
-          .right(2)
-          .inlineFlex()
+          .flexRow()
           .items("center")
-          .cursor("pointer")
-          .foreground(fg(0.6))
-          .hover(new Style().foreground(accent(1)))
-          .tooltip("Remove attachment")
-          .child(new Icon("close").w(14).h(14))
-          .onClick(() => clearAttachment()),
+          .gap(5)
+          .child(avatar(target.author, 16))
+          .child(new Text(name).style("bold"))
+          .child(new Text(relTime(target.ts, now())).style("inline").opacity(0.5).mL(autoLength())),
       )
-      .bindVisible(computed(() => pendingMedia.get() != null));
+      .child(linkify(target.text || "").mT(2))
+      .cursor("pointer")
+      .onClick(() => openThread(target));
+  }
 
-    const postBtn = new Button("Chirp")
-      .bindEnabled(
-        computed(() => !(composeText.get().trim().length === 0 && pendingMedia.get() == null)),
-      )
-      .onClick(async () => {
-        const text = composeText.get().trim();
-        const media = pendingMedia.get();
-        if (!text && !media) return;
-        try {
-          await netPost(
-            text,
-            media ? { hash: media.hash, mime: media.mime, w: media.w, h: media.h } : undefined,
-          );
-          ta.value("");
-          composeText.set("");
-          clearAttachment();
-        } catch (e) {
-          console.error("[Chirp] post failed", e);
-        }
-      });
-
-    const row = new Box()
-      .flexRow()
-      .justify("between")
+  // One of a row's actions: a small glyph with a count beside it.
+  function actionButton(glyph: string, label: string, count?: ReadSignal<string>): Button {
+    const btn = new Button()
+      .look("ghost")
+      .inlineFlex()
       .items("center")
-      .mT(4)
-      .child(
-        new Box()
-          .inlineFlex()
-          .items("center")
-          .gap(6)
-          .child(
-            new Box()
-              .inlineFlex()
-              .items("center")
-              .cursor("pointer")
-              .foreground(fg(0.6))
-              .hover(new Style().foreground(accent(1)))
-              .tooltip("Attach image, video, or audio")
-              .child(new Icon("image").w(18).h(18))
-              .onClick(() => attachMediaFromPicker()),
-          ),
-      )
-      .child(
-        new Text()
-          .style("inline")
-          .opacity(0.6)
-          .tabularNums()
-          .bindText(computed(() => String(MAX_CHARS - composeText.get().length))),
-      )
-      .child(postBtn);
+      .gap(3)
+      .padX(3)
+      .padY(1)
+      .size(12)
+      .foreground(fg(0.55))
+      .hover(new Style().foreground(fg(0.95)))
+      .tooltip(label)
+      .ariaLabel(label)
+      .child(new Icon(glyph).w(14).h(14));
+    if (count) btn.child(new Text().style("inline").tabularNums().bindText(count));
+    return btn;
+  }
 
+  function postMenu(target: ChirpEvent): Menu {
+    const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
+    const items: Menu[] = [
+      new Menu("Open Thread").icon("message").onClick(() => openThread(target)),
+      new Menu("View " + name + "'s Profile")
+        .icon("user")
+        .onClick(() => openProfile(target.author, name)),
+    ];
+    const m = me();
+    if (m && target.author === m.pubkey) {
+      items.push(
+        new Menu().separator(),
+        new Menu("Delete…").icon("trash").onClick(async () => {
+          const ok = await confirmDialog(
+            "Publish a deletion request (NIP-09)?\n\n" +
+              "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
+            { parent: cx.window, title: "Request deletion", okLabel: "Request delete" },
+          );
+          if (!ok) return;
+          try {
+            await netDelete([target.id]);
+          } catch (e) {
+            console.error("[Chirp] delete failed", e);
+          }
+        }),
+      );
+    } else {
+      items.push(
+        new Menu().separator(),
+        new Menu("Mute " + name).onClick(async () => {
+          await doMute(target.author, name);
+        }),
+      );
+    }
+    return new Menu().replaceItems(items);
+  }
+
+  function postCard(ev: ChirpEvent, feed?: FeedTab): Box {
+    const row = new Box().flexRow().items("start").gap(8).padX(8).padT(7).padB(5);
+    const card = new Box().flexCol().borderBottom(fg(0.08));
+    if (feed) {
+      const fresh = computed(() => {
+        const seen = seenUpTo.get()[feed];
+        return seen !== undefined && ev.ts > seen;
+      });
+      card
+        .relative()
+        .bindBackground(computed(() => (fresh.get() ? accent(0.12) : transparent())))
+        .child(
+          new Box()
+            .absolute()
+            .left(0)
+            .top(0)
+            .bottom(0)
+            .w(2)
+            .background(accent(1))
+            .bindVisible(fresh),
+        );
+    }
+    const displayName = store.nameForAuthor(ev.author) || shortPubkey(ev.author);
+
+    // A repost shows who reposted above the original, which the row is about.
+    const target = ev.kind === "repost" ? store.knownEvents.get(ev.target || "") : ev;
+    if (ev.kind === "repost") {
+      card.child(
+        new Box()
+          .flexRow()
+          .items("center")
+          .gap(4)
+          .opacity(0.6)
+          .size(11)
+          .padT(5)
+          .padL(48)
+          .child(new Icon("repeat").w(12).h(12))
+          .child(
+            new Text()
+              .style("inline")
+              .bindText(
+                computed(
+                  () =>
+                    (store.nameForAuthor(ev.author) || displayName) +
+                    (ev.comment ? " quoted" : " reposted"),
+                ),
+              ),
+          ),
+      );
+      row.padT(2);
+      if (!target) {
+        card.child(row.child(quoteCard(undefined).grow()));
+        return card;
+      }
+      if (ev.comment) {
+        // A quote: the comment is the reposter's note, the original quoted.
+        card.child(
+          row.child(avatar(ev.author, 32, () => openProfile(ev.author, displayName))).child(
+            new Box()
+              .grow()
+              .minW(0)
+              .child(header(ev.author, displayName, ev))
+              .child(linkify(ev.comment).mT(1))
+              .child(quoteCard(target))
+              .child(actions(target)),
+          ),
+        );
+        return card;
+      }
+    }
+    if (!target) return card;
+    const author = target.author;
+    const name = store.nameForAuthor(author) || shortPubkey(author);
+    const body = new Box()
+      .grow()
+      .minW(0)
+      .child(header(author, name, target))
+      .child(linkify(target.text || "").mT(1));
+    if (target.media) body.child(mediaWidget(target));
+    body.child(actions(target));
+    card.child(row.child(avatar(author, 32, () => openProfile(author, name))).child(body));
+    return card;
+  }
+
+  function header(author: string, name: string, ev: ChirpEvent): Box {
     return new Box()
-      .flexNone()
-      .p(8)
-      .borderBottom(fg(0.15))
+      .flexRow()
+      .items("baseline")
+      .gap(5)
+      .child(
+        // Reactive: an author's profile (and so their name) often lands after
+        // their notes.
+        new Text()
+          .style("bold")
+          .flexNone()
+          .cursor("pointer")
+          .hover(new Style().underline())
+          .bindText(computed(() => store.nameForAuthor(author) || name))
+          .onClick(() => openProfile(author, name)),
+      )
+      .child(new Text("@" + shortPubkey(author)).style("inline").opacity(0.5).ellipsis().minW(0))
+      .child(
+        // The time is the note's permalink, as on a 2001 weblog.
+        new Text(relTime(ev.ts, now()))
+          .style("inline")
+          .opacity(0.5)
+          .flexNone()
+          .mL(autoLength())
+          .cursor("pointer")
+          .hover(new Style().underline())
+          .tooltip("Open thread")
+          .onClick(() => openThread(ev)),
+      );
+  }
+
+  function actions(target: ChirpEvent): Box {
+    const id = target.id;
+    const bookmarked = signal(false);
+    void getBookmarks().then((ids) => bookmarked.set(ids.includes(id)));
+    const like = actionButton(
+      "heart",
+      "Like",
+      computed(() => String(store.likeCount(id))),
+    )
+      .bindForeground(computed(() => (store.likedByMe(id) ? accent(1) : fg(0.55))))
+      .onClick((e) => {
+        const items: Menu[] = REACTION_EMOJIS.map((emoji) =>
+          new Menu(emoji === "+" ? "+ Like" : emoji).onClick(async () => {
+            if (emoji === "+" && store.likedByMe(id)) return;
+            await netReact(id, target.author, emoji);
+          }),
+        );
+        openMenu(
+          { x: e.left, y: e.bottom, menu: new Menu().replaceItems(items) },
+          desktopEnvironment(),
+        );
+      });
+    const repost = actionButton(
+      "repeat",
+      "Repost",
+      computed(() => String(store.repostCount(id))),
+    ).onClick((e) => {
+      openMenu(
+        {
+          x: e.left,
+          y: e.bottom,
+          menu: new Menu().replaceItems([
+            new Menu("Repost")
+              .icon("repeat")
+              .onClick(() => void netRepost(target.id, target.author, "")),
+            new Menu("Quote…").icon("edit").onClick(() => opts.compose({ kind: "quote", target })),
+          ]),
+        },
+        desktopEnvironment(),
+      );
+    });
+    const bookmark = actionButton("bookmark", "Bookmark")
+      .bindForeground(computed(() => (bookmarked.get() ? accent(1) : fg(0.55))))
+      .onClick(async () => {
+        if (bookmarked.get()) {
+          await doUnbookmark(id);
+          bookmarked.set(false);
+        } else {
+          await doBookmark(id);
+          bookmarked.set(true);
+        }
+        await refreshBookmarks();
+      });
+    return new Box()
+      .flexRow()
+      .items("center")
+      .gap(10)
+      .mT(3)
+      .mL(-3)
+      .child(
+        actionButton(
+          "message",
+          "Reply",
+          computed(() => String(store.replyCount(id))),
+        ).onClick(() => opts.compose({ kind: "reply", target })),
+      )
+      .child(repost)
+      .child(like)
+      .child(bookmark)
+      .child(actionButton("more-h", "More").mL(autoLength()).noMenuCaret().menu(postMenu(target)));
+  }
+
+  // ---- Feed view shells -----------------------------------------------------
+  function feedList(feedSig: ReadSignal<ChirpEvent[]>, feed?: FeedTab): Box {
+    return new Box()
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(each(feedSig, (ev) => postCard(ev, feed), new Box().flexCol()));
+  }
+
+  // An empty feed's note: a glyph, a line, and (when there is one) the next step.
+  function emptyPanel(glyph: string, text: string, action?: Button): Box {
+    const panel = new Box()
+      .absolute()
+      .inset(0)
       .flexCol()
-      .child(ta)
-      .child(preview)
-      .child(row);
+      .items("center")
+      .justify("center")
+      .gap(10)
+      .p(20)
+      .child(new Icon(glyph).w(40).h(40).foreground(accent(0.6)))
+      .child(new Text(text).textAlign("center").opacity(0.7).maxW(240));
+    if (action) panel.child(action);
+    return panel;
+  }
+
+  function feedWithEmpty(
+    feedSig: ReadSignal<ChirpEvent[]>,
+    empty: Box | string,
+    feed?: FeedTab,
+  ): Box {
+    const box = new Box().grow().minH(0).relative().child(feedList(feedSig, feed));
+    const isEmpty = computed(() => feedSig.get().length === 0);
+    box.child(
+      (typeof empty === "string" ? new EmptyState(empty, { overlay: true }) : empty).bindVisible(
+        isEmpty,
+      ),
+    );
+    return box;
+  }
+
+  function viewShell(key: ViewKey): Box {
+    return new Box()
+      .absolute()
+      .inset(0)
+      .flexCol()
+      .bindVisible(computed(() => nav.view.get() === key));
   }
 
   // ---- Navigation actions ---------------------------------------------------
-  function showTopLevel(key: string): void {
-    returnView = key;
-    bodyView.set(key);
+  function openProfile(pk: string, name: string): void {
+    if (nav.view.get() === "profile" && profilePk.get() === pk) return;
+    profilePk.set(pk);
+    nav.drill("profile", store.nameForAuthor(pk) || name || shortPubkey(pk));
   }
 
-  function openProfile(pk: string, _name: string): void {
-    profilePk.set(pk);
-    bodyView.set("profile");
-    returnView = "profile";
-    if (tabSel.get() !== "profile") {
-      applyingTab = true;
-      tabSel.set("profile");
-      applyingTab = false;
-    }
+  function openMyProfile(): void {
+    const m = me();
+    if (!m) return;
+    profilePk.set(m.pubkey);
+    nav.openMenuView("profile", "My Profile");
   }
 
   function openThread(ev: ChirpEvent): void {
-    returnView = bodyView.get();
     threadRoot.set(ev);
-    bodyView.set("thread");
-    replyText.set("");
-    if (replyTA) replyTA.value("");
+    nav.drill("thread", "Thread");
   }
 
   function openHashtag(tag: string): void {
-    returnView = bodyView.get();
     hashtagTag.set(tag);
-    bodyView.set("hashtag");
+    nav.drill("hashtag", "#" + tag);
   }
 
-  async function openRepost(ev: ChirpEvent): Promise<void> {
-    const comment = await promptDialog("Add a comment (optional) and repost:", {
-      parent: cx.window,
-      title: "Repost",
-      okLabel: "Repost",
-      defaultValue: "",
-    });
-    if (comment === null) return;
-    await netRepost(ev.id, ev.author, comment.trim());
-  }
-
+  const readBeforeVisit = signal(store.lastReadTs.get());
   function markNotificationsRead(): void {
+    readBeforeVisit.set(store.lastReadTs.get());
     const t = now();
     store.lastReadTs.set(t);
     setLastReadTs(t);
   }
 
-  // A user tab pick (vs. a programmatic highlight from openProfile/openListFeed)
-  // is distinguished by this guard — see the tab effect near "Assemble".
-  let applyingTab = false;
-
-  // ---- Views ----------------------------------------------------------------
-  const firehoseView = viewShell("firehose").child(
+  // ---- Home / Network ---------------------------------------------------------
+  const followingView = viewShell("home").child(
     feedWithEmpty(
-      computed(() => store.firehose()),
-      "Network is a throttled public sample — not your home feed.",
+      computed(() => store.following()),
+      emptyPanel(
+        "user-plus",
+        SUGGESTED_FOLLOWS.length
+          ? "Nobody on your list yet. Follow a few people and their chirps land here."
+          : "Nobody on your list yet. Find people on Network, open their profile, and Follow.",
+        new Button("Browse Network…").onClick(() => nav.selectTab("network")),
+      ),
+      "home",
     ),
   );
 
-  const followingView = viewShell("following")
-    .child(composer())
-    .child(
-      feedWithEmpty(
-        computed(() => store.following()),
-        SUGGESTED_FOLLOWS.length
-          ? "No posts from people you follow yet. Try a suggested follow below."
-          : "Following is empty — paste an npub on a profile to follow. Network tab samples public notes.",
-      ),
-    );
+  const firehoseView = viewShell("network").child(
+    feedWithEmpty(
+      computed(() => store.firehose()),
+      emptyPanel("globe", "Listening to the relays… public notes show up here as they arrive."),
+      "network",
+    ),
+  );
 
+  // ---- Mentions (every notification: replies, mentions, likes, reposts) -------
   const notificationsBody = new Box()
     .grow()
     .minH(0)
@@ -799,49 +677,67 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
     );
   notificationsBody.child(
-    new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
-      computed(() => store.notifications().length === 0),
-    ),
+    emptyPanel(
+      "at-sign",
+      "Replies, mentions, likes and reposts of your chirps show up here.",
+    ).bindVisible(computed(() => store.notifications().length === 0)),
   );
-  const notificationsView = viewShell("notifications").child(notificationsBody);
+  const notificationsView = viewShell("mentions").child(notificationsBody);
 
   function notifRow(n: Notification): Box {
-    const unread = computed(() => n.event.ts > store.lastReadTs.get());
+    // Washed while it is newer than the read mark from before this visit, so
+    // what was new stays marked while you read it (the badge clears at once).
+    const unread = computed(() => n.event.ts > readBeforeVisit.get());
     const row = new Box()
-      .p(8)
-      .borderBottom(fg(0.1))
+      .padX(8)
+      .padY(6)
+      .borderBottom(fg(0.08))
       .flexRow()
       .items("start")
       .gap(8)
       .cursor("pointer")
-      .bindBackground(computed(() => (unread.get() ? accent(0.08) : transparent())))
+      .hover(new Style().background(accent(0.05)))
+      .bindBackground(computed(() => (unread.get() ? accent(0.1) : transparent())))
       .onClick(() =>
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
-    row.child(
-      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).foreground(accent(1))),
-    );
+    row.child(avatar(n.event.author, 24));
     const body = new Box().grow().minW(0);
     const line = new Box()
-      .wordBreak("break-word")
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(12).h(12).flexNone().foreground(accent(1)))
       .child(
-        new Text(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)).style("bold"),
+        new Text()
+          .style("bold")
+          .flexNone()
+          .bindText(
+            computed(() => store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)),
+          ),
       )
-      .child(new Text(" " + (NOTIF_VERB[n.kind] || "")).style("inline"))
-      .child(new Text(relTime(n.event.ts, now())).style("inline").opacity(0.55).mL(6));
+      .child(new Text(NOTIF_VERB[n.kind] || "").style("inline").ellipsis().minW(0))
+      .child(
+        new Text(relTime(n.event.ts, now()))
+          .style("inline")
+          .opacity(0.5)
+          .flexNone()
+          .mL(autoLength()),
+      );
     body.child(line);
     if (n.event.text)
       body.child(
         new Box()
           .opacity(0.7)
           .preWrap()
+          .wordBreak("break-word")
           .child(new Text(snippet(n.event.text)).style("inline")),
       );
     row.child(body);
     return row;
   }
 
-  // Profile view: reactive header + the author's own feed.
+  // ---- Profile: a buddy-info card over the author's own feed ------------------
   const profileHeaderSlot = bindWidget(() => {
     const pk = profilePk.get();
     store.profilesVersion.get();
@@ -849,16 +745,46 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     store.rosterVersion.get();
     return pk ? profileHeader(pk) : new Box();
   }).flexNone();
+  const profileFeed = computed(() =>
+    profilePk.get() ? store.profileFeed(profilePk.get() as string) : [],
+  );
   const profileView = viewShell("profile")
     .child(profileHeaderSlot)
     .child(
-      feedList(
-        computed(() => (profilePk.get() ? store.profileFeed(profilePk.get() as string) : [])),
-      ),
-    );
+      new Box()
+        .flexNone()
+        .padX(8)
+        .padY(3)
+        .background(accent(0.08))
+        .borderBottom(accent(0.2))
+        .borderTop(accent(0.2))
+        .flexRow()
+        .child(new Text("Notes").style("section"))
+        .child(
+          new Text()
+            .style("inline")
+            .size(11)
+            .opacity(0.6)
+            .mL(autoLength())
+            .tabularNums()
+            .bindText(computed(() => String(profileFeed.get().length))),
+        ),
+    )
+    .child(feedWithEmpty(profileFeed, "No notes from this author in the cache yet."));
+
+  // A profile's name arrives after its notes: follow it into the breadcrumb.
+  effect(() => {
+    const pk = profilePk.get();
+    store.profilesVersion.get();
+    if (!pk || nav.view.get() !== "profile") return;
+    const m = me();
+    if (m && m.pubkey === pk && untrack(() => nav.tab.get()) === null) return;
+    const name = store.nameForAuthor(pk);
+    if (name) nav.retitle(name);
+  });
 
   function profileHeader(pk: string): Box {
-    const box = new Box().p(10).borderBottom(fg(0.15)).flexCol();
+    const box = new Box().p(10).flexCol();
     const m = me();
     const isMe = !!(m && m.pubkey === pk);
     const prof = store.profileFor(pk);
@@ -866,13 +792,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     box.child(
       new Box()
         .flexRow()
-        .gap(12)
-        .child(avatar(pk, 64))
+        .gap(10)
+        .child(avatar(pk, 56))
         .child(
           new Box()
             .flexCol()
             .minW(0)
-            .child(new Text(name).style("bold").size(em(1.2)))
+            .child(new Text(name).style("bold").size(em(1.15)))
             .child(new Text("@" + shortPubkey(pk)).style("inline").opacity(0.55))
             .child(
               (() => {
@@ -883,7 +809,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                   if (st === "verified") badge.set("✓ " + nip05);
                   else if (st === "failed") badge.set("✗ " + nip05);
                 });
-                return new Text().style("inline").opacity(0.7).size(12).bindText(badge).mT(2);
+                return new Text().style("inline").opacity(0.75).size(12).bindText(badge).mT(2);
               })(),
             ),
         ),
@@ -911,49 +837,59 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       }
       box.child(links);
     }
-    const actions = new Box().flexRow().flexWrap("wrap").gap(8).mT(10);
+    const actionsRow = new Box().flexRow().flexWrap("wrap").gap(6).mT(10);
     if (isMe) {
-      actions.child(
-        new Button("Edit Profile").onClick(() =>
-          openEditProfile({
-            profile: store.profileFor(pk),
-            parentWin: cx.window,
-            onSaved: () => store.touchProfiles(),
-          }),
-        ),
-      );
-      actions.child(
-        new Button("Settings…").onClick(() => void openChirpSettings({ parentWin: cx.window })),
+      actionsRow.child(
+        new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()),
       );
     } else {
       const following = store.followSetHas(pk);
       const muted = store.muteSetHas(pk);
       const blocked = store.blockSetHas(pk);
-      actions.child(
-        new Button(following ? "Unfollow" : "Follow").onClick(async () => {
-          if (store.followSetHas(pk)) await doUnfollow(pk);
-          else await doFollow(pk, name);
-        }),
+      actionsRow.child(
+        new Button(following ? "Unfollow" : "Follow")
+          .dialog({ primary: !following })
+          .onClick(async () => {
+            if (store.followSetHas(pk)) await doUnfollow(pk);
+            else await doFollow(pk, name);
+          }),
       );
-      actions.child(
-        new Button(muted ? "Unmute" : "Mute").onClick(async () => {
-          if (store.muteSetHas(pk)) await doUnmute(pk);
-          else await doMute(pk, name);
-        }),
-      );
-      actions.child(
-        new Button(blocked ? "Unblock" : "Block").onClick(async () => {
-          if (store.blockSetHas(pk)) await doUnblock(pk);
-          else await doBlock(pk, name);
-        }),
-      );
-      actions.child(new Button("Message").onClick(() => openMessages(pk)));
-      actions.child(
-        new Button("Add to List").onClick((e) => openAddToListMenu(e.left, e.bottom, pk, name)),
+      actionsRow.child(new Button("Message").dialog().onClick(() => openMessages(pk)));
+      actionsRow.child(
+        new Button()
+          .look("tool")
+          .icon("more-h")
+          .tooltip("More")
+          .ariaLabel("More")
+          .noMenuCaret()
+          .menu(
+            new Menu().replaceItems([
+              addToListMenu(pk, name),
+              new Menu().separator(),
+              new Menu(muted ? "Unmute" : "Mute").onClick(async () => {
+                if (store.muteSetHas(pk)) await doUnmute(pk);
+                else await doMute(pk, name);
+              }),
+              new Menu(blocked ? "Unblock" : "Block").onClick(async () => {
+                if (store.blockSetHas(pk)) await doUnblock(pk);
+                else await doBlock(pk, name);
+              }),
+            ]),
+          ),
       );
     }
-    box.child(actions);
+    box.child(actionsRow);
     return box;
+  }
+
+  function editProfile(): void {
+    const m = me();
+    if (!m) return;
+    void openEditProfile({
+      profile: store.profileFor(m.pubkey),
+      parentWin: cx.window,
+      onSaved: () => store.touchProfiles(),
+    });
   }
 
   async function openExternal(url: string): Promise<void> {
@@ -968,111 +904,100 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     else if (surf && surf.show) await surf.show();
   }
 
-  async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
-    const lists = await getLists();
-    const items: Menu[] = lists.map((l) => {
-      // keepOpen: the check follows the pick in the open menu.
-      const item: Menu = new Menu(l.name)
-        .indicator("check")
-        .checked(l.members.some((mm) => mm.pubkey === pk))
-        .keepOpen()
-        .onClick(async () => {
-          const fresh = (await getLists()).find((x2) => x2.id === l.id);
-          const member = !!fresh?.members.some((mm) => mm.pubkey === pk);
-          if (member) await removeFromList(l.id, pk);
-          else await addToList(l.id, pk, name);
-          item.checked(!member);
-        });
-      return item;
-    });
-    if (items.length) items.push(new Menu().separator());
-    items.push(
-      new Menu("New List…").icon("plus").onClick(async () => {
-        const listName = await promptDialog("Name the new list:", {
-          parent: cx.window,
-          title: "New List",
-        });
-        if (listName == null || !listName.trim()) return;
-        const rec = await createList(listName);
-        await addToList(rec.id, pk, name);
-      }),
-    );
-    openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
+  // Add to List ▸ — one checkable row per list, kept current as it opens
+  // (lists come from `listsSig`, refreshed on the lists topic).
+  function addToListMenu(pk: string, name: string): Menu {
+    return liveMenu("Add to List", () => {
+      const items: Menu[] = listsSig.get().map((l) => {
+        // keepOpen: the check follows the pick in the open menu.
+        const item: Menu = new Menu(l.name)
+          .indicator("check")
+          .checked(l.members.some((mm) => mm.pubkey === pk))
+          .keepOpen()
+          .onClick(async () => {
+            const fresh = (await getLists()).find((x2) => x2.id === l.id);
+            const member = !!fresh?.members.some((mm) => mm.pubkey === pk);
+            if (member) await removeFromList(l.id, pk);
+            else await addToList(l.id, pk, name);
+            item.checked(!member);
+          });
+        return item;
+      });
+      if (items.length) items.push(new Menu().separator());
+      items.push(
+        new Menu("New List…").icon("plus").onClick(async () => {
+          const listName = await promptDialog("Name the new list:", {
+            parent: cx.window,
+            title: "New List",
+          });
+          if (listName == null || !listName.trim()) return;
+          const rec = await createList(listName);
+          await addToList(rec.id, pk, name);
+        }),
+      );
+      return items;
+    }).icon("bulletlist");
   }
 
-  // ---- Thread view ----------------------------------------------------------
-  const replyText = signal("");
-  let replyTA: TextArea | null = null;
+  // ---- Thread ---------------------------------------------------------------
   const threadParentSlot = bindWidget(() => {
     const r = threadRoot.get();
     store.profilesVersion.get();
-    return r ? new Box().borderBottom(fg(0.2), 2).child(postCard(r)) : new Box();
+    return r ? new Box().borderBottom(accent(0.35), 2).child(postCard(r)) : new Box();
   }).flexNone();
 
-  function replyComposer(): Box {
-    const ta = new TextArea()
-      .maxLen(MAX_CHARS)
-      .placeholder("Post your reply")
-      .resizable("vertical")
-      .minH(48)
+  const threadView = viewShell("thread").child(
+    new Box()
       .grow()
-      .onInput((v) => replyText.set(v));
-    replyTA = ta;
-    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
-    const btn = new Button("Reply")
-      .bindEnabled(computed(() => replyText.get().trim().length !== 0))
-      .onClick(async () => {
-        const root = threadRoot.get();
-        const text = replyText.get().trim();
-        if (!root || !text) return;
-        try {
-          await netReply(text, root.id, root.author);
-          ta.value("");
-          replyText.set("");
-        } catch (e) {
-          console.error("[Chirp] reply failed", e);
-        }
-      });
-    return new Box().flexNone().p(8).flexRow().gap(6).borderBottom(fg(0.15)).child(ta).child(btn);
-  }
-
-  const threadView = viewShell("thread")
-    .child(backButton(() => showTopLevel(returnView)))
-    .child(threadParentSlot)
-    .child(replyComposer())
-    .child(
-      feedList(computed(() => (threadRoot.get() ? store.threadReplies(threadRoot.get()!.id) : []))),
-    );
-
-  // ---- Hashtag view ---------------------------------------------------------
-  const hashtagView = viewShell("hashtag")
-    .child(backButton(() => showTopLevel(returnView)))
-    .child(
-      new Box()
-        .weight(700)
-        .size(em(1.1))
-        .padX(10)
-        .padT(4)
-        .padB(6)
-        .borderBottom(fg(0.2), 2)
-        .child(new Text().style("inline").bindText(computed(() => "#" + (hashtagTag.get() || "")))),
-    )
-    .child(
-      feedWithEmpty(
-        computed(() => (hashtagTag.get() ? store.hashtagFeed(hashtagTag.get() as string) : [])),
-        "No cached posts with that tag yet.",
+      .minH(0)
+      .scrollY()
+      .child(threadParentSlot)
+      .child(
+        each(
+          computed(() => (threadRoot.get() ? store.threadReplies(threadRoot.get()!.id) : [])),
+          (ev) => postCard(ev).padL(12),
+          new Box().flexCol(),
+        ),
+      )
+      .child(
+        new Box()
+          .flexRow()
+          .justify("center")
+          .p(10)
+          .child(
+            new Button()
+              .dialog()
+              .child(new Icon("message").w(14).h(14))
+              .child(new Text("Reply…").style("inline"))
+              .inlineFlex()
+              .items("center")
+              .gap(6)
+              .onClick(() => {
+                const r = threadRoot.get();
+                if (r) opts.compose({ kind: "reply", target: r });
+              }),
+          ),
       ),
-    );
+  );
 
-  // ---- Search view ----------------------------------------------------------
+  // ---- #tag -----------------------------------------------------------------
+  const hashtagView = viewShell("hashtag").child(
+    feedWithEmpty(
+      computed(() => (hashtagTag.get() ? store.hashtagFeed(hashtagTag.get() as string) : [])),
+      "No cached posts with that tag yet.",
+    ),
+  );
+
+  // ---- Find -----------------------------------------------------------------
   const searchQuery = signal("");
   const searchResults = signal<ChirpEvent[]>([]);
   const searchStatus = signal("");
   const searchStatusShown = signal(false);
   let searchToken = 0;
   const searchInput = new Input()
-    .placeholder("Search posts or #hashtags")
+    .placeholder("Find posts or #tags")
     .maxLen(80)
+    .grow()
     .onEnter((v) => runSearch(v))
     .onInput((v) => searchQuery.set(v));
 
@@ -1089,7 +1014,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     for (const ev of local) shown.add(ev.id);
     searchResults.set(local);
     searchStatusShown.set(true);
-    searchStatus.set("Searching the network…");
+    searchStatus.set(`${local.length} here · asking relays…`);
     const localCount = local.length;
     await netSearch(q, {
       onResult: (ev: ChirpEvent) => {
@@ -1102,50 +1027,48 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (token !== searchToken) return;
     const netOnly = shown.size - localCount;
     if (!shown.size) {
-      searchStatus.set("No matching posts found (local cache; network search may be unsupported).");
+      searchStatus.set("Nothing found (relays may not support search).");
     } else if (netOnly > 0) {
-      searchStatus.set(`${shown.size} result${shown.size === 1 ? "" : "s"} (local + network)`);
+      searchStatus.set(`${shown.size} found · ${localCount} here, ${netOnly} from relays`);
     } else {
-      searchStatus.set(
-        `${shown.size} local result${shown.size === 1 ? "" : "s"} (network search empty or unsupported)`,
-      );
+      searchStatus.set(`${shown.size} found here (relays had none, or don't support search)`);
     }
   }
 
-  const searchView = viewShell("search")
+  const searchView = viewShell("find")
     .child(
       new Box()
         .flexNone()
         .flexRow()
         .gap(6)
-        .p(8)
-        .borderBottom(fg(0.12))
-        .child(searchInput.grow())
-        .child(
-          new Button()
-            .icon("search")
-            .tooltip("Search")
-            .onClick(() => runSearch(searchQuery.get())),
-        ),
+        .padX(8)
+        .padY(6)
+        .borderBottom(accent(0.2))
+        .child(searchInput)
+        .child(new Button("Find").dialog().onClick(() => runSearch(searchQuery.get()))),
     )
     .child(
       new Box()
         .flexNone()
-        .padX(10)
-        .padY(6)
+        .padX(8)
+        .padY(3)
+        .size(11)
         .opacity(0.6)
-        .borderBottom(fg(0.1))
+        .borderBottom(fg(0.08))
         .bindVisible(searchStatusShown)
         .child(new Text().style("inline").bindText(searchStatus)),
     )
     .child(
       feedWithEmpty(
         computed(() => searchResults.get()),
-        "No matching posts found.",
+        emptyPanel(
+          "search",
+          "Find chirps by word or #tag — this desktop's cache first, then relays.",
+        ),
       ),
     );
 
-  // ---- Lists overview -------------------------------------------------------
+  // ---- Lists ------------------------------------------------------------------
   async function refreshLists(): Promise<void> {
     listsSig.set(await getLists());
     const id = openListId.get();
@@ -1154,7 +1077,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       listMeta.set(l || null);
       if (!l) {
         openListId.set(null);
-        showTopLevel("lists");
+        if (nav.view.get() === "listfeed") nav.back();
       }
     }
   }
@@ -1177,27 +1100,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
     );
   listsBody.child(
-    new EmptyState("No lists yet. Create one to group authors into a timeline.", {
-      overlay: true,
-    }).bindVisible(computed(() => listsSig.get().length === 0)),
+    emptyPanel(
+      "bulletlist",
+      "No lists yet. A list groups authors into a timeline of their own.",
+    ).bindVisible(computed(() => listsSig.get().length === 0)),
   );
+
+  async function newList(): Promise<void> {
+    const name = await promptDialog("Name the new list:", {
+      parent: cx.window,
+      title: "New List",
+    });
+    if (name == null || !name.trim()) return;
+    await createList(name);
+  }
 
   const listsView = viewShell("lists")
     .child(
       new Box()
         .flexNone()
-        .p(8)
-        .borderBottom(fg(0.12))
-        .child(
-          new Button().icon("plus", "New List").onClick(async () => {
-            const name = await promptDialog("Name the new list:", {
-              parent: cx.window,
-              title: "New List",
-            });
-            if (name == null || !name.trim()) return;
-            await createList(name);
-          }),
-        ),
+        .padX(8)
+        .padY(6)
+        .borderBottom(accent(0.2))
+        .child(new Button().icon("plus", "New List…").onClick(() => void newList())),
     )
     .child(listsBody);
 
@@ -1205,13 +1130,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     const n = list.members.length;
     return new Box()
       .flexRow()
-      .items("baseline")
+      .items("center")
       .gap(8)
-      .padX(12)
-      .padY(10)
-      .borderBottom(fg(0.1))
+      .padX(10)
+      .padY(8)
+      .borderBottom(fg(0.08))
       .cursor("pointer")
-      .hover(new Style().background(fg(0.06)))
+      .hover(new Style().background(accent(0.06)))
+      .child(new Icon("bulletlist").w(16).h(16).opacity(0.7))
       .child(new Text(list.name).style("bold"))
       .child(
         new Text(`${n} ${n === 1 ? "member" : "members"}`)
@@ -1223,30 +1149,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .onClick(() => openListFeed(list.id));
   }
 
-  // ---- List feed ------------------------------------------------------------
   async function openListFeed(id: string): Promise<void> {
     const list = (await getLists()).find((l) => l.id === id);
     if (!list) return;
     openListId.set(id);
     listMeta.set(list);
-    returnView = "listfeed";
-    bodyView.set("listfeed");
-    if (tabSel.get() !== "lists") {
-      applyingTab = true;
-      tabSel.set("lists");
-      applyingTab = false;
-    }
+    nav.drill("listfeed", list.name);
   }
 
   const listMembersSlot = bindWidget(() => {
     const list = listMeta.get();
     store.profilesVersion.get();
     store.rosterVersion.get();
-    const box = new Box().flexWrap("wrap").flexRow().gap(6).padX(10).padY(8).borderBottom(fg(0.12));
+    const box = new Box()
+      .flexWrap("wrap")
+      .flexRow()
+      .gap(6)
+      .padX(8)
+      .padY(6)
+      .borderBottom(accent(0.2));
     if (!list) return box;
     if (!list.members.length) {
       return box.child(
-        new Text("No members yet — add people from their profile.")
+        new Text("No members yet — add people from their profile's ⋯ menu.")
           .style("inline")
           .opacity(0.55)
           .italic(),
@@ -1257,11 +1182,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .inlineFlex()
         .items("center")
         .gap(4)
-        .padL(2)
         .padR(4)
-        .padY(2)
-        .border(fg(0.2))
-        .rounded(12);
+        .border(accent(0.35))
+        .background(accent(0.08));
       chip
         .child(
           new Box()
@@ -1269,7 +1192,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .items("center")
             .gap(5)
             .cursor("pointer")
-            .child(avatar(mm.pubkey, 20))
+            .child(avatar(mm.pubkey, 18))
             .child(
               new Text(
                 store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey),
@@ -1296,36 +1219,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }).flexNone();
 
   const listFeedView = viewShell("listfeed")
-    .child(backButton(() => showTopLevel("lists")))
-    .child(
-      new Box()
-        .flexNone()
-        .flexRow()
-        .items("center")
-        .gap(8)
-        .padX(10)
-        .padT(2)
-        .padB(6)
-        .borderBottom(fg(0.2), 2)
-        .child(
-          new Text()
-            .style("bold")
-            .size(em(1.1))
-            .bindText(computed(() => listMeta.get()?.name || "")),
-        )
-        .child(
-          new Box()
-            .mL("auto")
-            .inlineFlex()
-            .items("center")
-            .cursor("pointer")
-            .foreground(fg(0.6))
-            .hover(new Style().foreground(accent(1)))
-            .tooltip("List options")
-            .child(new Icon("more-h").w(18).h(18))
-            .onClick((e) => openListMenu(e.left, e.bottom)),
-        ),
-    )
     .child(listMembersSlot)
     .child(
       feedWithEmpty(
@@ -1334,109 +1227,113 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       ),
     );
 
-  function openListMenu(x: number, y: number): void {
-    const id = openListId.get();
-    if (!id) return;
-    openMenu(
-      {
-        x,
-        y,
-        menu: new Menu().replaceItems([
-          new Menu("Rename list…").icon("edit").onClick(async () => {
-            const list = (await getLists()).find((l) => l.id === id);
-            const name = await promptDialog("Rename list:", {
-              parent: cx.window,
-              title: "Rename List",
-              defaultValue: list ? list.name : "",
-            });
-            if (name != null && name.trim()) await renameList(id, name);
-          }),
-          new Menu("Delete list").icon("trash").onClick(async () => {
-            const list = (await getLists()).find((l) => l.id === id);
-            const ok = await confirmDialog(
-              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
-              { parent: cx.window, title: "Delete List", okLabel: "Delete" },
-            );
-            if (!ok) return;
-            await deleteList(id);
-            openListId.set(null);
-            showTopLevel("lists");
-          }),
-        ]),
-      },
-      desktopEnvironment(),
-    );
+  function listMenu(): Menu {
+    return new Menu().replaceItems([
+      new Menu("Rename List…").icon("edit").onClick(async () => {
+        const id = openListId.get();
+        if (!id) return;
+        const list = (await getLists()).find((l) => l.id === id);
+        const name = await promptDialog("Rename list:", {
+          parent: cx.window,
+          title: "Rename List",
+          defaultValue: list ? list.name : "",
+        });
+        if (name != null && name.trim()) {
+          await renameList(id, name);
+          nav.retitle(name.trim());
+        }
+      }),
+      new Menu("Delete List…").icon("trash").onClick(async () => {
+        const id = openListId.get();
+        if (!id) return;
+        const list = (await getLists()).find((l) => l.id === id);
+        const ok = await confirmDialog(
+          `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+          { parent: cx.window, title: "Delete List", okLabel: "Delete" },
+        );
+        if (!ok) return;
+        await deleteList(id);
+        openListId.set(null);
+        nav.back();
+      }),
+    ]);
   }
 
-  // ---- Messages (NIP-17) view -----------------------------------------------
+  // ---- Messages (NIP-17) --------------------------------------------------------
   const messagesView = viewShell("messages").child(
     new Box()
       .grow()
       .minH(0)
       .scrollY()
-      .p(14)
+      .p(10)
       .flexCol()
-      .gap(10)
-      .child(new Text().style("bold").text("Messages").size(16))
+      .gap(8)
       .child(
         new Text(
-          "Nostr DMs (NIP-17) — async private notes to an npub. For live typing/presence chat, use Buzz instead.",
+          "Private notes to an npub over Nostr relays (NIP-17). They arrive whenever the other side next looks — for live chat, use Buzz.",
         )
-          .opacity(0.7)
+          .size(12)
+          .opacity(0.65)
           .lineHeight(1.35),
       )
       .child(
-        new Input().placeholder("npub or hex pubkey…").onInput((v: string) => dmPeer.set(v.trim())),
+        new Input()
+          .flexNone()
+          .placeholder("To: npub or hex pubkey…")
+          .bindValue(dmPeer)
+          .onInput((v: string) => dmPeer.set(v.trim())),
       )
       .child(
         new TextArea()
+          .flexNone()
           .rows(3)
-          .placeholder("Write a DM…")
+          .placeholder("Write a message…")
+          .bindValue(dmDraft)
           .onInput((v: string) => dmDraft.set(v)),
       )
       .child(
-        new Button("Send DM")
-          .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
-          .onClick(async () => {
-            const raw = dmPeer.get() || "";
-            const pk = decodeNpubOrHex(raw);
-            const text = dmDraft.get().trim();
-            if (!pk || !text) return;
-            try {
-              await sendDm(pk, text);
-              dmDraft.set("");
-              dmVersion.set(dmVersion.get() + 1);
-            } catch (e) {
-              console.error("[Chirp] DM failed", e);
-            }
-          }),
+        new Box().flexRow().child(
+          new Button("Send")
+            .dialog({ primary: true })
+            .mL(autoLength())
+            .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
+            .onClick(async () => {
+              const pk = decodeNpubOrHex(dmPeer.get() || "");
+              const text = dmDraft.get().trim();
+              if (!pk || !text) return;
+              try {
+                await sendDm(pk, text);
+                dmDraft.set("");
+                dmVersion.set(dmVersion.get() + 1);
+              } catch (e) {
+                console.error("[Chirp] DM failed", e);
+              }
+            }),
+        ),
       )
       .child(
-        new Box()
-          .flexCol()
-          .gap(6)
-          .child(
-            each(
-              dmList,
-              (m) =>
-                new Box()
-                  .flexCol()
-                  .gap(2)
-                  .padY(4)
-                  .borderBottom(fg(0.1))
-                  .child(
-                    new Text()
-                      .style("inline")
-                      .size(11)
-                      .opacity(0.6)
-                      .text(
-                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now())}`,
-                      ),
-                  )
-                  .child(new Text().style("inline").text(m.text)),
-              new Box().flexCol(),
-            ),
+        new Box().flexCol().child(
+          each(
+            dmList,
+            (m) =>
+              new Box()
+                .flexCol()
+                .gap(2)
+                .padY(5)
+                .borderBottom(fg(0.08))
+                .child(
+                  new Text()
+                    .style("inline")
+                    .size(11)
+                    .opacity(0.6)
+                    .text(
+                      `${store.nameForAuthor(m.from) || shortPubkey(m.from)} → ${store.nameForAuthor(m.to) || shortPubkey(m.to)} · ${relTime(m.ts, now())}`,
+                    ),
+                )
+                .child(new Text().style("inline").text(m.text)),
+            new Box().flexCol(),
           ),
+        ),
       ),
   );
 
@@ -1451,27 +1348,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .filter((ev) => ids.has(ev.id) && ev.kind === "post")
           .sort((a, b) => b.ts - a.ts);
       }),
-      "No bookmarks yet — tap the bookmark icon on a post.",
+      emptyPanel("bookmark", "No bookmarks yet. The bookmark under a chirp saves it here."),
     ),
   );
-
-  // ---- Shared bits ----------------------------------------------------------
-  function backButton(onClick: () => void): Box {
-    return new Box()
-      .flexNone()
-      .inlineFlex()
-      .items("center")
-      .gap(6)
-      .padX(10)
-      .padY(6)
-      .m(4)
-      .border(fg(0.25))
-      .cursor("pointer")
-      .hover(new Style().background(fg(0.07)))
-      .child(new Icon("arrow-left").w(14).h(14))
-      .child(new Text("Back").style("inline"))
-      .onClick(() => onClick());
-  }
 
   function glyphName(cls: string): string {
     return (cls || "px-message").replace(/^px-/, "");
@@ -1480,29 +1359,20 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // ---- Status bar -----------------------------------------------------------
   const statusText = computed(() => {
     statusVersion.get();
-    return "nostr · " + ((networkState.get() as string) || "connecting");
+    const state = (networkState.get() as string) || "connecting";
+    const n = store.unread();
+    return n > 0 ? `${state} · ${n} new in Mentions` : state;
   });
   function bumpStatus(): void {
     statusVersion.set(statusVersion.get() + 1);
   }
 
-  // Tray attention while unread + window not foreground is wired in index.ts's
-  // effect over store.unread(); here we just expose openNotifications.
   function openNotifications(): void {
-    applyingTab = true;
-    tabSel.set("notifications");
-    applyingTab = false;
-    bodyView.set("notifications");
-    returnView = "notifications";
-    markNotificationsRead();
+    nav.selectTab("mentions");
   }
 
   function openMessages(pk?: string): void {
-    applyingTab = true;
-    tabSel.set("messages");
-    applyingTab = false;
-    bodyView.set("messages");
-    returnView = "messages";
+    nav.selectTab("messages");
     if (pk) dmPeer.set(pk);
   }
 
@@ -1511,55 +1381,172 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (ev) openThread(ev);
   }
 
-  // ---- Tab side-effects -----------------------------------------------------
-  // Reacting to tabSel drives which body view shows + per-tab side effects. A
-  // programmatic highlight (openProfile/openListFeed set tabSel with
-  // applyingTab=true) is skipped so it doesn't clobber the drilled-in target.
+  // ---- What each view does when it comes up ---------------------------------
   effect(() => {
-    const t = tabSel.get();
-    if (applyingTab) return;
-    bodyView.set(t);
-    returnView = t;
-    if (t === "profile") {
-      const m = me();
-      profilePk.set(m ? m.pubkey : null);
-    } else if (t === "notifications") {
-      markNotificationsRead();
-    } else if (t === "lists") {
-      openListId.set(null);
-      refreshLists();
-    } else if (t === "bookmarks") {
-      void refreshBookmarks();
-    } else if (t === "search") {
-      queueMicrotask(() => searchInput.focus());
-    }
+    const view = nav.view.get();
+    untrack(() => {
+      // Leaving a feed marks what it showed as seen.
+      if ((FEED_TABS as readonly string[]).includes(lastView) && lastView !== view) {
+        const feed = lastView as FeedTab;
+        const newest = feedOf[feed]().reduce((max, ev) => Math.max(max, ev.ts), 0);
+        if (newest) seenUpTo.set({ ...seenUpTo.get(), [feed]: newest });
+      }
+      lastView = view;
+      if (view === "mentions") markNotificationsRead();
+      else if (view === "lists") {
+        openListId.set(null);
+        void refreshLists();
+      } else if (view === "bookmarks") void refreshBookmarks();
+      else if (view === "find") queueMicrotask(() => searchInput.focus());
+    });
   });
 
   // ---- Assemble -------------------------------------------------------------
+  cx.action("new-chirp", () => opts.compose({ kind: "new" }), { label: "New Chirp" });
+  cx.action("find", () => nav.selectTab("find"), { label: "Find" });
+  cx.bindKeys({ n: "new-chirp", "mod+f": "find" });
+
+  // The action: looks like a field, but is a button that opens the New Chirp
+  // window (the line itself never takes typing).
+  const composeLine = new Button()
+    .inlineFlex()
+    .items("center")
+    .justify("start")
+    .gap(6)
+    .grow()
+    .minW(0)
+    .padX(7)
+    .padY(4)
+    .background(inputColor())
+    .border(fg(0.25))
+    .foreground(fg(0.5))
+    .cursor("text")
+    .hover(new Style().border(accent(0.6)).foreground(fg(0.75)))
+    .shortcut(cx.shortcut("new-chirp"))
+    .tooltip("New Chirp")
+    .ariaLabel("New Chirp")
+    .child(new Icon("pen-square").w(14).h(14))
+    .child(new Text("What's happening?").style("inline"))
+    .onClick(() => opts.compose({ kind: "new" }));
+
+  const mentionsBadge = new Badge()
+    .background(accent(0.9))
+    .foreground(bgWindow())
+    .bindText(computed(() => String(store.unread())))
+    .bindVisible(computed(() => store.unread() > 0));
+
+  const tabOptions: SegmentedOption<TabKey | "">[] = [
+    { value: "home", label: "Home", icon: "home" },
+    { value: "network", label: "Network", icon: "globe" },
+    { value: "mentions", label: "Mentions", icon: "at-sign", trailing: mentionsBadge },
+    { value: "messages", label: "Msgs", icon: "mail" },
+    { value: "find", label: "Find", icon: "search", iconOnly: true, end: true },
+  ];
+  const tabs = new Segmented<TabKey | "">(tabOptions, { variant: "strip", compact: true })
+    .bindValue(computed(() => nav.tab.get() ?? ""))
+    .onChange((value) => {
+      if (value) nav.selectTab(value);
+    });
+
+  // Where you are when drilled in: back, then the place.
+  const crumb = new Box()
+    .flexNone()
+    .flexRow()
+    .items("center")
+    .gap(4)
+    .padX(4)
+    .padY(1)
+    .background(accent(0.08))
+    .borderBottom(accent(0.2))
+    .bindVisible(computed(() => nav.crumb.get() !== null))
+    .child(
+      new Button()
+        .look("ghost")
+        .inlineFlex()
+        .items("center")
+        .gap(2)
+        .padX(4)
+        .padY(1)
+        .size(12)
+        .foreground(accent(1))
+        .tooltip("Back")
+        .child(new Icon("chevron-left").w(14).h(14))
+        .child(
+          new Text().style("inline").bindText(computed(() => nav.crumb.get()?.backLabel ?? "")),
+        )
+        .onClick(() => nav.back()),
+    )
+    .child(new Text("/").style("inline").opacity(0.4))
+    .child(
+      new Text()
+        .style("inline")
+        .weight("bold")
+        .size(12)
+        .ellipsis()
+        .minW(0)
+        .bindText(computed(() => nav.crumb.get()?.title ?? "")),
+    )
+    .child(
+      new Box()
+        .mL(autoLength())
+        .flexNone()
+        .child(
+          new Button()
+            .look("ghost")
+            .icon("more-h")
+            .tooltip("List options")
+            .ariaLabel("List options")
+            .noMenuCaret()
+            .menu(listMenu())
+            .bindVisible(computed(() => nav.view.get() === "listfeed")),
+        ),
+    );
+
   const body = new Box()
     .grow()
     .minH(0)
     .relative()
     .child(followingView)
     .child(firehoseView)
+    .child(notificationsView)
     .child(messagesView)
+    .child(searchView)
     .child(bookmarksView)
     .child(listsView)
     .child(listFeedView)
-    .child(searchView)
-    .child(notificationsView)
     .child(profileView)
     .child(hashtagView)
     .child(threadView);
+
+  // The titlebar menu: everything that is about you rather than a feed.
+  cx.window.menu(
+    new Menu().replaceItems([
+      new Menu("New Chirp…")
+        .icon("pen-square")
+        .shortcutHint(cx.shortcut("new-chirp"))
+        .onClick(() => opts.compose({ kind: "new" })),
+      new Menu().separator(),
+      new Menu("My Profile").icon("user").onClick(() => openMyProfile()),
+      new Menu("Edit Profile…").icon("edit").onClick(() => editProfile()),
+      new Menu().separator(),
+      new Menu("Bookmarks")
+        .icon("bookmark")
+        .onClick(() => nav.openMenuView("bookmarks", "Bookmarks")),
+      new Menu("Lists").icon("bulletlist").onClick(() => nav.openMenuView("lists", "Lists")),
+      new Menu().separator(),
+      new Menu("Relays & Media…").onClick(() => void openChirpSettings({ parentWin: cx.window })),
+    ]),
+  );
+  onCleanup(() => cx.window.menu(null));
 
   const root = cx.window;
   root.flexCol().fill().background(bgWindow());
   root
     .child(
-      new Segmented(TABS, { variant: "strip" })
-        .bindValue(tabSel)
-        .onChange((value) => tabSel.set(value)),
+      new Box().flexNone().flexRow().padX(8).padY(6).borderBottom(accent(0.25)).child(composeLine),
     )
+    .child(tabs)
+    .child(crumb)
     .child(body)
     .child(new StatusBar().selectable().child(new Text().bindText(statusText)));
 
@@ -1574,8 +1561,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   onCleanup(() => {
     for (const u of mediaUrls) URL.revokeObjectURL(u);
     mediaUrls.clear();
-    const m = pendingMedia.get();
-    if (m && m.url) URL.revokeObjectURL(m.url);
   });
 
   return {

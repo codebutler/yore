@@ -1,4 +1,4 @@
-// Chirp mocknostr smoke — compose, like, delete, Messages/Bookmarks tabs,
+// Chirp mocknostr smoke — compose, like, delete, the Msgs tab and Bookmarks view,
 // Cards Chat vs Message help, NIP-21 openUrl. Run from repo root:
 //   python3 dev-server.py 8078 &
 //   node scripts/chirp-smoke.mjs [port]
@@ -64,14 +64,15 @@ await page.evaluate(async (id) => {
 console.log("PASS: delete note request");
 
 const body = await chirpBodyText();
-if (!/Messages/i.test(body)) throw new Error("FAIL: Messages tab missing from Chirp UI");
-console.log("PASS: Messages tab present");
-if (!/Bookmarks/i.test(body)) throw new Error("FAIL: Bookmarks tab missing");
-console.log("PASS: Bookmarks tab present");
-if (!/Following/i.test(body) || !/Network/i.test(body)) {
-  throw new Error("FAIL: Following/Network tabs missing");
+if (!/Msgs/i.test(body)) throw new Error("FAIL: Msgs tab missing from Chirp UI");
+console.log("PASS: Msgs tab present");
+// Bookmarks moved to the titlebar menu; its view is still in the window.
+if (!/No bookmarks yet/i.test(body)) throw new Error("FAIL: Bookmarks view missing");
+console.log("PASS: Bookmarks view present");
+if (!/Home/i.test(body) || !/Network/i.test(body) || !/Mentions/i.test(body)) {
+  throw new Error("FAIL: Home/Network/Mentions tabs missing");
 }
-console.log("PASS: Following + Network tabs present");
+console.log("PASS: Home + Network + Mentions tabs present");
 
 const cardsHelp = await page.evaluate(async () => {
   const res = await fetch(new URL("apps/cards/help.md", location.href).href);

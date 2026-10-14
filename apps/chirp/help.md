@@ -4,11 +4,35 @@ Chirp is a **Nostr client**. Notes, likes, follows, profiles, and DMs travel
 over public Nostr relays (via NDK). Your identity is the desktop secp256k1
 key — the same pubkey verifies in Damus, Primal, and other clients.
 
-## Home = Following
+## The window
 
-The **Following** tab is home. Empty Following is normal for a new key —
-paste an npub on someone’s profile and Follow. **Network** is an optional,
-throttled sample of public notes (not your default landing tab).
+Chirp is a narrow pager window:
+
+- **What's happening?** at the top opens a **New Chirp** window. Press
+  **N** anywhere in Chirp for the same thing. Send with the button or
+  **Ctrl+Enter** (⌘↩ on a Mac).
+- The **tabs** switch views: **Home** (people you follow), **Network** (a
+  throttled sample of public notes), **Mentions** (replies, @mentions, likes
+  and reposts of your chirps; the badge counts what's new) and **Msgs**
+  (private messages). **Find** sits at the right end of the strip; **Ctrl+F**
+  jumps there.
+- Open a thread, a profile or a #tag and a thin band under the tabs shows
+  where you are, with **◂** to go back. Clicking the current tab again also
+  takes you back to it.
+- The **titlebar menu** (click "Chirp ▾") holds My Profile, Edit Profile,
+  Bookmarks, Lists and Relays & Media.
+
+Empty Home is normal for a new key: browse Network, open someone's profile,
+and Follow.
+
+## Posting, replying, quoting
+
+Each opens its own small window, like an instant message: **Reply** (the
+speech bubble under a note), **Repost ▸ Quote…** (a repost with your
+comment), or **New Chirp**. Plain **Repost** sends right away. A note's
+**time** opens its thread; **⋯** has Open Thread, the author's profile, and
+Mute (or Delete on your own notes). Notes that arrived since you last left
+Home or Network are tinted with a bar on the left.
 
 ## Messages vs Buzz
 
@@ -37,8 +61,7 @@ media proxy under COEP).
 Attach images/video/audio from the composer. Uploads prefer a Blossom server
 (BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
 falls back to a same-origin SW upload (`/media-upload`) so attach still works
-(weaker interop). Display under COEP uses `/media-proxy`. **Profile →
-Settings…** holds the NIP-65 relay list editor, the Blossom server list, and
+(weaker interop). Display under COEP uses `/media-proxy`. **Relays & Media…** in the titlebar menu holds the NIP-65 relay list editor, the Blossom server list, and
 the upload audit log with per-row delete (best-effort per server — mirrors
 may remain).
 

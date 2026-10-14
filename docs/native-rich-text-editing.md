@@ -4349,12 +4349,13 @@ set of rules.
 Kept current at the end of every step so a fresh agent can resume from this
 file alone. Box numbers are the Goal's.
 
-**Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
-clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts,
-the document window natively, Skia form controls, hugging rows) — merged.
-3e (text drag and drop) is #1676, `feat/page-skia-drag`. Work continues on branches from main (or stacked
-on the open step), one PR per step.
+**Merged:** #1488 (mount), #1489 (2a native input), #1524 (2b clipboard,
+context menu, find), #1530 (3a blocks and inline marks), #1535 (3b tables
+and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts, the
+document window natively, Skia form controls, hugging rows), #1676 (3e text
+drag and drop), #1677 (4 native Print), #1680 (5 foreign paste and merged
+cells), #1683 (6 file drops). No PR is open. Work continues on branches from
+`origin/main`, one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
 seam; foreign paste → normalize in shared code, admit colspan/rowspan;
@@ -4364,25 +4365,35 @@ collaboration → vendored libdatachannel over Bun FFI behind Trystero's
 `RTCPeerConnection` seam; accessibility → an NSAccessibility bridge for the
 whole desktop. Nothing is open for Eric.
 
-**Exact state at hand-off (2026-10-14):**
-- **#1656** (3d) merged; its PDF export leases the presented layout
-  (`SkiaRichPresentation.lease`). A 73-app native before/after sweep showed
-  only the intended Select/field changes; the sweep is now
-  `scripts/native/app-sweep.ts` (one desktop process per app; diff two runs
-  with `scripts/visual/png-diff.mjs`).
-- **#1676** (3e, text drag and drop) merged.
-- **#1677** (step 4, native Print) open, auto-merge on.
-- **Step 4, native Print** (`feat/page-native-print`): see "Native Print
-  (step 4)". The FFI library for it is built into
-  `~/Library/Caches/Yore Native/pc-agent-ffi-print` by
-  `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
-- **Step 5, foreign paste + merged cells:** #1680 merged, see "Foreign
-  paste and merged cells".
-- **Step 6, file drops:** `feat/page-file-drop`, see "File drops (step 6)".
-- **Next steps, in order:** collaboration (box 4), accessibility and the
-  SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
-  field × clear button and Find button pressed state, browser PDF export,
-  browser Page printing 0.933× small, native Print of non-document widgets).
+**Exact state at hand-off (2026-10-14, after #1683):**
+- Main has steps 1–6. Nothing is in flight; no branch carries unmerged work.
+  Read "Native Print (step 4)", "Foreign paste and merged cells (step 5)" and
+  "File drops (step 6)" for what each did and its gaps.
+- **Tools:** the per-app native sweep is `scripts/native/app-sweep.ts`
+  (one desktop process per app; diff two runs with
+  `scripts/visual/png-diff.mjs`). Native GPU journeys:
+  `scripts/native/page{,-blocks,-document,-editing,-clipboard,-drag,-print,-paste,-file-drop}-gpu.test.ts`
+  (13 tests); their browser halves are in `docs/repros/` (`page-blocks.mjs`
+  `runSpans`/`runPaste`, `page-print.mjs` + `print-to-pdf.ts`,
+  `page-file-drop-browser.ts`, `page-editing-browser.ts`). The FFI library
+  built from main is `~/Library/Caches/Yore Native/pc-agent-ffi`
+  (`pc-agent-build-ffi.mjs` rebuilds it; rebuild after any change under
+  `sdk/platform/native/`).
+- **Rulings recorded in the Goal (box 9)** include one change to the plan: a
+  dropped file's `file:` link shows the file in Filer rather than opening it.
+- **Next steps, in order:** collaboration (box 4: vendored libdatachannel
+  over Bun FFI behind Trystero's `RTCPeerConnection` seam, then YoreLink
+  share/join with a native Page as host and as peer against a browser Page);
+  accessibility (box 5: an NSAccessibility bridge for the retained tree —
+  `sdk/platform/native/skia/text-accessibility.mm` already exposes the
+  focused text field and is the place to grow from); the SkParagraph patch
+  (box 5: one shared patch in `vendor/canvaskit/patches` for the 0.21px
+  letter-spacing shift and the doubled baseline shift, both builds); the box
+  6 leftovers (tall-object caret, Find field × clear button and Find button
+  pressed state, browser PDF export, browser Page printing 0.933× small,
+  native Print of non-document widgets, native shutdown closing Page's
+  editor before its last save, Skia paragraph `break-all`/`wrapAnywhere`
+  which a native Filer preview of a selected file needs).
 - **CI note (2026-10-14):** main's CI for #1677 hung in `bun run test`
   after `desktop-runtime-context.test.ts` for 1h40m (no `timeout-minutes`,
   so the default 6 hours) and blocked the single lima runner; it was

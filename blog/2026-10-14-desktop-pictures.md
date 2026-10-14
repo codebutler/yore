@@ -151,6 +151,11 @@ showing that picture instead of the word "Other…". The two credit lines
 first ran together into one, because a `\n` inside a `Text` collapses like
 any HTML whitespace. `.preWrap()` fixed it.
 
+With a fourth section, the Appearance window had grown taller than a small
+screen. It's now a property sheet with three tabs, Theme, Desktop and
+Windows, using `TabbedPane`'s connected look. Every page shares the tallest
+page's height, so switching tabs never resizes the window.
+
 ## Lessons
 
 - **Put a feature in the layer it belongs to, not the nearest similar one.**

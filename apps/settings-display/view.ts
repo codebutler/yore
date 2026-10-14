@@ -1,5 +1,6 @@
-// Appearance control panel — system accent color, the desktop picture,
-// window effects (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
+// Appearance control panel — a property sheet of three tabs: Theme (the
+// system accent color), Desktop (the desktop picture) and Windows (window
+// effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
 // their controls stay disabled with a short explanation. UI sounds,
 // snap-to-grid and accent remain available.
@@ -19,6 +20,7 @@ import {
   Button,
   Frame,
   Image,
+  TabbedPane,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -150,7 +152,7 @@ function pictureSection(cx: ViewCx): Frame {
   );
 
   // Turning it on starts dark mode on the same picture, ready to change.
-  const darkBox = new Checkbox("Different picture in dark mode")
+  const darkBox = new Checkbox("Different in dark mode")
     .bindEnabled(computed(() => current.get() !== null))
     .bindChecked(hasDark)
     .onChange((on) => {
@@ -247,6 +249,14 @@ function pictureSection(cx: ViewCx): Frame {
     .child(new Box().flexRow().items("start").gap(10).child(previews).child(controls))
     .child(credit);
 }
+
+type AppearanceTab = "theme" | "desktop" | "windows";
+const TABS: ReadonlyArray<{ value: AppearanceTab; label: string }> = [
+  { value: "theme", label: "Theme" },
+  { value: "desktop", label: "Desktop" },
+  { value: "windows", label: "Windows" },
+];
+const PAGE_HEIGHT = 340;
 
 export interface DisplayView {
   refresh(): void;
@@ -399,7 +409,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     labelAlign: "left",
   });
 
-  const theme = new Frame("Theme").gap(4).child(
+  const theme = new Frame("Accent color").gap(4).child(
     (() => {
       const colorRow = new FormRow("Color", accentPicker(accent), {
         labelWidth: 44,
@@ -436,20 +446,20 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
+  const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).children(frames);
+  const tab = signal<AppearanceTab>("theme");
+  const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
+    .bindValue(tab)
+    .onChange((value) => tab.set(value))
+    .pane("theme", page(theme))
+    .pane("desktop", page(pictureSection(cx)))
+    .pane("windows", page(effects, placement));
+  // Every page shares the tallest one's height (Windows), so switching tabs
+  // never resizes the window.
+  tabs.panes.h(PAGE_HEIGHT);
+
   const root = cx.window;
-  root
-    .title("Appearance")
-    .gap(12)
-    .padY(12)
-    .padX(14)
-    .size(16)
-    .minW(480)
-    .maxW(480)
-    .foreground(fg(0.9))
-    .child(theme)
-    .child(pictureSection(cx))
-    .child(effects)
-    .child(placement);
+  root.title("Appearance").p(8).size(16).minW(480).maxW(480).foreground(fg(0.9)).child(tabs);
 
   return { root, refresh };
 }

@@ -113,6 +113,8 @@ function sizeLabel(bytes: number): string {
 }
 
 // A desktop open still makes a separate window for a different folder.
+// `reveal` is a path in the folder to select when its window opens (a
+// `file:` link shows its file this way rather than running it).
 export async function openFiler(
   path = "/",
   transfer?: {
@@ -124,6 +126,7 @@ export async function openFiler(
       readonly height: number;
     };
   },
+  reveal?: string,
 ): Promise<unknown> {
   path = normalizePath(path);
   const start = await vfsStat(path).catch(() => null);
@@ -377,7 +380,7 @@ export async function openFiler(
     tabOwners.set(tab.id, { detach: detachTab });
   }
 
-  function addTab(id: string, path: string): FolderTab {
+  function addTab(id: string, path: string, selected?: string): FolderTab {
     const tab: FolderTab = {
       id: `filer-tab-${++tabSequence}`,
       title: signal(pathLabel(path)),
@@ -386,7 +389,7 @@ export async function openFiler(
       currentId: id,
       currentPath: path,
       nav: null!,
-      selectedPaths: new Set(),
+      selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
       lastEntries: [],
       findVisible: false,
@@ -542,7 +545,7 @@ export async function openFiler(
       height: transfer.rect.height,
     });
     adoptTab(transfer.transferred);
-  } else addTab(startId, startPath);
+  } else addTab(startId, startPath, reveal);
 
   win.onKey((key) => {
     const tab = current();

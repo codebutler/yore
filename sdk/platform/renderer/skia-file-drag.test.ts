@@ -735,3 +735,44 @@ test("a changed selection cannot export an earlier asynchronous snapshot", async
     app.dispose();
   }
 });
+
+test("a widget that allows file drops takes OS files as the paths the desktop imported", async () => {
+  const { setExternalFileHost } = await import("../../gui/internal/external-file-host.ts");
+  const imported: string[][] = [];
+  setExternalFileHost({
+    import: async (files) => {
+      const paths = files.map((file) => `/Home/Desktop/${file.name}`);
+      imported.push(paths);
+      return paths;
+    },
+    reportError() {},
+  });
+  const app = fixture();
+  try {
+    const drops: { paths: string[]; x: number; y: number }[] = [];
+    app.target
+      .allowDrop()
+      .dropFilter("files")
+      .onDrop((e) => drops.push({ paths: e.paths, x: e.x, y: e.y }));
+    const accept = app.renderer.acceptExternalFileDrop(150, 20);
+    expect(accept).not.toBeNull();
+    expect(accept!([{ name: "a.txt", mime: "text/plain", bytes: new Uint8Array([97]) }])).toBe(
+      true,
+    );
+    for (let tick = 0; tick < 10 && !drops.length; tick++) await Bun.sleep(1);
+    expect(imported).toEqual([["/Home/Desktop/a.txt"]]);
+    // Where it landed, in the widget's own pixels (it sits at x = 100).
+    expect(drops).toEqual([{ paths: ["/Home/Desktop/a.txt"], x: 50, y: 20 }]);
+  } finally {
+    app.dispose();
+    setExternalFileHost(null);
+  }
+  // Without a desktop to import them, outside files are refused.
+  const bare = fixture();
+  try {
+    bare.target.allowDrop().dropFilter("files");
+    expect(bare.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+  } finally {
+    bare.dispose();
+  }
+});

@@ -9,6 +9,8 @@
 // releasing press makes is part of the drag (swallowsClick). A dashed outline follows the pointer: accent over a target, dim
 // elsewhere. Files dragged in from Filer or the desktop drop on a widget
 // whose filter takes files (the renderer's file-drop target): Drop only.
+// Files from outside Yore land the same way once the desktop has imported
+// them (external-file-host.ts).
 //
 // Nothing here waits for a handler: acceptance is allowDrop + dropFilter, so
 // a script's handler (a worker VM's) may run after the step that raised it.
@@ -33,6 +35,7 @@ import {
   type DropFilter,
 } from "./drag-rules.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import { externalFileHost } from "./external-file-host.ts";
 
 /** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
  *  that arms it, each pointer report it follows, the targets it gathered,
@@ -125,11 +128,24 @@ const targets = new Map<Widget, DropFilter>();
 export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
   if (filter === null) targets.delete(widget);
   else targets.set(widget, filter);
+  // Files from outside Yore are taken only where a desktop can import them;
+  // elsewhere the drop shows it is refused.
+  const outside = externalFileHost();
   widgetKernel(widget).fileDropTarget(
     filter !== null && takes(filter, "files")
       ? {
           dropEffect: "copy",
           onDrop: (paths, point) => dropFiles(widget, paths, point),
+          ...(outside
+            ? {
+                onExternalDrop: async (files, point) => {
+                  const paths = await outside.import(files);
+                  dbg("outside files", who(widget), paths);
+                  if (paths.length && targets.has(widget)) dropFiles(widget, paths, point);
+                },
+                onExternalDropError: (error) => outside.reportError(error),
+              }
+            : {}),
         }
       : null,
   );

@@ -21,12 +21,15 @@ import { skiaRichParagraphPlan, skiaRichTypography } from "./skia-rich-plan.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
-import { isRichEmbed } from "./rich-text-embeds.ts";
+import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
 import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
+import { richTableGrid } from "./rich-table-grid.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import {
   richClipartBox,
   richClipartSource,
+  richPictureBox,
+  richPictureBytes,
   richEmbedPlacement,
   richFancyTextSvg,
   richSvgRatio,
@@ -290,6 +293,8 @@ export async function prepareSkiaRichProfile(
    * them) and the text of a file Clipart names. Without it, art is refused. */
   objects?: {
     svg(source: string): SkiaSvgDocument;
+    /** A raster image (a picture's bytes), drawn the way SVG art is. */
+    image(bytes: Uint8Array): SkiaSvgDocument;
     read(path: string, signal: AbortSignal): Promise<string>;
   },
   look: RichTextProfileLook = RICH_TEXT_PROFILE_LOOKS["word-processor"],
@@ -364,7 +369,7 @@ export async function prepareSkiaRichProfile(
 
   // ── embedded art, resolved before anything is shaped ──
   interface Art {
-    readonly kind: "fancytext" | "clipart";
+    readonly kind: "fancytext" | "clipart" | "picture";
     readonly document: SkiaSvgDocument;
     readonly width: number;
     readonly height: number;
@@ -394,6 +399,16 @@ export async function prepareSkiaRichProfile(
           height: document.height,
           placement,
         });
+      } else if (richEmbedKind(node) === "picture") {
+        const document = objects.image(richPictureBytes(node));
+        // `max-width: 100%` of the page's text column.
+        const room = width - padding.left - padding.right - 4;
+        const size = richPictureBox(
+          node,
+          { width: document.width ?? 0, height: document.height ?? 0 },
+          room,
+        );
+        arts.set(node, { kind: "picture", document, ...size, placement });
       } else {
         const clip = richClipartSource(node);
         const svg = clip.kind === "svg" ? clip.source : await objects.read(clip.path, signal);
@@ -480,40 +495,6 @@ export async function prepareSkiaRichProfile(
       rows[rows.length - 1].push(...pending);
     }
     return rows;
-  };
-
-  /** The table's cell grid (HTML's table model): each cell in document order
-   * takes the first column its row has free and the columns and rows it
-   * spans; a `rowspan` of 0 reaches the last row. */
-  const tableGrid = (rows: readonly (readonly TableItem[])[]) => {
-    // Each column's first row not yet held by a cell from above: placing a
-    // cell costs its column span, however many rows it spans (a pasted
-    // table's spans are not trusted to be small).
-    const freeFrom: number[] = [];
-    const cells: { column: number; colSpan: number; rowSpan: number }[] = [];
-    let columns = 0;
-    const span = (value: string | undefined, fallback: number, most: number) => {
-      const count = value === undefined ? fallback : Number.parseInt(value, 10);
-      return Number.isFinite(count) ? Math.min(most, Math.max(1, count)) : fallback;
-    };
-    rows.forEach((row, rowIndex) => {
-      let column = 0;
-      for (const entry of row) {
-        if (entry.kind !== "cell") continue;
-        const attributes = entry.cell.node.attributes;
-        while ((freeFrom[column] ?? 0) > rowIndex) column++;
-        // HTML's limits: 1000 columns, 65534 rows (and never past the last).
-        const colSpan = span(attributes.colspan, 1, 1000);
-        const rest = rows.length - rowIndex;
-        const rowSpan =
-          attributes.rowspan === "0" ? rest : span(attributes.rowspan, 1, Math.min(rest, 65534));
-        for (let c = column; c < column + colSpan; c++) freeFrom[c] = rowIndex + rowSpan;
-        cells.push({ column, colSpan, rowSpan });
-        column += colSpan;
-        columns = Math.max(columns, column);
-      }
-    });
-    return { cells, columns };
   };
 
   // ── boxes (horizontal geometry and paint; vertical waits for shaping) ──
@@ -656,7 +637,11 @@ export async function prepareSkiaRichProfile(
     const left = parent.left + margin.left;
     const right = parent.right + margin.right;
     const rows = tableRows(item);
-    const grid = tableGrid(rows);
+    const grid = richTableGrid(
+      rows.map((row) =>
+        row.flatMap((entry) => (entry.kind === "cell" ? [entry.cell.node.attributes] : [])),
+      ),
+    );
     const count = grid.columns;
     const widths = columns?.get(item.node);
     // Measuring, every cell is as wide as the table could be.

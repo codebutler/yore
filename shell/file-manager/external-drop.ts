@@ -22,6 +22,8 @@
 import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { reportFileOperation } from "./file-operations.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { setExternalFileHost } from "../../sdk/gui/internal/external-file-host.ts";
 import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.js";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-core.ts";
@@ -278,10 +280,25 @@ function createImportSession() {
   };
 }
 let importSession = createImportSession();
+/** Where files dropped from outside on a window (not on a folder) land: the
+ *  Desktop, as when they are dropped on the desktop itself. */
+export const OUTSIDE_DROP_FOLDER = "/Home/Desktop";
+
 export function beginExternalDropImports(): () => Promise<void> {
   if (importSession.closing) importSession = createImportSession();
   const owned = importSession;
-  return () => owned.dispose();
+  // Any widget that allows file drops takes files from outside Yore too.
+  setExternalFileHost({
+    import: (files) => owned.import(files, OUTSIDE_DROP_FOLDER).catch(() => []),
+    reportError: (error) =>
+      notify(
+        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+  });
+  return () => {
+    setExternalFileHost(null);
+    return owned.dispose();
+  };
 }
 export function importDropFilesInto(files: File[], destFolder: string): Promise<string[]> {
   return importSession.import(files, destFolder);

@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `b455264434bada65633d77e20d5dbeeca0bf879f` (2026-10-14).
+- **Vendored snapshot:** fork commit `e6465dc95270170f81ebae087fd4983c8d258148` (2026-10-14).
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.

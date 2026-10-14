@@ -880,6 +880,24 @@ The fix treats a tagged handle naming the bar's own resource as the bar. The
 regression test loads `calc.exe`'s menu, checks an item through the tagged
 handle and reads it back from the dropdown. It fails without the fix.
 
+Then the unit tier: 1517 tests. In this sandbox upstream's own `main` fails
+dozens of them: game assets that aren't checked in, a macOS Chrome path, a
+browser that isn't there. So a red test on the merge meant nothing by itself.
+Every failure was run again on upstream alone, and only the ones upstream
+passed counted. There were eight. Two were real bugs. Upstream's default
+dialog erase returned the fill's result, 0 when the window has no surface
+yet, and the fork's sender reads 0 as "nobody erased it" and erases again. The
+other was the harness mounting stock icons through a helper that also
+creates every system module stub, so a test of a *missing* `opengl32.dll`
+found one. The other six were upstream tests that assumed upstream's
+behaviour where the fork had moved on. `DrawIcon` draws at SM_CXICON, as
+Wine's does (two tests). A host `WM_CHAR` reaches only a thread that calls
+`TranslateMessage`. The fork's 4096-window tables moved one region past a
+test's 512 KB fake memory. A WS2_32 ordinal the test used as "unsupported" is
+`WSAIsBlocking`, which the fork implements. And the MDI test hit-tested
+upstream's painted buttons, which the merge removed. Each test now checks what
+it meant to check, by a route that doesn't depend on the difference.
+
 I made one mistake of my own along the way. I grepped the fork's tests for
 `test_call_*` names that were no longer exported, found eight, and opted those
 APIs into the generated helpers. The tests then failed with *duplicate*
@@ -903,6 +921,9 @@ range is a lifetime budget, because handles are never reused.
   one side stored a bar by resource ID and the other looked it up by tagged
   handle. Compare the merged build with both parents on a real program, and
   open its menus.
+- **A failing test means nothing until the baseline is run.** When upstream's
+  own `main` is red in your environment, run each failure there first, and
+  only investigate the ones that differ.
 - **Provenance notes rot silently.** A list of "patches we carry" is a claim,
   and after a lossy merge it can be false for months. Verify each entry by
   running the program the fix was for, not by grepping.

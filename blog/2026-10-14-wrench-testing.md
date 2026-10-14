@@ -101,7 +101,7 @@ this one pair.
 generated adapter takes no caller context, so it can't ask which test is
 calling. The trade: `Fake.*` reads the *active* test, and test runs are
 serialized page-wide. A second Run Tests in another Wrench window waits, and
-its panel says whose tests it's waiting for.
+its panel says it is waiting for another test run.
 
 That trade came back to bite. A background security review found that
 because the active test lived behind a page-global hook, any other Wren
@@ -133,7 +133,7 @@ selected test's failure, Wren stack and own printed output beside it; a ▶ in
 the editor gutter on every `test`/`describe` line, tinted by its last
 result; squiggles on failing lines; Run tests on save; and Debug Test.
 
-![Debug Test stopped at a failing Expect, showing Expected 801 and Received 800](assets/2026-10-14-wrench-testing/debug-test-failure.png)
+![Debug Test stopped at a failing Expect, showing Expected 801 and Received 800](./assets/2026-10-14-wrench-testing/debug-test-failure.png)
 
 A failing `Expect` under Debug Test raises the same Run-time error sheet a
 normal Run does, with Debug, Continue and End. One debugging session per
@@ -157,13 +157,13 @@ desktop's fonts; the PNG is compared with the project resource
 `snapshots/opening.png`. A missing one is stored and the test marked *new*.
 A different one fails with a pixel count, and the panel opens a review.
 
-![The snapshot review: Expected, Actual and Difference side by side, with Accept and Reject](assets/2026-10-14-wrench-testing/snapshot-side-by-side.png)
+![The snapshot review: Expected, Actual and Difference side by side, with Accept and Reject](./assets/2026-10-14-wrench-testing/snapshot-side-by-side.png)
 
 The review is `ImageDiffView`, a toolkit widget with Side by side,
 Difference, Onion skin, Swipe and Zoom (with a per-pixel readout), and
 Next/Previous Change that outlines each changed region.
 
-![Zoom on a changed disc, outlined, with the pixel readout](assets/2026-10-14-wrench-testing/snapshot-zoom.png)
+![Zoom on a changed disc, the change outlined in the accent colour](./assets/2026-10-14-wrench-testing/snapshot-zoom.png)
 
 Things that went wrong on the way:
 

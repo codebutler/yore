@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { NativeFontCollection } from "./native-font-collection.ts";
+import { NATIVE_FONT_ROLES, NativeFontCollection } from "./native-font-collection.ts";
+import { SkiaText } from "./skia-text.ts";
+import {
+  CORE_FONT_ASSETS,
+  CORE_FONT_FACES,
+  DOCUMENT_FONT_FACES,
+  loadCoreFontAssets,
+  type BundledFontFace,
+} from "../font-assets.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -63,4 +71,96 @@ test("document font aliases are captured, validated, and never silently resolved
   }
   expect(() => fonts.captureFamilies(["primary"])).toThrow("disposed");
   expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("disposed");
+});
+
+const readAsset = async (path: string) =>
+  new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+
+test("the core assets give every typography role a stack CanvasKit loads", async () => {
+  const assets = await loadCoreFontAssets(readAsset);
+  const fonts = new NativeFontCollection(kit, assets);
+  try {
+    for (const role of NATIVE_FONT_ROLES)
+      expect(fonts.familiesFor(role)).toEqual(
+        (CORE_FONT_ASSETS[role] as readonly BundledFontFace[]).map((face) => face.id),
+      );
+    // One family per face id, its style files included.
+    expect(fonts.provider.countFamilies()).toBe(Object.keys(CORE_FONT_FACES).length);
+    // Native resolves document names through the OS; with neither system
+    // fonts nor bound document families, a name is refused, not guessed.
+    expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("unavailable");
+  } finally {
+    fonts.dispose();
+  }
+});
+
+test("each bundled face draws its own sample, and bold handwriting is the real bold cut", async () => {
+  const assets = await loadCoreFontAssets(readAsset);
+  for (const face of Object.values(CORE_FONT_FACES)) {
+    const missing: number[] = [];
+    const text = new SkiaText(
+      kit,
+      { faces: { [face.id]: assets.faces[face.id] }, stacks: { ui: [face.id] } },
+      { missingGlyphs: ({ codePoint }) => missing.push(codePoint) },
+    );
+    try {
+      expect(text.measure(face.probe, { family: "ui", size: 16 }).width).toBeGreaterThan(0);
+      expect({ face: face.id, missing }).toEqual({ face: face.id, missing: [] });
+    } finally {
+      text.dispose();
+    }
+  }
+  // Bold handwriting draws Comic Neue Bold, whose advances differ from the
+  // regular cut's; a host with the regular file alone synthesizes bold over
+  // the regular advances.
+  const id = CORE_FONT_FACES.comicNeue.id;
+  const [regularFile] = assets.faces[id] as readonly ArrayBuffer[];
+  const boldWidth = (faces: ArrayBuffer | readonly ArrayBuffer[]) => {
+    const text = new SkiaText(kit, { faces: { [id]: faces }, stacks: { handwriting: [id] } });
+    try {
+      const style = { family: "handwriting", size: 32 } as const;
+      return {
+        regular: text.measure("Dear diary", style).width,
+        bold: text.measure("Dear diary", { ...style, weight: "bold" }).width,
+      };
+    } finally {
+      text.dispose();
+    }
+  };
+  const synthesized = boldWidth(regularFile);
+  const real = boldWidth(assets.faces[id]);
+  expect(real.regular).toBe(synthesized.regular);
+  expect(synthesized.bold).toBe(synthesized.regular);
+  expect(real.bold).not.toBe(real.regular);
+});
+
+test("a host without system fonts resolves its bound document families to bundled faces", async () => {
+  const assets = await loadCoreFontAssets(readAsset, { documentFamilies: true });
+  const fonts = new NativeFontCollection(kit, assets);
+  try {
+    expect(fonts.resolveSystemFamily("Times New Roman")).toEqual(["document-liberation-serif"]);
+    // CSS family names match case-insensitively.
+    expect(fonts.resolveSystemFamily("arial")).toEqual(["document-liberation-sans"]);
+    expect(fonts.resolveSystemFamily("Courier New")).toEqual(["document-liberation-mono"]);
+    // An unbound family is not found, as an uninstalled one is in the DOM.
+    expect(fonts.resolveSystemFamily("Georgia")).toBeNull();
+    expect(fonts.captureFamilies(["document-liberation-serif"])).toEqual([
+      "document-liberation-serif",
+    ]);
+    expect(fonts.provider.countFamilies()).toBe(
+      Object.keys(CORE_FONT_FACES).length + Object.keys(DOCUMENT_FONT_FACES).length,
+    );
+  } finally {
+    fonts.dispose();
+  }
+  expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("disposed");
+});
+
+test("document family stacks are validated like role stacks", () => {
+  expect(
+    () => new NativeFontCollection(kit, { ...valid, documentFamilies: { Times: ["missing"] } }),
+  ).toThrow("unavailable");
+  expect(
+    () => new NativeFontCollection(kit, { ...valid, documentFamilies: { Times: [] } }),
+  ).toThrow("empty");
 });

@@ -105,11 +105,16 @@ export async function createBrowserSkiaDesktop(
     cleanups.push(() => field.remove());
 
     const kit = await createBrowserCanvasKitLoader(document)();
-    const fonts = await loadCoreFontAssets(async (path) => {
-      const response = await view.fetch(new URL(path, document.baseURI));
-      if (!response.ok) throw new Error(`Font ${path}: HTTP ${response.status}`);
-      return response.arrayBuffer();
-    });
+    // A page has no system fonts to hand CanvasKit, so a document's named
+    // families (Page's Times New Roman) resolve to bundled faces instead.
+    const fonts = await loadCoreFontAssets(
+      async (path) => {
+        const response = await view.fetch(new URL(path, document.baseURI));
+        if (!response.ok) throw new Error(`Font ${path}: HTTP ${response.status}`);
+        return response.arrayBuffer();
+      },
+      { documentFamilies: true },
+    );
     const text = new SkiaText(kit, fonts);
     cleanups.push(async () => {
       await text.layoutsSettled();

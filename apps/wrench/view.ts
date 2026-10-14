@@ -146,6 +146,7 @@ import {
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import { testMarks, type TestsModel } from "./tests-model.ts";
+import { groupResources } from "./snapshot-review.ts";
 import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
@@ -4350,6 +4351,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const RECORDS_FOLDER = "*records";
   const TESTS_FOLDER = "*tests";
   const RESOURCES_FOLDER = "*resources";
+  const SNAPSHOTS_FOLDER = "*snapshots";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -4386,6 +4388,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const explorerNodes = computed((): TreeNode[] => {
     const p = project.project.get();
     const libs = libraryNodes.get();
+    const resources = groupResources(p.resources ?? []);
     return [
       {
         id: EXPLORER_ROOT,
@@ -4482,17 +4485,35 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
-          ...(p.resources?.length
+          ...(resources.program.length
             ? [
                 {
                   id: RESOURCES_FOLDER,
                   label: "Resources",
                   icon: "folder",
                   renamable: false,
-                  children: p.resources.map((resource) => ({
-                    id: `*resource:${resource.name}`,
-                    label: resource.name,
+                  children: resources.program.map((name) => ({
+                    id: `*resource:${name}`,
+                    label: name,
                     icon: "file-text",
+                    renamable: false,
+                  })),
+                },
+              ]
+            : []),
+          // The tests' picture snapshots: the project keeps them, the
+          // program never reads them (Make App leaves them out).
+          ...(resources.snapshots.length
+            ? [
+                {
+                  id: SNAPSHOTS_FOLDER,
+                  label: "Snapshots",
+                  icon: "folder",
+                  renamable: false,
+                  children: resources.snapshots.map((snap) => ({
+                    id: `*resource:${snap.resource}`,
+                    label: snap.name,
+                    icon: "image",
                     renamable: false,
                   })),
                 },

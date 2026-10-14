@@ -6,7 +6,11 @@
 // the test drew, Reject throws it away — over the store and the Tests
 // model. Headless: no widgets.
 
-import { projectResource, snapshotResourceName } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  SNAPSHOT_PREFIX,
+  projectResource,
+  snapshotResourceName,
+} from "../../sdk/wren/runtime/project-model.ts";
 import type { SnapshotStore } from "../../sdk/wren/runtime/testing/snapshots.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { TestsModel } from "./tests-model.ts";
@@ -28,6 +32,25 @@ export function projectSnapshots(store: ResourceStore): SnapshotStore {
       if (refused) throw new Error(refused);
     },
   };
+}
+
+/** A project's resources as the Explorer groups them: the program's own,
+ *  and its tests' snapshots apart, each by the name a test gave it
+ *  (`snapshots/empty board.png` → `empty board`). */
+export function groupResources(resources: readonly { readonly name: string }[]): {
+  readonly program: readonly string[];
+  readonly snapshots: readonly { readonly resource: string; readonly name: string }[];
+} {
+  const program: string[] = [];
+  const snapshots: { resource: string; name: string }[] = [];
+  for (const { name } of resources)
+    if (name.startsWith(SNAPSHOT_PREFIX))
+      snapshots.push({
+        resource: name,
+        name: name.slice(SNAPSHOT_PREFIX.length).replace(/\.png$/, ""),
+      });
+    else program.push(name);
+  return { program, snapshots };
 }
 
 /** The Tests panel's review of snapshots. Each returns null, or why the

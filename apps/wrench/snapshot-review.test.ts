@@ -4,7 +4,7 @@ import { blankProject, projectResource } from "../../sdk/wren/runtime/project-mo
 import type { SnapshotEntry, SnapshotImage } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import { createProjectStore } from "./project-store.ts";
-import { projectSnapshots, snapshotReview } from "./snapshot-review.ts";
+import { groupResources, projectSnapshots, snapshotReview } from "./snapshot-review.ts";
 import { createTestsModel, rowId } from "./tests-model.ts";
 
 const CODE = `import "wren-testie/testie" for Testie
@@ -188,5 +188,22 @@ test("Accept All leaves the snapshots an earlier run left on rows a filtered rer
     expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(7).png);
     // Still reviewable one by one.
     expect(tests.waitingSnapshots.get().map((w) => w.entry.name)).toEqual(["a"]);
+  });
+});
+
+test("the Explorer groups snapshots apart from the program's resources, by the name a test gave", () => {
+  expect(
+    groupResources([
+      { name: "Help.md" },
+      { name: "snapshots/empty board.png" },
+      { name: "data.json" },
+      { name: "snapshots/start.png" },
+    ]),
+  ).toEqual({
+    program: ["Help.md", "data.json"],
+    snapshots: [
+      { resource: "snapshots/empty board.png", name: "empty board" },
+      { resource: "snapshots/start.png", name: "start" },
+    ],
   });
 });

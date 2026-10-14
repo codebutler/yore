@@ -1,17 +1,18 @@
+import { bindPreferences } from "../../../platform/preferences.ts";
+import { themePreferences } from "../../../platform/theme-palette.ts";
 import { afterEach, expect, test } from "bun:test";
 import { animDuration } from "./anim-speed.ts";
 
-const env = globalThis as typeof globalThis & { matchMedia?: unknown };
-const original = env.matchMedia;
-
+let release: (() => void) | null = null;
 function reduceMotion(on: boolean) {
-  env.matchMedia = (query: string) => ({
-    matches: on && query === "(prefers-reduced-motion: reduce)",
+  release = bindPreferences({
+    read: () => ({ ...themePreferences(false, on, "blue"), accent: "blue" }),
+    subscribe: () => () => {},
   });
 }
-
 afterEach(() => {
-  env.matchMedia = original;
+  release?.();
+  release = null;
 });
 
 test("reduced motion collapses every effect to 1 ms, never 0", () => {

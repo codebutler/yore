@@ -21,7 +21,8 @@ export class TableHead extends Widget {
 
   /** Makes an empty header. */
   private constructor() {
-    super("table-head");
+    super("box");
+    this.semantics({ role: "rowgroup" });
   }
 
   /** Adds a row at the end and gives it back. */

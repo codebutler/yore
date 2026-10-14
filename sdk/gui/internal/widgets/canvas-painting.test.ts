@@ -6,6 +6,8 @@ import type {
   DrawingSurfaceSize,
   DrawingThread,
 } from "../../../platform/drawing/thread.ts";
+import { canvasPicture, type PictureCommand } from "../../canvas-surface.ts";
+import { setWindowDrawing } from "../window-drawing.ts";
 import { Canvas, type CanvasPaintEvent, type CanvasUpdateEvent } from "./canvas.ts";
 
 function fakeThread() {
@@ -65,8 +67,8 @@ function setup(displayPaced: boolean) {
   canvas.onPaint((e) => paints.push(e), t.thread);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   return {
@@ -205,8 +207,8 @@ test("a painter worker runs Update and Paint itself: the canvas asks it for each
   canvasPainting(canvas).remote(thread, () => released++);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   expect(t.log).toEqual(["attach 200x100@2 light"]);
@@ -229,8 +231,8 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
   canvas.onPaint((e) => paints.push(e), t.thread);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
-    type: "canvas-transfer",
-    transfer: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
+    type: "canvas-drawing",
+    target: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 180, height: 180 });
   expect(t.log).toEqual(["attach 140x140@1 light"]);
@@ -241,7 +243,6 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
 });
 
 test("a picture with no program thread goes to the desktop's one picture worker, in software", async () => {
-  const { canvasPainting } = await import("./canvas.ts");
   const { providePainterWorkers } = await import("../painter-workers.ts");
   const spawned: string[] = [];
   const t = fakeThread();
@@ -265,11 +266,11 @@ test("a picture with no program thread goes to the desktop's one picture worker,
   const host = recordingEnvironment();
   const canvases = [new Canvas(), new Canvas()];
   for (const canvas of canvases) {
-    canvasPainting(canvas).picture([{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
+    canvasPicture(canvas, [{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
     canvas.mount(host.renderer, "painting", host.environment);
     host.renderer.commandResults.push({
-      type: "canvas-transfer",
-      transfer: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+      type: "canvas-drawing",
+      target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
     });
     host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
   }
@@ -283,3 +284,40 @@ test("a picture with no program thread goes to the desktop's one picture worker,
   for (const canvas of canvases) canvas.dispose();
   providePainterWorkers(null);
 });
+
+for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as const) {
+  test(`retained pictures preserve fixed coordinates and replace the whole frame through ${target}`, () => {
+    const host = hiDpi(recordingEnvironment());
+    const canvas = new Canvas().backing(72, 96);
+    const t = fakeThread();
+    const pictures: (readonly PictureCommand[])[] = [];
+    setWindowDrawing(canvas, {
+      ...t.thread,
+      picture: (_surface, _frame, picture) => pictures.push(picture),
+    });
+    const picture: readonly PictureCommand[] = [{ op: "clear", args: ["#123456"] }];
+    canvasPicture(canvas, picture);
+    expect(pictures).toHaveLength(0);
+    canvas.mount(host.renderer, "retained-picture", host.environment);
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target:
+        target === "drawing-command-stream"
+          ? { type: target, displayPaced: true }
+          : { type: target, width: 72, height: 96, displayPaced: true },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 144, height: 192 });
+    expect(t.log).toEqual(["attach 72x96@1 light"]);
+    expect(pictures).toEqual([picture]);
+    t.committed();
+    expect(host.renderer.commands.at(-1)).toMatchObject({
+      action: { type: "worker-frame-committed" },
+    });
+    canvasPicture(canvas, []);
+    expect(pictures).toEqual([picture, []]);
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 288, height: 384 });
+    expect(t.log).toEqual(["attach 72x96@1 light"]);
+    canvas.dispose();
+    expect(t.log.at(-1)).toBe("detach 7");
+  });
+}

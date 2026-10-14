@@ -40,8 +40,8 @@ export async function startPageJourney(library: string, name: string) {
   const files = await import("../../sdk/system/files.ts");
   const profile = await mkdtemp(join(tmpdir(), `yore-${name}-`));
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.saver.disabled", "1");
-  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({ library, profile, bootUser: "Page Test" });
   // Apps register from their installed files during boot (#1651).

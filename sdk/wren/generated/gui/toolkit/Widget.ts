@@ -297,6 +297,10 @@ export const Widget = defineClass("Widget", {
           "group",
           "grid",
           "gridcell",
+          "table",
+          "rowgroup",
+          "cell",
+          "columnheader",
           "list",
           "listbox",
           "listitem",
@@ -694,9 +698,9 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     display: method(
-      { value: t.enum(["", "none", "block", "flex", "inline-flex", "grid", "contents"]) },
+      { value: t.enum(["", "none", "block", "flex", "inline-flex", "grid"]) },
       t.void,
-      'How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default).',
+      'How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).',
       { fluent: true },
     ),
     minW: method(
@@ -1080,9 +1084,12 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     transformOrigin: method(
-      { x: t.enum(["left", "right", "center"]), y: t.enum(["top", "center", "bottom"]) },
+      {
+        x: t.oneOf(t.enum(["left", "right", "center"]), t.num),
+        y: t.oneOf(t.enum(["center", "top", "bottom"]), t.num),
+      },
       t.void,
-      "The point the widget scales and rotates about.",
+      "The point the widget scales and rotates about; numbers are fractions of its size.",
       { fluent: true },
     ),
     scale: method(
@@ -1136,6 +1143,42 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Animates changes to these properties over `durationMs`, with an easing.",
+      { fluent: true },
+    ),
+    stopKeyframes: method(
+      {},
+      t.void,
+      "Stops a keyframe sequence and restores the widget's resting paint.",
+      { fluent: true },
+    ),
+    keyframes: method(
+      {
+        sequence: t.record(
+          {
+            durationMs: t.num,
+            easing: t.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]),
+            translationSpace: t.optional(t.enum(["parent", "local"])),
+            frames: t.list(
+              t.record(
+                {
+                  offset: t.num,
+                  translateX: t.optional(t.num),
+                  translateY: t.optional(t.num),
+                  scaleX: t.optional(t.num),
+                  scaleY: t.optional(t.num),
+                  rotateDegrees: t.optional(t.num),
+                  opacity: t.optional(t.num),
+                  saturation: t.optional(t.num),
+                },
+                "MotionKeyframe",
+              ),
+            ),
+          },
+          "MotionSequence",
+        ),
+      },
+      t.void,
+      "Plays typed poses once on the owning host's clock, then restores the resting paint.",
       { fluent: true },
     ),
     marquee: method(
@@ -1595,10 +1638,10 @@ export const Widget = defineClass("Widget", {
       'Whether the widget takes presses ("auto") or lets them through ("none").',
       { fluent: true },
     ),
-    touchAction: method(
-      { value: t.enum(["auto", "none", "manipulation"]) },
+    ownsTouch: method(
+      { value: t.optional(t.bool) },
       t.void,
-      'What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).',
+      "Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).",
       { fluent: true },
     ),
     noSelect: method({}, t.void, "Stops the user selecting the widget's text.", { fluent: true }),

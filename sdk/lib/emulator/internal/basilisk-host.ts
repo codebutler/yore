@@ -18,7 +18,6 @@ import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailb
 import { copyText, getClipboardText as getPcClipboardText } from "../../../system/clipboard.ts";
 import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
-import { pointerStream } from "../../../gui/pointer-stream.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 export interface BasiliskDirtyBlock {
@@ -331,17 +330,16 @@ export async function startBasiliskEngine({
   // Bare `none` is intentional: the guest owns the cursor, so the pixelart
   // cursor-var rule doesn't apply (see qemu.ts).
   canvas.cursor("none");
-  pointerStream(canvas, {
-    capture: true,
-    onMove: (event) => onMove(event.clientX, event.clientY),
-    onDown: (event) => {
+  canvas.onPointer((event) => {
+    if (event.phase === "move") onMove(event.clientX, event.clientY);
+    else if (event.phase === "down") {
+      canvas.capturePointer(event.pointerId);
       canvas.focus();
       onBtn(true, event.clientX, event.clientY);
-    },
-    onUp: (event) => onBtn(false, event.clientX, event.clientY),
-    onCancel: (event) => onBtn(false, event.clientX, event.clientY),
-    onContextMenu: (event) => event.preventDefault(),
+    } else if (event.phase === "up" || event.phase === "cancel")
+      onBtn(false, event.clientX, event.clientY);
   });
+  canvas.onRightClick(() => ({ type: "prevent-default" }));
   widgetKernel(canvas).onKeyEvent((event) => {
     if (paused) return;
     const mkc = toMacKeyCode(event.code);

@@ -46,3 +46,16 @@ awaits cleanup.
 
 Earlier CanvasKit CPU/SDL helper and packaged-probe results are historical.
 They do not validate this GPU launcher. Packaging remains a separate workflow.
+
+Brush paints through the same closed Painter commands on the browser and native
+hosts. Pixel read/write operations copy straight RGBA bytes: undo and resize
+must preserve every channel, including hidden RGB under zero alpha. Flood fill
+compares all four channels in the shared pure pixel algorithm. The renderer owns
+image decoding, PNG encoding, and all Skia resources; applications receive no
+CanvasKit surface or vendor object.
+
+The focused raster regressions are `apps/brush/strokes.test.ts`,
+`apps/brush/brush-window-skia.test.ts`, `sdk/platform/renderer/skia-canvas.test.ts`
+and `scripts/native/skia-brush.test.ts`. The last requires a current
+`YORE_SKIA_FFI_LIBRARY`; `scripts/native/shared-filesystem-gpu.test.ts` also
+requires `YORE_SKIA_GPU_TESTS=1` for its real Metal save/reopen journey.

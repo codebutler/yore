@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // Screensaver runner — the full-screen takeover RUNTIME for a saver visual.
 //
 // This owns HOW a saver runs full-screen: it takes over the screen (a
-// #saver-backdrop element + body.saver-active; the saver's own desktop layer
+// backdrop widget + body.saver-active; the saver's own desktop layer
 // paints black under it),
 // starts the saver visual, captures ALL input to dismiss it (key / pointer /
 // wheel / touch), saves & restores focus, and keeps a brief post-dismiss
@@ -104,6 +104,13 @@ function dismissSaverFromKeyboard(): boolean {
   if (!run.active && !run.guardTimer) return false;
   if (run.active) stopSaver();
   return true;
+}
+
+// The backdrop fades in over the desktop; the shell state lifts the hosted
+// screen above it and tells the compositor a saver is up.
+function setSaverPresentation(active: boolean) {
+  backdrop?.showing(active);
+  setSaverShellState(active);
 }
 
 function ensureBackdrop() {
@@ -221,7 +228,7 @@ export async function runSaver(
     run.onDismiss = onDismiss;
 
     run.shellStateOwner = setup;
-    setSaverShellState(true);
+    setSaverPresentation(true);
     if (run.activeOwner !== setup) throw setup;
     run.activePropertyOwner = setup;
     screensaverActive.set(true);
@@ -273,7 +280,7 @@ export async function runSaver(
     if (run.shellStateOwner === setup) {
       run.shellStateOwner = null;
       try {
-        setSaverShellState(false);
+        setSaverPresentation(false);
       } catch (error) {
         cleanupFailures.push(error);
       }
@@ -378,7 +385,7 @@ export function stopSaver() {
   if (id) attempt(() => stopApp(id));
   if (run.shellStateOwner === owner) {
     run.shellStateOwner = null;
-    attempt(() => setSaverShellState(false));
+    attempt(() => setSaverPresentation(false));
   }
   attempt(() => pointer?.());
   if (run.activePropertyOwner === owner) {

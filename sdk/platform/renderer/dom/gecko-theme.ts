@@ -1,14 +1,8 @@
 import { CORE_FONT_FACES } from "../../font-assets.ts";
-import {
-  themeAccent,
-  themePalette,
-  themeSurfaces,
-  type AccentId,
-  type ThemeMode,
-} from "../../theme-palette.ts";
+import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../../theme-palette.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
 import { webControlCss } from "./web-theme.ts";
-import { onAccentChange } from "./theme-observations.ts";
+import { preferences } from "../../preferences.ts";
 
 export interface GeckoTheme {
   readonly contentCss: string;
@@ -86,7 +80,7 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
   let disposed = false;
   let dirty = false;
   let updating: Promise<void> | null = null;
-  const media = matchMedia("(prefers-color-scheme: dark)");
+  const appearance = preferences();
   const abort = new AbortController();
   const font = fetch(new URL(`../../../../${CORE_FONT_FACES.vt323.path}`, import.meta.url), {
     signal: abort.signal,
@@ -102,11 +96,7 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
       while (dirty && !disposed) {
         dirty = false;
         await setTheme(
-          geckoTheme(
-            media.matches ? "dark" : "light",
-            themeAccent(document.documentElement.getAttribute("data-accent")),
-            fontData,
-          ),
+          geckoTheme(appearance.read().colorScheme, appearance.read().accent, fontData),
         );
       }
     })()
@@ -125,15 +115,13 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
     if (!disposed)
       void update().catch((error) => console.error("[gecko] Theme update failed", error));
   };
-  const stopAccent = onAccentChange(changed);
-  media.addEventListener("change", changed);
+  const stopAccent = appearance.subscribe(changed);
   return {
     ready: update(),
     dispose() {
       disposed = true;
       abort.abort();
       stopAccent();
-      media.removeEventListener("change", changed);
     },
   };
 }

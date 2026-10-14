@@ -1,39 +1,34 @@
-// Renderer-neutral user preference capabilities.
-//
-// The concrete browser media-query adapter lives here, below the GUI package.
-// Its public values are plain booleans and disposers; no MediaQueryList or
-// other browser object crosses the platform boundary.
+import type { UiEnvironmentServices } from "./ui-environment.ts";
+import type { AccentId } from "./theme-palette.ts";
 
-export type Dispose = () => void;
-
-interface MediaQueryListLike {
-  readonly matches: boolean;
-  addEventListener?: (type: "change", listener: () => void) => void;
-  removeEventListener?: (type: "change", listener: () => void) => void;
+export type AppearancePreferences = {
+  read(): ReturnType<UiEnvironmentServices["preferences"]["read"]> & { readonly accent: AccentId };
+  subscribe(listener: () => void): () => void;
+};
+let current: AppearancePreferences | null = null;
+export function preferences(): AppearancePreferences {
+  if (!current) throw new Error("Appearance preferences are not bound");
+  return current;
 }
-
-interface PreferenceEnvironment {
-  matchMedia?: (query: string) => MediaQueryListLike;
+export function bindPreferences(value: AppearancePreferences): () => void {
+  if (current) throw new Error("Appearance preferences are already bound");
+  current = value;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (current === value) current = null;
+  };
 }
-
-function mediaQuery(query: string): MediaQueryListLike | null {
-  const environment = globalThis as typeof globalThis & PreferenceEnvironment;
-  return environment.matchMedia?.(query) ?? null;
-}
-
 export function prefersDarkMode(): boolean {
-  return mediaQuery("(prefers-color-scheme: dark)")?.matches ?? false;
+  return preferences().read().colorScheme === "dark";
 }
-
-export function onColorSchemeChange(handler: () => void): Dispose {
-  const query = mediaQuery("(prefers-color-scheme: dark)");
-  if (!query?.addEventListener) return () => {};
-  query.addEventListener("change", handler);
-  return () => query.removeEventListener?.("change", handler);
-}
-
-export { onAccentChange } from "./renderer/dom/theme-observations.ts";
-
 export function prefersReducedMotion(): boolean {
-  return mediaQuery("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  return preferences().read().reducedMotion;
+}
+export function onColorSchemeChange(handler: () => void): () => void {
+  return preferences().subscribe(handler);
+}
+export function onAccentChange(handler: () => void): () => void {
+  return preferences().subscribe(handler);
 }

@@ -41,25 +41,17 @@ try {
       .h(96)
       .p(16)
       .background(widget.backgroundColor())
-      .child(modes.claimCanvasSkia(new Canvas().backing(16, 16).w(64).h(64).pixelated()));
+      .child(modes.claimCanvasDrawing(new Canvas().backing(16, 16).w(64).h(64).pixelated()));
     const canvas = root.childNodes[0];
     const mount = root.mount(
       new DomWidgetRenderer(undefined, undefined, undefined, loadCanvasKit),
       document.body,
     );
     await modes.canvasSurfaceReady(canvas);
-    const loan = modes.canvasSkiaSurface(canvas);
-    loan.surface.getCanvas().clear(loan.kit.Color(12, 34, 56, 1));
-    loan.present();
-    const pixel = [
-      ...loan.surface.getCanvas().readPixels(8, 8, {
-        width: 1,
-        height: 1,
-        colorType: loan.kit.ColorType.RGBA_8888,
-        alphaType: loan.kit.AlphaType.Unpremul,
-        colorSpace: loan.kit.ColorSpace.SRGB,
-      }),
-    ];
+    const loan = modes.canvasDrawing(canvas);
+    const { Color } = await import("/sdk/std/color.ts");
+    loan.paint((p) => p.clear(Color.rgb(12, 34, 56)));
+    const pixel = [...loan.readPixels(8, 8, 1, 1).data];
     const { width, height } = canvas.measureLayout();
     const box = { width, height };
     const rect = canvas.measure();

@@ -354,21 +354,19 @@ class AssistantCharacter is Widget {
   // Whether it is asleep.
   isAsleep() as Bool
 
-  // Follows a signal of whether it is asleep (see `asleep`).
+  // Follows a signal of whether it is asleep.
   bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as AssistantCharacter
 
-  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
-  // gesture restarts its animation.
+  // Plays a gesture; null stops it. Repeating the gesture restarts it.
   gesture() as AssistantCharacter
 
-  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
-  // gesture restarts its animation.
-  gesture(value as String) as AssistantCharacter
+  // Plays a gesture; null stops it. Repeating the gesture restarts it.
+  gesture(value as "blink" or "nod" or "shake" or "wave" or "celebrate" or "sad" or "surprised" or "confused" or "think" or "listen" or "process" or "announce" or "magic" or "idle" or "show" or "hide" or "gesture-left" or "gesture-right" or "gesture-up" or "gesture-down") as AssistantCharacter
 
-  // The speech waveform its mouth follows, as levels (null: silent).
+  // The unsigned byte speech waveform its mouth follows (null: silent).
   waveform() as AssistantCharacter
 
-  // The speech waveform its mouth follows, as levels (null: silent).
+  // The unsigned byte speech waveform its mouth follows (null: silent).
   waveform(value as List(of Num)) as AssistantCharacter
 }
 

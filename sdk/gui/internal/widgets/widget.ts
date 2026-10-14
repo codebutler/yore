@@ -3,6 +3,12 @@
 // This module owns no native representation. Concrete widgets extend Widget
 // from their own modules; the DOM renderer lowers its typed state privately.
 
+import {
+  sampleMotion,
+  validateMotion,
+  type MotionSequence,
+  type MotionPose,
+} from "../../motion.ts";
 import type {
   Length,
   MotionProperty,
@@ -512,6 +518,10 @@ export class Widget extends WidgetNode {
     to: Color.accent.withOpacity(0.4),
     durationMs: 1400,
   };
+  #keyframeRest: Pick<PaintState, "transform" | "opacity" | "saturation" | "motion"> | null = null;
+  #keyframePose: Required<MotionPose> | null = null;
+  #cancelKeyframes: (() => void) | null = null;
+  #keyframesRevision = 0;
   #cancelMotion: (() => void) | null = null;
   static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
@@ -528,6 +538,7 @@ export class Widget extends WidgetNode {
   protected constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.own(() => this.#cancelMotion?.());
+    this.own(() => this.#cancelKeyframes?.());
     this.paint({ recipe });
     // A recipe that holds absolutely placed parts (a Select's caret, a
     // scroller's overlays) is their containing block, in every renderer.
@@ -545,6 +556,49 @@ export class Widget extends WidgetNode {
    *  @wren-hidden The designer, not user code, owns this context. */
   isDesignMode(): boolean {
     return this.#designMode;
+  }
+
+  /** Authored paint stays separate from the currently presented animation pose. */
+  protected override paint(changes: Partial<PaintState>): this {
+    if (
+      this.#keyframeRest &&
+      ["transform", "opacity", "saturation", "motion"].some((key) => key in changes)
+    ) {
+      const rest = this.#keyframeRest;
+      this.#keyframeRest = {
+        transform: "transform" in changes ? changes.transform : rest.transform,
+        opacity: "opacity" in changes ? changes.opacity : rest.opacity,
+        saturation: "saturation" in changes ? changes.saturation : rest.saturation,
+        motion: "motion" in changes ? changes.motion : rest.motion,
+      };
+      return super.paint({ ...changes, ...this.#keyframePresentation() });
+    }
+    return super.paint(changes);
+  }
+
+  #authoredTransform(): PaintState["transform"] {
+    return this.#keyframeRest ? this.#keyframeRest.transform : this.state.paint.transform;
+  }
+
+  #keyframePresentation(): Partial<PaintState> {
+    const { transform, opacity, saturation } = this.#keyframeRest!;
+    const pose = this.#keyframePose!;
+    return {
+      motion: undefined,
+      transform: {
+        ...transform,
+        translateX: pose.translateX,
+        translateY: pose.translateY,
+        scaleX: pose.scaleX,
+        scaleY: pose.scaleY,
+        rotateDegrees: pose.rotateDegrees,
+      },
+      opacity: (opacity ?? 1) * pose.opacity,
+      saturation:
+        saturation === undefined && pose.saturation === 1
+          ? undefined
+          : (saturation ?? 1) * pose.saturation,
+    };
   }
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */
@@ -1053,8 +1107,8 @@ export class Widget extends WidgetNode {
       .map((node) => widgetKernel(node).state.layout.zIndex ?? 0);
   }
 
-  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default). */
-  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
+  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default). */
+  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
     const mode = this.state.layout.mode;
@@ -1068,7 +1122,6 @@ export class Widget extends WidgetNode {
         : this.inlineFlex();
     }
     if (value === "grid") return this.layout({ mode: "grid" });
-    if (value === "contents") return this.layout({ mode: "contents" });
     return this;
   }
 
@@ -1475,33 +1528,36 @@ export class Widget extends WidgetNode {
     // A pixel length is kept as its number, the form the renderers read first.
     const plain = (v: number | Length) => (typeof v === "object" && v.unit === "px" ? v.value : v);
     return this.paint({
-      transform: { ...this.state.paint.transform, translateX: plain(x), translateY: plain(y) },
+      transform: { ...this.#authoredTransform(), translateX: plain(x), translateY: plain(y) },
     });
   }
 
-  /** The point the widget scales and rotates about. */
-  transformOrigin(x: "left" | "center" | "right", y: "top" | "center" | "bottom"): this {
+  /** The point the widget scales and rotates about; numbers are fractions of its size. */
+  transformOrigin(
+    x: "left" | "center" | "right" | number,
+    y: "top" | "center" | "bottom" | number,
+  ): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, originX: x, originY: y },
+      transform: { ...this.#authoredTransform(), originX: x, originY: y },
     });
   }
 
   /** Scales the widget as it is drawn (1: its size), without changing its layout. */
   scale(x: number, y = x): this {
-    return this.paint({ transform: { ...this.state.paint.transform, scaleX: x, scaleY: y } });
+    return this.paint({ transform: { ...this.#authoredTransform(), scaleX: x, scaleY: y } });
   }
 
   /** Rotates the widget as it is drawn, in degrees clockwise. */
   rotate(degrees: number): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, rotateDegrees: degrees },
+      transform: { ...this.#authoredTransform(), rotateDegrees: degrees },
     });
   }
 
   /** Turns the widget about its vertical axis, in degrees (a card flip). */
   rotateY(degrees: number): this {
     return this.paint({
-      transform: { ...this.state.paint.transform, rotateYDegrees: degrees },
+      transform: { ...this.#authoredTransform(), rotateYDegrees: degrees },
     });
   }
 
@@ -1513,6 +1569,66 @@ export class Widget extends WidgetNode {
     delayMs = 0,
   ): this {
     return this.paint({ motion: { properties, durationMs, easing, delayMs } });
+  }
+
+  /** Stops a keyframe sequence and restores the widget's resting paint. */
+  stopKeyframes(): this {
+    this.#cancelKeyframes?.();
+    this.#cancelKeyframes = null;
+    this.#keyframesRevision++;
+    return this;
+  }
+
+  /** Plays typed poses once on the owning host's clock, then restores the resting paint. */
+  keyframes(sequence: MotionSequence): this {
+    validateMotion(sequence);
+    this.stopKeyframes();
+    const revision = this.#keyframesRevision;
+    this.afterMount(() => {
+      if (revision !== this.#keyframesRevision) return;
+      const environment = this.requireEnvironment();
+      if (environment.services.preferences.read().reducedMotion) return;
+      const { scheduler, preferences } = environment.services;
+      const { transform, opacity, saturation, motion } = this.state.paint;
+      this.#keyframeRest = { transform, opacity, saturation, motion };
+      this.#keyframePose = sampleMotion(sequence, 0);
+      const start = scheduler.now();
+      let active = true;
+      let cancelFrame = () => {};
+      let unsubscribe = () => {};
+      const restore = () => {
+        if (!active) return;
+        active = false;
+        cancelFrame();
+        unsubscribe();
+        const resting = this.#keyframeRest!;
+        this.#keyframeRest = null;
+        this.#keyframePose = null;
+        this.#cancelKeyframes = null;
+        if (this.lifecycle !== "disposed") super.paint(resting);
+      };
+      const tick = (now: number) => {
+        if (!active) return;
+        if (
+          this.lifecycle !== "mounted" ||
+          this.environment !== environment ||
+          preferences.read().reducedMotion ||
+          now - start >= sequence.durationMs
+        ) {
+          restore();
+          return;
+        }
+        this.#keyframePose = sampleMotion(sequence, now - start);
+        super.paint(this.#keyframePresentation());
+        cancelFrame = scheduler.frame(tick);
+      };
+      this.#cancelKeyframes = restore;
+      unsubscribe = preferences.subscribe(() => {
+        if (preferences.read().reducedMotion) restore();
+      });
+      tick(start);
+    });
+    return this;
   }
 
   /** Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`. */
@@ -2131,14 +2247,14 @@ export class Widget extends WidgetNode {
     return this.paint({ pointerEvents: value });
   }
 
-  /** What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom). */
-  touchAction(value: "auto" | "none" | "manipulation"): this {
-    return this.paint({ touchAction: value });
+  /** Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false). */
+  ownsTouch(value = true): this {
+    return this.paint({ ownsTouch: value || undefined });
   }
 
   /** Stops the user selecting the widget's text. */
   noSelect(): this {
-    return this.paint({ userSelect: "none" });
+    return this.paint({ selectableText: false });
   }
 
   /**
@@ -2194,7 +2310,7 @@ export class Widget extends WidgetNode {
         }
       });
     }
-    return this.touchAction("none").noSelect();
+    return this.ownsTouch().noSelect();
   }
 
   /** Keeps a press on this widget (a tab's close button) from dragging the reorder item around it. */
@@ -2204,7 +2320,7 @@ export class Widget extends WidgetNode {
 
   /** Lets the user select and copy the widget's text. */
   selectable(): this {
-    return this.paint({ userSelect: "text" });
+    return this.paint({ selectableText: true });
   }
 
   /** Scales the widget's pictures up in sharp pixels. */

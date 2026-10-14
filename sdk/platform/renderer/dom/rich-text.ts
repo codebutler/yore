@@ -1,4 +1,5 @@
 import { richRenderedText } from "../rich-rendered-text.ts";
+import { preparePastedText } from "../../clipboard.ts";
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
@@ -11,7 +12,7 @@ import {
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { isRichEmbed } from "../rich-text-embeds.ts";
 import { richTabTarget } from "../rich-tab-target.ts";
-import { EditorClicks } from "../editor-clicks.ts";
+import { EditorClicks } from "../click-sequence.ts";
 import {
   richGestureSelection,
   richParagraphSelection,
@@ -1916,7 +1917,7 @@ export class RichTextSurface {
       const cd = e.clipboardData;
       const verdict =
         fn({
-          text: cd?.getData("text/plain") ?? "",
+          text: preparePastedText(cd?.getData("text/plain") ?? ""),
           html: cd?.getData("text/html") ?? "",
           shift: this.shiftHeld,
         }) ?? "default";

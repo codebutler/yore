@@ -1,6 +1,12 @@
 // Semantic defaults shared by renderer implementations. DOM projects these
 // values into its recipe stylesheet; raster renderers resolve the same values.
-import type { LayoutState, NamedPaintStates, PaintState, PaintRefinementState } from "./types.ts";
+import type {
+  LayoutState,
+  NamedPaintStates,
+  PaintRecipe,
+  PaintRefinementState,
+  PaintState,
+} from "./types.ts";
 
 export const ICON_LAYOUT_DEFAULTS = {
   width: { unit: "em", value: 1 },
@@ -39,12 +45,19 @@ export const BUTTON_DEFAULTS = {
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
 } as const satisfies { layout: LayoutState; paint: PaintState; disabled: PaintState };
 
-interface WidgetRecipeDefaults {
+export interface WidgetRecipeDefaults {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly disabled?: PaintState;
+  /** Any focus, pointer or keyboard (`:focus`): a text field's ring. */
+  readonly focused?: PaintRefinementState;
+  /** Focus anywhere inside (`:focus-within`). */
+  readonly focusWithin?: PaintRefinementState;
   readonly semanticPressed?: PaintRefinementState;
   readonly semanticSelected?: PaintRefinementState;
+  /** An accepted file drag is over the widget (`InteractionState.fileDropActive`),
+   *  over `FILE_DROP_ACTIVE`. */
+  readonly fileDropActive?: PaintRefinementState;
   /** Geometry that changes with semantic selection (a connected tab rises
    *  above its neighbours and overhangs the rule under the strip). Merged
    *  over `layout`, under the widget's authored layout. */
@@ -177,85 +190,6 @@ export const TINT_BUTTON_DEFAULTS = {
     },
   },
   disabled: { opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
-} as const satisfies WidgetRecipeDefaults;
-
-/** A text field or text area as the browser paints one: the base sheet's
- *  form-control rule (`input[type=text]`, `textarea`) outranks the `input`
- *  recipe's own declarations, and applies to a bare field too (SearchField
- *  clears it explicitly). Focus draws a ring inside the border. */
-export const TEXT_FIELD_DEFAULTS = {
-  layout: {
-    boxSizing: "border-box",
-    padding: { top: 4, right: 6, bottom: 4, left: 6 },
-  },
-  paint: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
-    background: { token: "input" },
-    foreground: { token: "foreground", opacity: 0.9 },
-    typography: { family: "ui", size: 14, letterSpacing: 0.03 },
-    states: {
-      focusWithin: {
-        outline: {
-          width: 1,
-          color: { token: "accent", opacity: 0.6 },
-          offset: -1,
-          pattern: "solid",
-        },
-      },
-    },
-  },
-  disabled: { opacity: 0.55, cursor: "not-allowed" },
-} as const satisfies WidgetRecipeDefaults;
-
-/** The `input` recipe on a one-line field: the base look, and its border
- *  darkens while it has focus (`input[data-yore-recipe="input"]:focus`). */
-export const INPUT_DEFAULTS = {
-  ...TEXT_FIELD_DEFAULTS,
-  layout: { ...TEXT_FIELD_DEFAULTS.layout, minWidth: { unit: "px", value: 0 } },
-  paint: {
-    ...TEXT_FIELD_DEFAULTS.paint,
-    states: {
-      focusWithin: {
-        ...TEXT_FIELD_DEFAULTS.paint.states.focusWithin,
-        border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
-      },
-    },
-  },
-} as const satisfies WidgetRecipeDefaults;
-
-/** The drop-down list (`Select`): the DOM recipe's frame, its right padding
- *  kept clear for the caret the widget places there, its hover wash and its
- *  focus ring. */
-export const SELECT_DEFAULTS = {
-  layout: {
-    boxSizing: "border-box",
-    minWidth: { unit: "px", value: 0 },
-    padding: { top: 4, right: 22, bottom: 4, left: 6 },
-  },
-  paint: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
-    radius: 0,
-    background: { token: "input" },
-    foreground: { token: "foreground", opacity: 0.9 },
-    typography: {
-      family: "ui",
-      size: 14,
-      letterSpacing: 0.03,
-      lineHeight: { unit: "px", value: 18 },
-    },
-    cursor: "pointer",
-    states: {
-      hover: { background: { token: "accent", opacity: 0.05 } },
-      focusWithin: {
-        outline: {
-          width: 1,
-          color: { token: "accent", opacity: 0.6 },
-          offset: -1,
-          pattern: "solid",
-        },
-      },
-    },
-  },
 } as const satisfies WidgetRecipeDefaults;
 
 export const GHOST_BUTTON_DEFAULTS = {
@@ -629,6 +563,289 @@ export const TAB_PANEL_BOTTOM_DEFAULTS = {
   },
 } as const satisfies WidgetRecipeDefaults;
 
+const FIELD_BORDER = {
+  width: 1,
+  pattern: "solid",
+  color: { token: "accent", opacity: 0.4 },
+} as const;
+const FIELD_RING = {
+  width: 1,
+  pattern: "solid",
+  color: { token: "accent", opacity: 0.6 },
+  offset: -1,
+} as const;
+
+/** A one-line text field (`Input`). */
+export const INPUT_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    height: { unit: "px", value: 26 },
+    padding: { top: 4, right: 8, bottom: 4, left: 8 },
+  },
+  paint: {
+    border: FIELD_BORDER,
+    radius: 0,
+    background: { token: "input" },
+    foreground: { token: "foreground", opacity: 1 },
+    typography: { family: "ui", size: 16, letterSpacing: 0.03 },
+    outline: "none",
+  },
+  focused: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** A multi-line text field (`TextArea`): the field's frame, a full-width
+ *  box of its own height, smaller text and an inset ring while focused. */
+export const TEXT_AREA_DEFAULTS = {
+  layout: {
+    ...INPUT_DEFAULTS.layout,
+    width: { unit: "percent", value: 100 },
+    height: { unit: "auto" },
+    padding: { top: 4, right: 6, bottom: 4, left: 6 },
+  },
+  paint: {
+    ...INPUT_DEFAULTS.paint,
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: { family: "ui", size: 14, letterSpacing: 0.03 },
+  },
+  focused: { border: FIELD_BORDER, outline: FIELD_RING },
+} as const satisfies WidgetRecipeDefaults;
+
+/** A drop-down list's button (`Select`); the caret is its own child. */
+export const SELECT_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "block",
+    inline: true,
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 4, right: 22, bottom: 4, left: 6 },
+  },
+  paint: {
+    border: FIELD_BORDER,
+    radius: 0,
+    background: { token: "input" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: {
+      family: "ui",
+      size: 14,
+      letterSpacing: 0.03,
+      lineHeight: { unit: "px", value: 18 },
+    },
+    outline: "none",
+    cursor: "pointer",
+    selectableText: false,
+    states: { hover: { background: { token: "accent", opacity: 0.05 } } },
+  },
+  focusWithin: { outline: FIELD_RING },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The floating list a drop-down opens. */
+export const LISTBOX_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "column",
+    minWidth: { unit: "px", value: 120 },
+    maxHeight: { unit: "px", value: 360 },
+    overflowY: "auto",
+    padding: { top: 2, right: 0, bottom: 2, left: 0 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.55 } },
+    background: { token: "window" },
+    foreground: { token: "foreground", opacity: 1 },
+    shadows: [
+      { offsetX: 2, offsetY: 2, blur: 0, spread: 0, color: { token: "accent", opacity: 0.2 } },
+    ],
+    typography: { family: "ui", size: 14 },
+    pointerEvents: "auto",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const LINK_DEFAULTS = {
+  layout: {},
+  paint: { foreground: { token: "inherit" } },
+} as const satisfies WidgetRecipeDefaults;
+
+export const WINDOW_DEFAULTS = {
+  layout: { boxSizing: "border-box" },
+  paint: {},
+} as const satisfies WidgetRecipeDefaults;
+
+export const LIST_ROW_DEFAULTS = WINDOW_DEFAULTS;
+
+/** The taskbar's Start button: its own wash, held while the menu is open. */
+export const TASKBAR_START_DEFAULTS = {
+  layout: {},
+  paint: {
+    background: { token: "start" },
+    states: {
+      hover: { background: { token: "accent", opacity: 0.12 } },
+      pressed: { background: { token: "accent", opacity: 0.18 } },
+    },
+  },
+  semanticPressed: { background: { token: "accent", opacity: 0.18 } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** A Throbber: its glyph turns while it is busy or pointed at
+ *  (`THROBBER_SPIN`); the box itself only shows it can be clicked. */
+export const THROBBER_DEFAULTS = {
+  layout: {},
+  paint: { states: { hover: { cursor: "pointer" } } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The Throbber glyph's turn: a globe seen from slightly above. */
+export const THROBBER_SPIN = {
+  busyMs: 1600,
+  hoverMs: 900,
+  perspective: 80,
+  tiltXDegrees: -12,
+} as const;
+
+/** A paper window's sheet (a sticky note): its paper and ink. */
+export const PAPER_WINDOW_DEFAULTS = {
+  layout: { boxSizing: "border-box" },
+  paint: { background: { token: "paper" }, foreground: { token: "ink" } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** A note pad (`TextArea.ruledNote()`): handwriting on the paper, a ruled
+ *  line under every line of text. */
+export const RULED_NOTE_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 8, right: 12, bottom: 8, left: 12 },
+    resize: "none",
+  },
+  paint: {
+    border: { width: 0, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 0 } },
+    background: { token: "paper" },
+    ruledLines: { color: { token: "paperLine" }, offset: 8 },
+    foreground: { token: "inherit" },
+    typography: { family: "handwriting", size: 16, lineHeight: 1.5 },
+    outline: "none",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** The note over an empty list (`Box("empty-state")`): centred, quiet. */
+export const EMPTY_STATE_DEFAULTS = {
+  layout: {
+    position: "absolute",
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+    boxSizing: "border-box",
+    mode: "column",
+    align: "center",
+    justify: "center",
+    padding: { top: 20, right: 20, bottom: 20, left: 20 },
+  },
+  paint: {
+    foreground: { token: "foreground", opacity: 0.5 },
+    typography: { align: "center", italic: true },
+    pointerEvents: "none",
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** An icon grid: tiles packed from the top-left on the desktop's faint
+ *  10px cell grid. */
+export const ICON_GRID_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    contentAlign: "start",
+    justify: "start",
+    overflowX: "auto",
+    overflowY: "auto",
+  },
+  paint: { gridLines: { color: { token: "accent", opacity: 0.02 }, spacing: 10 } },
+} as const satisfies WidgetRecipeDefaults;
+
+/** One icon-grid tile: its glyph over its name, selected with a wash and a
+ *  dashed ring. */
+export const ICON_GRID_TILE_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "column",
+    align: "center",
+    justify: "start",
+    minWidth: { unit: "px", value: 0 },
+    padding: { top: 6, right: 4, bottom: 6, left: 4 },
+  },
+  paint: {
+    foreground: { token: "foreground", opacity: 0.85 },
+    typography: { align: "center" },
+    cursor: "pointer",
+    // touch-action: the page's `manipulation` (base-styles.ts) already
+    // applies to every tile through its ancestors.
+    selectableText: false,
+  },
+  semanticSelected: {
+    background: { token: "accent", opacity: 0.18 },
+    outline: { width: 1, pattern: "dashed", color: { token: "accent", opacity: 0.55 }, offset: 0 },
+  },
+  fileDropActive: {
+    background: { token: "accent", opacity: 0.28 },
+    outline: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 }, offset: 0 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+/** Any drop target an accepted file drag is over: an inset accent ring. A
+ *  recipe's own base paint wins over it; its `fileDropActive` refines it. */
+export const FILE_DROP_ACTIVE = {
+  outline: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 }, offset: -1 },
+} as const satisfies PaintRefinementState;
+
+/** Every recipe's typed defaults. A recipe absent here only names structure
+ *  (`plain`, `bare-input`, `desktop-icon`, `scroll-region`) or has a painter
+ *  of its own (`progress`). */
+export const RECIPE_DEFAULTS: Partial<Record<PaintRecipe, WidgetRecipeDefaults>> = {
+  toolbar: TOOLBAR_DEFAULTS,
+  button: BUTTON_DEFAULTS,
+  "tool-button": TOOL_BUTTON_DEFAULTS,
+  "tint-button": TINT_BUTTON_DEFAULTS,
+  "ghost-button": GHOST_BUTTON_DEFAULTS,
+  "status-bar": STATUS_BAR_DEFAULTS,
+  "data-table-header": DATA_TABLE_HEADER_DEFAULTS,
+  "data-table-header-sortable": DATA_TABLE_HEADER_SORTABLE_DEFAULTS,
+  "segmented-bar": SEGMENTED_BAR_DEFAULTS,
+  "segmented-item": SEGMENTED_ITEM_DEFAULTS,
+  "segmented-pill-bar": SEGMENTED_PILL_BAR_DEFAULTS,
+  "segmented-pill-item": SEGMENTED_PILL_ITEM_DEFAULTS,
+  tabs: TABS_DEFAULTS,
+  tab: TAB_DEFAULTS,
+  "tabs-subtle": TABS_SUBTLE_DEFAULTS,
+  "tab-subtle": TAB_SUBTLE_DEFAULTS,
+  "tabs-connected": TABS_CONNECTED_DEFAULTS,
+  "tab-connected": TAB_CONNECTED_DEFAULTS,
+  "tab-panel": TAB_PANEL_DEFAULTS,
+  "tabs-connected-bottom": TABS_CONNECTED_BOTTOM_DEFAULTS,
+  "tab-connected-bottom": TAB_CONNECTED_BOTTOM_DEFAULTS,
+  "tab-panel-bottom": TAB_PANEL_BOTTOM_DEFAULTS,
+  input: INPUT_DEFAULTS,
+  select: SELECT_DEFAULTS,
+  listbox: LISTBOX_DEFAULTS,
+  link: LINK_DEFAULTS,
+  window: WINDOW_DEFAULTS,
+  "list-row": LIST_ROW_DEFAULTS,
+  "taskbar-start": TASKBAR_START_DEFAULTS,
+  throbber: THROBBER_DEFAULTS,
+  "paper-window": PAPER_WINDOW_DEFAULTS,
+  "ruled-note": RULED_NOTE_DEFAULTS,
+  "empty-state": EMPTY_STATE_DEFAULTS,
+  "icon-grid": ICON_GRID_DEFAULTS,
+  "icon-grid-tile": ICON_GRID_TILE_DEFAULTS,
+};
+
+/** The defaults a node with `recipe` starts from; a multi-line field's
+ *  `input` recipe is the text area's. */
+export function recipeDefaults(
+  recipe: PaintRecipe | undefined,
+  multiline = false,
+): WidgetRecipeDefaults | undefined {
+  if (recipe === undefined) return undefined;
+  if (recipe === "input" && multiline) return TEXT_AREA_DEFAULTS;
+  return RECIPE_DEFAULTS[recipe];
+}
+
 export interface WidgetPaintContext {
   /** The widget's kind, where its look depends on it as the DOM's element
    *  selectors make it (a text field or text area is a form control). */
@@ -646,6 +863,10 @@ export interface WidgetPaintContext {
   readonly focused?: boolean;
   readonly focusVisible?: boolean;
   readonly focusWithin?: boolean;
+  /** An accepted file drag is over the node. */
+  readonly fileDropActive?: boolean;
+  /** The node is a multi-line text field (its `input` recipe differs). */
+  readonly multiline?: boolean;
 }
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as
@@ -660,66 +881,20 @@ export function resolveWidgetStyle(
   context: WidgetPaintContext = {},
   base?: { readonly layout?: LayoutState; readonly paint?: PaintState },
 ): { layout: LayoutState; paint: PaintState } {
-  const defaults: WidgetRecipeDefaults | undefined =
-    paint.recipe === "toolbar"
-      ? TOOLBAR_DEFAULTS
-      : paint.recipe === "button"
-        ? BUTTON_DEFAULTS
-        : paint.recipe === "tool-button"
-          ? TOOL_BUTTON_DEFAULTS
-          : paint.recipe === "tint-button"
-            ? TINT_BUTTON_DEFAULTS
-            : paint.recipe === "ghost-button"
-              ? GHOST_BUTTON_DEFAULTS
-              : paint.recipe === "select"
-                ? SELECT_DEFAULTS
-                : (paint.recipe === "input" || paint.recipe === "bare-input") &&
-                    (context.kind === "text-field" || context.kind === "text-area")
-                  ? paint.recipe === "input" && context.kind === "text-field"
-                    ? INPUT_DEFAULTS
-                    : TEXT_FIELD_DEFAULTS
-                  : paint.recipe === "status-bar"
-                    ? STATUS_BAR_DEFAULTS
-                    : paint.recipe === "data-table-header"
-                      ? DATA_TABLE_HEADER_DEFAULTS
-                      : paint.recipe === "data-table-header-sortable"
-                        ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
-                        : paint.recipe === "segmented-bar"
-                          ? SEGMENTED_BAR_DEFAULTS
-                          : paint.recipe === "segmented-item"
-                            ? SEGMENTED_ITEM_DEFAULTS
-                            : paint.recipe === "segmented-pill-bar"
-                              ? SEGMENTED_PILL_BAR_DEFAULTS
-                              : paint.recipe === "segmented-pill-item"
-                                ? SEGMENTED_PILL_ITEM_DEFAULTS
-                                : paint.recipe === "tabs"
-                                  ? TABS_DEFAULTS
-                                  : paint.recipe === "tab"
-                                    ? TAB_DEFAULTS
-                                    : paint.recipe === "tabs-subtle"
-                                      ? TABS_SUBTLE_DEFAULTS
-                                      : paint.recipe === "tab-subtle"
-                                        ? TAB_SUBTLE_DEFAULTS
-                                        : paint.recipe === "tabs-connected"
-                                          ? TABS_CONNECTED_DEFAULTS
-                                          : paint.recipe === "tab-connected"
-                                            ? TAB_CONNECTED_DEFAULTS
-                                            : paint.recipe === "tab-panel"
-                                              ? TAB_PANEL_DEFAULTS
-                                              : paint.recipe === "tabs-connected-bottom"
-                                                ? TABS_CONNECTED_BOTTOM_DEFAULTS
-                                                : paint.recipe === "tab-connected-bottom"
-                                                  ? TAB_CONNECTED_BOTTOM_DEFAULTS
-                                                  : paint.recipe === "tab-panel-bottom"
-                                                    ? TAB_PANEL_BOTTOM_DEFAULTS
-                                                    : undefined;
+  const defaults = recipeDefaults(paint.recipe, context.multiline);
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,
     ...(context.semanticSelected ? defaults?.semanticSelectedLayout : undefined),
     ...defined(layout),
   };
-  let resolvedPaint: PaintState = { ...base?.paint, ...defaults?.paint };
+  // The drop ring sits under the recipe: the DOM's generic rule precedes
+  // the recipe rules at the same specificity.
+  let resolvedPaint: PaintState = {
+    ...base?.paint,
+    ...(context.fileDropActive ? FILE_DROP_ACTIVE : undefined),
+    ...defaults?.paint,
+  };
   const apply = (refinement: PaintRefinementState | undefined) => {
     if (!refinement) return;
     const { weight, underline, underlineColor, ...other } = defined(refinement);
@@ -743,8 +918,10 @@ export function resolveWidgetStyle(
   }
   if (context.semanticPressed) apply(defaults?.semanticPressed);
   if (context.semanticSelected) apply(defaults?.semanticSelected);
+  if (context.fileDropActive) apply(defaults?.fileDropActive);
   if (context.focusVisible) apply(defaults?.paint.states?.focus);
-  if (context.focusWithin) apply(defaults?.paint.states?.focusWithin);
+  if (context.focused) apply(defaults?.focused);
+  if (context.focusWithin) apply(defaults?.focusWithin);
   if (context.firstSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.firstSibling };
   if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
   if (context.firstSibling === false)

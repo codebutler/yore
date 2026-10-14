@@ -14,7 +14,8 @@ import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
 import { CaretBlink } from "./caret-blink.ts";
-import { EditorClicks } from "./editor-clicks.ts";
+import { EditorClicks } from "./click-sequence.ts";
+import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
@@ -26,6 +27,8 @@ const pendingEditorLayout = Symbol("Pending editor layout");
  * selection, composition and undo. This object owns viewport and shaping. */
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
+  /** The host clipboard a recognized clipboard chord reads and writes. */
+  clipboard?: EditingClipboardPort;
   onHoverPosition?: (offset: number | null) => void;
   onChrome?: (chrome: EditorChrome) => void;
   readonly #inputQueue = new EditorInputQueue();
@@ -113,6 +116,11 @@ export class SkiaEditorSurface {
   }
   #left = 0;
   #top = 0;
+  /** How far the text is scrolled down, in pixels: what scrolls with it
+   *  (a note pad's ruled lines) follows this. */
+  get scrollTop(): number {
+    return this.#top;
+  }
   #width = 0;
   #height = 0;
   #reveal = true;
@@ -140,6 +148,11 @@ export class SkiaEditorSurface {
   caret: Rect | null = this.box;
   style: TypographyState = { family: "mono", size: 14, lineHeight: 1.4 };
   wrap = false;
+  /** Where the text starts inside the box: a code editor's own margin. A
+   *  text field's padding comes from its recipe, so it sets none. */
+  inset: { readonly x: number; readonly y: number } = { x: 6, y: 4 };
+  /** The hint an empty field shows. */
+  placeholder: string | null = null;
   lineNumbers = false;
   folding = false;
   breakpoints = false;
@@ -156,14 +169,6 @@ export class SkiaEditorSurface {
     );
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
-  /** The text's inset inside the box the editor is drawn in: a code editor
-   *  keeps its own margin; a text field's comes from its padding (layout). */
-  insets: { readonly x: number; readonly y: number } = { x: 6, y: 4 };
-  /** A one-line field centres its line in its box, as a browser does. */
-  centerLine = false;
-  /** The hint an empty field shows. */
-  placeholder: string | null = null;
-  #insetY = 4;
   transparentBackground = false;
 
   constructor(
@@ -320,8 +325,8 @@ export class SkiaEditorSurface {
       if (!this.#queryLayout()) return;
       const layout = this.#layout(point);
       const caret = this.#shaped!.caret(this.#toRendered(layout.hit));
-      const x = point.x - this.box.left - this.insets.x - this.#gutter + this.#left;
-      const y = point.y - this.box.top - this.#insetY + this.#top;
+      const x = point.x - this.box.left - this.inset.x - this.#gutter + this.#left;
+      const y = point.y - this.box.top - this.inset.y + this.#top;
       if (Math.abs(x - caret.left) <= 12 && y >= caret.top && y <= caret.top + caret.height)
         offset = layout.hit;
     }
@@ -387,8 +392,16 @@ export class SkiaEditorSurface {
         "PageDown",
       ].includes(shortcut.key) &&
       !(modifiers.meta && (key === "Backspace" || key === "Delete"))
-    )
-      return this.apply({ type: "key", key, modifiers, platform });
+    ) {
+      const presentation = this.apply({ type: "key", key, modifiers, platform });
+      if (presentation.clipboard) {
+        if (!this.clipboard) throw new Error("Editing clipboard requires a host clipboard service");
+        fulfilEditingClipboard(presentation.clipboard, this.clipboard, (input) =>
+          this.apply(input),
+        );
+      }
+      return presentation;
+    }
     const { view } = this.#layout();
     const shaped = this.#shaped!;
     const hit = (x: number, y: number) => this.#toSource(shaped.hit(x, y)) ?? view.document.length;
@@ -493,7 +506,7 @@ export class SkiaEditorSurface {
     offsets = [...new Set([...this.#requiredOffsets, ...offsets])];
     if (
       !shaped.requiresAsync(
-        this.#top - this.#insetY,
+        this.#top - this.inset.y,
         this.#top + this.box.height,
         offsets,
         shapeOffsets,
@@ -504,7 +517,7 @@ export class SkiaEditorSurface {
       const top = this.#top;
       const shapeKey = this.#shapeKey;
       const pending = shaped
-        .prepareAsync(top - this.#insetY, top + this.box.height, offsets, shapeOffsets)
+        .prepareAsync(top - this.inset.y, top + this.box.height, offsets, shapeOffsets)
         .then((nextTop) => {
           if (
             !this.#stopped &&
@@ -513,7 +526,7 @@ export class SkiaEditorSurface {
             this.#top === top &&
             nextTop !== null
           )
-            this.#top = nextTop + this.#insetY;
+            this.#top = nextTop + this.inset.y;
         });
       this.#pendingLayout = pending;
       void pending.then(
@@ -575,8 +588,8 @@ export class SkiaEditorSurface {
     if (!this.#prepareGeometry(this.#shaped!, [], [this.#toRendered(start), this.#toRendered(end)]))
       return null;
     frame = this.#shaped!.rangeFrame(this.#toRendered(start), this.#toRendered(end));
-    left = this.box.left + this.insets.x + this.#gutter - this.#left;
-    top = this.box.top + this.#insetY - this.#top;
+    left = this.box.left + this.inset.x + this.#gutter - this.#left;
+    top = this.box.top + this.inset.y - this.#top;
     if (!frame) return null;
     return {
       left: left + frame.left,
@@ -596,7 +609,7 @@ export class SkiaEditorSurface {
   ): { start: number; end: number } | null {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     if (
-      x < this.box.left + this.insets.x + this.#gutter ||
+      x < this.box.left + this.inset.x + this.#gutter ||
       x >= this.box.right ||
       y < this.box.top ||
       y >= this.box.bottom
@@ -604,8 +617,8 @@ export class SkiaEditorSurface {
       return null;
     if (!this.#queryLayout()) return null;
     const range = this.#shaped!.hitRange(
-      x - this.box.left - this.insets.x - this.#gutter + this.#left,
-      y - this.box.top - this.#insetY + this.#top,
+      x - this.box.left - this.inset.x - this.#gutter + this.#left,
+      y - this.box.top - this.inset.y + this.#top,
     );
     if (!range || this.#hintRanges.some((hint) => range.start < hint.end && range.end > hint.start))
       return null;
@@ -730,7 +743,7 @@ export class SkiaEditorSurface {
       }
     }
     if (color) this.#color = color;
-    const width = Math.max(1, this.box.width - 2 * this.insets.x - this.#gutter);
+    const width = Math.max(1, this.box.width - 2 * this.inset.x - this.#gutter);
     if (
       this.#rangeSource?.syntax !== view.syntax ||
       this.#rangeSource.projection !== this.#projectionRevision
@@ -832,7 +845,7 @@ export class SkiaEditorSurface {
     // Resolve lazily: draw may reveal the caret and move the viewport after
     // measuring it. Input hit tests do not need any selection rectangles.
     const visible = () =>
-      shaped.viewportRange(this.#top - this.#insetY, this.#top + this.box.height);
+      shaped.viewportRange(this.#top - this.inset.y, this.#top + this.box.height);
     const range = (a: number, b: number) => {
       const viewport = visible();
       return shaped.ranges(
@@ -855,8 +868,8 @@ export class SkiaEditorSurface {
     if (this.#deferLayout && !this.#prepareGeometry(shaped, requiredOffsets))
       throw pendingEditorLayout;
     this.#top =
-      shaped.prepare(this.#top - this.#insetY, this.#top + this.box.height, requiredOffsets) +
-      this.#insetY;
+      shaped.prepare(this.#top - this.inset.y, this.#top + this.box.height, requiredOffsets) +
+      this.inset.y;
     const selectionRects = (anchor: number, focus: number) => {
       const viewport = visible();
       const from = Math.max(Math.min(anchor, focus), this.#toSource(viewport.from));
@@ -890,15 +903,15 @@ export class SkiaEditorSurface {
     });
     const hit = point
       ? shaped.hit(
-          point.x - this.box.left - this.insets.x - this.#gutter + this.#left,
-          point.y - this.box.top - this.#insetY + this.#top,
+          point.x - this.box.left - this.inset.x - this.#gutter + this.#left,
+          point.y - this.box.top - this.inset.y + this.#top,
         )
       : offsets(view.state.selection.focus);
     if (canvas)
       shaped.draw(
         canvas,
-        this.box.left + this.insets.x + this.#gutter - this.#left,
-        this.box.top + this.#insetY - this.#top,
+        this.box.left + this.inset.x + this.#gutter - this.#left,
+        this.box.top + this.inset.y - this.#top,
         this.#top,
         this.#top + this.box.height,
       );
@@ -1021,8 +1034,8 @@ export class SkiaEditorSurface {
         };
       const refined = editorPointerHit(
         cached.runs,
-        x - this.box.left - this.insets.x - this.#gutter + this.#left,
-        y - this.box.top - this.#insetY + this.#top,
+        x - this.box.left - this.inset.x - this.#gutter + this.#left,
+        y - this.box.top - this.inset.y + this.#top,
         (at, association) => {
           const caret = this.#shaped!.caret(this.#toRendered(at), association);
           return { ...caret, bottom: caret.top + caret.height };
@@ -1041,7 +1054,7 @@ export class SkiaEditorSurface {
       const source = this.#source;
       if (hit === source.length || source[hit] === "\r" || source[hit] === "\n") {
         const caret = this.#shaped!.caret(this.#toRendered(hit));
-        const distance = x - this.box.left - this.insets.x - this.#gutter + this.#left - caret.left;
+        const distance = x - this.box.left - this.inset.x - this.#gutter + this.#left - caret.left;
         if (distance > 0)
           extraColumns = Math.round(distance / this.text.measure("0", this.style).width);
       }
@@ -1078,12 +1091,17 @@ export class SkiaEditorSurface {
   }
 
   #clampScroll(): void {
-    // The content plus the insets on both sides; horizontally, 2px more for
-    // the caret at the end of the longest line.
-    const across = this.#width + this.#gutter + 2 * this.insets.x + 2;
-    const down = this.#height + 2 * this.insets.y;
-    this.#left = Math.max(0, Math.min(Math.max(0, across - this.box.width), this.#left));
-    this.#top = Math.max(0, Math.min(Math.max(0, down - this.box.height), this.#top));
+    this.#left = Math.max(
+      0,
+      Math.min(
+        Math.max(0, this.#width - this.box.width + this.#gutter + 2 * this.inset.x + 2),
+        this.#left,
+      ),
+    );
+    this.#top = Math.max(
+      0,
+      Math.min(Math.max(0, this.#height - this.box.height + 2 * this.inset.y), this.#top),
+    );
   }
 
   draw(
@@ -1112,9 +1130,9 @@ export class SkiaEditorSurface {
           canvas,
           "Preparing text…",
           { family: "ui", size: 12 },
-          box.left + 6,
-          box.top + 4,
-          Math.max(1, box.width - 12),
+          box.left + this.inset.x,
+          box.top + this.inset.y,
+          Math.max(1, box.width - 2 * this.inset.x),
           paint,
         );
       } finally {
@@ -1137,10 +1155,7 @@ export class SkiaEditorSurface {
     this.apply({ type: "read" });
     this.box = box;
     if (box.width <= 0 || box.height <= 0) return;
-    this.#insetY = this.insets.y;
     let geometry = this.#layout(undefined, undefined, color);
-    // A one-line field's line sits in the middle of its box.
-    if (this.centerLine) this.#insetY = Math.max(0, (box.height - geometry.caret.height) / 2);
     const execution = geometry.view.executionReveal;
     const executionReveal = execution && execution.revision !== this.#executionRevealRevision;
     const reveal = this.#reveal;
@@ -1151,12 +1166,12 @@ export class SkiaEditorSurface {
         const marker = this.#shaped!.caret(this.#toRendered(execution.offset));
         this.#top = Math.max(
           0,
-          marker.top + marker.height / 2 - (box.height - 2 * this.#insetY) / 2,
+          marker.top + marker.height / 2 - (box.height - 2 * this.inset.y) / 2,
         );
         this.#left = Math.max(
           0,
           Math.max(
-            marker.left + 2 - (box.width - 2 * this.insets.x - this.#gutter),
+            marker.left + 2 - (box.width - 2 * this.inset.x - this.#gutter),
             Math.min(this.#left, marker.left),
           ),
         );
@@ -1168,14 +1183,14 @@ export class SkiaEditorSurface {
         this.#left = Math.max(
           0,
           Math.max(
-            caret.left + 2 - (box.width - 2 * this.insets.x - this.#gutter),
+            caret.left + 2 - (box.width - 2 * this.inset.x - this.#gutter),
             Math.min(this.#left, caret.left),
           ),
         );
         this.#top = Math.max(
           0,
           Math.max(
-            caret.top + caret.height - (box.height - 2 * this.#insetY),
+            caret.top + caret.height - (box.height - 2 * this.inset.y),
             Math.min(this.#top, caret.top),
           ),
         );
@@ -1192,8 +1207,8 @@ export class SkiaEditorSurface {
     // Reveal only ensures the caret is visible; it cannot keep stale offsets
     // from hiding content when the whole document now fits in the viewport.
     this.#clampScroll();
-    const x = box.left + this.insets.x + this.#gutter - this.#left,
-      y = box.top + this.#insetY - this.#top;
+    const x = box.left + this.inset.x + this.#gutter - this.#left,
+      y = box.top + this.inset.y - this.#top;
     this.caret = {
       left: x + caret.left,
       top: y + caret.top,
@@ -1220,7 +1235,7 @@ export class SkiaEditorSurface {
           this.style,
           x,
           y,
-          Math.max(1, box.width - 2 * this.insets.x),
+          Math.max(1, box.width - 2 * this.inset.x),
           paint,
         );
       }
@@ -1236,7 +1251,7 @@ export class SkiaEditorSurface {
       // Search only prepared viewport blocks. Wrapped offscreen heights are
       // estimates, not permission to shape the whole document for a gutter.
       const viewport = this.#shaped!.viewportRange(
-        this.#top - this.#insetY,
+        this.#top - this.inset.y,
         this.#top + box.height,
       );
       const lowerBound = (offset: number) => {
@@ -1491,8 +1506,8 @@ export class SkiaEditorSurface {
     }
     const anchorAt = (offset: number) => {
       const caret = this.#shaped!.caret(this.#toRendered(offset));
-      const left = box.left + this.insets.x + this.#gutter - this.#left + caret.left;
-      const top = box.top + this.#insetY - this.#top + caret.top;
+      const left = box.left + this.inset.x + this.#gutter - this.#left + caret.left;
+      const top = box.top + this.inset.y - this.#top + caret.top;
       return { left, top, right: left + 1, bottom: top + caret.height };
     };
     const view = geometry.view;

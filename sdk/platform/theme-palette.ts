@@ -149,6 +149,8 @@ export function themeSurfaces(mode: ThemeMode, accent: AccentId = "blue"): Theme
   };
 }
 
+const CLEAR: RgbColor = Object.freeze({ rgb: [0, 0, 0] as const, opacity: 0 });
+
 export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemePalette {
   const theme = THEME_PALETTES[mode];
   if (!theme || !theme.accents[accent]) throw new Error("Unknown theme or accent");
@@ -164,6 +166,12 @@ export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemeP
     window: rgb(colors.window),
     button: rgb(colors.button),
     input: rgb(colors.input),
+    start: rgb(colors.start),
+    // Outside a paper window there is no paper: clear sheet and lines, and
+    // the ink is the text colour. A paper window's palette replaces them.
+    paper: CLEAR,
+    ink: rgb(colors.foreground),
+    paperLine: CLEAR,
     warning: rgb(theme.colors.warning),
     share: rgb(theme.colors.share),
     success: rgb(theme.colors.success),

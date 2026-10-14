@@ -12,6 +12,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Monospace primary; UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
+| Handwriting (a note pad) primary | `gf-06.woff2` | Comic Neue, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 | UI and display last fallback (Mac shortcut glyphs ⌘ ⌥ ⌫ ⌦) | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2, Version 2.008 | `licenses/Noto-Sans-Symbols-OFL.txt` (byte-identical notice) |
 
@@ -107,3 +108,12 @@ Share Tech Mono is another existing Google Fonts subset from the original
 CSS import; its original subset response URL was not recorded. Its complete
 OFL notice is copied from https://raw.githubusercontent.com/google/fonts/main/ofl/sharetechmono/OFL.txt.
 The technical role uses the browser's existing Share Tech Mono → VT323 order.
+
+Comic Neue (regular) is another existing Google Fonts Latin subset from the
+original CSS import; its original subset response URL was not recorded. It
+embeds "Copyright 2014 The Comic Neue Project Authors" and points to the OFL
+in name record 14. Its complete notice is copied from
+https://raw.githubusercontent.com/google/fonts/main/ofl/comicneue/OFL.txt
+(SHA-256 `7c38a22e5878e60fe423360553e63dd7be23d29f1f60336034935dbfc96e8320`).
+The handwriting role (a sticky note's ruled text) follows it with the UI
+symbol faces; the DOM keeps its own `'Comic Neue','Comic Sans MS',cursive`.

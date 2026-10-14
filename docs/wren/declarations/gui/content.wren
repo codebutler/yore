@@ -168,9 +168,21 @@ record DocumentResource {
   source as String or Null
 }
 
+record PrintOptions {
+  title as String or Null
+  orientation as "portrait" or "landscape" or Null
+  margin as "normal" or "narrow" or "none" or Null
+}
+
 record RichTextRange {
   from as Num
   to as Num
+}
+
+record WebViewSandbox {
+  scripts as Bool or Null
+  sameOrigin as Bool or Null
+  forms as Bool or Null
 }
 
 // A code editor: syntax colouring, bracket closing, find and replace,
@@ -608,7 +620,7 @@ class RichTextEditor is Widget {
 
   // An empty editor with a profile's look and commands (`word-processor`, the
   // one there is, when none is given: a Wrench form's editor).
-  construct new(profile as "word-processor")
+  construct new(profile as "word-processor" or "text-box")
 
   // Capture accepted editing work for persistence. Later input belongs to a
   // later checkpoint; callers must retain request order when writing
@@ -795,8 +807,8 @@ class RichTextEditor is Widget {
   onKeys(fn as Fn(RichTextEditorKeysEvent))
 }
 
-// A web page in a box: an address or an HTML document, sandboxed. Links and
-// form submissions come back as events instead of navigating the desktop.
+// A web page in a box: an address or an HTML document. Links and form
+// submissions come back as events instead of navigating the desktop.
 class WebView is Widget {
   // An empty view.
   construct new()
@@ -813,12 +825,10 @@ class WebView is Widget {
   // Shows an HTML document given as text (instead of an address).
   document(value as String) as WebView
 
-  // What the page may do, as the browser's sandbox flags (`allow-scripts
-  // allow-forms`…); none by default.
-  sandbox(value as String) as WebView
-
-  // Sends no referrer with the page's requests.
-  referrerPolicy(value as "no-referrer") as WebView
+  // Sandboxes the page: it may do only what `permits` allows (`{}` allows
+  // nothing — no scripts, a unique origin, no forms). A view never sandboxed
+  // runs the page with the desktop's own permissions.
+  sandbox(permits as WebViewSandbox) as WebView
 
   // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
   // document.
@@ -836,23 +846,66 @@ class WebView is Widget {
   onMessage(fn as Fn(WebViewMessageEvent))
 }
 
+// Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns
+// playback; disposing the controls releases only their subscriptions. Space
+// toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The
+// volume slider keeps its own standard slider keyboard behavior.
+class MediaControls is Box {
+  // Controls a player without taking ownership of its lifetime.
+  construct new()
+
+  // Controls a player without taking ownership of its lifetime.
+  construct new(player as MediaPlayer)
+
+  // Pair these controls with a player. Neither widget owns the other's
+  // lifetime.
+  player(value as MediaPlayer) as MediaControls
+}
+
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
 // pause, seek), and the playback clock as events.
 class MediaPlayer is Widget {
+  // Plays from this address (null: nothing loaded).
+  source as String or Null
+
+  // Plays from this address (null: nothing loaded).
+  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // Playback volume, from silent (0) to full (1).
+  volume as Num
+
+  // Playback volume, from silent (0) to full (1).
+  volume=(value as Num)
+
+  // Silence playback without changing its volume.
+  muted as Bool
+
+  // Silence playback without changing its volume.
+  muted=(value as Bool)
+
   // Plays from this address (null: nothing loaded).
   source() as MediaPlayer
 
   // Plays from this address (null: nothing loaded).
   source(value as String) as MediaPlayer
 
+  // Current source address; reactive when read inside an effect.
+  getSource() as String or Null
+
   // Follows a signal with the source address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as MediaPlayer
 
-  // Shows the player's own controls (play, the seek bar, volume).
-  controls() as MediaPlayer
+  // Playback volume, from silent (0) to full (1).
+  volume(value as Num) as MediaPlayer
 
-  // Shows the player's own controls (play, the seek bar, volume).
-  controls(value as Bool) as MediaPlayer
+  // Current volume; reactive when read inside an effect.
+  getVolume() as Num
+
+  // Silence playback without changing its volume.
+  muted(value as Bool) as MediaPlayer
+
+  // Whether playback is muted; reactive when read inside an effect.
+  isMuted() as Bool
 
   // Loads an address (the same as `source`), finishing once it is set.
   load(url as String)
@@ -886,13 +939,15 @@ class MediaPlayer is Widget {
   onPlayingChange(fn as Fn(MediaPlayerPlayingChangeEvent))
 }
 
-// Plays a sound file, with the player's own controls.
+// Plays a sound file, with playback controls supplied separately by
+// `MediaControls`.
 class AudioPlayer is MediaPlayer {
   // A player with nothing loaded.
   construct new()
 }
 
-// Plays a video, scaled to fit its box, with the player's own controls.
+// Plays a video, scaled to fit its box, with playback controls supplied
+// separately by `MediaControls`.
 class VideoPlayer is MediaPlayer {
   // A player with nothing loaded; the picture fits inside its box.
   construct new()
@@ -1028,8 +1083,7 @@ class PdfPages is Widget {
 // A card stack's player: shows a `SlideDocument`'s cards, plays it in the
 // window (`mode("present")`: buttons follow their links and
 // `onPlayLink`/`onPlayNavigation` report them), presents it full screen and
-// exports it as a PDF. Authoring a stack is Slide's own designer, not this
-// player.
+// prints it. Authoring a stack is Slide's own designer, not this player.
 class Slide is Widget {
   // A player showing `document` (an empty 640×400 stack when none).
   construct new()
@@ -1076,12 +1130,16 @@ class Slide is Widget {
   // Whether it plays the stack or shows a card still.
   getMode() as "author" or "present"
 
-  // Presents a stack full screen, from a card (0 is the first): arrows and
-  // clicks move through it, and Escape ends it (`onPlayStop`).
+  // Presents a stack full screen, from a card (0 is the first): the arrow
+  // keys, Space, Home and End move through it, a linked button follows its
+  // link (`onPlayLink`), and Escape or a press outside the card ends it
+  // (`onPlayStop`).
   startPresentation(document as SlideDocument) as Slide
 
-  // Presents a stack full screen, from a card (0 is the first): arrows and
-  // clicks move through it, and Escape ends it (`onPlayStop`).
+  // Presents a stack full screen, from a card (0 is the first): the arrow
+  // keys, Space, Home and End move through it, a linked button follows its
+  // link (`onPlayLink`), and Escape or a press outside the card ends it
+  // (`onPlayStop`).
   startPresentation(document as SlideDocument, card as Num) as Slide
 
   // Moves the presentation to a card (0 is the first).
@@ -1090,14 +1148,22 @@ class Slide is Widget {
   // Ends the presentation.
   stopPresentation() as Slide
 
-  // A stack as a PDF file's bytes, one page per card.
-  exportPdf(document as SlideDocument) as Bytes
+  // Prints a stack, one card to a page (landscape when its cards are wider
+  // than tall), from the program's window. A stack with no cards prints
+  // nothing.
+  printCards(document as SlideDocument) as Slide
+
+  // Prints a stack, one card to a page (landscape when its cards are wider
+  // than tall), from the program's window. A stack with no cards prints
+  // nothing.
+  printCards(document as SlideDocument, options as PrintOptions) as Slide
 
   // A button with a link was pressed while the stack plays or presents: which
   // object (its id and layer). The program decides where it goes.
   onPlayLink(fn as Fn(SlidePlayLink))
 
-  // The presentation moved to another card (arrows or a click).
+  // The presentation moved to another card (the arrow keys, Space, Home or
+  // End).
   onPlayNavigation(fn as Fn(SlidePlayNavigation))
 
   // The presentation or play asked to end (Escape).

@@ -1,3 +1,7 @@
+/** How long a sheet's parent takes to slide out of its way (or back) when no
+ *  genie plays. */
+export const SHEET_SLIDE_MS = 180;
+
 export interface SheetLayoutRect {
   readonly left: number;
   readonly top: number;

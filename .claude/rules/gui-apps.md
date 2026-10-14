@@ -76,7 +76,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `flow`: `free` (the default), `row`, `column` or `grid` (+ `gridColumns(n)`);
   every piece of text is `Text` with a `style` — `body` (the default block),
   `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
-  field's), `legend` (a Frame's title), `section` (the small uppercase group
+  field's), `section` (the small uppercase group
   caption) and `heading1`…`heading6` (type-scale size, bold, heading role);
   forms are `FieldGroup`, with `Frame` (`look`: a titled group box, a tinted
   panel, a settings `section(icon, title)`, or plain) around related
@@ -84,7 +84,14 @@ HTMLElement — using it fails the gate). What you use instead:
   `table.head()`/`table.body()`, `section.row()`, `row.cell(text)` /
   `row.headerCell(text)` — every part a widget to style, none placeable on
   its own (`each()` takes `table.body()` as its reactive host, its render
-  making each row with `body.row()`). If the element you need has no named widget, ADD ONE
+  making each row with `body.row()`). Tables lower to ordinary grid tracks and
+  column subgrids. `fixedLayout()` chooses toolkit sizing from first-row widths;
+  `columnSpan()` uses the ordinary grid span. Shared border seams become
+  layout insets, background fill bounds, and edge-stroke paint values, with
+  no renderer table kinds. Horizontal seams exclude fills; stroke endpoint
+  outsets prevent neighboring rows from painting a junction twice.
+  A group-look Frame uses ordinary title text and `titledFrame` paint; it does
+  not depend on fieldset/legend layout. If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → the semantic `Window` exposed as
   `cx.window`: `title`, `onKey` (the key sample carries modifiers and
@@ -392,13 +399,19 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (an outline) put it in. It has no surface grip — a host that lets the user resize
   the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and Slide's only author view: the old
-  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
-  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
-  player only (in-window Play, Present, PDF); do not put authoring back in it.
+  its first content and Slide's only author view. Both are COMPOSITIONS, not
+  renderer kinds (#1513, audit A2): an object is a `Text` of styled runs, a
+  `Button`, an `Image` or a one-node `VectorCanvas`; a paint layer is a pixel
+  `Canvas` whose tools stamp Painter rectangles (`lineStamps`/`rectStamps`/
+  `ellipseStamps` in `sdk/std/pixel.ts`) and report the layer as a PNG data
+  URL. `Slide` is the player only (in-window Play, a full-screen `Surface` for
+  Present, `printCards` for paper), built from the same object views; do not
+  put authoring back in it, and never reintroduce a slide renderer kind.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
-  dismiss); the result arrives as an `onTextEdit` value.
+  dismiss) in a `RichTextEditor("text-box")`; leaving reports an
+  `onTextEdit` value synchronously, and a view disposed mid-edit still
+  reports it.
   `overlay(widget | null)` puts a layer above the chrome and capture layers,
   filling the surface, for a designer MODE that takes the pointer (Wrench's
   Tab Order view: numbered badges, clicks renumber). The caller maps press
@@ -880,8 +893,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
-  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
-  groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
+  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
+  `MediaControls` (shared play/pause, SeekBar, clock, mute, volume, and video fullscreen chrome; Escape exits its shared Overlay), `CameraSource` (renderer-owned camera acquisition; shows the
   live picture, and `frame()` is a drawable frame capability with live
   dimensions, never a video node or MediaStream — Cam hides the source and
   draws filtered frames), `TerminalSurface`

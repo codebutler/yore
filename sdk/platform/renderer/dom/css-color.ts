@@ -2,6 +2,14 @@
 import type { ThemeColor } from "../types.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 
+/** The custom properties a paper window's frame sets from its palette
+ *  (window-frame-renderer.ts), and what each paper token is without one. */
+export const PAPER_COLOR_PROPERTIES = {
+  paper: { property: "--sticky-paper", fallback: "transparent" },
+  ink: { property: "--sticky-ink", fallback: "rgb(var(--c-fg) / 1)" },
+  paperLine: { property: "--sticky-line-color", fallback: "transparent" },
+} as const;
+
 export function cssColor(value: ThemeColor): string {
   if ("mix" in value) {
     return `color-mix(in srgb, ${cssColor(value.mix[0])} ${value.ratio * 100}%, ${cssColor(value.mix[1])})`;
@@ -16,6 +24,10 @@ export function cssColor(value: ThemeColor): string {
   }
   if ("opacity" in value) {
     return `rgb(var(${themeChannelVar(value.token)}) / ${value.opacity})`;
+  }
+  if (value.token === "paper" || value.token === "ink" || value.token === "paperLine") {
+    const { property, fallback } = PAPER_COLOR_PROPERTIES[value.token];
+    return `var(${property}, ${fallback})`;
   }
   return `var(--bg-${value.token})`;
 }

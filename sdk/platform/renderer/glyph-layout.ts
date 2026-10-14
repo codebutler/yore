@@ -1,5 +1,5 @@
 import type { CanvasPixels } from "./canvas-values-contract.ts";
-import type { GlyphState, Rect } from "./types.ts";
+import type { BorderState, GlyphState, Rect, ThemeColor } from "./types.ts";
 
 export const GLYPH_DEFAULTS = {
   box: 28,
@@ -79,6 +79,23 @@ export const GLYPH_BADGE_ASSETS = {
   syncing: "img/icons/pixelarticons/v1/sync.svg",
 } as const;
 
+/** The alias/shared/syncing badge's chrome, in both renderers: a window-
+ *  coloured box with a 1px border pinned to the glyph's lower-left corner
+ *  (`overlayOffset` out), the symbol `symbolInset` px inside its outer edge
+ *  (the border plus a pixel of padding). `metrics.badge` is the box's
+ *  content size. */
+export const GLYPH_BADGE_CHROME = {
+  background: { token: "window" },
+  border: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.7 } },
+  symbol: { token: "foreground", opacity: 1 },
+  symbolInset: 2,
+} as const satisfies {
+  background: ThemeColor;
+  border: BorderState;
+  symbol: ThemeColor;
+  symbolInset: number;
+};
+
 export function glyphBadge(glyph: GlyphState, bounds: Rect) {
   const kind = glyph.isAlias
     ? "alias"
@@ -89,7 +106,8 @@ export function glyphBadge(glyph: GlyphState, bounds: Rect) {
         : null;
   if (!kind) return null;
   const metrics = glyphMetrics(glyph);
-  const size = metrics.badge + 2;
+  const { border, symbolInset } = GLYPH_BADGE_CHROME;
+  const size = metrics.badge + 2 * border.width;
   const left = bounds.left + metrics.overlayOffset;
   const top = bounds.bottom - metrics.overlayOffset - size;
   const box: Rect = {
@@ -100,18 +118,16 @@ export function glyphBadge(glyph: GlyphState, bounds: Rect) {
     width: size,
     height: size,
   };
-  const symbolSize = Math.max(0, metrics.badge - 2);
+  const symbolSize = Math.max(0, size - 2 * symbolInset);
   const symbol: Rect = {
-    left: left + 2,
-    top: top + 2,
-    right: left + 2 + symbolSize,
-    bottom: top + 2 + symbolSize,
+    left: left + symbolInset,
+    top: top + symbolInset,
+    right: left + symbolInset + symbolSize,
+    bottom: top + symbolInset + symbolSize,
     width: symbolSize,
     height: symbolSize,
   };
   return { kind, asset: GLYPH_BADGE_ASSETS[kind], box, symbol };
 }
-
-export const GLYPH_BADGE_COLORS = { light: [40, 72, 112], dark: [160, 200, 255] } as const;
 
 export const GLYPH_SYNC_PERIOD_MS = 1200;

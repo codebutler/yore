@@ -302,3 +302,44 @@ test("focus restore after a takeover reaches the Skia renderer", async () => {
     d.dispose();
   }
 });
+
+test("pressing a window's focused field takes the desktop's focus back from another window", async () => {
+  // The tree keeps its own focus while another window holds the desktop's
+  // (Page's editor under its YoreLink dialog): a press there must report it.
+  const d = await desktop();
+  try {
+    const first = new Input();
+    const second = new Input();
+    await d.mount("First", { body: [first] });
+    await d.mount("Second", { body: [second] });
+    await d.settle();
+    const focused = () => inputRoutingScopeFor(d.environment).focus.current()?.id ?? null;
+    first.focus();
+    await d.settle();
+    second.focus();
+    await d.settle();
+    expect(focused()).toBe(second.id);
+    const renderer = d.host.renderer;
+    const tree = d.host.inputRoots
+      .snapshot()
+      .roots.map((root) => renderer.tree(root.rootId))
+      .find((candidate) => candidate.focus === first.id)!;
+    expect(tree).toBeDefined();
+    const box = tree.visualRect(first.id);
+    const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    for (const type of ["down", "up"] as const)
+      renderer.pointer(tree, {
+        type,
+        ...at,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: type === "down" ? 1 : 0,
+      });
+    await d.settle();
+    expect(focused()).toBe(first.id);
+  } finally {
+    d.dispose();
+  }
+});

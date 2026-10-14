@@ -2459,13 +2459,15 @@ export class SkiaWidgetRenderer
         if (command.action.type === "read-host-rect")
           return { type: "rich-text", result: { type: "rect", value: tree.rect(command.id) } };
         if (command.action.type === "read-offset-at") {
-          tree.flush();
-          const box = tree.rect(command.id);
-          const value = box
-            ? tree
-                .richText(command.id)
-                .offsetAt(box.left + command.action.x, box.top + command.action.y)
-            : null;
+          // The point is in the editor's box as `measure` reports it (a
+          // drop's place); the editor hit-tests in its tree's coordinates.
+          const box = tree.visualRect(command.id);
+          const value = tree
+            .richText(command.id)
+            .offsetAt(
+              box.left - tree.left + command.action.x,
+              box.top - tree.top + command.action.y,
+            );
           return { type: "rich-text", result: { type: "offset", value } };
         }
         tree.flush();

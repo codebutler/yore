@@ -60,6 +60,11 @@ measured text-layout tolerance.
      can accept dragged VFS files (Filer → window, native included). Page
      turns a dropped image into an inline image object and any other file
      into a link.
+     *Change to the plan (accepted 2026-10-14):* a dropped file's link is a
+     `file:` URL that **shows** the file in Filer (its folder's window, the
+     file selected) rather than opening it with its default app. A link can
+     come from anyone's document, so following one never runs what it names
+     (an app, a droplet); the user opens the file from Filer.
    - **Native WebRTC for collaboration:** vendor libdatachannel and bind it
      with Bun FFI behind the `RTCPeerConnection`-shaped seam Trystero uses
      (Bun-first, no Node APIs or Node FFI, no upstream contact). Then
@@ -4297,6 +4302,48 @@ set of rules.
   paragraph the caret is in (`<p><table>…</table>Start</p>`), the same in
   both renderers and kept by a reload (the parser is in quirks mode).
 
+## File drops (step 6)
+
+- **The contract** was already there and renderer-neutral:
+  `Widget.allowDrop()` + `dropFilter("files")` + `onDrop(e)`, with `e.paths`
+  and `e.x`/`e.y` in the widget's box (`sdk/gui/internal/drag-drop.ts` →
+  `fileDropTarget`), fed by Filer's and the desktop's file drags in both
+  renderers. **Files from outside Yore** (the browser's OS drag, a Finder
+  drop on the native desktop) now reach any such widget too: the desktop
+  installs an importer (`sdk/gui/internal/external-file-host.ts`, installed
+  by `shell/file-manager/external-drop.ts` `beginExternalDropImports`) that
+  copies them into `/Home/Desktop` and the widget hears an ordinary Drop of
+  their paths; with no desktop (a test) such drops are refused.
+- **Where it lands:** `RichTextEditor.offsetAt(x, y)` (closed
+  `read-offset-at`; DOM `offsetAtPoint` from the host rect, Skia
+  `SkiaRichText.offsetAt` from the editor's `visualRect` in its tree's
+  coordinates; in Wren too).
+- **What it becomes** (`apps/page/page-model.ts` `dropMarkup`): a PNG,
+  JPEG, GIF or WebP (by its bytes, not its name) up to 8 MB is a **picture**
+  — `<img class="picture" src="data:…" alt="name">`, a new Page object
+  (`richEmbedKind`), admitted by the policy only with a raster data URL
+  (`RICH_PICTURE_SOURCE`), styled `max-width: 100%` in the DOM and laid out
+  natively at its pixel size capped to the text column (`richPictureBox`),
+  decoded once (`MakeImageFromEncoded`, deferred; refused past 50
+  megapixels, read from the header). Any other file is a link,
+  `<a href="file:///…">name</a>`; Filer claims `file:` and shows the file
+  (see the change to the plan in the Goal). Objects sit between zero-width
+  spaces as before; text and links inserted beside them no longer get them.
+- **Verified in both renderers:** `scripts/native/page-file-drop-gpu.test.ts`
+  drags a PNG and a text file from a native Filer window onto Page (SDL
+  mouse events; the harness now reports held buttons on motion, as SDL
+  does — a file drag reads a buttonless move as a release outside) and
+  `docs/repros/page-file-drop-browser.ts` does the same through Chromium's
+  own drag (CDP `Input.setInterceptDrags` + `dispatchDragEvent`); both end in
+  `PAGE_DROP_RESULT` (`docs/repros/page-drop-fixture.ts`), and the link
+  launches nothing.
+- **Gaps:** a large photo is embedded whole (up to 8 MB; bigger is linked)
+  and decoded on the page's thread when first drawn; a Filer window opened
+  natively with a file selected throws in its preview ("Paragraph emergency
+  word breaking is not implemented yet": Skia's paragraph has no
+  `break-all`/`wrapAnywhere`), so the native journey reveals into the open
+  window.
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4331,51 +4378,8 @@ whole desktop. Nothing is open for Eric.
   `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
 - **Step 5, foreign paste + merged cells:** #1680 merged, see "Foreign
   paste and merged cells".
-- **Step 6, file drops** (`feat/page-file-drop`, rebased onto main after
-  #1680; pushed, no PR yet). Findings: the generic drop contract already
-  exists and Skia implements it — `Widget.allowDrop()` + `dropFilter`
-  (`"files"`) + `onDrop(e.paths)` (`sdk/gui/internal/drag-drop.ts` →
-  `widgetKernel(...).fileDropTarget`), fed by Filer's and the desktop's file
-  drags in both renderers. OS drops reach native too (SDL drop events →
-  `scripts/native/external-file-drop.ts` → `acceptExternalFileDrop`), but
-  `setDropTarget` binds only `onDrop` (VFS paths), not `onExternalDrop`, so
-  a Finder → Page drop is not covered by `allowDrop` yet. Missing for box 9:
-  a closed offset-at-point read on `RichTextEditor` (DOM
-  `caretPositionFromPoint` in the shadow root; Skia surface hit), a picture
-  embed in both renderers (`img.picture` with a raster `data:` URL the policy
-  admits; native art via `MakeImageFromEncoded`; DOM `max-width: 100%`), and
-  Page's `onDrop` (image → picture, other file → link). Reading taken:
-  "inline image object" = the image's bytes in the document (a data URL),
-  as opposed to a link; a large photo's size/decode cost is a known gap.
-  **Done on the branch (not yet verified end to end):**
-  `RichTextEditor.offsetAt(x, y)` (closed `read-offset-at`, widget-relative;
-  DOM `offsetAtPoint` from the host rect, Skia `SkiaRichText.offsetAt` from
-  the tree rect; Wren bindings regenerated, Help example runs); the picture
-  embed — `isRichEmbed`/`richEmbedKind` know `img.picture`,
-  `RICH_PICTURE_SOURCE` (PNG/JPEG/GIF/WebP base64 data URLs) is what the
-  policy admits on it, the DOM recipe styles it (`max-width: 100%`, the
-  selected outline), `RichTextEmbedInfo.kind` has `"picture"`, and the Skia
-  profile lays it out at its pixel size capped to the text column
-  (`richPictureBox`) and draws it through the editor's decoded-image cache
-  (`objects.image`, `MakeImageFromEncoded`; refused past 50 megapixels, read
-  from the header before decoding, so a crafted file cannot exhaust memory).
-  **Left:** Page's
-  `surface.allowDrop().dropFilter("files").onDrop(...)` in `driver.ts`
-  (image → `<img class="picture" src="data:…" alt="name">` at
-  `offsetAt(e.x, e.y)`; other files → a link; `insertInline` at that
-  range); a "Delete Picture" label beside driver.ts's Clipart/Fancy Text
-  one; unit tests (policy admits/drops, `richPictureBox`, embed kind); a
-  native journey (drag from Filer onto Page, both a PNG and a text file)
-  and the browser repro; screenshots. **Open design point:** there is no
-  public "open this VFS file" URL for the link's `href` — `dispatchUrl`
-  alerts on `file:` (no app claims it) and the file opener
-  (`sdk/system/files/internal/file-opener.ts` `openEntry`) is internal.
-  Proposed: Filer claims `file:` (its manifest `schemes` gains it; its
-  `openUrl` opens `file:///Home/…` with the default app through a public
-  seam added to `sdk/system/files.ts`), so a dropped file's link opens it
-  like a double-click.
-- **Next steps, in order:** file drops (step 6 above),
-  collaboration (box 4), accessibility and the
+- **Step 6, file drops:** `feat/page-file-drop`, see "File drops (step 6)".
+- **Next steps, in order:** collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export,
   browser Page printing 0.933× small, native Print of non-document widgets).
@@ -4396,7 +4400,7 @@ whole desktop. Nothing is open for Eric.
 | Box | State |
 |---|---|
 | 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Step 5: foreign paste is normalized into Page's vocabulary in shared code (both renderers) and merged cells (colspan/rowspan) are laid out natively. Still refused by name: nested tables. |
-| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a generic drop contract (Eric's ruling, box 9). |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). File drops (step 6): Filer, desktop and OS files onto Page in both renderers — images as pictures, other files as links Filer shows. |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |

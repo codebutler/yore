@@ -39,19 +39,22 @@ export function openFile(entry: { path?: string } | null | undefined): void {
 }
 
 /** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol);
- *  file:///<path> → that file, opened with its default app. */
+ *  file:///<path> → that file shown, selected, in its folder's window. A
+ *  link may come from anyone's document, so it never runs what it names (an
+ *  app, a program): the user opens it from Filer as they would any file. */
 export async function openUrl(url: URL | string): Promise<void> {
   const u = typeof url === "string" ? new URL(url) : url;
   if (u.protocol === "file:") {
     const path = filePathOfUrl(u);
     const entry = path ? await stat(path) : null;
-    if (!entry) {
+    if (!entry || !path) {
       await alertDialog(`“${path ?? u.href}” isn’t on this computer any more.`, {
         title: "Can’t open",
       });
       return;
     }
-    await openFileEntry(entry);
+    if (entry.type === "folder") await openFiler(path);
+    else await openFiler(path.slice(0, path.lastIndexOf("/")) || "/", undefined, path);
     return;
   }
   const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");

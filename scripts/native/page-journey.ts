@@ -68,11 +68,15 @@ export async function startPageJourney(
   const push = (event: Uint8Array) => {
     if (!sdl.symbols.SDL_PushEvent(ptr(event))) throw new Error("SDL_PushEvent failed");
   };
+  // The buttons held, as SDL reports them on motion events (`state`).
+  let held = 0;
   const mouse = (type: 0x400 | 0x401 | 0x402, x: number, y: number, button = 1) => {
     const event = new Uint8Array(128),
       view = new DataView(event.buffer);
     view.setUint32(0, type, true);
-    if (type === 0x400) view.setUint32(24, 0, true);
+    if (type === 0x401) held |= 1 << (button - 1);
+    if (type === 0x402) held &= ~(1 << (button - 1));
+    if (type === 0x400) view.setUint32(24, held, true);
     else {
       view.setUint8(24, button);
       view.setUint8(25, type === 0x401 ? 1 : 0);

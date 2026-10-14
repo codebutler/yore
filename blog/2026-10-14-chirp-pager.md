@@ -103,8 +103,8 @@ What shipped is close to take 4:
 - Denser rows: a square 32px identicon, name, @handle, a timestamp that
   links to the thread like a 2001 weblog permalink, small action glyphs,
   and a ⋯ menu that took the old inline red **Delete** button.
-- A titlebar menu for everything about *you* rather than a feed: My
-  Profile, Edit Profile, Bookmarks, Lists, Relays & Media.
+- A **Me** tab, showing your own identicon, for everything about *you*
+  rather than a feed (more on that below).
 
 ![After: Home in the pager window](assets/2026-10-14-chirp-pager/after-home.png)
 
@@ -118,8 +118,8 @@ that are open.
 
 Navigation used to be four loose signals and an `applyingTab` guard flag.
 It is now a headless `nav.ts`: a trail of `{ view, title }` entries, with
-`selectTab`, `drill`, `openMenuView` and `back`, plus a bun test. The
-breadcrumb is just the last two entries of the trail.
+`selectTab`, `drill` and `back`, plus a bun test. The breadcrumb is just
+the last two entries of the trail.
 
 ### The toolkit had no tab with a glyph
 
@@ -142,6 +142,32 @@ and Find in the » menu again: the overflow hides tabs from the end, and
 the pinned Find tab *is* the end. Stepping the width up showed all five
 fit from 358px, so the minimum became 370 to leave room for a two-digit
 badge. There is a comment saying why.
+
+### No menu
+
+The first build put everything about *you* in the titlebar menu: My
+Profile, Edit Profile, Bookmarks, Lists and Relays & Media. Review asked
+for no menu at all, with everything reachable in the window itself. Each
+item turned out to have a natural home:
+
+- New Chirp was already the compose line.
+- Edit Profile and Relays & Media are buttons on your own profile card.
+- Bookmarks and Lists are *your* collections, so they became sections of
+  your profile.
+
+That left one question: how to reach your profile. The answer was a sixth
+tab, **Me**, drawn as your own identicon and pinned after Find. Your card
+sits over Notes | Bookmarks | Lists sub-tabs. Opening a list drills in
+with "◂ Me / Retro crew", and clicking your own name anywhere also lands
+on Me. Unlike the old menu views, Me is a real tab, so `nav.ts` lost its
+`openMenuView` and the "no tab selected" state along with it.
+
+The extra tab needed no new toolkit API: an `iconOnly` tab whose
+`trailing` widget is the avatar. It did change the number again,
+measured this time and not guessed. Six tabs fit from 396px, so the
+window opens at 410 with a 400 minimum.
+
+![The Me tab: your card over Notes, Bookmarks and Lists](assets/2026-10-14-chirp-pager/me-tab.png)
 
 ## Bugs the redesign turned up
 
@@ -179,6 +205,9 @@ with the clock.
 - **Measure the numbers you copy from a mockup.** Two figures, 340px and
   14px padding, were wrong the moment they met the real toolkit, and both
   failures looked plausible until the window was resized.
+- **A menu is often a sign that things haven't found their place.**
+  Taking the titlebar menu away forced every item to find a home where it
+  belonged, and the result was clearer than the menu.
 - **A redesign is a good audit.** Seeding realistic data for screenshots
   surfaced two bugs that had always been there, because nobody had
   looked at Chirp with five authors in it before.

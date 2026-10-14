@@ -1,9 +1,11 @@
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Chirp's main window: a narrow pager. Top to bottom: the
 // "What's happening?" line (an action — it opens the New Chirp window), the
-// view tabs (Home, Network, Mentions, Messages, and Find pinned at the end),
-// a breadcrumb band while you are drilled into a thread / profile / #tag /
-// titlebar-menu view, the body, and the status bar. Where the window is lives
+// view tabs (Home, Network, Mentions, Messages, then Find and Me — your own
+// card over your notes, bookmarks and lists — pinned at the end), a
+// breadcrumb band while you are drilled into a thread / profile / #tag /
+// list, the body, and the status bar. There is no titlebar menu: everything
+// is somewhere in the window. Where the window is lives
 // in nav.ts; posting, replying and quoting pop out into compose-view.ts
 // windows that index.ts mounts. The feed is a signal-backed `each()` list of
 // post rows — retention keyed on the (immutable) event objects, so a live
@@ -605,16 +607,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
 
   // ---- Navigation actions ---------------------------------------------------
   function openProfile(pk: string, name: string): void {
+    const m = me();
+    if (m && m.pubkey === pk) {
+      nav.selectTab("me");
+      return;
+    }
     if (nav.view.get() === "profile" && profilePk.get() === pk) return;
     profilePk.set(pk);
     nav.drill("profile", store.nameForAuthor(pk) || name || shortPubkey(pk));
-  }
-
-  function openMyProfile(): void {
-    const m = me();
-    if (!m) return;
-    profilePk.set(m.pubkey);
-    nav.openMenuView("profile", "My Profile");
   }
 
   function openThread(ev: ChirpEvent): void {
@@ -777,8 +777,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     const pk = profilePk.get();
     store.profilesVersion.get();
     if (!pk || nav.view.get() !== "profile") return;
-    const m = me();
-    if (m && m.pubkey === pk && untrack(() => nav.tab.get()) === null) return;
     const name = store.nameForAuthor(pk);
     if (name) nav.retitle(name);
   });
@@ -839,9 +837,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     }
     const actionsRow = new Box().flexRow().flexWrap("wrap").gap(6).mT(10);
     if (isMe) {
-      actionsRow.child(
-        new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()),
-      );
+      actionsRow
+        .child(new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()))
+        .child(
+          new Button("Relays & Media…")
+            .dialog()
+            .onClick(() => void openChirpSettings({ parentWin: cx.window })),
+        );
     } else {
       const following = store.followSetHas(pk);
       const muted = store.muteSetHas(pk);
@@ -1115,7 +1117,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     await createList(name);
   }
 
-  const listsView = viewShell("lists")
+  const listsSection = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
     .child(
       new Box()
         .flexNone()
@@ -1338,19 +1343,79 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   );
 
   // ---- Bookmarks (NIP-51 kind 10003) ----------------------------------------
-  const bookmarksView = viewShell("bookmarks").child(
-    feedWithEmpty(
-      computed(() => {
-        bookmarksVersion.get();
-        store.eventsVersion.get();
-        const ids = new Set(bookmarkIds.get());
-        return [...store.knownEvents.values()]
-          .filter((ev) => ids.has(ev.id) && ev.kind === "post")
-          .sort((a, b) => b.ts - a.ts);
-      }),
-      emptyPanel("bookmark", "No bookmarks yet. The bookmark under a chirp saves it here."),
-    ),
-  );
+  const bookmarksSection = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(
+      feedWithEmpty(
+        computed(() => {
+          bookmarksVersion.get();
+          store.eventsVersion.get();
+          const ids = new Set(bookmarkIds.get());
+          return [...store.knownEvents.values()]
+            .filter((ev) => ids.has(ev.id) && ev.kind === "post")
+            .sort((a, b) => b.ts - a.ts);
+        }),
+        emptyPanel("bookmark", "No bookmarks yet. The bookmark under a chirp saves it here."),
+      ),
+    );
+
+  // ---- Me: your own card, over your notes, bookmarks and lists ---------------
+  type MeSection = "notes" | "bookmarks" | "lists";
+  const meSection = signal<MeSection>("notes");
+  const myFeed = computed(() => {
+    statusVersion.get();
+    const m = me();
+    return m ? store.profileFeed(m.pubkey) : [];
+  });
+  function meSectionBox(key: MeSection, content: Box): Box {
+    return new Box()
+      .absolute()
+      .inset(0)
+      .flexCol()
+      .bindVisible(computed(() => meSection.get() === key))
+      .child(content);
+  }
+  const meView = viewShell("me")
+    .child(
+      bindWidget(() => {
+        statusVersion.get();
+        store.profilesVersion.get();
+        const m = me();
+        return m ? profileHeader(m.pubkey) : new Box();
+      }).flexNone(),
+    )
+    .child(
+      new Segmented<MeSection>(
+        [
+          { value: "notes", label: "Notes", icon: "message" },
+          { value: "bookmarks", label: "Bookmarks", icon: "bookmark" },
+          { value: "lists", label: "Lists", icon: "bulletlist" },
+        ],
+        { variant: "subtle", compact: true },
+      )
+        .bindValue(meSection)
+        .onChange((value) => {
+          meSection.set(value);
+          if (value === "bookmarks") void refreshBookmarks();
+          else if (value === "lists") void refreshLists();
+        }),
+    )
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .relative()
+        .child(
+          meSectionBox(
+            "notes",
+            feedWithEmpty(myFeed, emptyPanel("message", "Nothing posted yet. What's happening?")),
+          ),
+        )
+        .child(meSectionBox("bookmarks", bookmarksSection))
+        .child(meSectionBox("lists", listsSection)),
+    );
 
   function glyphName(cls: string): string {
     return (cls || "px-message").replace(/^px-/, "");
@@ -1393,11 +1458,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       }
       lastView = view;
       if (view === "mentions") markNotificationsRead();
-      else if (view === "lists") {
+      else if (view === "me") {
         openListId.set(null);
         void refreshLists();
-      } else if (view === "bookmarks") void refreshBookmarks();
-      else if (view === "find") queueMicrotask(() => searchInput.focus());
+        void refreshBookmarks();
+      } else if (view === "find") queueMicrotask(() => searchInput.focus());
     });
   });
 
@@ -1435,18 +1500,25 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     .bindText(computed(() => String(store.unread())))
     .bindVisible(computed(() => store.unread() > 0));
 
-  const tabOptions: SegmentedOption<TabKey | "">[] = [
+  // The Me tab shows your own identicon (your avatar once you set one).
+  const meGlyph = bindWidget(() => {
+    statusVersion.get();
+    store.profilesVersion.get();
+    const m = me();
+    return m ? avatar(m.pubkey, 16) : new Icon("user").w(16).h(16);
+  });
+
+  const tabOptions: SegmentedOption<TabKey>[] = [
     { value: "home", label: "Home", icon: "home" },
     { value: "network", label: "Network", icon: "globe" },
     { value: "mentions", label: "Mentions", icon: "at-sign", trailing: mentionsBadge },
     { value: "messages", label: "Msgs", icon: "mail" },
     { value: "find", label: "Find", icon: "search", iconOnly: true, end: true },
+    { value: "me", label: "Me", iconOnly: true, trailing: meGlyph },
   ];
-  const tabs = new Segmented<TabKey | "">(tabOptions, { variant: "strip", compact: true })
-    .bindValue(computed(() => nav.tab.get() ?? ""))
-    .onChange((value) => {
-      if (value) nav.selectTab(value);
-    });
+  const tabs = new Segmented<TabKey>(tabOptions, { variant: "strip", compact: true })
+    .bindValue(nav.tab)
+    .onChange((value) => nav.selectTab(value));
 
   // Where you are when drilled in: back, then the place.
   const crumb = new Box()
@@ -1511,33 +1583,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     .child(notificationsView)
     .child(messagesView)
     .child(searchView)
-    .child(bookmarksView)
-    .child(listsView)
+    .child(meView)
     .child(listFeedView)
     .child(profileView)
     .child(hashtagView)
     .child(threadView);
-
-  // The titlebar menu: everything that is about you rather than a feed.
-  cx.window.menu(
-    new Menu().replaceItems([
-      new Menu("New Chirp…")
-        .icon("pen-square")
-        .shortcutHint(cx.shortcut("new-chirp"))
-        .onClick(() => opts.compose({ kind: "new" })),
-      new Menu().separator(),
-      new Menu("My Profile").icon("user").onClick(() => openMyProfile()),
-      new Menu("Edit Profile…").icon("edit").onClick(() => editProfile()),
-      new Menu().separator(),
-      new Menu("Bookmarks")
-        .icon("bookmark")
-        .onClick(() => nav.openMenuView("bookmarks", "Bookmarks")),
-      new Menu("Lists").icon("bulletlist").onClick(() => nav.openMenuView("lists", "Lists")),
-      new Menu().separator(),
-      new Menu("Relays & Media…").onClick(() => void openChirpSettings({ parentWin: cx.window })),
-    ]),
-  );
-  onCleanup(() => cx.window.menu(null));
 
   const root = cx.window;
   root.flexCol().fill().background(bgWindow());

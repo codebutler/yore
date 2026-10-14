@@ -14,13 +14,13 @@ Chirp is a narrow pager window:
 - The **tabs** switch views: **Home** (people you follow), **Network** (a
   throttled sample of public notes), **Mentions** (replies, @mentions, likes
   and reposts of your chirps; the badge counts what's new) and **Msgs**
-  (private messages). **Find** sits at the right end of the strip; **Ctrl+F**
-  jumps there.
-- Open a thread, a profile or a #tag and a thin band under the tabs shows
+  (private messages). At the right end of the strip sit **Find** (**Ctrl+F**
+  jumps there) and **Me**, your own identicon.
+- **Me** is your card — **Edit Profile…** and **Relays & Media…** — over
+  your **Notes**, **Bookmarks** and **Lists**.
+- Open a thread, a profile, a #tag or a list and a thin band under the tabs shows
   where you are, with **◂** to go back. Clicking the current tab again also
   takes you back to it.
-- The **titlebar menu** (click "Chirp ▾") holds My Profile, Edit Profile,
-  Bookmarks, Lists and Relays & Media.
 
 Empty Home is normal for a new key: browse Network, open someone's profile,
 and Follow.
@@ -61,7 +61,7 @@ media proxy under COEP).
 Attach images/video/audio from the composer. Uploads prefer a Blossom server
 (BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
 falls back to a same-origin SW upload (`/media-upload`) so attach still works
-(weaker interop). Display under COEP uses `/media-proxy`. **Relays & Media…** in the titlebar menu holds the NIP-65 relay list editor, the Blossom server list, and
+(weaker interop). Display under COEP uses `/media-proxy`. **Me → Relays & Media…** holds the NIP-65 relay list editor, the Blossom server list, and
 the upload audit log with per-row delete (best-effort per server — mirrors
 may remain).
 

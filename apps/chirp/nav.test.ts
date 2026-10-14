@@ -35,19 +35,14 @@ describe("chirp nav", () => {
     expect(nav.crumb.get()).toBeNull();
   });
 
-  test("a menu view selects no tab and goes back to the last tab", () => {
+  test("Me is a tab like the others; drilling from it keeps it selected", () => {
     const nav = createChirpNav();
-    nav.selectTab("mentions");
-    nav.openMenuView("bookmarks", "Bookmarks");
-    expect(nav.tab.get()).toBeNull();
-    expect(nav.crumb.get()).toEqual({ backLabel: "Mentions", title: "Bookmarks" });
-    nav.drill("thread", "Thread");
+    nav.selectTab("me");
+    nav.drill("listfeed", "Retro crew");
+    expect(nav.tab.get()).toBe("me");
+    expect(nav.crumb.get()).toEqual({ backLabel: "Me", title: "Retro crew" });
     nav.back();
-    expect(nav.view.get()).toBe("bookmarks");
-    expect(nav.tab.get()).toBeNull();
-    nav.back();
-    expect(nav.view.get()).toBe("mentions");
-    expect(nav.tab.get()).toBe("mentions");
+    expect(nav.view.get()).toBe("me");
   });
 
   test("retitle renames the current place", () => {

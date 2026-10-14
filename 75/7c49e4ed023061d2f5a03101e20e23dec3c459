@@ -1,0 +1,19 @@
+blog/2026-10-14-menus-that-heard-only-their-own-tree.md
+  s_c87bdb97ed2863::t_bd2b934ac6816c 1-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "757c49e4ed023061d2f5a03101e20e23dec3c459",
+  "prompts": {},
+  "sessions": {
+    "s_c87bdb97ed2863": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "511b6311-38d0-46b0-bd4f-766824b73fc3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

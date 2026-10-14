@@ -22,6 +22,7 @@ import type {
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
+  CodeEditorTestMark,
 } from "../code-editor-contract.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
@@ -54,6 +55,15 @@ interface TextRun {
 }
 
 const FOLD_GUTTER_WIDTH = 18;
+
+/** A run mark's ▶ is tinted by the test's last result. */
+const TEST_MARK_COLORS: Record<CodeEditorTestMark["status"], string> = {
+  none: "rgb(var(--c-fg) / .5)",
+  pass: "rgb(var(--c-success))",
+  fail: "rgb(var(--c-danger))",
+  skip: "rgb(var(--c-fg) / .35)",
+  new: "rgb(var(--c-accent))",
+};
 
 function editingDebug(phase: string, data: Record<string, unknown>): void {
   if (localStorage.getItem("yore.editor.inputDebug") === "1")
@@ -1147,6 +1157,7 @@ export class CodeEditorSurface {
       const gutter =
         (view.diagnostics.length ? 16 : 0) +
         (this.#state.breakpoints !== null ? 16 : 0) +
+        (this.#state.testMarks !== null ? 16 : 0) +
         (this.#state.codeActions !== null ? 16 : 0) +
         (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) +
         (this.#state.lineNumbers ? String(view.state.text.split("\n").length).length * 8 + 18 : 0);
@@ -1432,7 +1443,7 @@ export class CodeEditorSurface {
           Object.assign(number.style, {
             position: "absolute",
             left: view.diagnostics.length ? "16px" : "0",
-            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
+            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.testMarks !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
             textAlign: "right",
             opacity: "0.5",
             top: `${row.top - box.top}px`,
@@ -1452,6 +1463,7 @@ export class CodeEditorSurface {
           !markers.length &&
           !diagnostics.length &&
           this.#state.breakpoints === null &&
+          this.#state.testMarks === null &&
           this.#state.codeActions === null
         )
           continue;
@@ -1495,15 +1507,20 @@ export class CodeEditorSurface {
           this.#marks.append(decoration);
         }
         const button = (
-          kind: "breakpoint" | "action",
+          kind: "breakpoint" | "action" | "test",
           left: number,
           label: string,
-          glyph: string,
+          glyph: string | HTMLElement,
         ) => {
           const control = document.createElement("button");
           control.type = "button";
           control.setAttribute("aria-label", `${label} on line ${line}`);
-          control.textContent = glyph;
+          if (typeof glyph === "string") control.textContent = glyph;
+          else {
+            control.style.display = "grid";
+            control.style.placeItems = "center";
+            control.append(glyph);
+          }
           control.disabled = view.state.composing !== null;
           Object.assign(control.style, {
             position: "absolute",
@@ -1538,9 +1555,31 @@ export class CodeEditorSurface {
           const marked = markers.some((marker) => marker.kind === "breakpoint");
           button(
             "breakpoint",
-            right - (this.#state.codeActions !== null ? 16 : 0) - 16,
+            right -
+              (this.#state.codeActions !== null ? 16 : 0) -
+              (this.#state.testMarks !== null ? 16 : 0) -
+              16,
             marked ? "Remove breakpoint" : "Add breakpoint",
             execution ? "→" : marked ? "●" : "",
+          );
+        }
+        const testMark = this.#state.testMarks?.find((mark) => mark.line === line);
+        if (testMark) {
+          const icon = document.createElement("span");
+          const mask = `url("${iconAsset("play")}") center / contain no-repeat`;
+          Object.assign(icon.style, {
+            display: "block",
+            width: "12px",
+            height: "12px",
+            backgroundColor: TEST_MARK_COLORS[testMark.status],
+            mask,
+            WebkitMask: mask,
+          });
+          button(
+            "test",
+            right - (this.#state.codeActions !== null ? 16 : 0) - 16,
+            "Run test",
+            icon,
           );
         }
         if (markers.some((marker) => marker.kind === "action"))

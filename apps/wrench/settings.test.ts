@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_SETTINGS, normalizeSettings, snapStep } from "./settings.ts";
+import {
+  DEFAULT_SETTINGS,
+  TESTS_ON_SAVE_KEY,
+  normalizeSettings,
+  parseTestsOnSave,
+  snapStep,
+  testsOnSave,
+  withTestsOnSave,
+} from "./settings.ts";
 
 test("normalizeSettings defaults, rounds and clamps", () => {
   expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
@@ -43,4 +51,16 @@ test("Format on Save is off unless turned on", () => {
   expect(DEFAULT_SETTINGS.formatOnSave).toBe(false);
   expect(normalizeSettings({ formatOnSave: true }).formatOnSave).toBe(true);
   expect(normalizeSettings({ formatOnSave: "yes" }).formatOnSave).toBe(false);
+});
+
+test("tests-on-save is a per-project record: inode → boolean, off by default", () => {
+  expect(TESTS_ON_SAVE_KEY).toBe("yore.wrench.testsOnSave");
+  expect(testsOnSave(parseTestsOnSave(null), "i_1")).toBe(false);
+  const on = withTestsOnSave(parseTestsOnSave("{}"), "i_1", true);
+  expect(testsOnSave(on, "i_1")).toBe(true);
+  expect(testsOnSave(on, "i_2")).toBe(false);
+  expect(parseTestsOnSave(JSON.stringify(withTestsOnSave(on, "i_1", false)))).toEqual({});
+  // Anything that is not a record of booleans reads as nothing on.
+  expect(parseTestsOnSave('{"i_1": "yes"}')).toEqual({});
+  expect(parseTestsOnSave("not json")).toEqual({});
 });

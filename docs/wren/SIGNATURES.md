@@ -143,6 +143,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `separators(_)` → `gui/content.CodeEditor.separators` — `separators(lines as List(of Num))`. Thin rules above these 1-based lines — a code editor's procedure separators. Data only: the app decides where procedures begin.
 - `breakpoints()` → `gui/content.CodeEditor.breakpoints` — `breakpoints()`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
 - `breakpoints(_)` → `gui/content.CodeEditor.breakpoints` — `breakpoints(lines as List(of Num))`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `testMarks()` → `gui/content.CodeEditor.testMarks` — `testMarks()`. Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.
+- `testMarks(_)` → `gui/content.CodeEditor.testMarks` — `testMarks(marks as List(of CodeEditorTestMark))`. Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.
 - `executionLine()` → `gui/content.CodeEditor.executionLine` — `executionLine()`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
 - `executionLine(_)` → `gui/content.CodeEditor.executionLine` — `executionLine(line as Num)`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
 - `dataTips(_)` → `gui/content.CodeEditor.dataTips` — `dataTips(on as Bool)`. Report the expression the pointer rests on (`onHoverExpression`), so the app can answer with `dataTip` — a debugger's data tips.
@@ -196,6 +198,7 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `onHistoryStep(_)` → `gui/content.CodeEditor.onHistoryStep` — `onHistoryStep(fn as Fn(CodeEditorHistoryStepEvent))`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
 - `onCompletionChange(_)` → `gui/content.CodeEditor.onCompletionChange` — `onCompletionChange(fn as Fn(CodeEditorCompletionChangeEvent))`. The completion list opened (true) or closed (false).
 - `onCodeActionClick(_)` → `gui/content.CodeEditor.onCodeActionClick` — `onCodeActionClick(fn as Fn(CodeEditorCodeActionClickEvent))`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `onTestMarkClick(_)` → `gui/content.CodeEditor.onTestMarkClick` — `onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn as Fn(CodeEditorSelection))`. The link of the data tip shown for this place was clicked.
 
 ## Console (class is Box, import "gui/content")
@@ -791,6 +794,14 @@ What a CodeEditor's CodeActionClick event carries.
 
 - `line` — `line as Num`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
 - `bounds` — `bounds as CodeEditorBounds`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorTestMarkClickEvent (value, import "gui/content")
+
+What a CodeEditor's TestMarkClick event carries.
+
+- `line` — `line as Num`. A test's ▶ was clicked: its 1-based line and where it is drawn.
+- `bounds` — `bounds as CodeEditorBounds`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ConsoleHistoryChangeEvent (value, import "gui/content")

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import {
   setTestingHost,
   currentTest,
+  runInTest,
   type FormDriver,
   type TestingContext,
 } from "./testing/internal/host.ts";
@@ -69,4 +70,16 @@ test("one form driver is one TestForm; TestRun.start answers it", async () => {
   expect(form.name).toBe("Form1");
   expect(form.app).toBe(form.app);
   expect(await form.app.open("Form1")).toBe(form);
+});
+
+test("runInTest scopes the test to the call: every member reads it before its first await", async () => {
+  const driver = { name: "Form1" } as unknown as FormDriver;
+  const cx = { start: async () => driver, open: async () => driver } as unknown as TestingContext;
+  setTestingHost(null);
+  const started = runInTest(cx, () => TestRun.start());
+  // The scope ended when the call returned, before its promise settled.
+  expect(() => currentTest()).toThrow(expect.objectContaining({ code: "NO_TEST" }));
+  expect((await started).name).toBe("Form1");
+  const opened = runInTest(cx, () => TestRun.open("Form1"));
+  expect((await opened).name).toBe("Form1");
 });

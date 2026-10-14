@@ -710,6 +710,11 @@ class RichTextEditor is Widget {
   // presentation.
   insertInline(html as String, at as RichTextRange) as String
 
+  // The text position at a point in the editor, in pixels from its left and
+  // top edges (a drop's place, as `onDrop` reports it), or null when the
+  // point is not over its text.
+  offsetAt(x as Num, y as Num) as Num or Null
+
   // The link at a text position, or null.
   linkAt(at as Num) as RichTextLinkInfo or Null
 
@@ -1350,7 +1355,7 @@ class RichTextEmbedInfo {
   id as String
 
   // What it is: a `fancytext` or `clipart`.
-  kind as "fancytext" or "clipart"
+  kind as "fancytext" or "clipart" or "picture"
 
   // Its position in the text.
   from as Num
@@ -1434,7 +1439,7 @@ class RichTextEmbedClick(of T as RichTextEditor) {
   id as String
 
   // What it is: a `fancytext` or `clipart`.
-  kind as "fancytext" or "clipart"
+  kind as "fancytext" or "clipart" or "picture"
 
   // Its position in the text.
   from as Num

@@ -266,6 +266,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
 - `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
 - `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String, at as RichTextRange) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
+- `offsetAt(_,_)` → `gui/content.RichTextEditor.offsetAt` — `offsetAt(x as Num, y as Num) as Num or Null`. The text position at a point in the editor, in pixels from its left and top edges (a drop's place, as `onDrop` reports it), or null when the point is not over its text.
 - `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at as Num) as RichTextLinkInfo or Null`. The link at a text position, or null.
 - `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
 - `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
@@ -542,7 +543,7 @@ A link in the text: its range, address and text.
 An embed in the text: its id, what it is, its position and where it is on screen.
 
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 
@@ -580,7 +581,7 @@ A click on an embed: which one, and whether it was a double click.
 
 - `double` — `double as Bool`. Whether it was a double click.
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.

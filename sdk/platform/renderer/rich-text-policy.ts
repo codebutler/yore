@@ -2,6 +2,7 @@
 // not decide which document links or artwork are admitted.
 import type { RichTextHtmlPolicy } from "./rich-text-contract.ts";
 import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
+import { RICH_PICTURE_SOURCE } from "./rich-text-embeds.ts";
 
 function allowedClipartSource(src: string | null): boolean {
   if (!src) return false;
@@ -26,7 +27,12 @@ export function wordProcessorPolicy(
       return allowCustomLink(href);
     },
     dropElement(tagName, attr) {
-      return tagName === "IMG" && !allowedClipartSource(attr("src"));
+      if (tagName !== "IMG") return false;
+      // A picture's bytes are in the document; any other image is Clipart.
+      const picture = (attr("class") ?? "").split(/\s+/u).includes("picture");
+      return picture
+        ? !RICH_PICTURE_SOURCE.test(attr("src") ?? "")
+        : !allowedClipartSource(attr("src"));
     },
   };
 }

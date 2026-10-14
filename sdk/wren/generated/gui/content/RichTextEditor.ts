@@ -193,6 +193,14 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       t.string,
       "Insert inline HTML at the selection (or over `at`) and await presentation.",
     ),
+    offsetAt: method(
+      { x: t.num, y: t.num },
+      t.optional(t.num),
+      "The text position at a point in the editor, in pixels from its left and top edges (a drop's place, as `onDrop` reports it), or null when the point is not over its text.",
+      {
+        docs: '```wren\nimport "gui/content" for RichTextEditor\nvar page = RichTextEditor.new("word-processor")\npage.onDrop {|e| System.print(page.offsetAt(e.x, e.y)) }\n```',
+      },
+    ),
     linkAt: method(
       { at: t.num },
       t.optional(t.value(RichTextLinkInfo)),

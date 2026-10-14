@@ -4348,6 +4348,31 @@ whole desktop. Nothing is open for Eric.
   Page's `onDrop` (image → picture, other file → link). Reading taken:
   "inline image object" = the image's bytes in the document (a data URL),
   as opposed to a link; a large photo's size/decode cost is a known gap.
+  **Done on the branch (not yet verified end to end):**
+  `RichTextEditor.offsetAt(x, y)` (closed `read-offset-at`, widget-relative;
+  DOM `offsetAtPoint` from the host rect, Skia `SkiaRichText.offsetAt` from
+  the tree rect; Wren bindings regenerated, Help example runs); the picture
+  embed — `isRichEmbed`/`richEmbedKind` know `img.picture`,
+  `RICH_PICTURE_SOURCE` (PNG/JPEG/GIF/WebP base64 data URLs) is what the
+  policy admits on it, the DOM recipe styles it (`max-width: 100%`, the
+  selected outline), `RichTextEmbedInfo.kind` has `"picture"`, and the Skia
+  profile lays it out at its pixel size capped to the text column
+  (`richPictureBox`) and draws it through the editor's decoded-image cache
+  (`objects.image`, `MakeImageFromEncoded`). **Left:** Page's
+  `surface.allowDrop().dropFilter("files").onDrop(...)` in `driver.ts`
+  (image → `<img class="picture" src="data:…" alt="name">` at
+  `offsetAt(e.x, e.y)`; other files → a link; `insertInline` at that
+  range); a "Delete Picture" label beside driver.ts's Clipart/Fancy Text
+  one; unit tests (policy admits/drops, `richPictureBox`, embed kind); a
+  native journey (drag from Filer onto Page, both a PNG and a text file)
+  and the browser repro; screenshots. **Open design point:** there is no
+  public "open this VFS file" URL for the link's `href` — `dispatchUrl`
+  alerts on `file:` (no app claims it) and the file opener
+  (`sdk/system/files/internal/file-opener.ts` `openEntry`) is internal.
+  Proposed: Filer claims `file:` (its manifest `schemes` gains it; its
+  `openUrl` opens `file:///Home/…` with the default app through a public
+  seam added to `sdk/system/files.ts`), so a dropped file's link opens it
+  like a double-click.
 - **Next steps, in order:** file drops (step 6 above),
   collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find

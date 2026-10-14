@@ -275,6 +275,24 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /**
+   * The text position at a point in the editor, in pixels from its left and
+   * top edges (a drop's place, as `onDrop` reports it), or null when the
+   * point is not over its text.
+   *
+   * @example
+   * ```wren
+   * import "gui/content" for RichTextEditor
+   * var page = RichTextEditor.new("word-processor")
+   * page.onDrop {|e| System.print(page.offsetAt(e.x, e.y)) }
+   * ```
+   */
+  offsetAt(x: number, y: number): number | null {
+    const result = this.#result({ type: "read-offset-at", x, y });
+    if (result.type !== "offset") throw new Error("renderer returned no rich-text offset");
+    return result.value;
+  }
+
   /** The link at a text position, or null. */
   linkAt(at: number): RichTextLinkInfo | null {
     const result = this.#result({ type: "read-link", at });

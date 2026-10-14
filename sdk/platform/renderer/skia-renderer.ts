@@ -2458,6 +2458,16 @@ export class SkiaWidgetRenderer
         }
         if (command.action.type === "read-host-rect")
           return { type: "rich-text", result: { type: "rect", value: tree.rect(command.id) } };
+        if (command.action.type === "read-offset-at") {
+          tree.flush();
+          const box = tree.rect(command.id);
+          const value = box
+            ? tree
+                .richText(command.id)
+                .offsetAt(box.left + command.action.x, box.top + command.action.y)
+            : null;
+          return { type: "rich-text", result: { type: "offset", value } };
+        }
         tree.flush();
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };

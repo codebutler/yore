@@ -21,13 +21,15 @@ import { skiaRichParagraphPlan, skiaRichTypography } from "./skia-rich-plan.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
-import { isRichEmbed } from "./rich-text-embeds.ts";
+import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
 import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
 import { richTableGrid } from "./rich-table-grid.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import {
   richClipartBox,
   richClipartSource,
+  richPictureBox,
+  richPictureBytes,
   richEmbedPlacement,
   richFancyTextSvg,
   richSvgRatio,
@@ -291,6 +293,8 @@ export async function prepareSkiaRichProfile(
    * them) and the text of a file Clipart names. Without it, art is refused. */
   objects?: {
     svg(source: string): SkiaSvgDocument;
+    /** A raster image (a picture's bytes), drawn the way SVG art is. */
+    image(bytes: Uint8Array): SkiaSvgDocument;
     read(path: string, signal: AbortSignal): Promise<string>;
   },
   look: RichTextProfileLook = RICH_TEXT_PROFILE_LOOKS["word-processor"],
@@ -365,7 +369,7 @@ export async function prepareSkiaRichProfile(
 
   // ── embedded art, resolved before anything is shaped ──
   interface Art {
-    readonly kind: "fancytext" | "clipart";
+    readonly kind: "fancytext" | "clipart" | "picture";
     readonly document: SkiaSvgDocument;
     readonly width: number;
     readonly height: number;
@@ -395,6 +399,16 @@ export async function prepareSkiaRichProfile(
           height: document.height,
           placement,
         });
+      } else if (richEmbedKind(node) === "picture") {
+        const document = objects.image(richPictureBytes(node));
+        // `max-width: 100%` of the page's text column.
+        const room = width - padding.left - padding.right - 4;
+        const size = richPictureBox(
+          node,
+          { width: document.width ?? 0, height: document.height ?? 0 },
+          room,
+        );
+        arts.set(node, { kind: "picture", document, ...size, placement });
       } else {
         const clip = richClipartSource(node);
         const svg = clip.kind === "svg" ? clip.source : await objects.read(clip.path, signal);

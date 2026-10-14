@@ -378,6 +378,7 @@ export function replaceRichDocument(
   options: RichDocumentOptions,
   caretMode: "range" | "inserted-text" = "range",
   emptyContent: "replace" | "ignore" = "replace",
+  splitBlocks = false,
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
   const content = command.content;
@@ -410,6 +411,7 @@ export function replaceRichDocument(
     "start",
     point,
     caretMode === "inserted-text",
+    splitBlocks,
   );
   let treeSelection: RichTextTreeSelection | undefined;
   let caret = replaced.caret;
@@ -523,6 +525,7 @@ export function pasteRichDocument(
     options,
     "range",
     "ignore",
+    true,
   );
 }
 

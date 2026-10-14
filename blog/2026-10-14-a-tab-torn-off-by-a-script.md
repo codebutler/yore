@@ -3,6 +3,7 @@ title: "A tab torn off by a script"
 date: 2026-10-14T04:27:51Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: 74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d
+pr: 1671
 tags: [wren, toolkit, document-layout, bindings]
 summary: >
   Five members of the toolkit were hidden from Wren. Removing the tags was

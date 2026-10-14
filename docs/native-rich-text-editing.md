@@ -51,6 +51,24 @@ measured text-layout tolerance.
      underline, links, lists, headings, tables and the colours Page
      supports; drop unknown styles, classes and tags), and admit tables with
      colspan/rowspan (the spreadsheet case).
+   - **The SkParagraph fix is a shared patch** (the 0.21px letter-spacing
+     shift and the doubled baseline shift): add it to the existing
+     `vendor/canvaskit/patches` set so native Skia and browser canvas mode
+     stay identical, and rebuild both (`vendor/skia/SOURCE.md`,
+     `.claude/rules/vendoring.md`).
+   - **File drag is a generic drop contract** on both renderers: any window
+     can accept dragged VFS files (Filer → window, native included). Page
+     turns a dropped image into an inline image object and any other file
+     into a link.
+   - **Native WebRTC for collaboration:** vendor libdatachannel and bind it
+     with Bun FFI behind the `RTCPeerConnection`-shaped seam Trystero uses
+     (Bun-first, no Node APIs or Node FFI, no upstream contact). Then
+     YoreLink share/join works with a native Page as host and as peer,
+     interoperating with a browser Page.
+   - **Native accessibility:** an NSAccessibility bridge over FFI exposing
+     the retained tree's semantics (roles, names, values, focus, text
+     ranges) for the whole desktop, not only Page; verified with
+     VoiceOver-style AX queries in tests.
 
 Physical keyboard/mouse/IME verification on real hardware is the one item
 that may be listed as "for Eric to confirm" — everything else is proven with
@@ -4174,12 +4192,12 @@ counts, the document window natively, Skia form controls, hugging rows) is
 on the open step), one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
-seam; foreign paste → normalize in shared code, admit colspan/rowspan.
-**Still open for Eric:** how the SkParagraph patch lands (a codebutler/skia
-fork, a native-only patch file — recommended — or the shared patch plus a
-CanvasKit rebuild); native file drag (Filer → window) and what a dropped
-image file becomes in Page; native WebRTC for collaboration (box 4); a native
-accessibility bridge (box 5).
+seam; foreign paste → normalize in shared code, admit colspan/rowspan;
+SkParagraph → a shared `vendor/canvaskit/patches` patch, both rebuilt; file
+drag → a generic drop contract (image → inline image object, other → link);
+collaboration → vendored libdatachannel over Bun FFI behind Trystero's
+`RTCPeerConnection` seam; accessibility → an NSAccessibility bridge for the
+whole desktop. Nothing is open for Eric.
 
 **Exact state at hand-off (2026-10-13):**
 - **#1656** (3d, `feat/page-skia-exports`, auto-merge on): CI green and every

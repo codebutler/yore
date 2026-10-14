@@ -3,6 +3,7 @@ title: "A Reveal That Forgot Its File"
 date: 2026-10-14T20:42:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
+pr: https://github.com/codebutler/pc/pull/1702
 tags: [filer, skia, native, page, debugging]
 summary: >
   A check that native Filer could lay out a long file name turned up a bug

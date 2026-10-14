@@ -1,0 +1,33 @@
+sdk/platform/renderer/dom/pdf-raster.ts
+  s_ebb24d71a69d08::t_d406f0319692ea 124,127-137,145,155-156,189
+  s_ebb24d71a69d08::t_662395fb7fcacf 104,112-117,164,171
+  s_ebb24d71a69d08::t_3355ef4251da7d 172-175
+  s_ebb24d71a69d08::t_83ec658758393a 123,125-126
+  s_ebb24d71a69d08::t_33f0e6add07862 91-103,105-107,109,111,138-144,146-154,157-163,165-167,169-170
+  s_ebb24d71a69d08::t_6799dfb1b46e6b 119-122
+  s_ebb24d71a69d08::t_659ab4527719d1 31,108,110,118,168,176-178
+docs/repros/page-blocks.mjs
+  s_ebb24d71a69d08::t_fc55ab6cb2bc25 54-59,61-63
+  s_ebb24d71a69d08::t_de3472ecdb3a6b 8,21,24-25,46-47,60,66-71,78-86,89-91,99-100,124-127,130,132-137,148,150,153-162,164-169
+blog/2026-10-14-a-pdf-export-that-left-the-shadow.md
+  s_ebb24d71a69d08::t_fc8decf5d16039 1-87
+  s_ebb24d71a69d08::t_3355ef4251da7d 88-90
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_de3472ecdb3a6b 4141-4150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "999e744f5bce3caa266db531a774dd33d42806ae",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

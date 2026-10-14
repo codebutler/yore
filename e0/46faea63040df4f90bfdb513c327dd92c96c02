@@ -1,0 +1,19 @@
+apps/chirp/index.ts
+  s_92be826ab2846d::t_93008a6f026794 120-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e046faea63040df4f90bfdb513c327dd92c96c02",
+  "prompts": {},
+  "sessions": {
+    "s_92be826ab2846d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "002c5f62-089c-401a-b0ec-4e7f9f6615bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

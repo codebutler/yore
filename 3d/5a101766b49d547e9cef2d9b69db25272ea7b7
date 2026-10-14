@@ -1,0 +1,45 @@
+apps/wrench/snapshot-review.ts
+  s_6a0096c796d23b::t_0900fefe7af2d3 9-10
+sdk/wren/runtime/project-model.ts
+  s_6a0096c796d23b::t_0900fefe7af2d3 1268-1286
+apps/wrench/tests-model.test.ts
+  s_6a0096c796d23b::t_0c5e09c2c567dc 234-260
+apps/wrench/snapshot-review.test.ts
+  s_6a0096c796d23b::t_0c5e09c2c567dc 127-138,142-145
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_f81390e4e03e81 624-625
+apps/wrench/tests-model.ts
+  s_6a0096c796d23b::t_f81390e4e03e81 228
+  s_6a0096c796d23b::t_54c4899a304f61 234-235,237,281-292
+  s_6a0096c796d23b::t_0c5e09c2c567dc 90-94
+sdk/wren/generated/system/testing/Snapshot.ts
+  s_6a0096c796d23b::t_f81390e4e03e81 15
+sdk/wren/runtime/testing/snapshots.ts
+  s_6a0096c796d23b::t_0900fefe7af2d3 9,21-23
+sdk/wren/gen/emit-ts.ts
+  s_6a0096c796d23b::t_05a4058c61b096 804-807,809-819
+sdk/wren/gen/gen.test.ts
+  s_6a0096c796d23b::t_58ebc89839e487 598-603,612
+  s_6a0096c796d23b::t_afb2945572d26a 661,665
+  s_6a0096c796d23b::t_98e365dc3ef0e4 634-648,652-659
+  s_6a0096c796d23b::t_f81390e4e03e81 649-651
+  s_6a0096c796d23b::t_e6d79776c78de6 595-597,613-633,660,662-664,666-667
+  s_6a0096c796d23b::t_189d1174aa4a3d 604-611
+  s_6a0096c796d23b::t_29604c571a3ff6 593-594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d5a101766b49d547e9cef2d9b69db25272ea7b7",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

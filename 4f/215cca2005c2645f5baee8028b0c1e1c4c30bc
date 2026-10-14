@@ -1,0 +1,19 @@
+blog/2026-10-14-a-tab-torn-off-by-a-script.md
+  s_14381e875138e7::t_3651ad76ac70ee 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f215cca2005c2645f5baee8028b0c1e1c4c30bc",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

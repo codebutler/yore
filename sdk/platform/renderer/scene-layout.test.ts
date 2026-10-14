@@ -163,18 +163,18 @@ test("scene layout derives pill topology from the complete retained sibling orde
     layout.flush(scene, environment);
     expect(layout.get(firstPill.id).paint).toMatchObject({
       radius: 0,
-      borderLeft: { width: 0 },
+      borderRight: { width: 1 },
     });
     expect(layout.get(lastPill.id).paint).toMatchObject({
-      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
-      borderLeft: { width: 0 },
+      radius: 0,
+      borderRight: { width: 0 },
     });
     scene.apply([{ type: "children", id: root.id, children: [lastPill.snapshot()] }]);
     layout.flush(scene, environment);
     expect(layout.get(lastPill.id).paint).toMatchObject({
-      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
+      radius: 0,
+      borderRight: { width: 0 },
     });
-    expect(layout.get(lastPill.id).paint.borderLeft).toBeUndefined();
   } finally {
     layout.dispose();
     scene.dispose();

@@ -1,6 +1,6 @@
 // Segmented widget: one control for picking one of a few values (toolkit
 // consolidation PR 5 folded Tabs and ViewToggle in). The look is a variant:
-// filter buttons ("tabs", "pill"), a tab strip over a body the caller owns
+// filter buttons ("tabs", "pill", "pill-xs"), a tab strip over a body the caller owns
 // ("strip", "subtle"; the tab strip TabbedPane also draws), or icon buttons
 // that switch a list between views ("icons").
 
@@ -17,10 +17,10 @@ import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import { accentColor, foregroundColor } from "./widget.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
- *  the default) or as pills ("pill"); a tab strip over a body ("strip", or
+ *  the default) or as pills ("pill", "pill-xs" for a toolbar); a tab strip over a body ("strip", or
  *  the lighter "subtle"); or a bordered row of icon buttons that switch a
  *  list between views ("icons"). */
-export type SegmentedVariant = "tabs" | "pill" | "strip" | "subtle" | "icons";
+export type SegmentedVariant = "tabs" | "pill" | "pill-xs" | "strip" | "subtle" | "icons";
 
 /** How a segmented control is drawn. */
 export interface SegmentedOptions {
@@ -45,7 +45,7 @@ export interface SegmentedOption<T extends string> {
 function recipeOf(variant: SegmentedVariant): PaintRecipe {
   return variant === "strip" || variant === "subtle"
     ? tabStripRecipe(variant)
-    : variant === "pill"
+    : variant === "pill" || variant === "pill-xs"
       ? "segmented-pill-bar"
       : variant === "icons"
         ? "plain"
@@ -246,8 +246,11 @@ export class Segmented<T extends string = string> extends Box {
             .child(new Icon(option.icon ?? "image").w(16).h(16))
         : setButtonRecipe(
             new Button(),
-            this.#variant === "pill" ? "segmented-pill-item" : "segmented-item",
+            this.#variant === "pill" || this.#variant === "pill-xs"
+              ? "segmented-pill-item"
+              : "segmented-item",
           ).text(option.label);
+      if (this.#variant === "pill-xs") button.size(11).lineHeight(1);
       if (icons && index > 0) button.borderLeft(accentColor(0.35));
       return button.bindPressed(selected).onClick(() => this.#pick(option.value));
     });

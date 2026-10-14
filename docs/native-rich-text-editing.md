@@ -4344,6 +4344,62 @@ set of rules.
   `break-all`/`wrapAnywhere`), so the native journey reveals into the open
   window.
 
+## Collaboration over native WebRTC (step 7)
+
+- **The library:** `libyore-rtc.dylib` — libdatachannel v0.24.6 with Mbed
+  TLS 3.6.7 (DTLS; no OpenSSL, media or WebSocket), pinned in
+  `vendor/libdatachannel/manifest.json` and built into an external cache by
+  `scripts/native/build-rtc.mjs` (about 40 s; see
+  `vendor/libdatachannel/SOURCE.md`). Nothing is patched.
+- **The seam:** libdatachannel calls back from its own threads with strings
+  that live only for the call, so `sdk/platform/native/rtc/yore-rtc.c`
+  copies every callback into a mutex-guarded queue and JavaScript drains it
+  on its own thread (a 5 ms poll while any connection is alive — the
+  existing native pattern; no `threadsafe` JSCallback).
+  `peer-connection.ts` is a browser-shaped `RTCPeerConnection` /
+  `RTCDataChannel` (real `Event`s on an `EventTarget`, `on<event>`
+  properties) over it: the data-channel subset Trystero and the network
+  probe call — `setLocalDescription()` with no description, rollback,
+  trickled candidates, `createOffer`, one ordered reliable channel,
+  `bufferedAmount`/`bufferedamountlow`. Negotiation is never automatic
+  (perfect negotiation drives it). The signaling state is the W3C state
+  machine kept in JavaScript: libdatachannel changes its own inside the call
+  but reports it later from its thread, and that late report could undo a
+  newer state. Media, `getStats` and `restartIce` are absent, so callers take
+  their fallbacks. `yore.rtc.debug` = "1" traces it (`[native-rtc]`).
+- **Wiring:** `NetworkHost.peerConnection()` is the host's class (the
+  browser's own; the native one, or null without the library).
+  `sdk/platform/webrtc-probe.ts` is the one ICE probe both hosts run with it,
+  and YoreNet (`fabric.ts` `withHostConfig`) hands it to Trystero as
+  `rtcPolyfill` for every room, the relay probe's included. The desktop
+  (`scripts/native/rtc-library.ts`) loads the library from
+  `YORE_RTC_LIBRARY` or the build's default path and refuses a stale one by
+  name; without it the probe reports `native-webrtc-unavailable`. Signalling
+  needs nothing new: Bun's `WebSocket` reaches the Nostr relays.
+- **A native focus bug it found:** a window whose tree kept its editor
+  focused while another window (the share dialog) held the desktop's focus
+  never got it back on a click — the Skia renderer reported focus to shared
+  policy only when its tree's focus *changed*. `#setFocus` now reports the
+  same widget again when the desktop's focus is elsewhere (and re-arms text
+  input). Any second window over a native editor hit this.
+- **Verified:** `sdk/platform/native/rtc/peer-connection.test.ts` (two
+  native connections on loopback through the W3C calls, then Trystero's own
+  `peer.mjs` on both ends) and `scripts/native/page-share-gpu.test.ts`, over
+  the real YoreNet (public Nostr relays, STUN): a native Page hosts from its
+  title menu, its copied link opens a browser Page as the peer, and edits go
+  both ways; then a browser Page hosts and the native desktop joins through
+  the browser's copied link, edits both ways. Both journeys pass in about 7
+  and 15 s. `yore.yorelink.debug` = "1" now traces Page's binding
+  (`[page-collab]`: pushes, drops, remote applies).
+- **Observed, not fixed:** across 30 runs, two legs failed. One was native
+  shutdown (Page's last save after the desktop's UI is gone — the box 6
+  item). The other was the browser's own editor losing one keystroke typed
+  by agent-browser ("Then he browser.") with no remote write traced in
+  between. Page's binding also drops a local push made while a remote write
+  is being applied (`share-binding.ts`, `if (pendingRemote)`), relying on the
+  next keystroke to carry it — coarse whole-document sync as designed, but
+  the last edit of a burst can wait for the next one.
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4354,7 +4410,8 @@ context menu, find), #1530 (3a blocks and inline marks), #1535 (3b tables
 and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts, the
 document window natively, Skia form controls, hugging rows), #1676 (3e text
 drag and drop), #1677 (4 native Print), #1680 (5 foreign paste and merged
-cells), #1683 (6 file drops). No PR is open. Work continues on branches from
+cells), #1683 (6 file drops). Step 7 (collaboration) is #1690,
+`feat/page-native-collab`. Work continues on branches from
 `origin/main`, one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
@@ -4381,10 +4438,10 @@ whole desktop. Nothing is open for Eric.
   `sdk/platform/native/`).
 - **Rulings recorded in the Goal (box 9)** include one change to the plan: a
   dropped file's `file:` link shows the file in Filer rather than opening it.
-- **Next steps, in order:** collaboration (box 4: vendored libdatachannel
-  over Bun FFI behind Trystero's `RTCPeerConnection` seam, then YoreLink
-  share/join with a native Page as host and as peer against a browser Page);
-  accessibility (box 5: an NSAccessibility bridge for the retained tree —
+- **Step 7, collaboration** (#1690, `feat/page-native-collab`): see
+  "Collaboration over native WebRTC (step 7)". The library is built at
+  `~/Library/Caches/Yore Native/rtc/lib/libyore-rtc.dylib`.
+- **Next steps, in order:** accessibility (box 5: an NSAccessibility bridge for the retained tree —
   `sdk/platform/native/skia/text-accessibility.mm` already exposes the
   focused text field and is the place to grow from); the SkParagraph patch
   (box 5: one shared patch in `vendor/canvaskit/patches` for the 0.21px
@@ -4413,7 +4470,7 @@ whole desktop. Nothing is open for Eric.
 | 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Step 5: foreign paste is normalized into Page's vocabulary in shared code (both renderers) and merged cells (colspan/rowspan) are laid out natively. Still refused by name: nested tables. |
 | 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). File drops (step 6): Filer, desktop and OS files onto Page in both renderers — images as pictures, other files as links Filer shows. |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
-| 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
+| 4 Collaboration | Step 7: native WebRTC (libdatachannel over Bun FFI behind Trystero's `rtcPolyfill`); a native Page hosts and joins YoreLink sessions with a browser Page over the real YoreNet, edits both ways (`page-share-gpu.test.ts`). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
 | 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Found outside Page: native desktop teardown runs the provider stop's `killApp`, which disposes windows before Page's async `onQuit` flush reaches the editor ("Skia rich-text editor is retired"); 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
@@ -4426,7 +4483,8 @@ whole desktop. Nothing is open for Eric.
 `~/Library/Caches/Yore Native/pc-agent-skia-svg` and the ANGLE cache
 `pc-agent-angle` beside it, after native source changes; ~30 s. Not under
 `/tmp`: macOS's periodic cleaner deleted the earlier caches there); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
-run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
+run unsandboxed; the share journey also needs `YORE_RTC_LIBRARY` and
+`YORE_SHARE_BROWSER=<agent-browser session on a dev-server desktop>` (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
 saves PNGs. Browser: `python3 dev-server.py <port>` from this worktree (8751 for step 3), one agent-browser session
 (`pc-blocks`), raw CDP for chords/IME/click counts (see
 `docs/repros/page-editing-browser.ts`). SDL3 event layouts and key codes are in

@@ -92,3 +92,20 @@ function tile(name, root = document) {
   }
   return null;
 }
+
+/** The client point at the middle of the first element showing `text`
+ *  (shadow roots included), or null. */
+export function textPoint(text, root = document) {
+  for (const element of root.querySelectorAll('*')) {
+    if (element.shadowRoot) {
+      const found = textPoint(text, element.shadowRoot);
+      if (found) return found;
+    }
+    if (element.children.length === 0 && element.textContent?.trim() === text) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width && rect.height)
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+  }
+  return null;
+}

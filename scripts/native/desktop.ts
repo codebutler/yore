@@ -617,6 +617,9 @@ export async function startNativeDesktop(options: {
   onSessionEnd?: (action: SessionAction) => void | Promise<void>;
   /** Save every print to this PDF path instead of showing the print panel. */
   printDestination?: string;
+  /** The WebRTC library (build-rtc.mjs); default YORE_RTC_LIBRARY or the
+   *  build's cache. Without it YoreNet is unavailable. */
+  rtcLibrary?: string;
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
   await mkdir(options.profile, { recursive: true, mode: 0o700 });
@@ -810,12 +813,22 @@ export async function startNativeDesktop(options: {
     );
     const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
+    const { nativeRtcLibrary } = await import("./rtc-library.ts");
+    const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
+    let peerConnection: typeof RTCPeerConnection | null = null;
+    if ("path" in rtc)
+      peerConnection = (
+        await import("../../sdk/platform/native/rtc/peer-connection.ts")
+      ).nativePeerConnectionClass(rtc.path);
+    else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
     cleanups.push(
       bindNetworkHost(
-        createNativeNetwork(() =>
-          Object.values(networkInterfaces()).some((addresses) =>
-            addresses?.some((address) => !address.internal),
-          ),
+        createNativeNetwork(
+          () =>
+            Object.values(networkInterfaces()).some((addresses) =>
+              addresses?.some((address) => !address.internal),
+            ),
+          peerConnection,
         ),
       ),
     );

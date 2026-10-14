@@ -13,6 +13,7 @@ export function createPageBinding(
   ydoc: Y.Doc,
   entry: PageShareEntry,
   applyTextDiff: (text: Y.Text, previous: string, next: string) => void,
+  trace: (...values: unknown[]) => void = () => {},
 ) {
   const yText = ydoc.getText("html");
   let lastSnapshot = entry.collabRead();
@@ -29,9 +30,12 @@ export function createPageBinding(
     remoteRevision++;
     const next = yText.toString();
     pendingRemote++;
+    trace("remote", { revision: remoteRevision, length: next.length });
     remoteTail = remoteTail
       .then(async () => {
-        if (entry.collabRead() !== next) await entry.collabWrite(next);
+        const local = entry.collabRead();
+        trace("remote apply", { changes: local !== next, local: local.length, next: next.length });
+        if (local !== next) await entry.collabWrite(next);
         lastSnapshot = next;
       })
       .finally(() => {
@@ -52,7 +56,10 @@ export function createPageBinding(
     },
     push(): Promise<void> {
       if (retired) return Promise.reject(retiredError);
-      if (pendingRemote) return remoteTail;
+      if (pendingRemote) {
+        trace("push dropped: a remote write is being applied", { pendingRemote });
+        return remoteTail;
+      }
       const revision = remoteRevision;
       // Capture at admission, not when an earlier publication finishes.
       let snapshot: Promise<string>;
@@ -67,8 +74,11 @@ export function createPageBinding(
         const next = await snapshot;
         await remoteTail;
         if (retired) throw retiredError;
-        if (revision !== remoteRevision)
+        if (revision !== remoteRevision) {
+          trace("push superseded", { revision, remoteRevision });
           throw new Error("Page sharing snapshot superseded by remote edit");
+        }
+        trace("push", { previous: lastSnapshot.length, next: next.length });
         publishing = true;
         try {
           applyTextDiff(yText, lastSnapshot, next);

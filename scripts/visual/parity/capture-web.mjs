@@ -6,9 +6,10 @@
 // rects, takes ONE whole-desktop screenshot and crops each window out of it.
 //
 //   bun scripts/visual/parity/capture-web.mjs --url http://127.0.0.1:8100/ \
-//     --renderer dom|skia --out DIR [--scenes app-calc,secondary-run|all]
+//     --renderer dom|skia --out DIR [--scenes app-calc,secondary-run|all] \
+//     [--scene-timeout 60] [--timeout SECONDS]
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -37,13 +38,35 @@ function parseArgs(argv) {
   }
   if (!args.url || !args.out || !["dom", "skia"].includes(args.renderer))
     throw new Error(
-      "Usage: capture-web.mjs --url URL --renderer dom|skia --out DIR [--scenes all|a,b] [--user NAME] [--session ID]",
+      "Usage: capture-web.mjs --url URL --renderer dom|skia --out DIR [--scenes all|a,b] [--scene-timeout SEC] [--timeout SEC] [--user NAME] [--session ID]",
     );
   return args;
 }
 
 const root = resolve(import.meta.dir, "../../..");
 const cli = join(root, "node_modules", ".bin", "agent-browser");
+
+/** When the whole run must stop: `--deadline` (epoch ms, from run.mjs) or
+ * `--timeout` seconds from now; no limit when neither is given. */
+function runDeadline(args) {
+  if (args.deadline) return Number(args.deadline);
+  if (args.timeout) return Date.now() + Number(args.timeout) * 1000;
+  return Infinity;
+}
+
+const skipped = (scene) => ({
+  name: scene.name,
+  mode: scene.mode,
+  status: "skipped",
+  windows: [],
+  volatile: Boolean(scene.volatile),
+  error: "the run's --timeout passed before this scene started",
+});
+
+function failure(message, optional) {
+  if (optional) return null;
+  throw new Error(message);
+}
 
 function makeRunner(session) {
   const run = (args, { optional = false, timeout = TIMEOUT_MS } = {}) => {
@@ -54,9 +77,15 @@ function makeRunner(session) {
       timeout,
     });
     if (result.status === 0) return result.stdout.trim();
-    const detail = (result.stderr || result.stdout || `exit ${result.status}`).trim();
-    if (optional) return null;
-    throw new Error(`agent-browser ${args[0]} failed: ${detail.slice(0, 2000)}`);
+    let detail = (result.stderr || result.stdout || `exit ${result.status}`).trim();
+    if (result.status === null) detail = `timed out after ${timeout / 1000}s`;
+    // An eval that threw in the page: keep the page's own error, not the CLI's envelope.
+    try {
+      const page = JSON.parse(detail).error;
+      if (typeof page === "string")
+        return failure(page.replace(/^Evaluation error: /, ""), optional);
+    } catch {}
+    return failure(`agent-browser ${args[0]} failed: ${detail.slice(0, 2000)}`, optional);
   };
   const evaluate = (expression, options) => {
     const raw = run(["--json", "eval", expression], options);
@@ -97,6 +126,10 @@ const FREEZE = `(() => {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  // --scene-timeout bounds one scene (boot, launch, settle, capture);
+  // --timeout bounds the whole run: scenes not started by then are skipped.
+  const sceneMs = Number(args["scene-timeout"] ?? 60) * 1000;
+  const deadline = runDeadline(args);
   const renderer = args.renderer;
   const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
@@ -122,7 +155,13 @@ async function main() {
   if (renderer === "skia") url.searchParams.set("renderer", "skia");
   else url.searchParams.delete("renderer");
 
-  const manifest = {
+  // A run of chosen scenes updates an earlier capture in place.
+  const manifestPath = join(out, "manifest.json");
+  const earlier =
+    args.scenes && args.scenes !== "all" && existsSync(manifestPath)
+      ? JSON.parse(readFileSync(manifestPath, "utf8"))
+      : null;
+  const manifest = earlier ?? {
     schemaVersion: 1,
     renderer: renderer === "dom" ? "web-dom" : "web-skia",
     backend: "chromium swiftshader",
@@ -133,7 +172,9 @@ async function main() {
 
   const boot = async () => {
     runner.run(["open", url.href]);
-    for (let i = 0; i < 300; i++) {
+    const bootBy = Date.now() + sceneMs;
+    for (;;) {
+      if (Date.now() > bootBy) throw new Error(`desktop did not boot within ${sceneMs / 1000}s`);
       const ready = runner.evaluate(
         `(async()=>{try{const d=await import("/sdk/platform/display.ts");return d.controlBounds("yore-taskbar")!==null&&(!document.fonts||document.fonts.status==="loaded")}catch{return false}})()`,
         { optional: true },
@@ -167,6 +208,10 @@ async function main() {
           console.warn(`unknown scene skipped: ${name}`);
 
     for (const [index, scene] of scenes.entries()) {
+      if (Date.now() > deadline) {
+        manifest.scenes[scene.name] = skipped(scene);
+        continue;
+      }
       process.stdout.write(`[${manifest.renderer}] ${index + 1}/${scenes.length} ${scene.name} … `);
       let record;
       try {
@@ -176,7 +221,7 @@ async function main() {
         );
         const result = runner.evaluate(
           `(async()=>(await import(${JSON.stringify(PROBE)})).runScene(${JSON.stringify(scene.name)}))()`,
-          { timeout: 90_000 },
+          { timeout: sceneMs },
         );
         if (renderer === "dom") runner.evaluate(FREEZE, { optional: true });
         await sleep(150);

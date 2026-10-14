@@ -25,6 +25,17 @@ function parseArgs(argv) {
   return { dir: resolve(args.dir), threshold: Number(args.threshold ?? 0.1) };
 }
 
+// The page's own error, from a capture that kept agent-browser's envelope.
+function firstLine(error = "") {
+  const wrapped = /^agent-browser \S+ failed: (\{.*)$/s.exec(error);
+  if (wrapped)
+    try {
+      const page = JSON.parse(wrapped[1]).error;
+      if (typeof page === "string") error = page.replace(/^Evaluation error: /, "");
+    } catch {}
+  return error.split("\n")[0];
+}
+
 const { dir, threshold } = parseArgs(process.argv.slice(2));
 const present = RENDERERS.filter((r) => existsSync(join(dir, r.id, "manifest.json"))).map((r) => ({
   ...r,
@@ -66,7 +77,7 @@ for (const name of sceneNames) {
         status: scene.status,
         detail: scene.refusal
           ? `${scene.refusal.widget ?? "?"} widget${scene.refusal.required ? ` (needs ${scene.refusal.required})` : ""}`
-          : (scene.error ?? "").split("\n")[0],
+          : firstLine(scene.error),
       });
     else if (scene.pageErrors?.length)
       problems.push({

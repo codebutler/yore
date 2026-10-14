@@ -19,7 +19,15 @@
 // Skia cache once per docs/native-desktop-manual.md; the FFI library itself is
 // recompiled here whenever this checkout's native inputs changed.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -35,7 +43,7 @@ function parseArgs(argv: string[]) {
   }
   if (!args.out)
     throw new Error(
-      "Usage: capture-native.ts --out DIR [--scenes all|a,b] [--library PATH] [--user NAME]",
+      "Usage: capture-native.ts --out DIR [--scenes all|a,b] [--scene-timeout SEC] [--timeout SEC] [--library PATH] [--user NAME]",
     );
   return args;
 }
@@ -92,6 +100,16 @@ function pinDeterminism() {
 }
 
 const args = parseArgs(process.argv.slice(2));
+// --scene-timeout bounds one scene; --timeout the whole run (scenes not
+// started by then are skipped). A child that makes no progress for a scene's
+// time plus a margin for the desktop's boot is killed from outside.
+const sceneMs = Number(args["scene-timeout"] ?? 60) * 1000;
+const deadline = args.deadline
+  ? Number(args.deadline)
+  : args.timeout
+    ? Date.now() + Number(args.timeout) * 1000
+    : Infinity;
+const STALL_MS = sceneMs + 30_000;
 const out = resolve(args.out);
 mkdirSync(out, { recursive: true });
 const manifestPath = join(out, "manifest.json");
@@ -138,16 +156,39 @@ async function supervise() {
         resolve(import.meta.dir, "../../.."),
       )
     ).library.path;
-  rmSync(manifestPath, { force: true });
+  // A run of chosen scenes updates an earlier capture in place.
+  if (!args.scenes || args.scenes === "all") rmSync(manifestPath, { force: true });
   rmSync(currentPath, { force: true });
   let after = "";
   for (let restarts = 0; restarts < 40; restarts++) {
     const command = [process.execPath, import.meta.path, "--child", "1", "--out", out];
     command.push("--library", library, "--scenes", args.scenes || "all");
+    command.push("--scene-timeout", String(sceneMs / 1000));
+    if (Number.isFinite(deadline)) command.push("--deadline", String(deadline));
     if (args.user) command.push("--user", args.user);
     if (after) command.push("--after", after);
     const proc = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
+    // A scene that spins the desktop's thread never lets the child's own
+    // timeout fire: watch for progress from outside and kill a stalled child.
+    const started = Date.now();
+    let hung = false;
+    const watchdog = setInterval(() => {
+      const touched = Math.max(
+        started,
+        ...[currentPath, manifestPath].filter(existsSync).map((path) => statSync(path).mtimeMs),
+      );
+      if (Date.now() > deadline + STALL_MS) {
+        // Past the run's deadline and still in a scene: stop the run.
+        hung = true;
+        proc.kill("SIGKILL");
+        return;
+      }
+      if (Date.now() - touched < STALL_MS) return;
+      hung = true;
+      proc.kill("SIGKILL");
+    }, 5_000);
     const exit = await proc.exited;
+    clearInterval(watchdog);
     if (exit === 0) {
       rmSync(currentPath, { force: true });
       return;
@@ -163,10 +204,14 @@ async function supervise() {
         ...(record ?? { name: crashed, windows: [], volatile: false }),
         status: "error",
         windows: [],
-        error: `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
+        error: hung
+          ? `the native desktop stopped responding during this scene (no progress for ${STALL_MS / 1000}s)`
+          : `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
       };
     writeManifest(manifest);
-    console.log(`[native-skia] desktop died in ${crashed}; restarting after it`);
+    console.log(
+      `[native-skia] desktop ${hung ? "hung" : "died"} in ${crashed}; restarting after it`,
+    );
     after = crashed;
   }
   throw new Error("the native desktop died too many times; giving up");
@@ -220,6 +265,17 @@ async function child() {
     const offset = all.length - scenes.length;
 
     for (const [index, scene] of scenes.entries()) {
+      if (Date.now() > deadline) {
+        manifest.scenes[scene.name] = {
+          name: scene.name,
+          mode: scene.mode,
+          status: "skipped",
+          windows: [],
+          volatile: Boolean(scene.volatile),
+          error: "the run's --timeout passed before this scene started",
+        };
+        continue;
+      }
       process.stdout.write(`[native-skia] ${offset + index + 1}/${all.length} ${scene.name} … `);
       writeFileSync(currentPath, scene.name);
       errors.length = 0;
@@ -228,8 +284,8 @@ async function child() {
       try {
         const result = await Promise.race([
           probe.runScene(scene.name),
-          Bun.sleep(90_000).then(() => {
-            throw new Error("scene timed out after 90s");
+          Bun.sleep(sceneMs).then(() => {
+            throw new Error(`scene timed out after ${sceneMs / 1000}s`);
           }),
         ]);
         const desktopFile = `${scene.name}__desktop.png`;
@@ -271,15 +327,21 @@ async function child() {
       // Record the crash against this scene and let the supervisor restart.
       let registryUp = false;
       try {
-        registryUp = alive && (await probe.sceneCatalog()).length > 0;
+        registryUp =
+          alive && (await probe.sceneCatalog()).length > 0 && !(await probe.crashScreen());
       } catch {}
       if (!registryUp) {
         died = true;
+        // The crash screen stays up until the desktop restarts: everything
+        // after it would be a picture of the crash.
         record = {
           ...record,
           status: "error",
           windows: [],
-          error: `the native desktop died during this scene${errors.length ? `: ${errors[0]!.split("\n")[0]}` : ""}`,
+          error:
+            record.error && String(record.error).startsWith("crash screen")
+              ? record.error
+              : `the native desktop died during this scene${errors.length ? `: ${errors[0]!.split("\n")[0]}` : ""}`,
         };
       }
       manifest.scenes[scene.name] = record;

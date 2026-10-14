@@ -4,7 +4,8 @@
 // renderers in turn, then compare them.
 //
 //   bun run visual:parity -- --url http://127.0.0.1:8100/ --out DIR \
-//     [--renderers dom,skia,native] [--scenes all|app-calc,secondary-run]
+//     [--renderers dom,skia,native] [--scenes all|app-calc,secondary-run] \
+//     [--scene-timeout 60] [--timeout SECONDS]
 //
 // A renderer whose capture already exists in DIR is captured again unless
 // --keep lists it (`--keep native` re-diffs against an earlier native run).
@@ -18,7 +19,7 @@ const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 2) args[argv[i]?.replace(/^--/, "")] = argv[i + 1];
 if (!args.out)
   throw new Error(
-    "Usage: run.mjs --out DIR [--url URL] [--renderers dom,skia,native] [--scenes all|a,b] [--keep native]",
+    "Usage: run.mjs --out DIR [--url URL] [--renderers dom,skia,native] [--scenes all|a,b] [--scene-timeout SEC] [--timeout SEC] [--keep native]",
   );
 
 const out = resolve(args.out);
@@ -29,6 +30,10 @@ const defaults =
 const renderers = (args.renderers ?? defaults).split(",").map((r) => r.trim());
 const scenes = args.scenes ?? "all";
 const DIRS = { dom: "web-dom", skia: "web-skia", native: "native-skia" };
+// One deadline for the whole run, shared by every capture; the comparison
+// always runs on whatever was captured by then.
+const limits = ["--scene-timeout", args["scene-timeout"] ?? "60"];
+if (args.timeout) limits.push("--deadline", String(Date.now() + Number(args.timeout) * 1000));
 
 const step = (command) => {
   console.log(`$ ${command.join(" ")}`);
@@ -41,7 +46,7 @@ for (const renderer of renderers) {
   const dir = join(out, DIRS[renderer]);
   if (keep.has(renderer) && existsSync(join(dir, "manifest.json"))) continue;
   if (renderer === "native")
-    step([join(here, "capture-native.ts"), "--out", dir, "--scenes", scenes]);
+    step([join(here, "capture-native.ts"), "--out", dir, "--scenes", scenes, ...limits]);
   else {
     if (!args.url)
       throw new Error("--url (a dev-server.py origin) is required for the web renderers");
@@ -55,6 +60,7 @@ for (const renderer of renderers) {
       dir,
       "--scenes",
       scenes,
+      ...limits,
     ]);
   }
 }

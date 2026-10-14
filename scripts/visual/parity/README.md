@@ -15,6 +15,11 @@ open /tmp/parity/report.html
 bun run visual:parity -- --url http://127.0.0.1:8100/ --out /tmp/parity \
   --renderers dom,skia --scenes app-calc,app-filer,secondary-dialog-alert
 
+# Bound the run: one scene may take 60 s (the default), the whole run 45 min.
+# Scenes not started by the deadline are reported as skipped.
+bun run visual:parity -- --url http://127.0.0.1:8100/ --out /tmp/parity \
+  --scene-timeout 60 --timeout 2700
+
 # Re-capture the web side against an existing native capture:
 bun run visual:parity -- --url http://127.0.0.1:8100/ --out /tmp/parity --keep native
 ```
@@ -65,6 +70,14 @@ whole-desktop screenshot per scene and crops each window at
 - Each web scene starts from a fresh page load. Native cannot reload, so
   `cleanupScene()` quits the app and destroys anything the scene left. Those
   leftovers are recorded as `stragglers`.
+- A scene that raises the crash screen fails with the crash's message (the
+  screen covers the desktop, so its screenshot would be a picture of the
+  crash). On native the crash screen stays up, so the desktop is restarted.
+- Native runs under a supervisor. One process can host only one desktop, and an
+  app can crash or hang it. Each child process runs scenes until its desktop
+  dies or stops making progress (scene timeout + 30 s). The scene it died in
+  is recorded, and a fresh child resumes after that scene.
+- A run of chosen scenes (`--scenes a,b`) updates an earlier capture in place.
 
 ## Reading the report
 

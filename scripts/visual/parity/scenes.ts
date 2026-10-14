@@ -73,6 +73,7 @@ const VOLATILE_APPS = new Set(["butler", "clock", "hearts", "solitaire"]);
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 const REFUSAL_CODE = "ERR_SKIA_CAPABILITY_UNSUPPORTED";
 const REFUSAL_TITLE = "Can't show this window";
+const LAUNCH_WAIT_MS = 20_000;
 
 /** The RNG seed a scene starts from: the same on every renderer, different
  * between scenes (a shared seed repeats `randomUUID`s across scenes, and the
@@ -192,16 +193,36 @@ function refusalOf(error: unknown): SceneResult["refusal"] | null {
 
 let before = new Set<Window>();
 
+/** The crash screen, if a fault raised it: it covers the whole desktop, so
+ * a screenshot of the scene would be a picture of the crash. */
+export async function crashScreen(): Promise<string | null> {
+  const report = (await import("../../../shell/bsod.ts")).crashScreenReport();
+  return report
+    ? `${report.name}: ${report.message}${report.source ? ` (${report.source})` : ""}`
+    : null;
+}
+
 /** Open one scene and wait until its windows stop moving. */
 export async function runScene(name: string): Promise<SceneResult> {
+  const result = await openScene(name);
+  const crash = await crashScreen();
+  if (!crash) return result;
+  return { ...result, status: "error", windows: [], error: `crash screen: ${crash}` };
+}
+
+async function openScene(name: string): Promise<SceneResult> {
   const spec = (await sceneCatalog()).find((scene) => scene.name === name);
   if (!spec) throw new Error(`unknown scene: ${name}`);
   const volatile = spec.volatile ?? false;
   before = new Set(await windowList());
   const registry = await apps();
   try {
-    if (spec.app) await registry.openApp(spec.app, ...(APP_LAUNCH_ARGS[spec.app] ?? []));
-    else await SECONDARY[name]!();
+    // A launch may wait on the user (a picker, a first-run dialog) before it
+    // resolves; its windows are on screen by then, so stop waiting and look.
+    const opened = spec.app
+      ? registry.openApp(spec.app, ...(APP_LAUNCH_ARGS[spec.app] ?? []))
+      : SECONDARY[name]!();
+    await Promise.race([opened, sleep(LAUNCH_WAIT_MS)]);
   } catch (error) {
     const refusal = refusalOf(error);
     if (refusal)
@@ -268,7 +289,12 @@ export async function runScene(name: string): Promise<SceneResult> {
 
   // The app's own window in front, as a user who just launched it sees it.
   const primary = wins.find((win) => win.app() === spec.app) ?? wins.at(-1)!;
-  primary.activate();
+  try {
+    primary.activate();
+  } catch {
+    // It closed between the listing and now (a launcher's companion window);
+    // the settle loop below captures what is left.
+  }
   // Reveal effects and focus repaint; reduced motion keeps this short.
   await sleep(700);
 

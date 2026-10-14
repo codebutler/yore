@@ -6,6 +6,12 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
+import {
+  armsRichTextDrag,
+  pastRichTextDragThreshold,
+  richTextDropCommand,
+  RICH_TEXT_DROP_INPUT_TYPE,
+} from "./rich-text-drag.ts";
 import { pdfFromImagePages, pdfPageSlices, type PdfImagePage } from "./pdf-image-pages.ts";
 import { richStandaloneHtml } from "./rich-standalone-html.ts";
 import { richHtmlNodes } from "./rich-html-nodes.ts";
@@ -172,6 +178,12 @@ export class SkiaRichText {
     /** The press count (two: a double click) and the object it began on. */
     readonly clicks: number;
     readonly object: string | null;
+    /** A press on the selection (rich-text-drag.ts): where it began, and the
+     *  drop point once it has moved far enough to be a drag. */
+    readonly drag: {
+      readonly start: { readonly x: number; readonly y: number };
+      drop: RichTextTreePoint | null;
+    } | null;
   } | null = null;
 
   constructor(
@@ -643,6 +655,12 @@ export class SkiaRichText {
    * and copies; its editing keys are not handled, never failed. */
   key({ key, modifiers, composing }: SkiaRichKey): boolean {
     this.#check();
+    // Escape ends a text drag where it began; its release then does nothing.
+    if (key === "Escape" && this.#pointer?.drag?.drop) {
+      this.#pointer = null;
+      this.#surface.setDropPoint(0, null);
+      return true;
+    }
     if (composing || this.#composing || !this.#owner.presented) return false;
     const platform = this.services.keyboardPlatform ?? "other";
     const navigation = richEditorNavigation(key, modifiers, platform);
@@ -863,19 +881,23 @@ export class SkiaRichText {
 
   /** A primary-button gesture in the viewport's coordinates. Two presses
    * select a word and three a paragraph; Shift extends the selection. The
-   * selection is painted while the gesture runs and sent once, when it ends. */
+   * selection is painted while the gesture runs and sent once, when it ends.
+   * A press on the selection that moves drags it (`copy`: Option or Ctrl,
+   * read when it drops). */
   pointer(
     phase: "down" | "move" | "up" | "cancel",
     x: number,
     y: number,
     shift: boolean,
     time: number,
+    copy = false,
   ): void {
     this.#check();
     if (this.#refusal) return;
     if (phase === "cancel") {
       this.#pointer = null;
       this.#surface.setProvisional(0, null);
+      this.#surface.setDropPoint(0, null);
       return;
     }
     if (phase === "down") {
@@ -893,6 +915,14 @@ export class SkiaRichText {
             ? richParagraphSelection(root, hit.point, isRichEmbed)
             : { anchor: caret, focus: caret };
       const selection = richGestureSelection(origin, hit.point);
+      const drag = armsRichTextDrag({
+        clicks,
+        shift,
+        overSelection: this.#surface.overSelection(x, y),
+        editable: this.#editable,
+      })
+        ? { start: { x, y }, drop: null }
+        : null;
       this.#pointer = {
         revision: hit.revision,
         html: snapshot.presentation.html,
@@ -901,8 +931,10 @@ export class SkiaRichText {
         link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
         clicks,
         object: this.#objectAt(x, y)?.id ?? null,
+        drag,
       };
-      this.#surface.setProvisional(hit.revision, selection);
+      // A press on the selection keeps it painted: it may be a drag.
+      if (!drag) this.#surface.setProvisional(hit.revision, selection);
       this.#blink.reset();
       return;
     }
@@ -914,6 +946,14 @@ export class SkiaRichText {
       if (this.#owner.presented?.presentation.html !== gesture.html) {
         this.#pointer = null;
         this.#surface.setProvisional(0, null);
+        this.#surface.setDropPoint(0, null);
+        return;
+      }
+      if (gesture.drag) {
+        if (gesture.drag.drop || pastRichTextDragThreshold(gesture.drag.start, { x, y })) {
+          gesture.drag.drop = hit.point;
+          this.#surface.setDropPoint(hit.revision, hit.point);
+        }
         return;
       }
       gesture.selection = richGestureSelection(gesture.origin, hit.point);
@@ -921,6 +961,11 @@ export class SkiaRichText {
       return;
     }
     this.#pointer = null;
+    if (gesture.drag?.drop) {
+      this.#surface.setDropPoint(0, null);
+      this.#drop(gesture.revision, gesture.drag.drop, copy);
+      return;
+    }
     // A click (press and release over the same link) is the link's, as the
     // browser's click event is: the application may open it. The caret moves
     // there either way.
@@ -955,6 +1000,29 @@ export class SkiaRichText {
         })
         .finally(() => {
           if (!this.#disposed) this.#surface.setProvisional(0, null);
+        }),
+    );
+  }
+
+  /** Drops the selection at `point` (a text drag's release), one step. */
+  #drop(revision: number, point: RichTextTreePoint, copy: boolean): void {
+    const snapshot = this.#owner.presented;
+    if (!snapshot || snapshot.state.revision !== revision) return;
+    const target = this.#offsetOf(snapshot.presentation.root, point);
+    if (target === null) return;
+    const command = richTextDropCommand(snapshot.state.selection, target, copy);
+    if (!command) return;
+    this.#blink.reset();
+    this.#observe(
+      this.#owner
+        .apply({ session: this.#owner.session, baseRevision: revision, command })
+        .then(() => {
+          if (!this.#disposed)
+            this.services.emit({
+              type: "rich-text-input",
+              id: this.id,
+              sample: { inputType: RICH_TEXT_DROP_INPUT_TYPE, data: null, composing: false },
+            });
         }),
     );
   }

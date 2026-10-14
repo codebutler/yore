@@ -4181,6 +4181,41 @@ offset so it fails once the patch lands.
   presentation host". Where a native Print should go — the macOS print
   dialog, a PDF, or a Yore printer — is Eric's call.
 
+## Text drag and drop (step 3e)
+
+Browser Page had no text drag and drop: the shared owner's view is a passive
+projection over a hidden input receiver, and the editor's pointerdown
+prevents the browser's own drag. So this is new in both renderers, with one
+set of rules.
+
+- **The edit** (`sdk/gui/internal/rich-text/drag-move.ts`,
+  `move-selection` in the editing contract): the selection's content is
+  pasted at the drop offset as the document's own markup (marks, links and
+  colours travel), then, for a move, the source is deleted. Inserting first
+  keeps offsets before the source valid. One undo step, "Drop", with the
+  dropped content selected. A move onto the selection itself changes
+  nothing. The emptied mark a moved word leaves (`<b></b>`) is what Cut
+  leaves today: the same delete path.
+- **The gesture** (`sdk/platform/renderer/rich-text-drag.ts`): a plain single
+  press over the painted selection of an editable document arms a drag;
+  4px of travel starts it; the release drops at the caret position under the
+  pointer; Option or Ctrl at the release copies; Escape ends the drag where
+  it began. A press that never moves is a click (the caret goes there).
+  Accepted drops report `insertFromDrop`.
+- **Skia** paints a drop caret beside the selection (`setDropPoint`); **DOM**
+  moves the receiver's caret to the drop point while dragging.
+- **Verified** in both: `scripts/native/page-drag-gpu.test.ts` and the drag
+  half of `docs/repros/page-editing-browser.ts` end in the same documents
+  (move, undo, click without moving, Option copy, Escape).
+- **Not done:** a release outside the text drops at the nearest caret
+  position; text cannot be dragged out of the editor to another widget or
+  app.
+- **Files** (decision for Eric): Page has no command that inserts a picture
+  from a file, so a dropped image file has nowhere to go yet (a data URL in
+  the document, or a reference to the VFS path, are different products), and
+  the native desktop has no file drag from Filer to any window (the DOM
+  renderer's file drops are HTML5 drag and drop).
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4188,9 +4223,9 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
-counts, the document window natively, Skia form controls, hugging rows) is
-`feat/page-skia-exports`. Work continues on branches from main (or stacked
+tables and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts,
+the document window natively, Skia form controls, hugging rows) — merged.
+3e (text drag and drop) is #1676, `feat/page-skia-drag`. Work continues on branches from main (or stacked
 on the open step), one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
@@ -4202,22 +4237,26 @@ collaboration → vendored libdatachannel over Bun FFI behind Trystero's
 whole desktop. Nothing is open for Eric.
 
 **Exact state at hand-off (2026-10-14):**
-- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): `origin/main`
-  (#1666's typed field/Select recipes) merged in. Resolution: main's
-  `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS` and the editor's
-  `inset` kept (Chromium measures main's values), plus 3d's placeholder and
-  `BARE_FIELD_DEFAULTS` (a bare field's base-sheet frame). Verified: lint,
-  format, typecheck, 140 targeted unit tests, the 8 native Page GPU tests
-  (5 files), and a 73-app native before/after sweep against main (one
-  desktop process per app, `timeout -s KILL`): only Selects and fields
-  changed (Page, Groove, Usage, Wire, …) besides random data, the clock
-  and opening-animation frames.
-- **3e** (`feat/page-skia-drag`, pushed, stacked on 3d, **no PR yet**): text
-  drag and drop in both renderers plus Escape-cancel, with blog post
-  `blog/2026-10-13-page-text-drag-and-drop.md`. Open its PR against `main`
-  only after #1656 merges (merge main into it first; deleting a merged base
-  closes stacked PRs).
-- **Next steps, in order:** Print (box 9), foreign paste normalization and
+- **#1656** (3d) merged. It merged main's #1666 field/Select recipes (kept:
+  Chromium measures them) plus 3d's placeholder and `BARE_FIELD_DEFAULTS`,
+  and its PDF export leases the presented layout
+  (`SkiaRichPresentation.lease`) so every page yields and an edit cannot
+  restart it. Verified with a 73-app native before/after sweep (only
+  Selects and fields changed).
+- **#1676** (3e, `feat/page-skia-drag`, auto-merge on): rebased onto main
+  with `rebase --onto origin/main d03ee98d5`; native drag/editing/clipboard
+  journeys and the browser repro pass.
+- **Print** (`feat/page-native-print`, worktree `../page-native-print`, not
+  pushed): `sdk/platform/native/skia/print.{h,mm}` (`YorePrintPeer`: PDFKit
+  print operation as a sheet on the desktop window, or saved to a
+  destination file for tests), `ys_host_print_pdf`/`ys_host_print_status`
+  in `metal.mm`, `printPdf`/`printStatus` in `ffi.ts`, PDFKit linked. Still
+  to do: `PdfPageSetup` in `pdf-image-pages.ts` and `export-pdf`'s `page`,
+  the renderer's `print` command returning a `print-task` through a host
+  `printDocument(pdf, options)` seam (non-document widgets refused by name),
+  the binding in `scripts/native/desktop.ts` (notify on failure;
+  `printDestination` harness option), `page-print-gpu.test.ts`.
+- **Next steps, in order:** finish Print (box 9), foreign paste normalization and
   colspan/rowspan (box 9), collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export).
@@ -4234,7 +4273,7 @@ whole desktop. Nothing is open for Eric.
 | Box | State |
 |---|---|
 | 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
-| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Left: drag and drop of text/files (new for both renderers). |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a decision for Eric (see "Text drag and drop"). |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |

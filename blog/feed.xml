@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T20:55:09Z</updated>
+  <updated>2026-10-14T22:31:39Z</updated>
+  <entry>
+    <title>Menus That Only Heard Their Own Tree</title>
+    <id>2026-10-14-menus-that-heard-only-their-own-tree</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-menus-that-heard-only-their-own-tree.md"/>
+    <published>2026-10-14T22:31:39Z</published>
+    <updated>2026-10-14T22:31:39Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="menus"/>
+    <category term="toolkit"/>
+    <summary>Under the Skia renderer, a menu stayed open no matter where you clicked. The DOM renderer got &quot;click outside to close&quot; for free from the browser. Skia had a copy of the same policy, scoped to the wrong thing. The fix moves the policy out of both renderers.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1706" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_511b6311-38d0-46b0-bd4f-766824b73fc3" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-menus-that-heard-only-their-own-tree.md"/>
+  </entry>
   <entry>
     <title>Four Clients, One Room</title>
     <id>2026-10-14-four-clients-one-room</id>

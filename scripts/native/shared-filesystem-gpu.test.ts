@@ -17,8 +17,8 @@ gpu(
     const profile = join(root, "profile");
     await mkdir(profile);
     const preferences = createNativeStorage(profile);
-    preferences.local.setItem("yore.saver.disabled", "1");
-    preferences.local.setItem("yore.welcome.disabled", "1");
+    preferences.local.set("yore.saver.disabled", "1");
+    preferences.local.set("yore.welcome.disabled", "1");
     preferences.dispose();
     const desktop = await startNativeDesktop({
       library: library!,

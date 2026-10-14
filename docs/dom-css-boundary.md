@@ -26,7 +26,7 @@ bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
 | Retained widgets and typography | `dom-renderer`, `dom-ui-environment`, `dom-styled-text`, `dom-styles`, `dom-tooltips`, `style-rule`, `stylesheets`, `css-*`, `glyph-painter` | Toolkit render commands and closed layout/paint/content values; semantic color interpretation is in shared `renderer/color-value.ts` |
 | Window and desktop presentation | `window`, `window-frame-renderer`, `dialog-host`, `compositor`, `desktop-bootstrap`, `desktop-obstacles`, `dom-window-effects`, `window-effects-*`, `host-classes`, `screen-ambience`, `frame-grip` | Semantic window mounts/actions and shared frame state; effects contracts remain outside the DOM directory |
 | Browser observations and peers | `chrome-hit`, `document-state`, `theme-observations`, `theme`, `file-picker-peer`, `dom`, `browser-ui-services` | Platform input/display/mobile/preferences/files/shell-state modules; these receive values, dispositions or explicit domain operations, not CSS strings |
-| Editor/document realization | `code-editor*`, `rich-text*`, `sheet-surface`, `slide-*`, `pdf-raster`, `print*`, `iframe-host`, `web-view-navigation`, `color-scheme-preview`, `widget-preview-stamp` | Retained CodeEditor/RichText/Sheet/Slide/HtmlView/WebView contracts, print/export services; DOM, editor vendor and document isolation remain private |
+| Editor/document realization | `code-editor*`, `rich-text*`, `sheet-surface`, `pdf-raster`, `print*`, `iframe-host`, `web-view-navigation`, `color-scheme-preview` | Retained CodeEditor/RichText/Sheet/HtmlView/WebView contracts, print/export services; DOM, editor vendor and document isolation remain private |
 | Canvas/engine/terminal realization | `canvas-surface`, `canvas-ui-environment`, `vector-canvas-surface`, `engine-host`, `engine-surface`, `terminal-surface` | Canvas and engine surface commands, terminal/Wayland protocols; vendor integrations remain under `sdk/platform/vendors/` for separate handling |
 
 The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. These boundary checks do not imply new native app support.
@@ -62,6 +62,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/platform/vendors/flash/player.html` | Independently loaded Flash player document |
 | `sdk/platform/vendors/emulatorjs/player.html` | Independently loaded emulator player document |
 | `tracker-check.html` | Standalone tracker diagnostic page; not loaded by desktop boot |
+| `web/welcome-to-yorenet.html` | System web page in `/System/Web`, rendered by Surf's Gecko engine; not loaded by desktop boot |
 | `sdk/platform/vendors/` | Deferred vendor integrations, retaining their existing CSS/DOM unchanged; only imports follow the retained DOM moves |
 | `vendor/` | Pinned third-party sources and styles, unchanged; their repo-owned adapters remain separately deferred |
 | `docs/`, `blog/` | Static documentation and published articles, not runtime desktop presentation |
@@ -70,7 +71,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/wren/generated/` | Generated bindings; generated from checked public toolkit sources, not a desktop CSS source |
 | Hidden directories and `node_modules/` | Git metadata, other worktrees, local tooling and installed dependencies |
 
-The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
+The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents, the tracker page and the welcome web page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
 
 ## Enforcement
 

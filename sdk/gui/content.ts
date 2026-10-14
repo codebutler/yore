@@ -42,7 +42,8 @@ export {
   type RichTextContextMenuRequest,
   type RichTextEmbedGeometry,
 } from "./internal/widgets/rich-text-editor.ts";
-export { WebView, type WebViewMessage } from "./internal/widgets/web-view.ts";
+export { WebView, type WebViewMessage, type WebViewSandbox } from "./internal/widgets/web-view.ts";
+export { MediaControls } from "./internal/widgets/media-controls.ts";
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { AudioPlayer } from "./internal/widgets/audio-player.ts";
 export { VideoPlayer } from "./internal/widgets/video-player.ts";

@@ -1,3 +1,4 @@
+import { readLocalStorage } from "./storage.ts";
 import { markMobileDocument } from "./renderer/dom/document-state.ts";
 // Browser realization of the shell's mobile-mode policy.
 
@@ -38,7 +39,7 @@ function detectMobileMode(): boolean {
   if (override === "1") return true;
   if (override === "0") return false;
   try {
-    if (localStorage.getItem("mobileMode") === "1") return true;
+    if (readLocalStorage("mobileMode") === "1") return true;
   } catch {
     // Storage may be unavailable; pointer capability remains authoritative.
   }

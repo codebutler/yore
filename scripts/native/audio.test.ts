@@ -12,10 +12,10 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
   const profile = process.argv[3]!;
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
-  storage.local.setItem("yore-volume", "0.2");
-  storage.local.setItem("yore-muted", "1");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore-volume", "0.2");
+  storage.local.set("yore-muted", "1");
   storage.dispose();
   let oldPlayer: { play(rate: number, channels: Float32Array<ArrayBuffer>[]): void } | undefined;
   for (let iteration = 0; iteration < 2; iteration++) {

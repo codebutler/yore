@@ -55,6 +55,7 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
 
 test("an empty list shows its note; a long list windows its rows", () => {
   const empty = new ListView([]).empty("Nothing here");
+  expect(empty.childNodes).toHaveLength(1);
   expect(empty.childNodes[0]!.state.content.text).toBe("Nothing here");
   const renderer = new RecordingRenderer();
   const long = new ListView(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => `row ${i}`));

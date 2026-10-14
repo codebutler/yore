@@ -16,7 +16,7 @@ test("a Frame's children follow its face, and replacing them keeps the face", ()
   const frame = new Frame("Options").child(ok);
   const [face] = frame.childNodes;
   expect(frame.childNodes).toEqual([face!, ok]);
-  expect(face!.kind).toBe("fieldset");
+  expect(face!.kind).toBe("box");
   expect(textOf(face!.childNodes[0])).toBe("Options");
   frame.replaceChildren([new Button("A"), new Button("B")]);
   expect(frame.childNodes[0]).toBe(face!);

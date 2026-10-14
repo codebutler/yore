@@ -1,4 +1,3 @@
-import { fixedTableLayouts } from "./fixed-table-layout.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
@@ -26,7 +25,6 @@ import {
   type WidgetPaintContext,
 } from "./widget-defaults.ts";
 import type {
-  Length,
   LayoutState,
   PaintState,
   Rect,
@@ -163,7 +161,6 @@ export class SceneLayout {
       if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
         this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
     });
-    const tableLayouts = fixedTableLayouts(scene);
     const attachedIds = new Set(order);
     const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
     const staleViewports = [...this.#windowBodyViewports].filter(
@@ -334,10 +331,13 @@ export class SceneLayout {
           node.state.paint,
           {
             ...interaction,
+            kind: node.kind,
             enabled: node.state.control.enabled,
             selected: node.state.semantics.selected || held,
             semanticPressed: held,
             semanticSelected: node.state.semantics.selected === true,
+            fileDropActive: node.state.interactions.fileDropActive === true,
+            multiline: node.kind === "text-area",
             firstSibling: siblingIndex === 0,
             lastSibling: siblingIndex === siblings.length - 1,
             directIconChild:
@@ -349,8 +349,6 @@ export class SceneLayout {
           },
           frame,
         );
-        const tableLayout = tableLayouts.get(id);
-        if (tableLayout) resolved.layout = { ...resolved.layout, ...tableLayout };
         if (
           environment.frameOptions &&
           (node.kind === "window-titlebar" ||
@@ -484,13 +482,30 @@ export class SceneLayout {
           text,
           paint,
         );
-        resolved.layout = blockAxisMinimum(resolved.layout, parentStyle?.layout.mode, node.parent);
         const lead =
           node.kind === "checkbox" || node.kind === "radio"
             ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
             : 0;
         const styled = node.state.content.styledText ?? null;
         const textInputs = ["text", text, paint.typography, lead, styled, textWrap ?? null];
+        // A row that sizes to its content is as wide as its items' content
+        // in CSS, whatever their flex basis: a `grow()` label (`flex: 1 1 0`)
+        // in a hugging Select still widens it. Yoga sizes such a row from
+        // the bases, so a zero-basis item would get no room at all; its
+        // content becomes its basis instead. With one such item (a Select's
+        // label) and no free space beyond the content, the result is CSS's.
+        // Two or more growing items differ: CSS sizes the row so each gets
+        // its share of the largest content, not the sum of their contents.
+        if (
+          node.parent !== null &&
+          parentStyle?.layout.mode === "row" &&
+          (resolved.layout.grow ?? 0) > 0 &&
+          resolved.layout.basis?.unit === "px" &&
+          resolved.layout.basis.value === 0 &&
+          this.#hugsWidth(scene, styles, node.parent)
+        ) {
+          resolved.layout = { ...resolved.layout, basis: { unit: "auto" } };
+        }
         let intrinsicMinimum: number | undefined;
         if (
           text !== null &&
@@ -529,6 +544,12 @@ export class SceneLayout {
           }
           resolved.layout = { ...resolved.layout, minWidth: { unit: "px", value: minimum } };
         }
+        if (
+          parentStyle &&
+          resolved.layout.shrink !== 0 &&
+          keepsBlockSize(parentStyle.layout, resolved.layout)
+        )
+          resolved.layout = { ...resolved.layout, shrink: 0 };
         const item = {
           id,
           layout: resolved.layout,
@@ -639,6 +660,17 @@ export class SceneLayout {
             },
             intrinsicMinimum,
           );
+        } else if (node.kind === "text-field" && !node.children.length) {
+          // A one-line field's content is one line of its own type, as a
+          // native <input> is: with no height of its own (a bare field, or
+          // `h(auto)`) it is that line plus its padding and border, not just
+          // the padding. Its value, placeholder and caret are the editing
+          // session's, never content text, so nothing else measures it.
+          const style = textFieldLineStyle(paint.typography!, resolved.paint.typography);
+          measureLeaf(id, box, ["text-field", style], () => ({
+            width: 0,
+            height: environment.measureText("0", style).height,
+          }));
         } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
           // Was measured, no longer is (its text or image went away). Removing
           // the function does not dirty the node, so invalidate first or it
@@ -899,6 +931,28 @@ export class SceneLayout {
     throw new Error("Scene layout did not converge after eight passes");
   }
 
+  /** Whether a box's width is its content's (fit-content), as an auto-width
+   * item that does not grow in a row, or is not stretched in a column. */
+  #hugsWidth(
+    scene: RetainedScene,
+    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    id: WidgetId,
+  ): boolean {
+    const layout = styles.get(id)?.layout;
+    if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
+    if (layout.position === "absolute" || layout.position === "fixed")
+      return layout.left === undefined || layout.right === undefined;
+    const parent = scene.get(id).parent;
+    const outer = parent === null ? undefined : styles.get(parent)?.layout;
+    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0;
+    if (outer?.mode === "column") {
+      const align =
+        layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
+      return (align ?? "stretch") !== "stretch";
+    }
+    return false;
+  }
+
   /**
    * A `flow` container's children, in order (float-wrap.ts). Yoga lays a
    * flow out as a column; this walks it alongside, one child at a time, in
@@ -1064,6 +1118,38 @@ export class SceneLayout {
   }
 }
 
+/**
+ * Whether an in-flow box keeps its own block size however little room its
+ * parent has — CSS's rule, which Yoga does not have: Yoga lays every box
+ * out as a flex item and shrinks any item whose `shrink` is not 0.
+ *
+ * - A child of a block or `flow` box is no flex item (the DOM lowers them to
+ *   `display: block` / `flow-root`): it is as tall as its content and the
+ *   overflow spills or scrolls. Help's article — a column of blocks in a
+ *   block `scrollY()` pane — had every block squeezed under a pixel tall.
+ * - An item of a column has `min-height: auto`: it never shrinks below its
+ *   content unless it is a scroll container or says how small it may get
+ *   (`minH(0)`, which is why scroll panes carry it). For an item whose height
+ *   and basis are its content's, that minimum is its basis, so it cannot
+ *   shrink at all. An item with a set height or basis keeps Yoga's shrink: its
+ *   CSS minimum is its content, which Yoga cannot express, so it may still
+ *   shrink further than the DOM's.
+ */
+function keepsBlockSize(parent: LayoutState, child: LayoutState): boolean {
+  if (child.position === "absolute" || child.position === "fixed") return false;
+  const mode = parent.mode;
+  if (mode === undefined || mode === "block" || mode === "flow") return true;
+  if (mode !== "column") return false;
+  const auto = (value: LayoutState["height"]) => value === undefined || value.unit === "auto";
+  return (
+    (child.overflowX ?? "visible") === "visible" &&
+    (child.overflowY ?? "visible") === "visible" &&
+    auto(child.minHeight) &&
+    auto(child.height) &&
+    auto(child.basis)
+  );
+}
+
 /** Where a `flow` container's walk has got to within one layout pass. */
 interface FlowCursor {
   /** The top of the next in-flow child's margin box, from the content top. */
@@ -1078,6 +1164,20 @@ interface FlowCursor {
   readonly padLeft: number;
 }
 
+/** The type a one-line field's line is measured in: the field's resolved
+ *  type, with only the line height the field (or its recipe) declares. A
+ *  form control does not inherit its container's leading (the browser's
+ *  `font` shorthand on form controls resets it to `normal`), so a field in a
+ *  loosely led column is still one normal line tall. */
+export function textFieldLineStyle(
+  resolved: TypographyState,
+  own: TypographyState | undefined,
+): TypographyState {
+  const { lineHeight: _inherited, ...type } = resolved;
+  const lineHeight = own?.lineHeight;
+  return lineHeight === undefined || lineHeight === "normal" ? type : { ...type, lineHeight };
+}
+
 function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
   const { width, height, margin } = sliderIntrinsicSize(orientation);
   return {
@@ -1085,41 +1185,4 @@ function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
     height: { unit: "px" as const, value: height },
     margin,
   };
-}
-
-/** CSS's automatic minimum in the block axis, which Yoga does not have.
- *  A flex item whose overflow is visible never shrinks below its content
- *  (`min-height: auto`), and a block box's children do not shrink at all, so
- *  a column too short for them overflows (and scrolls, when it is a scroll
- *  container) in the DOM. Yoga lays block, flow and column containers out
- *  as flex columns with no such minimum, and squeezed the children instead
- *  (Wrench's Tests detail pane under Skia: headers shrunk to dots, a
- *  caption painted over the picture below it).
- *
- *  In the block axis an item's minimum content size is its content height,
- *  so a child sized by its content (no height, no basis) is held at it
- *  exactly by not shrinking. `minH(0)` is the escape, as in the DOM, and so
- *  are a height or basis of the child's own (`grow()`'s zero basis among
- *  them); a scroll container shrinks too. Rows are left alone: a box's
- *  minimum content width is far below its width (the row text minimum
- *  above covers labels). */
-function blockAxisMinimum(
-  layout: LayoutState,
-  parentMode: LayoutState["mode"] | undefined,
-  parent: WidgetId | null,
-): LayoutState {
-  if (parent === null) return layout;
-  if (
-    parentMode !== undefined &&
-    parentMode !== "column" &&
-    parentMode !== "block" &&
-    parentMode !== "flow"
-  )
-    return layout;
-  if (layout.position === "absolute" || layout.position === "fixed") return layout;
-  if ((layout.overflowY ?? "visible") !== "visible") return layout;
-  const auto = (value: Length | undefined) => value === undefined || value.unit === "auto";
-  if (!auto(layout.minHeight) || !auto(layout.height) || !auto(layout.basis)) return layout;
-  if (layout.aspectRatio !== undefined || layout.shrink === 0) return layout;
-  return { ...layout, shrink: 0 };
 }

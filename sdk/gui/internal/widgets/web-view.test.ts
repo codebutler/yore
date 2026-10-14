@@ -8,7 +8,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
   const calls: unknown[] = [];
   let loads = 0;
   const view = new WebView()
-    .sandbox("allow-same-origin allow-forms")
+    .sandbox({ sameOrigin: true, forms: true })
     .document("<p>Preview</p>")
     .onLink((href) => calls.push(["link", href]))
     .onForm((method, fields, action) => calls.push([method, fields, action]))
@@ -19,7 +19,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
     kind: "web-view",
     state: {
       content: {
-        webSandbox: "allow-same-origin allow-forms",
+        webSandbox: { sameOrigin: true, forms: true },
         webDocument: "<p>Preview</p>",
       },
       interactions: { webViewNavigation: true, webViewLoad: true },

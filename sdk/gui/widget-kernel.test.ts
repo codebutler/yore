@@ -478,7 +478,7 @@ describe("widget kernel", () => {
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     });
     const checkbox = new WidgetNode("checkbox")
@@ -1213,6 +1213,34 @@ describe("widget kernel", () => {
     expect(ancestorDrops).toEqual([]);
   });
 
+  test("an accepted file drag over a target is retained state every renderer shows", () => {
+    const renderer = new RecordingRenderer();
+    const widget = new WidgetNode("box").fileDropTarget({
+      accepts: (paths) => paths.every((path) => path.startsWith("/Home/")),
+      onDrop: () => {},
+    });
+    widget.mount(renderer, "desktop");
+    const active = () => widget.snapshot().state.interactions.fileDropActive;
+    const over = (path: string) =>
+      renderer.emit({ type: "file-drop-over", id: widget.id, paths: [path], external: false });
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    expect(active()).toBe(true);
+    over("/Else/a.txt");
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    renderer.emit({ type: "file-drop-leave", id: widget.id });
+    expect(active()).toBeUndefined();
+    over("/Home/a.txt");
+    renderer.emit({
+      type: "file-drop",
+      id: widget.id,
+      point: { x: 1, y: 2 },
+      drop: { type: "internal", paths: ["/Home/a.txt"] },
+    });
+    expect(active()).toBeUndefined();
+  });
+
   test("pathless file-drag identity, hover coordinates and leave preserve the actual gesture", () => {
     const renderer = new RecordingRenderer();
     const calls: unknown[] = [];
@@ -1773,7 +1801,7 @@ describe("widget kernel", () => {
           },
         },
         sliderExecutor: { pointer: "shared", key: "shared" },
-        legacyKeyDefault: "renderer",
+        editingExecutor: "shared",
         scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
       } as const;
       mount(_root: RenderSnapshot, _target: string, _events: WidgetEventSink): never {
@@ -1853,11 +1881,7 @@ describe("widget kernel", () => {
     const window = new WidgetNode("window");
     const renderer = new RecordingRenderer();
     const mounted = window.mount(renderer, "desktop");
-    mounted.command({
-      type: "window-frame",
-      id: window.id,
-      command: { type: "set-key-handler", handler: () => (calls.push("shortcut"), true) },
-    });
+    window.setWindowKeyHandler(() => (calls.push("shortcut"), { type: "consume" }));
     window.setInputRouteLead(true);
     const result = renderer.mounts[0].inputs.key({
       kind: "down",
@@ -1887,7 +1911,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
@@ -1934,7 +1958,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button");
@@ -1954,7 +1978,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const button = new WidgetNode("button").onPressEvent(() => pressResponse);
@@ -2057,7 +2081,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("row");
@@ -2109,7 +2133,7 @@ describe("widget kernel", () => {
       buttonExecutor: { pointer: "native-peer", key: "native-peer", programmatic: "native-peer" },
       checkExecutor: sharedCheckExecutor,
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
     });
     const root = new WidgetNode("column");
@@ -2622,14 +2646,13 @@ describe("widget kernel", () => {
     });
     const link = new WidgetNode("link").content({
       text: "Yore",
-      externalHref: "https://yore.computer/",
+      linkHref: "https://yore.computer/",
     });
     const list = new WidgetNode("list").semantics({ role: "listbox", focusable: true });
     const indexed = new WidgetNode("box").semantics({ tabIndex: 0 });
-    const player = new WidgetNode("media-player").content({
-      mediaType: "video",
-      mediaControls: true,
-    });
+    const player = new WidgetNode("media-player")
+      .content({ mediaType: "video" })
+      .semantics({ focusable: true });
     const skipped = [
       new WidgetNode("box"),
       new WidgetNode("text").content({ text: "Label" }),
@@ -2637,7 +2660,8 @@ describe("widget kernel", () => {
       new WidgetNode("tree").semantics({ role: "tree", focusable: true, tabIndex: -1 }),
       new WidgetNode("text-field").semantics({ disabled: true }),
       new WidgetNode("text-field").semantics({ focusable: false }),
-      new WidgetNode("media-player").content({ mediaType: "video", mediaControls: false }),
+      // A decode surface has no chrome; MediaControls supplies its Tab stops.
+      new WidgetNode("media-player").content({ mediaType: "video" }),
     ];
     const last = new WidgetNode("button");
     const stops = [first, field, area, select, link, list, indexed, player, last];

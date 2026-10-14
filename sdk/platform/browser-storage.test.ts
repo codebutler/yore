@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
 import { browserStorage } from "./browser-storage.ts";
+import type { StorageChange } from "./storage-host.ts";
+import { resetBrowserDatabases } from "./browser-session-reset.ts";
+import { expect, test } from "bun:test";
 
 test("factory reset rejects blocked and failed deletion instead of claiming success", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
@@ -18,15 +20,76 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
           },
         },
       });
-      if (outcome === "success") await browserStorage.resetDatabases();
-      else if (outcome === "error")
-        await expect(browserStorage.resetDatabases()).rejects.toBe(failure);
-      else await expect(browserStorage.resetDatabases()).rejects.toThrow("close other Yore tabs");
+      if (outcome === "success") await resetBrowserDatabases();
+      else if (outcome === "error") await expect(resetBrowserDatabases()).rejects.toBe(failure);
+      else await expect(resetBrowserDatabases()).rejects.toThrow("close other Yore tabs");
     }
     Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} });
-    await expect(browserStorage.resetDatabases()).rejects.toThrow("cannot enumerate");
+    await expect(resetBrowserDatabases()).rejects.toThrow("cannot enumerate");
   } finally {
     if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
     else Reflect.deleteProperty(globalThis, "indexedDB");
+  }
+});
+
+test("browser maps publish own changes once, filter external storage areas, and enumerate snapshots", () => {
+  const originals = ["window", "localStorage", "sessionStorage"].map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+  const values = new Map<string, string>();
+  const local = {
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+    clear: () => values.clear(),
+  };
+  const events = new EventTarget();
+  Object.defineProperty(globalThis, "window", { configurable: true, value: events });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: local });
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {} });
+  const changes: StorageChange[] = [];
+  const stop = browserStorage.onLocalChange((change) => changes.push(change));
+  try {
+    browserStorage.local.set("pref.a", "1");
+    browserStorage.local.set("pref.a", "1");
+    browserStorage.local.set("other", "2");
+    const snapshot = browserStorage.local.entries("pref.");
+    browserStorage.local.delete("pref.a");
+    expect(snapshot).toEqual([["pref.a", "1"]]);
+    const external = (area: object, key: string | null) => {
+      const event = new Event("storage");
+      Object.defineProperties(event, { storageArea: { value: area }, key: { value: key } });
+      events.dispatchEvent(event);
+    };
+    external({}, "ignored-session-key");
+    external(local, "pref.external");
+    external(local, null);
+    browserStorage.local.clear();
+    browserStorage.local.clear();
+    expect(changes).toEqual([
+      { key: "pref.a", origin: "local" },
+      { key: "other", origin: "local" },
+      { key: "pref.a", origin: "local" },
+      { key: "pref.external", origin: "external" },
+      { key: null, origin: "external" },
+      { key: null, origin: "local" },
+    ]);
+    stop();
+    external(local, "after-dispose");
+    expect(changes).toHaveLength(6);
+  } finally {
+    stop();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
   }
 });

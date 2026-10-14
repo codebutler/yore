@@ -30,18 +30,19 @@ import { activeWindowGroup, workingArea } from "../../sdk/system/windows/interna
 import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
-import {
-  onGlobalKeys,
-  onGlobalPointerStream,
-  type PointerSample,
-} from "../../sdk/platform/input.ts";
+import { onGlobalKeys, onGlobalPointerStream } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+
+/** Where a pointer event landed, in page pixels. */
+interface ClientPoint {
+  readonly clientX: number;
+  readonly clientY: number;
+}
 
 function makeCanvasPixels(width: number, height: number): CanvasPixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
@@ -350,7 +351,7 @@ export function createRootlessCompositor(
   function wireInput(view: InputView): () => void {
     const cv = view.canvas;
     let active = true;
-    const toGuest = (p: PointerSample) => {
+    const toGuest = (p: ClientPoint) => {
       const rect = cv.measure();
       return {
         x: Math.round(view.gx + (p.clientX - rect.left)),
@@ -361,26 +362,21 @@ export function createRootlessCompositor(
     // Capture starts only for a primary press, preserving the legacy drag's
     // off-canvas move/release behavior without exposing the native canvas.
     let dragging = false;
-    const endDrag = (p: PointerSample) => {
+    const endDrag = (p: ClientPoint) => {
       if (!active || !dragging) return;
       dragging = false;
       const { x, y } = toGuest(p);
       pushInput(IN_UP, x, y, 0);
     };
-    pointerStream(cv, {
-      onMove: (p) => {
+    cv.onPointer((p) => {
+      if (p.phase === "move") {
         if (!active) return;
         const { x, y } = toGuest(p);
-        if (dragging) {
-          pushInput(IN_MOVE, x, y, 0);
-          return;
-        }
         pushInput(IN_MOVE, x, y, 0);
-      },
-      onDown(p, ctl) {
+      } else if (p.phase === "up" || p.phase === "cancel") endDrag(p);
+      else if (p.phase === "down") {
         if (!active || p.button !== 0 || dragging) return;
-        p.preventDefault();
-        ctl.capture();
+        cv.capturePointer(p.pointerId);
         cv.focus();
         // Host activation → guest activation: raise this window in the
         // guest BEFORE the click is processed, so FindWindow hit-tests
@@ -393,11 +389,10 @@ export function createRootlessCompositor(
         const { x, y } = toGuest(p);
         pushInput(IN_DOWN, x, y, 0);
         dragging = true;
-      },
-      onUp: endDrag,
-      onCancel: endDrag,
-      onContextMenu: (p) => p.preventDefault(),
+        return { type: "prevent-default" };
+      }
     });
+    cv.onRightClick(() => ({ type: "prevent-default" }));
     // Retained-canvas pointer capture can lose the terminal pointerup when
     // the renderer rebuilds its presentation during a guest redraw. Keep a
     // document-level release fallback for the active guest drag. endDrag is
@@ -868,16 +863,13 @@ export function createRootlessCompositor(
       .inset(0)
       .z(10000)
       .cursor("default");
-    const fwd = (type: number) => (p: PointerSample) => {
-      p.preventDefault();
-      pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
-    };
-    pointerStream(host, {
-      onDown: fwd(IN_DOWN),
-      onMove: fwd(IN_MOVE),
-      onUp: fwd(IN_UP),
-      onContextMenu: (p) => p.preventDefault(),
+    const inputOf = { down: IN_DOWN, move: IN_MOVE, up: IN_UP } as const;
+    host.onPointer((p) => {
+      if (p.phase !== "down" && p.phase !== "move" && p.phase !== "up") return;
+      pushInput(inputOf[p.phase], Math.round(p.clientX), Math.round(p.clientY), 0);
+      return { type: "prevent-default" };
     });
+    host.onRightClick(() => ({ type: "prevent-default" }));
     applyGuestCursor(host);
     host.open(desktopEnvironment());
     overlay = {

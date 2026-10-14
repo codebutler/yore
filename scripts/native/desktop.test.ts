@@ -1,3 +1,4 @@
+import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,21 +47,20 @@ test("native preferences persist independently of session state and notify actua
   const owner = createNativeStorage(directory);
   try {
     const changes: (string | null)[] = [];
-    const stop = owner.onLocalChange((key) => changes.push(key));
-    owner.local.setItem("theme", "dark");
-    owner.local.setItem("theme", "dark");
-    owner.session.setItem("temporary", "yes");
+    const stop = owner.onLocalChange(({ key }) => changes.push(key));
+    owner.local.set("theme", "dark");
+    owner.local.set("theme", "dark");
+    owner.session.set("temporary", "yes");
     expect(changes).toEqual(["theme"]);
-    expect(owner.local.key(0)).toBe("theme");
+    expect(owner.local.entries()).toEqual([["theme", "dark"]]);
     owner.dispose();
     owner.dispose();
     stop();
-    expect(() => owner.local.getItem("theme")).toThrow("disposed");
+    expect(() => owner.local.get("theme")).toThrow("disposed");
     const reopened = createNativeStorage(directory);
     try {
-      expect(reopened.local.getItem("theme")).toBe("dark");
-      expect(reopened.session.length).toBe(0);
-      await expect(reopened.resetDatabases()).rejects.toThrow("requires a stopped session");
+      expect(reopened.local.get("theme")).toBe("dark");
+      expect(reopened.session.entries().length).toBe(0);
     } finally {
       reopened.dispose();
     }
@@ -318,20 +318,20 @@ test("native normal close awaits cleanup, resolves closed and is idempotent unde
 });
 
 test("native paint preference reads avoid I/O and update exactly on OS or accent changes", async () => {
-  const { createNativePreferences } = await import("./desktop.ts");
   const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
   const directory = await mkdtemp(join(tmpdir(), "yore-native-preferences-"));
   const storage = createNativeStorage(directory);
   let reads = 0;
-  const getItem = storage.local.getItem;
-  storage.local.getItem = (key) => {
+  const getItem = storage.local.get;
+  storage.local.get = (key) => {
     reads++;
     return getItem(key);
   };
-  const preferences = createNativePreferences(storage, { dark: false, reducedMotion: false });
+  const preferences = createAppearancePreferences(storage, { dark: false, reducedMotion: false });
   try {
     const initial = preferences.read();
     expect(initial).toEqual({
+      accent: "blue",
       palette: themePalette("light", "blue"),
       colorScheme: "light",
       reducedMotion: false,
@@ -343,32 +343,33 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
     const changes: unknown[] = [];
     const stop = preferences.subscribe(() => changes.push(preferences.read()));
     preferences.updateOs({ dark: false, reducedMotion: false });
-    storage.local.setItem("unrelated", "ignored");
+    storage.local.set("unrelated", "ignored");
     expect(reads).toBe(1);
     expect(changes).toHaveLength(0);
     preferences.updateOs({ dark: true, reducedMotion: true });
     expect(reads).toBe(1);
     expect(preferences.read()).toEqual({
+      accent: "blue",
       palette: themePalette("dark", "blue"),
       colorScheme: "dark",
       reducedMotion: true,
     });
-    storage.local.setItem("yore.accent", "purple");
+    storage.local.set("yore.accent", "purple");
     expect(reads).toBe(2);
     expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
-    storage.local.setItem("yore.accent", "purple");
+    storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(2);
     storage.local.clear();
     expect(preferences.read().palette).toEqual(themePalette("dark", "blue"));
     expect(changes).toHaveLength(3);
-    storage.local.setItem("yore.accent", "purple");
-    storage.local.removeItem("yore.accent");
+    storage.local.set("yore.accent", "purple");
+    storage.local.delete("yore.accent");
     expect(preferences.read().palette).toEqual(themePalette("dark", "blue"));
     expect(changes).toHaveLength(5);
-    storage.local.setItem("yore.accent", "not-an-accent");
+    storage.local.set("yore.accent", "not-an-accent");
     expect(changes).toHaveLength(5);
     stop();
-    storage.local.setItem("yore.accent", "purple");
+    storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(5);
     preferences.dispose();
     const before = reads;
@@ -383,10 +384,9 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
 });
 
 test("native preference notification snapshots survive subscriber reentry and disposal", async () => {
-  const { createNativePreferences } = await import("./desktop.ts");
   const directory = await mkdtemp(join(tmpdir(), "yore-native-preference-reentry-"));
   const storage = createNativeStorage(directory);
-  const preferences = createNativePreferences(storage, { dark: true, reducedMotion: false });
+  const preferences = createAppearancePreferences(storage, { dark: true, reducedMotion: false });
   const calls: string[] = [];
   try {
     const stop = preferences.subscribe(() => {
@@ -395,7 +395,7 @@ test("native preference notification snapshots survive subscriber reentry and di
         calls.push("later");
       });
     });
-    storage.local.setItem("yore.accent", "purple");
+    storage.local.set("yore.accent", "purple");
     expect(calls).toEqual(["first"]);
     stop();
     preferences.updateOs({ dark: true, reducedMotion: true });
@@ -409,7 +409,7 @@ test("native preference notification snapshots survive subscriber reentry and di
     });
     storage.local.clear();
     expect(calls).toEqual(["first", "later", "later", "dispose"]);
-    storage.local.setItem("yore.accent", "purple");
+    storage.local.set("yore.accent", "purple");
     expect(calls).toHaveLength(4);
     expect(() => preferences.updateOs({ dark: false, reducedMotion: false })).toThrow("disposed");
   } finally {

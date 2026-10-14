@@ -1,3 +1,8 @@
+import {
+  decodeNativePointer,
+  decodeNativeWheel,
+  nativePointerId as pointerId,
+} from "./native-input-decoder.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import type {
   DesktopInputAdmission,
@@ -142,10 +147,6 @@ export interface NativeDesktopValueAdapterOptions {
 
 const MAX_U32 = 0xffff_ffff;
 const NO_POINTER_BUTTON = 0xffff;
-const MODIFIER_SHIFT = 1 << 0;
-const MODIFIER_ALT = 1 << 1;
-const MODIFIER_CONTROL = 1 << 2;
-const MODIFIER_META = 1 << 3;
 const ALL_MODIFIERS = 0xff;
 const NO_TERMINAL_FAILURE = Symbol("no-terminal-failure");
 
@@ -329,22 +330,6 @@ function sameGeometry(left: NativeGeometryValue, right: NativeGeometryValue): bo
     left.pixelWidth === right.pixelWidth &&
     left.pixelHeight === right.pixelHeight
   );
-}
-
-function pointerId(value: bigint): number {
-  const result = Number(value);
-  if (!Number.isSafeInteger(result) || result < 0)
-    throw new TypeError("Pointer id is unavailable to the renderer-neutral router");
-  return result;
-}
-
-function modifiers(value: number) {
-  return Object.freeze({
-    shift: (value & MODIFIER_SHIFT) !== 0,
-    alt: (value & MODIFIER_ALT) !== 0,
-    ctrl: (value & MODIFIER_CONTROL) !== 0,
-    meta: (value & MODIFIER_META) !== 0,
-  });
 }
 
 interface RecoveryRecord {
@@ -548,7 +533,7 @@ export class NativeDesktopValueAdapter {
         if (!observation.focused) {
           this.#invalidateAdmissions();
           this.#ensureRecovery();
-          this.#captureRecovery(() => this.#windows.deactivateDesktop());
+          this.#captureRecovery(() => {});
         } else if (!this.#recovery && this.#binding?.current()) this.#admissionsLive = true;
         return;
       case 7:
@@ -588,27 +573,7 @@ export class NativeDesktopValueAdapter {
     operation: number,
   ): void {
     if (!this.#admissionsLive || !this.#focused || !this.#binding?.current()) return;
-    if (observation.phase === 5 || observation.phase === 6)
-      throw new Error("Native pointer enter/leave adaptation is not admitted by this slice");
-    const sample: DesktopPointerSample = Object.freeze({
-      type: (["move", "down", "up", "cancel"] as const)[observation.phase - 1],
-      x: observation.x,
-      y: observation.y,
-      pointerId: pointerId(observation.pointerId),
-      ...(observation.button === NO_POINTER_BUTTON ? {} : { button: observation.button }),
-      buttons: observation.buttons,
-      pointerType: (["mouse", "touch", "pen", "unknown"] as const)[observation.pointerType - 1],
-      primary: observation.primary,
-      pressure: observation.pressure,
-      modifiers: modifiers(observation.modifiers),
-      ...(observation.capture === 2
-        ? { streamCapture: "confirmed" as const }
-        : observation.capture === 3
-          ? { streamCapture: "refused" as const }
-          : observation.capture === 5
-            ? { streamCapture: "lost" as const }
-            : {}),
-    });
+    const sample = decodeNativePointer(observation);
     this.#pointerBatches++;
     this.#lastPointerMotion = Object.freeze({
       deltaX: observation.deltaX,
@@ -637,17 +602,7 @@ export class NativeDesktopValueAdapter {
       !binding.current()
     )
       return;
-    if (lineStep !== undefined && (!Number.isFinite(lineStep) || lineStep <= 0))
-      throw new Error("Native line wheel policy returned an invalid step");
-    const sample: DesktopWheelSample = Object.freeze({
-      x: observation.x,
-      y: observation.y,
-      deltaX: observation.deltaX,
-      deltaY: observation.deltaY,
-      unit: observation.unit === 1 ? "pixel" : "line",
-      ...(lineStep === undefined ? {} : { lineStep }),
-      modifiers: modifiers(observation.modifiers),
-    });
+    const sample = decodeNativeWheel(observation, lineStep);
     this.#wheelBatches++;
     this.#lastWheelMotion = Object.freeze({ sampleCount: observation.sampleCount });
     this.#deliver(operation, (admission) => this.#router.wheel(sample, admission));

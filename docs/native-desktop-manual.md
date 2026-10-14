@@ -25,6 +25,14 @@ flags and resulting archives. It builds native Skia for the Bun FFI host.
 Fetching is explicit and build-time only. Runtime requires no
 network downloads. See [native source provenance](../vendor/skia/SOURCE.md).
 
+For YoreNet (collaboration, chat, everything peer-to-peer), also build the
+native WebRTC library ([provenance](../vendor/libdatachannel/SOURCE.md));
+without it the desktop runs and YoreNet says it is unavailable:
+
+```sh
+bun scripts/native/build-rtc.mjs --cache "$HOME/Library/Caches/Yore Native/rtc" --fetch
+```
+
 The SDL recipe verifies its pinned tarball hash and requires a new output
 directory. With that installation available:
 

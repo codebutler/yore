@@ -442,7 +442,7 @@ export class Sheet extends Widget {
       .background(Color.accent)
       .border(Color.window, 1)
       .cursor("crosshair")
-      .touchAction("none")
+      .ownsTouch()
       .onPointer((event) => this.#fillPointer(event));
     this.#imageLayer = new Box().absolute().move(0, 0);
     this.#imageFrame = new Box()
@@ -458,7 +458,7 @@ export class Sheet extends Widget {
         .background(Color.window)
         .border(Color.accent, 1)
         .cursor(corner === "nw" || corner === "se" ? "nwse-resize" : "nesw-resize")
-        .touchAction("none")
+        .ownsTouch()
         .hidden()
         .onPointer((event) => this.#imagePointer(event, this.#selectedImageId, corner)),
     );
@@ -510,7 +510,7 @@ export class Sheet extends Widget {
       .background(Color.window)
       .cursor("cell")
       .noSelect()
-      .touchAction("none")
+      .ownsTouch()
       .children([
         this.#rangeFill,
         this.#activeFill,
@@ -1170,7 +1170,7 @@ export class Sheet extends Widget {
         const grip = new Box()
           .absolute()
           .cursor(axis === "column" ? "col-resize" : "row-resize")
-          .touchAction("none");
+          .ownsTouch();
         const created: HeaderView = { label, grip, index: 0, rect: null };
         grip.onPointer((event) => this.#resizePointer(event, axis, created));
         view = created;
@@ -1245,7 +1245,7 @@ export class Sheet extends Widget {
           .absolute()
           .fit("fill")
           .cursor("grab")
-          .touchAction("none");
+          .ownsTouch();
         const id = record.id;
         picture
           .onPointer((event) => this.#imagePointer(event, id, null))

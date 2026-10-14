@@ -302,3 +302,104 @@ test("focus restore after a takeover reaches the Skia renderer", async () => {
     d.dispose();
   }
 });
+
+test("pressing a window's focused field takes the desktop's focus back from another window", async () => {
+  // The tree keeps its own focus while another window holds the desktop's
+  // (Page's editor under its YoreLink dialog): a press there must report it.
+  const d = await desktop();
+  try {
+    const first = new Input();
+    const second = new Input();
+    await d.mount("First", { body: [first] });
+    await d.mount("Second", { body: [second] });
+    await d.settle();
+    const focused = () => inputRoutingScopeFor(d.environment).focus.current()?.id ?? null;
+    first.focus();
+    await d.settle();
+    second.focus();
+    await d.settle();
+    expect(focused()).toBe(second.id);
+    const renderer = d.host.renderer;
+    const tree = d.host.inputRoots
+      .snapshot()
+      .roots.map((root) => renderer.tree(root.rootId))
+      .find((candidate) => candidate.focus === first.id)!;
+    expect(tree).toBeDefined();
+    const box = tree.visualRect(first.id);
+    const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    for (const type of ["down", "up"] as const)
+      renderer.pointer(tree, {
+        type,
+        ...at,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: type === "down" ? 1 : 0,
+      });
+    await d.settle();
+    expect(focused()).toBe(first.id);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("the native desktop's accessibility tree names a window and its controls", async () => {
+  const d = await desktop();
+  try {
+    const { skiaAccessibleDesktop } =
+      await import("../../../platform/renderer/skia-desktop-queries.ts");
+    const { Button, Checkbox } = await import("../../../gui/toolkit.ts");
+    const name = new Input().placeholder("Your name");
+    name.value("Ada");
+    await d.mount("Form", {
+      body: [
+        new Text("Hello there"),
+        new Button("Save"),
+        new Checkbox("Agree").checked(true),
+        name,
+      ],
+    });
+    await d.settle();
+    name.focus();
+    await d.settle();
+    const roots = skiaAccessibleDesktop(d.host, { frames: true });
+    const window = roots.flatMap((root) => root.nodes).find((node) => node.role === "window");
+    expect(window?.name).toBe("Form");
+    const flat: {
+      role: string;
+      name: string;
+      value?: string;
+      checked?: boolean;
+      focused?: boolean;
+    }[] = [];
+    const walk = (nodes: readonly (typeof window & {})[]) => {
+      for (const node of nodes) {
+        flat.push({
+          role: node.role,
+          name: node.name,
+          ...(node.value !== undefined ? { value: node.value } : {}),
+          ...(node.checked !== undefined ? { checked: node.checked } : {}),
+          ...(node.focused ? { focused: true } : {}),
+        });
+        walk(node.children);
+      }
+    };
+    walk(window!.children);
+    expect(flat).toContainEqual({ role: "statictext", name: "Hello there" });
+    expect(flat).toContainEqual({ role: "button", name: "Save" });
+    expect(flat).toContainEqual({ role: "checkbox", name: "Agree", checked: true });
+    expect(flat).toContainEqual({
+      role: "textbox",
+      name: "Your name",
+      value: "Ada",
+      focused: true,
+    });
+    expect(flat).toContainEqual({ role: "button", name: "Close" });
+    // Frames are where the widgets are drawn.
+    const save = window!.children.find((node) => node.name === "Save");
+    expect(save?.frame?.width).toBeGreaterThan(0);
+  } finally {
+    d.dispose();
+  }
+});

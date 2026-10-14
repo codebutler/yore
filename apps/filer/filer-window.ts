@@ -27,7 +27,7 @@ import { PathBar } from "../../shell/file-manager/path-bar.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
-import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
+import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import {
   createNav,
@@ -43,33 +43,32 @@ const FIND_DEBOUNCE_MS = 180;
 let tabSequence = 0;
 const tabOwners = new Map<string, { detach: (id: string) => FolderTab | null }>();
 
-const windowHost: DocumentWindowHost = {
-  async open(request) {
-    const source = tabOwners.get(request.tab);
-    if (!source) return;
-    const tab = source.detach(request.tab);
-    if (!tab) return;
-    // Tear-off crosses an async window mount. The layout's parked pane only
-    // lives for one microtask, so the new window needs a fresh content host.
-    tab.pane = new Box().flexCol().grow().minW(0).minH(0);
-    // The toolkit measures the document group; Filer also has Places and
-    // Preview rails, so account for them when sizing the whole window.
-    const area = windowWorkArea();
-    const width = Math.min(area.width, Math.max(700, request.rect.width + 400));
-    const height = request.rect.height;
-    const rect = {
-      x: Math.max(area.left, Math.min(request.rect.x, area.right - width)),
-      y: request.rect.y,
-      width,
-      height,
-    };
-    const opened = await openFiler(tab.currentPath, { transferred: tab, rect });
-    if (!opened) {
-      // A failed mount must not leave a tab without an owner.
-      console.error("[filer] Could not open a window for a detached tab");
-    }
-  },
-};
+async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
+  const source = tabOwners.get(request.tab);
+  if (!source) return;
+  const tab = source.detach(request.tab);
+  if (!tab) return;
+  // Tear-off crosses an async window mount. The layout's parked pane only
+  // lives for one microtask, so the new window needs a fresh content host.
+  tab.pane = new Box().flexCol().grow().minW(0).minH(0);
+  // The toolkit measures the document group; Filer also has Places and
+  // Preview rails, so account for them when sizing the whole window.
+  const area = windowWorkArea();
+  const width = Math.min(area.width, Math.max(700, request.rect.width + 400));
+  const height = request.rect.height;
+  const rect = {
+    x: Math.max(area.left, Math.min(request.rect.x, area.right - width)),
+    y: request.rect.y,
+    width,
+    height,
+  };
+  const opened = await openFiler(tab.currentPath, { transferred: tab, rect });
+  if (!opened) {
+    // A failed mount must not leave a tab without an owner.
+    console.error("[filer] Could not open a window for a detached tab");
+  }
+}
+const windowHost = (request: DocumentTearOffRequest): void => void openTornOff(request);
 
 interface FilerEntry {
   type?: string;
@@ -114,6 +113,8 @@ function sizeLabel(bytes: number): string {
 }
 
 // A desktop open still makes a separate window for a different folder.
+// `reveal` is a path in the folder to select when its window opens (a
+// `file:` link shows its file this way rather than running it).
 export async function openFiler(
   path = "/",
   transfer?: {
@@ -125,6 +126,7 @@ export async function openFiler(
       readonly height: number;
     };
   },
+  reveal?: string,
 ): Promise<unknown> {
   path = normalizePath(path);
   const start = await vfsStat(path).catch(() => null);
@@ -378,7 +380,7 @@ export async function openFiler(
     tabOwners.set(tab.id, { detach: detachTab });
   }
 
-  function addTab(id: string, path: string): FolderTab {
+  function addTab(id: string, path: string, selected?: string): FolderTab {
     const tab: FolderTab = {
       id: `filer-tab-${++tabSequence}`,
       title: signal(pathLabel(path)),
@@ -387,7 +389,7 @@ export async function openFiler(
       currentId: id,
       currentPath: path,
       nav: null!,
-      selectedPaths: new Set(),
+      selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
       lastEntries: [],
       findVisible: false,
@@ -543,7 +545,7 @@ export async function openFiler(
       height: transfer.rect.height,
     });
     adoptTab(transfer.transferred);
-  } else addTab(startId, startPath);
+  } else addTab(startId, startPath, reveal);
 
   win.onKey((key) => {
     const tab = current();

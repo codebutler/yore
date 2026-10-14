@@ -12,6 +12,6 @@ export function setLinkOpener(open: ((href: string) => void) | null): void {
 
 /** Open href through the installed handler. */
 export function openLink(href: string): void {
-  if (opener) opener(href);
-  else console.warn(`[links] no URL handler installed; dropped ${href}`);
+  if (!opener) throw new Error("Link opener is not bound");
+  opener(href);
 }

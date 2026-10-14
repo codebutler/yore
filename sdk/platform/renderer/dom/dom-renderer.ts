@@ -1,3 +1,8 @@
+import { prepareCopiedText } from "../../clipboard.ts";
+import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
+import { drawEdgeStrokes } from "./edge-strokes.ts";
+import { drawTitledFrame } from "./titled-frame.ts";
+import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -6,9 +11,25 @@ import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
-import { documentHtml, readDocument } from "./rich-text-document.ts";
+import { documentHtml } from "./rich-text-document.ts";
+import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
+import {
+  borderRadius,
+  boxShadows,
+  insets,
+  length,
+  linearGradient,
+  radialGradient,
+  repeatingLinearGradient,
+  alignContent,
+  alignItems,
+  justifyContent,
+  SPIN_KEYFRAMES_CSS,
+  spinKeyframes,
+  transform,
+} from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -84,9 +105,11 @@ import type {
   Wasm4ConsoleAction,
   GlyphSpec,
   WebViewMessage,
+  WebViewSandbox,
 } from "../types.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
+import { fileDropActiveCss, paintRecipeCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -97,8 +120,6 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
-import { DomSlidePaintLayer, DomSlideObjectView } from "./slide-content.ts";
-import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
@@ -115,6 +136,8 @@ import {
   applyWindowFrameDetach,
   applyWindowFrameOwner,
   DomWindowFrameAttachment,
+  DRAG_BLOCK_ATTRIBUTE,
+  dragBlockedBelow,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -165,6 +188,11 @@ import type {
 installDomStyles();
 
 interface Attachment {
+  paintState: PaintState;
+  insetBackground?: InsetBackground;
+  titledFrameDisposer?: () => void;
+  edgeStrokesDisposer?: () => void;
+  edgeStrokesValue?: PaintState["edgeStrokes"];
   readonly id: WidgetId;
   reportedChecked?: boolean;
   checkIsolationApplied: boolean;
@@ -182,9 +210,6 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
-  slideSurface: DomSlideSurface | null;
-  slidePaintLayer: DomSlidePaintLayer | null;
-  slideObjectView: DomSlideObjectView | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -397,13 +422,11 @@ function tabsSegmentedRecipeCss(): string {
 [data-yore-recipe="segmented-item"] { box-sizing:${segmented.layout.boxSizing}; display:block; min-width:${length(segmented.layout.minWidth)}; border:${rule(item.border)}; border-radius:${borderRadius(item.radius)}; background:${color(item.background)}; color:${color(item.foreground)}; padding:${pad(segmented.layout.padding)}; font-family:inherit; text-align:${itemType.align}; font-size:${itemType.size}px; letter-spacing:${itemType.letterSpacing}em; line-height:${line(itemType.lineHeight)}; cursor:var(--cursor-${item.cursor}, ${item.cursor}); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:${color(segmented.semanticPressed.background)}; }
 [data-yore-recipe="segmented-item"]:disabled { opacity:${segmented.disabled.opacity}; }
-[data-yore-recipe="segmented-pill-bar"] { box-sizing:${pillBar.layout.boxSizing}; display:flex; align-items:${pillBar.layout.align}; gap:${pillBar.layout.gap}px; }
-[data-yore-recipe="segmented-pill-item"] { box-sizing:${pill.layout.boxSizing}; display:block; flex:${pill.layout.grow} ${pill.layout.shrink} ${length(pill.layout.basis)}; min-width:${length(pill.layout.minWidth)}; border:${rule(pillPaint.border)}; border-radius:${borderRadius(pillPaint.radius)}; padding:${pad(pill.layout.padding)}; background:${color(pillPaint.background)}; color:${color(pillPaint.foreground)}; font-family:inherit; text-align:${pillType.align}; font-size:${pillType.size}px; letter-spacing:${pillType.letterSpacing}em; line-height:${line(pillType.lineHeight)}; cursor:var(--cursor-${pillPaint.cursor}, ${pillPaint.cursor}); }
-[data-yore-recipe="segmented-pill-item"][data-yore-first-sibling] { border-radius:${borderRadius(pill.firstSibling.radius)}; }
-[data-yore-recipe="segmented-pill-item"][data-yore-last-sibling] { border-radius:${borderRadius(pill.lastSibling.radius)}; }
-[data-yore-recipe="segmented-pill-item"]:not([data-yore-first-sibling]) { border-left:${rule(pill.nonFirstSibling.borderLeft)}; }
+[data-yore-recipe="segmented-pill-bar"] { box-sizing:${pillBar.layout.boxSizing}; display:flex; align-items:${pillBar.layout.align}; gap:${pillBar.layout.gap}px; overflow:hidden; border:${rule(pillBar.paint.border)}; border-radius:${borderRadius(pillBar.paint.radius)}; }
+[data-yore-recipe="segmented-pill-item"] { box-sizing:${pill.layout.boxSizing}; display:block; flex:${pill.layout.grow} ${pill.layout.shrink} ${length(pill.layout.basis)}; min-width:${length(pill.layout.minWidth)}; border:0; border-right:${rule(pillPaint.borderRight)}; border-radius:${borderRadius(pillPaint.radius)}; padding:${pad(pill.layout.padding)}; background:${color(pillPaint.background)}; color:${color(pillPaint.foreground)}; font-family:inherit; text-align:${pillType.align}; font-size:${pillType.size}px; letter-spacing:${pillType.letterSpacing}em; line-height:${line(pillType.lineHeight)}; cursor:var(--cursor-${pillPaint.cursor}, ${pillPaint.cursor}); }
+[data-yore-recipe="segmented-pill-item"][data-yore-last-sibling] { border-right:${rule(pill.lastSibling.borderRight)}; }
 [data-yore-recipe="segmented-pill-item"]:hover { background:${color(pillPaint.states.hover.background)}; }
-[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { border-color:${color(pill.semanticPressed.border.color)}; background:${color(pill.semanticPressed.background)}; color:${color(pill.semanticPressed.foreground)}; }
+[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { background:${color(pill.semanticPressed.background)}; color:${color(pill.semanticPressed.foreground)}; }
 [data-yore-recipe="segmented-pill-item"]:disabled { opacity:${pill.disabled.opacity}; }
 ${tabsCss("tabs", tabs)}
 ${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
@@ -484,7 +507,8 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS =
+export const RETAINED_CSS =
+  INSET_BACKGROUND_CSS +
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -495,7 +519,7 @@ const RETAINED_CSS =
 ` +
   `
 [hidden] { display:none !important; }
-[data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
+${fileDropActiveCss()}
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
@@ -504,34 +528,13 @@ const RETAINED_CSS =
 @keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
 @keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-[data-yore-recipe="link"] { color:inherit; }
-#preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
-[data-yore-recipe="window"] { box-sizing:border-box; }
 [data-yore-recipe="toolbar"] { box-sizing:${TOOLBAR_DEFAULTS.layout.boxSizing}; display:flex; align-items:${TOOLBAR_DEFAULTS.layout.align}; min-width:${length(TOOLBAR_DEFAULTS.layout.minWidth)}; min-height:${length(TOOLBAR_DEFAULTS.layout.minHeight)}; gap:${TOOLBAR_DEFAULTS.layout.gap}px; padding:${TOOLBAR_DEFAULTS.layout.padding.top}px ${TOOLBAR_DEFAULTS.layout.padding.right}px ${TOOLBAR_DEFAULTS.layout.padding.bottom}px ${TOOLBAR_DEFAULTS.layout.padding.left}px; border-bottom:${TOOLBAR_DEFAULTS.paint.borderBottom.width}px ${TOOLBAR_DEFAULTS.paint.borderBottom.pattern} ${color(TOOLBAR_DEFAULTS.paint.borderBottom.color)}; background:${color(TOOLBAR_DEFAULTS.paint.background)}; overflow-x:${TOOLBAR_DEFAULTS.layout.overflowX}; overflow-y:${TOOLBAR_DEFAULTS.layout.overflowY}; }
 ${buttonRecipeCss()}
-[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:${domFontFamily("ui")}; font-size:16px; letter-spacing:.03em; outline:none; }
-input[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; }
-textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4); outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
-[data-yore-recipe="select"]:hover { background:rgb(var(--c-accent) / .05); }
-[data-yore-recipe="select"]:focus-within { outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:${domFontFamily("ui")}; font-size:14px; pointer-events:auto; }
-[data-yore-recipe="list-row"] { box-sizing:border-box; }
+${paintRecipeCss()}
 ${statusHeaderRecipeCss()}
 ${tabsSegmentedRecipeCss()}
-[data-yore-recipe="taskbar-start"] { background:var(--bg-start); }
-[data-yore-recipe="taskbar-start"]:hover { background:rgb(var(--c-accent) / .12); }
-[data-yore-recipe="taskbar-start"]:active { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="taskbar-start"][aria-pressed="true"] { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="throbber"] { perspective:80px; }
-[data-yore-recipe="throbber"] .px-icon { transform-style:preserve-3d; }
-[data-yore-recipe="throbber"][aria-busy="true"] .px-icon, [data-yore-recipe="throbber"]:hover .px-icon { animation:yore-retained-throbber-spin 1.6s linear infinite; }
-[data-yore-recipe="throbber"]:hover:not([aria-busy="true"]) .px-icon { animation-duration:.9s; }
-[data-yore-recipe="throbber"]:hover { cursor:var(--cursor-pointer, pointer); }
-@keyframes yore-retained-throbber-spin { from { transform:rotateX(-12deg) rotateY(0deg); } to { transform:rotateX(-12deg) rotateY(360deg); } }
-@media (prefers-reduced-motion:reduce) { [data-yore-recipe="throbber"] .px-icon { animation:none !important; } }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:${PROGRESS_DEFAULTS.height}px; appearance:none; border:1px solid rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.borderOpacity}); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:${PROGRESS_DEFAULTS.chunkyHeight}px; border-color:rgb(var(--c-fg) / .4); }
 [data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
@@ -544,15 +547,6 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
 @keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
-[data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
-[data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
-[data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
-[data-yore-recipe="icon-grid"] { box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
-[data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
-[data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
-[data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active] { background:rgb(var(--c-accent) / .28); outline-offset:0; }
-.yore-window:not(.active) [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-fg) / .08); outline-color:rgb(var(--c-fg) / .35); }
-[data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -1174,8 +1168,6 @@ function textElementTag(style: TextStyle | undefined): string {
       return "span";
     case "codeBlock":
       return "pre";
-    case "legend":
-      return "legend";
     case "caption":
       return "label";
     default:
@@ -1236,28 +1228,8 @@ function elementFor(
       input.type = "range";
       return input;
     }
-    case "select":
-      return document.createElement("select");
-    case "option":
-      return document.createElement("option");
-    case "option-group":
-      return document.createElement("optgroup");
     case "progress":
       return document.createElement("progress");
-    case "fieldset":
-      return document.createElement("fieldset");
-    case "data-table":
-      return document.createElement("table");
-    case "table-head":
-      return document.createElement("thead");
-    case "table-body":
-      return document.createElement("tbody");
-    case "table-row":
-      return document.createElement("tr");
-    case "table-header-cell":
-      return document.createElement("th");
-    case "table-cell":
-      return document.createElement("td");
     case "image":
       return document.createElement("img");
     case "link":
@@ -1282,10 +1254,6 @@ function elementFor(
       return document.createElement("div");
     case "text":
       return document.createElement(textElementTag(content.textStyle));
-    case "icon-grid-label":
-    case "desktop-icon-label":
-    case "selection-marquee":
-      return document.createElement("div");
     case "icon":
     case "badge":
       return document.createElement("span");
@@ -1295,10 +1263,6 @@ function elementFor(
       return document.createElement("section");
     case "window-body":
       return document.createElement("div");
-    case "screensaver-backdrop":
-    case "preview-stamp":
-    case "dialog":
-      return document.createElement("section");
     case "surface":
       return document.createElement("div");
     default:
@@ -1319,43 +1283,6 @@ export function windowFrameTag(kind: WindowFrameHostKind): string {
   return windowFrameHostClass(kind);
 }
 
-function length(value: Length): string {
-  switch (value.unit) {
-    case "px":
-      return `${value.value}px`;
-    case "em":
-      return `${value.value}em`;
-    case "character":
-      return `${value.value}ch`;
-    case "percent":
-      return `${value.value}%`;
-    case "viewport-width":
-      return `${value.value}vw`;
-    case "viewport-height":
-      return `${value.value}vh`;
-    case "fraction":
-      return `${value.value}fr`;
-    case "calculation":
-      return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
-    case "environment":
-      return `env(${value.name})`;
-    case "none":
-      return "none";
-    case "fill":
-      return "100%";
-    case "content":
-      return "fit-content";
-    case "max-content":
-      return "max-content";
-    case "auto":
-      return "auto";
-  }
-}
-
-function insets(value: Insets): string {
-  return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
-}
-
 function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
@@ -1371,31 +1298,19 @@ function observedBoxSize(
   };
 }
 
-function linearGradient(value: PaintState["linearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
+/** The iframe `sandbox` attribute for a WebView's permissions (absent: no
+ *  attribute, so the page is not sandboxed). */
+function sandboxTokens(sandbox: WebViewSandbox | undefined): string | undefined {
+  if (!sandbox) return undefined;
+  const tokens: string[] = [];
+  if (sandbox.scripts) tokens.push("allow-scripts");
+  if (sandbox.sameOrigin) tokens.push("allow-same-origin");
+  if (sandbox.forms) tokens.push("allow-forms");
+  return tokens.join(" ");
 }
 
-function repeatingLinearGradient(value: PaintState["repeatingLinearGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map(
-      (stop) =>
-        `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
-    )
-    .join(", ");
-  return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
-}
-
-function radialGradient(value: PaintState["radialGradient"]): string | undefined {
-  if (!value || value.stops.length < 2) return undefined;
-  const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
-    .join(", ");
-  return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
+function userSelectCss(selectable: boolean | undefined): string | undefined {
+  return selectable === undefined ? undefined : selectable ? "text" : "none";
 }
 
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
@@ -1405,26 +1320,6 @@ function setStyle(style: CSSStyleDeclaration, name: string, value: string | unde
 
 function px(value: number | undefined): string | undefined {
   return value === undefined ? undefined : `${value}px`;
-}
-
-function borderRadius(value: PaintState["radius"]): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === "number") return `${value}px`;
-  return `${value.topLeft}px ${value.topRight}px ${value.bottomRight}px ${value.bottomLeft}px`;
-}
-
-function transform(value: PaintState["transform"]): string | undefined {
-  if (!value) return undefined;
-  const parts: string[] = [];
-  if (value.translateX !== undefined || value.translateY !== undefined)
-    parts.push(
-      `translate(${typeof value.translateX === "number" ? `${value.translateX}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${value.translateY}px` : value.translateY ? length(value.translateY) : "0px"})`,
-    );
-  if (value.scaleX !== undefined || value.scaleY !== undefined)
-    parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
-  if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
-  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${value.rotateYDegrees}deg)`);
-  return parts.join(" ") || undefined;
 }
 
 function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
@@ -1483,16 +1378,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : "flex"
           : mode === "grid"
             ? "grid"
-            : mode === "contents"
-              ? "contents"
-              : mode === "flow"
-                ? // A block formatting context: it contains its floats.
-                  changes.inline
-                  ? "inline-block"
-                  : "flow-root"
-                : changes.inline
-                  ? "inline-block"
-                  : "block",
+            : mode === "flow"
+              ? // A block formatting context: it contains its floats.
+                changes.inline
+                ? "inline-block"
+                : "flow-root"
+              : changes.inline
+                ? "inline-block"
+                : "block",
     );
     setStyle(
       style,
@@ -1562,13 +1455,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("marginRight" in changes) {
     setStyle(style, "margin-right", changes.marginRight && length(changes.marginRight));
   }
-  if ("align" in changes) {
-    const align =
-      changes.align === "start" || changes.align === "end"
-        ? `flex-${changes.align}`
-        : changes.align;
-    setStyle(style, "align-items", align);
-  }
+  if ("align" in changes)
+    setStyle(style, "align-items", changes.align && alignItems(changes.align));
   if ("alignSelf" in changes) {
     const align =
       changes.alignSelf === "start" || changes.alignSelf === "end"
@@ -1576,31 +1464,10 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
         : changes.alignSelf;
     setStyle(style, "align-self", align);
   }
-  if ("justify" in changes) {
-    const values = {
-      start: "flex-start",
-      center: "center",
-      end: "flex-end",
-      between: "space-between",
-      around: "space-around",
-    } as const;
-    setStyle(style, "justify-content", changes.justify && values[changes.justify]);
-  }
-  if ("contentAlign" in changes) {
-    const values = {
-      start: "start",
-      center: "center",
-      end: "end",
-      stretch: "stretch",
-      between: "space-between",
-      around: "space-around",
-    } as const;
-    setStyle(
-      style,
-      "align-content",
-      changes.contentAlign === undefined ? undefined : values[changes.contentAlign],
-    );
-  }
+  if ("justify" in changes)
+    setStyle(style, "justify-content", changes.justify && justifyContent(changes.justify));
+  if ("contentAlign" in changes)
+    setStyle(style, "align-content", changes.contentAlign && alignContent(changes.contentAlign));
   if ("wrap" in changes)
     setStyle(
       style,
@@ -1662,19 +1529,6 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("pageBreakBefore" in changes)
     setStyle(style, "break-before", changes.pageBreakBefore ? "page" : undefined);
   if ("resize" in changes) setStyle(style, "resize", changes.resize);
-  if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
-  if ("borderCollapse" in changes)
-    setStyle(
-      style,
-      "border-collapse",
-      changes.borderCollapse === undefined
-        ? undefined
-        : changes.borderCollapse
-          ? "collapse"
-          : "separate",
-    );
-  if ("tableColumnSpan" in changes && element instanceof HTMLTableCellElement)
-    element.colSpan = changes.tableColumnSpan ?? 1;
   if ("aspectRatio" in changes) setStyle(style, "aspect-ratio", changes.aspectRatio?.toString());
   if ("zIndex" in changes) setStyle(style, "z-index", changes.zIndex?.toString());
   if ("stickyTop" in changes) {
@@ -1829,16 +1683,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("shadows" in changes) {
     const shadows = changes.shadows;
-    setStyle(
-      style,
-      "box-shadow",
-      shadows
-        ?.map(
-          (shadow) =>
-            `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
-        )
-        .join(", "),
-    );
+    setStyle(style, "box-shadow", shadows && boxShadows(shadows));
   }
   if ("outline" in changes) {
     const outline = changes.outline;
@@ -1880,6 +1725,20 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(
       style,
+      "--yore-spin-perspective",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.perspective}px`
+        : undefined,
+    );
+    setStyle(
+      style,
+      "--yore-spin-tilt",
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.tiltXDegrees}deg`
+        : undefined,
+    );
+    setStyle(
+      style,
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
@@ -1889,7 +1748,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
             ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
             : animation?.kind === "background-pulse"
               ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
-              : undefined,
+              : animation?.kind === "spin"
+                ? `${spinKeyframes(animation.axis)} ${animation.durationMs}ms linear infinite`
+                : undefined,
     );
   }
   if ("motion" in changes) {
@@ -1973,8 +1834,10 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
-  if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
-  if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
+  if ("ownsTouch" in changes)
+    setStyle(style, "touch-action", changes.ownsTouch ? "none" : undefined);
+  if ("selectableText" in changes)
+    setStyle(style, "user-select", userSelectCss(changes.selectableText));
   if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
   if ("objectFit" in changes) setStyle(style, "object-fit", changes.objectFit);
   if ("willChange" in changes) setStyle(style, "will-change", changes.willChange);
@@ -2265,12 +2128,7 @@ function applyContent(
   if ("windowTitleLabel" in changes && kind === "window-title-label") {
     setLeadingText(element, changes.windowTitleLabel ?? "");
   }
-  if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
-    element.label = changes.text ?? "";
-  } else if (
-    changes.styledText &&
-    (attachment.contentElement || attachment.children.length === 0)
-  ) {
+  if (changes.styledText && (attachment.contentElement || attachment.children.length === 0)) {
     renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
@@ -2322,9 +2180,6 @@ function applyContent(
     element.replaceChildren();
     if (glyph) retainedGlyphProvider?.(element, glyph.spec);
   }
-  if ("trailingIcon" in changes && kind === "option") {
-    setAttribute(element, "data-yore-trailing-icon", changes.trailingIcon);
-  }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {
       if (changes.imageSource === undefined) element.removeAttribute("src");
@@ -2332,14 +2187,23 @@ function applyContent(
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
     if ("imageFit" in changes) element.style.objectFit = changes.imageFit ?? "";
-    if ("imageLoading" in changes) element.loading = changes.imageLoading ?? "eager";
+    if ("imageDeferred" in changes) element.loading = changes.imageDeferred ? "lazy" : "eager";
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {
-      if (changes.mediaSource === undefined) element.removeAttribute("src");
-      else element.src = changes.mediaSource;
+      // Cross-root adoption reprojects the complete snapshot. Reassigning an
+      // unchanged src restarts native playback even though the peer survived.
+      if (changes.mediaSource === undefined) {
+        if (element.hasAttribute("src")) {
+          element.removeAttribute("src");
+          element.load();
+        }
+      } else if (element.getAttribute("src") !== changes.mediaSource) {
+        element.src = changes.mediaSource;
+      }
     }
-    if ("mediaControls" in changes) element.controls = changes.mediaControls ?? false;
+    if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
+    if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)
       element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
@@ -2357,9 +2221,8 @@ function applyContent(
       if (hasSource) element.removeAttribute("src");
       if (hasDocument) element.removeAttribute("srcdoc");
     }
-    if ("webSandbox" in changes) setAttribute(element, "sandbox", changes.webSandbox);
-    if ("webReferrerPolicy" in changes)
-      setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
+    if ("webSandbox" in changes)
+      setAttribute(element, "sandbox", sandboxTokens(changes.webSandbox));
   }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
@@ -2386,11 +2249,6 @@ function applyContent(
   } else if (attachment.codeEditor) attachment.codeEditor.refresh();
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
-  }
-  if (changes.slideObject) attachment.slideObjectView?.update(changes.slideObject);
-  if (changes.slidePaintLayer) attachment.slidePaintLayer?.update(changes.slidePaintLayer);
-  if ("slide" in changes && changes.slide && attachment.slideSurface) {
-    attachment.slideSurface.update(changes.slide);
   }
   if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
     attachment.vectorCanvasSurface.update(changes.vectorCanvas);
@@ -2441,8 +2299,6 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("value" in changes) {
     const value = changes.value ?? "";
     if (input && input.value !== value) input.value = value;
-    else if (element instanceof HTMLSelectElement && element.value !== value) element.value = value;
-    else if (element instanceof HTMLOptionElement && element.value !== value) element.value = value;
   }
   if ("checked" in changes && element instanceof HTMLInputElement) {
     element.checked = changes.checked ?? false;
@@ -2450,8 +2306,6 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   }
   if ("group" in changes && element instanceof HTMLInputElement)
     setAttribute(element, "name", changes.group);
-  if ("selected" in changes && element instanceof HTMLOptionElement)
-    element.selected = changes.selected ?? false;
   if ("enabled" in changes) {
     if ("disabled" in element) (element as HTMLButtonElement).disabled = changes.enabled === false;
     // An element with no native disabled state (a box, a list) is disabled
@@ -2546,6 +2400,7 @@ function applySemantics(
   if ("valueNow" in changes) setAttribute(element, "aria-valuenow", changes.valueNow?.toString());
   if ("valueMin" in changes) setAttribute(element, "aria-valuemin", changes.valueMin?.toString());
   if ("valueMax" in changes) setAttribute(element, "aria-valuemax", changes.valueMax?.toString());
+  if ("valueText" in changes) setAttribute(element, "aria-valuetext", changes.valueText);
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
@@ -2575,6 +2430,26 @@ function applySemantics(
     );
 }
 
+/** Under the html-in-canvas compositor a desktop-layer root's `bottom` does
+ *  not resolve against the viewport, so a root placed from the bottom edge
+ *  is placed from the top instead and moved on every viewport resize. */
+function anchorDesktopLayerToViewport(tree: DomTree, element: HTMLElement): void {
+  const view = element.ownerDocument.defaultView;
+  if (!view || !element.ownerDocument.documentElement.dataset.htmlCanvasHosts) return;
+  const computed = view.getComputedStyle(element);
+  if (computed.bottom === "auto" || element.style.top) return;
+  const left = parseFloat(computed.left) || 0;
+  const bottom = parseFloat(computed.bottom) || 0;
+  const place = (): void => {
+    element.style.left = `${left}px`;
+    element.style.bottom = "auto";
+    element.style.top = `${Math.max(0, (view.innerHeight || 0) - bottom - element.offsetHeight)}px`;
+  };
+  place();
+  view.addEventListener("resize", place);
+  tree.listeners.push(() => view.removeEventListener("resize", place));
+}
+
 function applyInteractions(
   tree: DomTree,
   attachment: Attachment,
@@ -2585,6 +2460,12 @@ function applyInteractions(
     if (value === undefined) delete attachment.interactions[key];
     else Object.assign(attachment.interactions, { [key]: value });
   }
+  if ("fileDropActive" in changes)
+    setAttribute(
+      attachment.element,
+      "data-yore-file-drop-active",
+      changes.fileDropActive ? "" : undefined,
+    );
   if ("resize" in changes) {
     if (changes.resize) {
       tree.resizeObserver.observe(attachment.element);
@@ -2612,6 +2493,8 @@ function applyInteractions(
       "data-yore-local-keys",
       attachment.kind !== "window-body" && (changes.keyboard ?? false),
     );
+  if ("dragBlock" in changes)
+    attachment.element.toggleAttribute(DRAG_BLOCK_ATTRIBUTE, changes.dragBlock === true);
   if ("fileDragSource" in changes) {
     applyFileDragSource(tree, attachment, changes.fileDragSource === true);
   }
@@ -2678,7 +2561,50 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
+function projectInsetBackground(attachment: Attachment): void {
+  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
+    attachment.insetBackground = new InsetBackground(attachment.element);
+  attachment.insetBackground?.update(attachment.paintState);
+}
+
+function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
+  if (!("edgeStrokes" in changes)) return;
+  attachment.edgeStrokesDisposer?.();
+  attachment.edgeStrokesDisposer = undefined;
+  attachment.edgeStrokesValue = changes.edgeStrokes;
+  if (
+    changes.edgeStrokes &&
+    Object.values(changes.edgeStrokes).some((stroke) => stroke && stroke.width > 0)
+  )
+    attachment.edgeStrokesDisposer = drawEdgeStrokes(
+      attachment.element,
+      changes.edgeStrokes,
+      color,
+    );
+}
+
+function projectTitledFrame(
+  tree: DomTree,
+  attachment: Attachment,
+  changes: Partial<PaintState>,
+): void {
+  if (!("titledFrame" in changes)) return;
+  attachment.titledFrameDisposer?.();
+  attachment.titledFrameDisposer = undefined;
+  const frame = changes.titledFrame;
+  if (!frame) return;
+  const title = tree.attachments.get(frame.title);
+  if (!title) throw new Error("Titled frame requires its title child");
+  attachment.titledFrameDisposer = drawTitledFrame(
+    attachment.element,
+    title.element,
+    frame.border.width,
+    color(frame.border.color),
+  );
+}
+
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
+  attachment.paintState = snapshot.state.paint;
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
@@ -2710,6 +2636,9 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
+  projectTitledFrame(tree, attachment, snapshot.state.paint);
+  projectEdgeStrokes(attachment, snapshot.state.paint);
+  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2798,14 +2727,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     element.classList.add(desktopSurface ? DESKTOP_HOST_CLASS : SURFACE_HOST_CLASS);
   if (snapshot.state.paint.recipe === "desktop-icon")
     element.classList.add(DESKTOP_ICON_HOST_CLASS);
-  if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
-  if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
-  if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
-  if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
-  if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
-  if (snapshot.kind === "surface" && !desktopSurface) {
+  if (snapshot.kind === "surface" && !desktopSurface && surface?.layer !== "desktop") {
     element.classList.add("yore-popup");
     if (surface?.marker === "context-menu") element.classList.add("yore-context-menu");
   }
@@ -2818,6 +2742,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     kind: snapshot.kind,
     checkIsolationApplied: false,
     element,
+    paintState: snapshot.state.paint,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
@@ -2834,9 +2759,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
-    slideSurface: null,
-    slidePaintLayer: null,
-    slideObjectView: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
@@ -2976,50 +2898,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide-object" && snapshot.state.content.slideObject) {
-    const view = new DomSlideObjectView(
-      attachment.element,
-      snapshot.state.content.slideObject,
-      (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      (hint) => tree.inputs.tooltip({ id: attachment.id, hint }),
-    );
-    attachment.slideObjectView = view;
-    attachment.capabilityDisposers.push(() => view.dispose());
-  }
-  if (snapshot.kind === "slide-paint-layer" && snapshot.state.content.slidePaintLayer) {
-    const surface = new DomSlidePaintLayer(
-      attachment.element,
-      snapshot.state.content.slidePaintLayer,
-      (change) => {
-        tree.events({ type: "slide-paint-layer-change", id: attachment.id, change });
-      },
-    );
-    attachment.slidePaintLayer = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "slide") {
-    const state = snapshot.state.content.slide;
-    if (!state) throw new Error("slide requires initial state");
-    const surface = new DomSlideSurface(attachment.element, state, {
-      onPlayLink: (link) => {
-        tree.events({ type: "slide-play-link", id: attachment.id, link });
-      },
-      onPlayNavigation: (navigation) => {
-        tree.events({
-          type: "slide-play-navigation",
-          id: attachment.id,
-          navigation,
-        });
-      },
-      onPlayStop: (stop) => {
-        tree.events({ type: "slide-play-stop", id: attachment.id, stop });
-      },
-    });
-    attachment.slideSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "vector-canvas") {
@@ -3222,12 +3100,16 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     media.addEventListener("loadedmetadata", reportLoaded);
     media.addEventListener("timeupdate", reportTime);
+    media.addEventListener("durationchange", reportTime);
+    media.addEventListener("emptied", reportTime);
     media.addEventListener("play", reportPlaying);
     media.addEventListener("pause", reportStopped);
     media.addEventListener("ended", reportStopped);
     attachment.capabilityDisposers.push(() => {
       media.removeEventListener("loadedmetadata", reportLoaded);
       media.removeEventListener("timeupdate", reportTime);
+      media.removeEventListener("durationchange", reportTime);
+      media.removeEventListener("emptied", reportTime);
       media.removeEventListener("play", reportPlaying);
       media.removeEventListener("pause", reportStopped);
       media.removeEventListener("ended", reportStopped);
@@ -3528,6 +3410,9 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.nativeSliderPointers?.clear();
   attachment.nativeSliderKeyDefault = undefined;
   attachment.nativeSliderLastInput = undefined;
+  attachment.titledFrameDisposer?.();
+  attachment.edgeStrokesDisposer?.();
+  attachment.insetBackground?.dispose();
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   attachment.visibilityObserver?.disconnect();
   attachment.visibilityObserver = null;
@@ -3542,7 +3427,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
 }
 
 function retainedEmbedInfo(embed: EmbedInfo): RichTextEmbedInfo {
-  if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
+  if (embed.kind !== "fancytext" && embed.kind !== "clipart" && embed.kind !== "picture") {
     throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
   }
   return { id: embed.id, kind: embed.kind, from: embed.from, rect: embed.rect };
@@ -3696,8 +3581,10 @@ function richTextCommand(
       surface.setHtml(documentHtml(action.blocks));
       return { type: "none" };
     case "read-document": {
-      const body = new DOMParser().parseFromString(surface.getHtml(), "text/html").body;
-      return { type: "rich-text", result: { type: "document", value: readDocument(body) } };
+      return {
+        type: "rich-text",
+        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+      };
     }
     case "read-offset-text":
       return {
@@ -3854,7 +3741,19 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
+    case "read-offset-at": {
+      const box = surface.hostRect();
+      return {
+        type: "rich-text",
+        result: {
+          type: "offset",
+          value: surface.offsetAtPoint(box.left + action.x, box.top + action.y),
+        },
+      };
+    }
     case "export-pdf":
+      // The browser prints through window.print, never a page-image PDF.
+      if (action.page) throw new Error("DOM rich-text PDF export has no print page setup");
       return {
         type: "rich-text",
         result: {
@@ -4390,7 +4289,6 @@ function installEventRouting(
       return;
     event.preventDefault();
     event.dataTransfer!.dropEffect = response.effect;
-    target.element.dataset.yoreFileDropActive = "";
   });
   listen(tree, root, "dragleave", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
@@ -4398,14 +4296,12 @@ function installEventRouting(
     if (!target) return;
     const related = event.relatedTarget;
     if (related instanceof Node && target.element.contains(related)) return;
-    delete target.element.dataset.yoreFileDropActive;
     tree.events({ type: "file-drop-leave", id: target.id });
   });
   listen(tree, root, "drop", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
     const target = capabilityAttachment(tree, event, "fileDropTarget");
     if (!target) return;
-    delete target.element.dataset.yoreFileDropActive;
     const { paths, itemId } = fileDragPayload(event.dataTransfer, root.ownerDocument);
     const external = paths.length === 0 && hasFiles(event.dataTransfer);
     if (!paths.length && !itemId && !external) return;
@@ -4809,9 +4705,8 @@ function installEventRouting(
       }
 
       if (phase === "down") {
-        if (interactionAttachment(tree, event, "dragBlock")) return;
         const dragTarget = interactionAttachment(tree, event, "drag");
-        if (dragTarget) {
+        if (dragTarget && !dragBlockedBelow(event.composedPath(), dragTarget.element)) {
           const track: DragTrack = {
             attachment: dragTarget,
             pointerType: pointerType(event.pointerType),
@@ -5111,7 +5006,7 @@ export class DomWidgetRenderer
         },
       },
       sliderExecutor: { pointer: "native-peer", key: "native-peer" },
-      legacyKeyDefault: "native-peer",
+      editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
       tabExecutor: "shared",
     };
@@ -5158,14 +5053,16 @@ export class DomWidgetRenderer
           }),
         );
       }
-      // The desktop precedes the window container at the same authored layer,
-      // as the original static desktop did. Keep it inside the capturable screen.
-      const desktopContent =
-        admittedRoot.state.content.surface?.marker === "desktop"
-          ? nativeTarget.ownerDocument?.getElementById("content")
-          : null;
+      // A desktop-layer surface (the desktop, the preview stamp) precedes the
+      // window container at the same authored layer, as the original static
+      // desktop did. Keep it inside the capturable screen.
+      const desktopLayer = admittedRoot.state.content.surface?.layer === "desktop";
+      const desktopContent = desktopLayer
+        ? nativeTarget.ownerDocument?.getElementById("content")
+        : null;
       if (desktopContent?.parentNode) desktopContent.before(rootAttachment.element);
       else nativeTarget.append(rootAttachment.element);
+      if (desktopLayer) anchorDesktopLayerToViewport(tree, rootAttachment.element);
       // Permanent html-canvas hosts pass background input through the desktop.
       // Keep the original document-level desktop input ownership while routing
       // it to the same semantic root used by every host.
@@ -5739,10 +5636,15 @@ export class DomWidgetRenderer
           }
           break;
         case "paint":
+          current.paintState = { ...current.paintState, ...patch.changes };
           applyPaint(current.windowContent ?? current.element, patch.changes);
+          projectTitledFrame(tree, current, patch.changes);
+          projectEdgeStrokes(current, patch.changes);
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.edgeStrokesValue)
+            projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {
             applySurfaceStyles(current);
           }
@@ -5788,9 +5690,12 @@ export class DomWidgetRenderer
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);
+          if (current.edgeStrokesValue)
+            projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
+      projectInsetBackground(current);
     }
   }
 
@@ -5936,9 +5841,11 @@ export class DomWidgetRenderer
           console.warn("[retained-renderer] clipboard is unavailable");
           return { type: "none" };
         }
-        void navigator.clipboard.writeText(command.text).catch((error: unknown) => {
-          console.warn("[retained-renderer] clipboard write failed:", error);
-        });
+        void navigator.clipboard
+          .writeText(prepareCopiedText(command.text))
+          .catch((error: unknown) => {
+            console.warn("[retained-renderer] clipboard write failed:", error);
+          });
         return { type: "none" };
       case "window-title-label":
         windowTitleLabelCommand(tree, current, command.action);
@@ -5983,12 +5890,6 @@ export class DomWidgetRenderer
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
-      case "slide":
-        if (!current.slideSurface) throw new Error("slide command requires a slide surface");
-        return {
-          type: "slide",
-          result: current.slideSurface.command(command.action),
-        };
       case "vector-canvas":
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");
@@ -6062,5 +5963,63 @@ export class DomWidgetRenderer
     tree.portalRoot?.remove();
     tree.portalRoot = null;
     tree.attachments.clear();
+  }
+}
+
+/** Native hit testing already accounts for portals, transforms and shadow
+ * trees. Translate that exact path into the semantic desktop identity. */
+export function domDesktopInputTarget(event: Event): {
+  windowId: WidgetId | null;
+  background: boolean;
+} {
+  const path = event.composedPath();
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      if (id === undefined) continue;
+      const frame = tree.attachments.get(tree.rootId)?.windowFrame;
+      if (frame) return { windowId: tree.rootId, background: false };
+      // Surface children (icons, menus, taskbar controls) own their input.
+      const root = tree.attachments.get(tree.rootId);
+      return {
+        windowId: null,
+        background: id === tree.rootId && root?.element.id === "yore-desktop",
+      };
+    }
+  }
+  return { windowId: null, background: true };
+}
+
+export function cancelDomDesktopPointers(): void {
+  for (const tree of Array.from(mountedTrees)) {
+    for (const [id, record] of Array.from(tree.genericPointerCaptures)) {
+      tree.genericPointerCaptures.delete(id);
+      if (record.attachment.element.hasPointerCapture(id))
+        record.attachment.element.releasePointerCapture(id);
+    }
+    for (const [pointerId, track] of Array.from(tree.drags)) {
+      tree.drags.delete(pointerId);
+      if (track.attachment.element.hasPointerCapture(pointerId))
+        track.attachment.element.releasePointerCapture(pointerId);
+      tree.events({
+        type: "drag",
+        id: track.attachment.id,
+        phase: "cancel",
+        pointerId,
+        pointerType: track.pointerType,
+        startX: track.startX,
+        startY: track.startY,
+        clientX: track.lastX,
+        clientY: track.lastY,
+        deltaX: track.lastX - track.startX,
+        deltaY: track.lastY - track.startY,
+        stepX: 0,
+        stepY: 0,
+        bounds: rect(track.attachment.element),
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    }
   }
 }

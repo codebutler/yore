@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { drawableFrame } from "../../../platform/renderer/camera-source-contract.ts";
+import type { DrawableFrame } from "../../../platform/renderer/camera-source-contract.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
 import { accentColor } from "./widget.ts";
@@ -295,4 +297,26 @@ test("Canvas fails an uncertain worker transfer closed", () => {
   expect(() => transferCanvasToWorker(worker, 4, 4)).toThrow("already claimed");
   expect(() => worker.backing(8, 8)).toThrow("owned by the worker");
   worker.dispose();
+});
+
+test("camera sampling and masking carry the caller's choices and snapshots return pixels", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  canvas.mount(renderer, "camera-values");
+  const surface = canvasCameraSurface(canvas);
+  // Frame tokens are renderer-owned. The recording renderer only forwards identity.
+  const frame: DrawableFrame = { type: "drawable-frame", [drawableFrame]: true };
+  const pixels = { width: 2, height: 1, data: new Uint8ClampedArray(8) };
+  renderer.commandResults.push({ type: "canvas-pixels", pixels });
+  expect(surface.sample(frame, 2, 1, false)).toBe(pixels);
+  const background = colorPaint(accentColor());
+  surface.applyMask(frame, false, background);
+  renderer.commandResults.push({ type: "canvas-pixels", pixels });
+  expect(surface.readPixels()).toBe(pixels);
+  expect(renderer.commands.map((command) => command.action)).toEqual([
+    { type: "camera-sample", frame, width: 2, height: 1, mirror: false },
+    { type: "camera-mask", mask: frame, mirror: false, background },
+    { type: "camera-pixels" },
+  ]);
+  canvas.dispose();
 });

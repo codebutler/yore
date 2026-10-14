@@ -15,7 +15,7 @@ const WINDOW_CONTROL_KINDS = new Set<WidgetKind>([
 export class WindowTitleBar extends Widget {
   constructor(options: { drag?: boolean } = {}) {
     super("window-titlebar");
-    this.touchAction("none");
+    this.ownsTouch();
     if (options.drag === false) this.cursor("default");
     else this.cursor("grab").active(new Style().cursor("grabbing"));
   }

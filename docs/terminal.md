@@ -1323,7 +1323,8 @@ classic template.html/style.css path), factory pattern, shadow-DOM isolated.
 The chrome is the toolkit's **`DocumentLayout`** widget (`sdk/gui/internal/
 widgets/document-layout.ts`) in `view.ts` over the reactive tab model in
 `store.ts`: the widget owns the strips AND the panes it hosts, so the app
-supplies a `pane(tab => Widget)` factory and never parents a screen itself.
+answers `onPaneNeeded(id)` with `paneContent(id, screen)` and never parents a
+screen itself.
 Tabs sit in GROUPS the user can split side by side or stacked (drag a tab to a
 pane's edge band, or the tab menu's Split Right / Split Down); each group's
 strip ends in the "+" button when it has the focus. The
@@ -1354,7 +1355,7 @@ the pre-toolkit strip did not expose at all. Pure metadata + the defaults parser
   it), so the shell session and renderer keep running with their scrollback.
   The receiving layout places the tab where it was dropped (a strip position,
   a join, or a new split) and raises its window. A drop on the bare desktop or
-  another app's window tears the tab off: the layout's `windowHost` opens a
+  another app's window tears the tab off: the layout's `onTearOff` request opens a
   fresh Terminal window at the drop point with no first tab and adopts the
   dragged one. Emptying the source window closes it, browser-style. Tab ids
   are therefore minted per-store with a window prefix (`w<seq>t<n>`, the

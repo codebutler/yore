@@ -32,6 +32,7 @@
 // openUrl. The module is loaded before openUrl is called, so an app
 // that isn't running yet still receives the URL on its first launch.
 
+import { portableLinkBase } from "../platform/portable-link-base.ts";
 import { APPS, loadAppModule, startApp } from "./apps.ts";
 import { alertDialog } from "./dialog.ts";
 
@@ -154,7 +155,7 @@ export function isInternalUrl(raw: string) {
 export function toExternalLink(internalUrl: string) {
   // Web URLs are already portable, even though Surf now claims their schemes.
   if (/^https?:\/\//i.test(internalUrl)) return internalUrl;
-  const base = location.origin + location.pathname;
+  const base = portableLinkBase();
   return `${base}#link=${encodeURIComponent(internalUrl)}`;
 }
 

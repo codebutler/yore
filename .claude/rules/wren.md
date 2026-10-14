@@ -752,7 +752,11 @@ non-public in TypeScript itself:
 - **`@wren-hidden` is for approved exceptions only**: something truly
   inexpressible in Wren, or an API Eric has ruled scripts must not have.
   Each one says why in its tag text. A new one needs Eric's approval. **None
-  are in the tree today** — G0's 17 were each resolved with visibility
+  are in the tree today**, and none is approved: the later ones went the
+  same way (a designer's `designMode` became an internal accessor;
+  DocumentLayout's `pane`, `tabMenuItems` and `windowHost` became
+  `onPaneNeeded`, `onTabMenu` and `onTearOff`, so a Wren program tears tabs
+  off too). G0's 17 were each resolved with visibility
   instead: secrets (the identity's keys, `setPref`) and system-only
   plumbing (`vfs.mount`, `pickPath`) moved under `internal/`; a Blob field
   left the public record type (`readBlob` reads bytes); shapes a script
@@ -903,8 +907,7 @@ Reference shows the reason on the Wren page. An entry that matches nothing
 is a generation error, and `not-generated.test.ts` pins both lists, so adding
 an entry is a review question. The module form of `TS_ONLY` is a public
 module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
-`sdk/gui/environment.ts`, `sdk/gui/pointer-stream.ts`): what a Wren program
-gets another way.
+`sdk/gui/environment.ts`): what a Wren program gets another way.
 
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`

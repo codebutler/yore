@@ -1,6 +1,6 @@
 # sdk/gui toolkit apps — how to write one correctly
 
-**ALL APPS ARE BUILT ON THE `sdk/gui/` TOOLKIT, IN TYPESCRIPT.** The classic
+**NATIVE TYPESCRIPT APPS ARE BUILT ON THE `sdk/gui/` TOOLKIT.** Wrench `.wap` apps use the same toolkit through Wren bindings. The classic
 path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
@@ -10,7 +10,7 @@ root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
 `sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
 `.js` app code is invisible to that safety net (jsconfig checks it loosely).
-calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
+Glyphs is a reference native app (PR #391 established the toolkit path).
 Read this BEFORE writing a new app or porting an existing one.
 
 ## The mental model: Solid is the engine, GPUI is the steering wheel
@@ -76,7 +76,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `flow`: `free` (the default), `row`, `column` or `grid` (+ `gridColumns(n)`);
   every piece of text is `Text` with a `style` — `body` (the default block),
   `inline` (a run in a line), `bold`, `code`, `codeBlock`, `caption` (a
-  field's), `legend` (a Frame's title), `section` (the small uppercase group
+  field's), `section` (the small uppercase group
   caption) and `heading1`…`heading6` (type-scale size, bold, heading role);
   forms are `FieldGroup`, with `Frame` (`look`: a titled group box, a tinted
   panel, a settings `section(icon, title)`, or plain) around related
@@ -84,7 +84,14 @@ HTMLElement — using it fails the gate). What you use instead:
   `table.head()`/`table.body()`, `section.row()`, `row.cell(text)` /
   `row.headerCell(text)` — every part a widget to style, none placeable on
   its own (`each()` takes `table.body()` as its reactive host, its render
-  making each row with `body.row()`). If the element you need has no named widget, ADD ONE
+  making each row with `body.row()`). Tables lower to ordinary grid tracks and
+  column subgrids. `fixedLayout()` chooses toolkit sizing from first-row widths;
+  `columnSpan()` uses the ordinary grid span. Shared border seams become
+  layout insets, background fill bounds, and edge-stroke paint values, with
+  no renderer table kinds. Horizontal seams exclude fills; stroke endpoint
+  outsets prevent neighboring rows from painting a junction twice.
+  A group-look Frame uses ordinary title text and `titledFrame` paint; it does
+  not depend on fieldset/legend layout. If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → the semantic `Window` exposed as
   `cx.window`: `title`, `onKey` (the key sample carries modifiers and
@@ -158,8 +165,7 @@ unwound into stores — the audit that closed it is the reference for what
 - **`each()` retention requires stable object identity.** `mapArray` keys by
   reference: an item kept by reference keeps its row's live DOM; a recreated
   object rebuilds the row. So stores must reconcile in place — reuse the same
-  object when content is unchanged (see tasks' `store.ts` `syncFromVfs`; its
-  old clear+reload churned every identity and silently defeated retention).
+  object when content is unchanged (a clear+reload churns every identity and defeats retention).
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.
 - Huge lists: `ListView` windows its rows (`virtual({ estimateSize })`, or by
@@ -392,13 +398,19 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (an outline) put it in. It has no surface grip — a host that lets the user resize
   the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and Slide's only author view: the old
-  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
-  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
-  player only (in-window Play, Present, PDF); do not put authoring back in it.
+  its first content and Slide's only author view. Both are COMPOSITIONS, not
+  renderer kinds (#1513, audit A2): an object is a `Text` of styled runs, a
+  `Button`, an `Image` or a one-node `VectorCanvas`; a paint layer is a pixel
+  `Canvas` whose tools stamp Painter rectangles (`lineStamps`/`rectStamps`/
+  `ellipseStamps` in `sdk/std/pixel.ts`) and report the layer as a PNG data
+  URL. `Slide` is the player only (in-window Play, a full-screen `Surface` for
+  Present, `printCards` for paper), built from the same object views; do not
+  put authoring back in it, and never reintroduce a slide renderer kind.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
-  dismiss); the result arrives as an `onTextEdit` value.
+  dismiss) in a `RichTextEditor("text-box")`; leaving reports an
+  `onTextEdit` value synchronously, and a view disposed mid-edit still
+  reports it.
   `overlay(widget | null)` puts a layer above the chrome and capture layers,
   filling the surface, for a designer MODE that takes the pointer (Wrench's
   Tab Order view: numbered badges, clicks renumber). The caller maps press
@@ -830,21 +842,31 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Split Down / Move to Group ▸ / Move to New Window), plus the panes it hosts.
   `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` (the focused group's active
   tab; the layout writes it back, so closing a tab activates a neighbour IN
-  ITS GROUP — the store must not pick a flat-list neighbour), `pane(tab =>
-  Widget)` or `onPaneNeeded` → `paneContent(id, widget)` (built once per
+  ITS GROUP — the store must not pick a flat-list neighbour),
+  `onPaneNeeded` → `paneContent(id, widget)` (asked synchronously, so wire
+  it after the layout's `const` is assigned, never inside its constructor
+  chain; built once per
   id in a permanent host, MOVED — never rebuilt — between groups and windows,
   hidden not disposed when inactive, disposed when the id leaves)/`onClose`
   (a REQUEST — dirty-close prompts stay app policy)/`onEmpty`/`onActivate`/
-  `trailing`/`emptyState`/`tabMenuItems`, and commands (`splitTab`,
+  `trailing`/`emptyState`/`onTabMenu` (`{ tab, menu }`: add rows to the
+  live tab menu, after the layout's own), and commands (`splitTab`,
   `moveTabToGroup`, `moveTabToNeighbour`, `focusGroup`, `focusedTabs`,
   `groups()`). Across windows: layouts with one `key` accept each other's
   tabs — a drop calls the receiving app's `onAdopt({ tab, from })`, which
   moves the RECORD between windows' lists, and the live pane follows on its
   own (`sdk/gui/internal/document-drag.ts`); a drop on the bare desktop or
-  another app tears the tab off through the app's `windowHost`. `pane`,
-  `windowHost` and `tabMenuItems` are TypeScript-only (`@wren-hidden`: a
-  worker VM cannot answer a callback or implement an async host), so a Wren
-  layout splits and moves tabs within its window but cannot tear off. Inside its
+  another app (and Move to New Window, and a stored window reopening)
+  raises `onTearOff({ owner, tab, rect, restore? })`: the program opens a
+  window whose layout has the same key and moves the tab's record into it
+  (list it there, then drop it here), and the live pane follows by the same
+  claim as a drop — even to a layout whose window has not shown yet, which
+  waits for the pane while a mounted layout of its key holds it. Without the handler
+  there is no tear-off. TypeScript apps answer with
+  `editorWindowTearOff(spec)` (`sdk/system/windows/toolkit-app.ts`) or their
+  own window; a Wren program opens a `Window` of its own the same way, so
+  the whole API is the same in both languages. `restore()` resolves once its
+  reopened windows have taken their tabs (or after ten seconds). Inside its
   window a tab never leaves the layout (never joins dock panels). Wrench's
   document area and Terminal's windows are the consumers; the model is
   `document-layout-model.ts`, the splits Phase 1's `split-tree.ts` /
@@ -880,8 +902,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
-  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
-  groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
+  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
+  `MediaControls` (shared play/pause, SeekBar, clock, mute, volume, and video fullscreen chrome; Escape exits its shared Overlay), `CameraSource` (renderer-owned camera acquisition; shows the
   live picture, and `frame()` is a drawable frame capability with live
   dimensions, never a video node or MediaStream — Cam hides the source and
   draws filtered frames), `TerminalSurface`
@@ -1782,10 +1804,6 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
 
 ## Reference apps
 
-- **calc** — actions+keymap driving buttons/keyboard/scripting from one table;
-  `cx.new` entity; pixel-exact conversion discipline.
-- **tasks** — retained lists + the store identity contract; ghost-look Button +
-  reveal rows; Segmented/StatusBar/EmptyState; document-style editing row.
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.
 - **settings-{screensaver,packages,sharing,network}** — the legacy-port

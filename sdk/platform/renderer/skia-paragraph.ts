@@ -1,3 +1,4 @@
+import { wordAround } from "./word-boundary.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
@@ -70,18 +71,45 @@ export interface StyledParagraphPaint {
 }
 
 /** One piece of a styled paragraph after whitespace collapsing: text, an
- *  icon, or a raised/lowered run (both inline boxes, i.e. placeholders). */
+ *  icon, a raised/lowered run, an object box, or a preserved tab (all but
+ *  text are inline boxes, i.e. placeholders, one index each). */
 interface Piece {
   readonly text: string;
   readonly range: ParagraphRangeState | null;
   readonly format: ParagraphRangeFormat;
-  readonly kind: "text" | "icon" | "shift" | "box";
+  readonly kind: "text" | "icon" | "shift" | "box" | "tab";
 }
 
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
 const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
 
-function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve = false): Piece[] {
+/** CSS `tab-size` when nothing sets it: eight spaces. The DOM renderer sets
+ *  no tab-size on text, so the UA default applies there too. */
+const TAB_SIZE = 8;
+
+/**
+ * How a paragraph's white space is treated (CSS `white-space`):
+ * - `normal` collapses runs of spaces, tabs and line breaks to one space;
+ * - `pre` (both `pre` and `pre-wrap`) keeps every space and line break, and
+ *   each tab advances to the next tab stop;
+ * - `pre-line` keeps line breaks, collapses the other runs to one space and
+ *   drops the spaces next to a line break.
+ * Whether the text also wraps at the box edge is separate (`pre` does not).
+ */
+type Whitespace = "normal" | "pre" | "pre-line";
+
+/** The DOM renderer's precedence: pre, then pre-line, then pre-wrap. */
+function whitespaceOf(style: TypographyState): Whitespace {
+  return style.pre ? "pre" : style.preLine ? "pre-line" : style.preWrap ? "pre" : "normal";
+}
+
+/** A paragraph's text as pieces after white-space processing. `preserve`
+ *  (an editor's text) keeps the characters exactly as they are. */
+function collapsePieces(
+  state: ParagraphTextState,
+  uppercase: boolean,
+  whitespace: Whitespace | "preserve" = "normal",
+): Piece[] {
   const raw: { text: string; range: ParagraphRangeState | null }[] = [];
   let at = 0;
   for (const range of state.ranges) {
@@ -90,7 +118,7 @@ function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve 
     at = range.end;
   }
   if (at < state.text.length) raw.push({ text: state.text.slice(at), range: null });
-  if (preserve)
+  if (whitespace === "preserve")
     return raw.map(({ text, range }) => ({
       text,
       range,
@@ -100,39 +128,56 @@ function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve 
   const out: Piece[] = [];
   let pendingSpace = false;
   let started = false;
+  const space = () => {
+    if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
+    pendingSpace = false;
+  };
   for (const { text, range } of raw) {
     const style = range?.format ?? {};
-    if (range?.format.box) {
-      if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
-      pendingSpace = false;
+    if (range?.format.box || range?.icon) {
+      space();
       started = true;
-      out.push({ text: "\uFFFC", range, format: style, kind: "box" });
+      out.push({ text: "\uFFFC", range, format: style, kind: range.format.box ? "box" : "icon" });
       continue;
     }
-    if (range?.icon) {
-      if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
-      pendingSpace = false;
-      started = true;
-      out.push({ text: "\uFFFC", range, format: style, kind: "icon" });
+    const cased = uppercase ? text.toUpperCase() : text;
+    const kind = style.baseline ? "shift" : "text";
+    if (whitespace === "pre") {
+      // Spaces and line breaks stay; a form feed is a space, as in the DOM.
+      const value = cased.replace(/\r\n?/g, "\n").replace(/\f/g, " ");
+      // A raised run is its own paragraph (with this white space), so its
+      // tabs are laid out there.
+      const parts = kind === "shift" ? [value] : value.split("\t");
+      parts.forEach((part, index) => {
+        if (index > 0) out.push({ text: "\t", range, format: style, kind: "tab" });
+        if (part) out.push({ text: part, range, format: style, kind });
+      });
       continue;
     }
-    let value = (uppercase ? text.toUpperCase() : text).replace(/[\t\n\f\r ]+/g, " ");
-    if (value.startsWith(" ")) {
-      pendingSpace = true;
-      value = value.slice(1);
-    }
-    if (!value) continue;
-    const trailing = value.endsWith(" ");
-    if (trailing) value = value.slice(0, -1);
-    if (pendingSpace && started) {
+    const lines = whitespace === "pre-line" ? cased.replace(/\r\n?/g, "\n").split("\n") : [cased];
+    lines.forEach((line, index) => {
+      if (index > 0) {
+        // A kept line break: the spaces either side of it go, so the next
+        // line starts with its first word.
+        pendingSpace = false;
+        started = false;
+        out.push({ text: "\n", range, format: style, kind: "text" });
+      }
+      let value = line.replace(/[\t\n\f\r ]+/g, " ");
+      if (value.startsWith(" ")) {
+        pendingSpace = true;
+        value = value.slice(1);
+      }
+      if (!value) return;
+      const trailing = value.endsWith(" ");
+      if (trailing) value = value.slice(0, -1);
       // The space belongs to whichever side wrote it first; a styled space
       // (an underline) keeps its style only when it opened this piece.
-      out.push({ text: " ", range: null, format: {}, kind: "text" });
-    }
-    started = true;
-    pendingSpace = trailing;
-    if (value)
-      out.push({ text: value, range, format: style, kind: style.baseline ? "shift" : "text" });
+      space();
+      started = true;
+      pendingSpace = trailing;
+      if (value) out.push({ text: value, range, format: style, kind });
+    });
   }
   return out;
 }
@@ -345,16 +390,27 @@ export class SkiaParagraphText {
     // and the box is swapped (a sideways strip label).
     const vertical = style.vertical === true;
     const inlineWidth = vertical ? undefined : width;
-    const emergencyWrap = style.wordBreak === "break-word";
-    if (style.wrapAnywhere || style.wordBreak === "break-all")
-      throw new Error("Paragraph emergency word breaking is not implemented yet");
-    if (style.preLine || ((style.pre || style.preWrap) && styled))
-      throw new Error("Paragraph preformatted whitespace is not implemented yet");
-    if ((style.pre || style.preWrap) && value.includes("\t"))
-      throw new Error("Paragraph tab-stop layout is not implemented yet");
+    // Emergency breaks: a word wider than the line breaks at the box edge,
+    // and min-content counts those breaks. That is `overflow-wrap: anywhere`
+    // (`wrapAnywhere`) and `word-break: break-word` (defined as normal +
+    // anywhere) exactly.
+    //
+    // `word-break: break-all` takes the same path, which is exact for a
+    // run with no spaces (a key, an address, a path) — what its callers
+    // show. Known gap: break-all also breaks a word that WOULD fit on the
+    // next line, filling the current one to the edge; here such a word
+    // moves to the next line whole, as with break-word. SkParagraph breaks
+    // only at white space (not at U+200B, measured), so the remaining case
+    // needs line breaking of our own.
+    const emergencyWrap =
+      style.wordBreak === "break-word" ||
+      style.wordBreak === "break-all" ||
+      style.wrapAnywhere === true;
     const collapsed = editing
       ? {
-          pieces: styled ? collapsePieces(styled.state, style.uppercase === true, true) : null,
+          pieces: styled
+            ? collapsePieces(styled.state, style.uppercase === true, "preserve")
+            : null,
           content: value,
         }
       : this.#collapse(value, style, styled);
@@ -451,7 +507,8 @@ export class SkiaParagraphText {
         // ordinary text ask for normal, break-word text for emergency breaks.
         // An ellipsis truncates inside a word, which needs the emergency cut.
         allowEmergencyWrap:
-          paintEllipsis || (editing ? style.wordBreak !== "normal" : emergencyWrap),
+          paintEllipsis ||
+          (editing ? style.wordBreak !== "normal" || style.wrapAnywhere === true : emergencyWrap),
         maxLines: paintEllipsis ? 1 : undefined,
         ellipsis: paintEllipsis ? "…" : undefined,
         textAlign:
@@ -528,7 +585,11 @@ export class SkiaParagraphText {
     let current: ParagraphBuilder | null = builder;
     const errors: unknown[] = [];
     try {
-      const fill = (into: ParagraphBuilder, missing: ReadonlySet<number> | null) => {
+      const fill = (
+        into: ParagraphBuilder,
+        missing: ReadonlySet<number> | null,
+        tabs: readonly number[] | null,
+      ) => {
         if (foreground)
           into.pushPaintStyle(
             new this.kit.TextStyle({ ...baseTextStyle, shadows: [] }),
@@ -536,19 +597,34 @@ export class SkiaParagraphText {
             foreground.background,
           );
         if (pieces)
-          this.#addPieces(into, pieces, baseTextStyle, style, styled, paint, missing, foreground);
+          this.#addPieces(
+            into,
+            pieces,
+            baseTextStyle,
+            style,
+            styled,
+            paint,
+            missing,
+            foreground,
+            tabs,
+          );
         else this.#addText(into, content, baseTextStyle, missing);
       };
-      fill(builder, null);
+      fill(builder, null, null);
       paragraph = builder.build();
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
       // max-content beyond it (covered by the 1,040,000px regression probe).
       paragraph.layout(1e6);
       const missing = this.#unresolved(paragraph, family);
-      if (missing) {
+      // Tabs were laid out zero-wide; where each one starts on its unwrapped
+      // line says how far it reaches.
+      const tabs = pieces?.some((piece) => piece.kind === "tab")
+        ? this.#tabWidths(paragraph, pieces, style)
+        : null;
+      if (missing || tabs) {
         // Rare: lay the paragraph out again with its missing characters in
-        // the face that draws them as boxes.
+        // the face that draws them as boxes, and its tabs at their stops.
         const replaced = paragraph;
         paragraph = undefined;
         this.#deleteParagraph(replaced);
@@ -566,7 +642,7 @@ export class SkiaParagraphText {
           range,
         ).builder;
         current = again;
-        fill(again, missing);
+        fill(again, missing, tabs);
         paragraph = again.build();
         this.#paragraphs++;
         paragraph.layout(1e6);
@@ -651,17 +727,72 @@ export class SkiaParagraphText {
     style: TypographyState,
     styled: StyledParagraph | null,
   ): { pieces: Piece[] | null; content: string } {
-    const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
-    const content = pieces
-      ? pieces.map((piece) => piece.text).join("")
-      : style.preWrap || style.pre
-        ? (style.uppercase ? value.toUpperCase() : value)
-            .replace(/\r\n?/g, "\n")
-            .replace(/\f/g, " ")
-        : (style.uppercase ? value.toUpperCase() : value)
-            .replace(/[\t\n\f\r ]+/g, " ")
-            .replace(/^ +| +$/g, "");
-    return { pieces, content };
+    const whitespace = whitespaceOf(style);
+    const uppercase = style.uppercase === true;
+    if (styled) {
+      const pieces = collapsePieces(styled.state, uppercase, whitespace);
+      return { pieces, content: pieces.map((piece) => piece.text).join("") };
+    }
+    if (whitespace === "normal")
+      return {
+        pieces: null,
+        content: (uppercase ? value.toUpperCase() : value)
+          .replace(/[\t\n\f\r ]+/g, " ")
+          .replace(/^ +| +$/g, ""),
+      };
+    // The same processing as styled text; plain text stays plain unless it
+    // has a tab, which is laid out as a box reaching to its tab stop.
+    const pieces = collapsePieces({ text: value, ranges: [], links: [] }, uppercase, whitespace);
+    const content = pieces.map((piece) => piece.text).join("");
+    return { pieces: pieces.some((piece) => piece.kind === "tab") ? pieces : null, content };
+  }
+
+  /** Each tab's width in a paragraph laid out unwrapped with zero-wide tabs:
+   *  to the next multiple of `TAB_SIZE` spaces from its line's start, or the
+   *  stop after when that is under half a space away (as Chromium does).
+   *  Known gaps: a pre-wrap line that wraps before a tab measures from the
+   *  hard line's start, not the wrapped line's; and right-to-left lines are
+   *  measured from the left. */
+  #tabWidths(paragraph: Paragraph, pieces: readonly Piece[], style: ParagraphTypography): number[] {
+    // A space's advance in this style, letter spacing included.
+    const space = this.measure(" ", {
+      ...style,
+      pre: true,
+      preWrap: false,
+      preLine: false,
+      nowrap: true,
+      ellipsis: false,
+      vertical: false,
+      align: "left",
+    }).maxContentWidth;
+    const stop = TAB_SIZE * space;
+    const lines = paragraph.getLineMetrics();
+    const rects = paragraph.getRectsForPlaceholders();
+    const widths: number[] = [];
+    let at = 0,
+      placeholder = 0,
+      line = -1,
+      carry = 0;
+    for (const piece of pieces) {
+      if (piece.kind !== "text") {
+        const rect = rects[placeholder++];
+        if (piece.kind === "tab") {
+          let index = 0;
+          for (let i = 0; i < lines.length; i++) if (lines[i].startIndex <= at) index = i;
+          if (index !== line) {
+            line = index;
+            carry = 0;
+          }
+          const x = (rect ? rect.rect[0] : 0) - (lines[index]?.left ?? 0) + carry;
+          let width = stop > 0 ? stop - (((x % stop) + stop) % stop) : 0;
+          if (stop > 0 && width < space / 2) width += stop;
+          widths.push(width);
+          carry += width;
+        }
+      }
+      at += pieceLength(piece);
+    }
+    return widths;
   }
 
   /** Whether wrap bands apply: a wrapping, horizontal paragraph with a
@@ -1370,7 +1501,7 @@ export class SkiaParagraphText {
             : 0;
         const px = x - offset;
         const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
-        const pieces = collapsePieces(styled.state, style.uppercase === true);
+        const pieces = this.#collapse(value, style, styled).pieces ?? [];
         for (const index of [pos, pos - 1]) {
           if (index < 0) continue;
           const [rect] = paragraph.getRectsForRange(
@@ -1408,8 +1539,8 @@ export class SkiaParagraphText {
   }
 
   /** The word under (x, y), relative to the paragraph's top-left, laid out
-   *  at width as draw lays it out; "" off every glyph. Letters, apostrophes
-   *  and hyphens, like the DOM's word lookup. */
+   *  at width as draw lays it out; "" off every glyph. The word itself is
+   *  the shared `wordAround`, as in the DOM's word lookup. */
   wordAt(
     value: string,
     style: ParagraphTypography,
@@ -1466,12 +1597,7 @@ export class SkiaParagraphText {
           if (!rect) continue;
           const [l, t, r, b] = rect.rect;
           if (px < l || px > r || y < t || y > b) continue;
-          const isWordChar = (c: string | undefined) => !!c && /[A-Za-z'-]/.test(c);
-          let start = index,
-            end = index;
-          while (start > 0 && isWordChar(content[start - 1])) start--;
-          while (end < content.length && isWordChar(content[end])) end++;
-          word = content.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+          word = wordAround(content, index);
           break;
         }
       },
@@ -1623,8 +1749,22 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null,
     missing: ReadonlySet<number> | null = null,
     foreground: PaintedForeground | null = null,
+    tabs: readonly number[] | null = null,
   ): void {
+    let tab = 0;
     for (const piece of pieces) {
+      if (piece.kind === "tab") {
+        // White space reaching to the next tab stop: an empty box on the
+        // baseline, so it never grows its line.
+        builder.addPlaceholder(
+          tabs?.[tab++] ?? 0,
+          0,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          0,
+        );
+        continue;
+      }
       const effective = this.#effective(piece, styled);
       const text = this.#rangeTextStyle(base, style, effective, paint);
       const size = text.fontSize ?? 16;
@@ -1719,8 +1859,8 @@ export class SkiaParagraphText {
     const rects = paragraph.getRectsForPlaceholders();
     boxes.forEach((piece, index) => {
       const placed = rects[index];
-      // An object box is the host's to draw.
-      if (!placed || piece.kind === "box") return;
+      // An object box is the host's to draw; a tab draws nothing.
+      if (!placed || piece.kind === "box" || piece.kind === "tab") return;
       const [l, t, r, b] = placed.rect;
       const effective = this.#effective(piece, styled);
       let tint: InputColor = effective.foreground ? paint.color(effective.foreground) : color;

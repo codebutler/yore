@@ -77,7 +77,7 @@ test("Window context menu receives secondary coordinates and owns native-default
   const samples: number[][] = [];
   try {
     const off = windowSystem(f.root).onFrameContextMenu((sample) => {
-      samples.push([sample.clientX, sample.clientY]);
+      samples.push([sample.x, sample.y]);
       sample.preventDefault();
     });
     expect(f.pointer().nativeDefault).toBe("suppress");
@@ -256,6 +256,23 @@ test("unmount and remount of the same frame id cannot deliver stale frame callba
     expect(calls).toEqual(["old", "new"]);
   } finally {
     if (next) f.renderer.unmount(next);
+    f.dispose();
+  }
+});
+
+test("context shield suppresses secondary defaults while delivering the pointer", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  try {
+    f.child.onPointer((sample) => {
+      if (sample.phase === "down") calls.push("down");
+    });
+    f.child.onRightClick(() => calls.push("context"));
+    windowSystem(f.root).onFrameContextMenu(() => calls.push("frame-context"));
+    f.root.flush();
+    f.pointer({ suppressContextMenu: true });
+    expect(calls).toEqual(["down"]);
+  } finally {
     f.dispose();
   }
 });

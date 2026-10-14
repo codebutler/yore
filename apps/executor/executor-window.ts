@@ -56,13 +56,24 @@ import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { createPcmPlayer } from "../../sdk/platform/audio.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+
+/** The pointer details a guest mouse event carries, from either the canvas
+ *  or the page-wide release. */
+interface MouseInfo {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly button: number;
+  readonly ctrl: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -333,7 +344,7 @@ export function createExecutorDriver(
     let active = true;
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (p: PointerSample) => {
+    const frac = (p: MouseInfo) => {
       const r = cv.measure();
       return { fx: (p.clientX - r.left) / r.width, fy: (p.clientY - r.top) / r.height };
     };
@@ -345,7 +356,7 @@ export function createExecutorDriver(
     // the count of the press it releases, exactly like a real MouseEvent.
     let clickCount = 0;
     let lastPress = { t: -Infinity, x: 0, y: 0, button: -1 };
-    const bumpClickCount = (p: PointerSample) => {
+    const bumpClickCount = (p: MouseInfo) => {
       const t = Date.now();
       const isRepeat =
         p.button === lastPress.button &&
@@ -355,7 +366,7 @@ export function createExecutorDriver(
       clickCount = isRepeat ? clickCount + 1 : 1;
       lastPress = { t, x: p.clientX, y: p.clientY, button: p.button };
     };
-    const sendMouse = (kind: string, p: PointerSample, button?: number, detail = 0) => {
+    const sendMouse = (kind: string, p: MouseInfo, button?: number, detail = 0) => {
       if (!active) return;
       const { fx, fy } = frac(p);
       w.postMessage({
@@ -375,17 +386,23 @@ export function createExecutorDriver(
     };
     // Hover/press stay canvas-scoped (fire only while the pointer is over the
     // canvas), matching the original mousemove/mousedown wiring.
-    pointerStream(cv, {
-      onMove: (p) => sendMouse("mousemove", p),
-      onDown: (p) => {
+    cv.onPointer((sample) => {
+      const p = {
+        clientX: sample.clientX,
+        clientY: sample.clientY,
+        button: sample.button,
+        ...sample.modifiers,
+      };
+      if (sample.phase === "move") sendMouse("mousemove", p);
+      else if (sample.phase === "down") {
         if (!active) return;
         cv.focus();
         if (p.button < 3) buttons[p.button] = true;
         bumpClickCount(p);
         sendMouse("mousedown", p, p.button, clickCount);
-      },
-      onContextMenu: (p) => p.preventDefault(),
+      }
     });
+    cv.onRightClick(() => ({ type: "prevent-default" }));
     // Release rides the WINDOW regardless of where the pointer physically is
     // (drag release outside the canvas) — the original bound "mouseup" to
     // `window`, not the canvas.

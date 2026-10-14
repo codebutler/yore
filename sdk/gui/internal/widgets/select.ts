@@ -59,11 +59,7 @@ export class Select extends Box {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    // The label grows from its text's width (basis auto), not from zero: a
-    // Select with no width of its own hugs its label. A zero basis made the
-    // browser hug it anyway (it sizes a flex row from its items' content)
-    // but left Yoga's row (Skia) as wide as the caret, the label empty.
-    this.#label = new Text().style("inline").growAuto().minW(0).nowrap().ellipsis().noPointer();
+    this.#label = new Text().style("inline").grow().minW(0).nowrap().ellipsis().noPointer();
     this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
@@ -82,7 +78,10 @@ export class Select extends Box {
       })
       .onChangeEvent((event) => this.#pick(event.value));
     this.children([this.#label, this.#caret]);
-    this.flexRow().minW(0).padR(3);
+    // A Select is a `box`, so the kernel's pointer-owning kinds
+    // (`pointer-ownership.ts`) do not cover it: its press opens the list and
+    // must never start a drag of the window or row around it.
+    this.flexRow().minW(0).padR(3).noDrag();
     this.own(
       effect(() => {
         const value = this.#value.get();

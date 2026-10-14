@@ -1,9 +1,6 @@
-// The page's side of a drawing thread: where a Canvas that paints hands its
-// surface (sdk/gui/internal/widgets/canvas-painting.ts), and what it hears
-// back. A Wren program's VM worker is one (sdk/wren/worker-client.ts), and a
-// TypeScript app's painter worker another (painter-worker-host.ts); the
-// thread runs the CanvasKit surface (canvaskit-surface.ts) and the program's
-// Painter calls draw on it with no trip to the page.
+// A drawing thread runs application Paint handlers. DOM can hand its surface
+// to that thread; other renderers receive whole pictures and replay them
+// during presentation. Both transports share commit and frame-callback pacing.
 //
 // Closed values only: sizes, a colour snapshot, callbacks.
 
@@ -26,11 +23,24 @@ export interface DrawingAppearance {
   readonly palette: ThemePalette;
 }
 
+/** The renderer chooses direct ownership or a stream of complete pictures. */
+export type DrawingTarget =
+  | CanvasWorkerTransfer
+  | { readonly type: "drawing-command-stream"; readonly displayPaced: true };
+
+export interface DrawingPicture {
+  readonly frame: number;
+  readonly size: DrawingSurfaceSize;
+  readonly appearance: DrawingAppearance;
+  readonly picture: readonly PictureCommand[];
+}
+
 /** What the thread tells the canvas about its surface. */
 export interface DrawingSurfaceEvents {
   /** A frame drawn there reached the surface (display-paced surfaces only):
    *  the canvas's `workerFrameCommitted()`. */
   committed(): void;
+  picture(value: DrawingPicture): void;
   /** The thread finished a piece of work (an event handler ran): a frame
    *  the canvas asked for is done, drawn or not. */
   idle(): void;
@@ -47,7 +57,7 @@ export type SurfaceRequest =
       readonly type: "surface";
       readonly op: "attach";
       readonly surface: number;
-      readonly canvas: OffscreenCanvas;
+      readonly canvas: OffscreenCanvas | null;
       readonly size: DrawingSurfaceSize;
       readonly appearance: DrawingAppearance;
       /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
@@ -93,7 +103,7 @@ export interface DrawingSurfaceOptions {
 export interface DrawingThread {
   /** Hand a canvas's surface to the thread. Returns the id its painters name. */
   attach(
-    transfer: CanvasWorkerTransfer,
+    transfer: DrawingTarget,
     size: DrawingSurfaceSize,
     appearance: DrawingAppearance,
     events: DrawingSurfaceEvents,

@@ -3,15 +3,12 @@ import { bindStorageHost, type KeyValueStorage } from "./storage-host.ts";
 
 function memoryStore(values: Map<string, string>): KeyValueStorage {
   return {
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
       values.set(key, String(value));
     },
-    removeItem: (key) => {
+    delete: (key) => {
       values.delete(key);
     },
     clear: () => values.clear(),
@@ -23,6 +20,5 @@ export function bindTestStorage(local: Map<string, string>): () => void {
     local: memoryStore(local),
     session: memoryStore(new Map()),
     onLocalChange: () => () => {},
-    resetDatabases: async () => {},
   });
 }

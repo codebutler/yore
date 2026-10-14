@@ -6,21 +6,30 @@ import { MISSING_GLYPH_FACE, type NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
 
 type FontFamily = NonNullable<TypographyState["family"]>;
-const FONT_FAMILIES = new Set<string>([
-  "ui",
-  "mono",
-  "code",
-  "classic-mono",
-  "serif",
-  "display",
-  "workbench",
-  "technical",
-  "chat",
-  "handwriting",
-  "prose",
-]);
+// Keyed by the role type, so adding a typography role fails to compile here
+// until the collection knows it.
+const ROLES: Readonly<Record<FontFamily, true>> = {
+  ui: true,
+  mono: true,
+  code: true,
+  "classic-mono": true,
+  serif: true,
+  display: true,
+  workbench: true,
+  technical: true,
+  chat: true,
+  handwriting: true,
+  prose: true,
+};
+/** Every typography role a widget can name; a complete host registers a
+ *  stack for each. */
+export const NATIVE_FONT_ROLES = Object.freeze(Object.keys(ROLES) as FontFamily[]);
+const FONT_FAMILIES = new Set<string>(NATIVE_FONT_ROLES);
 function isFontFamily(value: string): value is FontFamily {
   return FONT_FAMILIES.has(value);
+}
+function documentKey(family: string): string {
+  return family.toLowerCase();
 }
 
 /** Owns the single provider shared by every native paragraph measure and paint path. */
@@ -29,34 +38,60 @@ export class NativeFontCollection {
   readonly #stacks = new Map<FontFamily, readonly string[]>();
   readonly #registered = new Set<string>();
   readonly #systemFamilies = new Map<string, readonly string[] | null>();
+  /** Document families bound to bundled faces (a host without system fonts). */
+  readonly #documentFamilies: Map<string, readonly string[]> | null;
   #disposed = false;
 
   constructor(kit: CanvasKit, assets: NativeFontAssets<FontFamily>) {
     const entries: [FontFamily, readonly string[]][] = [];
+    const faceFiles = (id: string): readonly ArrayBuffer[] => {
+      const files = assets.faces[id];
+      const list: readonly ArrayBuffer[] =
+        files === undefined ? [] : Array.isArray(files) ? files : [files as ArrayBuffer];
+      if (!list.length || list.some((file) => !file))
+        throw new Error(`Native font face ${id} is unavailable`);
+      return list;
+    };
+    const checkStack = (what: string, stack: readonly string[] | undefined) => {
+      if (!stack) throw new Error(`Native font stack ${what} is unavailable`);
+      if (!stack.length) throw new Error(`Native font stack ${what} is empty`);
+      if (new Set(stack).size !== stack.length)
+        throw new Error(`Native font stack ${what} contains duplicate faces`);
+      for (const id of stack) faceFiles(id);
+      return stack;
+    };
     for (const [role, stack] of Object.entries(assets.stacks)) {
       if (!isFontFamily(role)) throw new Error(`Unknown native font role ${role}`);
-      if (!stack) throw new Error(`Native font stack ${role} is unavailable`);
-      if (!stack.length) throw new Error(`Native font stack ${role} is empty`);
-      if (new Set(stack).size !== stack.length)
-        throw new Error(`Native font stack ${role} contains duplicate faces`);
-      for (const id of stack) {
-        if (!assets.faces[id]) throw new Error(`Native font face ${id} is unavailable`);
-      }
-      entries.push([role, stack]);
+      entries.push([role, checkStack(role, stack)]);
     }
+    const documents: [string, readonly string[]][] = [];
+    for (const [name, stack] of Object.entries(assets.documentFamilies ?? {})) {
+      if (!name || name.includes("\0")) throw new Error("Invalid document font family");
+      documents.push([documentKey(name), checkStack(`for document family ${name}`, stack)]);
+    }
+    this.#documentFamilies = assets.documentFamilies ? new Map() : null;
     this.provider = kit.TypefaceFontProvider.Make();
     try {
       const registered = this.#registered;
-      for (const [role, stack] of entries) {
-        for (const id of stack) {
-          if (registered.has(id)) continue;
+      // One family per face id: its first file adds the family, any further
+      // style file (a bold cut) joins it.
+      const register = (id: string) => {
+        if (registered.has(id)) return;
+        faceFiles(id).forEach((file, index) => {
           const count = this.provider.countFamilies();
-          this.provider.registerFont(assets.faces[id], id);
-          if (this.provider.countFamilies() !== count + 1)
+          this.provider.registerFont(file, id);
+          if (this.provider.countFamilies() !== count + (index === 0 ? 1 : 0))
             throw new Error(`Unable to load native font face ${id}`);
-          registered.add(id);
-        }
+        });
+        registered.add(id);
+      };
+      for (const [role, stack] of entries) {
+        for (const id of stack) register(id);
         this.#stacks.set(role, Object.freeze([...stack]));
+      }
+      for (const [name, stack] of documents) {
+        for (const id of stack) register(id);
+        this.#documentFamilies!.set(name, Object.freeze([...stack]));
       }
     } catch (error) {
       this.dispose();
@@ -83,14 +118,19 @@ export class NativeFontCollection {
     return this.#registered.has(MISSING_GLYPH_FACE.id) ? [MISSING_GLYPH_FACE.id] : null;
   }
 
-  /** Resolve an installed document family without changing semantic toolkit roles. */
+  /** Resolve a document's named family without changing semantic toolkit
+   *  roles: through the OS where the provider has system fonts, else through
+   *  the bundled document families the host bound (null: not one of them).
+   *  A host with neither cannot resolve names, and says so. */
   resolveSystemFamily(family: string): readonly string[] | null {
     if (this.#disposed) throw new Error("Native font collection is disposed");
     if (!family || family.includes("\0")) throw new Error("Invalid system font family");
     const cached = this.#systemFamilies.get(family);
     if (cached !== undefined) return cached;
-    if (!this.provider.registerSystemFamily)
-      throw new Error("System font family resolution is unavailable");
+    if (!this.provider.registerSystemFamily) {
+      if (!this.#documentFamilies) throw new Error("System font family resolution is unavailable");
+      return this.#documentFamilies.get(documentKey(family)) ?? null;
+    }
     let index = this.#systemFamilies.size;
     let alias = `yore-document-font-${index}`;
     while (this.#registered.has(alias)) alias = `yore-document-font-${++index}`;
@@ -116,6 +156,7 @@ export class NativeFontCollection {
     this.#disposed = true;
     this.#stacks.clear();
     this.#systemFamilies.clear();
+    this.#documentFamilies?.clear();
     this.#registered.clear();
     this.provider.delete();
   }

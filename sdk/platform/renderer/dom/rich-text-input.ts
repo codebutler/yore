@@ -1,3 +1,4 @@
+import { preparePastedText } from "../../clipboard.ts";
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { hostsEnabled } from "./compositor.ts";
@@ -223,8 +224,10 @@ export class RichTextInputReceiver {
         if (input.readOnly) return;
         try {
           if (!event.clipboardData) throw new Error("Rich paste has no clipboard data");
-          const html = event.clipboardData.getData("text/html");
-          const text = event.clipboardData.getData("text/plain");
+          let html = event.clipboardData.getData("text/html");
+          const raw = event.clipboardData.getData("text/plain");
+          const text = preparePastedText(raw);
+          if (text !== raw) html = "";
           const verdict = this.paste({ text, html, shift: this.#shiftHeld });
           if (verdict === "cancel") return;
           if (verdict === "default" && !html && !text && event.clipboardData.files.length)

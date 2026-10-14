@@ -62,7 +62,7 @@ export class Input extends TextControl {
   }
 
   /** `"color"` is deliberately absent — use the toolkit's `ColorPicker`. */
-  type(value: "text" | "search" | "url" | "date" | "time" | "number" | "range" | "password"): this {
+  type(value: "text" | "search" | "url" | "date" | "time" | "number" | "password"): this {
     return this.control({ inputType: value });
   }
 

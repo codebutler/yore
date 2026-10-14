@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Slider } from "../../gui/internal/widgets/slider.ts";
+import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -211,6 +214,24 @@ test("a semantic no-drag affordance owns its pointer stream inside a titleless f
     expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
   } finally {
     f.dispose();
+  }
+});
+
+test("pointer-owning controls never start a frame drag: the kernel marks them, not a renderer list", () => {
+  for (const make of [() => new Button("OK"), () => new Checkbox(), () => new Slider()]) {
+    const f = fixture();
+    try {
+      const control = make().w(40).h(40);
+      expect(control.state.interactions.dragBlock).toBe(true);
+      f.child.child(control);
+      f.root.flush();
+      f.pointer();
+      f.pointer({ type: "move", x: 40, y: 40 });
+      f.pointer({ type: "up", x: 40, y: 40, buttons: 0 });
+      expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+    } finally {
+      f.dispose();
+    }
   }
 });
 

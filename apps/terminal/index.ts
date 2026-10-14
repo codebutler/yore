@@ -21,7 +21,7 @@ import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver, type NewTabOpts } from "./terminal-window.ts";
 import { createCommandSession, type CommandRunner } from "./command-session.ts";
-import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
+import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
 
 // `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
@@ -49,11 +49,10 @@ export function create() {
 
   // A tab torn off onto the desktop: a new Terminal window, at the drop
   // point, whose only tab is the dragged one — still running.
-  const windowHost: DocumentWindowHost = {
-    async open(request) {
-      await makeTerminalWindow(undefined, { tab: request.tab, rect: request.rect });
-    },
-  };
+  async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
+    await makeTerminalWindow(undefined, { tab: request.tab, rect: request.rect });
+  }
+  const windowHost = (request: DocumentTearOffRequest): void => void openTornOff(request);
 
   async function makeTerminalWindow(
     firstShell?: string,

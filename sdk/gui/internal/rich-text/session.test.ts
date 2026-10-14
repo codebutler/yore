@@ -627,6 +627,19 @@ test("inline insertion sanitizes before adding caret boundaries and is one undo 
   expect(typed.document.current.html).toContain("</svg>\u200bXb</p>");
 });
 
+test("inline insertion pads only its objects with caret boundaries", () => {
+  const owner = new RichEditingSession("<P>ab</P>", options);
+  const inserted = apply(owner, {
+    type: "insert-inline",
+    range: { from: 1, to: 1 },
+    html: '<svg class="fancytext"><text>Art</text></svg> <a href="#notes">notes.txt</a>',
+  });
+  expect(inserted.document.current.html).toBe(
+    '<p>a\u200b<svg class="fancytext"><text>Art</text></svg>\u200b <a href="#notes">notes.txt</a>b</p>',
+  );
+  expect(inserted.document.undo.length).toBe(1);
+});
+
 test("sanitized-empty inline insertion preserves source, selection and history", () => {
   const owner = new RichEditingSession("<P>abc</P>", options);
   apply(owner, { type: "select", selection: { anchor: 0, focus: 2 } });

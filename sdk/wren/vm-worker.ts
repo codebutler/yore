@@ -45,6 +45,7 @@ let local: LocalLoader | null = null;
 // Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
 // with the first one, and work waits for a surface still being attached.
 const surfaces = createSurfaceHost({
+  picture: (surface, value) => scope.postMessage({ type: "drawing-picture", surface, value }),
   trace: (text) => scope.postMessage({ type: "drawTrace", text }),
   pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
   failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),

@@ -506,12 +506,33 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
   "select",
 ]);
 
+let setDesign: (widget: Widget, value: boolean) => void;
+let readDesign: (widget: Widget) => boolean;
+
+/** Internal (the designer): presents `widget` on an inert design surface,
+ *  or takes it off one. Programs never call it. */
+export function setWidgetDesignMode(widget: Widget, value: boolean): void {
+  setDesign(widget, value);
+}
+
+/** Internal: whether a designer is presenting `widget`. */
+export function widgetDesignMode(widget: Widget): boolean {
+  return readDesign(widget);
+}
+
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
  * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
+  static {
+    setDesign = (widget, value) => {
+      widget.#designMode = value;
+      widget.designModeChanged(value);
+    };
+    readDesign = (widget) => widget.#designMode;
+  }
   #designMode = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
@@ -545,18 +566,10 @@ export class Widget extends WidgetNode {
     if (CONTAINING_RECIPES.has(recipe)) this.relative();
   }
 
-  /** The per-widget context supplied by a designer before the widget mounts.
-   *  @wren-hidden The designer, not user code, owns this context. */
-  designMode(value: boolean): this {
-    this.#designMode = value;
-    return this;
-  }
-
-  /** Whether this widget is being presented on an inert design surface.
-   *  @wren-hidden The designer, not user code, owns this context. */
-  isDesignMode(): boolean {
-    return this.#designMode;
-  }
+  /** A designer presented the widget on its inert surface, or took it off
+   *  (`setWidgetDesignMode`). A widget with live behaviour a designer must
+   *  stop (a blinking cursor, input) answers here. */
+  protected designModeChanged(_value: boolean): void {}
 
   /** Authored paint stays separate from the currently presented animation pose. */
   protected override paint(changes: Partial<PaintState>): this {
@@ -1107,8 +1120,8 @@ export class Widget extends WidgetNode {
       .map((node) => widgetKernel(node).state.layout.zIndex ?? 0);
   }
 
-  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default). */
-  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
+  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default). */
+  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
     const mode = this.state.layout.mode;
@@ -1122,7 +1135,6 @@ export class Widget extends WidgetNode {
         : this.inlineFlex();
     }
     if (value === "grid") return this.layout({ mode: "grid" });
-    if (value === "contents") return this.layout({ mode: "contents" });
     return this;
   }
 
@@ -2248,14 +2260,14 @@ export class Widget extends WidgetNode {
     return this.paint({ pointerEvents: value });
   }
 
-  /** What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom). */
-  touchAction(value: "auto" | "none" | "manipulation"): this {
-    return this.paint({ touchAction: value });
+  /** Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false). */
+  ownsTouch(value = true): this {
+    return this.paint({ ownsTouch: value || undefined });
   }
 
   /** Stops the user selecting the widget's text. */
   noSelect(): this {
-    return this.paint({ userSelect: "none" });
+    return this.paint({ selectableText: false });
   }
 
   /**
@@ -2311,7 +2323,7 @@ export class Widget extends WidgetNode {
         }
       });
     }
-    return this.touchAction("none").noSelect();
+    return this.ownsTouch().noSelect();
   }
 
   /** Keeps a press on this widget (a tab's close button) from dragging the reorder item around it. */
@@ -2321,7 +2333,7 @@ export class Widget extends WidgetNode {
 
   /** Lets the user select and copy the widget's text. */
   selectable(): this {
-    return this.paint({ userSelect: "text" });
+    return this.paint({ selectableText: true });
   }
 
   /** Scales the widget's pictures up in sharp pixels. */

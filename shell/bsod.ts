@@ -25,6 +25,14 @@ export interface FaultHost {
 
 let shown = false;
 let activeSurface: Surface | null = null;
+let report: { name: string; message: string; source: string } | null = null;
+
+/** What the crash screen is showing, or null while the desktop is up. Read by
+ * diagnostics (the renderer parity harness) that must not screenshot it as if
+ * it were the desktop. */
+export function crashScreenReport(): { name: string; message: string; source: string } | null {
+  return shown ? report : null;
+}
 
 // NT's blue screen: solid #0000AA whatever the theme, white technical text.
 const BSOD_BLUE = Color.hex("#0000AA");
@@ -61,6 +69,7 @@ function showBlueScreen(
 ): void {
   if (shown) return;
   shown = true;
+  report = { name, message, source };
 
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);

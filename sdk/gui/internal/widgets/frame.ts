@@ -1,9 +1,7 @@
 // Frame — the one box with a border and a title (toolkit consolidation PR 5:
 // it replaced GroupBox, Fieldset and Panel). The group box's border and
-// legend are a face drawn behind the frame's children (a fieldset of its
-// own), so a child placed at x, y measures from the frame's top-left — a
-// fieldset holding the children would measure placed ones from below its
-// legend. The other looks style the frame itself.
+// title are painted behind its children; placed children measure from the
+// frame’s top-left. The other looks style the frame itself.
 
 import type { Color } from "../../../std/color.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -61,18 +59,20 @@ export class Frame extends Widget {
   constructor(title = "") {
     super("box");
     this.#legend = new Text()
-      .style("legend")
+      .style("body")
+      .absolute()
+      .top(0)
       .size(14)
       .foreground(foregroundColor(0.7))
       .padY(0)
       .padX(4);
-    this.#face = new FrameFace()
+    this.#face = new FrameFace(this.#legend.id)
       .absolute()
       .inset(0)
       .m(0)
       .padY(0)
       .boxBorder()
-      .border(foregroundColor(0.35))
+      .frameColor(foregroundColor(0.35))
       .noPointer()
       .ariaHidden()
       .child(this.#legend);
@@ -85,7 +85,9 @@ export class Frame extends Widget {
   /** The face, caption and band: what the frame draws, kept before the
    *  children whatever a caller does with them. */
   #chrome(): WidgetNode[] {
-    return [this.#face, this.#caption, this.#band].filter((n): n is Widget => n !== null);
+    return [this.#face, this.#caption, this.#band].filter(
+      (n): n is NonNullable<typeof n> => n !== null,
+    );
   }
 
   /** The caption (a panel's) or band (a section's), made for the look. */
@@ -212,7 +214,7 @@ export class Frame extends Widget {
 
   /** Sets the colour of a group box's border. */
   frameColor(color: Color): this {
-    this.#face.border(color);
+    this.#face.frameColor(color);
     return this;
   }
 
@@ -258,7 +260,7 @@ export class Frame extends Widget {
   /** Sets the left and right padding; a group box's legend keeps to it, as
    *  a fieldset's does (inside the 1px border). */
   override padX(value: number): this {
-    this.#face?.padX(Math.max(0, value - 1));
+    this.#legend?.left(value);
     return super.padX(value);
   }
 

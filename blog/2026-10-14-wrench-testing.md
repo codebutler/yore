@@ -3,7 +3,7 @@ title: "Testing Wrench Programs from Inside Wrench"
 date: 2026-10-14T20:35:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_56b5a171-7397-457a-9c6d-714bc2b664b0
-pr: https://github.com/codebutler/pc/pull/1670
+pr: https://github.com/codebutler/pc/pull/1703
 tags: [wrench, wren, testing, snapshots, skia]
 summary: >
   Wrench programs can now test themselves: testie-compatible suites, form

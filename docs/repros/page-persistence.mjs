@@ -1,12 +1,16 @@
-// Run through pinned agent-browser eval in an isolated test profile.
+// Opening and closing Page leaves the source bytes exact; an edit saves on
+// close, keeps the record's id and reopens as saved. Renderer-neutral: the
+// browser runs
+//   (async()=>(await import('/docs/repros/page-persistence.mjs')).probePersistence())()
+// and scripts/native/page-repros-gpu.test.ts runs it natively.
 // Writes only /Home/Documents/Page persistence verification.
-(async () => {
-  const files = await import("/sdk/system/files.ts");
-  const apps = await import("/sdk/system/apps.ts");
-  const windows = await import("/sdk/system/windows.ts");
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+export async function probePersistence() {
+  const files = await import("../../sdk/system/files.ts");
+  const apps = await import("../../sdk/system/apps.ts");
+  const windows = await import("../../sdk/system/windows.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
   const path = "/Home/Documents/Page persistence verification";
   const original = "<P title='source quoting'>Unchanged &amp; exact</P>";
   const record = await files.write(path, { type: "page", creator: "page", body: original });
@@ -23,7 +27,7 @@
   const closed = await windows.closeWindow(e.win);
   await app.openFile({ path });
   e = entry();
-  e.surface.setHtml("<p>Edited אבג 👩🏽‍💻</p>");
+  await e.surface.receiveHtml("<p>Edited אבג 👩🏽‍💻</p>");
   const expected = e.surface.getHtml();
   e.driver.scheduleSave();
   const editedClosed = await windows.closeWindow(e.win);
@@ -39,4 +43,4 @@
     reopened: e.surface.getHtml() === expected,
     body: saved.body,
   };
-})();
+}

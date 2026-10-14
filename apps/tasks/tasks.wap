@@ -257,22 +257,21 @@ forms:
           for (task in all) {
             var completed = task["done"] == true
             var when = task["due"]
-            var whenKey = TaskDates.key(when)
             if (completed) {
               done = done + 1
             } else {
               active = active + 1
-              if (whenKey > 0 && whenKey <= todayKey) due = due + 1
+              if (TaskDates.dueToday(when, todayKey)) due = due + 1
             }
             var include = _filter == "done" ? completed :
               _filter == "all" ? !completed :
-              _filter == "today" ? !completed && whenKey > 0 && whenKey <= todayKey :
-              !completed && whenKey > todayKey
+              _filter == "today" ? !completed && TaskDates.dueToday(when, todayKey) :
+              !completed && TaskDates.upcoming(when, todayKey)
             if (include) rows.add(task)
           }
           rows.sort {|a, b|
-            var ad = a["due"] == null ? 99991231 : TaskDates.key(a["due"])
-            var bd = b["due"] == null ? 99991231 : TaskDates.key(b["due"])
+            var ad = TaskDates.sortKey(a["due"])
+            var bd = TaskDates.sortKey(b["due"])
             ad == bd ? a["createdAt"] < b["createdAt"] : ad < bd
           }
           var items = []
@@ -438,9 +437,29 @@ modules:
         static pad(n) { n < 10 ? "0%(n)" : n.toString }
         static fromDate(d) { "%(d.year)-%(pad(d.month))-%(pad(d.day))" }
         static key(due) {
-          if (due == null || due == "") return 0
-          var value = Num.fromString(due.split("-").join(""))
-          return value == null ? 0 : value
+          if (!(due is String) || due.count != 10 || due[4] != "-" || due[7] != "-") return 0
+          for (i in 0..9) {
+            if (i != 4 && i != 7 && Num.fromString(due[i]) == null) return 0
+          }
+          var year = Num.fromString(due[0..3])
+          var month = Num.fromString(due[5..6])
+          var day = Num.fromString(due[8..9])
+          if (year < 1 || month < 1 || month > 12) return 0
+          var days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+          var maxDay = days[month - 1]
+          var leap = year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)
+          if (month == 2 && leap) maxDay = 29
+          if (day < 1 || day > maxDay) return 0
+          return year * 10000 + month * 100 + day
+        }
+        static dueToday(due, todayKey) {
+          var whenKey = key(due)
+          return whenKey > 0 && whenKey <= todayKey
+        }
+        static upcoming(due, todayKey) { key(due) > todayKey }
+        static sortKey(due) {
+          var whenKey = key(due)
+          return whenKey == 0 ? 99991231 : whenKey
         }
         static today { fromDate(Date.now()) }
         static tomorrow {
@@ -536,6 +555,7 @@ modules:
           start()
           var title = text.trim()
           if (title == "") return null
+          if (due != null && TaskDates.key(due) == 0) return null
           _sequence = _sequence + 1
           var id = "task-%(Date.now().epoch)-%(_sequence)"
           var task = {"id": id, "text": title, "done": false, "due": due,
@@ -551,6 +571,7 @@ modules:
         update(id, patch) {
           start()
           if (!_slots.containsKey(id)) return null
+          if (patch.containsKey("due") && patch["due"] != null && TaskDates.key(patch["due"]) == 0) return null
           var slot = _slots[id]
           var task = {}
           for (key in slot["task"].keys) task[key] = slot["task"][key]
@@ -598,7 +619,13 @@ modules:
       }
 
       class Verbs {
-        static add(args) { TaskStore.shared.create(args["title"], args.containsKey("due") ? args["due"] : null) }
+        static add(args) {
+          var due = args.containsKey("due") ? args["due"] : null
+          if (due != null && TaskDates.key(due) == 0) {
+            return {"$error": {"code": "BAD_ARGS", "message": "Due date must be YYYY-MM-DD"}}
+          }
+          return TaskStore.shared.create(args["title"], due)
+        }
         static complete(args) {
           TaskStore.shared.start()
           if (TaskStore.shared.get(args["id"]) == null) {

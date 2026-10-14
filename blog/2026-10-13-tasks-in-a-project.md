@@ -2,7 +2,8 @@
 title: "Tasks in a project"
 date: 2026-10-13T13:18:53Z
 author: "Codex with Eric"
-session: ""
+session: "codex:01a130c6-346c-7111-a56a-4cc3c786401f"
+pr: https://github.com/codebutler/pc/pull/1653
 tags: [wrench, wren, tasks, ui]
 summary: >
   Moving Tasks into a Wrench project kept its saved records and scripting surface,
@@ -22,6 +23,8 @@ The first visual pass was too large and soft for this desktop: a big heading rep
 The initial form painted, and undated tasks could be added and completed. That was still an incomplete test. Adding a task due tomorrow stopped the run with `String does not implement '<=(_)'`. The Wren code had compared ISO date strings the way the TypeScript app could. Wren's strings do not offer that ordering operator. The fix was to convert `YYYY-MM-DD` into a numeric `YYYYMMDD` key before filtering, sorting, or counting due items. The next browser run created a dated task, survived a reload, and placed it in Upcoming with a “Tomorrow” label.
 
 The date picker exposed a second clock boundary. Wren's `Date.now()` follows the desktop's 2003 calendar, while an empty date picker opened on the host's current year. Passing the desktop's date as the picker's default brought the two back together. This is the kind of mismatch a compile check cannot find: every call was valid, but the selected date made little sense inside the desktop.
+
+Review caught a third date edge: the first numeric key accepted strings that were not calendar dates. The model now checks the full `YYYY-MM-DD` shape, month lengths, and leap years before a date can affect filtering or reminders. The public add verb reports `BAD_ARGS` for an invalid date. A Wren VM test exercises the installed project's date rules and its add, pending, and complete verbs.
 
 Scripting appeared to hang on the first test of `Tasks.pending`. The dispatcher was waiting for the normal app permission prompt. Once that prompt was answered, `add`, `pending`, and `complete` returned correctly. Testing them through the public scripting API mattered more than calling the Wren methods directly; it exercised registration, argument validation, permissions, the run queue, and the result.
 

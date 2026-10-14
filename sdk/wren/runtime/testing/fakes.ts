@@ -69,7 +69,10 @@ export interface FakeClock {
   now(): number;
   /** Set the instant; every live timer then counts its interval from it (no catching up). */
   set(epochMs: number): void;
-  /** Move time on: timers due by then fire in due order (an `every` re-arms, an `after` runs once). */
+  /** Move time on: timers due by then fire in due order (an `every` re-arms,
+   *  an `after` runs once). A block that fails rejects it with
+   *  `advance <ms> failed: <the program's error>`, the clock left at that
+   *  timer's instant. */
   advance(ms: number): Promise<void>;
 }
 
@@ -142,8 +145,18 @@ export interface FakeTimer {
 export interface FakeTimerHost {
   /** The form whose code runs now: a timer made now belongs to it. */
   currentForm(): string | null;
-  /** Run one firing of `timer` (its block, its Tick handlers) and settle what it started. */
-  fire(timer: FakeTimer): Promise<number>;
+  /** Run one firing of `timer` (its block, its Tick handlers) and settle
+   *  what it started: its result (nonzero when a block it ran failed) and
+   *  the program's error text for it. */
+  fire(timer: FakeTimer): Promise<FakeTimerFiring>;
+}
+
+/** How one firing of a timer went. */
+export interface FakeTimerFiring {
+  /** 0, or the nonzero result of a block that failed. */
+  readonly result: number;
+  /** The program's error messages for a failed firing ("" when it ran clean). */
+  readonly error: string;
 }
 
 export interface FakeTimerTable {
@@ -222,7 +235,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     fire: async (t) => {
       t.fn?.({});
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
-      return 0;
+      return { result: 0, error: "" };
     },
   };
   const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
@@ -272,7 +285,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       const t = timerList.find((x) => x.id === id);
       if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
       if (t.kind === "after") t.live = false;
-      return fireVia(t);
+      return (await fireVia(t)).result;
     },
     attach: (host) => void timerHosts.push(host),
     detach(host) {
@@ -302,7 +315,10 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         nowMs = Math.max(nowMs, next.due);
         if (next.kind === "after") next.live = false;
         else next.due += Math.max(next.ms, 1);
-        await fireVia(next);
+        // A block that fails fails the advance, with the program's error:
+        // the same whether a form's advance or Fake.clock's moved the time.
+        const { result, error } = await fireVia(next);
+        if (result !== 0) throw new Error(`advance ${ms} failed: ${error || `result ${result}`}`);
       }
       nowMs = end;
     },

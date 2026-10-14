@@ -1158,6 +1158,31 @@ class Form1 is Form {
   return wireByName(replaceForm(p, "f_1", doc));
 }
 
+test("a timer's runtime error fails Fake.clock.advance as it fails form.advance", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun, Fake
+Testie.test("Errors") {|it|
+  it.should("fail form.advance") {
+    var f = TestRun.start()
+    f.click("boom")
+    f.advance(50)
+  }
+  it.should("fail Fake.clock.advance") {
+    var f = TestRun.start()
+    f.click("boom")
+    Fake.clock.advance(50)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["fail form.advance", "fail", "advance 50 failed: kaboom"],
+    ["fail Fake.clock.advance", "fail", "advance 50 failed: kaboom"],
+  ]);
+}, 20000);
+
 test("Fake.clock.set far ahead re-bases the timers: no catching up", async () => {
   const results = await runWren(
     drivenProject(),

@@ -765,13 +765,18 @@ export async function startProgramHost(
   // the form whose code made it, and its interpret is awaited.
   const timerHost: FakeTimerHost = {
     currentForm: () => currentForm,
-    fire(t) {
+    async fire(t) {
+      const before = vm.errors().length;
       blockForm = t.formId;
       t.fn?.({});
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
       blockForm = null;
       // Its block's interpret is queued with the rest (callbacks.fire).
-      return settled();
+      const result = await settled();
+      if (result === 0) return { result, error: "" };
+      const added = vm.errors().slice(before);
+      const runtime = added.filter((e) => e.type === 1);
+      return { result, error: (runtime.length ? runtime : added).map((e) => e.message).join("; ") };
     },
   };
   fakes.timers.attach(timerHost);

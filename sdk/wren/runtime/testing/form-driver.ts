@@ -62,12 +62,12 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
 }
 
 /** Move the program's clock on; a timer's block that aborts fails the
- *  advance with its message. */
+ *  advance with its message (the fake clock's own failure, the same one
+ *  Fake.clock.advance raises). */
 function advanceOn(host: ProgramHost, ms: number): Promise<void> {
   return actOn(host, `advance ${ms}`, async () => {
-    const before = host.vm.errors().length;
     await host.fakes.clock.advance(ms);
-    return host.vm.errors().length > before ? 1 : 0;
+    return 0;
   });
 }
 

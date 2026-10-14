@@ -7,7 +7,7 @@ function attachTrivial(f: Fakes) {
     currentForm: () => null,
     fire: async (t: { fn: ((a: Record<string, never>) => void) | null }) => {
       t.fn?.({});
-      return 0;
+      return { result: 0, error: "" };
     },
   };
   f.timers.attach(host);
@@ -65,7 +65,7 @@ describe("fakes", () => {
       currentForm: () => null,
       fire: async () => {
         fired.push(f.clock.now() - start);
-        return 0;
+        return { result: 0, error: "" };
       },
     });
     const timer = f.timers.make("timer", 100, null) as unknown as {
@@ -76,6 +76,18 @@ describe("fakes", () => {
     timer.props.enabled.set(true);
     await f.clock.advance(250);
     expect(fired).toEqual([1100, 1200]);
+  });
+
+  test("a timer whose firing fails rejects the advance with the host's error text", async () => {
+    const f = createFakes();
+    const start = f.clock.now();
+    f.timers.attach({
+      currentForm: () => null,
+      fire: async () => ({ result: 1, error: "kaboom" }),
+    });
+    f.timers.make("after", 10, null);
+    await expect(f.clock.advance(50)).rejects.toThrow("advance 50 failed: kaboom");
+    expect(f.clock.now() - start).toBe(10);
   });
 
   test("a timer belongs to the host that attached; detach drops it", async () => {

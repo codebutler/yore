@@ -67,6 +67,7 @@ const startInstant = () => new Date(2003, 8, 23, 10, 8, 30).getTime();
 export interface FakeClock {
   /** Epoch ms the program's Date reads; fixed at 2003-09-23 10:08:30 local by default (test-run's instant). */
   now(): number;
+  /** Set the instant; every live timer then counts its interval from it (no catching up). */
   set(epochMs: number): void;
   /** Move time on: timers due by then fire in due order (an `every` re-arms, an `after` runs once). */
   advance(ms: number): Promise<void>;
@@ -284,7 +285,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
 
   const clock: FakeClock = {
     now: () => nowMs,
-    set: (epochMs) => void (nowMs = epochMs),
+    set(epochMs) {
+      nowMs = epochMs;
+      // Every live timer counts its interval from the new now, as re-enabling
+      // one does: setting the date a year on must not fire an `every` once
+      // per interval of that year at the next advance.
+      for (const t of timerList) if (t.live) t.due = nowMs + Math.max(t.ms, 1);
+    },
     async advance(ms) {
       const end = nowMs + ms;
       for (;;) {

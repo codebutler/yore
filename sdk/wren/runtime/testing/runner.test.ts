@@ -1126,3 +1126,56 @@ Testie.test("Hidden") {|it|
   );
   expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
 }, 20000);
+
+/** Form1 with a `hide` button that hides the form, a `boom` button whose
+ *  timer aborts, and a 100 ms `every` that counts into a file. */
+function drivenProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["hide", 10],
+    ["boom", 40],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    __ticks = 0
+    Timers.every(100) {
+      __ticks = __ticks + 1
+      Files.writeText("/Home/ticks.txt", "%(__ticks)")
+    }
+  }
+  hide_Click() { this.hide() }
+  boom_Click() { Timers.after(10) { Fiber.abort("kaboom") } }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("Fake.clock.set far ahead re-bases the timers: no catching up", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Set") {|it|
+  it.should("fire once per interval from the new now") {
+    var f = TestRun.start()
+    Fake.clock.set(Fake.clock.now + 365 * 24 * 3600 * 1000)
+    f.advance(99)
+    Expect.value(Fake.files.exists("/Home/ticks.txt")).toBe(false)
+    f.advance(1)
+    Expect.value(Fake.files.read("/Home/ticks.txt")).toEqual("1")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["fire once per interval from the new now", "pass", undefined],
+  ]);
+}, 20000);

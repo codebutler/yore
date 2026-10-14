@@ -21,7 +21,7 @@ export const FakeClock = defineClass("FakeClock", {
       t.void,
       "Sets the clock to an instant, in milliseconds since 1970 (a Date's `epoch`, as `Date.now().epoch`).",
       {
-        docs: '```wren\nimport "system/testing" for Fake\nFake.clock.set(60000)\nSystem.print(Fake.clock.now) //> 60000\n```',
+        docs: 'The program\'s timers count their intervals from the new instant, so\nsetting the date a year on does not fire a repeating timer for every\ninterval of that year.\n\n```wren\nimport "system/testing" for Fake\nFake.clock.set(60000)\nSystem.print(Fake.clock.now) //> 60000\n```',
       },
     ),
     advance: method(

@@ -747,6 +747,10 @@ export class FakeClock {
   /**
    * Sets the clock to an instant, in milliseconds since 1970 (a Date's `epoch`, as `Date.now().epoch`).
    *
+   * The program's timers count their intervals from the new instant, so
+   * setting the date a year on does not fire a repeating timer for every
+   * interval of that year.
+   *
    * @example
    * ```wren
    * import "system/testing" for Fake

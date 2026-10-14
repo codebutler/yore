@@ -1,0 +1,51 @@
+apps/filer/file-url.ts
+  s_ebb24d71a69d08::t_33160d82a7a239 1-16
+apps/filer/manifest.ts
+  s_ebb24d71a69d08::t_33160d82a7a239 12-15
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_ebb24d71a69d08::t_5b4044a6bf4486 412-413,416,422-424
+  s_ebb24d71a69d08::t_07074f794f1be2 425-426
+sdk/platform/renderer/rich-picture.test.ts
+  s_ebb24d71a69d08::t_d8920ee47210d0 18-23
+  s_ebb24d71a69d08::t_2b6045a3b9c571 1-17,24-62
+apps/page/page-model.test.ts
+  s_ebb24d71a69d08::t_0cbd505a2017a9 95-96
+  s_ebb24d71a69d08::t_bf3a311fe030bc 83-94,97-117
+  s_ebb24d71a69d08::t_ba2d5543be8efa 12-15
+apps/page/page-model.ts
+  s_ebb24d71a69d08::t_d8920ee47210d0 109-110,117-120
+  s_ebb24d71a69d08::t_edd5e2565bae80 39-40,63-108,111-112,116,121-127
+  s_ebb24d71a69d08::t_0cbd505a2017a9 113-115
+  s_ebb24d71a69d08::t_0b28ac898aa356 128
+apps/page/driver.ts
+  s_ebb24d71a69d08::t_5b4044a6bf4486 23,47-49,153-158,362-394,561
+apps/filer/index.ts
+  s_ebb24d71a69d08::t_33160d82a7a239 13-15,41-43,45-56
+apps/filer/file-url.test.ts
+  s_ebb24d71a69d08::t_bf3a311fe030bc 1-14,16,19-20
+  s_ebb24d71a69d08::t_ba2d5543be8efa 15,17-18
+docs/wren/SIGNATURES.md
+  s_ebb24d71a69d08::t_fbdd7c6fbaa4a0 290
+docs/wren/declarations/gui/content.wren
+  s_ebb24d71a69d08::t_32c9b84c0ddc60 782-784
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_ebb24d71a69d08::t_333491f66c0308 293
+sdk/wren/generated/gui/content/host.ts
+  s_ebb24d71a69d08::t_c63f8a20f2814b 483
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4ba89202b6949e91e5a24b6442c80b2a4af7a18",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

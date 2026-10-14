@@ -1,0 +1,111 @@
+sdk/wren/runtime/controls/widget-control.ts
+  s_14381e875138e7::t_809473c56f4541 54,506
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_14381e875138e7::t_809473c56f4541 81-82
+docs/terminal.md
+  s_14381e875138e7::t_db925d8f840575 1339-1340,1371
+sdk/wren/generated/gui/tools/DocumentTearOffRequest.ts
+  s_14381e875138e7::t_0e09fd837c9000 1-29
+apps/surf/view.ts
+  s_14381e875138e7::t_72100675896b38 50,90,440
+  s_14381e875138e7::t_32a76600f2a4d9 442-445
+sdk/wren/generated/gui/tools/DocumentLayout.ts
+  s_14381e875138e7::t_d1485fb892ea67 235-237,242-244
+  s_14381e875138e7::t_0e09fd837c9000 16-17,150,217,232-234,238-241,245
+apps/terminal/terminal-window.ts
+  s_14381e875138e7::t_a05a7a688beb53 145-147
+apps/spin/view.ts
+  s_14381e875138e7::t_32a76600f2a4d9 401-406
+sdk/wren/generated/gui/tools/host.ts
+  s_14381e875138e7::t_0e09fd837c9000 863-872
+sdk/gui/document-layout.ts
+  s_14381e875138e7::t_31235188681745 15-17
+  s_14381e875138e7::t_0e09fd837c9000 18
+sdk/wren/generated/gui/tools/DocumentLayoutPaneNeededEvent.ts
+  s_14381e875138e7::t_0e09fd837c9000 18
+apps/filer/view.test.ts
+  s_14381e875138e7::t_72100675896b38 47,89
+apps/filer/view.ts
+  s_14381e875138e7::t_32a76600f2a4d9 207-210
+  s_14381e875138e7::t_72100675896b38 21,75,202
+apps/terminal/index.ts
+  s_14381e875138e7::t_72100675896b38 24,52-54
+  s_14381e875138e7::t_a05a7a688beb53 55
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_14381e875138e7::t_0e09fd837c9000 201-205
+  s_14381e875138e7::t_569784edfca4eb 200
+sdk/wren/generated/gui/tools/DocumentTearOffRestore.ts
+  s_14381e875138e7::t_0e09fd837c9000 1-18
+apps/wrench/view.ts
+  s_14381e875138e7::t_32a76600f2a4d9 4059
+  s_14381e875138e7::t_a05a7a688beb53 3979,3982
+  s_14381e875138e7::t_110f32719c2d8a 198,4022,4057
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_0e09fd837c9000 4658,4669,4674-4675,4814-4830,4860-4875,5012
+sdk/wren/generated/gui/tools/DocumentWindowRect.ts
+  s_14381e875138e7::t_0e09fd837c9000 1-19
+apps/surf/index.ts
+  s_14381e875138e7::t_72100675896b38 14,36-43
+  s_14381e875138e7::t_a05a7a688beb53 44
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_14381e875138e7::t_655a6e9916f9be 15,457,670-675,691-696
+  s_14381e875138e7::t_32a76600f2a4d9 155-160,199-200,345-346,451-456
+  s_14381e875138e7::t_216785440a9e1c 666-669,676-690,697-716
+  s_14381e875138e7::t_a2cef00694cf38 416,440,447
+sdk/system/windows/toolkit-app.ts
+  s_14381e875138e7::t_110f32719c2d8a 427-428,458-462,464-495,497,500-520,522-553
+  s_14381e875138e7::t_31235188681745 25,442,445,454,456-457
+  s_14381e875138e7::t_a05a7a688beb53 463
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_db925d8f840575 833-836,840-841,847-855
+sdk/wren/generated/gui/tools/index.ts
+  s_14381e875138e7::t_0e09fd837c9000 32-33,37-38,90-91,95-96,122,154-155,159-160
+apps/filer/filer-window.ts
+  s_14381e875138e7::t_72100675896b38 30,46-70
+  s_14381e875138e7::t_a05a7a688beb53 71
+sdk/wren/generated/gui/tools/DocumentTabMenuRequest.ts
+  s_14381e875138e7::t_0e09fd837c9000 1-24
+sdk/gui/internal/widgets/document-layout-persist.test.ts
+  s_14381e875138e7::t_71a24e67c935a7 225
+  s_14381e875138e7::t_32a76600f2a4d9 63-64,283-286
+  s_14381e875138e7::t_a2cef00694cf38 19,50,58-61,65,140-141,280,282
+  s_14381e875138e7::t_655a6e9916f9be 148-169
+sdk/gui/internal/widgets/widget.ts
+  s_14381e875138e7::t_809473c56f4541 503-516,523-529,558-561
+sdk/wren/gen/no-hidden.test.ts
+  s_14381e875138e7::t_3283538c38bd73 1-37
+apps/terminal/view.ts
+  s_14381e875138e7::t_72100675896b38 21,40,83
+sdk/gui/internal/widgets/document-layout.ts
+  s_14381e875138e7::t_8bec14f74b285e 584-586
+  s_14381e875138e7::t_d1485fb892ea67 515-531,539-541,543-552
+  s_14381e875138e7::t_0e09fd837c9000 136,140-151
+  s_14381e875138e7::t_c59ba5a1384167 630,832
+  s_14381e875138e7::t_fda0cab1dbefc1 125-131,133,135,139,154-159,162-175,291,299,306-307,432-433,508-513,532-535,553-554,591-592,610,629,631,634-643,645-653,690-691,693,831,833-834,1050-1054,1058,1112,1114-1115,1117,1173-1175,1265
+sdk/gui/tools.ts
+  s_14381e875138e7::t_31235188681745 121-123
+  s_14381e875138e7::t_0e09fd837c9000 124
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_14381e875138e7::t_809473c56f4541 38,44
+  s_14381e875138e7::t_129abcaad99d68 15
+.claude/rules/wren.md
+  s_14381e875138e7::t_db925d8f840575 750-754
+docs/wren/declarations/gui/tools.wren
+  s_14381e875138e7::t_0e09fd837c9000 1267-1269,1311-1312,1328-1338,1604-1637,1689-1712,1918-1919
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1d46f5a7683ccc584e08d4e201d7d46cdc1e782",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

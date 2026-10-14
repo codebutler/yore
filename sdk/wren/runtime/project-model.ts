@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 11
+//   version: 12
 //   project:
 //     name: Tip Calculator
 //     description: ""
@@ -22,6 +22,17 @@
 //       code: |
 //         class Module1 {
 //         }
+//   resources:               (left out when there are none)
+//     - name: Help.md
+//       text: |
+//         # Help
+//     - name: catalogue.json
+//       base64: eyJ...
+//   tests:                   (left out when there are none)
+//     - id: t_1
+//       name: Test1
+//       code: |
+//         import "wren-testie/testie" for Testie, Expect
 //   userControls:            (F15; left out when there are none)
 //     - id: u_1
 //       control: { name: Rating, width: 160, height: 32, handlers? }
@@ -29,12 +40,7 @@
 //       code: |
 //         class Rating is UserControl {
 //         }
-//   resources:               (left out when there are none)
-//     - name: Help.md
-//       text: |
-//         # Help
-//     - name: catalogue.json
-//       base64: eyJ...
+//   records: [ … ]           (left out when there are none)
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the
@@ -86,7 +92,7 @@ import {
 /** The project format. A breaking change to the stored shape changes this
  * number; the parser refuses every other one (it never branches on it).
  * Optional text resources are a compatible spelling of resource bytes. */
-export const PROJECT_VERSION = 11 as const;
+export const PROJECT_VERSION = 12 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -379,7 +385,8 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.packages.length) out.packages = [...spec.packages];
   if (spec.launch !== "raise") out.launch = spec.launch;
   if (spec.closeToTray) out.closeToTray = true;
-  const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
+  const params = (list: readonly AppParam[]) =>
+    list.map((p) => ({ name: p.name, type: p.type, ...(p.optional ? { optional: true } : {}) }));
   if (spec.verbs.length)
     out.verbs = spec.verbs.map((v) => ({
       name: v.name,
@@ -452,7 +459,13 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       const type = p.type ?? "any";
       if (!(PARAM_TYPES as readonly unknown[]).includes(type))
         throw new FormParseError(`${where}[${i}].type must be one of ${PARAM_TYPES.join(", ")}.`);
-      return { name: str(p.name, `${where}[${i}].name`), type: type as ParamType };
+      if (p.optional !== undefined && typeof p.optional !== "boolean")
+        throw new FormParseError(`${where}[${i}].optional must be a boolean.`);
+      return {
+        name: str(p.name, `${where}[${i}].name`),
+        type: type as ParamType,
+        ...(p.optional === true ? { optional: true } : {}),
+      };
     });
   };
   const items = <T>(key: string, read: (r: Record<string, unknown>, where: string) => T): T[] => {
@@ -613,6 +626,9 @@ export interface ProjectDoc {
   readonly project: ProjectInfo;
   readonly forms: readonly ProjectForm[];
   readonly modules: readonly ModuleDoc[];
+  /** Its test files: modules that compile only in a test VM, never in a
+   *  run or a made app. */
+  readonly tests: readonly ModuleDoc[];
   readonly resources?: readonly ProjectResource[];
   /** Its UserControls (F15): each a form whose surface a host form embeds
    *  as one control. Its `form` spec is the surface: its class name, its
@@ -630,6 +646,7 @@ export const newFormId = () => randomId("f_");
 export const newModuleId = () => randomId("m_");
 export const newUserControlId = () => randomId("u_");
 export const newRecordId = () => randomId("r_");
+export const newTestId = () => randomId("t_");
 
 /** A new UserControl's class shell. */
 export function userControlCode(name: string): string {
@@ -701,6 +718,7 @@ export function blankProject(formId = "f_1"): ProjectDoc {
     },
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
+    tests: [],
     userControls: [],
     records: [],
   };
@@ -744,6 +762,7 @@ export function emptyProject(): ProjectDoc {
     },
     forms: [],
     modules: [],
+    tests: [],
     userControls: [],
     records: [],
   };
@@ -794,6 +813,7 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
         ].join("\n"),
       },
     ],
+    tests: [],
     userControls: [],
     records: [],
   };
@@ -947,6 +967,7 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
   for (const f of p.forms)
     if (f.id !== owner) out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
+  for (const t of p.tests) if (t.id !== owner) out.set(t.name, `the test ${t.name}`);
   for (const u of p.userControls)
     if (u.id !== owner) out.set(u.doc.form.name, `the UserControl ${u.doc.form.name}`);
   for (const r of p.records)
@@ -1185,6 +1206,72 @@ function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Proje
   return changed ? { ...p, modules } : p;
 }
 
+/** A new test file: one passing example, the imports a test needs. */
+export function testCode(name: string): string {
+  return [
+    'import "wren-testie/testie" for Testie, Expect',
+    "",
+    `Testie.test("${name}") {|it, skip|`,
+    '  it.should("pass") {',
+    "    Expect.value(1 + 1).toEqual(2)",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+}
+
+export function testById(p: ProjectDoc, id: string): ModuleDoc | undefined {
+  return p.tests.find((t) => t.id === id);
+}
+
+export function addTest(p: ProjectDoc, id = newTestId()): { project: ProjectDoc; id: string } {
+  const name = freeName(p, "Test");
+  return { project: { ...p, tests: [...p.tests, { id, name, code: testCode(name) }] }, id };
+}
+
+export function removeTest(p: ProjectDoc, id: string): ProjectDoc {
+  const tests = p.tests.filter((t) => t.id !== id);
+  return tests.length === p.tests.length ? p : { ...p, tests };
+}
+
+/** Rename a test file; a class line of the old name follows. Throws with
+ *  the reason when the name is refused. */
+export function renameTest(
+  p: ProjectDoc,
+  id: string,
+  name: string,
+  reserved?: ReadonlySet<string>,
+): ProjectDoc {
+  const t = testById(p, id);
+  if (!t || t.name === name) return p;
+  const reason = validateClassName(name, reserved ?? new Set(), projectNames(p, id), "a test");
+  if (reason) throw new Error(reason);
+  return setTest(p, id, { name, code: renameFormClass(t.code, t.name, name) });
+}
+
+export function setTestCode(p: ProjectDoc, id: string, code: string): ProjectDoc {
+  return setTest(p, id, { code });
+}
+
+function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc {
+  let changed = false;
+  const tests = p.tests.map((t) => {
+    if (t.id !== id) return t;
+    const next = { ...t, ...change };
+    if (next.name === t.name && next.code === t.code) return t;
+    changed = true;
+    return next;
+  });
+  return changed ? { ...p, tests } : p;
+}
+
+/** What a made app carries: the project without its tests and their
+ *  snapshot resources (`snapshots/…`). */
+export function withoutTests(p: ProjectDoc): ProjectDoc {
+  const resources = p.resources?.filter((r) => !r.name.startsWith("snapshots/"));
+  return { ...p, tests: [], ...(p.resources ? { resources } : {}) };
+}
+
 export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): ProjectDoc {
   const next = resolveDefaultTarget({ ...p.project, ...info });
   if (
@@ -1322,6 +1409,9 @@ export function serializeProject(p: ProjectDoc): string {
           ),
         }
       : {}),
+    ...(p.tests.length
+      ? { tests: p.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })) }
+      : {}),
     ...(p.userControls.length
       ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
       : {}),
@@ -1368,6 +1458,8 @@ export function parseProject(text: string): ProjectDoc {
   const rawResources = raw.resources ?? [];
   if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
+  const rawTests = raw.tests ?? [];
+  if (!Array.isArray(rawTests)) throw new FormParseError("tests must be an array.");
   const resources = parseProjectResources(rawResources);
   const rawUserControls = raw.userControls ?? [];
   if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
@@ -1389,8 +1481,11 @@ export function parseProject(text: string): ProjectDoc {
     const doc = parseFormRecord(entry, at);
     return { id: str(entry.id, `${at}id`), doc };
   });
-  const modules: ModuleDoc[] = rawModules.map((entry: unknown, i) => {
-    const at = `modules[${i}]`;
+  const parseModule = (
+    at: string,
+    entry: unknown,
+    fallback: (name: string) => string,
+  ): ModuleDoc => {
     if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
     const name = str(entry.name, `${at}.name`);
     if (!CLASS_NAME_RE.test(name))
@@ -1398,9 +1493,13 @@ export function parseProject(text: string): ProjectDoc {
     return {
       id: str(entry.id, `${at}.id`),
       name,
-      code: entry.code === undefined ? moduleCode(name) : str(entry.code, `${at}.code`),
+      code: entry.code === undefined ? fallback(name) : str(entry.code, `${at}.code`),
     };
-  });
+  };
+  const modules = rawModules.map((entry: unknown, i) =>
+    parseModule(`modules[${i}]`, entry, moduleCode),
+  );
+  const tests = rawTests.map((entry: unknown, i) => parseModule(`tests[${i}]`, entry, testCode));
   // Ids are identity (tabs, stores, the run's forms); form and module names
   // are one Wren module's classes (a form's controls are checked by its
   // parse). Either repeated is a file no Wrench wrote.
@@ -1425,6 +1524,10 @@ export function parseProject(text: string): ProjectDoc {
   for (const m of modules) {
     claim(ids, m.id, "have the id");
     claim(names, m.name, "are named");
+  }
+  for (const t of tests) {
+    claim(ids, t.id, "have the id");
+    claim(names, t.name, "are named");
   }
   for (const u of userControls) {
     claim(ids, u.id, "have the id");
@@ -1466,6 +1569,7 @@ export function parseProject(text: string): ProjectDoc {
     project,
     forms,
     modules,
+    tests,
     userControls,
     records,
     ...(resources.length ? { resources } : {}),
@@ -1524,6 +1628,15 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     moduleList.length === prev.modules.length && moduleList.every((m, i) => m === prev.modules[i])
       ? prev.modules
       : moduleList;
+  const oldTests = new Map(prev.tests.map((t) => [t.id, t]));
+  const testList = next.tests.map((t) => {
+    const was = oldTests.get(t.id);
+    return was && sameRecord(was, t) ? was : t;
+  });
+  const tests =
+    testList.length === prev.tests.length && testList.every((t, i) => t === prev.tests[i])
+      ? prev.tests
+      : testList;
   const oldUnits = new Map(prev.userControls.map((u) => [u.id, u]));
   const unitList = next.userControls.map((u) => {
     const was = oldUnits.get(u.id);
@@ -1561,10 +1674,11 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     project === prev.project &&
     forms === prev.forms &&
     modules === prev.modules &&
+    tests === prev.tests &&
     userControls === prev.userControls &&
     records === prev.records &&
     resources === prev.resources
   )
     return prev;
-  return { ...next, project, forms, modules, userControls, records, resources };
+  return { ...next, project, forms, modules, tests, userControls, records, resources };
 }

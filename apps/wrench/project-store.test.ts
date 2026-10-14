@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { computed, effect, root } from "../../sdk/std/signal.ts";
 import { addControl } from "../../sdk/wren/runtime/form-model.ts";
 import {
+  addTest,
   blankProject,
   parseProject,
   projectResource,
@@ -552,4 +553,45 @@ test("importing and removing model resources persists bytes, closes tabs, and re
   store.removeResource("triangle.obj");
   expect(projectResource(store.snapshot(), "triangle.obj")).toBeNull();
   expect(store.tabs.get().some((t) => t.kind === "resource")).toBe(false);
+});
+
+describe("test files", () => {
+  test("addTest adds a test file and opens its code tab; removeTest closes it", () => {
+    const store = createProjectStore(blankProject());
+    const id = store.addTest();
+    expect(store.tests.get().map((t) => t.name)).toEqual(["Test1"]);
+    expect(store.activeTab.get()).toBe(codeTabId(id));
+    expect(store.testCode(id).get()).toContain('Testie.test("Test1")');
+    store.setTestCode(id, "// edited\n");
+    expect(store.project.get().tests[0]!.code).toBe("// edited\n");
+    store.removeTest(id);
+    expect(store.tests.get()).toEqual([]);
+    expect(store.tabs.get().some((t) => t.unit === id)).toBe(false);
+  });
+
+  test("a loaded project's tests survive an edit and a save", () => {
+    const { project, id } = addTest(blankProject());
+    const store = createProjectStore(project);
+    store.setInfo({ description: "edited" });
+    store.storeOf(store.forms.get()[0]!.id)!.setCode("// form edited\n");
+    expect(store.snapshot().tests.map((t) => t.id)).toEqual([id]);
+    expect(parseProject(store.serialize()).tests).toEqual(project.tests);
+    const other = createProjectStore(blankProject());
+    other.load(project);
+    other.setInfo({ description: "edited" });
+    expect(parseProject(other.serialize()).tests).toEqual(project.tests);
+  });
+
+  test("renameTest renames the file; tests are locked while running", () => {
+    const store = createProjectStore(blankProject());
+    const id = store.addTest();
+    expect(store.renameTest(id, "Form1")).toMatch(/Form1/);
+    expect(store.renameTest(id, "Checks")).toBeNull();
+    expect(store.tests.get()[0]!.name).toBe("Checks");
+    store.running.set(true);
+    expect(store.addTest()).toBe("");
+    expect(store.renameTest(id, "Other")).toMatch(/running/);
+    store.removeTest(id);
+    expect(store.tests.get()).toHaveLength(1);
+  });
 });

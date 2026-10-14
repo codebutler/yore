@@ -988,6 +988,32 @@ export function createAppRuntime({
     }
   }
 
+  // Ending an app because its source is going away with the desktop (an app
+  // provider's session ending at shutdown): no prompts, no cancel, but its
+  // onQuit() is awaited before its windows are released, so an editor's last
+  // save lands. killApp, by contrast, releases them at once — a document's
+  // final flush then finds its editor already retired.
+  async function retireApp(id: string) {
+    assertLive();
+    const rec = processes.get(id) ?? constructingRecords.get(id);
+    if (!rec || rec.tearingDown || quiescingRecords.has(rec)) return;
+    const failures: unknown[] = [];
+    try {
+      await retireInstance(rec);
+    } catch (error) {
+      failures.push(error);
+    }
+    if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
+      try {
+        rec.instance?.stop?.();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (!disposed) discardRecord(id, rec, rec.instance, false, failures);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Application retirement failed");
+  }
+
   // Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
   // tear everything down regardless of what the module did. The escape
   // hatch for a wedged app (Monitor's Kill button).
@@ -1819,6 +1845,7 @@ export function createAppRuntime({
     quitApp,
     maybeQuit,
     killApp,
+    retireApp,
     replaceAppModuleForDevelopment,
     listRunningProcesses,
     registerService,

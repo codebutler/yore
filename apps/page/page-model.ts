@@ -36,8 +36,8 @@ export function readTimeLabel(words: number): string {
 }
 
 // Allowlist of safe link protocols. Relative / fragment links and registered
-// custom schemes (checked by the caller via hasScheme) pass; javascript:/data:/
-// vbscript:/file: are rejected. `hasScheme` is injected so this stays a pure,
+// custom schemes (checked by the caller via hasScheme — Filer's `file:`
+// included) pass; javascript:/data:/vbscript: are rejected. `hasScheme` is injected so this stays a pure,
 // headless-testable predicate (url-schemes.js pulls in app state).
 export function sanitizeLinkUrl(
   raw: string | null | undefined,
@@ -58,6 +58,72 @@ export function isAllowedClipartSrc(src: string | null | undefined): boolean {
   if (!src) return false;
   if (src.startsWith("img/clipart/") || src.startsWith("/img/clipart/")) return true;
   return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
+}
+
+// ── Dropped files ──
+
+/** The most bytes a dropped image is embedded with; a larger one is linked. */
+export const PICTURE_MAX_BYTES = 8 * 1024 * 1024;
+
+/** A picture's type from its first bytes (the formats a picture admits:
+ *  PNG, JPEG, GIF, WebP), or null — a file's name and record type are not
+ *  trusted. */
+export function pictureMimeOf(bytes: Uint8Array): string | null {
+  const at = (offset: number, ...values: number[]) =>
+    values.every((value, index) => bytes[offset + index] === value);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return null;
+}
+
+function base64Of(bytes: Uint8Array): string {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/** The `file:` URL of a path: each segment percent-encoded (Filer opens it). */
+export function fileUrlOf(path: string): string {
+  return "file://" + path.split("/").map(encodeURIComponent).join("/");
+}
+
+const htmlEsc = (s: string): string =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** What a dropped file becomes in a page. */
+export interface DroppedFile {
+  readonly path: string;
+  /** The file's bytes, read only when it may be a picture (null: not read). */
+  readonly bytes: Uint8Array | null;
+}
+
+/** The markup a dropped file inserts: a picture (the image's bytes in the
+ *  document) for a PNG, JPEG, GIF or WebP no larger than PICTURE_MAX_BYTES,
+ *  otherwise a link to the file named after it. */
+export function dropMarkup(file: DroppedFile): { kind: "picture" | "link"; markup: string } {
+  const name = pathLabel(file.path);
+  const mime =
+    file.bytes && file.bytes.length <= PICTURE_MAX_BYTES ? pictureMimeOf(file.bytes) : null;
+  if (file.bytes && mime) {
+    const src = `data:${mime};base64,${base64Of(file.bytes)}`;
+    // The document's own markup (Clipart's shape in driver.ts), not styling.
+    const markup = `<img src="${src}" alt="${htmlEsc(name)}"` + ` class="picture">`;
+    return { kind: "picture", markup };
+  }
+  return {
+    kind: "link",
+    markup: `<a href="${htmlEsc(fileUrlOf(file.path))}">${htmlEsc(name)}</a>`,
+  };
+}
+
+/** The history step a drop records. */
+export function dropLabel(kinds: readonly ("picture" | "link")[]): string {
+  if (kinds.length === 1) return kinds[0] === "picture" ? "Drop Picture" : "Drop File";
+  return kinds.every((kind) => kind === "picture") ? "Drop Pictures" : "Drop Files";
 }
 
 // ── History panel step names ──

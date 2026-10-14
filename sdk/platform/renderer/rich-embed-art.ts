@@ -1,3 +1,4 @@
+import { RICH_PICTURE_SOURCE } from "./rich-text-embeds.ts";
 // A document's embedded art — a FancyText `svg` and a Clipart `img` — as a
 // host without a browser draws it: SVG source for Skia's SVG module, written
 // so it draws what Chromium draws inline in Page, and the box the art takes
@@ -151,6 +152,29 @@ export function richClipartBox(
   }
   const scale = Math.min(1, 160 / width, 120 / height);
   return { width: width * scale, height: height * scale };
+}
+
+/** A picture's image bytes, from its data URL (`RICH_PICTURE_SOURCE`). */
+export function richPictureBytes(node: RichTextTreeNode): Uint8Array {
+  const src = node.attributes.src ?? "";
+  if (!RICH_PICTURE_SOURCE.test(src)) throw new Error("Native picture source is not implemented");
+  const binary = atob(src.slice(src.indexOf(",") + 1));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/** The size a picture takes: the image's own pixels, narrowed to the room
+ *  its line has (`max-width: 100%`), keeping its ratio. Authored
+ *  `width`/`height` on the img are refused. */
+export function richPictureBox(
+  node: RichTextTreeNode,
+  image: { readonly width: number; readonly height: number },
+  room: number,
+): { readonly width: number; readonly height: number } {
+  for (const name of ["width", "height"])
+    if (node.attributes[name] !== undefined)
+      throw new Error(`Native picture ${name} is not implemented`);
+  const scale = Math.min(1, Math.max(0, room) / Math.max(1, image.width));
+  return { width: image.width * scale, height: image.height * scale };
 }
 
 /** The viewBox's width / height ratio of an SVG source, or null. */

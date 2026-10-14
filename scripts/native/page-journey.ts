@@ -35,18 +35,37 @@ export const SHIFT = 0x0001,
   ALT = 0x0100,
   GUI = 0x0400;
 
-export async function startPageJourney(library: string, name: string) {
+export async function startPageJourney(
+  library: string,
+  name: string,
+  options: {
+    readonly printDestination?: string;
+    /** Boot on this profile (a second desktop on a first's files); the
+     *  journey then leaves it in place when it is disposed. */
+    readonly profile?: string;
+  } = {},
+) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
-  const profile = await mkdtemp(join(tmpdir(), `yore-${name}-`));
+  const profile = options.profile ?? (await mkdtemp(join(tmpdir(), `yore-${name}-`)));
   const storage = createNativeStorage(profile);
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library, profile, bootUser: "Page Test" });
+  const desktop = await startNativeDesktop({
+    library,
+    profile,
+    bootUser: "Page Test",
+    printDestination: options.printDestination,
+  });
+  // Apps register from their installed files during boot (#1651).
+  await desktop.ready;
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
-    { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
+    {
+      SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
+      SDL_SetModState: { args: [FFIType.u16], returns: FFIType.void },
+    },
   );
   // SDL reads a text event's string when the desktop polls it: keep each
   // buffer alive for the whole journey.
@@ -54,11 +73,15 @@ export async function startPageJourney(library: string, name: string) {
   const push = (event: Uint8Array) => {
     if (!sdl.symbols.SDL_PushEvent(ptr(event))) throw new Error("SDL_PushEvent failed");
   };
+  // The buttons held, as SDL reports them on motion events (`state`).
+  let held = 0;
   const mouse = (type: 0x400 | 0x401 | 0x402, x: number, y: number, button = 1) => {
     const event = new Uint8Array(128),
       view = new DataView(event.buffer);
     view.setUint32(0, type, true);
-    if (type === 0x400) view.setUint32(24, 0, true);
+    if (type === 0x401) held |= 1 << (button - 1);
+    if (type === 0x402) held &= ~(1 << (button - 1));
+    if (type === 0x400) view.setUint32(24, held, true);
     else {
       view.setUint8(24, button);
       view.setUint8(25, type === 0x401 ? 1 : 0);
@@ -183,7 +206,7 @@ export async function startPageJourney(library: string, name: string) {
       await desktop.closed;
     } finally {
       sdl.close();
-      await rm(profile, { recursive: true });
+      if (!options.profile) await rm(profile, { recursive: true });
       retained.length = 0;
     }
   };
@@ -204,6 +227,9 @@ export async function startPageJourney(library: string, name: string) {
     capture,
     pointAt,
     openPage,
+    /** Holds modifiers (SHIFT/ALT/GUI) for mouse events, which read SDL's
+     *  modifier state rather than any key event; 0 lets them go. */
+    holdModifiers: (mask: number) => sdl.symbols.SDL_SetModState(mask),
     find,
     dispose,
   };

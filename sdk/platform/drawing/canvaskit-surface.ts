@@ -71,25 +71,40 @@ function loadKit(assets: DrawingAssets): Promise<CanvasKit> {
     const started = performance.now();
     const base = new URL("vendor/canvaskit/", assets.root).href;
     // The loader is UMD (`canvaskit.cjs`): a module worker cannot import it,
-    // so evaluate it with a CommonJS `module` of our own.
+    // so evaluate it with a CommonJS `module` of our own — and with no
+    // `process`. Emscripten's glue takes its Node branch wherever it sees a
+    // Node-shaped `process` (Bun, so the native host's workers, has one)
+    // and calls `require("fs")`, which a Function body does not have: the
+    // surface never attached and every Painter was told its canvas "is not
+    // drawn here". Without it the glue reads no files of its own; the wasm
+    // is fetched below, the same way on every host.
     const source = await (await fetch(`${base}canvaskit.cjs`)).text();
     const mod: { exports: unknown } = { exports: {} };
-    new Function("module", "exports", source)(mod, mod.exports);
+    new Function("module", "exports", "process", source)(mod, mod.exports, undefined);
     const init = mod.exports as CanvasKitInit;
     const shared = assets.kitModule;
-    const kit = await init({
-      locateFile: (file) => `${base}${file}`,
-      ...(shared
-        ? {
-            instantiateWasm: (imports, receive) => {
-              void WebAssembly.instantiate(shared, imports).then((instance) =>
-                receive(instance, shared),
-              );
-              return {};
-            },
-          }
-        : {}),
+    // Emscripten never settles init when instantiateWasm fails, so a failure
+    // rejects the load from here (on success `failure` simply never settles).
+    let failed: (error: unknown) => void = () => {};
+    const failure = new Promise<never>((_, reject) => {
+      failed = reject;
     });
+    const kit = await Promise.race([
+      init({
+        locateFile: (file) => `${base}${file}`,
+        instantiateWasm: (imports, receive) => {
+          const instantiated = shared
+            ? WebAssembly.instantiate(shared, imports).then((instance) => ({
+                instance,
+                module: shared,
+              }))
+            : WebAssembly.instantiateStreaming(fetch(`${base}canvaskit.wasm`), imports);
+          instantiated.then(({ instance, module }) => receive(instance, module), failed);
+          return {};
+        },
+      }),
+      failure,
+    ]);
     kitLoadMs = performance.now() - started;
     trace(
       `worker: CanvasKit ready in ${kitLoadMs.toFixed(1)} ms (${shared ? "shared module" : "compiled here"})`,

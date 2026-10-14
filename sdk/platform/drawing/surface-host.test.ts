@@ -1,0 +1,38 @@
+// A drawing thread's surfaces, attached where the native host attaches them:
+// in a Bun worker, as a command-stream surface (no canvas to draw on, so the
+// thread records whole pictures for the renderer). The native desktop's Wren
+// toy games and painter workers failed here — CanvasKit's glue saw Bun's
+// `process`, took its Node branch and threw on `require`, so the surface never
+// attached and every Painter was told its canvas "is not drawn here".
+
+import { expect, test } from "bun:test";
+import type { SurfaceHostFixtureResult } from "./surface-host.worker.fixture.ts";
+
+const ROOT = new URL("../../../", import.meta.url).href;
+
+function runFixture(root: string): Promise<SurfaceHostFixtureResult> {
+  const worker = new Worker(new URL("./surface-host.worker.fixture.ts", import.meta.url), {
+    type: "module",
+  });
+  return new Promise<SurfaceHostFixtureResult>((resolve, reject) => {
+    worker.onmessage = (event: MessageEvent<SurfaceHostFixtureResult>) => resolve(event.data);
+    worker.onerror = (event) => reject(event.error ?? new Error(event.message));
+    worker.postMessage({ root });
+  }).finally(() => worker.terminate());
+}
+
+test("a command-stream surface attaches in a Bun worker and its frame reaches the page", async () => {
+  const result = await runFixture(ROOT);
+  expect(result.failures).toEqual([]);
+  expect(result.drawError).toBeNull();
+  expect(result.flushed).toEqual([1]);
+  expect(result.pictures).toEqual([[{ op: "clear", args: ["#102030"] }]]);
+}, 30_000);
+
+test("a surface that failed to attach tells its Painter why", async () => {
+  const result = await runFixture(new URL("file:///nonexistent-yore-root/").href);
+  expect(result.failures).toHaveLength(1);
+  expect(result.drawError).toStartWith("Painter: this canvas's surface failed to attach: ");
+  expect(result.drawError).not.toContain("is not drawn here");
+  expect(result.flushed).toEqual([]);
+}, 30_000);

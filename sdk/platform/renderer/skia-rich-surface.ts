@@ -32,6 +32,8 @@ export class SkiaRichSurface {
   #affinity: -1 | 1 = 1;
   #navigation: NavigationPlacement | null = null;
   #provisional: { revision: number; selection: RichTextTreeSelection } | null = null;
+  /** Where a text drag would drop, drawn as a caret beside the selection. */
+  #drop: { revision: number; point: RichTextTreePoint } | null = null;
   #stickyX: number | null = null;
 
   constructor(
@@ -218,6 +220,26 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** Shows (or, with null, hides) where a text drag would drop. A newer
+   *  presentation drops it, as it does a provisional selection. */
+  setDropPoint(revision: number, point: RichTextTreePoint | null): void {
+    this.#check();
+    this.#drop = point ? { revision, point } : null;
+    this.invalidate();
+  }
+
+  /** Whether a viewport position is over the painted selection. */
+  overSelection(x: number, y: number): boolean {
+    const view = this.#presentation.view;
+    if (!view) return false;
+    const at = this.documentPoint(x, y);
+    return view.layout
+      .treeRanges(view.selection)
+      .some(
+        (rect) => at.x >= rect.left && at.x < rect.right && at.y >= rect.top && at.y < rect.bottom,
+      );
+  }
+
   /** A tree selection's painted rectangles, in document coordinates (the ones
    * `draw` takes), in the presentation on screen; none before one exists. */
   rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
@@ -355,6 +377,39 @@ export class SkiaRichSurface {
     }
   }
 
+  /** The presented document's size, or null before the first layout. */
+  /** The presented document alone (no selection, caret or scroll), as one
+   *  picture an export draws in parts: its size, its rows drawn with their
+   *  top left at `x`, `y`, and whether it is still the one presented (a
+   *  later presentation replaces it, and with it the layout it draws). */
+  /** The document as it is presented now, held drawable until `release`
+   *  whatever is presented after it (`SkiaRichPresentation.lease`). */
+  documentPicture(): {
+    readonly width: number;
+    readonly height: number;
+    readonly draw: (
+      canvas: SkiaCanvas,
+      x: number,
+      y: number,
+      visible: { readonly top: number; readonly bottom: number },
+    ) => void;
+    readonly release: () => void;
+  } | null {
+    this.#check();
+    const lease = this.#presentation.lease();
+    if (!lease) return null;
+    const { layout } = lease.view;
+    return {
+      width: layout.width,
+      height: layout.height,
+      draw: (canvas, x, y, visible) => {
+        layout.drawBackground(this.kit, canvas, x, y, visible);
+        layout.draw(canvas, x, y, visible, this.kit);
+      },
+      release: lease.release,
+    };
+  }
+
   draw(
     canvas: SkiaCanvas,
     caretColor: InputColor,
@@ -430,6 +485,14 @@ export class SkiaRichSurface {
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
         const rect = view.layout.treeCaret(selection.focus, this.#affinity);
+        paint.setColor(caretColor);
+        canvas.drawRect(
+          this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+          paint,
+        );
+      }
+      if (this.#drop && this.#drop.revision === view.revision) {
+        const rect = view.layout.treeCaret(this.#drop.point, this.#affinity);
         paint.setColor(caretColor);
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),

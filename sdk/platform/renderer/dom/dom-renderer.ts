@@ -11,7 +11,8 @@ import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
-import { documentHtml, readDocument } from "./rich-text-document.ts";
+import { documentHtml } from "./rich-text-document.ts";
+import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
 import {
@@ -421,13 +422,11 @@ function tabsSegmentedRecipeCss(): string {
 [data-yore-recipe="segmented-item"] { box-sizing:${segmented.layout.boxSizing}; display:block; min-width:${length(segmented.layout.minWidth)}; border:${rule(item.border)}; border-radius:${borderRadius(item.radius)}; background:${color(item.background)}; color:${color(item.foreground)}; padding:${pad(segmented.layout.padding)}; font-family:inherit; text-align:${itemType.align}; font-size:${itemType.size}px; letter-spacing:${itemType.letterSpacing}em; line-height:${line(itemType.lineHeight)}; cursor:var(--cursor-${item.cursor}, ${item.cursor}); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:${color(segmented.semanticPressed.background)}; }
 [data-yore-recipe="segmented-item"]:disabled { opacity:${segmented.disabled.opacity}; }
-[data-yore-recipe="segmented-pill-bar"] { box-sizing:${pillBar.layout.boxSizing}; display:flex; align-items:${pillBar.layout.align}; gap:${pillBar.layout.gap}px; }
-[data-yore-recipe="segmented-pill-item"] { box-sizing:${pill.layout.boxSizing}; display:block; flex:${pill.layout.grow} ${pill.layout.shrink} ${length(pill.layout.basis)}; min-width:${length(pill.layout.minWidth)}; border:${rule(pillPaint.border)}; border-radius:${borderRadius(pillPaint.radius)}; padding:${pad(pill.layout.padding)}; background:${color(pillPaint.background)}; color:${color(pillPaint.foreground)}; font-family:inherit; text-align:${pillType.align}; font-size:${pillType.size}px; letter-spacing:${pillType.letterSpacing}em; line-height:${line(pillType.lineHeight)}; cursor:var(--cursor-${pillPaint.cursor}, ${pillPaint.cursor}); }
-[data-yore-recipe="segmented-pill-item"][data-yore-first-sibling] { border-radius:${borderRadius(pill.firstSibling.radius)}; }
-[data-yore-recipe="segmented-pill-item"][data-yore-last-sibling] { border-radius:${borderRadius(pill.lastSibling.radius)}; }
-[data-yore-recipe="segmented-pill-item"]:not([data-yore-first-sibling]) { border-left:${rule(pill.nonFirstSibling.borderLeft)}; }
+[data-yore-recipe="segmented-pill-bar"] { box-sizing:${pillBar.layout.boxSizing}; display:flex; align-items:${pillBar.layout.align}; gap:${pillBar.layout.gap}px; overflow:hidden; border:${rule(pillBar.paint.border)}; border-radius:${borderRadius(pillBar.paint.radius)}; }
+[data-yore-recipe="segmented-pill-item"] { box-sizing:${pill.layout.boxSizing}; display:block; flex:${pill.layout.grow} ${pill.layout.shrink} ${length(pill.layout.basis)}; min-width:${length(pill.layout.minWidth)}; border:0; border-right:${rule(pillPaint.borderRight)}; border-radius:${borderRadius(pillPaint.radius)}; padding:${pad(pill.layout.padding)}; background:${color(pillPaint.background)}; color:${color(pillPaint.foreground)}; font-family:inherit; text-align:${pillType.align}; font-size:${pillType.size}px; letter-spacing:${pillType.letterSpacing}em; line-height:${line(pillType.lineHeight)}; cursor:var(--cursor-${pillPaint.cursor}, ${pillPaint.cursor}); }
+[data-yore-recipe="segmented-pill-item"][data-yore-last-sibling] { border-right:${rule(pill.lastSibling.borderRight)}; }
 [data-yore-recipe="segmented-pill-item"]:hover { background:${color(pillPaint.states.hover.background)}; }
-[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { border-color:${color(pill.semanticPressed.border.color)}; background:${color(pill.semanticPressed.background)}; color:${color(pill.semanticPressed.foreground)}; }
+[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { background:${color(pill.semanticPressed.background)}; color:${color(pill.semanticPressed.foreground)}; }
 [data-yore-recipe="segmented-pill-item"]:disabled { opacity:${pill.disabled.opacity}; }
 ${tabsCss("tabs", tabs)}
 ${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
@@ -3428,7 +3427,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
 }
 
 function retainedEmbedInfo(embed: EmbedInfo): RichTextEmbedInfo {
-  if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
+  if (embed.kind !== "fancytext" && embed.kind !== "clipart" && embed.kind !== "picture") {
     throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
   }
   return { id: embed.id, kind: embed.kind, from: embed.from, rect: embed.rect };
@@ -3582,8 +3581,10 @@ function richTextCommand(
       surface.setHtml(documentHtml(action.blocks));
       return { type: "none" };
     case "read-document": {
-      const body = new DOMParser().parseFromString(surface.getHtml(), "text/html").body;
-      return { type: "rich-text", result: { type: "document", value: readDocument(body) } };
+      return {
+        type: "rich-text",
+        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+      };
     }
     case "read-offset-text":
       return {
@@ -3740,7 +3741,19 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
+    case "read-offset-at": {
+      const box = surface.hostRect();
+      return {
+        type: "rich-text",
+        result: {
+          type: "offset",
+          value: surface.offsetAtPoint(box.left + action.x, box.top + action.y),
+        },
+      };
+    }
     case "export-pdf":
+      // The browser prints through window.print, never a page-image PDF.
+      if (action.page) throw new Error("DOM rich-text PDF export has no print page setup");
       return {
         type: "rich-text",
         result: {

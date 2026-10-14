@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Card Table Library
   description: Shared deck, table, undo, sound and statistics for Hearts and Solitaire.

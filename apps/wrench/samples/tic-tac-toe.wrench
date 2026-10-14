@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.

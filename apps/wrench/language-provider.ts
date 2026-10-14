@@ -640,6 +640,10 @@ export function wrenchLanguageProvider(
       return [
         ...p.forms.map((f) => ({ id: f.id, source: f.doc.code, label: f.doc.form.name })),
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
+        // Ordinary units, not scratch: references, rename and Problems reach
+        // test files. A class one declares is visible to the program's units
+        // here, though it never compiles with them.
+        ...p.tests.map((t) => ({ id: t.id, source: t.code, label: t.name })),
         ...p.userControls.map((u) => ({ id: u.id, source: u.doc.code, label: u.doc.form.name })),
         ...libraryUnits(libraries()),
         ...formulas,

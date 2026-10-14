@@ -9,9 +9,10 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `4f9ce6fadc79d150289a6549446b7286840a77b4` (2026-09-26).
-- **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
-  (2026-09-21, "feat(vlan): the page address is the room's invite link").
+- **Vendored snapshot:** fork commit `e6465dc95270170f81ebae087fd4983c8d258148` (2026-10-14).
+- **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
+  (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
+  2519 upstream commits past the previous base `00a89bcf`.
 
 ## What is vendored, and why it is prebuilt
 
@@ -259,19 +260,44 @@ and each verified with the fork's runner:
   pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
   renderer's input-routing trace (`[wine-input]`), in the guest worker's
   console.
+- TreeView items sit where comctl32 puts them (16px rows, 19px columns, the
+  9x9 button centred on its line) and `TVS_HASLINES` draws comctl32's grey
+  dotted lines, measured on a Windows 98 capture of PuTTY's category tree.
+
+## The second upstream merge (`3ca2e641`)
+
+Where upstream and the fork had built the same thing, the merge kept one:
+
+- **Static owner-draw:** upstream's (`SS_OWNERDRAW` sends `WM_DRAWITEM` with
+  the right `CtlType`/`itemAction`), replacing the fork's. PuTTY's "Basic
+  options" header draws through it.
+- **Caption buttons:** upstream's `sysbtn_draw`.
+- **TPM_RETURNCMD and dynamic menu queries:** upstream's. TrackPopupMenu now
+  parks the caller until the popup closes and returns the pick.
+- **Maximized MDI child:** the fork's Win98 model (the frame's menu bar
+  carries the child's icon and buttons as HBMMENU items). Upstream had painted
+  the buttons onto the bar outside the HMENU; that code was dropped.
+- **Window table:** the fork's 4096 windows; upstream's new per-window tables
+  were declared on `$MAX_WINDOWS` like the rest.
+- **API table:** upstream's, with the fork's 20 additions appended after it.
+  Upstream now generates `test_call_*` exports from `test_call: true`.
+
+Two fixes came out of checking the result:
+
+- CheckMenuItem on LoadMenu's tagged handle (`resId | 0x00BE0000`) reaches a
+  bar that window creation loaded from the same resource. It was decoded as a
+  dropdown at position 0xBE - 1, so mIRC's View menu lost every checkmark.
+- DefDlgProc's WM_ERASEBKGND answers whether a brush erased the dialog, not
+  whether the fill reached a surface. A 0 made the sender erase it again.
 
 ## Known gaps
 
 - Notepad's edit control loses its initial focus during startup (upstream as
   well), so its caret appears only after the first click.
-- PuTTY's "Basic options" header static and the tree's connecting lines are
-  missing.
 - Resize in native decoration mode shows the Win98 outline until mouse-up,
   as upstream intends.
 - UDP does not leave the virtual LAN room.
 - `lfStrikeOut` is carried but not drawn (no capture places the line yet).
-- `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
-  menu loop.
 - A MessageBox opened from a modeless dialog (Notepad's "Cannot find" over
   Find) draws its caption inactive, though it has the focus.
 - MessageBox plays no sound for its icon (`MessageBeep`), and

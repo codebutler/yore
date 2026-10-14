@@ -62,6 +62,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/platform/vendors/flash/player.html` | Independently loaded Flash player document |
 | `sdk/platform/vendors/emulatorjs/player.html` | Independently loaded emulator player document |
 | `tracker-check.html` | Standalone tracker diagnostic page; not loaded by desktop boot |
+| `web/welcome-to-yorenet.html` | System web page in `/System/Web`, rendered by Surf's Gecko engine; not loaded by desktop boot |
 | `sdk/platform/vendors/` | Deferred vendor integrations, retaining their existing CSS/DOM unchanged; only imports follow the retained DOM moves |
 | `vendor/` | Pinned third-party sources and styles, unchanged; their repo-owned adapters remain separately deferred |
 | `docs/`, `blog/` | Static documentation and published articles, not runtime desktop presentation |
@@ -70,7 +71,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/wren/generated/` | Generated bindings; generated from checked public toolkit sources, not a desktop CSS source |
 | Hidden directories and `node_modules/` | Git metadata, other worktrees, local tooling and installed dependencies |
 
-The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
+The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents, the tracker page and the welcome web page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
 
 ## Enforcement
 

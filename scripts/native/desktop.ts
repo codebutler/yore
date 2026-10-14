@@ -14,6 +14,7 @@ import { notify } from "../../sdk/system/notify.ts";
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
+import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -352,6 +353,9 @@ export async function createNativeRenderer(options: {
   links: UiEnvironmentServices["links"];
   /** Verified ANGLE libraries; enables worker WebGL canvases. */
   angleDirectory?: string;
+  /** Save every print to this PDF path instead of showing the print panel
+   *  (tests: there is no one to answer the panel). */
+  printDestination?: string;
 }) {
   const [binding, desktop, textModule, clockModule, keyboardModule, fontModule] = await Promise.all(
     [
@@ -438,6 +442,9 @@ export async function createNativeRenderer(options: {
       workerSurfaces = surfaces;
       cleanups.push(() => surfaces.dispose());
     }
+    // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
+    // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
+    (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
@@ -449,6 +456,24 @@ export async function createNativeRenderer(options: {
         readClipboardHtml: () => window.readClipboardHtml(),
         writeClipboardRich: (text, html) => window.writeClipboardRich(text, html),
         textInput: (rect, active) => window.textInput(rect, active),
+      },
+      // Print shows the macOS print panel as a sheet on the desktop window.
+      // A failure to make the document or to print it is reported here; a
+      // cancelled panel is not a failure.
+      async printDocument(pdf, print) {
+        try {
+          window.printPdf(await pdf, {
+            title: print.title ?? "",
+            landscape: print.orientation === "landscape",
+            destination: options.printDestination,
+          });
+          while (window.printStatus() === "pending") await Bun.sleep(50);
+        } catch (error) {
+          console.error("[print] failed:", error);
+          notify(`Couldn't print: ${error instanceof Error ? error.message : String(error)}`, {
+            title: "Print",
+          });
+        }
       },
       text: { ownership: "supplied", value: text },
       services: {
@@ -535,8 +560,11 @@ export async function createNativeRenderer(options: {
     });
     const accessibility = createNativeTextAccessibility(host.renderer, window);
     cleanups.push(() => accessibility.dispose());
+    const accessibilityTree = createNativeAccessibilityTree(host, window);
+    cleanups.push(() => accessibilityTree.dispose());
     return {
       accessibility,
+      accessibilityTree,
       host,
       window,
       workerSurfaces,
@@ -590,7 +618,15 @@ export async function startNativeDesktop(options: {
   height?: number;
   bootUser?: string;
   loggedOut?: boolean;
+  /** Pin the appearance instead of following macOS (dark mode, reduced
+   * motion): renderer parity captures compare against a light browser. */
+  osPreferences?: { dark: boolean; reducedMotion: boolean };
   onSessionEnd?: (action: SessionAction) => void | Promise<void>;
+  /** Save every print to this PDF path instead of showing the print panel. */
+  printDestination?: string;
+  /** The WebRTC library (build-rtc.mjs); default YORE_RTC_LIBRARY or the
+   *  build's cache. Without it YoreNet is unavailable. */
+  rtcLibrary?: string;
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
   await mkdir(options.profile, { recursive: true, mode: 0o700 });
@@ -657,11 +693,12 @@ export async function startNativeDesktop(options: {
       trace: options.trace,
       library: options.library,
       angleDirectory,
+      printDestination: options.printDestination,
       repository,
       width: options.width,
       height: options.height,
       preferences: (window) => {
-        preferences = createAppearancePreferences(storage, window.poll());
+        preferences = createAppearancePreferences(storage, options.osPreferences ?? window.poll());
         cleanups.push(() => preferences.dispose());
         cleanups.push(bindPreferences(preferences));
         return preferences;
@@ -783,12 +820,22 @@ export async function startNativeDesktop(options: {
     );
     const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
+    const { nativeRtcLibrary } = await import("./rtc-library.ts");
+    const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
+    let peerConnection: typeof RTCPeerConnection | null = null;
+    if ("path" in rtc)
+      peerConnection = (
+        await import("../../sdk/platform/native/rtc/peer-connection.ts")
+      ).nativePeerConnectionClass(rtc.path);
+    else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
     cleanups.push(
       bindNetworkHost(
-        createNativeNetwork(() =>
-          Object.values(networkInterfaces()).some((addresses) =>
-            addresses?.some((address) => !address.internal),
-          ),
+        createNativeNetwork(
+          () =>
+            Object.values(networkInterfaces()).some((addresses) =>
+              addresses?.some((address) => !address.internal),
+            ),
+          peerConnection,
         ),
       ),
     );
@@ -975,7 +1022,7 @@ export async function startNativeDesktop(options: {
       }
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
-      preferences.updateOs(status);
+      preferences.updateOs(options.osPreferences ?? status);
       if (status.hidden !== hidden) {
         hidden = status.hidden;
         for (const callback of visibilityObservers) callback(hidden);
@@ -991,8 +1038,13 @@ export async function startNativeDesktop(options: {
       const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
       renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
       renderer.accessibility.update(inputFocused);
+      renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind === 20 || kind === 21) {
+          renderer.accessibilityTree.event(kind, v[1], v[2]);
+          continue;
+        }
         if (kind === 17 || kind === 18 || kind === 19) {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;

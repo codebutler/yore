@@ -127,3 +127,16 @@ describe("the subtree mask", () => {
     expect(shadow).not.toContain("@page");
   });
 });
+
+test("the raster print palette is the print sheet's ink and paper", async () => {
+  const { printPalette } = await import("../../theme-palette.ts");
+  const palette = printPalette();
+  const css = printPaletteCss(PRINT_DOC_CLASS);
+  const triplet = (color: { rgb: readonly number[] }) => color.rgb.join(" ");
+  expect(css).toContain(`--c-fg: ${triplet(palette.foreground)}`);
+  expect(css).toContain(`--c-accent: ${triplet(palette.accent)}`);
+  expect(css).toContain(`--c-bg: ${triplet(palette.background)}`);
+  for (const token of ["warning", "share", "success", "danger"] as const)
+    expect(css).toContain(triplet(palette[token]));
+  expect(triplet(palette.window)).toBe("255 255 255");
+});

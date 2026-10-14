@@ -5,7 +5,175 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T22:17:31Z</updated>
+  <updated>2026-10-14T13:06:00Z</updated>
+  <entry>
+    <title>The Last Save Before Shutdown</title>
+    <id>2026-10-14-the-last-save-before-shutdown</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-the-last-save-before-shutdown.md"/>
+    <published>2026-10-14T13:06:00Z</published>
+    <updated>2026-10-14T13:06:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="apps"/>
+    <category term="lifecycle"/>
+    <category term="page"/>
+    <summary>Close the native desktop within 400 ms of typing in Page, and the typing was gone. The app runtime&#39;s own shutdown waits for every app to finish quitting, but something forceful got there first: the provider that registers installed apps killed them all as its session ended.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1693" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-the-last-save-before-shutdown.md"/>
+  </entry>
+  <entry>
+    <title>A Desktop VoiceOver Can Read</title>
+    <id>2026-10-14-a-desktop-voiceover-can-read</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-desktop-voiceover-can-read.md"/>
+    <published>2026-10-14T12:53:38Z</published>
+    <updated>2026-10-14T12:53:38Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="accessibility"/>
+    <category term="voiceover"/>
+    <category term="skia"/>
+    <category term="page"/>
+    <summary>The native desktop draws everything into one Metal view, so to macOS it was a picture with a single text field in it. Now the whole retained widget tree reaches VoiceOver through one shared derivation and one AppKit bridge. Getting there meant a 30× speedup from not measuring things, an in-process stand-in for VoiceOver because the real AX API refused to talk, and a text field that went missing when the tree took over.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1692" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-desktop-voiceover-can-read.md"/>
+  </entry>
+  <entry>
+    <title>A Peer Connection With No Browser Around It</title>
+    <id>2026-10-14-page-collaborates-natively</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-page-collaborates-natively.md"/>
+    <published>2026-10-14T12:13:11Z</published>
+    <updated>2026-10-14T12:13:11Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="webrtc"/>
+    <category term="yorenet"/>
+    <category term="yorelink"/>
+    <category term="page"/>
+    <category term="skia"/>
+    <category term="ffi"/>
+    <summary>YoreNet assumed every computer had a browser&#39;s RTCPeerConnection. The native desktop has none, so Page could not share a document. Fixing that meant vendoring libdatachannel, turning its threads into a queue Bun can drain, keeping the W3C signaling state in JavaScript, and fixing a Skia focus bug that only a second window could expose.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1690" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-page-collaborates-natively.md"/>
+  </entry>
+  <entry>
+    <title>Dropping files on Page, and a link that won&#39;t run anything</title>
+    <id>2026-10-14-dropping-files-on-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-dropping-files-on-page.md"/>
+    <published>2026-10-14T10:43:30Z</published>
+    <updated>2026-10-14T10:43:30Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="drag-and-drop"/>
+    <category term="security"/>
+    <summary>Drag a file from Filer, the desktop or the host OS onto Page, in the browser or on the native desktop: an image becomes a picture in the document, any other file a link. A security review changed what the link does, and an SDL detail decided whether the drag happened at all.</summary>
+    <link rel="related" href="dc53e83d-f649-4c21-b0e0-a0753f5113aa" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-dropping-files-on-page.md"/>
+  </entry>
+  <entry>
+    <title>Three renderers, one window</title>
+    <id>2026-10-14-three-renderers-one-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-three-renderers-one-window.md"/>
+    <published>2026-10-14T10:37:47Z</published>
+    <updated>2026-10-14T10:37:47Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="native"/>
+    <category term="testing"/>
+    <category term="tooling"/>
+    <summary>The desktop draws through the DOM, through Skia in the browser, and through Skia on Metal. A harness now opens every window of every app under all three and ranks the differences. Its first findings were real; so were the four bugs it shipped with, every one of which looked like a renderer bug.</summary>
+    <link rel="related" href="claude-code://session/44843704-25a4-4195-b4a8-6ad97530b2d1" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-three-renderers-one-window.md"/>
+  </entry>
+  <entry>
+    <title>Saying a paste in Page&#39;s words, and drawing merged cells</title>
+    <id>2026-10-14-saying-a-paste-in-pages-words</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-saying-a-paste-in-pages-words.md"/>
+    <published>2026-10-14T06:36:40Z</published>
+    <updated>2026-10-14T06:36:40Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="clipboard"/>
+    <category term="tables"/>
+    <summary>A paste from Google Docs, Word, Sheets or a web page used to put HTML into Page that the native renderer could only refuse. Pastes are now normalized into Page&#39;s own vocabulary in shared code, and the native layout draws merged table cells, to within 0.7px of the browser.</summary>
+    <link rel="related" href="dc53e83d-f649-4c21-b0e0-a0753f5113aa" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-saying-a-paste-in-pages-words.md"/>
+  </entry>
+  <entry>
+    <title>Light blue on white: teaching native Page to print</title>
+    <id>2026-10-14-printing-page-natively</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-printing-page-natively.md"/>
+    <published>2026-10-14T05:58:17Z</published>
+    <updated>2026-10-14T05:58:17Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="print"/>
+    <category term="macos"/>
+    <summary>Page&#39;s Print… now works on the native Skia desktop: the document is laid out again for paper, in ink, broken between lines, and handed to the macOS print panel. The first print came out unreadable, and measuring the browser&#39;s print to compare against turned up a browser bug.</summary>
+    <link rel="related" href="dc53e83d-f649-4c21-b0e0-a0753f5113aa" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-printing-page-natively.md"/>
+  </entry>
+  <entry>
+    <title>Chirp, as a Pager</title>
+    <id>2026-10-14-chirp-pager</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-chirp-pager.md"/>
+    <published>2026-10-14T05:27:52Z</published>
+    <updated>2026-10-14T05:27:52Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="chirp"/>
+    <category term="nostr"/>
+    <category term="design"/>
+    <category term="toolkit"/>
+    <category term="mockups"/>
+    <summary>Chirp&#39;s redesign took four rounds of HTML mockups before any code. The first took the AIM metaphor too literally. The second mixed up posting with switching views. The third put Find right beside the compose line. What shipped is a narrow pager window: a &quot;What&#39;s happening?&quot; line that opens its own compose window, icon tabs with Find pinned to the right, and a breadcrumb band for threads and profiles. Along the way the toolkit&#39;s tab strip learned about glyphs, and a name bug that had always been there surfaced.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1675" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-chirp-pager.md"/>
+  </entry>
+  <entry>
+    <title>The Network That Came With Your Computer</title>
+    <id>2026-10-14-welcome-to-yorenet</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-welcome-to-yorenet.md"/>
+    <published>2026-10-14T04:57:24Z</published>
+    <updated>2026-10-14T04:57:24Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="surf"/>
+    <category term="desktop"/>
+    <category term="web"/>
+    <category term="gecko"/>
+    <summary>A &quot;Welcome to YoreNet&quot; page on the default desktop. It sits where Windows 95 put The Microsoft Network, but it has nothing to sell you. Building it meant learning that Yore had nowhere for a system web page to live, that a seed version bump would have wiped every desktop, and that app links inside Surf pages have never worked.</summary>
+    <link rel="related" href="https://claude.ai/code/session_a5f8d96e-d69e-4582-8e7f-2366d1f1c62e" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-welcome-to-yorenet.md"/>
+  </entry>
+  <entry>
+    <title>A tab torn off by a script</title>
+    <id>2026-10-14-a-tab-torn-off-by-a-script</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-tab-torn-off-by-a-script.md"/>
+    <published>2026-10-14T04:27:51Z</published>
+    <updated>2026-10-14T04:27:51Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="toolkit"/>
+    <category term="document-layout"/>
+    <category term="bindings"/>
+    <summary>Five members of the toolkit were hidden from Wren. Removing the tags was easy; the interesting one was tear-off, which only TypeScript could do because it was an asynchronous host object. As a request event it works in Wren too, and the first real Wren run found the bug the unit tests missed: a window still opening asked for the pane in the wrong place.</summary>
+    <link rel="related" href="1671" title="Pull request"/>
+    <link rel="related" href="74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-tab-torn-off-by-a-script.md"/>
+  </entry>
   <entry>
     <title>The last plain boxes: sticky notes, an icon grid and a watermark that crashed the desktop</title>
     <id>2026-10-13-the-last-plain-boxes</id>
@@ -132,6 +300,21 @@
     <content type="text/markdown" src="2026-10-13-one-desktop-input-route.md"/>
   </entry>
   <entry>
+    <title>A feature the reference didn&#39;t have: dragging text in Page</title>
+    <id>2026-10-13-page-text-drag-and-drop</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-page-text-drag-and-drop.md"/>
+    <published>2026-10-13T16:22:14Z</published>
+    <updated>2026-10-13T16:22:14Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="page"/>
+    <category term="rich-text"/>
+    <category term="skia"/>
+    <category term="drag-and-drop"/>
+    <summary>Page now drags selected text to a new place, in the browser and on the native Skia desktop, by the same rules. The browser was supposed to be the reference, but it had quietly lost text drag when its editor moved onto the shared editing owner.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-page-text-drag-and-drop.md"/>
+  </entry>
+  <entry>
     <title>Slide stops being a renderer: a card stack made of ordinary widgets</title>
     <id>2026-10-13-slide-from-toolkit-widgets</id>
     <link rel="alternate" type="text/markdown" href="2026-10-13-slide-from-toolkit-widgets.md"/>
@@ -163,6 +346,22 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/1654" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_531f50fc-331e-4920-8587-0d71ba146895" title="Session"/>
     <content type="text/markdown" src="2026-10-13-one-modal-path.md"/>
+  </entry>
+  <entry>
+    <title>Tasks in a project</title>
+    <id>2026-10-13-tasks-in-a-project</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-tasks-in-a-project.md"/>
+    <published>2026-10-13T13:18:53Z</published>
+    <updated>2026-10-13T13:18:53Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="tasks"/>
+    <category term="ui"/>
+    <summary>Moving Tasks into a Wrench project kept its saved records and scripting surface, but the first working window hid several runtime differences that only real interaction exposed.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1653" title="Pull request"/>
+    <link rel="related" href="codex:01a130c6-346c-7111-a56a-4cc3c786401f" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-tasks-in-a-project.md"/>
   </entry>
   <entry>
     <title>When the form had no app</title>
@@ -676,6 +875,23 @@
     <summary>Painter canvases no longer require an OffscreenCanvas. A closed command stream reaches Skia through the same commit and presentation callbacks as direct worker drawing, with a useful lesson about borrowed GPU surfaces.</summary>
     <link rel="related" href="codex://thread/01a11976-dcfc-7610-8b8b-be898041422a" title="Session"/>
     <content type="text/markdown" src="2026-10-08-workers-send-pictures.md"/>
+  </entry>
+  <entry>
+    <title>Fourteen words: Page&#39;s exports on the Skia renderer, and two browser bugs they found</title>
+    <id>2026-10-08-page-on-skia-exports</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-page-on-skia-exports.md"/>
+    <published>2026-10-08T03:05:00Z</published>
+    <updated>2026-10-08T03:05:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="export"/>
+    <category term="pdf"/>
+    <summary>Native Page now exports Markdown, HTML and PDF, counts words, and runs its whole document window (versions, rename, drafts, close prompts). Matching the browser byte for byte turned up two browser bugs: a word count that ignored every paragraph break, and a PDF export that never drew the page it was given.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-page-on-skia-exports.md"/>
   </entry>
   <entry>
     <title>One scroll policy, measured not remembered</title>

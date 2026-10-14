@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Serpent
   description: "Serpent on the desktop or in a window: dodge the walls, eat, grow, and beat your score."

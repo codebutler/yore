@@ -51,6 +51,7 @@ import type {
   PropValue,
 } from "./types.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { setWidgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 
 /** Every control's widget class, found in the toolkit by the name the
  *  generator gave it (every public widget is a control, G1.5). */
@@ -502,7 +503,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
   ): AnyControlInstance => {
-    if (mode === "design") widget.designMode(true);
+    if (mode === "design") setWidgetDesignMode(widget, true);
     placed(widget);
     if (widget instanceof Radio)
       widget.group(

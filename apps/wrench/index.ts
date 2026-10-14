@@ -83,6 +83,7 @@ import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
 import { preludeForms, preludeSource } from "../../sdk/wren/runtime/prelude.ts";
 import {
   startRun,
+  type RunOutput,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
@@ -102,7 +103,10 @@ import {
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard, wrenchShortcut } from "./store.ts";
 import { formatShortcut } from "../../sdk/gui/view.ts";
-import { createProjectStore, type ProjectStore } from "./project-store.ts";
+import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
+import type { TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
+import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
@@ -119,6 +123,8 @@ import {
   projectFromRead,
   projectSource,
   serializeProject,
+  testById,
+  withoutTests,
   type AppEntry,
   type ProjectDoc,
   type SourceUnit,
@@ -130,6 +136,12 @@ import { trashedDraftsNotice } from "./draft-recovery.ts";
 import type { InstalledProject, NewProjectChoice, NewProjectResult } from "./new-project.ts";
 
 type WinHandle = DocWin;
+
+/** A Run Tests that is loading the runner and the libraries (one per run,
+ *  so a stopped run never mistakes a newer one for itself). */
+interface TestRunStarting {
+  readonly starting: true;
+}
 
 interface WrenchEntry {
   win: WinHandle;
@@ -166,6 +178,8 @@ interface WrenchEntry {
    *  stop while in break mode. */
   breakpoints: BreakpointStore;
   pause: Signal<RunPause | null>;
+  /** Run ▸ Run Tests, while one runs (only one at a time per window). */
+  testRun: TestRunHandle | TestRunStarting | null;
 }
 
 /** Marks on the project's one text → each form's or module's own lines. */
@@ -371,6 +385,21 @@ export function create() {
           const entry = entryOf(win);
           if (entry) void restart(entry, selectedRunTarget(entry));
         }),
+      new Menu("Run Tests")
+        .icon("checkbox-on")
+        .shortcutHint(keyOf("run-tests"))
+        .enabled(!!entryOf(win) && !entryOf(win)?.testRun)
+        .onClick(() => {
+          const entry = entryOf(win);
+          if (entry) void runProjectTests(entry);
+        }),
+      new Menu("Run Tests in File")
+        .enabled(activeTestUnit(entryOf(win)) !== null && !entryOf(win)?.testRun)
+        .onClick(() => {
+          const entry = entryOf(win);
+          const unit = activeTestUnit(entry);
+          if (entry && unit) void runProjectTests(entry, { file: unit });
+        }),
       new Menu().separator(),
       // VB6's Project menu.
       new Menu("Add Form")
@@ -381,6 +410,10 @@ export function create() {
         .icon("file-text")
         .enabled(!isRunning(entryOf(win)))
         .onClick(() => void entryOf(win)?.store.addModule()),
+      new Menu("Add Test")
+        .icon("check-double")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addTest()),
       // The form's titlebar menu (F6): the Menu Editor panel.
       new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
       new Menu("Project Preferences")
@@ -437,8 +470,9 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("wrench", (win) => {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "wrench") return;
-      // Closing the designer stops its run and its YoreLink session.
+      // Closing the designer stops its run, its tests and its YoreLink session.
       entry.run?.end();
+      stopTests(entry);
       if (sharing(entry)) void import("./share.ts").then((m) => m.stopSharing(shareEntryOf(entry)));
       entry.diagnostics.dispose();
       flushSave(entry);
@@ -760,6 +794,7 @@ export function create() {
       restartNoted: null,
       isPeer: init.isPeer,
       shareInfo: null,
+      testRun: null,
       breakpoints: init.breakpoints,
       pause: init.pause,
       diagnostics: createLiveDiagnostics({
@@ -843,6 +878,10 @@ export function create() {
       onRemove: (unit) => {
         const entry = entryOf();
         if (entry) void removeUnit(entry, unit);
+      },
+      onRunTests: (filter) => {
+        const entry = entryOf();
+        if (entry) void runProjectTests(entry, filter);
       },
       breakpoints,
       pause,
@@ -1376,7 +1415,8 @@ export function create() {
         launchable: true,
         creator: "wrench",
         mime: "application/x-yore-wap",
-        body,
+        // A made app carries no tests; the project (body above) keeps them.
+        body: serializeProject(withoutTests(packaged)),
         appId: id,
         label: picked.name,
         icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
@@ -1422,11 +1462,21 @@ export function create() {
     }
   }
 
-  /** Remove a form or module from the project, after asking (VB6 asks too;
-   *  it is not an undo step). */
+  /** Remove a form, module, test file or Record from the project, after
+   *  asking (VB6 asks too; it is not an undo step). */
   async function removeUnit(entry: WrenchEntry, unit: string): Promise<void> {
     if (isRunning(entry)) return;
     const project = entry.store.snapshot();
+    const test = testById(project, unit);
+    if (test) {
+      const ok = await confirmDialog(`Remove the test ${test.name} from the project?`, {
+        title: "Remove",
+        okLabel: "Remove",
+        parent: entry.win,
+      });
+      if (ok) entry.store.removeTest(unit);
+      return;
+    }
     const form = project.forms.find((f) => f.id === unit);
     const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
@@ -1763,6 +1813,79 @@ export function create() {
 
   function isRunning(entry: WrenchEntry | undefined): boolean {
     return entry?.run !== null && entry?.run !== undefined;
+  }
+
+  // ── Run ▸ Run Tests: the project's test files, results in Output ───────
+
+  /** The test file in front, when the active tab is one's Code tab. */
+  function activeTestUnit(entry: WrenchEntry | undefined): string | null {
+    if (!entry) return null;
+    const tab = parseTabId(entry.store.activeTab.get() ?? "");
+    return tab?.kind === "code" && testById(entry.store.snapshot(), tab.unit) ? tab.unit : null;
+  }
+
+  function stopTests(entry: WrenchEntry): void {
+    if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
+    entry.testRun = null;
+  }
+
+  async function runProjectTests(entry: WrenchEntry, filter?: TestFilter): Promise<void> {
+    if (entry.testRun) return;
+    const snapshot = entry.store.snapshot();
+    entry.view.dock.show("output").activatePanel("output");
+    if (!snapshot.tests.length) {
+      entry.view.output({
+        kind: "info",
+        text: "// No tests. Add one with Add Test in the titlebar menu.",
+      });
+      return;
+    }
+    let mine: TestRunHandle | TestRunStarting = { starting: true };
+    entry.testRun = mine;
+    /** Writes to Output only while this run is still the window's: a closed
+     *  window or a stopped run hears nothing more. */
+    const show = (line: RunOutput | null) => {
+      if (line && entry.testRun === mine) entry.view.output(line);
+    };
+    try {
+      const [{ runTests }, libraries] = await Promise.all([
+        import("../../sdk/wren/runtime/testing/runner.ts"),
+        // The libraries as Make App reads them; the runner reports any that
+        // do not resolve.
+        snapshotLibraries(snapshot, entry.path, (p) => vfsReadText(p).catch(() => null)),
+      ]);
+      // Closed (or stopped) while the runner loaded.
+      if (entry.testRun !== mine) return;
+      entry.view.clearOutput();
+      show({
+        kind: "info",
+        text: `// Running tests${filter ? ` in ${testName(snapshot, filter.file)}` : ""}…`,
+      });
+      const handle = runTests({
+        project: snapshot,
+        files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
+        filter,
+        file: entry.path,
+        libraries: new Map(Object.entries(libraries.texts)),
+        onResult: (r) => show(testResultLine(snapshot, r)),
+        onOutput: (text) => show(testStdoutLine(text)),
+        onProblem: (p) => show(testProblemLine(snapshot, p)),
+      });
+      entry.testRun = mine = handle;
+      const summary = await handle.done;
+      // A stopped run (the window closed) sums nothing up: show() drops it.
+      show({
+        kind: summary.failed ? "error" : "info",
+        text: `// ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
+      });
+    } catch (error) {
+      show({
+        kind: "error",
+        text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    } finally {
+      if (entry.testRun === mine) entry.testRun = null;
+    }
   }
 
   /** Start (F5). One run per designer window: a second Start raises its
@@ -2107,6 +2230,7 @@ export function create() {
       const entry = entryOf(win);
       if (!entry) continue;
       entry.run?.end();
+      stopTests(entry);
       entry.diagnostics.dispose();
       flushSave(entry);
       entry.unfollow?.();

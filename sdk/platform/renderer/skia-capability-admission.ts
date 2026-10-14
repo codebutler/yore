@@ -218,7 +218,7 @@ export const SKIA_RECIPE_DISPOSITION = {
   window: "realized", // typed defaults: box-sizing: border-box
   "list-row": "realized", // typed defaults: box-sizing: border-box
   "scroll-region": "structural", // positioned as layout state (Widget)
-  "bare-input": "structural", // no rules
+  "bare-input": "realized", // the base sheet's form-control look
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
   toolbar: "realized",
   "tool-button": "realized",

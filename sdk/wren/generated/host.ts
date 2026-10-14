@@ -33,6 +33,7 @@ import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_system_appearance } from "./system/appearance/host.ts";
 import { bindings as m_system_audio } from "./system/audio/host.ts";
+import { bindings as m_system_awareness_publish } from "./system/awareness-publish/host.ts";
 import { bindings as m_system_clipboard } from "./system/clipboard/host.ts";
 import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
@@ -87,6 +88,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_std_timers,
   ...m_system_appearance,
   ...m_system_audio,
+  ...m_system_awareness_publish,
   ...m_system_clipboard,
   ...m_system_dialog,
   ...m_system_files,

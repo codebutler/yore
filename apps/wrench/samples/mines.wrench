@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Mines
   description: Clear a minefield in a window or across the desktop.

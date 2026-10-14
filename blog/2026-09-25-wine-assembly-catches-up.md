@@ -822,19 +822,108 @@ started to matter.
 
 ![Notepad's "Cannot find" box on main, with no icon and the message against the left edge. Below, now: Wine's information icon with the message beside it, and no icon in either dialog's caption](assets/wine-assembly-catches-up/notepad-messagebox-icon.png)
 
+## Catching up again: 2519 commits later
+
+Three weeks after the first merge, upstream had moved 2519 commits, and so had
+pc. The rule for the fork had not changed: upstream is the base, and the fork
+is the set of fixes on top of it. So this was another merge, not a rebase.
+
+Git resolved most of it. In 61 files both sides had changed the same code, and
+43 of them were WAT. Most were mechanical. Upstream had renamed `host_gdi_*` to
+`gdi_native_*`, so every function the fork had added still called the old
+names. The hand-written `test_call_*` exports had become generated ones, opted
+into per API in `api_table.json`. Where the fork had added an API, it went on
+the end of upstream's table, because the gate refuses anything that renumbers
+an ID.
+
+Five conflicts were the same feature built twice, once on each side:
+
+- **Static owner-draw.** Both sides taught `SS_OWNERDRAW` to send
+  `WM_DRAWITEM`. Upstream's version fills the structure more completely, so it
+  stayed, and the fork's test went with the fork's code.
+- **Caption buttons.** Upstream's `sysbtn_draw` stayed.
+- **TrackPopupMenu with TPM_RETURNCMD.** Upstream now parks the caller until
+  the popup closes and returns the pick. That closed a gap this post had listed
+  as open.
+- **The maximized MDI child.** Both sides moved the child's buttons into the
+  frame's menu bar. Upstream painted them onto the bar and hit-tested them
+  separately, outside the HMENU. The fork made them real `HBMMENU_*` items of
+  the frame's menu, as Windows 98 does, so GetMenuItemCount counts them. The
+  fork's version stayed, and upstream's painter and hit test were removed.
+- **The window table.** Upstream added new per-window tables sized for 256
+  windows. Each was redeclared on `$MAX_WINDOWS`, which is 4096 in the fork.
+
+The build was green and the runner rendered PuTTY and mIRC. That was the
+point to stop trusting the merge and compare it with something.
+
+I took the same three programs on pc's `main` and on the re-vendored branch,
+one screenshot each. PuTTY got better: the "Basic options" header and the
+tree's dotted lines had both been listed as gaps, and both now drew.
+
+![PuTTY's configuration dialog on main, left: no header above the options and no lines in the category tree. Right, after the merge: the sunken "Basic options for your PuTTY session" header, and comctl32's dotted lines joining the tree's items](assets/wine-assembly-catches-up/putty-header-tree.png)
+
+mIRC looked identical until I opened a menu. On `main`, View shows Menubar,
+Toolbar, Switchbar and Treebar checked. After the merge none of them were.
+The menu still opened and the items still worked, so only a side-by-side
+comparison would catch it.
+
+A trace of the menu APIs showed the order of calls. mIRC creates its frame
+with menu 80. Then it calls `LoadMenuA(80)`, sets its checks on the handle
+that returns, and only then calls `SetMenu`. LoadMenu's handle is the resource
+ID tagged with `0x00BE0000`, so `0x00BE0050`. The window, though, recorded its
+bar under the bare ID `80`. Upstream's new handle lookup matched the two by
+their low 16 bits and found the frame. Then the next step read the handle's
+high word as a dropdown position, `0xBE - 1`, which doesn't exist. Every
+CheckMenuItem returned -1, and nothing was checked.
+
+The fix treats a tagged handle naming the bar's own resource as the bar. The
+regression test loads `calc.exe`'s menu, checks an item through the tagged
+handle and reads it back from the dropdown. It fails without the fix.
+
+Then the unit tier: 1517 tests. In this sandbox upstream's own `main` fails
+dozens of them: game assets that aren't checked in, a macOS Chrome path, a
+browser that isn't there. So a red test on the merge meant nothing by itself.
+Every failure was run again on upstream alone, and only the ones upstream
+passed counted. There were eight. Two were real bugs. Upstream's default
+dialog erase returned the fill's result, 0 when the window has no surface
+yet, and the fork's sender reads 0 as "nobody erased it" and erases again. The
+other was the harness mounting stock icons through a helper that also
+creates every system module stub, so a test of a *missing* `opengl32.dll`
+found one. The other six were upstream tests that assumed upstream's
+behaviour where the fork had moved on. `DrawIcon` draws at SM_CXICON, as
+Wine's does (two tests). A host `WM_CHAR` reaches only a thread that calls
+`TranslateMessage`. The fork's 4096-window tables moved one region past a
+test's 512 KB fake memory. A WS2_32 ordinal the test used as "unsupported" is
+`WSAIsBlocking`, which the fork implements. And the MDI test hit-tested
+upstream's painted buttons, which the merge removed. Each test now checks what
+it meant to check, by a route that doesn't depend on the difference.
+
+I made one mistake of my own along the way. I grepped the fork's tests for
+`test_call_*` names that were no longer exported, found eight, and opted those
+APIs into the generated helpers. The tests then failed with *duplicate*
+exports, because each one defines its own helpers in its extra WAT. The grep
+hadn't looked there. The change was reverted, and the tests passed as they
+were.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
 during startup (upstream too), so its caret appears only after a click.
-PuTTY's "Basic options" header static and the tree's dotted lines are missing.
-UDP doesn't leave the virtual LAN. `TrackPopupMenu(TPM_RETURNCMD)` still
-returns no selection, because there is no nested menu loop. Strike-out is not
+UDP doesn't leave the virtual LAN. Strike-out is not
 drawn. MessageBox plays no sound, and `MB_USERICON` is not drawn. HWND lookups
 still scan the window table (up to the high-water mark), and a thread's HWND
 range is a lifetime budget, because handles are never reused.
 
 ## Lessons
 
+- **A merge that builds is not a merge that works.** Two sides that each
+  implemented the same thing leave a seam where their assumptions meet. Here
+  one side stored a bar by resource ID and the other looked it up by tagged
+  handle. Compare the merged build with both parents on a real program, and
+  open its menus.
+- **A failing test means nothing until the baseline is run.** When upstream's
+  own `main` is red in your environment, run each failure there first, and
+  only investigate the ones that differ.
 - **Provenance notes rot silently.** A list of "patches we carry" is a claim,
   and after a lossy merge it can be false for months. Verify each entry by
   running the program the fix was for, not by grepping.

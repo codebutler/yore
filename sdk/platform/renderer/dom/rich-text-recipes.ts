@@ -76,6 +76,8 @@ svg.fancytext { display: inline-block; vertical-align: middle; cursor: var(--cur
 svg.fancytext.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
 img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; max-height: 120px; margin: 0 2px; }
 img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+img.picture { display: inline-block; vertical-align: middle; max-width: 100%; margin: 0 2px; }
+img.picture.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
 /* Page's printed typography. The rest of the masking — hiding the window
    chrome, the desktop and every sibling of the printed subtree — is the shared
    job of sdk/platform/renderer/dom/print-styles.ts, keyed on \`.yore-print-target\`; only
@@ -87,7 +89,7 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
   .yore-print-target .write-editor {
     position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; padding: 0 !important;
-    background: #fff !important; color: #000 !important; font-size: 12pt; line-height: 1.5;
+    background: #fff !important; color: #000 !important; font-size: ${PAGE.print!.size}px; line-height: ${PAGE.print!.lineHeight};
   }
   .write-editor.yore-print-target a,
   .yore-print-target .write-editor a { color: #000 !important; text-decoration: underline !important; }
@@ -106,6 +108,7 @@ export function richTextOptions(
         embeds: [
           { selector: "svg.fancytext", kind: "fancytext" },
           { selector: "img.clipart", kind: "clipart" },
+          { selector: "img.picture", kind: "picture" },
         ],
         spellcheck: false,
       };

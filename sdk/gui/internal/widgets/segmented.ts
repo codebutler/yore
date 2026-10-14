@@ -1,6 +1,6 @@
 // Segmented widget: one control for picking one of a few values (toolkit
 // consolidation PR 5 folded Tabs and ViewToggle in). The look is a variant:
-// filter buttons ("tabs", "pill"), a tab strip over a body the caller owns
+// filter buttons ("tabs", "pill", "pill-xs"), a tab strip over a body the caller owns
 // ("strip", "subtle"; the tab strip TabbedPane also draws), or icon buttons
 // that switch a list between views ("icons").
 
@@ -17,15 +17,17 @@ import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import { accentColor, foregroundColor } from "./widget.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
- *  the default) or as pills ("pill"); a tab strip over a body ("strip", or
+ *  the default) or as pills ("pill", "pill-xs" for a toolbar); a tab strip over a body ("strip", or
  *  the lighter "subtle"); or a bordered row of icon buttons that switch a
  *  list between views ("icons"). */
-export type SegmentedVariant = "tabs" | "pill" | "strip" | "subtle" | "icons";
+export type SegmentedVariant = "tabs" | "pill" | "pill-xs" | "strip" | "subtle" | "icons";
 
 /** How a segmented control is drawn. */
 export interface SegmentedOptions {
   /** The look (see `SegmentedVariant`); "tabs" by default. */
   readonly variant?: SegmentedVariant;
+  /** Narrower strip tabs, for a strip in a small window ("strip"/"subtle"). */
+  readonly compact?: boolean;
 }
 
 /** One segment: the value it selects, its label, and (for some looks) a
@@ -35,8 +37,15 @@ export interface SegmentedOption<T extends string> {
   readonly value: T;
   /** The segment's text (an icon segment's tooltip and name). */
   readonly label: string;
-  /** The segment's glyph: what an "icons" segment shows. */
+  /** The segment's glyph: what an "icons" segment shows, and a strip tab's
+   *  glyph before its label ("strip"/"subtle"). */
   readonly icon?: string;
+  /** A strip tab that shows only its glyph; the label is its tooltip and
+   *  name ("strip"/"subtle"). */
+  readonly iconOnly?: boolean;
+  /** A strip tab that sits at the strip's far end, apart from the tabs before
+   *  it, such as a Find tab ("strip"/"subtle"). */
+  readonly end?: boolean;
   /** A widget after a tab's label, such as a count badge ("strip"/"subtle"). */
   readonly trailing?: WidgetNode;
 }
@@ -45,7 +54,7 @@ export interface SegmentedOption<T extends string> {
 function recipeOf(variant: SegmentedVariant): PaintRecipe {
   return variant === "strip" || variant === "subtle"
     ? tabStripRecipe(variant)
-    : variant === "pill"
+    : variant === "pill" || variant === "pill-xs"
       ? "segmented-pill-bar"
       : variant === "icons"
         ? "plain"
@@ -122,6 +131,7 @@ export class Segmented<T extends string = string> extends Box {
   #options: readonly SegmentedOption<T>[] = [];
   #buttons: Button[] = [];
   #strip: TabStripFill<T> | null = null;
+  #compact = false;
 
   /** Makes the control over `options` (for "icons", List and Icons when none
    *  are given), the first selected. */
@@ -129,6 +139,7 @@ export class Segmented<T extends string = string> extends Box {
     const variant = opts.variant ?? "tabs";
     super(recipeOf(variant));
     this.#variant = variant;
+    this.#compact = opts.compact ?? false;
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
     this.#current = signal<T>((given[0]?.value ?? "") as T);
@@ -179,8 +190,13 @@ export class Segmented<T extends string = string> extends Box {
     const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
       this.semantics({ role: "tablist" });
-      this.#strip = fillTabStrip(this, options, this.#current, variant, (value) =>
-        this.#report(value),
+      this.#strip = fillTabStrip(
+        this,
+        options,
+        this.#current,
+        variant,
+        (value) => this.#report(value),
+        this.#compact,
       );
       this.#options = options;
       this.#none.set(options.length === 0);
@@ -246,8 +262,11 @@ export class Segmented<T extends string = string> extends Box {
             .child(new Icon(option.icon ?? "image").w(16).h(16))
         : setButtonRecipe(
             new Button(),
-            this.#variant === "pill" ? "segmented-pill-item" : "segmented-item",
+            this.#variant === "pill" || this.#variant === "pill-xs"
+              ? "segmented-pill-item"
+              : "segmented-item",
           ).text(option.label);
+      if (this.#variant === "pill-xs") button.size(11).lineHeight(1);
       if (icons && index > 0) button.borderLeft(accentColor(0.35));
       return button.bindPressed(selected).onClick(() => this.#pick(option.value));
     });

@@ -13,6 +13,10 @@ import type {
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import { resolveRichTreePoint } from "./rich-text-selection.ts";
 
+const SVG = "http://www.w3.org/2000/svg";
+const textOf = (node: RichTextTreeNode): string =>
+  node.nodeType === 3 ? (node.data ?? "") : node.childNodes.map(textOf).join("");
+
 /** The rendered text of a document, as `innerText` reads it (the HTML
  * standard's algorithm): collapsed white space (kept inside PRE), a line break
  * per BR, a required line-break count around every block (2 around a P, 1
@@ -43,15 +47,48 @@ export function richRenderedText(
     );
     return rows.length > 0 && rows[rows.length - 1] !== row;
   };
+  // An embed's own text, as Chromium's innerText reads embedded art: an image
+  // has none, and each SVG `text` element is a block of its text.
+  const embedItems = (node: RichTextTreeNode): (string | number)[] => {
+    const out: (string | number)[] = [];
+    const walk = (item: RichTextTreeNode) => {
+      if (item.nodeType !== 1) return;
+      if (item.namespace === SVG && item.tagName === "text") {
+        out.push(1, textOf(item), 1);
+        return;
+      }
+      item.childNodes.forEach(walk);
+    };
+    walk(node);
+    return out;
+  };
   const visit = (flow: ReturnType<typeof richBlockFlow>, pre: boolean): void => {
     if (flow.kind === "paragraph") {
-      items.push(
-        new RichTextWhitespace(
-          flow.source.text,
-          pre ? "pre-wrap" : "normal",
-          flow.source.hardBreaks,
-        ).text,
+      const whitespace = new RichTextWhitespace(
+        flow.source.text,
+        pre ? "pre-wrap" : "normal",
+        flow.source.hardBreaks,
       );
+      // The embeds in this paragraph, where each sits in the collapsed text.
+      const container = resolveRichTreePoint(root, { path: flow.path, offset: 0 });
+      const embeds: { at: number; node: RichTextTreeNode }[] = [];
+      const find = (node: RichTextTreeNode, path: readonly number[]) => {
+        if (isEmbed(node)) {
+          // The point in its parent just before it.
+          const before = { path: path.slice(0, -1), offset: path[path.length - 1] };
+          embeds.push({ at: whitespace.toDisplay(flow.source.offset(before)), node });
+          return;
+        }
+        node.childNodes.forEach((child, index) => find(child, [...path, index]));
+      };
+      for (let index = flow.from; index < flow.to; index++)
+        find(container.childNodes[index], [...flow.path, index]);
+      let from = 0;
+      for (const { at, node } of embeds) {
+        items.push(whitespace.text.slice(from, at), ...embedItems(node));
+        from = at + 1;
+      }
+      items.push(whitespace.text.slice(from));
       return;
     }
     const tag = flow.node.tagName ?? "";

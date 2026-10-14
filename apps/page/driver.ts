@@ -20,7 +20,7 @@ import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../sdk/system/awareness.ts";
-import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -44,6 +44,9 @@ import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
+  dropLabel,
+  dropMarkup,
+  PICTURE_MAX_BYTES,
   pageFormatLabel,
   pageInputLabel,
   pathLabel,
@@ -146,6 +149,12 @@ export interface PageDriver {
   applyWritability(): void;
   syncHistory(): void;
 }
+
+const EMBED_DELETE_LABELS = {
+  clipart: "Delete Clipart",
+  fancytext: "Delete Fancy Text",
+  picture: "Delete Picture",
+} as const;
 
 const attrEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -350,6 +359,39 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     await insertObject(markup, saved, original, "Insert Clipart");
   }
 
+  // ── dropped files (Filer, the desktop, another app's file drag) ─────────
+  // An image becomes a picture — its bytes in the document, so the page
+  // keeps it wherever it goes — and any other file a link Filer opens.
+  async function dropFiles(paths: readonly string[], x: number, y: number): Promise<void> {
+    if (!surface.isEditable()) return;
+    const original = surface.getHtml();
+    const at = surface.offsetAt(x, y);
+    const range = at === null ? (surface.selection() ?? undefined) : { from: at, to: at };
+    const dropped: { kind: "picture" | "link"; markup: string }[] = [];
+    for (const path of paths) {
+      let bytes: Uint8Array | null = null;
+      try {
+        const blob = await readBlob(path);
+        if (blob.size <= PICTURE_MAX_BYTES) bytes = new Uint8Array(await blob.arrayBuffer());
+      } catch {
+        // A folder or an unreadable file is linked by name.
+      }
+      dropped.push(dropMarkup({ path, bytes }));
+    }
+    if (!active() || !dropped.length) return;
+    surface.focus();
+    await insertObject(
+      dropped.map((item) => item.markup).join(" "),
+      range ?? null,
+      original,
+      dropLabel(dropped.map((item) => item.kind)),
+    );
+  }
+  surface
+    .allowDrop()
+    .dropFilter("files")
+    .onDrop((e) => void dropFiles(e.paths, e.x, e.y));
+
   async function openLink(): Promise<void> {
     const original = surface.getHtml();
     const saved = surface.selection();
@@ -516,7 +558,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
           .then(async () => {
             if (!active()) return;
             markDocumentEdited(entry.win);
-            scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
+            scheduleSave(EMBED_DELETE_LABELS[selected.kind]);
             updateStatus();
             const floats = await import("./float.ts");
             if (active()) floats.hideFloatPopover(entry);

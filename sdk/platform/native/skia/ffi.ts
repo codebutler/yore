@@ -203,6 +203,7 @@ const symbols = {
   ys_image_width: { args: ["u32"], returns: "f64" },
   ys_image_height: { args: ["u32"], returns: "f64" },
   ys_image_png: { args: ["u32"], returns: "u32" },
+  ys_image_jpeg: { args: ["u32", "i32"], returns: "u32" },
   ys_bytes_size: { args: ["u32"], returns: "f64" },
   ys_bytes_copy: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_image_shader: {
@@ -269,6 +270,8 @@ const symbols = {
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_tree: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_frames: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_input_active: { args: ["u32"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
@@ -292,6 +295,20 @@ const symbols = {
     returns: "i32",
   },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
+  ys_host_print_pdf: {
+    args: [
+      "u32",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "i32",
+    ],
+    returns: "i32",
+  },
+  ys_host_print_status: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
   ys_frame_present: { args: ["u32"], returns: "i32" },
@@ -425,6 +442,19 @@ export interface NativeSkiaWindow {
   ): void;
   textInputActive(): boolean;
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
+  /** Publishes the desktop's accessibility tree (accessibility-tree.h), as
+   *  the JSON the native bridge validates; "" clears it. */
+  accessibilityTree(json: string): void;
+  /** Answers the bridge's frame requests: where `widget` of `root` is, in
+   *  the window's top-left coordinates, or null; null stops answering. */
+  accessibilityTreeFrames(
+    frame:
+      | ((
+          root: number,
+          widget: number,
+        ) => { left: number; top: number; width: number; height: number } | null)
+      | null,
+  ): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   /** The clipboard's HTML, or null when it holds none. */
@@ -436,6 +466,16 @@ export interface NativeSkiaWindow {
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
+  /** Hand a finished PDF to the macOS print panel, shown as a sheet on this
+   *  window; with `destination`, save the job to that file with no panel.
+   *  Poll `printStatus` for the outcome. */
+  printPdf(
+    pdf: Uint8Array,
+    options: { readonly title: string; readonly landscape: boolean; readonly destination?: string },
+  ): void;
+  /** `pending` while the panel shows, then `printed` or `cancelled`; throws
+   *  the failure. */
+  printStatus(): "pending" | "printed" | "cancelled";
   dispose(): void;
 }
 
@@ -681,10 +721,13 @@ export function createNativeSkia(
         s.ys_image_shader(this.handle, tx.value, ty.value, filter.value, mip.value, m, m),
       );
     }
-    encodeToBytes(format?: API.EncodedImageFormat, _quality?: number) {
-      if (format && format.value !== 4)
-        throw new Error("Native image encoding currently supports PNG");
-      const h = s.ys_image_png(this.handle);
+    encodeToBytes(format?: API.EncodedImageFormat, quality = 100) {
+      if (format && format.value !== 4 && format.value !== 3)
+        throw new Error("Native image encoding supports PNG and JPEG");
+      const h =
+        format?.value === 3
+          ? s.ys_image_jpeg(this.handle, Math.round(quality))
+          : s.ys_image_png(this.handle);
       if (!h) return null;
       const data = new Resource(h);
       try {
@@ -1221,7 +1264,7 @@ export function createNativeSkia(
     ColorType: { RGBA_8888: enumeration(4) },
     AlphaType: { Unpremul: enumeration(3), Premul: enumeration(2) },
     ColorSpace: { SRGB: srgb },
-    ImageFormat: { PNG: enumeration(4) },
+    ImageFormat: { PNG: enumeration(4), JPEG: enumeration(3) },
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
@@ -1473,6 +1516,7 @@ export function createNativeSkia(
     let h = allocated(s.ys_host_create(width, height, failureStage));
     let latest: NativeSkiaStatus;
     let geometryCallback: { ptr: number | null; close(): void } | null = null;
+    let frameCallback: { ptr: number | null; close(): void } | null = null;
     const geometryFailures: unknown[] = [];
     function checkGeometryFailure() {
       if (!geometryFailures.length) return;
@@ -1529,6 +1573,17 @@ export function createNativeSkia(
       fileExportPending() {
         assertWindow();
         return status(s.ys_host_file_export_pending(h)) === 1;
+      },
+      printPdf(pdf, { title, landscape, destination = "" }) {
+        assertWindow();
+        const name = encoder.encode(title),
+          path = encoder.encode(destination);
+        status(s.ys_host_print_pdf(h, pdf, pdf, name, name, path, path, landscape ? 1 : 0));
+      },
+      printStatus() {
+        assertWindow();
+        const value = status(s.ys_host_print_status(h));
+        return value === 2 ? "pending" : value === 1 ? "printed" : "cancelled";
       },
       poll() {
         assertWindow();
@@ -1617,6 +1672,44 @@ export function createNativeSkia(
       textInputActive() {
         assertWindow();
         return status(s.ys_host_text_input_active(h)) !== 0;
+      },
+      accessibilityTree(json) {
+        assertWindow();
+        const bytes = encoder.encode(json);
+        status(s.ys_host_accessibility_tree(h, bytes, bytes));
+        checkGeometryFailure();
+      },
+      accessibilityTreeFrames(frame) {
+        assertWindow();
+        const next = frame
+          ? new RuntimeCallback(
+              (root: number, widget: number, pointer: number) => {
+                try {
+                  const rect = frame(root, widget);
+                  if (!rect) return 0;
+                  const values = [rect.left, rect.top, rect.width, rect.height];
+                  if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
+                    throw new Error("Invalid accessible frame");
+                  new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+                  return 1;
+                } catch (error) {
+                  // Exceptions cannot unwind through AppKit; surface it on the
+                  // next host boundary.
+                  geometryFailures.push(error);
+                  return -1;
+                }
+              },
+              { args: ["f64", "f64", "ptr"], returns: "i32" },
+            )
+          : null;
+        try {
+          status(s.ys_host_accessibility_frames(h, next?.ptr ?? null));
+        } catch (error) {
+          next?.close();
+          throw error;
+        }
+        frameCallback?.close();
+        frameCallback = next;
       },
       textAccessibility(snapshot) {
         assertWindow();
@@ -1753,6 +1846,8 @@ export function createNativeSkia(
         workerImport = null;
         geometryCallback?.close();
         geometryCallback = null;
+        frameCallback?.close();
+        frameCallback = null;
         checkGeometryFailure();
       },
     };

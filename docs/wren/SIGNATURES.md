@@ -52,16 +52,16 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `static new()` (Wren) — `new()`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `static new(_)` (Wren) — `new(options as List(of SegmentedOption))`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
-- `variant` (Wren) — `variant as "tabs" or "pill" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
-- `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `variant` (Wren) — `variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
-- `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
-- `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"`. The look (`variant`).
+- `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
@@ -266,6 +266,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
 - `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
 - `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String, at as RichTextRange) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
+- `offsetAt(_,_)` → `gui/content.RichTextEditor.offsetAt` — `offsetAt(x as Num, y as Num) as Num or Null`. The text position at a point in the editor, in pixels from its left and top edges (a drop's place, as `onDrop` reports it), or null when the point is not over its text.
 - `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at as Num) as RichTextLinkInfo or Null`. The link at a text position, or null.
 - `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
 - `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
@@ -286,6 +287,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId as String)`. Selects an embed (null: none).
 - `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String`. Float an embed left or right, or put it inline, then await presentation.
 - `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable as Bool)`. Whether the text can be edited.
+- `isEditable()` → `gui/content.RichTextEditor.isEditable` — `isEditable() as Bool`. Whether the text can be edited (setEditable's value).
 - `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() as Rect`. Where the editor's page is on screen.
 - `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() as Bytes`. The content as a PDF file's bytes.
 - `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn as Fn(RichTextInputSample))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.
@@ -542,7 +544,7 @@ A link in the text: its range, address and text.
 An embed in the text: its id, what it is, its position and where it is on screen.
 
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 
@@ -580,7 +582,7 @@ A click on an embed: which one, and whether it was a double click.
 
 - `double` — `double as Bool`. Whether it was a double click.
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
@@ -4674,7 +4676,7 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
 - `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
 - `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
-- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.
+- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows once mounted (an `onTearOff` request each). Resolves when every one of their tabs has left this layout for its window, or after ten seconds; a tab no window took by then lands in this grid.
 - `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
 - `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
 - `placeNext(_,_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String, options as DocumentPlacement)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
@@ -4685,11 +4687,13 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `moveTabToNeighbour(_,_)` → `gui/tools.DocumentLayout.moveTabToNeighbour` — `moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down")`. Move a tab into the group beside its own (a new one when there is none).
 - `focusGroup(_)` → `gui/tools.DocumentLayout.focusGroup` — `focusGroup(direction as "left" or "right" or "up" or "down")`. Give the focus to the group beside the focused one.
 - `tabMenu(_)` → `gui/tools.DocumentLayout.tabMenu` — `tabMenu(tab as String) as Menu`. A tab's right-click menu.
-- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `onClose(_)` → `gui/tools.DocumentLayout.onClose` — `onClose(fn as Fn(DocumentLayoutCloseEvent))`. A close REQUEST — the layout never removes a tab itself.
 - `onEmpty(_)` → `gui/tools.DocumentLayout.onEmpty` — `onEmpty(fn as Fn(DocumentLayoutEmptyEvent))`. The last tab left the layout.
 - `onActivate(_)` → `gui/tools.DocumentLayout.onActivate` — `onActivate(fn as Fn(DocumentLayoutActivateEvent))`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
 - `onAdopt(_)` → `gui/tools.DocumentLayout.onAdopt` — `onAdopt(fn as Fn(DocumentAdoptRequest))`. A tab from another window's layout (same key) was dropped here.
+- `onTearOff(_)` → `gui/tools.DocumentLayout.onTearOff` — `onTearOff(fn as Fn(DocumentTearOffRequest))`. A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it — list it there, then drop it here — and its live pane follows, even before that window has shown. Without a handler there is no tear-off and no Move to New Window.
+- `onTabMenu(_)` → `gui/tools.DocumentLayout.onTabMenu` — `onTabMenu(fn as Fn(DocumentTabMenuRequest))`. A tab's right-click menu is opening: add the program's rows to the request's `menu` (after the layout's own Split, Move and Close).
 - `onPress(_)` → `gui/tools.DocumentLayout.onPress` — `onPress(fn as Fn(DocumentLayoutPressEvent))`. A press landed anywhere in the layout — a strip, a pane, a divider — even one a pane consumes (capture phase). An app whose panels follow "the window you are working in" listens here.
 
 ## PropertyFormulaRequest (value, import "gui/tools")
@@ -4828,6 +4832,23 @@ A tab dropped here from another layout with the same key: the app moves its reco
 - `tab` — `tab as String`. The dropped tab's id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DocumentTearOffRequest (value, import "gui/tools")
+
+A tab torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): the program opens a window holding a DocumentLayout with this one's key and moves `tab`'s record into it; the tab's live pane follows on its own. `rect` is the new window's frame, in desktop pixels.
+
+- `tab` — `tab as String`. The tab's id.
+- `rect` — `rect as DocumentWindowRect`. Where the new window goes.
+- `restore` — `restore as DocumentTearOffRestore or Null`. Reopening a stored window: move every one of `tabs` in (`tab` is the first), then `arrange(value)` the new window's layout.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabMenuRequest (value, import "gui/tools")
+
+A tab's right-click menu is opening: add the program's own rows to `menu`, after the layout's. The menu is live, so rows added a moment later still show.
+
+- `tab` — `tab as String`. The tab's id.
+- `menu` — `menu as Menu`. The menu that is opening.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentLayoutValue (value, import "gui/tools")
 
 Where every tab sits: a tree of groups, and the group with the focus.
@@ -4856,6 +4877,22 @@ One node of a document arrangement: a split or a group.
 - `id` — `id as String or Null`. The group's id, stable while it exists.
 - `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
 - `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
+
+## DocumentWindowRect (value, import "gui/tools")
+
+A window's frame, in desktop pixels.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+
+## DocumentTearOffRestore (value, import "gui/tools")
+
+A stored window reopening: the tabs it held and how they sat.
+
+- `value` — `value as DocumentLayoutValue`. How the window's tabs were arranged.
+- `tabs` — `tabs as List(of String)`. Every tab it held, the request's `tab` first.
 
 ## PropertyGridRowContextEvent (value, import "gui/tools")
 
@@ -4993,7 +5030,7 @@ What a DocumentTabs's Activate event carries.
 
 What a DocumentLayout's PaneNeeded event carries.
 
-- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutCloseEvent (value, import "gui/tools")
@@ -6135,6 +6172,12 @@ What a Synth's SongEnded event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Awareness (service, import "system/awareness-publish")
+
+Publish app activity to the desktop's local awareness snapshot.
+
+- `static setTasksDueToday(_)` → `system/awareness-publish.Awareness.setTasksDueToday` — `setTasksDueToday(count as Num)`. The number of unfinished tasks due today or earlier.
+
 ## Clipboard (service, import "system/clipboard")
 
 Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
@@ -6854,6 +6897,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
+- `static app()` → `system/program.Program.app` — `app() as String or Null`. The app id when this program is running as an installed app, or null for a project running inside Wrench or a standalone script.
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
 - `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.
 - `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.

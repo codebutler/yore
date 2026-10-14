@@ -392,6 +392,9 @@ YORE_EXPORT int ys_host_text_input_active(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
+typedef int (*YoreAccessibleFrame)(double root, double widget, double *out);
+YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) YORE_NOEXCEPT;
 typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);
 YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) YORE_NOEXCEPT;
 

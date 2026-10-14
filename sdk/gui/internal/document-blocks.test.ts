@@ -4,7 +4,8 @@ import { icon, run } from "../styled-text.ts";
 import { markdownDocument } from "../styled-document.ts";
 import { lowerStyledText, raiseStyledText } from "./styled-text-state.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "./document-blocks.ts";
-import { documentHtml, parseColor } from "../../platform/renderer/dom/rich-text-document.ts";
+import { documentHtml } from "../../platform/renderer/dom/rich-text-document.ts";
+import { parseColor } from "../../platform/renderer/rich-text-blocks-read.ts";
 
 test("raising the closed state gives runs that lower to the same state", () => {
   const original = run(

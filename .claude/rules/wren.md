@@ -747,7 +747,11 @@ non-public in TypeScript itself:
 - **`@wren-hidden` is for approved exceptions only**: something truly
   inexpressible in Wren, or an API Eric has ruled scripts must not have.
   Each one says why in its tag text. A new one needs Eric's approval. **None
-  are in the tree today** — G0's 17 were each resolved with visibility
+  are in the tree today**, and none is approved: the later ones went the
+  same way (a designer's `designMode` became an internal accessor;
+  DocumentLayout's `pane`, `tabMenuItems` and `windowHost` became
+  `onPaneNeeded`, `onTabMenu` and `onTearOff`, so a Wren program tears tabs
+  off too). G0's 17 were each resolved with visibility
   instead: secrets (the identity's keys, `setPref`) and system-only
   plumbing (`vfs.mount`, `pickPath`) moved under `internal/`; a Blob field
   left the public record type (`readBlob` reads bytes); shapes a script
@@ -935,7 +939,11 @@ the JSON engine as `JSON_`) and library modules written in Wren
 (`sdk/std/json.wren` — the public `JSON` — and `folder-action.wren`, in
 `STDLIB_MODULE_FILES`, keyed by their path-derived module names). They
 are not bindings: they call generated classes through imports like any
-program.
+program. The one exception to the path rule is wren-testie
+(`sdk/wren/stdlib/testie/*.wren`): its modules keep upstream's names
+(`wren-testie/testie`, `wren-testie/src/expect`, …) so a wren-testie test
+file runs as written; the bootstrap's `TestieHost_` (`testing-host.wren`)
+is the runner's handle on the suites it registered.
 
 **Descriptors below the generator.** The DSL the generated files use lives
 in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:

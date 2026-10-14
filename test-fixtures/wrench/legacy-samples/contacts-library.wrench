@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Contacts
   description: Reusable contact search, JSON import/export and directory printing; used by Address Book.

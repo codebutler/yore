@@ -7,6 +7,7 @@ import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
 import { SkiaTerminal } from "./skia-terminal.ts";
+import { richTextDropCopies } from "./rich-text-drag.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import {
   editingAccessibility,
@@ -117,13 +118,16 @@ import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
-import { resolveThemeColor } from "../theme-palette.ts";
+import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
+
+/** Theme colours as they print (ink on paper). */
+const PRINT_PALETTE = printPalette();
 
 function validateSkiaWindowPaperScope(snapshot: RenderSnapshot, rootId: WidgetId): void {
   if (snapshot.state.content.windowPaper !== undefined && snapshot.id !== rootId)
@@ -184,6 +188,11 @@ export interface SkiaTarget {
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
   readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
+  /** Hosts with a system print dialog (the native desktop) print a finished
+   *  PDF of the widget's document. The host awaits `pdf`, shows its print
+   *  panel and reports a failure of either itself; the promise settles once
+   *  the print was made or cancelled. */
+  readonly printDocument?: (pdf: Promise<Uint8Array>, options: PrintOptions) => Promise<void>;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -628,6 +637,11 @@ export class SkiaTree {
           origin: () => ({ left: this.left, top: this.top }),
           emit: (event) => this.events(event),
           color: (value) => this.painter.themeColor(value),
+          printColor: (value) => {
+            const palette = PRINT_PALETTE;
+            const color = resolveThemeColor(value, palette, palette.foreground, "light");
+            return this.target.kit.Color(...color.rgb, color.opacity);
+          },
           invalidate: () => this.target.invalidate?.(),
           keyboardPlatform: this.editingHost?.keyboardPlatform,
           clipboard: this.editingHost
@@ -1296,6 +1310,19 @@ export class SkiaTree {
 }
 
 const modifiers: EventModifiers = { shift: false, ctrl: false, alt: false, meta: false };
+/** Kinds an assistive technology may focus without a declared focusability. */
+const ASSISTIVE_FOCUSABLE_KINDS: ReadonlySet<WidgetKind> = new Set([
+  "button",
+  "link",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+  "rich-text-editor",
+  "code-editor",
+  "terminal-surface",
+]);
 const strongerRoutingResponse = (
   current: WidgetEventResponse,
   next: WidgetEventResponse,
@@ -2299,6 +2326,23 @@ export class SkiaWidgetRenderer
       if (id !== null) tree.inputs.observeFocus({ id, focused: true });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
         return "rejected";
+    } else if (id !== null && tree.inputs.editingFocused?.(id) === false) {
+      // The tree kept this widget focused while another root held the
+      // desktop's focus (a dialog, another window): focusing it again takes
+      // the desktop's focus back, and its text input with it.
+      tree.editingHost?.textInput(
+        tree.isEditor(id)
+          ? tree.editorCaret(id)
+          : tree.isRichText(id)
+            ? tree.richCaret(id)
+            : tree.isTerminal(id)
+              ? tree.editorFrame(id, tree.terminal(id).caret)
+              : null,
+        tree.isEditor(id) || tree.isRichText(id) || tree.isTerminal(id),
+      );
+      tree.inputs.observeFocus({ id, focused: true });
+      if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
+        return "rejected";
     }
     return "confirmed";
   }
@@ -2444,6 +2488,18 @@ export class SkiaWidgetRenderer
         }
         if (command.action.type === "read-host-rect")
           return { type: "rich-text", result: { type: "rect", value: tree.rect(command.id) } };
+        if (command.action.type === "read-offset-at") {
+          // The point is in the editor's box as `measure` reports it (a
+          // drop's place); the editor hit-tests in its tree's coordinates.
+          const box = tree.visualRect(command.id);
+          const value = tree
+            .richText(command.id)
+            .offsetAt(
+              box.left - tree.left + command.action.x,
+              box.top - tree.top + command.action.y,
+            );
+          return { type: "rich-text", result: { type: "offset", value } };
+        }
         tree.flush();
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };
@@ -2630,13 +2686,45 @@ export class SkiaWidgetRenderer
         return { type: "window-frame", result: this.#frame(tree, command.command) };
       case "print": {
         const printWidget = tree.target.printWidget;
-        if (!printWidget) throw new Error("Skia print requires a presentation host");
-        printWidget(command.id, command.options);
-        return { type: "none" };
+        if (printWidget) {
+          printWidget(command.id, command.options);
+          return { type: "none" };
+        }
+        const printDocument = tree.target.printDocument;
+        if (!printDocument) throw new Error("Skia print requires a presentation host");
+        return {
+          type: "print-task",
+          value: printDocument(this.#printPdf(tree, command.id, command.options), command.options),
+        };
       }
       default:
         throw new Error(`Skia command ${command.type} is not supported yet`);
     }
+  }
+
+  /** A PDF of what `id` prints: the document it is, or the one document
+   *  inside it, paginated with the print's page setup. A widget that is not
+   *  a document has no paged form here yet, and is refused by name. */
+  async #printPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+    const documents: WidgetId[] = [];
+    const visit = (at: WidgetId) => {
+      if (tree.isRichText(at)) documents.push(at);
+      else for (const child of tree.scene.get(at).children) visit(child);
+    };
+    visit(id);
+    if (documents.length !== 1)
+      throw new Error(
+        documents.length
+          ? "Native print of more than one document at once is not implemented"
+          : "Native print of a widget that is not a document is not implemented",
+      );
+    tree.flush();
+    const result = tree.richText(documents[0]).command({
+      type: "export-pdf",
+      page: { orientation: options.orientation, margin: options.margin },
+    });
+    if (result?.type !== "bytes-task") throw new Error("Rich-text print produced no document");
+    return result.value;
   }
 
   requestFocus(tree: SkiaTree, request: HostFocusRequest): HostFocusRequestResult {
@@ -4765,6 +4853,7 @@ export class SkiaWidgetRenderer
               point.y,
               sample.modifiers?.shift ?? false,
               performance.now(),
+              richTextDropCopies(sample.modifiers ?? {}),
             );
         else if (sample.type === "up") tree.richText(richId).pointer("cancel", 0, 0, false, 0);
         if (sample.type === "up" || sample.type === "cancel") tree.richDrag = null;
@@ -5365,9 +5454,107 @@ export class SkiaWidgetRenderer
   }
 
   /** Focused text service only; this does not claim a complete accessibility tree. */
+  /**
+   * An assistive technology's action on an accessible element
+   * (accessible-tree.ts, published by a native accessibility bridge): press
+   * it, or move the focus to it. A press reaches the same shared behavior a
+   * pointer or a key would (a Button's or a check's assistive activation, a
+   * press event otherwise); nothing is decided here. A stale or ineligible
+   * target is ignored, as a click on a gone widget is.
+   */
+  assistiveAction(rootId: WidgetId, id: WidgetId, action: "press" | "focus"): void {
+    const tree = this.#trees.get(rootId);
+    if (!tree || tree.stopped || !tree.scene.has(id)) return;
+    tree.flush();
+    if (!this.#eligible(tree, id)) return;
+    const node = tree.scene.get(id);
+    if (action === "focus") {
+      const focusable =
+        node.state.semantics.focusable === true ||
+        ((node.state.semantics.tabIndex ?? 0) >= 0 && ASSISTIVE_FOCUSABLE_KINDS.has(node.kind));
+      if (focusable) this.#focus(tree, id, true);
+      return;
+    }
+    const bounds = tree.visualRect(id);
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    if (node.kind === "button") {
+      tree.inputs.button({
+        type: "button-native-activation",
+        id,
+        operation: tree.inputs.beginButtonOperation(id, "native-observation"),
+        cause: "assistive",
+        sample: {
+          button: 0,
+          clientX: x,
+          clientY: y,
+          clickCount: 1,
+          pointerType: "mouse",
+          bounds,
+          modifiers,
+        },
+      });
+    } else if (node.kind === "checkbox" || node.kind === "radio") {
+      tree.inputs.check({
+        type: "check-programmatic-activation",
+        id,
+        operation: tree.inputs.beginCheckOperation(id, "assistive"),
+      });
+    } else this.#press(tree, id, x, y, modifiers);
+  }
+
+  /** The focused rich-text editor as the text bridge describes a field: its
+   *  offset text (each block a line), the selection, read only or not. */
+  #richAccessibility() {
+    const rich = this.#focusedRichText();
+    const state = rich?.port.accessibility();
+    if (!rich || !state) return null;
+    // The offset space ends with the last block's boundary, which no caret
+    // follows: a screen reader is given the text without it.
+    const text = state.text.endsWith("\n") ? state.text.slice(0, -1) : state.text;
+    const clamp = (offset: number) => Math.min(offset, text.length);
+    const selection = Object.freeze({ anchor: clamp(state.anchor), focus: clamp(state.focus) });
+    const snapshot = Object.freeze({
+      session: state.session,
+      field: "document" as const,
+      revision: state.revision,
+      label: rich.tree.scene.get(rich.id).state.semantics.label ?? "",
+      text,
+      protected: false,
+      readOnly: state.readOnly,
+      composing: state.composing,
+      selection,
+      selections: Object.freeze([selection]),
+      primarySelection: 0,
+      selectedText: text.slice(
+        Math.min(selection.anchor, selection.focus),
+        Math.max(selection.anchor, selection.focus),
+      ),
+    });
+    const lines: [number, number][] = [];
+    let start = 0;
+    for (let index = text.indexOf("\n"); index >= 0; index = text.indexOf("\n", start)) {
+      lines.push([start, index + 1]);
+      start = index + 1;
+    }
+    lines.push([start, text.length]);
+    const caret = rich.tree.richCaret(rich.id);
+    return { rich, snapshot, lines, caret };
+  }
+
   editingAccessibility() {
     const target = this.#focusedEditor();
-    if (!target) return null;
+    if (!target) {
+      const rich = this.#richAccessibility();
+      if (!rich) return null;
+      return Object.freeze({
+        ...rich.snapshot,
+        lines: rich.lines,
+        multiline: true,
+        bounds: Object.freeze({ ...rich.rich.tree.visualRect(rich.rich.id) }),
+        caret: rich.caret ? Object.freeze({ ...rich.caret }) : null,
+      });
+    }
     const { tree, id, editor } = target;
     const snapshot = editingAccessibility(editor.apply({ type: "read" }), {
       label: tree.scene.get(id).state.semantics.label ?? "",
@@ -5394,7 +5581,25 @@ export class SkiaWidgetRenderer
     const input = editingAccessibilityInput(expected, current, action);
     if (!input) return false;
     const target = this.#focusedEditor();
-    if (!target) return false;
+    if (!target) {
+      // The rich-text editor: a selection through its own selection command,
+      // text through the same input path typing takes.
+      const rich = this.#focusedRichText();
+      if (!rich) return false;
+      if (input.type === "select" || input.type === "select-ranges") {
+        const range = input.type === "select" ? input : input.ranges[input.primary];
+        rich.port.command({
+          type: "set-selection",
+          selection: { from: range.anchor, to: range.focus },
+        });
+        return true;
+      }
+      if (input.type === "text") {
+        rich.port.textInput(input);
+        return true;
+      }
+      return false;
+    }
     let handled = false;
     const pending = target.editor.dispatchInput(() => {
       const live = this.#focusedEditor();

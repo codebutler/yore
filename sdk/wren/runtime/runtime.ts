@@ -148,6 +148,7 @@ import { menuForShortcut, Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
+import { outputLine } from "./terminal-io.ts";
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
 import { customDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
@@ -3711,8 +3712,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
         },
         write: (text) => {
-          const trimmed = text.replace(/\n$/, "");
-          if (trimmed && state !== "ended") cb.print({ kind: "stdout", text: trimmed });
+          const line = outputLine(text);
+          if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });

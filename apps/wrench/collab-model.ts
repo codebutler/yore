@@ -19,6 +19,9 @@
 //                  code:     Y.Text  the form's Wren module }
 //   moduleOrder Y.Array  module ids
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
+//   testOrder   Y.Array  test file ids
+//   tests       Y.Map    test file id → Y.Map { name, code: Y.Text }, a
+//                  module's shape
 //   userControlOrder Y.Array  UserControl ids (F15). A UserControl is a
 //                  form entry in `forms` like any other, with kind
 //                  "usercontrol": its surface's spec, controls and code.
@@ -117,6 +120,8 @@ interface Roots {
   forms: Y.Map<Field>;
   moduleOrder: Y.Array<string>;
   modules: Y.Map<Field>;
+  testOrder: Y.Array<string>;
+  tests: Y.Map<Field>;
   userControlOrder: Y.Array<string>;
   recordOrder: Y.Array<string>;
   records: Y.Map<Field>;
@@ -129,6 +134,8 @@ function roots(ydoc: Y.Doc): Roots {
     forms: ydoc.getMap<Field>("forms"),
     moduleOrder: ydoc.getArray<string>("moduleOrder"),
     modules: ydoc.getMap<Field>("modules"),
+    testOrder: ydoc.getArray<string>("testOrder"),
+    tests: ydoc.getMap<Field>("tests"),
     userControlOrder: ydoc.getArray<string>("userControlOrder"),
     recordOrder: ydoc.getArray<string>("recordOrder"),
     records: ydoc.getMap<Field>("records"),
@@ -188,10 +195,10 @@ export function formScope(t: FormTypes): ConstructorParameters<typeof Y.UndoMana
   return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder, t.tray, t.trayOrder];
 }
 
-/** A form's or module's code text (the code editor binds to it). */
+/** A form's, module's or test file's code text (the code editor binds to it). */
 export function codeText(ydoc: Y.Doc, unit: string): Y.Text | null {
   const r = roots(ydoc);
-  const code = (r.forms.get(unit) ?? r.modules.get(unit))?.get("code");
+  const code = (r.forms.get(unit) ?? r.modules.get(unit) ?? r.tests.get(unit))?.get("code");
   return code instanceof Y.Text ? code : null;
 }
 
@@ -440,7 +447,9 @@ export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
     !sameIds(prev.forms, next.forms) ||
     !sameIds(prev.userControls, next.userControls) ||
     !sameIds(prev.modules, next.modules) ||
-    next.modules.some((m) => prev.modules.find((p) => p.id === m.id)?.name !== m.name);
+    next.modules.some((m) => prev.modules.find((p) => p.id === m.id)?.name !== m.name) ||
+    !sameIds(prev.tests, next.tests) ||
+    next.tests.some((t) => prev.tests.find((p) => p.id === t.id)?.name !== t.name);
   return project ? ORIGIN_PROJECT : ORIGIN_CODE;
 }
 
@@ -520,27 +529,39 @@ export function writeProject(
         next.records.map((u) => u.id),
       );
 
-    const modules = new Map((prev?.modules ?? []).map((m) => [m.id, m]));
-    for (const m of next.modules) {
-      let my = r.modules.get(m.id);
-      const was = modules.get(m.id);
-      if (!my) {
-        my = new Y.Map<unknown>();
-        r.modules.set(m.id, my);
-        my.set("code", new Y.Text());
-      }
-      if (!was || was.name !== m.name) my.set("name", m.name);
-      if (!was || was.code !== m.code) writeCode(my.get("code") as Y.Text, m.code, tight);
-      modules.delete(m.id);
-    }
-    for (const gone of modules.keys()) r.modules.delete(gone);
-    if (!prev || !sameIds(prev.modules, next.modules))
-      writeOrder(
-        r.moduleOrder,
-        next.modules.map((m) => m.id),
-      );
+    writeCodeUnits(r.modules, r.moduleOrder, prev?.modules ?? null, next.modules, tight);
+    writeCodeUnits(r.tests, r.testOrder, prev?.tests ?? null, next.tests, tight);
   }, origin);
   return origin;
+}
+
+/** Modules and test files: each a name and a code text, in an order. */
+function writeCodeUnits(
+  map: Y.Map<Field>,
+  order: Y.Array<string>,
+  prev: readonly ModuleDoc[] | null,
+  next: readonly ModuleDoc[],
+  tight: boolean,
+): void {
+  const known = new Map((prev ?? []).map((m) => [m.id, m]));
+  for (const m of next) {
+    let my = map.get(m.id);
+    const was = known.get(m.id);
+    if (!my) {
+      my = new Y.Map<unknown>();
+      map.set(m.id, my);
+      my.set("code", new Y.Text());
+    }
+    if (!was || was.name !== m.name) my.set("name", m.name);
+    if (!was || was.code !== m.code) writeCode(my.get("code") as Y.Text, m.code, tight);
+    known.delete(m.id);
+  }
+  for (const gone of known.keys()) map.delete(gone);
+  if (!prev || !sameIds(prev, next))
+    writeOrder(
+      order,
+      next.map((m) => m.id),
+    );
 }
 
 // ── Read ────────────────────────────────────────────────────────────────────
@@ -602,14 +623,17 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     const doc = readForm(ydoc, id, true);
     if (doc) userControls.push({ id, doc });
   }
-  const modules: ModuleDoc[] = orderedIds(r.moduleOrder, [...r.modules.keys()]).flatMap((id) => {
-    const my = r.modules.get(id)!;
-    const name = my.get("name");
-    const code = my.get("code");
-    return typeof name === "string" && code instanceof Y.Text
-      ? [{ id, name, code: code.toString() }]
-      : [];
-  });
+  const codeUnits = (map: Y.Map<Field>, order: Y.Array<string>): ModuleDoc[] =>
+    orderedIds(order, [...map.keys()]).flatMap((id) => {
+      const my = map.get(id)!;
+      const name = my.get("name");
+      const code = my.get("code");
+      return typeof name === "string" && code instanceof Y.Text
+        ? [{ id, name, code: code.toString() }]
+        : [];
+    });
+  const modules = codeUnits(r.modules, r.moduleOrder);
+  const tests = codeUnits(r.tests, r.testOrder);
   const records: RecordUnit[] = orderedIds(r.recordOrder, [...r.records.keys()]).flatMap((id) => {
     const my = r.records.get(id)!;
     const name = my.get("name");
@@ -650,6 +674,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     project,
     forms,
     modules,
+    tests,
     userControls,
     records,
     ...(resources.length ? { resources } : {}),
@@ -689,13 +714,16 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     const code = renames(pairs, f.doc.code);
     return code === f.doc.code ? f : { id: f.id, doc: { ...f.doc, code } };
   });
-  const modules = after.modules.map((m) => {
-    const was = before.modules.find((b) => b.id === m.id);
-    if (!was || was.name === m.name) return m;
-    const code = renames([[was.name, m.name]], m.code);
-    return code === m.code ? m : { ...m, code };
-  });
-  return changed ? { ...after, forms, modules } : after;
+  const codeUnits = (was: readonly ModuleDoc[], now: readonly ModuleDoc[]) =>
+    now.map((m) => {
+      const old = was.find((b) => b.id === m.id);
+      if (!old || old.name === m.name) return m;
+      const code = renames([[old.name, m.name]], m.code);
+      return code === m.code ? m : { ...m, code };
+    });
+  const modules = codeUnits(before.modules, after.modules);
+  const tests = codeUnits(before.tests, after.tests);
+  return changed ? { ...after, forms, modules, tests } : after;
 }
 
 /** One peer's `lost` rename concatenated with the winner's `won` in a class
@@ -790,6 +818,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
     [
       ...p.forms.map((f) => ({ id: f.id, name: f.doc.form.name })),
       ...p.modules.map((m) => ({ id: m.id, name: m.name })),
+      ...p.tests.map((t) => ({ id: t.id, name: t.name })),
     ],
     () => true,
   );
@@ -835,6 +864,10 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
     modules: p.modules.map((m) => {
       const name = renamed.get(m.id);
       return name ? { ...m, name, code: renameFormClass(m.code, m.name, name) } : m;
+    }),
+    tests: p.tests.map((t) => {
+      const name = renamed.get(t.id);
+      return name ? { ...t, name, code: renameFormClass(t.code, t.name, name) } : t;
     }),
   };
 }

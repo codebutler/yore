@@ -1,4 +1,4 @@
-// A Wrench project run headless: its forms booted on the real Wren VM (a
+// A project run headless: its forms booted on the real Wren VM (a
 // main-thread VM, or a worker one with a watchdog) with their controls built
 // as runtime.ts builds them and answered by the same generated dispatch and
 // the same control host (control-host.ts) — the same prelude, boot, start
@@ -319,7 +319,8 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  unanswered dialogs and unknown URLs given their defaults). When given,
    *  those seeds are ignored: the caller seeded the fakes. */
   readonly fakes?: Fakes;
-  /** The VM's thread (default "main"). A watchdog or `stepInto` needs "worker". */
+  /** The VM's thread: "worker" by default when `stepInto` or a watchdog is
+   *  given (both need it), else "main". */
   readonly thread?: "main" | "worker";
   /** End or wait on a handler that computes without yielding (a worker VM). */
   readonly watchdog?: WrenWatchdogOptions;
@@ -367,7 +368,8 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  first failure's result code. */
   settled(): Promise<number>;
   /** The name of the form the program started with (for a `main` startup,
-   *  the first form shown, else the project's first). */
+   *  the first form shown, else the project's first); throws when the
+   *  project has no forms. */
   startupForm(): string;
   /** Close form `form` (the project's first when none is named) as its
    *  window's close button does, then settle what that started. */
@@ -862,7 +864,7 @@ export async function startProgramHost(
   const chunks: string[] = [];
   const errors: WrenErrorEvent[] = [];
   const engine = await createVM({
-    thread: opts.thread ?? "main",
+    thread: opts.thread ?? (stepInto || opts.watchdog ? "worker" : "main"),
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
@@ -1075,6 +1077,9 @@ export async function startProgramHost(
         release: (id) => void vm.interpret(`Callbacks_.release(${id})`, { library: true }),
       },
     },
+  }).catch((e: unknown) => {
+    fakes.timers.detach(timerHost);
+    throw e;
   });
   const vm: ProgramVM = {
     id: engine.id,
@@ -1117,7 +1122,8 @@ export async function startProgramHost(
   let ended = false;
   const presenter: WindowPresenter = {
     present(window, request) {
-      if (pagePresenter && (ended || request.program?.app !== programApp)) {
+      if (ended || (pagePresenter && request.program?.app !== programApp)) {
+        if (!pagePresenter) throw new Error("there is no desktop to show the window on");
         pagePresenter.present(window, request);
         return;
       }
@@ -1134,6 +1140,16 @@ export async function startProgramHost(
     },
   };
   const unsetPresenter = setWindowPresenter(presenter);
+  /** Undo everything the host put in place: its timers, its presenter, its VM. */
+  async function teardown(): Promise<void> {
+    ended = true;
+    fakes.timers.detach(timerHost);
+    if (windowPresenter() === presenter) {
+      if (pagePresenter) setWindowPresenter(pagePresenter);
+      else unsetPresenter();
+    }
+    await vm.dispose();
+  }
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
   let nextSerial: number | undefined;
@@ -1357,47 +1373,58 @@ export async function startProgramHost(
       },
     })),
   };
-  const source = projectSource(runnable);
-  prefixLines = source.prefixLines;
-  const compiled = await vm.interpret(source.source);
-  if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
-  const boot: BootForm[] = p.forms.map((f) => {
-    const cls = findClass(outline(f.doc.code), f.doc.form.name);
-    return {
-      id: f.id,
-      name: f.doc.form.name,
-      objects: formObjects(f.doc),
-      userConstructor: !!cls?.members.some(
+  // A project that fails to compile, boot or start leaves nothing behind.
+  let startupName: string | null;
+  try {
+    const source = projectSource(runnable);
+    prefixLines = source.prefixLines;
+    const compiled = await vm.interpret(source.source);
+    if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
+    const boot: BootForm[] = p.forms.map((f) => {
+      const cls = findClass(outline(f.doc.code), f.doc.form.name);
+      return {
+        id: f.id,
+        name: f.doc.form.name,
+        objects: formObjects(f.doc),
+        userConstructor: !!cls?.members.some(
+          (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
+        ),
+        handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
+      };
+    });
+    if (
+      (verbs.size || exportMethods.size) &&
+      (await vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
+        library: true,
+      })) !== 0
+    )
+      throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
+    const partBoot = p.userControls.map((u) => ({
+      id: u.id,
+      name: u.doc.form.name,
+      userConstructor: !!findClass(outline(u.doc.code), u.doc.form.name)?.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
       ),
-      handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
-    };
-  });
-  if (
-    (verbs.size || exportMethods.size) &&
-    (await vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
-      library: true,
-    })) !== 0
-  )
-    throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
-  const partBoot = p.userControls.map((u) => ({
-    id: u.id,
-    name: u.doc.form.name,
-    userConstructor: !!findClass(outline(u.doc.code), u.doc.form.name)?.members.some(
-      (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
-    ),
-  }));
-  if ((await vm.interpret(bootSource(boot, partBoot), { library: true })) !== 0)
-    throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
-  const started = await vm.interpret(
-    startSource(startFormId === null ? "main" : { form: startFormId }),
-    { library: true, ...(stepInto ? { debug: true, stepInto: true } : {}) },
-  );
-  if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
-  // What the startup queued (a UserControl's Changed raised in a Load) runs
-  // after it, as runtime.ts's queue delivers it.
-  const queued = await settled();
-  if (queued !== 0) throw new Error(`a startup event failed: ${JSON.stringify(vm.errors())}`);
+    }));
+    if ((await vm.interpret(bootSource(boot, partBoot), { library: true })) !== 0)
+      throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
+    const started = await vm.interpret(
+      startSource(startFormId === null ? "main" : { form: startFormId }),
+      { library: true, ...(stepInto ? { debug: true, stepInto: true } : {}) },
+    );
+    if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
+    // What the startup queued (a UserControl's Changed raised in a Load) runs
+    // after it, as runtime.ts's queue delivers it.
+    const queued = await settled();
+    if (queued !== 0) throw new Error(`a startup event failed: ${JSON.stringify(vm.errors())}`);
+    // The form it started with, before anything else is shown or closed
+    // (none: a program with no forms).
+    const startId = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]?.id;
+    startupName = startId === undefined ? null : forms.get(startId)!.doc.form.name;
+  } catch (e) {
+    await teardown();
+    throw e;
+  }
 
   // `Form` with no form named is the startup form (a one-form sample's).
   const target = (object: string, form?: string) =>
@@ -1464,8 +1491,8 @@ export async function startProgramHost(
     },
     settled,
     startupForm() {
-      const id = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]!.id;
-      return forms.get(id)!.doc.form.name;
+      if (startupName === null) throw new Error("the program has no forms");
+      return startupName;
     },
     async close(form) {
       const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
@@ -1475,15 +1502,7 @@ export async function startProgramHost(
       const queued = await settled();
       return rc || queued;
     },
-    async dispose() {
-      ended = true;
-      fakes.timers.detach(timerHost);
-      if (windowPresenter() === presenter) {
-        if (pagePresenter) setWindowPresenter(pagePresenter);
-        else unsetPresenter();
-      }
-      await vm.dispose();
-    },
+    dispose: teardown,
     messages,
     clipboard,
     calls,

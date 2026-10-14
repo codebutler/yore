@@ -13,7 +13,7 @@ import {
 } from "../../../gui/internal/window-presenter.ts";
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
-// runtime's own tests do; Wrench itself wires events explicitly.
+// runtime's own tests do.
 function project() {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", {
@@ -89,6 +89,47 @@ class Form1 is Form {
     expect(await host.fire("Form", "Click")).not.toBe(0);
     await host.dispose();
   }, 10000);
+
+  test("a project that fails to start leaves no presenter, timer host or VM behind", async () => {
+    const page = { present() {} };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      const fakes = createFakes();
+      const p = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(10) { System.print("late") }
+    Fiber.abort("no")
+  }
+}
+`,
+          ),
+        ),
+      );
+      await expect(startProgramHost(p, { fakes })).rejects.toThrow("start failed");
+      expect(windowPresenter()).toBe(page);
+      // The timer the Load armed went with the host.
+      expect(fakes.timers.list()).toEqual([]);
+      const broken = replaceForm(
+        blankProject(),
+        "f_1",
+        setCode(blankProject().forms[0]!.doc, "class Form1 is {"),
+      );
+      await expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
+  });
 
   test("windows of other programs reach the page's presenter; dispose puts it back", async () => {
     const seen: WindowShowRequest[] = [];

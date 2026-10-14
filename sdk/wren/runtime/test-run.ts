@@ -21,7 +21,9 @@ export type { TestRun, TestRunOptions, PrintedDocument };
 
 /** Compile the project, boot every form, run the startup object: the
  *  headless program host (testing/program-host.ts) on a main-thread VM, or
- *  a worker one when the run steps into the start. */
+ *  a worker one when the run steps into the start. A run is never disposed
+ *  here, so each one's window presenter stays in the page's chain (it
+ *  forwards other programs' windows) for the rest of the test file. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
   return startProgramHost(p, { ...opts, thread: opts.stepInto ? "worker" : "main" });
 }

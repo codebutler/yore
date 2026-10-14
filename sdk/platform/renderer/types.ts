@@ -2378,6 +2378,12 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
    *  starts there when the press came after the last focus change, as a
    *  browser scrolls from the node last pressed. */
   observePointerPress(id: WidgetId): void;
+  /** A pointer went down. Shared policy tells every widget that hears
+   *  outside presses, in every root of the environment, unless it is on
+   *  `targetWidgets` — so a popup in one root closes on a press in another
+   *  without the renderer knowing about either. Report every pointer-down
+   *  this renderer sees, wherever it lands. */
+  pointerDown(report: PointerDownReport): WidgetEventResponse;
   /** @internal Pure snapshot of the mounted coordinator's live ownership. */
   heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
@@ -2385,6 +2391,18 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
     id: WidgetId,
     route: "pointer" | "keyboard" | "programmatic" | "native-observation",
   ): number;
+}
+
+export interface PointerDownReport {
+  /** Names the physical press. A renderer that reports one press from
+   *  several roots (each DOM tree listens on the document) gives every
+   *  report the same number; the press is heard once. */
+  readonly press: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  /** Semantic widgets at the physical press target, nearest first, owning
+   *  ancestors across surfaces included. Empty when it hit no widget. */
+  readonly targetWidgets: readonly WidgetId[];
 }
 
 export interface WheelScrollReport {

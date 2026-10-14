@@ -1,0 +1,27 @@
+apps/settings-display/view.ts
+  s_00cb52e9e27027::t_4845f7823c1c8e 155,259
+  s_00cb52e9e27027::t_573f34956dc585 462
+  s_00cb52e9e27027::t_97b26c4922de2c 1-3,23,253-258,260,412,449-459
+  s_00cb52e9e27027::t_ecb3b3ddf38006 460
+apps/settings-display/help.md
+  s_00cb52e9e27027::t_4845f7823c1c8e 23
+  s_00cb52e9e27027::t_573f34956dc585 3-5
+blog/2026-10-14-desktop-pictures.md
+  s_00cb52e9e27027::t_573f34956dc585 154-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5a982823e2e5526409cf1a6e22f4f9e831af1c5",
+  "prompts": {},
+  "sessions": {
+    "s_00cb52e9e27027": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affd108-ed89-4a14-96c9-068ede9d2071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

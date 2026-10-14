@@ -1,0 +1,19 @@
+blog/2026-10-14-three-renderers-one-window.md
+  s_0371c592f1e598::t_aef38ffdd98fbe 1-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b44c3d5d40223181e2a3bc0cbdaf9b5e86becbd6",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_c2b053fd5badc0 439-441
+apps/wrench/index.ts
+  s_6a0096c796d23b::t_c2b053fd5badc0 849-853
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1b253a5481c2d14c84451ba3c5d5aaaa904d9ea",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

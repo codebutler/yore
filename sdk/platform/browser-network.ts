@@ -1,76 +1,5 @@
 import type { NetworkHost } from "./network-host.ts";
-import type { WebRtcProbeCallbacks, WebRtcProbeResult } from "./network-probe.ts";
-
-/** Gather ICE candidates until public reachability is proven or time expires. */
-function probeWebRtcConnectivity(
-  stunUrls: readonly string[],
-  timeoutMs: number,
-  callbacks: WebRtcProbeCallbacks = {},
-): Promise<WebRtcProbeResult> {
-  if (typeof globalThis.RTCPeerConnection !== "function")
-    return Promise.resolve({
-      ok: false,
-      unavailable: true,
-      reason: "rtcpc-unavailable",
-      candidates: [],
-    });
-  return new Promise((resolve) => {
-    let connection: RTCPeerConnection;
-    try {
-      connection = new RTCPeerConnection({
-        iceServers: stunUrls.map((url) => ({ urls: url })),
-      });
-    } catch {
-      resolve({ ok: false, reason: "rtcpc-construct-failed", candidates: [] });
-      return;
-    }
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let finished = false;
-    let sawHost = false;
-    const candidates: string[] = [];
-    const finish = (ok: boolean, reason: string): void => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      try {
-        connection.close();
-      } catch {
-        /* already closed */
-      }
-      resolve({ ok, reason, candidates });
-    };
-
-    connection.onicecandidate = (event) => {
-      const candidate = event.candidate?.candidate ?? "";
-      if (!candidate) return;
-      candidates.push(candidate);
-      if (!sawHost && candidate.includes(" typ host ")) {
-        sawHost = true;
-        try {
-          callbacks.onHostCandidate?.();
-        } catch {
-          /* observer failures do not invalidate connectivity */
-        }
-      }
-      if (candidate.includes(" typ srflx ")) {
-        try {
-          callbacks.onReflexiveCandidate?.(candidate);
-        } catch {
-          /* observer failures do not invalidate connectivity */
-        }
-        finish(true, "srflx-seen");
-      }
-    };
-
-    connection.createDataChannel("probe");
-    void connection
-      .createOffer()
-      .then((offer) => connection.setLocalDescription(offer))
-      .catch((error: Error) => finish(false, `createOffer-failed: ${error.message}`));
-    timer = setTimeout(() => finish(false, "timeout"), timeoutMs);
-  });
-}
+import { probeIceGathering } from "./webrtc-probe.ts";
 
 // NetworkAwareNavigator — navigator.connection (non-standard but widely supported).
 interface ConnectionInfo {
@@ -127,8 +56,13 @@ function onNetworkChange(fn: () => void): () => void {
   };
 }
 
+const browserPeerConnection = (): typeof RTCPeerConnection | null =>
+  typeof globalThis.RTCPeerConnection === "function" ? globalThis.RTCPeerConnection : null;
+
 export const browserNetwork: NetworkHost = {
   read: networkStatus,
   subscribe: onNetworkChange,
-  probe: probeWebRtcConnectivity,
+  peerConnection: browserPeerConnection,
+  probe: (stunUrls, timeoutMs, callbacks) =>
+    probeIceGathering(browserPeerConnection(), "rtcpc-unavailable", stunUrls, timeoutMs, callbacks),
 };

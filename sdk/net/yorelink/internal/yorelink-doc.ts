@@ -36,6 +36,7 @@ import {
 } from "../../../system/identity/internal/keys.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 
 interface DocBinding {
   seed?: () => void | Promise<void>;
@@ -94,6 +95,9 @@ export function createYoreLink<TEntry extends object>({
     ydoc: Y.Doc;
     awareness: awarenessProtocol.Awareness;
     entry: TEntry;
+    /** `localStorage["yore.yorelink.debug"]="1"` traces the binding's local
+     *  and remote changes as `[<scheme>-collab]` lines. */
+    trace: (...values: unknown[]) => void;
   }) => DocBinding;
 }) {
   // At most one window may collaborate at a time within this app module.
@@ -104,6 +108,9 @@ export function createYoreLink<TEntry extends object>({
     cancelled: boolean;
     done: Promise<void>;
   } | null = null;
+
+  const trace = (...values: unknown[]) =>
+    flagLog("yore.yorelink.debug", `${scheme}-collab`, ...values);
 
   function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;
@@ -134,7 +141,7 @@ export function createYoreLink<TEntry extends object>({
     const ydoc = new Y.Doc();
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
-    const binding = createBinding({ ydoc, awareness, entry });
+    const binding = createBinding({ ydoc, awareness, entry, trace });
     // Seeding can await editor work. A close during that wait must retire it
     // before any transport is created.
     if (seeding) await stopSharing(seeding.entry);
@@ -195,7 +202,7 @@ export function createYoreLink<TEntry extends object>({
     const ydoc = new Y.Doc();
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
-    const binding = createBinding({ ydoc, awareness, entry });
+    const binding = createBinding({ ydoc, awareness, entry, trace });
     if (seeding) await stopSharing(seeding.entry);
     await beginSession(
       entry,

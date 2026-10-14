@@ -549,7 +549,9 @@ and gunzips the Linux baseline on the main thread, against
 
 ### E11. Silent native gaps and unguarded `window`
 Silent: `openExternal`, `network-probe` (`rtcpc-unavailable`, so YoreNet is
-offline), `pointerLock(HTMLElement)` (also a native-handle handout),
+offline — fixed: the native host binds an `RTCPeerConnection` over
+libdatachannel, `sdk/platform/native/rtc/`, through `NetworkHost.peerConnection`,
+and without that library the probe says `native-webrtc-unavailable`), `pointerLock(HTMLElement)` (also a native-handle handout),
 `fontsReady`. Throws on native: `onBrowserOffline` (Buzz
 `apps/buzz/index.ts:1028`), `onUnhandledRejection` (Butler `:795`),
 `system-info.onNetworkChange`.

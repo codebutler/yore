@@ -1,0 +1,19 @@
+blog/2026-10-14-chirp-pager.md
+  s_92be826ab2846d::t_9c0743f0a5d485 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bffcce30c5881b4e6c7d88a184a925839cf0c247",
+  "prompts": {},
+  "sessions": {
+    "s_92be826ab2846d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "002c5f62-089c-401a-b0ec-4e7f9f6615bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

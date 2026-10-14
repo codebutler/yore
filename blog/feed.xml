@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-13T22:17:31Z</updated>
+  <updated>2026-10-14T04:27:51Z</updated>
+  <entry>
+    <title>A tab torn off by a script</title>
+    <id>2026-10-14-a-tab-torn-off-by-a-script</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-tab-torn-off-by-a-script.md"/>
+    <published>2026-10-14T04:27:51Z</published>
+    <updated>2026-10-14T04:27:51Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="toolkit"/>
+    <category term="document-layout"/>
+    <category term="bindings"/>
+    <summary>Five members of the toolkit were hidden from Wren. Removing the tags was easy; the interesting one was tear-off, which only TypeScript could do because it was an asynchronous host object. As a request event it works in Wren too, and the first real Wren run found the bug the unit tests missed: a window still opening asked for the pane in the wrong place.</summary>
+    <link rel="related" href="1671" title="Pull request"/>
+    <link rel="related" href="74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-tab-torn-off-by-a-script.md"/>
+  </entry>
   <entry>
     <title>The last plain boxes: sticky notes, an icon grid and a watermark that crashed the desktop</title>
     <id>2026-10-13-the-last-plain-boxes</id>

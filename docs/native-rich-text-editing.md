@@ -4115,9 +4115,17 @@ offset so it fails once the patch lands.
   the float bar at 88.28, 125 (browser) and 88.49, 125 (native, the 0.21px
   shift); floated right at 540, 16 in both; the Clipart after it at 83.95, 16
   in both. The floats fixture's probes match Chromium within 0.21px.
-- **Known gaps:** a caret on a line with a tall object is as tall as the line
-  box natively (SkParagraph's `Max` height) where Chromium's is the text's
-  own height.
+- **The caret is the text's height.** Chromium draws a caret as tall as the
+  text it sits in (15px at y 67.13 on the line with the 90px FancyText, 15px
+  at 139 on the next). Natively it was the line box everywhere (SkParagraph's
+  `Max` rect: 120px, and 21px on a plain line). The shaped paragraph's
+  `caret(offset, association, text)` now narrows it to the `Tight` rect of
+  the character it belongs to, or of its other neighbour when that one is
+  an object; an object beside no text gives the object's box. Only the
+  drawn and reported caret (`SkiaRichSurface.caret()`, the drop caret) asks
+  for it: navigation and selection of empty paragraphs keep the line box.
+  Native is 15.5px at 66.66 and 138.52 (fractional font metrics; Chromium
+  rounds); `page-blocks-gpu.test.ts` checks both lines within 0.6px.
 
 ## Exports, counts and the document window (step 3d)
 

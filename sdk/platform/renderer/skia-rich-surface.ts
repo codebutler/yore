@@ -165,9 +165,10 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** The caret as drawn: the text's own box, not its line's. */
   caret(): Rect {
     const view = this.#current();
-    const rect = view.layout.treeCaret(view.selection.focus, this.#affinity);
+    const rect = view.layout.treeCaret(view.selection.focus, this.#affinity, true);
     const left = rect.left + this.#viewport.left - this.#scroll.x;
     const top = rect.top + this.#viewport.top - this.#scroll.y;
     return { ...rect, left, top, right: left + rect.width, bottom: top + rect.height };
@@ -484,7 +485,7 @@ export class SkiaRichSurface {
         anchor.path.length === focus.path.length &&
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
-        const rect = view.layout.treeCaret(selection.focus, this.#affinity);
+        const rect = view.layout.treeCaret(selection.focus, this.#affinity, true);
         paint.setColor(caretColor);
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
@@ -492,7 +493,7 @@ export class SkiaRichSurface {
         );
       }
       if (this.#drop && this.#drop.revision === view.revision) {
-        const rect = view.layout.treeCaret(this.#drop.point, this.#affinity);
+        const rect = view.layout.treeCaret(this.#drop.point, this.#affinity, true);
         paint.setColor(caretColor);
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),

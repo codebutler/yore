@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import {
   setTestingHost,
   currentTest,
@@ -7,11 +7,14 @@ import {
 } from "./testing/internal/host.ts";
 import { Fake, TestRun } from "./testing.ts";
 
+afterEach(() => setTestingHost(null));
+
 test("without a runner, TestRun and Fake abort with NO_TEST", async () => {
   setTestingHost(null);
   expect(() => currentTest()).toThrow(/only inside a running test/);
   expect(() => Fake.files).toThrow(/only inside a running test/);
   await expect(TestRun.start()).rejects.toThrow(/only inside a running test/);
+  expect(() => currentTest()).toThrow(expect.objectContaining({ code: "NO_TEST" }));
 });
 
 test("Fake.files reads and writes the active test's files", () => {
@@ -32,7 +35,6 @@ test("Fake.files reads and writes the active test's files", () => {
   expect(() => Fake.files.read("/Home/b.txt")).toThrow(/NOT_FOUND|There is no/);
   // The same handle object for the same context (identity for the bindings).
   expect(Fake.files).toBe(Fake.files);
-  setTestingHost(null);
 });
 
 test("Fake.http.respond takes (url, body) or (url, status, body)", () => {
@@ -55,7 +57,6 @@ test("Fake.http.respond takes (url, body) or (url, status, body)", () => {
   ]);
   expect(() => Fake.http.respond("https://c/", "x", "y")).toThrow(/status comes before the body/);
   expect(() => Fake.http.respond("https://c/", 500)).toThrow(/needs the body/);
-  setTestingHost(null);
 });
 
 test("one form driver is one TestForm; TestRun.start answers it", async () => {
@@ -68,5 +69,4 @@ test("one form driver is one TestForm; TestRun.start answers it", async () => {
   expect(form.name).toBe("Form1");
   expect(form.app).toBe(form.app);
   expect(await form.app.open("Form1")).toBe(form);
-  setTestingHost(null);
 });

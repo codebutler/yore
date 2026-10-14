@@ -157,9 +157,6 @@ export class TestForm {
     return this.driver.name;
   }
 
-  // `@wren-type` names TestApp instead of importing it: TestApp answers
-  // TestForms, and two generated descriptors that import each other fail
-  // to load.
   /**
    * The running program, to open its other forms.
    *
@@ -171,8 +168,6 @@ export class TestForm {
    *   System.print(about.shown)
    * }
    * ```
-   *
-   * @wren-type TestApp
    */
   get app(): TestApp {
     return makeTestApp(this.driver);
@@ -874,7 +869,6 @@ export class FakeAudio {
    * import "system/testing" for Fake
    * System.print(Fake.audio.played) //> []
    * ```
-   *
    *
    * @wren-type List(of Map)
    */

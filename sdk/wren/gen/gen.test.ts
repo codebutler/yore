@@ -1040,3 +1040,93 @@ export function keep(value: unknown): void {
     expect(result.stderr).toContain("Wren binding generation failed");
   }, 60_000);
 });
+
+describe("handle classes that name each other", () => {
+  const shelfSource = service(`/** A shelf of books.
+ * @wren-handle
+ */
+export class Shelf {
+  /** The shelf's name. */
+  readonly name: string;
+  /** Makes a shelf. */
+  constructor(name: string) { this.name = name; }
+  /** A book on this shelf. */
+  book(title: string): Book { return new Book(this, title); }
+}
+
+/** A book on a shelf.
+ * @wren-handle
+ */
+export class Book {
+  /** The book's title. */
+  readonly title: string;
+  /** The shelf it is on. */
+  readonly shelf: Shelf;
+  /** Puts a book on a shelf. */
+  constructor(shelf: Shelf, title: string) { this.shelf = shelf; this.title = title; }
+}`);
+
+  /** The generated tree in a fresh fixture, its real binding machinery linked in. */
+  function generated() {
+    const root = fixture({ "sdk/shelf.ts": shelfSource });
+    const files = emitProgram(readProgram(root, ["sdk/shelf.ts"]));
+    for (const [path, text] of files) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
+    return { root, files };
+  }
+  const url = (root: string, name: string) =>
+    pathToFileURL(join(root, `sdk/wren/generated/shelf/${name}.ts`)).href;
+
+  test("one edge of the cycle is named, not imported", () => {
+    const { files } = generated();
+    // Book sorts first: Shelf names it by classRef, Book imports Shelf.
+    const shelf = files.get("sdk/wren/generated/shelf/Shelf.ts")!;
+    const book = files.get("sdk/wren/generated/shelf/Book.ts")!;
+    expect(shelf).toContain('t.handle(classRef("Book"))');
+    expect(shelf).not.toContain('from "./Book.ts"');
+    expect(book).toContain('from "./Shelf.ts"');
+  });
+
+  test.each([
+    ["Book", "Shelf"],
+    ["Shelf", "Book"],
+  ])(
+    "the descriptors load importing %s first, and a VM calls through each",
+    async (first) => {
+      const { root } = generated();
+      const loaded = await import(url(root, first));
+      expect(loaded[first].name).toBe(first);
+      const { Shelf } = await import(url(root, "Shelf"));
+      const { Book } = await import(url(root, "Book"));
+      const { bindings } = await import(
+        pathToFileURL(join(root, "sdk/wren/generated/shelf/host.ts")).href
+      );
+      expect(lintDescriptor(Shelf)).toEqual([]);
+      expect(lintDescriptor(Book)).toEqual([]);
+      const host = bindHost(bindings);
+      const vm = await createTestVM({
+        stdlib: true,
+        library: emitWren([Shelf, Book]),
+        methods: host.methods,
+      });
+      try {
+        const rc = await vm.interpret(`var shelf = Shelf.new("Home")
+var book = shelf.book("Dune")
+System.print(book.title)
+System.print(book.shelf.name)
+System.print(book.shelf is Shelf)
+System.print(shelf.book("Emma") is Book)`);
+        expect(vm.errors()).toEqual([]);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("Dune\nHome\ntrue\ntrue\n");
+      } finally {
+        vm.dispose();
+        host.dispose();
+      }
+    },
+    60_000,
+  );
+});

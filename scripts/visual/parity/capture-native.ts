@@ -4,16 +4,16 @@
 // outside control channel, so this script IS the desktop's process (like the
 // *-gpu.test.ts children): it starts the desktop, runs scenes.ts in-process
 // to open each scene and report window rects, takes ONE whole-desktop
-// screenshot per scene and crops each window out of it. With no reload between
-// scenes, cleanupScene() closes everything a scene opened.
+// screenshot per scene and crops each window out of it.
 //
-// One process hosts one desktop, and an app can take the desktop down. So the
-// script supervises: each child process runs scenes until it finishes or its
-// desktop dies; the scene it died in is recorded as a crash and a fresh child
-// resumes after it.
+// One process hosts one desktop. The script supervises: each scene runs in a
+// child process on a fresh desktop (the web drivers reload per scene too),
+// all children sharing one profile (as the web's browser session does). A
+// child whose desktop crashes or stops making progress has that scene recorded
+// as the failure, and the next child carries on after it.
 //
 //   bun scripts/visual/parity/capture-native.ts --out DIR [--scenes all|a,b] \
-//     [--library PATH]
+//     [--scene-timeout 60] [--timeout SECONDS] [--library PATH]
 //
 // Needs macOS arm64, a GPU and a display; it opens a visible window. Build the
 // Skia cache once per docs/native-desktop-manual.md; the FFI library itself is
@@ -114,6 +114,9 @@ const out = resolve(args.out);
 mkdirSync(out, { recursive: true });
 const manifestPath = join(out, "manifest.json");
 const currentPath = join(out, ".current-scene");
+const lastDonePath = join(out, ".last-scene");
+/** A child's exit code for "scene done, more to go". */
+const NEXT_SCENE = 4;
 type Manifest = {
   schemaVersion: number;
   renderer: string;
@@ -159,62 +162,79 @@ async function supervise() {
   // A run of chosen scenes updates an earlier capture in place.
   if (!args.scenes || args.scenes === "all") rmSync(manifestPath, { force: true });
   rmSync(currentPath, { force: true });
+  rmSync(lastDonePath, { force: true });
+  // One profile for the whole run, like the browser session the web drivers
+  // reload in; one desktop per scene, like their reload. (Window placement,
+  // for one, cascades per desktop: a long-lived desktop would place each
+  // later window further down the screen than the web does.)
+  const profile = mkdtempSync(join(tmpdir(), "yore-parity-native-"));
   let after = "";
-  for (let restarts = 0; restarts < 40; restarts++) {
-    const command = [process.execPath, import.meta.path, "--child", "1", "--out", out];
-    command.push("--library", library, "--scenes", args.scenes || "all");
-    command.push("--scene-timeout", String(sceneMs / 1000));
-    if (Number.isFinite(deadline)) command.push("--deadline", String(deadline));
-    if (args.user) command.push("--user", args.user);
-    if (after) command.push("--after", after);
-    const proc = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
-    // A scene that spins the desktop's thread never lets the child's own
-    // timeout fire: watch for progress from outside and kill a stalled child.
-    const started = Date.now();
-    let hung = false;
-    const watchdog = setInterval(() => {
-      const touched = Math.max(
-        started,
-        ...[currentPath, manifestPath].filter(existsSync).map((path) => statSync(path).mtimeMs),
-      );
-      if (Date.now() > deadline + STALL_MS) {
-        // Past the run's deadline and still in a scene: stop the run.
+  let crashes = 0;
+  try {
+    for (;;) {
+      const command = [process.execPath, import.meta.path, "--child", "1", "--out", out];
+      command.push("--profile", profile);
+      command.push("--library", library, "--scenes", args.scenes || "all");
+      command.push("--scene-timeout", String(sceneMs / 1000));
+      if (Number.isFinite(deadline)) command.push("--deadline", String(deadline));
+      if (args.user) command.push("--user", args.user);
+      if (after) command.push("--after", after);
+      const proc = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
+      // A scene that spins the desktop's thread never lets the child's own
+      // timeout fire: watch for progress from outside and kill a stalled child.
+      const started = Date.now();
+      let hung = false;
+      const watchdog = setInterval(() => {
+        const touched = Math.max(
+          started,
+          ...[currentPath, manifestPath].filter(existsSync).map((path) => statSync(path).mtimeMs),
+        );
+        if (Date.now() > deadline + STALL_MS) {
+          // Past the run's deadline and still in a scene: stop the run.
+          hung = true;
+          proc.kill("SIGKILL");
+          return;
+        }
+        if (Date.now() - touched < STALL_MS) return;
         hung = true;
         proc.kill("SIGKILL");
+      }, 5_000);
+      const exit = await proc.exited;
+      clearInterval(watchdog);
+      if (exit === 0) {
+        rmSync(currentPath, { force: true });
         return;
       }
-      if (Date.now() - touched < STALL_MS) return;
-      hung = true;
-      proc.kill("SIGKILL");
-    }, 5_000);
-    const exit = await proc.exited;
-    clearInterval(watchdog);
-    if (exit === 0) {
+      if (exit === NEXT_SCENE) {
+        after = readFileSync(lastDonePath, "utf8").trim();
+        continue;
+      }
+      if (++crashes > 40) throw new Error("the native desktop died too many times; giving up");
+      if (!existsSync(currentPath))
+        throw new Error(`the native desktop failed before its first scene (exit ${exit})`);
+      const crashed = readFileSync(currentPath, "utf8").trim();
       rmSync(currentPath, { force: true });
-      return;
+      const manifest = readManifest();
+      const record = manifest.scenes[crashed];
+      if (!record || record.status === "ok")
+        manifest.scenes[crashed] = {
+          ...(record ?? { name: crashed, windows: [], volatile: false }),
+          status: "error",
+          windows: [],
+          error: hung
+            ? `the native desktop stopped responding during this scene (no progress for ${STALL_MS / 1000}s)`
+            : `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
+        };
+      writeManifest(manifest);
+      console.log(
+        `[native-skia] desktop ${hung ? "hung" : "died"} in ${crashed}; restarting after it`,
+      );
+      after = crashed;
     }
-    if (!existsSync(currentPath))
-      throw new Error(`the native desktop failed before its first scene (exit ${exit})`);
-    const crashed = readFileSync(currentPath, "utf8").trim();
-    rmSync(currentPath, { force: true });
-    const manifest = readManifest();
-    const record = manifest.scenes[crashed];
-    if (!record || record.status === "ok")
-      manifest.scenes[crashed] = {
-        ...(record ?? { name: crashed, windows: [], volatile: false }),
-        status: "error",
-        windows: [],
-        error: hung
-          ? `the native desktop stopped responding during this scene (no progress for ${STALL_MS / 1000}s)`
-          : `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
-      };
-    writeManifest(manifest);
-    console.log(
-      `[native-skia] desktop ${hung ? "hung" : "died"} in ${crashed}; restarting after it`,
-    );
-    after = crashed;
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
+    rmSync(lastDonePath, { force: true });
   }
-  throw new Error("the native desktop died too many times; giving up");
 }
 
 async function child() {
@@ -222,7 +242,7 @@ async function child() {
   const { createNativeStorage, startNativeDesktop } = await import("../../native/desktop.ts");
   const { cropPng, deviceRect, dominantShare, readPng, writePng } = await import("./images.mjs");
 
-  const profile = mkdtempSync(join(tmpdir(), "yore-parity-native-"));
+  const profile = args.profile!;
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -248,6 +268,7 @@ async function child() {
     errors.push(error instanceof Error ? error.stack || error.message : String(error));
   process.on("unhandledRejection", onError);
   let died = false;
+  let more = false;
 
   try {
     await desktop.ready;
@@ -353,6 +374,12 @@ async function child() {
       );
       if (died) break;
       rmSync(currentPath, { force: true });
+      // One scene per desktop: hand the rest to a fresh one.
+      if (index < scenes.length - 1) {
+        writeFileSync(lastDonePath, scene.name);
+        more = true;
+        break;
+      }
     }
   } finally {
     writeManifest(manifest);
@@ -360,7 +387,6 @@ async function child() {
       await desktop.dispose();
       await desktop.closed;
     } catch {}
-    rmSync(profile, { recursive: true, force: true });
   }
-  process.exit(died ? 3 : 0);
+  process.exit(died ? 3 : more ? NEXT_SCENE : 0);
 }

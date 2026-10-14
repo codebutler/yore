@@ -67,16 +67,17 @@ whole-desktop screenshot per scene and crops each window at
   emulation, plus the freeze sheet for DOM CSS animations. On native,
   `startNativeDesktop({ osPreferences })` pins the appearance instead of
   following macOS.
-- Each web scene starts from a fresh page load. Native cannot reload, so
-  `cleanupScene()` quits the app and destroys anything the scene left. Those
-  leftovers are recorded as `stragglers`.
-- A scene that raises the crash screen fails with the crash's message (the
-  screen covers the desktop, so its screenshot would be a picture of the
-  crash). On native the crash screen stays up, so the desktop is restarted.
-- Native runs under a supervisor. One process can host only one desktop, and an
-  app can crash or hang it. Each child process runs scenes until its desktop
-  dies or stops making progress (scene timeout + 30 s). The scene it died in
-  is recorded, and a fresh child resumes after that scene.
+- Every scene starts on a fresh desktop: the web drivers reload the page, and
+  native starts a new desktop process per scene. One profile is shared across
+  scenes, the way the browser session's storage persists across reloads.
+  Window placement, for one, cascades per desktop, so a desktop kept alive
+  across scenes would place later windows lower than the web does.
+- A scene that raises the crash screen fails with the crash's message, because
+  the screen covers the desktop and its screenshot would be a picture of the
+  crash.
+- The native supervisor kills a child that crashes or stops making progress
+  (scene timeout + 30 s). It records that scene as the failure and carries on
+  with the next one.
 - A run of chosen scenes (`--scenes a,b`) updates an earlier capture in place.
 
 ## Reading the report

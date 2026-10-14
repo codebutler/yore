@@ -11,6 +11,15 @@
 // interrupts is not reported. Knows nothing about Wrench: the IDE hands it
 // files, hears results, and shows them.
 //
+// `system/testing` (TestRun, TestForm, Fake.*) reaches the running test
+// through the testing host this runner installs while it holds the run lock:
+// one run at a time, a second runTests waits for the first. Each file's
+// fakes are made once and bound into its test VM; each test gets them fresh
+// (reset) and a context of its own, and TestRun.start()/open() boot the
+// project in a program VM of its own (program-host.ts) that shares those
+// fakes. The context, the program and the fakes' state last until the
+// test's last interpret — the failed_ that runs afterEach included.
+//
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
 // Nothing the program wrote (a failure message) is ever spliced into Wren
 // source: TestieHost_.failed_(s, t) reads the failure back through
@@ -26,6 +35,15 @@ import {
 } from "../prelude.ts";
 import { projectSource, type ProjectDoc } from "../project-model.ts";
 import { resolveLibraries } from "../libraries.ts";
+import {
+  setTestingHost,
+  testingHost,
+  type FormDriver,
+  type TestingContext,
+} from "../../../system/testing/internal/host.ts";
+import { createFakes, type Fakes } from "./fakes.ts";
+import { createFormDriver } from "./form-driver.ts";
+import { startProgramHost, type ProgramHost } from "./program-host.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   matchesFilter,
@@ -60,12 +78,15 @@ export interface RunTestsOptions {
   readonly libraries?: ReadonlyMap<string, string>;
   /** Overrides DEFAULT_TEST_TIMEOUT_MS for suites that set none. */
   readonly timeoutMs?: number;
-  /** PR 2 fills these in; PR 1 passes none. */
+  /** Bound into every test VM after the fakes' own (so they win). */
   readonly bindings?: readonly ServiceBinding[];
   readonly methods?: Record<string, (arg: string) => unknown>;
   /** Called with each test VM and the file it runs, after it is made (PR 3's debugger hooks it). */
   readonly onVM?: (vm: WrenVM, file: TestFile) => void;
   readonly vm?: Pick<VMOptions, "debug">;
+  /** Called at once when another run holds the lock: this one starts when
+   *  that one ends (or is stopped). */
+  readonly onWaiting?: () => void;
 }
 
 /** A Problems entry: a compile error, an unresolved library, a reporter
@@ -121,8 +142,24 @@ type Outcome =
   | { kind: "stopped" }
   | { kind: "dead"; message: string };
 
+/** The tail of the runs queued so far: a run starts when it settles. */
+let runLock: Promise<void> = Promise.resolve();
+/** Runs queued or running: a new one with any ahead of it waits. */
+let runsPending = 0;
+
+/** One test's TestingContext and what it booted. */
+interface TestScope {
+  readonly context: TestingContext;
+  /** End the program it booted (or is booting); idempotent. */
+  dispose(): Promise<void>;
+}
+
 export function runTests(opts: RunTestsOptions): TestRunHandle {
   let stopped = false;
+  /** Wakes a run that is still waiting for the lock (stop()). */
+  let stopWaiting: (() => void) | null = null;
+  /** The test running now: what `system/testing` sees, and what stop() ends. */
+  let active: TestScope | null = null;
   /** Ends the running interpret of the current file's VM (stop()). */
   let interruptCurrent: (() => void) | null = null;
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
@@ -140,7 +177,37 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     opts.onResult(r);
   };
 
+  const ahead = runLock;
+  let release!: () => void;
+  const mine = new Promise<void>((resolve) => (release = resolve));
+  runLock = mine;
+  if (runsPending++ > 0) opts.onWaiting?.();
+
   const done = (async (): Promise<TestSummary> => {
+    await Promise.race([ahead, new Promise<void>((resolve) => (stopWaiting = resolve))]);
+    stopWaiting = null;
+    if (stopped) {
+      // Stopped while waiting: nothing ran, and the runs behind this one
+      // still wait for the one ahead.
+      void ahead.then(() => {
+        runsPending--;
+        release();
+      });
+      summary.ms = Math.round(performance.now() - started);
+      return summary;
+    }
+    const previousHost = testingHost();
+    setTestingHost(() => active?.context ?? null);
+    try {
+      return await runAll();
+    } finally {
+      setTestingHost(previousHost);
+      runsPending--;
+      release();
+    }
+  })();
+
+  async function runAll(): Promise<TestSummary> {
     const resolved = await resolveLibraries(
       opts.project,
       opts.file ?? "",
@@ -193,7 +260,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     }
     summary.ms = Math.round(performance.now() - started);
     return summary;
-  })();
+  }
 
   async function runFile(file: TestFile, modules: Readonly<Record<string, string>>): Promise<void> {
     const p = opts.project;
@@ -226,6 +293,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // call (a parked Timers.sleep) starts a fresh one.
     let budgetMs = opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
     let timedOut = false;
+    // The desktop services both VMs see, once per file: the test VM binds
+    // them once; each test resets them.
+    const fakes = createFakes({ strictDialogs: true, strictHttp: true });
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
@@ -248,7 +318,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           }),
         ...opts.methods,
       },
-      hosts: { bindings: opts.bindings ?? [] },
+      hosts: { bindings: [...fakes.bindings, ...(opts.bindings ?? [])] },
       write: (text) => {
         if (!stopped) opts.onOutput?.(text);
       },
@@ -400,56 +470,66 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             continue;
           }
           ran = true;
-          const begun = performance.now();
-          if (t.skip) {
-            // The reporter hears the skip.
-            await reporterCall(`TestieHost_.run_(${s}, ${t.index})`);
-            if (stopped) return;
-            report({ file: file.id, path: t.path, status: "skip", ms: 0 });
-            continue;
-          }
-          records = [];
-          expectRecord = null;
-          timedOut = false;
-          const outcome = await guarded(`TestieHost_.run_(${s}, ${t.index})`, true);
-          // The interrupted test is not reported: it neither passed nor failed.
-          if (outcome.kind === "stopped") return;
-          const ms = Math.round(performance.now() - begun);
-          if (outcome.kind === "done" && outcome.rc === 0) {
-            report({ file: file.id, path: t.path, status: "pass", ms });
-            continue;
-          }
-          if (outcome.kind !== "done") {
-            // The VM is gone: no failed_, and the file's other tests cannot run.
-            const failure: TestFailure = { message: lost(outcome), line: lineOf(records) };
+          fakes.reset();
+          const scope = testScope(fakes, timeoutMs);
+          active = scope;
+          try {
+            const begun = performance.now();
+            if (t.skip) {
+              // The reporter hears the skip.
+              await reporterCall(`TestieHost_.run_(${s}, ${t.index})`);
+              if (stopped) return;
+              report({ file: file.id, path: t.path, status: "skip", ms: 0 });
+              continue;
+            }
+            records = [];
+            expectRecord = null;
+            timedOut = false;
+            const outcome = await guarded(`TestieHost_.run_(${s}, ${t.index})`, true);
+            // The interrupted test is not reported: it neither passed nor failed.
+            if (outcome.kind === "stopped") return;
+            const ms = Math.round(performance.now() - begun);
+            if (outcome.kind === "done" && outcome.rc === 0) {
+              report({ file: file.id, path: t.path, status: "pass", ms });
+              continue;
+            }
+            if (outcome.kind !== "done") {
+              // The VM is gone: no failed_, and the file's other tests cannot run.
+              const failure: TestFailure = { message: lost(outcome), line: lineOf(records) };
+              report({ file: file.id, path: t.path, status: "fail", ms, failure });
+              notRun =
+                outcome.kind === "timeout"
+                  ? "Not run: an earlier test in this file timed out"
+                  : "Not run: the test VM stopped";
+              continue;
+            }
+            const message = timedOut
+              ? `Timed out after ${timeoutMs} ms`
+              : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
+            const matched = expectRecord as ExpectRecord | null;
+            const failure: TestFailure = {
+              message,
+              line: lineOf(records),
+              ...(matched && !timedOut
+                ? {
+                    matcher: matched.matcher,
+                    ...(matched.expected !== null ? { expected: matched.expected } : {}),
+                    ...(matched.actual !== null ? { actual: matched.actual } : {}),
+                  }
+                : {}),
+            };
             report({ file: file.id, path: t.path, status: "fail", ms, failure });
-            notRun =
-              outcome.kind === "timeout"
-                ? "Not run: an earlier test in this file timed out"
-                : "Not run: the test VM stopped";
-            continue;
+            // The reporter hears it and afterEach runs: the module reads the
+            // failure back from "testing.failure".
+            lastFailure = failure;
+            await reporterCall(`TestieHost_.failed_(${s}, ${t.index})`);
+            lastFailure = null;
+          } finally {
+            // After the test's last interpret (failed_ ran its afterEach).
+            active = null;
+            await scope.dispose();
+            fakes.reset();
           }
-          const message = timedOut
-            ? `Timed out after ${timeoutMs} ms`
-            : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
-          const matched = expectRecord as ExpectRecord | null;
-          const failure: TestFailure = {
-            message,
-            line: lineOf(records),
-            ...(matched && !timedOut
-              ? {
-                  matcher: matched.matcher,
-                  ...(matched.expected !== null ? { expected: matched.expected } : {}),
-                  ...(matched.actual !== null ? { actual: matched.actual } : {}),
-                }
-              : {}),
-          };
-          report({ file: file.id, path: t.path, status: "fail", ms, failure });
-          // The reporter hears it and afterEach runs: the module reads the
-          // failure back from "testing.failure".
-          lastFailure = failure;
-          await reporterCall(`TestieHost_.failed_(${s}, ${t.index})`);
-          lastFailure = null;
         }
         if (stopped) return;
         if (ran && notRun === null) await reporterCall(`TestieHost_.finish_(${s})`);
@@ -458,6 +538,53 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
     }
+  }
+
+  /** One test's context: `TestRun.start()` boots the project once in a
+   *  program VM sharing the file's fakes and answers the startup form's
+   *  driver (the same one again later in the test); `TestRun.open(name)`
+   *  boots it with that form as the startup, or shows that form on the
+   *  program already running. One form is one driver (createFormDriver),
+   *  so one TestForm handle. */
+  function testScope(fakes: Fakes, budgetMs: number): TestScope {
+    let booting: Promise<ProgramHost> | null = null;
+    let program: ProgramHost | null = null;
+    let ended = false;
+    let disposing: Promise<void> | null = null;
+    const boot = (form?: string): Promise<ProgramHost> =>
+      (booting ??= startProgramHost(opts.project, {
+        fakes,
+        thread: "worker",
+        ...(opts.file ? { file: opts.file } : {}),
+        ...(opts.libraries ? { libraries: opts.libraries } : {}),
+        ...(form !== undefined ? { startup: { form } } : {}),
+        watchdog: { budgetMs, onNotResponding: (control) => control.end() },
+      }).then((host) => {
+        program = host;
+        // The test ended (timed out, stopped) while it booted.
+        if (ended) void host.dispose().catch(() => {});
+        return host;
+      }));
+    const context: TestingContext = {
+      fakes,
+      async start(): Promise<FormDriver> {
+        const host = await boot();
+        return createFormDriver(host, host.startupForm());
+      },
+      async open(form: string): Promise<FormDriver> {
+        if (booting === null) return createFormDriver(await boot(form), form);
+        return createFormDriver(await booting, form).open(form);
+      },
+    };
+    return {
+      context,
+      // A boot still in flight is not waited for (it may never finish): it
+      // ends itself when it does.
+      dispose() {
+        ended = true;
+        return (disposing ??= program ? program.dispose().catch(() => {}) : Promise.resolve());
+      },
+    };
   }
 
   /** The innermost stack frame in the test file ("main" is the caller's source). */
@@ -475,7 +602,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // runs — no further test, no finish_, no further file.
     stop() {
       stopped = true;
+      stopWaiting?.();
       interruptCurrent?.();
+      void active?.dispose();
     },
   };
 }

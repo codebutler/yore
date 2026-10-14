@@ -36,6 +36,7 @@ import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
+import type { FakeSet } from "../../../system/testing/internal/host.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -183,7 +184,9 @@ export interface FakeOptions {
   readonly strictHttp?: boolean;
 }
 
-export interface Fakes {
+/** What `Fake.*` in a Wren test reads (FakeSet), and what the runner and
+ *  the program host use besides. */
+export interface Fakes extends FakeSet {
   readonly bindings: readonly ServiceBinding[];
   readonly files: FakeFilesApi;
   readonly dialogs: FakeDialogs;
@@ -244,7 +247,15 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       t.instance = instanceOf(Timer, {
         props: {
           interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
-          enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
+          enabled: {
+            get: () => t.enabled && t.live,
+            set: (v: boolean) => {
+              // Enabled again: it counts its interval from now, as a
+              // re-armed timer does (no catching up on the time it was off).
+              if (v && !t.enabled) t.due = nowMs + Math.max(t.ms, 1);
+              t.enabled = v;
+            },
+          },
         },
         methods: { cancel: () => void (t.live = false) },
         events: {

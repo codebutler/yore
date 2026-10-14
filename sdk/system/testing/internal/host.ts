@@ -77,6 +77,11 @@ export function setTestingHost(fn: (() => TestingContext | null) | null): void {
   provider = fn;
 }
 
+/** The provider installed now (a runner restores it when its run ends). */
+export function testingHost(): (() => TestingContext | null) | null {
+  return provider;
+}
+
 /** The test running now; throws when none is (TestRun and Fake work only inside a test). */
 export function currentTest(): TestingContext {
   const cx = provider?.();

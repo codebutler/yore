@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { blankProject, addModule, setModuleCode } from "../project-model.ts";
+import { readFileSync } from "node:fs";
+import { blankProject, addModule, parseProject, setModuleCode } from "../project-model.ts";
+import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { runTests } from "./runner.ts";
 import type { TestResult } from "./protocol.ts";
 
@@ -565,5 +567,200 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
     expect(results[0]!.failure!.message).toBe("The test VM stopped: wren: VM disposed");
     expect(results[1]!.failure!.message).toBe("Not run: the test VM stopped");
     expect(summary).toMatchObject({ passed: 1, failed: 2 });
+  });
+});
+
+const sample = (file: string) =>
+  parseProject(
+    readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
+  );
+
+describe("runTests drives the program", () => {
+  test("a Wren test drives the startup form and indexes its live controls", async () => {
+    const results: TestResult[] = [];
+    await runTests({
+      project: sample("tic-tac-toe.wrench"),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "gui/toolkit" for Text
+Testie.test("Tic-Tac-Toe") {|it|
+  it.should("let X win along the top row") {
+    var form = TestRun.start()
+    for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
+    var status = form["status"]
+    Expect.value(status is Text).toBe(true)
+    Expect.value(status.text).toEqual("X wins")
+    Expect.value(form["cell0"].text).toEqual("X")
+    Expect.value(form["status"]).toBe(status)
+    Expect.value(form.shown).toBe(true)
+  }
+  it.should("start fresh each test") {
+    var form = TestRun.start()
+    Expect.value(form["status"].text).toEqual("X to play")
+    Expect.value(TestRun.start()).toBe(form)
+  }
+  it.should("refuse a missing subscript, naming the form and control") {
+    var form = TestRun.start()
+    Expect.that { form["nope"] }.toAbortWith("Match has no control \"nope\"")
+  }
+  it.should("refuse a hidden control, naming it") {
+    var form = TestRun.start()
+    form["cell8"].visible(false)
+    Expect.that { form.click("cell8") }.toAbortWith("cell8 is hidden")
+  }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["let X win along the top row", "pass", undefined],
+      ["start fresh each test", "pass", undefined],
+      ["refuse a missing subscript, naming the form and control", "pass", undefined],
+      ["refuse a hidden control, naming it", "pass", undefined],
+    ]);
+  }, 20000);
+
+  test("TestRun.open boots with the named form; a missing form or project problem fails the test", async () => {
+    const results: TestResult[] = [];
+    await runTests({
+      project: sample("tic-tac-toe.wrench"),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Open") {|it|
+  it.test("named") {
+    var form = TestRun.open("Match")
+    Expect.value(form.name).toEqual("Match")
+    Expect.value(TestRun.start()).toBe(form)
+    Expect.value(form.app.open("Match")).toBe(form)
+  }
+  it.test("missing") { TestRun.open("Nope") }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
+      ["named", "pass"],
+      ["missing", "fail"],
+    ]);
+    expect(results[1]!.failure!.message).toContain("no form Nope");
+  }, 20000);
+
+  test("afterEach after a failure still sees the test's fakes; the next test starts clean", async () => {
+    const { results, output } = await run(`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+import "system/dialog" for Dialog
+Testie.test("A") {|it|
+  it.afterEach { System.print("shown %(Fake.dialogs.shown)") }
+  it.test("bad") {
+    Dialog.alert("hello")
+    Fiber.abort("bad")
+  }
+  it.test("clean") { Expect.value(Fake.dialogs.shown).toEqual([]) }
+}
+`);
+    expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
+    expect(output.join("")).toBe("shown [hello]\nshown []\n");
+  });
+
+  test("the testing host is installed only while a run holds the lock", async () => {
+    const before = testingHost();
+    const outside = () => null;
+    setTestingHost(outside);
+    try {
+      const { results } = await run(`import "wren-testie/testie" for Testie
+import "system/testing" for Fake
+Testie.test("A") {|it| it.test("in") { Fake.clock.now } }
+`);
+      expect(results.map((r) => r.status)).toEqual(["pass"]);
+      expect(testingHost()).toBe(outside);
+      expect(() => currentTest()).toThrow("TestRun and Fake work only inside a running test.");
+    } finally {
+      setTestingHost(before);
+    }
+  });
+
+  test("a second run waits for the first, told by onWaiting", async () => {
+    const order: string[] = [];
+    let waited = 0;
+    const slow = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "a",
+          name: "A",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("A") {|it| it.test("slow") { Host.call("pause", "") } }
+`,
+        },
+      ],
+      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      onResult: (r) => order.push(`a:${r.status}`),
+    });
+    const second = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "b",
+          name: "B",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("B") {|it| it.test("quick") {} }
+`,
+        },
+      ],
+      onWaiting: () => void waited++,
+      onResult: (r) => order.push(`b:${r.status}`),
+    });
+    expect(waited).toBe(1);
+    const [a, b] = await Promise.all([
+      slow.done.then((x) => (order.push("a:done"), x)),
+      second.done,
+    ]);
+    expect(order).toEqual(["a:pass", "a:done", "b:pass"]);
+    expect(a).toMatchObject({ passed: 1 });
+    expect(b).toMatchObject({ passed: 1 });
+  });
+
+  test("a run stopped while it waits ends at once and runs nothing", async () => {
+    const order: string[] = [];
+    const file = (id: string, body: string) => ({
+      id,
+      name: id,
+      code: `import "wren-testie/testie" for Testie
+Testie.test("${id}") {|it| it.test("t") { ${body} } }
+`,
+    });
+    const slow = runTests({
+      project: withScore(),
+      files: [file("a", `Host.call("pause", "")`)],
+      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      onResult: (r) => order.push(`a:${r.status}`),
+    });
+    const stopped = runTests({
+      project: withScore(),
+      files: [file("b", "")],
+      onResult: (r) => order.push(`b:${r.status}`),
+    });
+    const after = runTests({
+      project: withScore(),
+      files: [file("c", "")],
+      onResult: (r) => order.push(`c:${r.status}`),
+    });
+    stopped.stop();
+    expect(await stopped.done).toMatchObject({ passed: 0, failed: 0 });
+    order.push("b:done");
+    await Promise.all([slow.done, after.done]);
+    expect(order).toEqual(["b:done", "a:pass", "c:pass"]);
   });
 });

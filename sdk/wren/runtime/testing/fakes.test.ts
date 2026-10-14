@@ -36,6 +36,27 @@ describe("fakes", () => {
     expect(fired).toEqual(["e", "e", "a", "e", "e"]);
   });
 
+  test("a timer enabled again counts its interval from then, with no catch-up", async () => {
+    const f = createFakes();
+    const start = f.clock.now();
+    const fired: number[] = [];
+    f.timers.attach({
+      currentForm: () => null,
+      fire: async () => {
+        fired.push(f.clock.now() - start);
+        return 0;
+      },
+    });
+    const timer = f.timers.make("timer", 100, null) as unknown as {
+      props: { enabled: { set(v: boolean): void } };
+    };
+    timer.props.enabled.set(false);
+    await f.clock.advance(1000);
+    timer.props.enabled.set(true);
+    await f.clock.advance(250);
+    expect(fired).toEqual([1100, 1200]);
+  });
+
   test("a timer belongs to the host that attached; detach drops it", async () => {
     const fired: string[] = [];
     const f = createFakes();

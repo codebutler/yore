@@ -1,0 +1,89 @@
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_301a1c7cdfe0c4 4347-4402,4413-4414,4441-4444,4473,4486-4487
+sdk/platform/browser-network.ts
+  s_ebb24d71a69d08::t_4b7ac0bda6890b 2,59-61,65-67
+sdk/platform/native/rtc/peer-connection.test.ts
+  s_ebb24d71a69d08::t_80061b189e9fe3 23-27,89-90
+  s_ebb24d71a69d08::t_710e28f9e686ab 1-22,28-88,91-117
+sdk/system/yorenet/internal/fabric.ts
+  s_ebb24d71a69d08::t_8e5e8c6e5f0a67 35,287-289,292,294-304,314,742
+scripts/native/rtc-library.ts
+  s_ebb24d71a69d08::t_8e0a5ed75376c0 1-39
+apps/page/share-binding.ts
+  s_ebb24d71a69d08::t_ccc258c48de168 16,33,36-38,59-62,77-78,80-81
+scripts/native/page-share-gpu.test.ts
+  s_ebb24d71a69d08::t_a52fdb439c8d9b 144-145,155
+  s_ebb24d71a69d08::t_50279493b016ef 131
+  s_ebb24d71a69d08::t_e016a65b9c0352 146-148,150
+  s_ebb24d71a69d08::t_93241a7adb45f6 160-161
+  s_ebb24d71a69d08::t_80061b189e9fe3 27-28,78-82,163-165,195-197,223-232,274-276
+  s_ebb24d71a69d08::t_8540f603f4c456 122-128
+  s_ebb24d71a69d08::t_1c92086e229c96 263-265
+  s_ebb24d71a69d08::t_f2dc3170905ef9 1-26,29-32,51,53-54,58-65,71-77,83-116,120,130,133-135,137-143,149,153-154,156-157,159,273,277-281
+  s_ebb24d71a69d08::t_0ffd5a6e94f1b7 55-56,176-177
+  s_ebb24d71a69d08::t_7c8bb78e9ac4b0 70
+  s_ebb24d71a69d08::t_9f5450a31e1527 117-119,121
+  s_ebb24d71a69d08::t_8417aae22db452 235-236,239
+  s_ebb24d71a69d08::t_208719707df5c8 151-152
+  s_ebb24d71a69d08::t_06c4fbb2e7ee74 33-50,52,162,166-175,178-194,198-222,233-234,237-238,240-262,266-272
+  s_ebb24d71a69d08::t_39cfa6ed36085e 66-69,129,132,136,158
+  s_ebb24d71a69d08::t_19e4d1692a85d4 57
+sdk/platform/native/rtc/peer-connection.ts
+  s_ebb24d71a69d08::t_47b03891cc72c7 76,252,257,316,355,473,481,539
+  s_ebb24d71a69d08::t_80061b189e9fe3 262-264,280-281,288-289,307-308,362-363,376-380,411-413,439-440,509-511,532-535,540-543
+  s_ebb24d71a69d08::t_7c33dba1c304b1 1-14,20,22-28,33-47,51-75,77-116,122-224,227-251,253-256,258-261,265-279,282-287,290-306,309-315,317-329,331-354,356-361,364-375,381-397,403-404,408-410,414-421,433-438,447,449-456,462-472,474-480,482-508,512-531,536-538,544-569
+  s_ebb24d71a69d08::t_1f27fdf3797bdc 21,29-32,48-50,429-430,432,442-446,457-461
+  s_ebb24d71a69d08::t_b2476e48ab7ae8 225-226,398-402,405-407,422-428,431,441,448
+  s_ebb24d71a69d08::t_b838ec37155233 15-19,117-121,330
+docs/native-desktop-manual.md
+  s_ebb24d71a69d08::t_7b21863457629c 28-35
+sdk/platform/native/rtc/yore-rtc.c
+  s_ebb24d71a69d08::t_8b9b81ea4fa823 1-225
+sdk/platform/network-host.ts
+  s_ebb24d71a69d08::t_4b7ac0bda6890b 10-13
+sdk/platform/renderer/skia-renderer.ts
+  s_ebb24d71a69d08::t_09f9b8ad895db5 2316-2330
+  s_ebb24d71a69d08::t_946ca8214f59ea 2314-2315
+scripts/native/desktop.ts
+  s_ebb24d71a69d08::t_8e0a5ed75376c0 620-622,816-823,826-831
+sdk/platform/webrtc-probe.ts
+  s_ebb24d71a69d08::t_4b7ac0bda6890b 1-74
+scripts/native/build-rtc.mjs
+  s_ebb24d71a69d08::t_2299d5d18898db 1-35,57-112,114-123,125-183
+  s_ebb24d71a69d08::t_80061b189e9fe3 36-56
+  s_ebb24d71a69d08::t_a55adf408f59ec 113,124
+sdk/platform/native/network.ts
+  s_ebb24d71a69d08::t_4b7ac0bda6890b 2,4-11,30-31
+  s_ebb24d71a69d08::t_80061b189e9fe3 32-38
+apps/page/share.ts
+  s_ebb24d71a69d08::t_ccc258c48de168 19-20
+docs/repros/page-editing.mjs
+  s_ebb24d71a69d08::t_c4920c83b4829a 95-111
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_ebb24d71a69d08::t_9a6b9955feb9a3 39,98-100,114,144,205
+  s_ebb24d71a69d08::t_1c92086e229c96 112-113
+docs/renderer-boundary-audit.md
+  s_ebb24d71a69d08::t_7b21863457629c 552-554
+blog/2026-10-14-page-collaborates-natively.md
+  s_ebb24d71a69d08::t_fd8f8469d59e11 1-214
+vendor/libdatachannel/SOURCE.md
+  s_ebb24d71a69d08::t_69e8b38b1d4c36 1-41
+vendor/libdatachannel/manifest.json
+  s_ebb24d71a69d08::t_a268993c2e3ed5 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc066c25d1ddfdad9f47590932785bca44f91e33",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

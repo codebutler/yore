@@ -2,7 +2,8 @@
 // what a Wren test's TestForm does to one form (or one window code built,
 // `createWindowDriver`), as its user would. Controls
 // are found by name on THIS form (two forms may each have an `ok`); driving
-// a hidden or disabled one, one on a form that is not shown, or anything
+// a hidden or disabled one (or one in a hidden or disabled container), one
+// on a form that is not shown, or anything
 // once the program has ended fails, naming it. Every action waits for what it
 // started to finish (`settled`) and fails with the program's own error when
 // a handler it ran aborted.
@@ -88,13 +89,20 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
     return null;
   };
   /** A control the user can reach: on this form, the program running and
-   *  the form shown, the control shown and enabled. */
+   *  the form shown, the control and every container it sits in shown and
+   *  enabled (the nearest container that is not names it). */
   const reachable = (name: string): string => {
     const id = idOf(name);
     if (host.hasEnded()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
     if (!driver.isShown()) throw new Error(`${name} is hidden: ${formName} is not shown`);
     if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
     if (host.get(id, "enabled") === false) throw new Error(`${name} is disabled`);
+    for (let p = host.parentOf(id); p !== null; p = host.parentOf(p.id)) {
+      if (host.get(p.id, "visible") === false)
+        throw new Error(`${name} is hidden: ${p.name} is hidden`);
+      if (host.get(p.id, "enabled") === false)
+        throw new Error(`${name} is disabled: ${p.name} is disabled`);
+    }
     return id;
   };
 

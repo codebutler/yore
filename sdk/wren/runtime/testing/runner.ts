@@ -44,11 +44,14 @@ import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
+  filtersFile,
   matchesFilter,
   type SuitePlan,
   type TestFailure,
   type TestFilter,
+  type TestOutputLine,
   type TestResult,
+  type TestStackFrame,
   type TestSummary,
 } from "./protocol.ts";
 
@@ -63,9 +66,12 @@ export interface RunTestsOptions {
   readonly project: ProjectDoc;
   /** In Project Explorer order. */
   readonly files: readonly TestFile[];
-  readonly filter?: TestFilter;
+  /** Narrows the run: a test runs when any filter selects it. */
+  readonly filter?: TestFilter | readonly TestFilter[];
   readonly onResult: (result: TestResult) => void;
-  /** System.print from a test file (the Output panel). */
+  /** System.print from a test file and from the programs its tests drive,
+   *  everything, as written (the Output panel). Each result also carries
+   *  what was written while its test ran (`TestResult.output`). */
   readonly onOutput?: (text: string) => void;
   /** A compile error in the project or a test file: Problems. */
   readonly onProblem?: (problem: TestProblem) => void;
@@ -140,6 +146,32 @@ type Outcome =
   | { kind: "stopped" }
   | { kind: "dead"; message: string };
 
+/** What one test printed, split into lines as it arrives: each source keeps
+ *  its own partial line, so a test's write and its program's never join.
+ *  Closed when the test's result is made: later writes are not its own. */
+class TestOutput {
+  readonly lines: TestOutputLine[] = [];
+  private readonly partial = { test: "", program: "" };
+  private closed = false;
+
+  write(source: TestOutputLine["source"], text: string): void {
+    if (this.closed) return;
+    const parts = (this.partial[source] + text).split("\n");
+    this.partial[source] = parts.pop()!;
+    for (const part of parts) this.lines.push({ source, text: part });
+  }
+
+  /** Every line, a partial one last included; nothing more is taken. */
+  close(): readonly TestOutputLine[] {
+    if (!this.closed) {
+      this.closed = true;
+      for (const source of ["test", "program"] as const)
+        if (this.partial[source]) this.lines.push({ source, text: this.partial[source] });
+    }
+    return this.lines;
+  }
+}
+
 /** The tail of the runs queued so far: a run starts when it settles. */
 let runLock: Promise<void> = Promise.resolve();
 /** Runs queued or running: a new one with any ahead of it waits. */
@@ -158,6 +190,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let stopWaiting: (() => void) | null = null;
   /** The test running now: what this run's test VMs' TestRun and Fake see, and what stop() ends. */
   let active: TestScope | null = null;
+  /** What the running test has printed (null between tests). */
+  let capturing: TestOutput | null = null;
   /** Ends the running interpret of the current file's VM (stop()). */
   let interruptCurrent: (() => void) | null = null;
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
@@ -224,7 +258,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       : null;
     for (const file of opts.files) {
       if (stopped) break;
-      if (opts.filter && opts.filter.file !== file.id) continue;
+      if (!filtersFile(opts.filter, file.id)) continue;
       if (libraryFailure) {
         report({
           file: file.id,
@@ -232,6 +266,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           status: "fail",
           ms: 0,
           failure: { message: libraryFailure, line: null },
+          output: [],
         });
         continue;
       }
@@ -248,6 +283,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           status: "fail",
           ms: 0,
           failure: { message, line: null },
+          output: [],
         });
       } finally {
         interruptCurrent = null;
@@ -322,6 +358,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ],
       },
       write: (text) => {
+        capturing?.write("test", text);
         if (!stopped) opts.onOutput?.(text);
       },
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
@@ -381,7 +418,14 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     /** A file-level failure (path []) and its Problems entry. */
     const failFile = (message: string, line: number | null, problemFile: string | null) => {
       problem({ file: problemFile, line, message });
-      report({ file: file.id, path: [], status: "fail", ms: 0, failure: { message, line } });
+      report({
+        file: file.id,
+        path: [],
+        status: "fail",
+        ms: 0,
+        failure: { message, line },
+        output: [],
+      });
     };
 
     /** Why an interpret that did not come back ended. */
@@ -460,28 +504,37 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           if (notRun !== null) {
             report(
               t.skip
-                ? { file: file.id, path: t.path, status: "skip", ms: 0 }
+                ? { file: file.id, path: t.path, status: "skip", ms: 0, output: [] }
                 : {
                     file: file.id,
                     path: t.path,
                     status: "fail",
                     ms: 0,
                     failure: { message: notRun, line: null },
+                    output: [],
                   },
             );
             continue;
           }
           ran = true;
           fakes.reset();
-          const scope = testScope(fakes, timeoutMs);
+          const output = new TestOutput();
+          const scope = testScope(fakes, timeoutMs, output);
           active = scope;
+          capturing = output;
           try {
             const begun = performance.now();
             if (t.skip) {
               // The reporter hears the skip.
               await reporterCall(`TestieHost_.run_(${s}, ${t.index})`);
               if (stopped) return;
-              report({ file: file.id, path: t.path, status: "skip", ms: 0 });
+              report({
+                file: file.id,
+                path: t.path,
+                status: "skip",
+                ms: 0,
+                output: output.close(),
+              });
               continue;
             }
             records = [];
@@ -492,13 +545,24 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             if (outcome.kind === "stopped") return;
             const ms = Math.round(performance.now() - begun);
             if (outcome.kind === "done" && outcome.rc === 0) {
-              report({ file: file.id, path: t.path, status: "pass", ms });
+              report({ file: file.id, path: t.path, status: "pass", ms, output: output.close() });
               continue;
             }
             if (outcome.kind !== "done") {
               // The VM is gone: no failed_, and the file's other tests cannot run.
-              const failure: TestFailure = { message: lost(outcome), line: lineOf(records) };
-              report({ file: file.id, path: t.path, status: "fail", ms, failure });
+              const failure: TestFailure = {
+                message: lost(outcome),
+                line: lineOf(records),
+                ...stackOf(records),
+              };
+              report({
+                file: file.id,
+                path: t.path,
+                status: "fail",
+                ms,
+                failure,
+                output: output.close(),
+              });
               notRun =
                 outcome.kind === "timeout"
                   ? "Not run: an earlier test in this file timed out"
@@ -512,6 +576,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             const failure: TestFailure = {
               message,
               line: lineOf(records),
+              ...stackOf(records),
               ...(matched && !timedOut
                 ? {
                     matcher: matched.matcher,
@@ -520,15 +585,25 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                   }
                 : {}),
             };
-            report({ file: file.id, path: t.path, status: "fail", ms, failure });
             // The reporter hears it and afterEach runs: the module reads the
-            // failure back from "testing.failure".
+            // failure back from "testing.failure". Reported after, so the
+            // result's output includes what afterEach printed.
             lastFailure = failure;
             await reporterCall(`TestieHost_.failed_(${s}, ${t.index})`);
             lastFailure = null;
+            report({
+              file: file.id,
+              path: t.path,
+              status: "fail",
+              ms,
+              failure,
+              output: output.close(),
+            });
           } finally {
             // After the test's last interpret (failed_ ran its afterEach).
             active = null;
+            capturing = null;
+            output.close();
             await scope.dispose();
             fakes.reset();
           }
@@ -550,7 +625,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  form is one driver (createFormDriver), so one TestForm handle. A
    *  program ends when a step leaves no form loaded and no window open: its timers
    *  stop at once (`endWhenClosed`), its host goes at the next boot. */
-  function testScope(fakes: Fakes, budgetMs: number): TestScope {
+  function testScope(fakes: Fakes, budgetMs: number, output: TestOutput): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
     // still booting too (its start rejects), so nothing it put in place —
     // its VM, its timer host, its window presenter — outlives the test.
@@ -567,6 +642,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(form !== undefined ? { startup: { form } } : {}),
         endWhenClosed: true,
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
+        write: (text) => {
+          output.write("program", text);
+          if (!stopped) opts.onOutput?.(text);
+        },
       }));
     /** The program gone (bounded: a teardown that hangs does not hold the run). */
     const ended = async (program: Promise<ProgramHost>): Promise<void> => {
@@ -622,6 +701,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         return (disposing ??= booting ? ended(booting) : Promise.resolve());
       },
     };
+  }
+
+  /** The stack frames in the test file, innermost first, as a failure's
+   *  `stack` (nothing when there are none). */
+  function stackOf(records: readonly ErrorRecord[]): { stack?: readonly TestStackFrame[] } {
+    const stack = records
+      .filter((r) => r.type === 2 && r.module === "main" && r.line > 0)
+      .map((r) => ({ line: r.line, fn: r.message }));
+    return stack.length ? { stack } : {};
   }
 
   /** The innermost stack frame in the test file ("main" is the caller's source). */

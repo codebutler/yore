@@ -1,0 +1,294 @@
+// The Tests panel's model: one row per test the outline declares (file by
+// file, in declaration order), each with its last result; the run's phase
+// and summary line; the selected row; what Rerun Failed reruns; and each
+// test's (or suite's, or section's) status by path, which the code editor
+// colours its ▶ marks from over a LIVE outline (`testMarks`), so the marks
+// follow edits. Pure signals: no widgets, tested headless.
+import { batch, computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import {
+  matchesFilter,
+  type TestFilter,
+  type TestResult,
+  type TestStatus,
+  type TestSummary,
+} from "../../sdk/wren/runtime/testing/protocol.ts";
+import type { TestMark } from "../../sdk/wren/runtime/testing/test-outline.ts";
+
+export type TestRunPhase = "idle" | "waiting" | "running" | "done";
+
+/** A row's state: a result's status, `"pending"` while the run it is in has
+ *  not reported it, `"none"` when it has never run (or its run ended
+ *  without reporting it). */
+export type TestRowStatus = TestStatus | "pending" | "none";
+
+export interface TestRow {
+  /** rowId(file, path). */
+  readonly id: string;
+  /** The test module's id. */
+  readonly file: string;
+  /** The test module's name. */
+  readonly fileName: string;
+  /** Suite, describe…, test; empty for a file-level failure. */
+  readonly path: readonly string[];
+  /** The test's line in its file (outline), or null when the outline has none. */
+  readonly line: number | null;
+  readonly status: TestRowStatus;
+  readonly ms: number | null;
+  readonly result: TestResult | null;
+}
+
+/** A ▶ mark's status, in the code editor's vocabulary.
+ *  TODO(Task 3.2): the same shape as CodeEditorTestMark's status; use that
+ *  type once it exists. */
+export type TestMarkStatus = "none" | "pass" | "fail" | "skip" | "new";
+
+/** One ▶ mark in a test file's gutter.
+ *  TODO(Task 3.2): replace with CodeEditorTestMark (sdk/gui/content.ts). */
+export interface TestEditorMark {
+  /** 1-based line. */
+  readonly line: number;
+  readonly status: TestMarkStatus;
+}
+
+/** One test file a run expects: its id, its name and its outline now. */
+export interface ExpectedTestFile {
+  readonly file: string;
+  readonly name: string;
+  readonly outline: readonly TestMark[];
+}
+
+export interface TestsModel {
+  readonly phase: ReadSignal<TestRunPhase>;
+  /** Declaration order (file, then outline order), narrowed by `filter`. */
+  readonly rows: ReadSignal<readonly TestRow[]>;
+  /** Matches any path part or the file name, case-insensitive. */
+  readonly filter: Signal<string>;
+  /** "23 passed, 1 failed, 2 skipped (812 ms)" / "Running… 3 of 26". */
+  readonly summary: ReadSignal<string>;
+  /** A row id. */
+  readonly selected: Signal<string | null>;
+  /** The selected row (whether or not `filter` shows it). */
+  readonly selectedRow: ReadSignal<TestRow | null>;
+  /** One filter per failed test, for Rerun Failed (a file-level failure
+   *  reruns its whole file). */
+  readonly failed: ReadSignal<readonly TestFilter[]>;
+  /** The status of the test at `path` in `file`, or the worst of the tests
+   *  under it for a suite or section (reactive: read it in a computed). */
+  statusOf(file: string, path: readonly string[]): TestMarkStatus;
+  /** A run starts: rows from the files' outlines. With `filters`, only the
+   *  tests they select go pending; every other row keeps its last result. */
+  begin(expected: readonly ExpectedTestFile[], filters?: readonly TestFilter[]): void;
+  /** The run waits for another to finish. */
+  waiting(): void;
+  result(r: TestResult): void;
+  finish(summary: TestSummary): void;
+  reset(): void;
+}
+
+/** A row's id: its file and path, joined by NULs (no name contains one). */
+export function rowId(file: string, path: readonly string[]): string {
+  return `${file}\u0000${path.join("\u0000")}`;
+}
+
+/** A row status as a ▶ mark shows it. */
+export function markStatus(status: TestRowStatus): TestMarkStatus {
+  if (status === "new-snapshot") return "new";
+  if (status === "pending") return "none";
+  return status;
+}
+
+/** Worse first: a failure; then not known yet; then a new snapshot; then a
+ *  pass; then a skip (a suite that passed with one test skipped passed). */
+const RANK: Record<TestMarkStatus, number> = { fail: 4, none: 3, new: 2, pass: 1, skip: 0 };
+
+/** The worse of two mark statuses. */
+export function worstStatus(a: TestMarkStatus, b: TestMarkStatus): TestMarkStatus {
+  return RANK[b] > RANK[a] ? b : a;
+}
+
+/** One ▶ mark per outline line, each coloured by `statusOf` its suite,
+ *  section or test; marks sharing a line show the worst. Pure: the editor
+ *  calls it over the outline it has now. */
+export function testMarks(
+  outline: readonly TestMark[],
+  statusOf: (path: readonly string[]) => TestMarkStatus,
+): TestEditorMark[] {
+  const byLine = new Map<number, TestMarkStatus>();
+  for (const mark of outline) {
+    const status = statusOf(mark.path);
+    const had = byLine.get(mark.line);
+    byLine.set(mark.line, had === undefined ? status : worstStatus(had, status));
+  }
+  return [...byLine].sort((a, b) => a[0] - b[0]).map(([line, status]) => ({ line, status }));
+}
+
+const startsWith = (path: readonly string[], prefix: readonly string[]) =>
+  prefix.length <= path.length && prefix.every((part, i) => path[i] === part);
+
+export function createTestsModel(): TestsModel {
+  const phase = signal<TestRunPhase>("idle");
+  const all = signal<readonly TestRow[]>([]);
+  const filter = signal("");
+  const selected = signal<string | null>(null);
+  /** How many rows the current run expects (those it made pending). */
+  const expectedCount = signal(0);
+  const done = signal<TestSummary | null>(null);
+  let names = new Map<string, string>();
+
+  const rows = computed(() => {
+    const text = filter.get().trim().toLowerCase();
+    const list = all.get();
+    if (!text) return list;
+    return list.filter(
+      (r) =>
+        r.fileName.toLowerCase().includes(text) ||
+        r.path.some((part) => part.toLowerCase().includes(text)),
+    );
+  });
+
+  const summary = computed(() => {
+    const p = phase.get();
+    if (p === "idle") return "";
+    if (p === "waiting") return "Waiting for another test run…";
+    if (p === "running") {
+      const expected = expectedCount.get();
+      const pending = all.get().filter((r) => r.status === "pending").length;
+      return `Running… ${expected - pending} of ${expected}`;
+    }
+    const s = done.get();
+    if (!s) return "";
+    const parts = [`${s.passed} passed`, `${s.failed} failed`];
+    if (s.skipped) parts.push(`${s.skipped} skipped`);
+    if (s.newSnapshots) parts.push(`${s.newSnapshots} new`);
+    return `${parts.join(", ")} (${s.ms} ms)`;
+  });
+
+  const selectedRow = computed(() => {
+    const id = selected.get();
+    return id === null ? null : (all.get().find((r) => r.id === id) ?? null);
+  });
+
+  const failed = computed<readonly TestFilter[]>(() =>
+    all
+      .get()
+      .filter((r) => r.status === "fail")
+      .map((r) => ({ file: r.file, path: r.path })),
+  );
+
+  const row = (
+    file: string,
+    path: readonly string[],
+    line: number | null,
+    status: TestRowStatus,
+    result: TestResult | null = null,
+  ): TestRow => ({
+    id: rowId(file, path),
+    file,
+    fileName: names.get(file) ?? file,
+    path,
+    line,
+    status,
+    ms: result ? result.ms : null,
+    result,
+  });
+
+  return {
+    phase,
+    rows,
+    filter,
+    summary,
+    selected,
+    selectedRow,
+    failed,
+    statusOf(file, path) {
+      let status: TestMarkStatus | null = null;
+      for (const r of all.get()) {
+        if (r.file !== file || r.path.length === 0 || !startsWith(r.path, path)) continue;
+        const s = markStatus(r.status);
+        status = status === null ? s : worstStatus(status, s);
+      }
+      return status ?? "none";
+    },
+    begin(expected, filters) {
+      names = new Map(expected.map((f) => [f.file, f.name]));
+      const before = new Map(all.get().map((r) => [r.id, r]));
+      const runs = (file: string, path: readonly string[]) =>
+        !filters || matchesFilter(path, filters, file);
+      const next: TestRow[] = [];
+      let pending = 0;
+      for (const f of expected) {
+        const seen = new Set<string>();
+        for (const mark of f.outline) {
+          if (mark.kind !== "test" && mark.kind !== "skip") continue;
+          const id = rowId(f.file, mark.path);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          if (runs(f.file, mark.path)) {
+            next.push(row(f.file, mark.path, mark.line, "pending"));
+            pending++;
+            continue;
+          }
+          const prev = before.get(id);
+          next.push(
+            prev
+              ? { ...prev, fileName: f.name, line: mark.line }
+              : row(f.file, mark.path, mark.line, "none"),
+          );
+        }
+        // Rows the outline does not declare (a file-level failure, a test
+        // made in a loop) stay only while this run does not rerun them.
+        if (filters)
+          for (const prev of before.values())
+            if (prev.file === f.file && !seen.has(prev.id) && !runs(prev.file, prev.path))
+              next.push({ ...prev, fileName: f.name });
+      }
+      batch(() => {
+        all.set(next);
+        expectedCount.set(pending);
+        done.set(null);
+        phase.set("running");
+        const id = selected.get();
+        if (id !== null && !next.some((r) => r.id === id)) selected.set(null);
+      });
+    },
+    waiting() {
+      phase.set("waiting");
+    },
+    result(r) {
+      const id = rowId(r.file, r.path);
+      const list = [...all.get()];
+      const at = list.findIndex((x) => x.id === id);
+      const made = row(r.file, r.path, at >= 0 ? list[at]!.line : null, r.status, r);
+      if (at >= 0) list[at] = made;
+      else {
+        // After the file's last row (its rows are together), else at the end.
+        let last = -1;
+        list.forEach((x, i) => {
+          if (x.file === r.file) last = i;
+        });
+        list.splice(last >= 0 ? last + 1 : list.length, 0, made);
+      }
+      batch(() => {
+        all.set(list);
+        if (phase.get() === "waiting") phase.set("running");
+      });
+    },
+    finish(s) {
+      batch(() => {
+        // What the run did not reach (stopped, or its file failed to load).
+        all.set(all.get().map((r) => (r.status === "pending" ? { ...r, status: "none" } : r)));
+        done.set(s);
+        phase.set("done");
+      });
+    },
+    reset() {
+      batch(() => {
+        all.set([]);
+        expectedCount.set(0);
+        done.set(null);
+        selected.set(null);
+        phase.set("idle");
+      });
+    },
+  };
+}

@@ -97,11 +97,88 @@ Testie.test("B") {|it| it.test("three") {} }
     expect(results.map((r) => r.path.join("/"))).toEqual(["A/two"]);
   });
 
+  test("several filters run every test any of them selects, across files", async () => {
+    const results: TestResult[] = [];
+    const code = (name: string) => `import "wren-testie/testie" for Testie
+Testie.test("${name}") {|it|
+  it.test("one") {}
+  it.test("two") {}
+}
+`;
+    await runTests({
+      project: withScore(),
+      files: [
+        { id: "t_1", name: "A", code: code("A") },
+        { id: "t_2", name: "B", code: code("B") },
+        { id: "t_3", name: "C", code: code("C") },
+      ],
+      filter: [
+        { file: "t_1", path: ["A", "two"] },
+        { file: "t_2", path: ["B", "one"] },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => `${r.file}:${r.path.join("/")}`)).toEqual(["t_1:A/two", "t_2:B/one"]);
+  });
+
   test("System.print in a test reaches onOutput", async () => {
     const { output } = await run(`import "wren-testie/testie" for Testie
 Testie.test("A") {|it| it.test("one") { System.print("hello") } }
 `);
     expect(output.join("")).toContain("hello\n");
+  });
+
+  test("each result carries what was printed while it ran", async () => {
+    const { results, output } = await run(`import "wren-testie/testie" for Testie
+System.print("top level")
+Testie.test("A") {|it|
+  it.test("one") {
+    System.print("a")
+    System.write("b")
+    System.print("c")
+    System.print()
+  }
+  it.test("two") { }
+}
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "a" },
+      { source: "test", text: "bc" },
+      { source: "test", text: "" },
+    ]);
+    expect(results[1]!.output).toEqual([]);
+    expect(output.join("")).toContain("top level");
+  });
+
+  test("a failed test's output includes its afterEach; a trailing partial line is kept", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie
+Testie.test("A") {|it|
+  it.afterEach { System.write("after") }
+  it.test("bad") {
+    System.print("before")
+    Fiber.abort("bad")
+  }
+}
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "before" },
+      { source: "test", text: "after" },
+    ]);
+  });
+
+  test("a failure carries the Wren stack in the test file, innermost first", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie
+class Helper {
+  static boom() { null.count }
+}
+Testie.test("A") {|it|
+  it.test("bad") { Helper.boom() }
+}
+`);
+    const failure = results[0]!.failure!;
+    expect(failure.line).toBe(3);
+    expect(failure.stack?.map((f) => f.line)).toEqual([3, 6]);
+    expect(failure.stack?.[0]?.fn).toContain("boom");
   });
 
   test("beforeEach and afterEach run around each test; afterEach runs after a failure", async () => {
@@ -1299,5 +1376,76 @@ Testie.test("Set") {|it|
   );
   expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
     ["fire once per interval from the new now", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a form test's result carries the program's output too", async () => {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    name: "go",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() { System.print("clicked") }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Go") {|it|
+  it.should("print from both") {
+    var f = TestRun.start()
+    System.print("before")
+    f.click("go")
+    System.print("after")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  expect(results[0]!.output).toEqual([
+    { source: "test", text: "before" },
+    { source: "program", text: "clicked" },
+    { source: "test", text: "after" },
+  ]);
+}, 20000);
+
+test("driving a control inside a hidden or disabled container fails naming both", async () => {
+  let doc = drivenProject().forms[0]!.doc;
+  const box = addControl(doc, "Box", {
+    rect: { x: 100, y: 10, width: 120, height: 80 },
+    name: "panel",
+  });
+  doc = addControl(box.doc, "Button", {
+    rect: { x: 4, y: 4, width: 60, height: 24 },
+    name: "inner",
+    parent: box.control.id,
+  }).doc;
+  const results = await runWren(
+    wireByName(replaceForm(drivenProject(), "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Containers") {|it|
+  it.should("refuse a control in a hidden container") {
+    var f = TestRun.start()
+    f["panel"].visible(false)
+    f.click("inner")
+  }
+  it.should("refuse a control in a disabled container") {
+    var f = TestRun.start()
+    f["panel"].enabled(false)
+    f.click("inner")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a control in a hidden container", "fail", "inner is hidden: panel is hidden"],
+    ["refuse a control in a disabled container", "fail", "inner is disabled: panel is disabled"],
   ]);
 }, 20000);

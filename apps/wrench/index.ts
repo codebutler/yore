@@ -91,7 +91,14 @@ import {
   type RunState,
   type WatchValue,
 } from "../../sdk/wren/runtime/runtime.ts";
-import { createBreakpointStore, handleTestStop, type BreakpointStore } from "./debug-model.ts";
+import {
+  createBreakpointStore,
+  endTarget,
+  handleTestStop,
+  refuseDebugSession,
+  type BreakpointStore,
+  type DebugSessions,
+} from "./debug-model.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -109,7 +116,12 @@ import { createProjectStore, parseTabId, type ProjectStore } from "./project-sto
 import type { TestRunDebug, TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
-import { createTestsModel, type TestsModel } from "./tests-model.ts";
+import {
+  createTestsModel,
+  TEST_OUTPUT_SEPARATOR,
+  testOutputPlan,
+  type TestsModel,
+} from "./tests-model.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import {
   DEFAULT_PRINT_WHAT,
@@ -1045,7 +1057,7 @@ export function create() {
             : project?.project.app.entries.find((item) => item.id === id);
         if (entry && target) run(entry, false, target);
       },
-      onEnd: () => entryOf()?.run?.end(),
+      onEnd: () => endSession(entryOf()),
       onRestart: () => {
         const entry = entryOf();
         if (entry) void restart(entry, selectedRunTarget(entry));
@@ -1931,22 +1943,56 @@ export function create() {
    *  so does a failure. Break mode shows in Locals, Call Stack and Watches
    *  as a Run's does; the project's own code runs without the debugger. */
   function debugProjectTest(entry: WrenchEntry, filter: TestFilter): Promise<void> {
+    if (refuseSession(entry, "debug-test")) return Promise.resolve();
     return runProjectTests(entry, filter, { debug: true });
+  }
+
+  /** What this window runs, as the one-debugger rule reads it. */
+  function sessionsOf(entry: WrenchEntry): DebugSessions {
+    return {
+      run: isRunning(entry) || entry.runState.get() === "starting",
+      debugTest: entry.tests.debugging.get(),
+    };
+  }
+
+  /** One debug session per window: says why in Output when `want` may not
+   *  start now. */
+  function refuseSession(entry: WrenchEntry, want: "run" | "debug-test"): boolean {
+    const why = refuseDebugSession(want, sessionsOf(entry));
+    if (!why) return false;
+    entry.view.output({ kind: "info", text: why });
+    entry.view.dock.show("output");
+    return true;
+  }
+
+  /** End (toolbar, Shift+F5's first half, scripting): a test under Debug
+   *  Test stops (its summary still lands) and break mode ends; else the
+   *  program ends. */
+  function endSession(entry: WrenchEntry | null | undefined): void {
+    if (!entry) return;
+    const target = endTarget(sessionsOf(entry));
+    if (target === "run") entry.run?.end();
+    if (target !== "debug-test") return;
+    if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
+    entry.pause.set(null);
   }
 
   function stopTests(entry: WrenchEntry): void {
     if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
     entry.testRun = null;
+    entry.tests.debugging.set(false);
   }
 
   async function runProjectTests(
     entry: WrenchEntry,
     filter?: TestFilter | readonly TestFilter[],
-    how: { debug?: boolean } = {},
+    how: { debug?: boolean; onSave?: boolean } = {},
   ): Promise<void> {
     if (entry.testRun) return;
     const snapshot = entry.store.snapshot();
+    const plan = testOutputPlan({ onSave: !!how.onSave, programRunning: isRunning(entry) });
     if (!snapshot.tests.length) {
+      if (!plan.sayNoTests) return;
       entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
         kind: "info",
@@ -1954,10 +2000,11 @@ export function create() {
       });
       return;
     }
-    entry.view.dock.show("tests").activatePanel("tests");
+    if (plan.raise) entry.view.dock.show("tests").activatePanel("tests");
     const filters = filter === undefined ? undefined : Array.isArray(filter) ? filter : [filter];
     let mine: TestRunHandle | TestRunStarting = { starting: true };
     entry.testRun = mine;
+    if (how.debug) entry.tests.debugging.set(true);
     /** Writes to Output only while this run is still the window's: a closed
      *  window or a stopped run hears nothing more. */
     const show = (line: RunOutput | null) => {
@@ -1977,7 +2024,8 @@ export function create() {
       ]);
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
-      entry.view.clearOutput();
+      if (plan.clear) entry.view.clearOutput();
+      if (plan.separator) show({ kind: "info", text: TEST_OUTPUT_SEPARATOR });
       const only =
         filters?.length === 1 && !filters[0]!.path ? testName(snapshot, filters[0]!.file) : null;
       show({
@@ -2078,8 +2126,11 @@ export function create() {
       if (begun) model.finish({ passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 });
       if (entry.testRun === mine) {
         entry.testRun = null;
-        // Break mode ends with the run (a Run's own pause is not ours).
-        if (how.debug && !entry.run) entry.pause.set(null);
+        // Break mode ends with the run (no program runs beside a Debug Test).
+        if (how.debug) {
+          entry.pause.set(null);
+          entry.tests.debugging.set(false);
+        }
       }
     }
   }
@@ -2095,6 +2146,7 @@ export function create() {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
     }
+    if (refuseSession(entry, "run")) return;
     target ??= defaultRunTarget(entry.store.snapshot()) ?? undefined;
     if (!target) return;
     if (target.kind === "terminal") {
@@ -2405,7 +2457,8 @@ export function create() {
     } catch (e) {
       console.warn("[wrench] Save Now could not keep a version:", e);
     }
-    if (testsOnSave(testsOnSaveMap(), entry.id) && !entry.testRun) void runProjectTests(entry);
+    if (testsOnSave(testsOnSaveMap(), entry.id) && !entry.testRun)
+      void runProjectTests(entry, undefined, { onSave: true });
   }
 
   function flushSave(entry: WrenchEntry | undefined): Promise<void> | void {
@@ -2522,7 +2575,7 @@ export function create() {
     run(entry, false, selectedRunTarget(entry));
   }
   function endProject(): void {
-    frontEntry().run?.end();
+    endSession(frontEntry());
   }
 
   return {

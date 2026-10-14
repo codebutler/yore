@@ -4981,7 +4981,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
         .bindEnabled(computed(() => paused.get() || (hasRunTargets.get() && !running.get()))),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
-      commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
+      // End also ends a test under Debug Test (stopped or not).
+      commandButton("stop", "End", "end").bindEnabled(
+        computed(() => running.get() || opts.tests.debugging.get()),
+      ),
       new Select()
         .bindEntries(runTargetEntries)
         .bindValue(runTarget)

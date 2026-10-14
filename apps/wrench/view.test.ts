@@ -682,6 +682,19 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   s.view.dispose();
 });
 
+test("End is enabled while a test is being debugged, and ends it", () => {
+  const s = setup();
+  const { button, press } = pressOf(s);
+  expect(button("End").state.control.enabled).toBe(false);
+  s.tests.debugging.set(true);
+  expect(button("End").state.control.enabled).not.toBe(false);
+  press("End");
+  expect(s.calls).toContain("end");
+  s.tests.debugging.set(false);
+  expect(button("End").state.control.enabled).toBe(false);
+  s.view.dispose();
+});
+
 test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
   const s = setup();
   const picker = descendants(s.view.root).find(

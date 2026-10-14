@@ -9,7 +9,9 @@ import {
   localsNodes,
   refOfKey,
   stackRows,
+  endTarget,
   handleTestStop,
+  refuseDebugSession,
   stopWhere,
 } from "./debug-model.ts";
 import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
@@ -211,5 +213,27 @@ describe("Debug Test stops", () => {
     const { log, act } = actions("debug", false);
     await handleTestStop(FAIL, (u) => testNames[u]!, act);
     expect(log).toHaveLength(1);
+  });
+});
+
+describe("one debug session per window", () => {
+  test("Debug Test is refused while the program runs, with a line saying why", () => {
+    expect(refuseDebugSession("debug-test", { run: true, debugTest: false })).toContain(
+      "while the program runs",
+    );
+    expect(refuseDebugSession("debug-test", { run: false, debugTest: false })).toBeNull();
+  });
+
+  test("Start (and Step Into) is refused while a test is being debugged", () => {
+    expect(refuseDebugSession("run", { run: false, debugTest: true })).toContain(
+      "while a test is being debugged",
+    );
+    expect(refuseDebugSession("run", { run: false, debugTest: false })).toBeNull();
+  });
+
+  test("End ends a Debug Test before anything else, else the program", () => {
+    expect(endTarget({ run: false, debugTest: true })).toBe("debug-test");
+    expect(endTarget({ run: true, debugTest: false })).toBe("run");
+    expect(endTarget({ run: false, debugTest: false })).toBeNull();
   });
 });

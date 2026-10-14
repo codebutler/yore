@@ -250,3 +250,29 @@ export async function handleTestStop(
   else if (choice === "debug") act.enterBreak(pause);
   else act.resume();
 }
+
+// ── One debug session per window ──────────────────────────────────────────
+
+/** What a project window is running: a program (a Run, starting or
+ *  started) and whether a Debug Test run is under way. */
+export interface DebugSessions {
+  readonly run: boolean;
+  readonly debugTest: boolean;
+}
+
+/** One debugger per window: a Debug Test is refused while the program
+ *  runs, and Start (F5, Step Into) while a test is being debugged. The
+ *  Output line that says why, or null when `want` may start. */
+export function refuseDebugSession(want: "run" | "debug-test", s: DebugSessions): string | null {
+  if (want === "debug-test" && s.run)
+    return "// Debug Test is not available while the program runs. End it first.";
+  if (want === "run" && s.debugTest)
+    return "// Start is not available while a test is being debugged. End it first.";
+  return null;
+}
+
+/** What End ends: the Debug Test run when one is under way (a program
+ *  cannot run beside it), else the program. */
+export function endTarget(s: DebugSessions): "debug-test" | "run" | null {
+  return s.debugTest ? "debug-test" : s.run ? "run" : null;
+}

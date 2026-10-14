@@ -30,7 +30,7 @@ const recipe = {
   image:
     "docker.io/emscripten/emsdk@sha256:8acec700a48dbff5250afc1e3ee545b7c002b689043ee82c277de6481a237fd7",
   patches: {
-    "css-line-height.patch": "c2a1145cda4eded65ff029b2cb5164c19078ad7a34a930ca2e30432ced39a173",
+    "css-line-height.patch": "40746d8b083d8269c0e7f3849a9c5ef7e67e3a5eae673246df5fca13e760dd61",
     "memory.patch": "7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9",
   },
   flags: [

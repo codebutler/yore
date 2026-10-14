@@ -1,0 +1,49 @@
+blog/2026-10-13-page-text-drag-and-drop.md
+  s_3a0b4a77d4a2ec::t_2e0a252c27275e 1-92
+blog/feed.xml
+  s_3a0b4a77d4a2ec::t_83776620ac12aa 150-164
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_7200e43a000fdc 4225-4258,4266-4268,4285-4286,4308-4309
+docs/repros/page-editing-browser.ts
+  s_3a0b4a77d4a2ec::t_061c444f71dff1 53,63,71,132-165
+scripts/native/page-drag-gpu.test.ts
+  s_3a0b4a77d4a2ec::t_13976467b580de 1-87
+scripts/native/page-journey.ts
+  s_3a0b4a77d4a2ec::t_cb69ba53a38154 60-63,221-223
+sdk/gui/internal/rich-text/drag-move.test.ts
+  s_3a0b4a77d4a2ec::t_5cce84c3c94361 1-50
+sdk/gui/internal/rich-text/drag-move.ts
+  s_3a0b4a77d4a2ec::t_7660d8dd3b3cf4 1-84
+sdk/gui/internal/rich-text/session.ts
+  s_3a0b4a77d4a2ec::t_48f2c97f33e165 20,459-462
+sdk/platform/renderer/dom/rich-text.ts
+  s_3a0b4a77d4a2ec::t_9a91babaa7d5a3 3-10,114,415-417,466-480,487,489-490,501-510,534-541,558-565,569-572,579,585,687-712
+sdk/platform/renderer/rich-editing-contract.ts
+  s_3a0b4a77d4a2ec::t_c8b718d41bdb17 97-98
+sdk/platform/renderer/rich-text-drag.test.ts
+  s_3a0b4a77d4a2ec::t_2223597228118d 1-38
+sdk/platform/renderer/rich-text-drag.ts
+  s_3a0b4a77d4a2ec::t_e9e7b843269242 1-55
+sdk/platform/renderer/skia-renderer.ts
+  s_3a0b4a77d4a2ec::t_513d8f905340ea 10,4814
+sdk/platform/renderer/skia-rich-surface.ts
+  s_3a0b4a77d4a2ec::t_6e30520517dfa7 35-36,223-242,494-501
+sdk/platform/renderer/skia-rich-text.ts
+  s_3a0b4a77d4a2ec::t_14163b9e697457 9-14,189-194,651-656,877-879,886,893,911-918,927,929-930,942-949,957-961,1000-1022
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24e40d3cb7e1efb707e935c4dc7d36524e7b0c3c",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

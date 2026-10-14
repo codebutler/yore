@@ -57,6 +57,9 @@ export interface TestsModel {
   /** Whether saving the project runs its tests (per project; index.ts seeds
    *  and stores it, the panel's menu toggles it). */
   readonly testsOnSave: Signal<boolean>;
+  /** A Debug Test run is under way in this window (index.ts sets it; End
+   *  is enabled while it is). */
+  readonly debugging: Signal<boolean>;
   /** "23 passed, 1 failed, 2 skipped (812 ms)" / "Running… 3 of 26". */
   readonly summary: ReadSignal<string>;
   /** A row id. */
@@ -208,6 +211,7 @@ export function createTestsModel(): TestsModel {
 
   return {
     testsOnSave: signal(false),
+    debugging: signal(false),
     phase,
     rows,
     filter,
@@ -308,3 +312,37 @@ export function createTestsModel(): TestsModel {
     },
   };
 }
+
+/** How a test run starts in Output and the dock. A run from Save Now is
+ *  quiet: it appends to Output and leaves the panels where they are (the ▶
+ *  marks, the Problems count and the Tests summary report it), and a
+ *  project with no tests says nothing. A run the user asked for brings the
+ *  Tests panel forward and starts Output afresh, unless a program is
+ *  running: its output stays, and a separator line marks where the tests
+ *  begin. */
+export interface TestOutputPlan {
+  /** Bring the Tests panel to the front. */
+  readonly raise: boolean;
+  /** Clear Output first. */
+  readonly clear: boolean;
+  /** Append a separator line before the run's lines. */
+  readonly separator: boolean;
+  /** Say "No tests" when the project has none. */
+  readonly sayNoTests: boolean;
+}
+
+export function testOutputPlan(how: {
+  readonly onSave: boolean;
+  readonly programRunning: boolean;
+}): TestOutputPlan {
+  if (how.onSave) return { raise: false, clear: false, separator: true, sayNoTests: false };
+  return {
+    raise: true,
+    clear: !how.programRunning,
+    separator: how.programRunning,
+    sayNoTests: true,
+  };
+}
+
+/** The line that separates a test run from the Output before it. */
+export const TEST_OUTPUT_SEPARATOR = "// ─────────── Tests ───────────";

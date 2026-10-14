@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
-import { createTestsModel, rowId, testMarks } from "./tests-model.ts";
+import { createTestsModel, rowId, testMarks, testOutputPlan } from "./tests-model.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 
 const CODE = `import "wren-testie/testie" for Testie
@@ -155,6 +155,36 @@ describe("tests model", () => {
       // A full run clears them all.
       m.begin(FILES);
       expect(m.failureMarks.get().size).toBe(0);
+    });
+  });
+});
+
+describe("how a run starts in Output", () => {
+  test("a run from Save Now appends, stays behind, and is silent with no tests", () => {
+    for (const programRunning of [false, true])
+      expect(testOutputPlan({ onSave: true, programRunning })).toEqual({
+        raise: false,
+        clear: false,
+        separator: true,
+        sayNoTests: false,
+      });
+  });
+
+  test("Run Tests clears Output and comes forward", () => {
+    expect(testOutputPlan({ onSave: false, programRunning: false })).toEqual({
+      raise: true,
+      clear: true,
+      separator: false,
+      sayNoTests: true,
+    });
+  });
+
+  test("Run Tests beside a running program keeps its Output and adds a separator", () => {
+    expect(testOutputPlan({ onSave: false, programRunning: true })).toEqual({
+      raise: true,
+      clear: false,
+      separator: true,
+      sayNoTests: true,
     });
   });
 });

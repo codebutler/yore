@@ -1,0 +1,25 @@
+apps/wrench/samples.test.ts
+  s_6a0096c796d23b::t_33ce0df72cf5cb 25-27,2469-2495
+  s_6a0096c796d23b::t_4769e7991e7ab6 2496-2497
+apps/wrench/samples/reversi.wrench
+  s_6a0096c796d23b::t_8a26900300191e 281-282
+  s_6a0096c796d23b::t_26bb7dc6e0e60d 283-308
+apps/wrench/samples/tic-tac-toe.wrench
+  s_6a0096c796d23b::t_26bb7dc6e0e60d 454-482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c4744d7bc2ca8193a60387f6d95d35a6564ac1b",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

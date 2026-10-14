@@ -84,6 +84,11 @@ export interface Tags {
    *  component tray (Signal, Computed, Timer; data sources, Room later).
    *  The tag's text: `icon=<glyph>`, the chip's glyph. */
   readonly tray?: string;
+  /** `@wren-operator []` (an instance method of a handle class): Wren
+   *  calls the method as `object[index]`; the TypeScript name stays the
+   *  host's call target. The program walk (program.ts) checks the rest of
+   *  its shape: one required index, a result. */
+  readonly operator?: "[]";
 }
 
 interface TagSpec {
@@ -118,7 +123,23 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-design": { sites: ["member"], arg: "text" },
   "wren-default": { sites: ["member"], arg: "text" },
   "wren-tray": { sites: ["class"], arg: "text" },
+  "wren-operator": { sites: ["member"], arg: "text" },
 };
+
+/** Tags a subscript operator cannot carry, and why: each would make it
+ *  something other than an instance method Wren calls as `object[index]`. */
+const OPERATOR_CONFLICTS: readonly (readonly [string, (t: Partial<Tags>) => boolean, string])[] = [
+  ["wren-name", (t) => t.name !== undefined, "the operator is its Wren name"],
+  ["wren-static", (t) => t.static === true, "a subscript is an instance member"],
+  ["wren-instance", (t) => t.instance === true, "it is already an instance method"],
+  ["wren-nowait", (t) => t.nowait === true, "a subscript answers a value"],
+  ["wren-local", (t) => t.local === true, "a subscript is answered by the host"],
+  ["wren-hidden", (t) => t.hidden === true, "a hidden member has no operator"],
+  ["wren-reads", (t) => t.reads !== undefined, "a subscript is not a reader"],
+  ["wren-event", (t) => t.event !== undefined, "a subscript is not an event"],
+  ["wren-design", (t) => t.design !== undefined, "a subscript is not a designer row"],
+  ["wren-default", (t) => t.default !== undefined, "a subscript is not a designer row"],
+];
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -140,6 +161,7 @@ export function readTags(
   const textParams = new Set<string>();
   const callbacks = new Map<string, CallbackLifetime>();
   const slots: TagSlot[] = [];
+  let operatorTags = 0;
   const t: {
     -readonly [K in keyof Tags]?: Tags[K];
   } = {};
@@ -243,6 +265,15 @@ export function readTags(
         });
         break;
       }
+      case "wren-operator":
+        operatorTags++;
+        if (operatorTags > 1) fail(`is given twice.`);
+        else if (text === "[]") t.operator = "[]";
+        else
+          fail(
+            `takes "[]" (the subscript, object[index]), got "${text}"; no other operator is generated.`,
+          );
+        break;
       case "wren-event": {
         const w = word();
         if (w) t.event = w;
@@ -281,6 +312,20 @@ export function readTags(
   }
   if (t.value && t.handle) errors.push(`${where}: @wren-value and @wren-handle contradict.`);
   if (t.instance && t.static) errors.push(`${where}: @wren-instance and @wren-static contradict.`);
+  // After every tag is read, so their order cannot change the answer.
+  if (t.operator) {
+    for (const [tag, has, why] of OPERATOR_CONFLICTS)
+      if (has(t))
+        errors.push(`${where}: @wren-operator [] cannot be combined with @${tag}: ${why}.`);
+    if (slots.length)
+      errors.push(
+        `${where}: @wren-operator [] cannot be combined with @wren-slot: a subscript is not a designer slot.`,
+      );
+    if (callbacks.size)
+      errors.push(
+        `${where}: @wren-operator [] cannot be combined with @wren-callback: a subscript's index is not a block.`,
+      );
+  }
   return {
     tags: {
       ...t,

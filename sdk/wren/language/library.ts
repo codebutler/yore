@@ -293,7 +293,8 @@ function bindingParams(
     params = entry
       ? ctorList(entry).find((c) => names.every((n) => n in c.params))?.params
       : undefined;
-  } else if (s.kind === "method") {
+  } else if (s.kind === "method" || s.kind === "operator") {
+    // A generated subscript (`[name]`) takes its method's parameters.
     params = methodDesc(desc, name, s.isStatic)?.params;
     if (!params && desc.kind === "class") {
       // `on<Event>(fn)`: the block gets the event's arguments.
@@ -346,7 +347,9 @@ export function bindingLangClass(
       ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
         ? { kind: "class", name: desc.name }
-        : s.kind === "method"
+        : // An operator (a generated subscript, `[name]`) gives what its
+          // method does.
+          s.kind === "method" || s.kind === "operator"
           ? // A fluent method returns its receiver: a chain keeps its class.
             methodDesc(desc, name, s.isStatic)?.fluent
             ? { kind: "class", name: desc.name }

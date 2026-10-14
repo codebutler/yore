@@ -529,8 +529,10 @@ function methodLines(
   const out: string[] = [];
   for (let arity = requiredCount(m.params); arity <= names.length; arity++) {
     const ps = names.slice(0, arity);
-    out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
-    const head = `${prefix}${name}(${ps.join(", ")})`;
+    // The subscript (`@wren-operator []`, one required index) is spelled
+    // `[index]`; it never has a shorter arity to forward.
+    const head = name === "[]" ? `[${ps.join(", ")}]` : `${prefix}${name}(${ps.join(", ")})`;
+    out.push(`  // ${owner}.${head.replace(/^static /, "")}`);
     if (arity < names.length) {
       // A host member sends null (the dispatcher applies a default); a VM
       // member gets its default here.

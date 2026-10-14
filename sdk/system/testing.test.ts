@@ -1,0 +1,72 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  setTestingHost,
+  currentTest,
+  type FormDriver,
+  type TestingContext,
+} from "./testing/internal/host.ts";
+import { Fake, TestRun } from "./testing.ts";
+
+afterEach(() => setTestingHost(null));
+
+test("without a runner, TestRun and Fake abort with NO_TEST", async () => {
+  setTestingHost(null);
+  expect(() => currentTest()).toThrow(/only inside a running test/);
+  expect(() => Fake.files).toThrow(/only inside a running test/);
+  await expect(TestRun.start()).rejects.toThrow(/only inside a running test/);
+  expect(() => currentTest()).toThrow(expect.objectContaining({ code: "NO_TEST" }));
+});
+
+test("Fake.files reads and writes the active test's files", () => {
+  const files = new Map<string, string>();
+  const cx = {
+    fakes: {
+      files: {
+        read: (p: string) => files.get(p) ?? null,
+        write: (p: string, t: string) => void files.set(p, t),
+        exists: (p: string) => files.has(p),
+        list: () => [...files.keys()],
+      },
+    },
+  } as unknown as TestingContext;
+  setTestingHost(() => cx);
+  Fake.files.write("/Home/a.txt", "hi");
+  expect(Fake.files.read("/Home/a.txt")).toBe("hi");
+  expect(() => Fake.files.read("/Home/b.txt")).toThrow(/NOT_FOUND|There is no/);
+  // The same handle object for the same context (identity for the bindings).
+  expect(Fake.files).toBe(Fake.files);
+});
+
+test("Fake.http.respond takes (url, body) or (url, status, body)", () => {
+  const stubs: [string, string, number | undefined][] = [];
+  const cx = {
+    fakes: {
+      http: {
+        respond: (url: string, body: string, status?: number) =>
+          void stubs.push([url, body, status]),
+        requests: () => [],
+      },
+    },
+  } as unknown as TestingContext;
+  setTestingHost(() => cx);
+  Fake.http.respond("https://a/", "hello");
+  Fake.http.respond("https://b/", 404, "Not found");
+  expect(stubs).toEqual([
+    ["https://a/", "hello", undefined],
+    ["https://b/", "Not found", 404],
+  ]);
+  expect(() => Fake.http.respond("https://c/", "x", "y")).toThrow(/status comes before the body/);
+  expect(() => Fake.http.respond("https://c/", 500)).toThrow(/needs the body/);
+});
+
+test("one form driver is one TestForm; TestRun.start answers it", async () => {
+  const driver = { name: "Form1" } as unknown as FormDriver;
+  driver.open = async () => driver;
+  const cx = { start: async () => driver, open: async () => driver } as unknown as TestingContext;
+  setTestingHost(() => cx);
+  const form = await TestRun.start();
+  expect(await TestRun.start()).toBe(form);
+  expect(form.name).toBe("Form1");
+  expect(form.app).toBe(form.app);
+  expect(await form.app.open("Form1")).toBe(form);
+});

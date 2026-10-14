@@ -2667,26 +2667,39 @@ Testie.test("Main") {|it| it.should("refuse") { TestRun.start() } }
 
 Branch: `git checkout -b wrench-testing-3 wrench-testing-2`.
 
-### Task 3.1: The Tests model (pure)
+### Task 3.1: Per-test output, and the Tests model (pure)
+
+The panel is a table of results with the selected test's detail beside it (owner's direction, 2026-10-14): what a test printed is part of its result, so the runner attributes output to the test that was running.
 
 **Files:**
+- Modify: `sdk/wren/runtime/testing/protocol.ts` (`TestResult.output`), `sdk/wren/runtime/testing/runner.ts` (attribute writes), `sdk/wren/runtime/testing/runner.test.ts`
 - Create: `apps/wrench/tests-model.ts`
 - Test: `apps/wrench/tests-model.test.ts`
 
 **Interfaces:**
-- Produces:
+- Produces (`protocol.ts`): `TestResult.output: readonly TestOutputLine[]` with `TestOutputLine = { readonly source: "test" | "program"; readonly text: string }` — every line written while that test ran, in order: the test VM's `System.print` (`"test"`) and the program VM's (`"program"`, a form test's program under `TestRun.start`). Lines are split on `\n`; a write's trailing partial line joins the next write; a bare `\n` ends the current line (an empty `System.print()` is an empty line here, unlike Output, because a test's transcript is kept verbatim). Writes outside any test (a file's top level, `finish_`) go to `onOutput` only, as now. `onOutput` keeps receiving everything (Output still shows it).
+- Produces (`tests-model.ts`):
 ```ts
 export type TestRunPhase = "idle" | "waiting" | "running" | "done";
+export interface TestRow {
+  readonly id: string;                    // rowId(file, path)
+  readonly file: string;                  // test module id
+  readonly fileName: string;              // the module's name
+  readonly path: readonly string[];       // suite, describe…, test
+  readonly line: number | null;           // the test's line (outline), for Run/Debug and "Go to test"
+  readonly status: TestStatus | "pending";
+  readonly ms: number | null;
+  readonly result: TestResult | null;
+}
 export interface TestsModel {
   readonly phase: ReadSignal<TestRunPhase>;
-  readonly results: ReadSignal<readonly TestResult[]>;
-  readonly filter: Signal<string>;                       // the panel's filter field
-  readonly nodes: ReadSignal<TreeNode[]>;                // file → suite → section → test, filtered
-  readonly summary: ReadSignal<string>;                  // "23 passed, 1 failed, 2 skipped" / "Running… 3 of 26"
-  readonly selected: Signal<string | null>;              // a node id
-  readonly selectedResult: ReadSignal<TestResult | null>;
-  readonly failed: ReadSignal<readonly TestFilter[]>;    // Rerun Failed's filters (one per failed test)
-  readonly marks: ReadSignal<ReadonlyMap<string, readonly { line: number; status: TestStatus }[]>>;  // per file, for the gutter (from outlines + results)
+  readonly rows: ReadSignal<readonly TestRow[]>;          // declaration order (file, then outline order), filtered
+  readonly filter: Signal<string>;                        // matches any path part or the file name, case-insensitive
+  readonly summary: ReadSignal<string>;                   // "23 passed, 1 failed, 2 skipped (812 ms)" / "Running… 3 of 26"
+  readonly selected: Signal<string | null>;               // a row id
+  readonly selectedRow: ReadSignal<TestRow | null>;
+  readonly failed: ReadSignal<readonly TestFilter[]>;     // Rerun Failed (one per failed test)
+  readonly marks: ReadSignal<ReadonlyMap<string, readonly { line: number; status: TestStatus | "none" }[]>>;  // gutter, per file
   begin(expected: readonly { file: string; name: string; outline: readonly TestMark[] }[], filter?: TestFilter): void;
   waiting(): void;
   result(r: TestResult): void;
@@ -2694,15 +2707,41 @@ export interface TestsModel {
   reset(): void;
 }
 export function createTestsModel(): TestsModel;
-export function nodeId(file: string, path: readonly string[]): string;   // `${file}\u0000${path.join("\u0000")}`
+export function rowId(file: string, path: readonly string[]): string;   // `${file}\u0000${path.join("\u0000")}`
 ```
-Node labels: a file node is the test module's name; a test node's icon by status: `check` (pass), `close` (fail), `minus` (skip), `plus` (new-snapshot), `clock` (not run yet) — all five are in `ICON_ASSETS` (`sdk/platform/icon-assets.ts`). `TreeNode` (`sdk/gui/internal/widgets/tree.ts`) has no detail column (`count`, `toggles`, `muted` only), so the ms is a label suffix ` (12 ms)` on test rows; a skipped row is `muted`.
+A file-level failure (`path: []`) is a row of its own (`path` shown as the file name). A result for a path the outline missed is appended after that file's rows. Selecting nothing keeps the last selection when its row survives a new `begin`.
 
-- [ ] **Step 1: Failing tests**
+- [ ] **Step 1: Failing runner test** (append to `runner.test.ts`)
+```ts
+  test("each result carries what was printed while it ran", async () => {
+    const { results, output } = await run(`import "wren-testie/testie" for Testie
+System.print("top level")
+Testie.test("A") {|it|
+  it.test("one") {
+    System.print("a")
+    System.write("b")
+    System.print("c")
+    System.print()
+  }
+  it.test("two") { }
+}
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "a" },
+      { source: "test", text: "bc" },
+      { source: "test", text: "" },
+    ]);
+    expect(results[1]!.output).toEqual([]);
+    expect(output.join("")).toContain("top level");
+  });
+```
+A form test's program output is covered in Task 3.3's runner test once the program host's writes are forwarded (Step 3).
+
+- [ ] **Step 2: Failing model tests**
 ```ts
 import { describe, expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
-import { createTestsModel, nodeId } from "./tests-model.ts";
+import { createTestsModel, rowId } from "./tests-model.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 
 const CODE = `import "wren-testie/testie" for Testie
@@ -2711,44 +2750,65 @@ Testie.test("Score") {|it, skip|
   skip.should("later") {}
 }
 `;
+const FILES = [{ file: "t_1", name: "ScoreTest", outline: testOutline(CODE) }];
+
 describe("tests model", () => {
-  test("begin lists every known test as pending; results update rows, marks and the summary", () => {
+  test("begin lists every test as pending; results update rows, marks, failed and the summary", () => {
     root(() => {
       const m = createTestsModel();
-      m.begin([{ file: "t_1", name: "ScoreTest", outline: testOutline(CODE) }]);
+      m.begin(FILES);
       expect(m.phase.get()).toBe("running");
-      expect(m.nodes.get()[0]).toMatchObject({ id: "t_1", label: "ScoreTest" });
-      const suite = m.nodes.get()[0]!.children![0]!;
-      expect(suite.label).toBe("Score");
-      expect(suite.children!.map((n) => n.label)).toEqual(["lines", "later"]);
-      m.result({ file: "t_1", path: ["Score", "lines", "one"], status: "pass", ms: 3 });
-      m.result({ file: "t_1", path: ["Score", "lines", "four"], status: "fail", ms: 5, failure: { message: "boom", line: 3 } });
-      m.result({ file: "t_1", path: ["Score", "later"], status: "skip", ms: 0 });
-      expect(m.summary.get()).toBe("Running… 3 of 3");
+      expect(m.rows.get().map((r) => [r.path.join(" › "), r.status, r.line])).toEqual([
+        ["Score › lines › one", "pending", 3],
+        ["Score › lines › four", "pending", 3],
+        ["Score › later", "pending", 4],
+      ]);
+      m.result({ file: "t_1", path: ["Score", "lines", "one"], status: "pass", ms: 3, output: [{ source: "test", text: "hi" }] });
+      m.result({ file: "t_1", path: ["Score", "lines", "four"], status: "fail", ms: 5, output: [], failure: { message: "boom", line: 3 } });
+      expect(m.summary.get()).toBe("Running… 2 of 3");
+      m.result({ file: "t_1", path: ["Score", "later"], status: "skip", ms: 0, output: [] });
       m.finish({ passed: 1, failed: 1, skipped: 1, newSnapshots: 0, ms: 9 });
+      expect(m.phase.get()).toBe("done");
       expect(m.summary.get()).toBe("1 passed, 1 failed, 1 skipped (9 ms)");
       expect(m.marks.get().get("t_1")).toEqual([
-        { line: 2, status: "fail" },         // the suite line takes its worst child's status
-        { line: 3, status: "fail" },         // `lines` section and both tests sit on line 3; the worst wins per line
+        { line: 2, status: "fail" },          // a suite line takes its worst test's status
+        { line: 3, status: "fail" },          // `lines` and both tests sit on line 3: the worst wins
         { line: 4, status: "skip" },
       ]);
       expect(m.failed.get()).toEqual([{ file: "t_1", path: ["Score", "lines", "four"] }]);
-      m.selected.set(nodeId("t_1", ["Score", "lines", "four"]));
-      expect(m.selectedResult.get()?.failure?.message).toBe("boom");
+      m.selected.set(rowId("t_1", ["Score", "lines", "one"]));
+      expect(m.selectedRow.get()?.result?.output).toEqual([{ source: "test", text: "hi" }]);
     });
   });
-  test("the filter narrows rows by any path part, case-insensitively", () => {
+  test("the filter matches any path part or the file name; the selection survives a rerun", () => {
     root(() => {
       const m = createTestsModel();
-      m.begin([{ file: "t_1", name: "ScoreTest", outline: testOutline(CODE) }]);
+      m.begin(FILES);
       m.filter.set("FOUR");
-      expect(m.nodes.get()[0]!.children![0]!.children![0]!.children!.map((n) => n.label)).toEqual(["four"]);
+      expect(m.rows.get().map((r) => r.path.at(-1))).toEqual(["four"]);
+      m.filter.set("scoretest");
+      expect(m.rows.get()).toHaveLength(3);
+      m.selected.set(rowId("t_1", ["Score", "later"]));
+      m.begin(FILES);
+      expect(m.selectedRow.get()?.path.at(-1)).toBe("later");
+    });
+  });
+  test("a file-level failure is a row named after the file", () => {
+    root(() => {
+      const m = createTestsModel();
+      m.begin(FILES);
+      m.result({ file: "t_1", path: [], status: "fail", ms: 0, output: [], failure: { message: "Could not load module", line: 2 } });
+      expect(m.rows.get().find((r) => r.path.length === 0)).toMatchObject({ fileName: "ScoreTest", status: "fail" });
     });
   });
 });
 ```
 
-- [ ] **Step 2: Run** — `bun test apps/wrench/tests-model.test.ts` → FAIL. **Step 3:** Implement with signals/computeds (pending rows from the outline's `test`/`skip` marks keyed by `nodeId`; a result replaces the row's status; a result for a path the outline missed is appended under its suite). **Step 4:** Run → PASS. **Step 5:** `git add apps/wrench/tests-model.ts apps/wrench/tests-model.test.ts && git commit -m "feat(wrench): the Tests panel model"`.
+- [ ] **Step 3: Run** both files → FAIL. **Implement:** in `runner.ts`, a per-test line buffer: while a test's `run_` (and its `failed_`) interprets are in flight, the test VM's `write` appends to it (still forwarding to `onOutput`); the program host gets a `write` option (`ProgramHostOptions.write?: (text) => void`, added to `program-host.ts`) that the runner points at the same buffer with `source: "program"`. Flush a pending partial line when the test ends. Then `tests-model.ts` with signals/computeds over the outline's `test`/`skip` marks keyed by `rowId`.
+
+- [ ] **Step 4: Run** `bun test sdk/wren/runtime/testing/runner.test.ts apps/wrench/tests-model.test.ts` → PASS; lint/format/typecheck.
+
+- [ ] **Step 5: Commit** — `git add sdk/wren/runtime/testing/protocol.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/program-host.ts apps/wrench/tests-model.ts apps/wrench/tests-model.test.ts && git commit -m "feat(wrench): per-test output and the Tests panel model"`.
 
 ### Task 3.2: `CodeEditor.testMarks` — a ▶ gutter with status
 
@@ -2821,27 +2881,44 @@ test("CodeEditor test marks are a closed retained value; a click reports the lin
 - [ ] **Step 4: Run** — the two test files → PASS; `bun test sdk/gui/internal/text-editing.test.ts sdk/platform/renderer/skia-editor-paragraphs.test.ts` (unchanged behaviour); `bun run typecheck` (production `sdk/gui` compiles without `lib.dom`). In the browser (Task 3.3 Step 2) check the ▶ column under both renderers: the default DOM desktop and `?renderer=skia`.
 - [ ] **Step 5: Commit** — `git add sdk/platform/renderer/code-editor-contract.ts sdk/platform/renderer/editing-contract.ts sdk/gui/internal/text-editing.ts sdk/gui/internal/widgets/code-editor.ts sdk/gui/internal/widgets/code-editor.test.ts sdk/gui/internal/editor-line-markers.test.ts sdk/gui/widget-kernel.ts sdk/platform/renderer/types.ts sdk/platform/renderer/dom/code-editor.ts sdk/platform/renderer/skia-editor.ts && git commit -m "feat(toolkit): CodeEditor.testMarks — a run gutter with per-line status (DOM and Skia)"` (add `sdk/platform/renderer/dom/dom-renderer.ts` if Step 3 touched it).
 
-### Task 3.3: The Tests panel view, gutter wiring, Rerun Failed, Stop, waiting notice
+### Task 3.3: The Tests panel — results table, per-test detail, gutter ▶, Rerun Failed, Stop
 
 **Files:**
 - Create: `apps/wrench/tests-view.ts`
-- Modify: `apps/wrench/view.ts` (panel `tests` beside `problems` in `WRENCH_DEFAULT_LAYOUT`'s bottom group and the `closePanel` list; `WrenchViewOptions` gains `tests: TestsModel`, `onRunTests(filter?)`, `onDebugTest(filter)`, `onStopTests()`, `onTestsOnSave(on)`, `testsOnSave: ReadSignal<boolean>`), `apps/wrench/code-view.ts` (`CodeSource.testMarks?: ReadSignal<readonly CodeEditorTestMark[]>`, `onTestMark?`), `apps/wrench/index.ts` (model owned per entry; `runProjectTests` feeds it; Output lines stay)
+- Modify: `apps/wrench/view.ts` (panel `tests` beside `problems` in `WRENCH_DEFAULT_LAYOUT`'s bottom group and the `closePanel` list; `WrenchViewOptions` gains `tests: TestsModel`, `onRunTests(filter?)`, `onDebugTest(filter)`, `onStopTests()`, `onTestsOnSave(on)`, `testsOnSave: ReadSignal<boolean>`), `apps/wrench/code-view.ts` (`CodeSource.testMarks?`, `onTestMark?`), `apps/wrench/index.ts` (model owned per entry; `runProjectTests` feeds it; Output lines stay), `sdk/wren/runtime/testing/runner.test.ts` (program output attribution)
 
 **Interfaces:**
-- Produces: `createTestsView(opts: { model: TestsModel; onRunAll(): void; onRerunFailed(): void; onStop(): void; onSelect(result: TestResult): void; menu: Menu }): { root: Widget }` — a column: `Toolbar` (`Button.look("tool")` Run All `play` / Rerun Failed `reload` / Stop `stop`, `Spacer`, `SearchField` bound to `model.filter`), a `SplitView` with the `Tree` (nodes from `model.nodes`, `value` ↔ `model.selected`, `onSelect` → `onSelect(result)` when the node has one) and a detail `Box` (the failure message in a `Text` with `.style("codeBlock")`, then `expected`/`actual` rows as `FormRow`s when present, else "Select a failed test."), a `StatusBar` showing `model.summary` and, while `phase === "waiting"`, "Waiting for another project's tests…".
+- Produces: `createTestsView(opts: { model: TestsModel; onRunAll(): void; onRerunFailed(): void; onStop(): void; onRunRow(row: TestRow): void; onDebugRow(row: TestRow): void; onGoTo(file: string, line: number): void; menu: Menu }): { root: Widget }`. Layout, all toolkit widgets:
+  - a `Toolbar`: `Button.look("tool")` Run All `play` / Rerun Failed `reload` / Stop `stop` (each `bindEnabled` on the phase), a `Spacer`, a `SearchField` bound to `model.filter`;
+  - a `SplitView` (`persistKey: "wrench.tests.split"`, ratio, the detail pane collapsible) with:
+    - **left — a `DataTable`** (`persist("wrench.tests.table")`, sortable columns): Status (an `Icon` cell: `check` pass, `close` fail, `minus` skip, `plus` new-snapshot, `clock` pending; sort key severity fail < new < pending < pass < skip), Test (`path.join(" › ")`, or the file name for a file-level row), File (`fileName`), Time (`12 ms`, sort key ms). Rows are `model.rows` mapped to `DataTableRow`s with `selected: row.id === model.selected`; `onRowClick` selects, `onRowDblClick` → `onGoTo(file, failure line ?? test line)`, `onRowContextMenu` → a menu: Run, Debug, Go to Test. `empty("No tests yet. Run Tests (Ctrl+;) runs every test file.")`;
+    - **right — the selected row's detail**, a column: a header `Text` (the test's path, its status and time); for a failure, its message in a `Text` with `.style("codeBlock")` and `expected`/`actual` as `FormRow`s plus a `Go to line N` link button; then a read-only `Console` (no prompt) titled Output whose entries are the row's `result.output` (`stdout` for test lines, `info` for program lines, prefixed `program: `), cleared and refilled when the selection changes. A row with no result shows "Not run yet."; no selection shows `EmptyState("Select a test to see its output.")`. PR 4 adds the snapshot view to this pane (Task 4.5).
+  - a `StatusBar` with `model.summary` and, while `phase === "waiting"`, "Waiting for another project's tests…".
 
-- [ ] **Step 1:** Write `tests-view.ts`; register the panel:
+- [ ] **Step 1: Failing runner test for program output** (append to `runner.test.ts`, over a one-form project whose `go_Click` prints `"clicked"`, built and wired as in Task 2.2's fixture)
 ```ts
-    .panel({ id: "tests", title: "Tests", icon: "check-double", minWidth: 200, content: testsView.root, menu: testsMenu })
+  test("a form test's result carries the program's output too", async () => {
+    const results = await runWren(printingProject(), String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("P") {|it| it.test("click") {
+  System.print("before")
+  TestRun.start().click("go")
+} }
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "before" },
+      { source: "program", text: "clicked" },
+    ]);
+  }, 20000);
 ```
-beside the `problems` panel (~view.ts:4761), with `testsMenu = new Menu().replaceItems([new Menu("Run tests on save").indicator("check").bindChecked(opts.testsOnSave).onClick(() => opts.onTestsOnSave(!opts.testsOnSave.get()))])` (`Menu.items()` is a getter; `replaceItems`, `indicator`, `bindChecked` are `sdk/gui/internal/menu-tree.ts`'s builders, through the toolkit's `Menu`). Add `"tests"` after `"problems"` in `WRENCH_DEFAULT_LAYOUT`'s bottom `dockTabs([...])` group and in the list of panels it closes (view.ts:409-447).
-- Gutter: `buildCode(unit)` for a test unit passes `testMarks: computed(() => opts.tests.marks.get().get(unit) ?? testOutline(code).filter(m => m.kind !== "section" || true).map(m => ({ line: m.line, status: "none" })))` — every suite/section/test line gets a ▶ with status `none` until a result arrives; `onTestMark(line, bounds)` opens `openMenu({ menu: new Menu().replaceItems([new Menu("Run").icon("play").onClick(() => opts.onRunTests({ file: unit, path })), new Menu("Debug").icon("bug").onClick(() => opts.onDebugTest({ file: unit, path }))]), x: bounds.right, y: bounds.top }, environment())` (`openMenu` takes the environment second; view.ts has `const environment = () => environmentOf(window)` at ~1749) where `path` is the outline mark on that line (the most specific one).
-- Selecting a failure: `onSelect(r)` → `view.showCode(r.file, r.failure?.line ?? 1)`; failures also become editor marks: index.ts keeps `entry.testDiagnostics: Map<unit, CodeEditorDiagnostic[]>` from results (`{ line, message, severity: "error" }`) merged into `setDiagnostics` the way `combinedMarks` (index.ts:188) merges run marks, cleared on the next run's `begin`.
-- `runProjectTests` now calls `model.begin(files with outlines, filter)` first, `model.result` per result, `model.finish(summary)`; `onWaiting` → `model.waiting()`; Rerun Failed runs `model.failed.get()` one filter at a time (sequential `runProjectTests` calls); Stop → `entry.testRun?.stop()`.
+- [ ] **Step 2:** Write `tests-view.ts` and register the panel beside `problems` (~view.ts:4761): `.panel({ id: "tests", title: "Tests", icon: "check-double", minWidth: 320, content: testsView.root, menu: testsMenu })`, with `testsMenu = new Menu().replaceItems([new Menu("Run tests on save").indicator("check").bindChecked(opts.testsOnSave).onClick(() => opts.onTestsOnSave(!opts.testsOnSave.get()))])`. Add `"tests"` after `"problems"` in the default layout's bottom `dockTabs([...])` and in the list it closes (view.ts:409-447). Run Tests shows and activates the panel (as Run errors do for Output).
+- Gutter: `buildCode(unit)` for a test unit passes `testMarks: computed(() => opts.tests.marks.get().get(unit) ?? testOutline(code).map((m) => ({ line: m.line, status: "none" })))`; `onTestMark(line, bounds)` opens a menu (Run, Debug) for the most specific outline mark on that line.
+- Failures also become editor marks: index.ts keeps `entry.testDiagnostics: Map<unit, CodeEditorDiagnostic[]>` from results, merged into `setDiagnostics` the way `combinedMarks` (index.ts:188) merges run marks, cleared on the next `begin`.
+- `runProjectTests` calls `model.begin(files with outlines, filter)`, `model.result` per result, `model.finish(summary)`; `onWaiting` → `model.waiting()`; Rerun Failed runs `model.failed.get()` sequentially; Stop → `entry.testRun?.stop()`.
 
-- [ ] **Step 2: Browser verification (agent-browser)** — open Wrench, Add Test, add a second failing test, View ▸ Tests panel: Run All shows the tree with ✓/✗ and the summary; click the ✗ row: the Code tab opens at the failing line with a squiggle; the gutter shows ▶ per test line tinted by status; click a ▶ → Run runs just that test. Screenshots: `$TMPDIR/pr3-panel.png`, `$TMPDIR/pr3-gutter.png`.
+- [ ] **Step 3: Browser verification (agent-browser)** — a project with a passing test that prints two lines, a failing test, a skipped test and a form test whose program prints: Run Tests shows the panel; the table lists four rows with status icons and times; sorting by Status puts the failure first; clicking the passing row shows its two printed lines in the detail Console; clicking the failure shows message, expected/actual and Go to line, and double-click opens the Code tab at the failing line with a squiggle; the form test's row shows `program: …` lines; the gutter shows ▶ per test line tinted by status; ▶ → Run runs just that test. Screenshots: `$TMPDIR/pr3-panel.png` (failure selected), `$TMPDIR/pr3-output.png` (passing row's output), `$TMPDIR/pr3-gutter.png`.
 
-- [ ] **Step 3:** `bun run typecheck`; `bun test apps/wrench/tests-model.test.ts apps/wrench/view.test.ts`. **Step 4:** `git add apps/wrench/tests-view.ts apps/wrench/view.ts apps/wrench/code-view.ts apps/wrench/index.ts && git commit -m "feat(wrench): Tests panel, gutter ▶ per test, Rerun Failed, Stop"`.
+- [ ] **Step 4:** `bun run typecheck`; `bun test sdk/wren/runtime/testing/runner.test.ts apps/wrench/tests-model.test.ts apps/wrench/view.test.ts`. **Step 5:** `git add apps/wrench/tests-view.ts apps/wrench/view.ts apps/wrench/code-view.ts apps/wrench/index.ts sdk/wren/runtime/testing/runner.test.ts && git commit -m "feat(wrench): Tests panel — results table, per-test output, gutter ▶, Rerun Failed, Stop"`.
 
 ### Task 3.4: Debug Test
 
@@ -3006,7 +3083,7 @@ export function diffImages(a: RasterImage, b: RasterImage): { differing: number;
 **Files:**
 - Create: `sdk/wren/runtime/testing/snapshots.ts`
 - Test: `sdk/wren/runtime/testing/snapshots.test.ts`
-- Modify: `sdk/wren/runtime/project-model.ts` (`isResourceName`), `apps/wrench/project-store.ts` + test (`addResource` accepts `snapshots/…`), `scripts/check-public-imports.mjs` (PUBLIC_WREN), `protocol.ts` (`TestFailure.snapshot?: { name: string; expected: Uint8Array | null; actual: Uint8Array; diff: Uint8Array | null; differing: number }` — PNG bytes; the runner runs on the page, so results carry them in memory; `TestResult.status "new-snapshot"` already exists), `runner.ts` (`snapshots?: SnapshotStore` option; `context.snapshot(...)`), `host.ts` (`TestingContext.snapshot(target: FrameData | FormDriver, name): Promise<"match" | "new" | "different">`), `testing.ts` (`Snapshot` static `of(frame: TestFrame): SnapshotMatch`, `of(form: TestForm)` → one TS method `of(target: TestFrame | TestForm)` — a union of two handle classes is a `oneOf` ✓; `SnapshotMatch.matches(name): Promise<void>` aborts on a difference with the message `Snapshot "<name>" differs (N pixels) — review it in the Tests panel.` and records `new`), regenerate
+- Modify: `sdk/wren/runtime/project-model.ts` (`isResourceName`), `apps/wrench/project-store.ts` + test (`addResource` accepts `snapshots/…`), `scripts/check-public-imports.mjs` (PUBLIC_WREN), `protocol.ts` (`TestFailure.snapshot?: { name: string; expected: SnapshotImage | null; actual: SnapshotImage; diff: SnapshotImage | null; differing: number }` with `SnapshotImage = { width: number; height: number; rgba: Uint8Array; png: Uint8Array }` — decoded by the runner's rasterizer, because the IDE may not import `sdk/platform/` (Task 4.5's viewer needs the pixels); the runner runs on the page, so results carry them in memory; `TestResult.status "new-snapshot"` already exists), `runner.ts` (`snapshots?: SnapshotStore` option; `context.snapshot(...)`), `host.ts` (`TestingContext.snapshot(target: FrameData | FormDriver, name): Promise<"match" | "new" | "different">`), `testing.ts` (`Snapshot` static `of(frame: TestFrame): SnapshotMatch`, `of(form: TestForm)` → one TS method `of(target: TestFrame | TestForm)` — a union of two handle classes is a `oneOf` ✓; `SnapshotMatch.matches(name): Promise<void>` aborts on a difference with the message `Snapshot "<name>" differs (N pixels) — review it in the Tests panel.` and records `new`), regenerate
 
 **Interfaces:**
 - Produces (`snapshots.ts`):
@@ -3025,15 +3102,94 @@ export async function matchSnapshot(store: SnapshotStore, raster: Rasterizer, na
 
 - [ ] **Step 1: Failing tests** — in-memory store (a `Map<string, Uint8Array>`): first call → `new` and the map holds the PNG; same image → `match`; a changed pixel → `different` with `differing: 1`, the three PNGs returned and the map unchanged; `snapshotResourceName("empty board")` → `snapshots/empty board.png`; `checkSnapshotName("../x")`, `("a/b")`, `("")` throw `Snapshot names are file names: "…" is not one.` (Review Focus 5); `pngDataUrl(new Uint8Array([137, 80]))` → `data:image/png;base64,iVA=`. **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
 - [ ] **Step 5:** Runner: `RunTestsOptions.snapshots?: SnapshotStore` (when absent, `Snapshot` aborts `Snapshots need a project to keep them in.`). The context's `snapshot(target, name)`: a `FrameData` → rasterise at 1× light; a `FormDriver` → `host.formSnapshot(formName)`: the form's size as canvas, `clear(window)`, then each drawn control's picture replayed inside `save/translate(x, y)/clipRect/restore` at the control's rect (add `formSnapshot` to `program-host.ts`): a Canvas with a Paint handler contributes `paintSized`'s commands (via `replayCommands`), and every other control whose widget holds a Canvas showing a retained picture (a `Shape`'s figure — the search `picture(name)` already does over the widget tree) contributes that `PictureCommand[]` (via `replayPicture`, `surfaces.ts:326`) onto the same backend. PictureBox no longer exists. Outcome `new` → the test's result status is `new-snapshot` (the runner marks the current test `new` unless it later fails); `different` → abort with the message above and `failure.snapshot` set from what `matchSnapshot` returned.
-- [ ] **Step 6:** Store first (deviation 13, OPEN): `project-model.ts` exports its `resourceName` rule as `isResourceName(name)`, and `ProjectStore.addResource` (project-store.ts:869-883) replaces its own plain-file-name check (`/[\\/]/.test(name)` → "Choose a plain resource file name.") with `!isResourceName(name)` and the control-character check, so `snapshots/opening.png` is accepted exactly as `parseProjectResources` accepts it; `project-store.test.ts` gains: `addResource("snapshots/a.png", bytes)` → `null` and the resource exists; `addResource("../a.png", bytes)` and `("a\\b.png")` still refuse. Then Wrench: `index.ts` builds the `SnapshotStore` over the project's resources — `read: async (n) => projectResource(entry.store.snapshot(), snapshotResourceName(n))` (`projectResource`, `sdk/wren/runtime/project-model.ts`), `write: async (n, png) => { const refused = entry.store.addResource(snapshotResourceName(n), png); if (refused) throw new Error(refused); }` (a refusal — read-only peer, a Start in progress — fails the test with its message). A new snapshot is therefore a project edit, saved with the project (resource edits keep no undo step, as Add Resource keeps none). Add `"runtime/testing/snapshots"` to PUBLIC_WREN (`scripts/check-public-imports.mjs`). Tests panel detail for a result with `failure.snapshot`: three `Image`s (`new Image().source(pngDataUrl(bytes))` for expected / actual / diff; Image takes a URL string, and a same-origin `data:` URL is fine under COEP) in a `Box().flow("row")`, with **Accept** (`entry.store.setResource(snapshotResourceName(name), actual)`, mark the row `pass`) and **Reject** (drop the result's images); a `new-snapshot` result shows the new image with **Accept** (no-op: already added) and **Reject** (`entry.store.removeResource(snapshotResourceName(name))`). Toolbar **Accept All** applies Accept to every `different`/`new` result of the run. The snapshot resources also appear under the Explorer's existing Resources folder. Regenerate bindings.
-- [ ] **Step 7:** `bun test sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/runner.test.ts` (+ an end-to-end: a Wren test with `Snapshot.of(form.paint("canvas1")).matches("empty board")` is `new-snapshot` on the first run and `pass` on the second, against an in-memory store); browser: run a snapshot test twice, change the drawing, run → the panel's review shows old/new/diff; Accept → green. Screenshot `$TMPDIR/pr4-review.png`.
+- [ ] **Step 6:** Store first (deviation 13, OPEN): `project-model.ts` exports its `resourceName` rule as `isResourceName(name)`, and `ProjectStore.addResource` (project-store.ts:869-883) replaces its own plain-file-name check (`/[\\/]/.test(name)` → "Choose a plain resource file name.") with `!isResourceName(name)` and the control-character check, so `snapshots/opening.png` is accepted exactly as `parseProjectResources` accepts it; `project-store.test.ts` gains: `addResource("snapshots/a.png", bytes)` → `null` and the resource exists; `addResource("../a.png", bytes)` and `("a\\b.png")` still refuse. Then Wrench: `index.ts` builds the `SnapshotStore` over the project's resources — `read: async (n) => projectResource(entry.store.snapshot(), snapshotResourceName(n))` (`projectResource`, `sdk/wren/runtime/project-model.ts`), `write: async (n, png) => { const refused = entry.store.addResource(snapshotResourceName(n), png); if (refused) throw new Error(refused); }` (a refusal — read-only peer, a Start in progress — fails the test with its message). A new snapshot is therefore a project edit, saved with the project (resource edits keep no undo step, as Add Resource keeps none). Add `"runtime/testing/snapshots"` to PUBLIC_WREN (`scripts/check-public-imports.mjs`). The review UI is Task 4.5's `ImageDiffView` in the Tests panel's detail pane; this task supplies its data and the Accept/Reject operations: **Accept** = `entry.store.setResource(snapshotResourceName(name), actual.png)`, mark the row `pass`; **Reject** = drop the result's images; for a `new-snapshot` result Accept is a no-op (already added) and Reject = `entry.store.removeResource(snapshotResourceName(name))`. Toolbar **Accept All** applies Accept to every `different`/`new` result of the run. The snapshot resources also appear under the Explorer's existing Resources folder. Regenerate bindings.
+- [ ] **Step 7:** `bun test sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/runner.test.ts` (+ an end-to-end: a Wren test with `Snapshot.of(form.paint("canvas1")).matches("empty board")` is `new-snapshot` on the first run and `pass` on the second, against an in-memory store); (the browser check of the review UI is Task 4.5's).
 - [ ] **Step 8:** `git add sdk/wren/runtime/testing/snapshots.ts sdk/wren/runtime/testing/snapshots.test.ts sdk/wren/runtime/testing/protocol.ts sdk/wren/runtime/testing/runner.ts sdk/wren/runtime/testing/runner.test.ts sdk/wren/runtime/testing/program-host.ts sdk/system/testing.ts sdk/system/testing/internal/host.ts sdk/wren/generated docs/wren/SIGNATURES.md docs/wren/declarations sdk/wren/runtime/project-model.ts apps/wrench/project-store.ts apps/wrench/project-store.test.ts scripts/check-public-imports.mjs apps/wrench/tests-view.ts apps/wrench/index.ts && git commit -m "feat(wrench): picture snapshots — Snapshot.of(…).matches(name) with review (Accept / Reject)"`.
+
+### Task 4.5: `ImageDiffView` — the graphical snapshot review
+
+A failed snapshot is reviewed by looking at it (owner's direction, 2026-10-14): side by side, the changed pixels, an onion skin, a swipe, and a pixel-level zoom with a readout. The widget is reusable — Version History's image preview is the next caller — so it is a toolkit widget, exported (like `HistoryPanel` from `sdk/gui/document-history.ts`) from a public module that is not a Wren service, so it does not become a Wrench Toolbox control.
+
+**Files:**
+- Create: `sdk/gui/internal/image-diff-model.ts` (pure: modes, regions, pixel lookup), `sdk/gui/internal/image-diff-model.test.ts`, `sdk/gui/internal/widgets/image-diff-view.ts`, `sdk/gui/internal/widgets/image-diff-view.test.ts`, `sdk/gui/image-diff.ts` (the public export)
+- Modify: `apps/wrench/tests-view.ts` (the detail pane shows the viewer for snapshot results), `apps/wrench/index.ts` (Accept / Reject / Accept All wired to Task 4.4's operations)
+
+**Interfaces:**
+- Produces (`image-diff-model.ts`):
+```ts
+export type ImageDiffMode = "side" | "difference" | "onion" | "swipe" | "zoom";
+export interface DiffImage { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly png: Uint8Array }
+export interface ImageDiffValue {
+  readonly expected: DiffImage | null;     // null: a new snapshot (nothing stored yet)
+  readonly actual: DiffImage;
+  readonly diff: DiffImage | null;         // null: sizes differ, or nothing to compare
+  readonly differing: number;
+}
+export interface Region { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+/** The changed areas, merged from a `cell`-pixel grid over the diff image's
+ *  non-transparent pixels, top-to-bottom then left-to-right. */
+export function changedRegions(diff: DiffImage, cell?: number): Region[];      // cell defaults to 16
+/** [r, g, b, a] at (x, y), or null outside the image. */
+export function pixelAt(image: DiffImage, x: number, y: number): readonly [number, number, number, number] | null;
+/** "Expected 320×320, actual 320×300" when the sizes differ, else null. */
+export function sizeMismatch(value: ImageDiffValue): string | null;
+export const ZOOM_STEPS: readonly number[];   // [1, 2, 4, 8, 16]
+```
+- Produces (`ImageDiffView`, a `Box` subclass): `value(v: ImageDiffValue | null)` / `bindValue(signal)`; `mode(m)` / `getMode()` (default `"side"`, `"difference"` when `expected` is null is not offered — a new snapshot shows the actual image only); `onAccept(fn)`, `onReject(fn)`; `acceptLabel(text)` (the panel passes "Accept" or "Keep"). Built from toolkit widgets only:
+  - a header row: the `differing` count ("312 pixels differ"), `sizeMismatch(value)` when not null, a `Segmented` mode picker (Side by side / Difference / Onion skin / Swipe / Zoom), Prev change / Next change (`Button.look("tool")`, `arrow-up`/`arrow-down`, enabled when `changedRegions` is not empty), Accept / Reject buttons;
+  - the stage, one `Canvas` per shown image with `backing(width, height)` and `pixelated()`, painted with the `Painter` (`Bitmap` from `png`):
+    - **side**: Expected, Actual, Difference, each captioned, in a row that scrolls together;
+    - **difference**: Expected at 35 % opacity, the diff's changed pixels over it in `Color.accent`;
+    - **onion**: Expected, then Actual at the `Slider`'s opacity (0–100, default 50);
+    - **swipe**: Expected, then Actual clipped (`clipRect`) to the right of a divider at the `Slider`'s position (0–100 % of the width);
+    - **zoom**: Expected and Actual side by side at `ZOOM_STEPS` scale (a zoom `Select`), the canvases' CSS size scaled and their backing unchanged so the browser scales nearest-neighbour; the pointer's position over either canvas (`onPointerEvent` sample x/y ÷ scale) shows `x, y — expected r,g,b,a — actual r,g,b,a` in a footer `Text`, from `pixelAt`.
+  - Next/Prev change selects the next region and scrolls the stage to it (zoom mode centres it).
+
+- [ ] **Step 1: Failing model tests** (`image-diff-model.test.ts`, pure)
+```ts
+import { expect, test } from "bun:test";
+import { changedRegions, pixelAt, sizeMismatch, type DiffImage } from "./image-diff-model.ts";
+
+const image = (width: number, height: number, set: [number, number][] = []): DiffImage => {
+  const rgba = new Uint8Array(width * height * 4);
+  for (const [x, y] of set) rgba.set([255, 0, 0, 255], (y * width + x) * 4);
+  return { width, height, rgba, png: new Uint8Array() };
+};
+
+test("changedRegions merges touching cells and orders them top-to-bottom", () => {
+  const diff = image(64, 64, [[1, 1], [17, 2], [40, 50]]);
+  expect(changedRegions(diff, 16)).toEqual([
+    { x: 0, y: 0, width: 32, height: 16 },
+    { x: 32, y: 48, width: 16, height: 16 },
+  ]);
+  expect(changedRegions(image(8, 8), 16)).toEqual([]);
+});
+
+test("pixelAt reads RGBA and refuses outside the image", () => {
+  const img = image(4, 4, [[2, 3]]);
+  expect(pixelAt(img, 2, 3)).toEqual([255, 0, 0, 255]);
+  expect(pixelAt(img, 0, 0)).toEqual([0, 0, 0, 0]);
+  expect(pixelAt(img, 4, 0)).toBeNull();
+});
+
+test("sizeMismatch names both sizes only when they differ", () => {
+  const a = image(320, 320), b = image(320, 300);
+  expect(sizeMismatch({ expected: a, actual: b, diff: null, differing: 0 })).toBe("Expected 320×320, actual 320×300");
+  expect(sizeMismatch({ expected: a, actual: a, diff: a, differing: 0 })).toBeNull();
+  expect(sizeMismatch({ expected: null, actual: a, diff: null, differing: 0 })).toBeNull();
+});
+```
+- [ ] **Step 2: Failing widget test** (`image-diff-view.test.ts`, on the `RecordingRenderer` as the toolkit's other widget tests do — read `sdk/gui/internal/widgets/tool-palette.test.ts` for the pattern): with a value whose diff has two regions, the header reads "N pixels differ", the five modes are offered, choosing Onion skin shows a `Slider`, Next change advances the selected region (exposed as `selectedRegion()` for the test), Accept and Reject report through `onAccept`/`onReject`, and a value with `expected: null` offers no Difference/Onion/Swipe modes.
+- [ ] **Step 3: Run** both → FAIL. **Implement** the model, then the widget (toolkit widgets and the `Painter` only; no CSS, no DOM, `sdk/gui` production code compiles without `lib.dom`), then `sdk/gui/image-diff.ts` re-exporting `ImageDiffView` and the model's public types.
+- [ ] **Step 4: Wire the panel** — `tests-view.ts`'s detail pane: a row whose result has `failure.snapshot` (or a `new-snapshot` status with its image) shows an `ImageDiffView` above the output Console, its value from the result, `acceptLabel` "Accept" (a difference) or "Keep" (a new snapshot); `onAccept`/`onReject` call the view options `onAcceptSnapshot(row)` / `onRejectSnapshot(row)`, which index.ts implements with Task 4.4's operations; Accept All on the panel toolbar (shown while the run has any `different`/`new` snapshot) applies Accept to each.
+- [ ] **Step 5: Browser verification (agent-browser)** — Reversi-like project (a Canvas test with `Snapshot.of(TestRun.start().paint("board")).matches("opening")`): first Run Tests → the row is *new*, the viewer shows the image with Keep / Reject; Keep; change one colour in the Paint handler; Run Tests → the row fails, the viewer shows the count, Side by side, then each mode (Difference shows the changed squares in the accent colour; Onion skin's slider blends; Swipe's divider moves; Zoom at 8× shows the pixel readout under the pointer); Next change jumps to a changed square; Accept → the row turns green and the next run passes. Screenshots: `$TMPDIR/pr4-review-side.png`, `$TMPDIR/pr4-review-difference.png`, `$TMPDIR/pr4-review-zoom.png`.
+- [ ] **Step 6:** `bun test sdk/gui/internal/image-diff-model.test.ts sdk/gui/internal/widgets/image-diff-view.test.ts`; lint/format/typecheck. **Commit** — `git add sdk/gui/internal/image-diff-model.ts sdk/gui/internal/image-diff-model.test.ts sdk/gui/internal/widgets/image-diff-view.ts sdk/gui/internal/widgets/image-diff-view.test.ts sdk/gui/image-diff.ts apps/wrench/tests-view.ts apps/wrench/index.ts && git commit -m "feat(gui): ImageDiffView — side by side, difference, onion skin, swipe and zoom; Tests panel snapshot review"`.
 
 ### PR 4 gates and PR
 
 - [ ] `bun run lint && bun run format:check && bun run typecheck`
-- [ ] `bun test sdk/platform/drawing/recording-surface.test.ts sdk/platform/drawing/raster.test.ts sdk/wren/runtime/testing apps/help/wren-examples.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/declarations.test.ts`
-- [ ] `git push -u origin wrench-testing-4`; `gh pr create --base main --title "feat(wrench): TestFrame queries and picture snapshots with review" --attach "$TMPDIR/pr4-review.png#Snapshot review"`; body notes deviations 11 and 13.
+- [ ] `bun test sdk/platform/drawing/recording-surface.test.ts sdk/platform/drawing/raster.test.ts sdk/gui/internal/image-diff-model.test.ts sdk/gui/internal/widgets/image-diff-view.test.ts sdk/wren/runtime/testing apps/help/wren-examples.test.ts sdk/wren/bindings/bindings.test.ts sdk/wren/declarations.test.ts`
+- [ ] `git push -u origin wrench-testing-4`; `gh pr create --base main --title "feat(wrench): TestFrame queries and picture snapshots with review" --attach "$TMPDIR/pr4-review-side.png#Snapshot review, side by side" --attach "$TMPDIR/pr4-review-difference.png#Difference mode" --attach "$TMPDIR/pr4-review-zoom.png#Zoom with pixel readout"`; body notes deviations 11 and 13.
 
 ---
 
@@ -3145,7 +3301,7 @@ The first Run Tests marks "draw the opening board" *new*; Accept it in the Tests
 **Files:**
 - Modify: `apps/wrench/help.md` (a `## Testing` chapter after `## Debugging`)
 
-- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`TestRun.start`, `TestRun.open`, `form["name"]` (live concrete widget, declared as `Widget`; narrow with `is Input` for subtype completion), the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, kept in the project as `snapshots/<name>.png` resources (listed under Resources, left out of a made app), review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel, Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Reversi's test file from Task 5.1, verbatim, with its snapshot). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
+- [ ] **Step 1:** Write the chapter: testie basics (suites, `should/test/must`, `describe/context`, `skip`, `beforeEach/afterEach`, `Expect` matchers, `{"timeout": ms}`, a user reporter); form tests (`TestRun.start`, `TestRun.open`, `form["name"]` (live concrete widget, declared as `Widget`; narrow with `is Input` for subtype completion), the drivers, `press` targets the last-driven control, `advance`); fakes (each `Fake.*`, strict dialogs/http, the frozen clock, `Random.new(seed)` by hand); snapshots (`Snapshot.of(frame|form).matches(name)`, the review viewer's five modes — side by side, difference, onion skin, swipe, zoom with the pixel readout — kept in the project as `snapshots/<name>.png` resources (listed under Resources, left out of a made app), review, Accept/Reject, what `of(form)` paints); running (Run ▸ Run Tests, Ctrl/⌘+;, gutter ▶, the Tests panel — its results table and each test's own output beside it — Rerun Failed, Run tests on save, one run at a time across windows); debugging (Debug Test; breakpoints in the test file stop, breakpoints in form code do not); one complete tested sample (Reversi's test file from Task 5.1, verbatim, with its snapshot). **Step 2:** `bun test apps/help/reference.test.ts apps/help/content.test.ts`. **Step 3:** `git add apps/wrench/help.md && git commit -m "docs(wrench): Help ▸ Testing"`.
 
 ### Task 5.3: Blog post
 

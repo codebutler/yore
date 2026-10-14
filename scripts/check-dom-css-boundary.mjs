@@ -129,6 +129,8 @@ export function cssViolations(path, source, checker) {
   if (path.startsWith(DEFERRED_VENDOR_ADAPTERS)) return [];
   // Independently opened diagnostic page, never imported by desktop boot.
   if (path === "tracker-check.html") return [];
+  // A web page the system ships in /System/Web, rendered by Surf's Gecko engine.
+  if (path === "web/welcome-to-yorenet.html") return [];
   if (
     path === "sdk/platform/vendors/flash/player.html" ||
     path === "sdk/platform/vendors/emulatorjs/player.html"

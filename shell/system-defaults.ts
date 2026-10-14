@@ -27,6 +27,7 @@ import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../sdk/system/web/config.ts";
 import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
+import { WELCOME_TO_YORENET_PATH } from "../sdk/system/web/internal/system-pages.ts";
 import { formerAppPathRewrites } from "../sdk/system/apps/internal/native-file-entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
@@ -42,12 +43,13 @@ const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
 // Add new default aliases to established desktops without resetting their
 // layout. Each version names only its new aliases, so an earlier default
 // that the user deleted stays deleted.
-const DESKTOP_ALIASES_BACKFILL_VERSION = 2;
+const DESKTOP_ALIASES_BACKFILL_VERSION = 3;
 const DESKTOP_ALIASES_BACKFILL_KEY = "yore.desktop-aliases-backfill-version";
 const DESKTOP_ALIASES_BACKFILL_NAMES = [
   { name: "Home", version: 1 },
   { name: "Neighbors", version: 1 },
   { name: "Wrench", version: 2 },
+  { name: "Welcome to YoreNet", version: 3 },
 ];
 const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
@@ -70,8 +72,11 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Neighbors, Amp, Wrench, Butler, codebutler.com, GitHub.
-// These are ALL standard VFS aliases (and one shortcut) under
+// order: Home, Neighbors, Welcome to YoreNet, Amp, Wrench, Butler,
+// codebutler.com, GitHub. Welcome to YoreNet sits where Windows 95 put
+// "The Microsoft Network": an alias to the system's own page,
+// /System/Web/Welcome to YoreNet.html (sdk/system/web/internal/system-pages.ts).
+// These are ALL standard VFS aliases (and two shortcuts) under
 // /Home/Desktop — fully ordinary desktop entries: visible when Filer
 // browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
 // stay hard-coded builtin DOM-only icons (see shell/desktop/index.ts) — PC has
@@ -81,8 +86,7 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 // target (fragile: an app's category may move under /Apps).
 //
 // `kind: 'shortcut'` writes a .desktop-style record whose URL target
-// pops out into the user's real browser via file-opener (not the
-// internal Browser app).
+// file-opener hands to dispatchUrl, so a web address opens in Surf.
 // `ordinal` sets the default auto-flow order in the desktop's main
 // section (no x/y — seeded icons are unplaced, so they flow into columns
 // and wrap responsively; see shell/desktop/section-layout.js). Dragging an
@@ -104,38 +108,45 @@ const DESKTOP_ITEMS = [
   },
   {
     kind: "alias",
+    name: "Welcome to YoreNet",
+    target: WELCOME_TO_YORENET_PATH,
+    icon: "px-modem",
+    ordinal: 2,
+  },
+  {
+    kind: "alias",
     name: "Amp",
     target: "/Apps/Media/Amp.app",
     icon: "px-audio-waveform",
-    ordinal: 2,
+    ordinal: 3,
   },
   {
     kind: "alias",
     name: "Wrench",
     target: "/Apps/Studio/Wrench.app",
     icon: "px-wrench",
-    ordinal: 3,
+    ordinal: 4,
   },
   {
     kind: "alias",
     name: "Butler",
     target: "/Apps/Personal/Butler.app",
     icon: "px-robot",
-    ordinal: 4,
+    ordinal: 5,
   },
   {
     kind: "shortcut",
     name: "codebutler.com",
     target: "https://codebutler.com",
     icon: "px-globe",
-    ordinal: 5,
+    ordinal: 6,
   },
   {
     kind: "shortcut",
     name: "GitHub",
     target: "https://github.com/codebutler/pc",
     icon: "px-github",
-    ordinal: 6,
+    ordinal: 7,
   },
 ];
 

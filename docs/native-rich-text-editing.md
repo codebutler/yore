@@ -4256,6 +4256,47 @@ set of rules.
   native included); Page turns a dropped image into an inline image object
   and any other file into a link. Not built yet.
 
+## Foreign paste and merged cells (step 5)
+
+- **One vocabulary.** `rich-page-vocabulary.ts` (`PAGE_VOCABULARY`) is the
+  elements, attributes and style properties a Page document is made of. The
+  Skia profile admits exactly it and refuses anything else by name, as
+  before; the word-processor import policy carries it
+  (`RichTextHtmlPolicy.vocabulary`).
+- **Paste normalization** (`rich-paste-normalize.ts`, run by
+  `pasteRichDocument` in the shared document, so for both renderers): after
+  the import policy has removed scripts, handlers, unsafe links and foreign
+  images, the paste keeps what Page can say and loses the rest. Classes, ids
+  and data attributes go; style declarations outside the vocabulary go
+  (margins only with lengths the layout resolves); a style written entirely
+  in the vocabulary is kept byte for byte. Tags: the user agent's meaning in
+  Page's words where one exists (`ins` → `u`, `del` → `s`, `code`/`kbd`/`samp`
+  → a monospace span, `mark` → a yellow span, `dd` → an indented block,
+  `center` → a centred block, `q` → its quotation marks, a span with
+  `vertical-align: super|sub` → `sup`/`sub`); other block containers become
+  `div`s; form controls, media, `col`/`colgroup` and ruby annotations are
+  removed with their content; any other tag gives way to its content
+  (`google-sheets-html-origin`, `abbr`, …). A table's caption becomes a
+  paragraph before it. HTML already in the vocabulary is unchanged.
+  `rich-paste-normalize.test.ts` holds Google Docs, Word, Google Sheets and a
+  web page to the result, and every normalized paste to native admission.
+- **Merged cells** natively (`skia-rich-profile.ts`): the HTML table model
+  places each cell in the first free column of its row (`tableGrid`), a
+  `colspan` cell widens its columns by what it needs beyond them in
+  proportion to their widest content, and rows are sized in a second pass: a
+  cell spanning rows that is taller than they are shares the extra among them
+  in proportion to their heights, as Chromium does. Measured against browser
+  Page (`runSpans` → `PAGE_SPANS_BROWSER`): every probe within 0.7px across
+  (the letter-spacing drift) and exact down. Nested tables are still refused
+  by name.
+- **Verified in both renderers:** the same Sheets clipboard
+  (`PAGE_PASTE_SHEETS`) through a real paste event in the browser
+  (`runPaste`) and through the macOS pasteboard and Cmd+V natively
+  (`scripts/native/page-paste-gpu.test.ts`) gives the same document, which
+  native lays out. Known: the shared range code puts a pasted table inside the
+  paragraph the caret is in (`<p><table>…</table>Start</p>`), the same in
+  both renderers and kept by a reload (the parser is in quirks mode).
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4288,8 +4329,10 @@ whole desktop. Nothing is open for Eric.
   (step 4)". The FFI library for it is built into
   `~/Library/Caches/Yore Native/pc-agent-ffi-print` by
   `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
-- **Next steps, in order:** foreign paste normalization and
-  colspan/rowspan (box 9), collaboration (box 4), accessibility and the
+- **Step 5, foreign paste + merged cells:** this branch
+  (`feat/page-paste-normalize`), see "Foreign paste and merged cells".
+- **Next steps, in order:** file drops (the generic drop contract, box 9),
+  collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export,
   browser Page printing 0.933× small, native Print of non-document widgets).
@@ -4305,7 +4348,7 @@ whole desktop. Nothing is open for Eric.
 
 | Box | State |
 |---|---|
-| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly; decided (box 9): normalize it in shared code and admit colspan/rowspan — next step. |
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Step 5: foreign paste is normalized into Page's vocabulary in shared code (both renderers) and merged cells (colspan/rowspan) are laid out natively. Still refused by name: nested tables. |
 | 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a generic drop contract (Eric's ruling, box 9). |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |

@@ -73,7 +73,7 @@ gpu(
       await files.write("/Home/Documents/Quoted.page", {
         type: "page",
         creator: "page",
-        body: '<p>Before</p><table><tbody><tr><td colspan="2">Merged</td></tr></tbody></table>',
+        body: "<p>Before</p><table><tbody><tr><td><table><tbody><tr><td>Nested</td></tr></tbody></table></td></tr></tbody></table>",
       });
       const page = await (await import("../../sdk/system/apps.ts")).loadAppModule("page");
       await page.openFile!({ path: "/Home/Documents/Native.page" });
@@ -119,7 +119,7 @@ gpu(
       while ((await saved()) === source && performance.now() < end) await Bun.sleep(50);
       expect(await saved()).not.toBe(source);
 
-      // A merged table cell is not drawn natively yet. Opened the way Filer
+      // A table inside a table cell is not drawn natively yet. Opened the way Filer
       // opens it, the refusal is a "Can't open" notice and no window is left
       // behind.
       const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
@@ -128,7 +128,7 @@ gpu(
       await until("the refusal notice", () => {
         for (const tree of trees())
           tree.scene.walk((node) => {
-            if (JSON.stringify(node.state.content).includes("colspan")) notice = true;
+            if (JSON.stringify(node.state.content).includes("nested table")) notice = true;
           });
         return notice;
       });
@@ -136,7 +136,7 @@ gpu(
       const { appWindows } = await import("../../sdk/system/apps.ts");
       expect(appWindows("page").length).toBe(1);
       expect(await (await files.readBlob("/Home/Documents/Quoted.page")).text()).toBe(
-        '<p>Before</p><table><tbody><tr><td colspan="2">Merged</td></tr></tbody></table>',
+        "<p>Before</p><table><tbody><tr><td><table><tbody><tr><td>Nested</td></tr></tbody></table></td></tr></tbody></table>",
       );
     } finally {
       await desktop.dispose();

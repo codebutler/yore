@@ -15,6 +15,9 @@ import {
   PAGE_FLOATS_PROBES,
   PAGE_OBJECTS_FIXTURE,
   PAGE_EXPORT_FIXTURE,
+  PAGE_SPANS_FIXTURE,
+  PAGE_SPANS_PROBES,
+  PAGE_PASTE_SHEETS,
 } from './page-blocks-fixture.ts';
 
 function content(root = document) {
@@ -105,4 +108,26 @@ async function measure(fixture, probes, height = 1000) {
     return [+(rect.left - box.left).toFixed(2), +(rect.top - box.top).toFixed(2), +rect.width.toFixed(2), +rect.height.toFixed(2)];
   });
   return out;
+}
+export const runSpans = () => measure(PAGE_SPANS_FIXTURE, PAGE_SPANS_PROBES);
+
+// A foreign paste at the caret Page opens with (the document's start):
+// Sheets' HTML through a real paste event on the editor's input receiver
+// (the browser's clipboard path), then the document's HTML. The native half
+// is scripts/native/page-paste-gpu.test.ts.
+export async function runPaste() {
+  await prepare('<p>Start</p>');
+  const editor = content();
+  const input = editor.getRootNode().querySelector('textarea');
+  input.focus();
+  const data = new DataTransfer();
+  data.setData('text/html', PAGE_PASTE_SHEETS);
+  data.setData('text/plain', 'Merged\nTall\tB2\nB3');
+  input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true, composed: true }));
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
+  const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
+  const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
+  const page = getAllInstanceWindows('page').map((win) => getWindowInstance(win, pageWindowInstanceKey)).find(Boolean);
+  return page.surface.getHtml();
 }

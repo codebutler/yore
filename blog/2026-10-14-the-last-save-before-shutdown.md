@@ -3,6 +3,7 @@ title: "The Last Save Before Shutdown"
 date: 2026-10-14T13:06:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
+pr: https://github.com/codebutler/pc/pull/1693
 tags: [native, apps, lifecycle, page]
 summary: >
   Close the native desktop within 400 ms of typing in Page, and the typing

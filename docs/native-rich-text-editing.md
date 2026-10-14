@@ -4509,7 +4509,7 @@ whole desktop. Nothing is open for Eric.
   pressed state, browser PDF export, browser Page printing 0.933× small,
   native Print of non-document widgets, a pasted table landing inside the
   current paragraph). Fixed since: native shutdown closing Page's editor
-  before its last save (`fix/native-shutdown-saves`: the installed-apps
+  before its last save (#1693: the installed-apps
   provider's session end now `retireApp`s each app — its onQuit awaited —
   instead of `killApp`, `page-shutdown-save-gpu.test.ts`); Skia paragraph
   long-word breaking landed in #1688 (check the native Filer preview of a

@@ -436,7 +436,9 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  size) — clipped to its place, in the designed order (a container
    *  before what it holds). Not drawn: controls a container lays out (a
    *  Row, a Column) or holds in a slot (a SplitView's pane), whose places
-   *  are the layout's, and the parts inside a UserControl. */
+   *  are the layout's, the parts inside a UserControl, and controls the
+   *  program made at run time (the designed controls are walked; their
+   *  places and visibility are live). */
   formSnapshot(formName: string): Promise<PaintedFrame>;
   /** End the program: the VM, its timers, its window presenter. */
   dispose(): Promise<void>;

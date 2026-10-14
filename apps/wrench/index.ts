@@ -846,7 +846,11 @@ export function create() {
       snapshots: {
         accept: (rowId, name) => told(review.accept(rowId, name)),
         reject: (rowId, name) => told(review.reject(rowId, name)),
-        acceptAll: () => review.acceptAll().filter((refused) => told(refused) !== null),
+        acceptAll: () => {
+          const refusals = review.acceptAll();
+          for (const refused of refusals) told(refused);
+          return refusals;
+        },
       },
       win: init.win,
       view,

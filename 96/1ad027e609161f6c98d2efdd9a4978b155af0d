@@ -1,0 +1,29 @@
+sdk/platform/native/skia/rich-editing-geometry.test.ts
+  s_ebb24d71a69d08::t_4c136fd9557344 109-111
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_ebb24d71a69d08::t_4c136fd9557344 162-164,166
+  s_ebb24d71a69d08::t_4e5eadcaffa96d 223-225,227
+blog/2026-10-14-two-shifts-in-skparagraph.md
+  s_ebb24d71a69d08::t_f67d77cff88ca7 1-69
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_d907198ac2fb84 3625,4008
+  s_ebb24d71a69d08::t_ed5e7ea3ee2245 4506-4515,4541
+vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md
+  s_ebb24d71a69d08::t_d3a0a7d8ea4514 38-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "961ad027e609161f6c98d2efdd9a4978b155af0d",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

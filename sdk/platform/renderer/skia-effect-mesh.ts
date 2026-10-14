@@ -7,6 +7,10 @@ export interface EffectMeshResource {
  * Six floats per vertex: seed.xyzw, corner.xy. Programs share eight float4
  * parameter slots and named image/noise shader children. No pixel readback. */
 export interface SkiaEffectMeshBackend {
+  /** False while the frame target cannot draw meshes (a CPU surface): effects
+   * then report themselves unavailable instead of drawing nothing. Absent means
+   * always available. */
+  available?(): boolean;
   program(vertex: string, fragment: string): EffectMeshResource;
   buffer(canvas: SkiaCanvas, vertices: Float32Array): EffectMeshResource;
   draw(

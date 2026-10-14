@@ -76,7 +76,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ) {
     this.#mesh = new SkiaTexturedMesh(backend, kit);
   }
-  hostsEnabled = (): boolean => !this.#disposed && this.#painted;
+  hostsEnabled = (): boolean =>
+    !this.#disposed && this.#painted && (this.backend.available?.() ?? true);
   get animating(): boolean {
     return this.#runs.size > 0 || this.#wobbles.size > 0;
   }

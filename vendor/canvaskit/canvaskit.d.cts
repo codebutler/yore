@@ -439,6 +439,12 @@ export interface CanvasKit {
                  isVolatile?: boolean): Vertices;
 
     /**
+     * Returns a CPU-backed vertex buffer holding a copy of the given bytes, for drawMesh.
+     * @param data - vertex bytes laid out as the MeshSpecification's attributes describe.
+     */
+    MakeMeshVertexBuffer(data: Float32Array | Uint8Array | MallocObj): MeshVertexBuffer;
+
+    /**
      * Returns a Skottie animation built from the provided json string.
      * Requires that Skottie be compiled into CanvasKit.
      * Note: this animation will not be able to display text or images.
@@ -481,6 +487,7 @@ export interface CanvasKit {
     readonly MaskFilter: MaskFilterFactory;
     readonly PathEffect: PathEffectFactory;
     readonly RuntimeEffect: RuntimeEffectFactory;
+    readonly MeshSpecification: MeshSpecificationFactory;
     readonly Shader: ShaderFactory;
     readonly TextBlob: TextBlobFactory;
     readonly Typeface: TypefaceFactory;
@@ -515,6 +522,9 @@ export interface CanvasKit {
     readonly StrokeJoin: StrokeJoinEnumValues;
     readonly TileMode: TileModeEnumValues;
     readonly VertexMode: VertexModeEnumValues;
+    readonly MeshMode: MeshModeEnumValues;
+    readonly MeshAttributeType: MeshAttributeTypeEnumValues;
+    readonly MeshVaryingType: MeshVaryingTypeEnumValues;
     readonly InputState: InputStateEnumValues;
     readonly ModifierKey: ModifierKeyEnumValues;
 
@@ -1733,6 +1743,28 @@ export interface Canvas extends EmbindObject<"Canvas"> {
      * @param paint
      */
     drawVertices(verts: Vertices, mode: BlendMode, paint: Paint): void;
+
+    /**
+     * Draws a custom mesh (SkMesh): `spec`'s vertex program runs over `vertexCount`
+     * vertices of `buffer`, its fragment program colors them. Requires a GPU surface;
+     * a CPU surface draws nothing. See SkMesh.h for more details.
+     * @param spec
+     * @param mode
+     * @param buffer
+     * @param vertexCount
+     * @param uniforms - spec.getUniformFloatCount() floats.
+     * @param children - one shader per child the programs declare, in declaration order.
+     * @param bounds - a conservative bound of the mesh in local coordinates.
+     * @param blendMode - combines the fragment program's color (dst) with the paint's (src).
+     * @param paint
+     * @param callback - called with the reason when the mesh is invalid.
+     * @param vertexOffset - the first vertex drawn; 0 by default.
+     * @returns false when the mesh was invalid and nothing was drawn.
+     */
+    drawMesh(spec: MeshSpecification, mode: MeshMode, buffer: MeshVertexBuffer,
+             vertexCount: number, uniforms: Float32Array | null, children: Shader[] | null,
+             bounds: InputRect, blendMode: BlendMode, paint: Paint,
+             callback?: (err: string) => void, vertexOffset?: number): boolean;
 
     /**
      * Returns the bounds of clip, unaffected by the canvas's matrix.
@@ -4050,6 +4082,52 @@ export interface TracedShader {
     debugTrace: DebugTrace;
 }
 
+/**
+ * The programs and vertex layout of a custom mesh. See SkMesh.h for more details.
+ */
+export interface MeshSpecification extends EmbindObject<"MeshSpecification"> {
+    /** Returns the number of floats the programs' uniforms take. */
+    getUniformFloatCount(): number;
+    /** Returns the number of child shaders the programs declare. */
+    getChildCount(): number;
+    /** Returns the name of the given child shader. */
+    getChildName(index: number): string;
+}
+
+export interface MeshVertexBuffer extends EmbindObject<"MeshVertexBuffer"> {
+    /** Returns the buffer's size in bytes. */
+    size(): number;
+}
+
+export interface MeshAttribute {
+    type: MeshAttributeType;
+    /** Byte offset within a vertex; a multiple of 4. */
+    offset: number;
+    name: string;
+}
+
+export interface MeshVarying {
+    type: MeshVaryingType;
+    name: string;
+}
+
+export interface MeshSpecificationFactory {
+    /**
+     * Compiles a mesh specification. The fragment program's color, when it has one, is
+     * premultiplied sRGB.
+     * @param attributes - the vertex attributes the vertex program reads.
+     * @param stride - bytes per vertex; a multiple of 4.
+     * @param varyings - what the vertex program passes to the fragment program.
+     * @param vertexProgram - SkSL `Varyings main(const Attributes)`.
+     * @param fragmentProgram - SkSL `float2 main(const Varyings[, out half4 color])`.
+     * @param callback - will be called with any compilation error. If not provided, errors
+     *                   will be printed to console.log().
+     */
+    Make(attributes: MeshAttribute[], stride: number, varyings: MeshVarying[],
+         vertexProgram: string, fragmentProgram: string,
+         callback?: (err: string) => void): MeshSpecification | null;
+}
+
 export interface RuntimeEffectFactory {
     /**
      * Compiles a RuntimeEffect from the given shader code.
@@ -4602,6 +4680,9 @@ export type StrokeCap = EmbindEnumEntity;
 export type StrokeJoin = EmbindEnumEntity;
 export type TileMode = EmbindEnumEntity;
 export type VertexMode = EmbindEnumEntity;
+export type MeshMode = EmbindEnumEntity;
+export type MeshAttributeType = EmbindEnumEntity;
+export type MeshVaryingType = EmbindEnumEntity;
 export type InputState = EmbindEnumEntity;
 export type ModifierKey = EmbindEnumEntity;
 
@@ -4902,6 +4983,30 @@ export interface TileModeEnumValues extends EmbindEnum {
     Decal: TileMode;
     Mirror: TileMode;
     Repeat: TileMode;
+}
+
+export interface MeshModeEnumValues extends EmbindEnum {
+    Triangles: MeshMode;
+    TriangleStrip: MeshMode;
+}
+
+export interface MeshAttributeTypeEnumValues extends EmbindEnum {
+    Float: MeshAttributeType;
+    Float2: MeshAttributeType;
+    Float3: MeshAttributeType;
+    Float4: MeshAttributeType;
+    UByte4_unorm: MeshAttributeType;
+}
+
+export interface MeshVaryingTypeEnumValues extends EmbindEnum {
+    Float: MeshVaryingType;
+    Float2: MeshVaryingType;
+    Float3: MeshVaryingType;
+    Float4: MeshVaryingType;
+    Half: MeshVaryingType;
+    Half2: MeshVaryingType;
+    Half3: MeshVaryingType;
+    Half4: MeshVaryingType;
 }
 
 export interface VertexModeEnumValues extends EmbindEnum {

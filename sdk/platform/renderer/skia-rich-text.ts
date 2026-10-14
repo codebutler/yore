@@ -6,7 +6,13 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
-import { pdfFromImagePages, pdfPageSlices, type PdfImagePage } from "./pdf-image-pages.ts";
+import {
+  pdfFromImagePages,
+  pdfPageSlices,
+  pdfPrintableWidth,
+  type PdfImagePage,
+  type PdfPageSetup,
+} from "./pdf-image-pages.ts";
 import { richStandaloneHtml } from "./rich-standalone-html.ts";
 import { richHtmlNodes } from "./rich-html-nodes.ts";
 import { readRichDocument } from "./rich-text-blocks-read.ts";
@@ -91,6 +97,8 @@ export interface SkiaRichTextServices {
   emit(event: RichTextEvent): WidgetEventResponse;
   /** A theme colour as it paints now. */
   color(value: ThemeColor): InputColor;
+  /** A theme colour as it prints: ink on paper (`printPalette`). */
+  printColor(value: ThemeColor): InputColor;
   invalidate(): void;
   /** How the host's keyboard spells shortcuts and navigation. */
   readonly keyboardPlatform?: EditorKeyboardPlatform;
@@ -190,22 +198,7 @@ export class SkiaRichText {
         // Colours resolve while the layout is prepared: remember which theme.
         const theme = this.#themeKey();
         try {
-          const layout = await prepareSkiaRichProfile(
-            services.text,
-            value.root,
-            width,
-            { color: services.color, icon: () => this.#unsupportedIcon() },
-            signal,
-            {
-              svg: (source) => this.#art(source),
-              read: async (path, signal) => {
-                if (!services.readAsset)
-                  throw new Error("Native rich objects need an asset reader");
-                return new TextDecoder().decode(await services.readAsset(path, signal));
-              },
-            },
-            services.look,
-          );
+          const layout = await this.#prepareLayout(value.root, width, services.color, signal);
           this.#layoutThemes.set(layout, theme);
           return layout;
         } catch (error) {
@@ -1263,7 +1256,7 @@ export class SkiaRichText {
         this.services.invalidate();
         return null;
       case "export-pdf":
-        return { type: "bytes-task", value: this.#exportPdf() };
+        return { type: "bytes-task", value: this.#exportPdf(action.page) };
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
@@ -1273,32 +1266,112 @@ export class SkiaRichText {
     throw new Error(`Rich text action is not handled: ${JSON.stringify(unhandled)}`);
   }
 
+  #prepareLayout(
+    root: RichTextTreeNode,
+    width: number,
+    color: (value: ThemeColor) => InputColor,
+    signal: AbortSignal,
+    look: RichTextProfileLook = this.services.look,
+  ) {
+    const { services } = this;
+    return prepareSkiaRichProfile(
+      services.text,
+      root,
+      width,
+      { color, icon: () => this.#unsupportedIcon() },
+      signal,
+      {
+        svg: (source) => this.#art(source),
+        read: async (path, signal) => {
+          if (!services.readAsset) throw new Error("Native rich objects need an asset reader");
+          return new TextDecoder().decode(await services.readAsset(path, signal));
+        },
+      },
+      look,
+    );
+  }
+
   /** The document as it lays out now, drawn at twice its size on white and
    * cut into letter pages (`pdf-image-pages.ts`), as the browser renderer's
    * raster export cuts its picture. One page is drawn and encoded per task,
    * so a long document never holds the desktop for its whole length; the
    * picture is leased, so an edit meanwhile does not change what prints. */
-  async #exportPdf(): Promise<Uint8Array> {
+  async #exportPdf(page?: PdfPageSetup): Promise<Uint8Array> {
     await this.#owner.flush();
     this.#check();
+    if (page) return this.#printPdf(page);
     const picture = this.#surface.documentPicture();
     if (!picture) throw new Error("Rich PDF export requires a presented layout");
     try {
-      return pdfFromImagePages(await this.#pdfPages(picture));
+      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
     } finally {
       picture.release();
     }
   }
 
+  /** A print: the presented document laid out again at its width in ink on
+   *  paper (theme colours through `printPalette`; a colour the document
+   *  chose prints as chosen), as the browser's print sheet re-points its
+   *  tokens, then cut into the print's pages. */
+  async #printPdf(page: PdfPageSetup): Promise<Uint8Array> {
+    const { look } = this.services;
+    const root = this.#presented().presentation.root;
+    // Laid out at the page's width, in the profile's printed type with no
+    // padding, as the browser prints (the profile's print sheet).
+    const layout = await this.#prepareLayout(
+      root,
+      pdfPrintableWidth(page),
+      this.services.printColor,
+      new AbortController().signal,
+      look.print
+        ? {
+            ...look,
+            size: look.print.size,
+            lineHeight: look.print.lineHeight,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          }
+        : look,
+    );
+    this.#check();
+    try {
+      const picture = {
+        width: layout.width,
+        height: layout.height,
+        draw: (
+          canvas: SkiaCanvas,
+          x: number,
+          y: number,
+          visible: { readonly top: number; readonly bottom: number },
+        ) => {
+          layout.drawBackground(this.services.kit, canvas, x, y, visible);
+          layout.draw(canvas, x, y, visible, this.services.kit);
+        },
+        release: () => {},
+        unbreakable: layout.unbreakable(),
+      };
+      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
+    } finally {
+      layout.dispose();
+    }
+  }
+
   async #pdfPages(
-    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>> & {
+      /** Spans a page must not end inside (a print's lines). */
+      readonly unbreakable?: readonly { readonly top: number; readonly bottom: number }[];
+    },
+    page?: PdfPageSetup,
   ): Promise<PdfImagePage[]> {
     const scale = 2;
     const width = Math.max(1, Math.ceil(picture.width * scale));
     const height = Math.ceil(picture.height * scale);
     const { kit } = this.services;
     const pages: PdfImagePage[] = [];
-    for (const slice of pdfPageSlices(width, height)) {
+    const spans = (picture.unbreakable ?? []).map(({ top, bottom }) => ({
+      top: top * scale,
+      bottom: bottom * scale,
+    }));
+    for (const slice of pdfPageSlices(width, height, page, spans)) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       this.#check();
       const rows = Math.max(1, slice.height);

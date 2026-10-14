@@ -293,6 +293,20 @@ const symbols = {
     returns: "i32",
   },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
+  ys_host_print_pdf: {
+    args: [
+      "u32",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "i32",
+    ],
+    returns: "i32",
+  },
+  ys_host_print_status: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
   ys_frame_present: { args: ["u32"], returns: "i32" },
@@ -437,6 +451,16 @@ export interface NativeSkiaWindow {
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
+  /** Hand a finished PDF to the macOS print panel, shown as a sheet on this
+   *  window; with `destination`, save the job to that file with no panel.
+   *  Poll `printStatus` for the outcome. */
+  printPdf(
+    pdf: Uint8Array,
+    options: { readonly title: string; readonly landscape: boolean; readonly destination?: string },
+  ): void;
+  /** `pending` while the panel shows, then `printed` or `cancelled`; throws
+   *  the failure. */
+  printStatus(): "pending" | "printed" | "cancelled";
   dispose(): void;
 }
 
@@ -1533,6 +1557,17 @@ export function createNativeSkia(
       fileExportPending() {
         assertWindow();
         return status(s.ys_host_file_export_pending(h)) === 1;
+      },
+      printPdf(pdf, { title, landscape, destination = "" }) {
+        assertWindow();
+        const name = encoder.encode(title),
+          path = encoder.encode(destination);
+        status(s.ys_host_print_pdf(h, pdf, pdf, name, name, path, path, landscape ? 1 : 0));
+      },
+      printStatus() {
+        assertWindow();
+        const value = status(s.ys_host_print_status(h));
+        return value === 2 ? "pending" : value === 1 ? "printed" : "cancelled";
       },
       poll() {
         assertWindow();

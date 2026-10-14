@@ -3742,6 +3742,8 @@ function richTextCommand(
         result: { type: "rect", value: surface.hostRect() },
       };
     case "export-pdf":
+      // The browser prints through window.print, never a page-image PDF.
+      if (action.page) throw new Error("DOM rich-text PDF export has no print page setup");
       return {
         type: "rich-text",
         result: {

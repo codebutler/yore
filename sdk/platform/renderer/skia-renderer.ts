@@ -117,7 +117,7 @@ import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
-import { resolveThemeColor } from "../theme-palette.ts";
+import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
@@ -184,6 +184,11 @@ export interface SkiaTarget {
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
   readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
+  /** Hosts with a system print dialog (the native desktop) print a finished
+   *  PDF of the widget's document. The host awaits `pdf`, shows its print
+   *  panel and reports a failure of either itself; the promise settles once
+   *  the print was made or cancelled. */
+  readonly printDocument?: (pdf: Promise<Uint8Array>, options: PrintOptions) => Promise<void>;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -628,6 +633,11 @@ export class SkiaTree {
           origin: () => ({ left: this.left, top: this.top }),
           emit: (event) => this.events(event),
           color: (value) => this.painter.themeColor(value),
+          printColor: (value) => {
+            const palette = printPalette();
+            const color = resolveThemeColor(value, palette, palette.foreground, "light");
+            return this.target.kit.Color(...color.rgb, color.opacity);
+          },
           invalidate: () => this.target.invalidate?.(),
           keyboardPlatform: this.editingHost?.keyboardPlatform,
           clipboard: this.editingHost
@@ -2630,13 +2640,45 @@ export class SkiaWidgetRenderer
         return { type: "window-frame", result: this.#frame(tree, command.command) };
       case "print": {
         const printWidget = tree.target.printWidget;
-        if (!printWidget) throw new Error("Skia print requires a presentation host");
-        printWidget(command.id, command.options);
-        return { type: "none" };
+        if (printWidget) {
+          printWidget(command.id, command.options);
+          return { type: "none" };
+        }
+        const printDocument = tree.target.printDocument;
+        if (!printDocument) throw new Error("Skia print requires a presentation host");
+        return {
+          type: "print-task",
+          value: printDocument(this.#printPdf(tree, command.id, command.options), command.options),
+        };
       }
       default:
         throw new Error(`Skia command ${command.type} is not supported yet`);
     }
+  }
+
+  /** A PDF of what `id` prints: the document it is, or the one document
+   *  inside it, paginated with the print's page setup. A widget that is not
+   *  a document has no paged form here yet, and is refused by name. */
+  async #printPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+    const documents: WidgetId[] = [];
+    const visit = (at: WidgetId) => {
+      if (tree.isRichText(at)) documents.push(at);
+      else for (const child of tree.scene.get(at).children) visit(child);
+    };
+    visit(id);
+    if (documents.length !== 1)
+      throw new Error(
+        documents.length
+          ? "Native print of more than one document at once is not implemented"
+          : "Native print of a widget that is not a document is not implemented",
+      );
+    tree.flush();
+    const result = tree.richText(documents[0]).command({
+      type: "export-pdf",
+      page: { orientation: options.orientation, margin: options.margin },
+    });
+    if (result?.type !== "bytes-task") throw new Error("Rich-text print produced no document");
+    return result.value;
   }
 
   requestFocus(tree: SkiaTree, request: HostFocusRequest): HostFocusRequestResult {

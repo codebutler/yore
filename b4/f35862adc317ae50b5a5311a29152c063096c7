@@ -1,0 +1,19 @@
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_fca5e428a0a726 4204-4214,4224-4226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b4f35862adc317ae50b5a5311a29152c063096c7",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

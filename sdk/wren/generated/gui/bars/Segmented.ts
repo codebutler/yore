@@ -24,6 +24,8 @@ export const Segmented = defineClass("Segmented", {
                 value: t.string,
                 label: t.string,
                 icon: t.optional(t.string),
+                iconOnly: t.optional(t.bool),
+                end: t.optional(t.bool),
                 trailing: t.optional(t.handle(WidgetNode)),
               },
               "SegmentedOption",
@@ -34,6 +36,7 @@ export const Segmented = defineClass("Segmented", {
           t.record(
             {
               variant: t.optional(t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"])),
+              compact: t.optional(t.bool),
             },
             "SegmentedOptions",
           ),

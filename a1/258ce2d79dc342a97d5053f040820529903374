@@ -1,0 +1,23 @@
+sdk/platform/renderer/code-editor-contract.ts
+  s_6a0096c796d23b::t_4ad212890a10b7 321-323
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_4ad212890a10b7 6
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_75bd3a1a278ca9 2-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1258ce2d79dc342a97d5053f040820529903374",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

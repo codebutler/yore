@@ -1,0 +1,167 @@
+// A one-line text field's intrinsic height on the Skia renderer. A native
+// <input> is one line of its own type tall plus its padding and border, so a
+// field with no height of its own (a bare field, or `h(auto)`) is a real box
+// in the DOM. Skia's scene layout had no measure for a field — its value is
+// the editing session's, not content text — so such a field collapsed to its
+// padding, and its value or placeholder was clipped away (the Run dialog,
+// Settings ▸ Sync's "Join with link"). Heights below are the DOM's, measured
+// in Chromium for VT323 at 14px (a 14px normal line).
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Input } from "../../gui/internal/widgets/input.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { autoLength, type Widget } from "../../gui/internal/widgets/widget.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { textFieldLineStyle } from "./scene-layout.ts";
+import { themePalette } from "../theme-palette.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+).buffer;
+
+const WIDTH = 320;
+const HEIGHT = 200;
+
+function fixture(children: Widget[]) {
+  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: { name: "fields", noTitlebar: true, width: WIDTH, height: HEIGHT },
+  });
+  root.flexCol().items("stretch").justify("start").children(children);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: WIDTH,
+        viewportHeight: HEIGHT,
+        containingWidth: WIDTH,
+        containingHeight: HEIGHT,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  root.reveal(false);
+  root.setActive(true);
+  const tree = renderer.tree(root.frameId());
+  return {
+    tree,
+    /** How many pixels inside `widget`'s content box are clearly darker
+     *  than the field's light face: the drawn glyphs. */
+    inkIn(widget: Widget): number {
+      renderer.draw(tree);
+      const rect = tree.layout.get(widget.id).contentRect;
+      const left = Math.round(rect.left),
+        top = Math.round(rect.top);
+      const width = Math.max(1, Math.round(rect.width)),
+        height = Math.max(1, Math.round(rect.height));
+      const image = surface.makeImageSnapshot();
+      try {
+        const pixels = image.readPixels(left, top, {
+          width,
+          height,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!;
+        let ink = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 600) ink++;
+        return ink;
+      } finally {
+        image.delete();
+      }
+    },
+    dispose() {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("a bare field is one line of its type tall, and draws its value", () => {
+  // The Run dialog's field: bare, full width, no height of its own.
+  const field = new Input({ bare: true }).w("100%");
+  field.value("https://example.com");
+  const host = fixture([new Box().padX(12).child(field)]);
+  try {
+    // 14px line + 4/4 padding + 1/1 border, as Chromium lays out the <input>.
+    expect(host.tree.rect(field.id).height).toBe(24);
+    expect(host.tree.layout.get(field.id).contentRect.height).toBe(14);
+    expect(host.inkIn(field)).toBeGreaterThan(20);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a field that clears its height is a line tall and shows its placeholder", () => {
+  // Settings ▸ Sync's "Join with link" field.
+  const field = new Input()
+    .size(14)
+    .h(autoLength())
+    .padY(4)
+    .padX(6)
+    .placeholder("sync:join?s=…&k=…");
+  const empty = new Input().size(14).h(autoLength()).padY(4).padX(6);
+  const host = fixture([new Box().flexRow().gap(8).child(field), new Box().flexRow().child(empty)]);
+  try {
+    expect(host.tree.rect(field.id).height).toBe(24);
+    expect(host.inkIn(field)).toBeGreaterThan(20);
+    // No placeholder, no value: the same box, and nothing drawn in it.
+    expect(host.tree.rect(empty.id).height).toBe(24);
+    expect(host.inkIn(empty)).toBe(0);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a field keeps a height it sets, and leads only with its own line height", () => {
+  const sized = new Input(); // the recipe's 26px
+  const loose = new Input({ bare: true });
+  const led = new Input({ bare: true }).lineHeight("30px");
+  const host = fixture([
+    new Box().flexRow().child(sized),
+    // A loosely led container does not reach the field, as in the DOM.
+    new Box().lineHeight("30px").child(loose),
+    led,
+  ]);
+  try {
+    expect(host.tree.rect(sized.id).height).toBe(26);
+    expect(host.tree.rect(loose.id).height).toBe(24);
+    expect(host.tree.rect(led.id).height).toBe(40);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a field's line style drops inherited leading and keeps its own", () => {
+  expect(textFieldLineStyle({ family: "ui", size: 14, lineHeight: 2 }, undefined)).toEqual({
+    family: "ui",
+    size: 14,
+  });
+  expect(
+    textFieldLineStyle({ family: "ui", size: 14, lineHeight: 2 }, { lineHeight: "normal" }),
+  ).toEqual({ family: "ui", size: 14 });
+  expect(
+    textFieldLineStyle({ family: "ui", size: 14 }, { lineHeight: { unit: "px", value: 30 } }),
+  ).toEqual({ family: "ui", size: 14, lineHeight: { unit: "px", value: 30 } });
+});

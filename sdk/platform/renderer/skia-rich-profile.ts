@@ -486,7 +486,10 @@ export async function prepareSkiaRichProfile(
    * takes the first column its row has free and the columns and rows it
    * spans; a `rowspan` of 0 reaches the last row. */
   const tableGrid = (rows: readonly (readonly TableItem[])[]) => {
-    const taken: boolean[][] = rows.map(() => []);
+    // Each column's first row not yet held by a cell from above: placing a
+    // cell costs its column span, however many rows it spans (a pasted
+    // table's spans are not trusted to be small).
+    const freeFrom: number[] = [];
     const cells: { column: number; colSpan: number; rowSpan: number }[] = [];
     let columns = 0;
     const span = (value: string | undefined, fallback: number, most: number) => {
@@ -498,12 +501,13 @@ export async function prepareSkiaRichProfile(
       for (const entry of row) {
         if (entry.kind !== "cell") continue;
         const attributes = entry.cell.node.attributes;
-        while (taken[rowIndex][column]) column++;
+        while ((freeFrom[column] ?? 0) > rowIndex) column++;
+        // HTML's limits: 1000 columns, 65534 rows (and never past the last).
         const colSpan = span(attributes.colspan, 1, 1000);
         const rest = rows.length - rowIndex;
-        const rowSpan = attributes.rowspan === "0" ? rest : span(attributes.rowspan, 1, rest);
-        for (let r = rowIndex; r < rowIndex + rowSpan; r++)
-          for (let c = column; c < column + colSpan; c++) taken[r][c] = true;
+        const rowSpan =
+          attributes.rowspan === "0" ? rest : span(attributes.rowspan, 1, Math.min(rest, 65534));
+        for (let c = column; c < column + colSpan; c++) freeFrom[c] = rowIndex + rowSpan;
         cells.push({ column, colSpan, rowSpan });
         column += colSpan;
         columns = Math.max(columns, column);
@@ -657,12 +661,14 @@ export async function prepareSkiaRichProfile(
     const widths = columns?.get(item.node);
     // Measuring, every cell is as wide as the table could be.
     const available = Math.max(0, width - left - right - spacing * (count + 1));
+    // Column edges, so placing a cell is constant time whatever it spans.
+    const edges = [0];
+    for (const value of widths ?? []) edges.push(edges.at(-1)! + value + spacing);
     const place = (column: number, span: number) =>
       widths
         ? {
-            left: left + spacing + widths.slice(0, column).reduce((a, b) => a + b + spacing, 0),
-            width:
-              widths.slice(column, column + span).reduce((a, b) => a + b, 0) + spacing * (span - 1),
+            left: left + spacing + edges[column],
+            width: edges[column + span] - edges[column] - spacing,
           }
         : { left: left + spacing, width: available };
     const record: {

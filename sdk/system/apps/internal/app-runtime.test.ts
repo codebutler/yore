@@ -287,6 +287,44 @@ describe("application runtime ownership", () => {
     expect(teardownB).toBe(1);
   });
 
+  test("retireApp waits for onQuit before releasing the app's windows", async () => {
+    const scopes: AppProcessScope[] = [];
+    const saved = deferred<void>();
+    const seen: string[] = [];
+    const owned = harness(
+      {
+        probe: manifest(async () => ({
+          create: () => ({
+            onQuit: async () => {
+              seen.push(`onQuit: window ${scopes.at(-1)?.windows()[0]?.lifecycle}`);
+              await saved.promise;
+              seen.push(`saved: window ${scopes.at(-1)?.windows()[0]?.lifecycle}`);
+            },
+          }),
+        })),
+      },
+      {
+        createFactoryContext: (scope, catalogContext) => {
+          scopes.push(scope);
+          return factoryContext(scope, catalogContext);
+        },
+      },
+    );
+    await owned.runtime.loadAppModule("probe");
+    const page = windowFixture("probe", true);
+    scopes[0].ownWindow(page.semantic);
+    const retired = owned.runtime.retireApp("probe");
+    await Promise.resolve();
+    expect(page.semantic.lifecycle).toBe("mounted");
+    saved.resolve();
+    await retired;
+    expect(seen).toEqual(["onQuit: window mounted", "saved: window mounted"]);
+    expect(page.semantic.lifecycle).toBe("disposed");
+    expect(owned.runtime.listRunningProcesses().some((p) => p.id === "probe")).toBe(false);
+    await owned.runtime.dispose();
+    page.environment.dispose();
+  });
+
   test("factory contexts and process scopes are exact to one runtime record", async () => {
     const scopes: AppProcessScope[] = [];
     const contexts: AppFactoryContext[] = [];

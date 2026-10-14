@@ -168,6 +168,55 @@ test("scroll commands clamp offsets, translate hit geometry and reclamp after co
   expect(tree.scrollOffsets.size).toBe(0);
 });
 
+test("a scroll pane's content keeps its natural height and scrolls it (no shrink to fit)", () => {
+  // Items with no height of their own: each is its 30px content.
+  const items = () =>
+    Array.from({ length: 5 }, () => new Box().child(new Box().w(20).h(30).flexNone()));
+  // Help's article shape: a column in a block scrollY() pane.
+  const blockColumn = new Box().flexCol().children(items());
+  const blockPane = new Box().grow().minH(0).scrollY().child(blockColumn);
+  // A column scroll pane holding the items directly.
+  const columnPane = new Box().flexCol().grow().minH(0).scrollY().children(items());
+  const root = new Box().flexRow().items("stretch").w(100).h(60).children([blockPane, columnPane]);
+  const surface = kit.MakeSurface(100, 60)!,
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 60,
+        containingWidth: 100,
+        containingHeight: 60,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    expect(tree.rect(blockColumn.id).height).toBe(150);
+    for (const pane of [blockPane, columnPane]) {
+      const metrics = tree.scrollMetrics(pane.id);
+      expect(metrics.height).toBe(60);
+      expect(metrics.scrollHeight).toBe(150);
+    }
+    for (const item of [...blockColumn.childNodes, ...columnPane.childNodes])
+      expect(tree.rect(item.id).height).toBe(30);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("scroll-into-view implements all block alignments on the shared ScrollView fixture", () => {
   const { root, rows } = scrollViewFixture();
   const surface = kit.MakeSurface(20, 20)!,

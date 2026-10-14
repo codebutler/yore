@@ -1332,33 +1332,6 @@ right-click.
 
 ## Testing
 
-```wren
-import "wren-testie/testie" for Testie, Expect
-import "system/testing" for TestRun, Snapshot
-
-Testie.test("Reversi") {|it|
-  it.should("open with two discs each, drawn as circles") {
-    var form = TestRun.start()
-    Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
-    var frame = form.paint("board")
-    Expect.value(frame.circles.where {|c| c.radius > 10 }.count).toEqual(4)
-  }
-  it.should("flip a disc, then let White answer after its pause") {
-    var form = TestRun.start()
-    form.pointer("board", "down", 140, 100)
-    Expect.value(form["scoreText"].text).toEqual("Black 4    White 1")
-    Expect.value(form["statusText"].text).toEqual("White thinking...")
-    form.advance(350)
-    Expect.value(form["statusText"].text).toEqual("Black to move")
-  }
-  it.should("draw the opening board") {
-    Snapshot.of(TestRun.start().paint("board")).matches("opening")
-  }
-}
-```
-
-## Testing
-
 A project can carry its own tests. **Add Test** in the titlebar menu adds a
 test file — listed under **Tests** in the Project Explorer, with a Code tab
 like a module's — that starts with one passing test:
@@ -1492,9 +1465,10 @@ left for the next.
   first: `if (entry is Input) …`. A name the form does not have fails the
   test. `form.name` is the form's name and `form.shown` whether it is on
   screen.
-- **Drivers** act as the user would, then wait until everything the event
-  started — handlers, the timers they fired, the dialogs they asked — has
-  finished:
+- **Drivers** act as the user would, then wait until the handlers the event
+  ran — and the dialogs they asked — have finished. A timer a handler starts
+  does not fire on its own: the clock stands still until `advance` moves it.
+  The drivers are:
   - `click(name)` and `doubleClick(name)`.
   - `type(name, text)` replaces the control's text, as pasting would, and
     raises its input event once. No key handlers run.
@@ -1596,6 +1570,7 @@ Testie.test("Weather") {|it|
     Expect.value(Fake.http.requests).toEqual(["https://example.com/forecast/Lisbon"])
   }
   it.should("ask before forgetting the city") {
+    Fake.files.write("/Home/Documents/city.txt", "Lisbon")
     Fake.dialogs.answer("Forget", true)
     var form = TestRun.start()
     form.click("forget")
@@ -1668,11 +1643,13 @@ A snapshot test compares a picture with one the project keeps:
   section and test, coloured by its last result. Click it for **Run** or
   **Debug** of just that part.
 - **The Tests panel** comes to the front when a run starts. Its table lists
-  every test with its status, name, file and time — failures first;
-  sort by any column. Select a test to see beside it its failure (the
+  every test with its status, name, file and time, in the order the test
+  files declare them; click a column's header to sort by it (by Status,
+  failures come first). Select a test to see beside it its failure (the
   message, expected and received values, the Wren stack and **Go to line**),
-  its snapshots, and its own **Output**: what the test printed, then the
-  program's lines, marked `program:`. Double-click a row to go to its failure
+  its snapshots, and its own **Output**: what the test and the program it
+  drove printed, in the order they printed it, the program's lines marked
+  `program:`. Double-click a row to go to its failure
   (or the test); right-click it for **Run**, **Debug** and **Go to Test**.
   The toolbar has **Run All Tests**, **Rerun Failed** (just the tests that
   failed last), **Stop** and a filter field; the status bar sums the run up.
@@ -1696,7 +1673,9 @@ Debugging: Locals, Call Stack and Watches show it, and the steps work.
 A failing check stops too, asking End, Debug or Continue first. The forms'
 and modules' own code runs without the debugger, so breakpoints there do not
 stop a test — step over the driver call that runs them and read the result.
-The time limit waits while the test is stopped, and **End** ends it.
+Run To Cursor and Set Next Statement are not available while a test is
+being debugged (Output says so). The time limit waits while the test is
+stopped, and **End** ends it.
 
 A window debugs one thing at a time: Debug is not available while the
 program runs, and Start is not available while a test is being debugged.

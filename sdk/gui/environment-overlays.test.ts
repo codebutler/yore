@@ -61,6 +61,41 @@ test("surfaces and popovers mount and dismiss within the explicitly selected env
   }
 });
 
+test("a press any root reports dismisses popovers in every root of the environment", () => {
+  const host = recordingEnvironment(100);
+  try {
+    const trigger = new Box();
+    host.environment.mount(trigger);
+    host.renderer.commandResults.push(rectangle);
+    const popover = new Popover({
+      anchor: { left: 95, right: 100, top: 10, bottom: 20 },
+      content: new Box().text("Popup"),
+      trigger,
+    }).openOverlay(host.environment);
+    const heard: number[] = [];
+    const listener = new Box()
+      .outsidePress(true)
+      .onOutsidePress((sample) => void heard.push(sample.x));
+    host.environment.mount(listener);
+    const [pressed, , other] = host.renderer.mounts;
+    expect(pressed!.root.id).toBe(trigger.id);
+    expect(other!.root.id).toBe(listener.id);
+    // The trigger's own press is not outside: its click toggles the popover.
+    pressed!.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [trigger.id] });
+    expect(popover.lifecycle).toBe("mounted");
+    expect(heard).toEqual([5]);
+    // A renderer that reports one physical press from several roots (each
+    // DOM tree listens on the document) is heard once.
+    other!.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [] });
+    expect(heard).toEqual([5]);
+    pressed!.inputs.pointerDown({ press: 2, clientX: 7, clientY: 5, targetWidgets: [] });
+    expect(popover.lifecycle).toBe("disposed");
+    expect(heard).toEqual([5, 7]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 test("listbox placement and highlight jobs use their owner and stop on disposal", () => {
   const host = recordingEnvironment(100);
   try {

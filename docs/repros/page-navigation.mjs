@@ -2,15 +2,17 @@
 // prepare(); keyboard Shift+ArrowDown; inspect(). Pointer endpoints come from
 // point(paragraph, offset), followed by agent-browser mouse move/down/up.
 // This is browser-driver evidence, not physical HID or operating-system IME.
+// prepare() and inspectModel() are renderer-neutral; the native half is
+// scripts/native/page-repros-gpu.test.ts.
 const original = '<p>first line</p><p>second line</p><p>third line</p>';
 let page;
 
 export async function prepare() {
-  const apps = await import('/sdk/system/apps.ts');
-  const files = await import('/sdk/system/files.ts');
-  const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
-  const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
-  const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
+  const apps = await import('../../sdk/system/apps.ts');
+  const files = await import('../../sdk/system/files.ts');
+  const { getAllInstanceWindows } = await import('../../sdk/system/windows/mount.ts');
+  const { getWindowInstance } = await import('../../sdk/system/windows/internal/window-instance.ts');
+  const { pageWindowInstanceKey } = await import('../../apps/page/driver.ts');
   await apps.quitApp('page');
   const path = '/Home/Documents/Rich navigation verification';
   const record = await files.write(path, { type: 'page', creator: 'page', body: original });
@@ -19,7 +21,9 @@ export async function prepare() {
     .map(win => getWindowInstance(win, pageWindowInstanceKey))
     .find(entry => entry?.id === record.id);
   if (!page) throw new Error('Missing Page fixture owner');
-  page.surface.select({ from: 2, to: 2 });
+  // After "fir": the line below has a clear nearest boundary ("se|cond"),
+  // where after "fi" sits within 0.1px of a tie the two engines break apart.
+  page.surface.select({ from: 3, to: 3 });
   page.surface.focus();
   await page.surface.checkpointHtml();
   return { id: record.id, selection: page.surface.selection() };
@@ -45,15 +49,24 @@ export function point(paragraph, offset) {
   return { x: rect.left, y: rect.top + rect.height / 2 };
 }
 
-export async function inspect() {
+/** What either renderer must leave behind: the selection moved, the
+ * document and its history untouched (scripts/native/page-repros-gpu.test.ts
+ * checks the same on the Skia renderer). */
+export async function inspectModel() {
   await page.surface.checkpointHtml();
-  const editor = content();
   const history = page.surface.history();
-  const result = {
+  return {
     selection: page.surface.selection(),
     selected: page.surface.selectedText(),
     unchanged: page.surface.getHtml() === original,
     noHistory: history.undo.length === 0 && history.redo.length === 0,
+  };
+}
+
+export async function inspect() {
+  const editor = content();
+  const result = {
+    ...(await inspectModel()),
     inertProjection: editor?.getAttribute('contenteditable') === 'false',
     receiverFocused: editor?.getRootNode().activeElement?.getAttribute('aria-label') === 'Rich text input',
   };

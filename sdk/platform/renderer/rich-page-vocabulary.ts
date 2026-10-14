@@ -88,3 +88,12 @@ export const PAGE_VOCABULARY: RichTextVocabulary = {
     richTextColorAttribute,
   ]),
 };
+
+/** Attributes a loaded document may carry that change nothing Page lays out
+ * or paints: the shared sanitizer keeps them, so the native profile carries
+ * them rather than refusing the document. A paste still drops them (they
+ * are not `PAGE_VOCABULARY`). Not `class`, `id` or `data-`: in the DOM those
+ * can match the toolkit's own rules (`class="px-icon px-computer"` paints an
+ * icon). `title` is the browser's own hover tooltip in the DOM; the Skia
+ * renderer shows none. */
+export const INERT_ATTRIBUTES: ReadonlySet<string> = new Set(["title", "lang", "translate"]);

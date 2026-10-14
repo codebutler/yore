@@ -1,0 +1,31 @@
+sdk/platform/renderer/skia-rich-surface.ts
+  s_ebb24d71a69d08::t_7e81376a649eaa 168,171,488,496
+scripts/native/page-blocks-gpu.test.ts
+  s_ebb24d71a69d08::t_b995330ed36f77 249-264
+sdk/platform/renderer/skia-paragraph.ts
+  s_ebb24d71a69d08::t_f13563537f077e 1381-1397,1428-1431,1441-1445
+blog/2026-10-14-a-caret-as-tall-as-its-text.md
+  s_ebb24d71a69d08::t_09ff72cc2013c5 1-67
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_0ed06f25b8a06b 4118-4128
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_ebb24d71a69d08::t_f13563537f077e 185-186,189
+sdk/platform/renderer/skia-rich-document.ts
+  s_ebb24d71a69d08::t_7e81376a649eaa 471-473,475,574-575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e42713d15b0c47eec168bad84f66b1161563d8a7",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

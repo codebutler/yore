@@ -1027,7 +1027,6 @@ test("the Tests panel lists results and shows the selected failure's detail", ()
   expect(all).toContain("Math › fails — Failed (3 ms)");
   expect(all).toContain("Expected 2 to be 3");
   expect(all).toContain("at fn(_) block (line 7)");
-  expect(all).toContain("Expected");
   expect(all).toContain("Go to line 7");
   s.view.dispose();
 });

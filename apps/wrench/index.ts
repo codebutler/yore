@@ -66,7 +66,7 @@ import {
 } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import {
@@ -184,10 +184,8 @@ interface WrenchEntry {
   testRun: TestRunHandle | TestRunStarting | null;
   /** The Tests panel's rows and the ▶ marks' results. */
   tests: TestsModel;
-  /** The last test run's failures as marks in each test file, shown with
-   *  the live checks' (cleared when the next run begins). */
-  testDiagnostics: Map<string, CodeEditorDiagnostic[]>;
-  /** Show the live checks' marks and the test failures' together. */
+  /** Show the live checks' marks and the test failures' (the Tests
+   *  model's `failureMarks`) together. */
   showMarks(): void;
 }
 
@@ -801,9 +799,13 @@ export function create() {
     const { store, view } = init;
     /** The live checks' last marks, on the project's one text. */
     let live: readonly CodeEditorDiagnostic[] = [];
-    const testDiagnostics = new Map<string, CodeEditorDiagnostic[]>();
     const showMarks = () =>
-      view.setDiagnostics(withTestMarks(marksByUnit(init.units(), live), testDiagnostics));
+      view.setDiagnostics(
+        withTestMarks(
+          marksByUnit(init.units(), live),
+          untrack(() => init.tests.failureMarks.get()),
+        ),
+      );
     return {
       win: init.win,
       view,
@@ -824,7 +826,6 @@ export function create() {
       shareInfo: null,
       testRun: null,
       tests: init.tests,
-      testDiagnostics,
       showMarks,
       breakpoints: init.breakpoints,
       pause: init.pause,
@@ -1921,7 +1922,7 @@ export function create() {
         filters,
       );
       begun = true;
-      entry.testDiagnostics.clear();
+      // The tests this run re-runs lose their failure marks; others keep theirs.
       entry.showMarks();
       const handle = runTests({
         project: snapshot,
@@ -1931,12 +1932,7 @@ export function create() {
         libraries: new Map(Object.entries(libraries.texts)),
         onResult: (r) => {
           model.result(r);
-          if (r.failure?.line) {
-            const marks = entry.testDiagnostics.get(r.file) ?? [];
-            marks.push({ line: r.failure.line, message: r.failure.message, severity: "error" });
-            entry.testDiagnostics.set(r.file, marks);
-            entry.showMarks();
-          }
+          if (r.failure?.line) entry.showMarks();
           show(testResultLine(snapshot, r));
         },
         onOutput: (text) => show(testStdoutLine(text)),

@@ -120,4 +120,41 @@ describe("tests model", () => {
       expect(m.summary.get()).toBe("Running… 0 of 1");
     });
   });
+
+  test("failure marks: a filtered begin drops only the marks of the tests it reruns", () => {
+    root(() => {
+      const m = createTestsModel();
+      const fail = (name: string, line: number) =>
+        m.result({
+          file: "t_1",
+          path: ["Score", "lines", name],
+          status: "fail",
+          ms: 1,
+          output: [],
+          failure: { message: `${name} broke`, line },
+        });
+      m.begin(FILES);
+      fail("one", 3);
+      fail("four", 5);
+      m.finish({ passed: 0, failed: 2, skipped: 0, newSnapshots: 0, ms: 2 });
+      const lines = () => (m.failureMarks.get().get("t_1") ?? []).map((d) => [d.line, d.message]);
+      expect(lines()).toEqual([
+        [3, "one broke"],
+        [5, "four broke"],
+      ]);
+      // ▶ Run on "four": only its mark goes while it runs.
+      m.begin(FILES, [{ file: "t_1", path: ["Score", "lines", "four"] }]);
+      expect(lines()).toEqual([[3, "one broke"]]);
+      m.filter.set("four"); // the search filter hides rows, not marks
+      expect(lines()).toEqual([[3, "one broke"]]);
+      fail("four", 6);
+      expect(lines()).toEqual([
+        [3, "one broke"],
+        [6, "four broke"],
+      ]);
+      // A full run clears them all.
+      m.begin(FILES);
+      expect(m.failureMarks.get().size).toBe(0);
+    });
+  });
 });

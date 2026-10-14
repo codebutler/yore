@@ -1,8 +1,8 @@
 // The Tests dock panel: a toolbar (Run All, Rerun Failed, Stop, a filter),
 // the results as a sortable table, and beside it the selected test's detail —
-// its status and time, a failure's message, expected/actual and Wren stack,
-// and what it printed (its own lines, then the program's under
-// TestRun.start/open). Widgets over the Tests model (tests-model.ts); every
+// its status and time, a failure's message (expected and received values
+// included) and Wren stack, and what it printed (its own lines, then the
+// program's under TestRun.start/open). Widgets over the Tests model (tests-model.ts); every
 // command goes back to the window through the callbacks.
 import {
   Box,
@@ -10,7 +10,6 @@ import {
   Console,
   DataTable,
   EmptyState,
-  FormRow,
   Icon,
   Menu,
   SearchField,
@@ -153,7 +152,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   const runKey = opts.runTestsKey ? ` (${opts.runTestsKey})` : "";
   const table = new DataTable()
     .columns([
-      { id: "status", header: "Status", width: 56, sortable: true, align: "center" },
+      { id: "status", header: "Status", width: 72, sortable: true, align: "center" },
       { id: "test", header: "Test", width: 260, sortable: true },
       { id: "file", header: "File", width: 120, sortable: true },
       { id: "time", header: "Time", width: 64, sortable: true, align: "right" },
@@ -231,19 +230,6 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
       ),
     )
     .bindVisible(computed(() => (failure.get()?.stack?.length ?? 0) > 0));
-  const valueText = (pick: "expected" | "actual") =>
-    new Text("")
-      .style("code")
-      .preWrap()
-      .bindText(computed(() => failure.get()?.[pick] ?? ""));
-  const expected = new FormRow("Expected", valueText("expected"), {
-    labelWidth: 64,
-    align: "start",
-  }).bindVisible(computed(() => failure.get()?.expected !== undefined));
-  const actual = new FormRow("Actual", valueText("actual"), {
-    labelWidth: 64,
-    align: "start",
-  }).bindVisible(computed(() => failure.get()?.actual !== undefined));
   const goToLine = new Button("")
     .look("ghost")
     .bindText(computed(() => `Go to line ${failure.get()?.line ?? ""}`))
@@ -256,7 +242,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   const failureBox = new Box()
     .flexCol()
     .gap(4)
-    .children([message, stack, expected, actual, new Box().flexRow().child(goToLine)])
+    .children([message, stack, new Box().flexRow().child(goToLine)])
     .bindVisible(computed(() => failure.get() !== null));
   const notRun = new Text("Not run yet.")
     .foreground(foregroundColor(0.6))

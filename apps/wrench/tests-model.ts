@@ -13,7 +13,7 @@ import {
   type TestSummary,
 } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestMark } from "../../sdk/wren/runtime/testing/test-outline.ts";
-import type { CodeEditorTestMark } from "../../sdk/gui/content.ts";
+import type { CodeEditorDiagnostic, CodeEditorTestMark } from "../../sdk/gui/content.ts";
 
 export type TestRunPhase = "idle" | "waiting" | "running" | "done";
 
@@ -63,6 +63,11 @@ export interface TestsModel {
   /** One filter per failed test, for Rerun Failed (a file-level failure
    *  reruns its whole file). */
   readonly failed: ReadSignal<readonly TestFilter[]>;
+  /** Each test file's failure marks (one per failed test with a line), by
+   *  file id. A test's mark lasts until a run re-runs that test: a
+   *  filtered begin keeps every other failure's mark (whatever `filter`
+   *  shows). */
+  readonly failureMarks: ReadSignal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>;
   /** The status of the test at `path` in `file`, or the worst of the tests
    *  under it for a suite or section (reactive: read it in a computed). */
   statusOf(file: string, path: readonly string[]): TestMarkStatus;
@@ -111,6 +116,19 @@ export function testMarks(
     byLine.set(mark.line, had === undefined ? status : worstStatus(had, status));
   }
   return [...byLine].sort((a, b) => a[0] - b[0]).map(([line, status]) => ({ line, status }));
+}
+
+/** The failed rows' marks, by file: each failure's message on its line. */
+export function failureMarksOf(rows: readonly TestRow[]): Map<string, CodeEditorDiagnostic[]> {
+  const out = new Map<string, CodeEditorDiagnostic[]>();
+  for (const r of rows) {
+    const failure = r.status === "fail" ? r.result?.failure : undefined;
+    if (!failure?.line) continue;
+    const marks = out.get(r.file) ?? [];
+    marks.push({ line: failure.line, message: failure.message, severity: "error" });
+    out.set(r.file, marks);
+  }
+  return out;
 }
 
 const startsWith = (path: readonly string[], prefix: readonly string[]) =>
@@ -166,6 +184,8 @@ export function createTestsModel(): TestsModel {
       .map((r) => ({ file: r.file, path: r.path })),
   );
 
+  const failureMarks = computed(() => failureMarksOf(all.get()));
+
   const row = (
     file: string,
     path: readonly string[],
@@ -191,6 +211,7 @@ export function createTestsModel(): TestsModel {
     selected,
     selectedRow,
     failed,
+    failureMarks,
     statusOf(file, path) {
       let status: TestMarkStatus | null = null;
       for (const r of all.get()) {

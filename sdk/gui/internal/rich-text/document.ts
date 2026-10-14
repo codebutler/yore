@@ -1,5 +1,6 @@
 import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
+import { normalizeRichPasteHtml } from "../../../platform/renderer/rich-paste-normalize.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 import type {
@@ -496,6 +497,13 @@ export function pasteRichDocument(
   options: RichDocumentOptions,
 ): RichDocumentState {
   const { anchor, focus } = state.current.selection;
+  // Foreign HTML is said in the document's own vocabulary before it lands.
+  const vocabulary = options.policy.vocabulary;
+  if (content.type === "html" && vocabulary)
+    content = {
+      type: "html",
+      html: normalizeRichPasteHtml(content.html, options.policy, vocabulary),
+    };
   return replaceRichDocument(
     state,
     {

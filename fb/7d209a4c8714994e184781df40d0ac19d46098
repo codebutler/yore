@@ -1,0 +1,49 @@
+sdk/wren/bindings/lint.ts
+  s_6a0096c796d23b::t_c2c59fcc029297 112-113,187-195
+sdk/wren/language/heads.test.ts
+  s_6a0096c796d23b::t_486cb0d9038fb1 52-63
+sdk/wren/language/service.ts
+  s_6a0096c796d23b::t_43b6587c36a845 523-528
+  s_6a0096c796d23b::t_9faec1761df01e 1928-1936
+  s_6a0096c796d23b::t_ceed39ee418a70 513-522,529-530,532-534,536,2187-2190,2196,2211,2219-2220,2231-2240,2304
+sdk/wren/language/signature-highlight.test.ts
+  s_6a0096c796d23b::t_486cb0d9038fb1 337-402
+sdk/wren/gen/tags.ts
+  s_6a0096c796d23b::t_d2bb9780789890 131-142,318-319
+  s_6a0096c796d23b::t_5447f8ed965de9 87-91,126,129-130,143,164,268-276,315-317,320-328
+sdk/wren/bindings/signatures.ts
+  s_6a0096c796d23b::t_c2c59fcc029297 104-105,107-110,114-116
+.claude/rules/wren.md
+  s_6a0096c796d23b::t_3b19268a21cb65 694-698
+  s_6a0096c796d23b::t_447126865792ac 937
+sdk/wren/language/library.ts
+  s_6a0096c796d23b::t_41ce140aa4728a 349-351
+sdk/wren/gen/gen.test.ts
+  s_6a0096c796d23b::t_715495923f2b7a 19-28,868-930,932-941
+  s_6a0096c796d23b::t_a034c7749868f3 87-111,595-647,649-688,690-729,733-749,753-769,776-791,798-808,812-833,835-867,942-979
+  s_6a0096c796d23b::t_d2bb9780789890 648,689,730-732,750-752,770-775,792-797,809-811,834,931
+  s_6a0096c796d23b::t_70302683275606 980
+sdk/wren/bindings/emit-wren.ts
+  s_6a0096c796d23b::t_a66e36dcc16c9e 535
+  s_6a0096c796d23b::t_c2c59fcc029297 532-534
+sdk/wren/gen/program.ts
+  s_6a0096c796d23b::t_712a4460379fa6 1106-1109,1114
+  s_6a0096c796d23b::t_ff3e162bd4c3b8 37-40
+  s_6a0096c796d23b::t_159ea1b32c5c17 299-311,1246-1247,1273,1459-1460,1468,1481-1483,1494,1523-1541,1938-1965,2267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb7d209a4c8714994e184781df40d0ac19d46098",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

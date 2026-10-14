@@ -159,18 +159,11 @@ nativeTest(
           offset: at.offset,
         });
         const [x, y] = chromium[probe];
-        // Glyphs sit 0.21px right of Chromium's: SkParagraph's half
-        // letter-spacing shift (docs/native-rich-text-editing.md).
+        // Where Chromium puts it, sub/superscript line included: the shared
+        // SkParagraph patch removes the half letter-spacing line shift and
+        // counts a baseline shift once (vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md).
         expect(Math.abs(caret.left - x)).toBeLessThan(0.5);
-        // Known gap: SkParagraph counts a sub/superscript's baseline shift twice
-        // in the line's height, so that line is 9.5px taller than Chromium's and
-        // pushes what follows down. The Skia patch step removes it.
-        const shifted = ["under", "2 x", "link", "hi"].includes(probe)
-          ? 5.08
-          : ["Indented", "After"].includes(probe)
-            ? 9.5
-            : 0;
-        expect(Math.abs(caret.top + caret.height / 2 - y - shifted)).toBeLessThan(0.5);
+        expect(Math.abs(caret.top + caret.height / 2 - y)).toBeLessThan(0.5);
       }
     } finally {
       layout.dispose();
@@ -227,11 +220,11 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     for (const probe of PAGE_TABLES_PROBES) {
       const caret = layout.treeCaret(point(map.text.indexOf(probe) + 1));
       const [x, y] = chromium[probe];
-      // Every line's vertical place matches. Across a column the x drifts by
-      // the letter spacing SkParagraph adds (0.21px per line, plus the 0.42px
-      // each column's widths carry; docs/native-rich-text-editing.md).
+      // Every line's vertical place matches. A later column's x is off by the
+      // 0.42px of letter spacing each column's measured width carries
+      // (docs/native-rich-text-editing.md); lines no longer shift by 0.21px.
       expect(Math.abs(caret.top + caret.height / 2 - y)).toBeLessThan(0.5);
-      expect(Math.abs(caret.left - x)).toBeLessThan(0.7);
+      expect(Math.abs(caret.left - x)).toBeLessThan(0.5);
     }
     // A press in a cell, below its centred text, reaches that cell.
     const short = layout.treeHit(40, 95);

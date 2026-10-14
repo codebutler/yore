@@ -1,0 +1,19 @@
+blog/2026-10-14-welcome-to-yorenet.md
+  s_75d9b47c5db19c::t_269125cbaecee0 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90fca6bc39de4a9b3d4be3ab50ddee74128face6",
+  "prompts": {},
+  "sessions": {
+    "s_75d9b47c5db19c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5f8d96e-d69e-4582-8e7f-2366d1f1c62e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

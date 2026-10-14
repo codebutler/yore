@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Select } from "../../gui/internal/widgets/select.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
@@ -1059,6 +1060,32 @@ test("a column's content-sized children keep their content height and overflow i
     expect(rect(scroller).height).toBeLessThan(60);
     expect(inBlock.map((w) => rect(w).height)).toEqual([60, 60]);
     expect(inRow.map((w) => rect(w).width)).toEqual([50, 50]);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("a Select with no width of its own hugs its label; a sized one gives the label the rest", () => {
+  const entries = [{ value: "4", label: "4x" }];
+  const hugging = new Select(entries).value("4");
+  const sized = new Select(entries).value("4").w(100);
+  const root = new Box().flow("column").children([
+    new Box()
+      .flexRow()
+      .w(300)
+      .children([new Text("Zoom").style("inline"), hugging]),
+    new Box().flexRow().w(300).child(sized),
+  ]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const label = (select: Select) => layout.get(scene.get(select.id).children[0]!).rect;
+  try {
+    layout.flush(scene, environment);
+    // "4x" at the test's 10 px per character, then the 14 px caret and 3 px padding.
+    expect(label(hugging).width).toBe(20);
+    expect(layout.get(hugging.id).rect.width).toBe(37);
+    expect(label(sized).width).toBe(100 - 14 - 3);
   } finally {
     layout.dispose();
     scene.dispose();

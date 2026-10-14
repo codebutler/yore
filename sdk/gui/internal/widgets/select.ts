@@ -59,7 +59,11 @@ export class Select extends Box {
   /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    this.#label = new Text().style("inline").grow().minW(0).nowrap().ellipsis().noPointer();
+    // The label grows from its text's width (basis auto), not from zero: a
+    // Select with no width of its own hugs its label. A zero basis made the
+    // browser hug it anyway (it sizes a flex row from its items' content)
+    // but left Yoga's row (Skia) as wide as the caret, the label empty.
+    this.#label = new Text().style("inline").growAuto().minW(0).nowrap().ellipsis().noPointer();
     this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)

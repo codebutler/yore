@@ -3,13 +3,30 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Appearance } from "./Appearance.ts";
+import { DesktopPictureChoice } from "./DesktopPictureChoice.ts";
 import { AccentSwatch } from "./AccentSwatch.ts";
 import { CursorPosition } from "./CursorPosition.ts";
-export { Appearance, AccentSwatch, CursorPosition };
+import { DesktopPicture } from "./DesktopPicture.ts";
+import { DesktopPictureChangeEvent } from "./DesktopPictureChangeEvent.ts";
+export {
+  Appearance,
+  DesktopPictureChoice,
+  AccentSwatch,
+  CursorPosition,
+  DesktopPicture,
+  DesktopPictureChangeEvent,
+};
 
-/** `import "system/appearance" for Appearance, AccentSwatch, CursorPosition` */
+/** `import "system/appearance" for Appearance, DesktopPictureChoice, AccentSwatch, CursorPosition, DesktopPicture, DesktopPictureChangeEvent` */
 export const MODULE = {
   path: "system/appearance",
   file: "sdk/system/appearance.ts",
-  descriptors: [Appearance, AccentSwatch, CursorPosition] as readonly AnyDesc[],
+  descriptors: [
+    Appearance,
+    DesktopPictureChoice,
+    AccentSwatch,
+    CursorPosition,
+    DesktopPicture,
+    DesktopPictureChangeEvent,
+  ] as readonly AnyDesc[],
 } as const;

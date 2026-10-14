@@ -3,8 +3,16 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-// The desktop's look: its accent colour, window effects and snap-to-grid.
+// The desktop's look: its accent colour, window effects, snap-to-grid and
+// desktop picture.
 class Appearance {
+  // The picture covering the desktop, or null when the desktop shows its
+  // blueprint grid.
+  static desktopPicture as DesktopPicture or Null // read-only
+
+  // The pictures that ship with the desktop, in the Appearance panel's order.
+  static desktopPictures() as List(of DesktopPictureChoice)
+
   // The accent colours the desktop offers, in the Appearance panel's order.
   static accentSwatches() as List(of AccentSwatch)
 
@@ -67,6 +75,36 @@ class Appearance {
 
   // Turns snapping windows to the grid on or off (remembered).
   static setSnapEnabled(on as Bool) as Bool
+
+  // Takes the picture off the desktop, back to the blueprint grid.
+  static clearDesktopPicture()
+
+  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
+  // as the last picture was).
+  static setDesktopPicture(path as String)
+
+  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
+  // as the last picture was).
+  static setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")
+
+  // Changes how the desktop picture fits the screen (nothing when there is
+  // none).
+  static setDesktopPictureFit(fit as "fill" or "fit" or "stretch")
+
+  // Fires each time desktopPicture changes, for as long as the program runs.
+  static onDesktopPictureChange(fn as Fn(DesktopPictureChangeEvent))
+}
+
+// A picture that ships with the desktop, under `/System/Pictures`.
+class DesktopPictureChoice {
+  // Its path, what `setDesktopPicture` takes.
+  path as String
+
+  // Its name, as the Appearance panel shows it.
+  label as String
+
+  // Who made it, and when.
+  credit as String
 }
 
 // One accent colour the desktop offers.
@@ -89,4 +127,22 @@ class CursorPosition {
 
   // Down, in desktop pixels.
   y as Num
+}
+
+// A picture covering the desktop.
+class DesktopPicture {
+  // The picture file's path.
+  path as String
+
+  // How it fits the screen.
+  fit as "fill" or "fit" or "stretch"
+}
+
+// What a change of Appearance.desktopPicture carries.
+class DesktopPictureChangeEvent {
+  // The new value.
+  value as DesktopPicture or Null
+
+  // The value before the change.
+  previous as DesktopPicture or Null
 }

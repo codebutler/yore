@@ -7,7 +7,8 @@ export const manifest = {
   kind: "app",
   category: "setting", // lives in /System/Settings
   icon: "px-monitor",
-  description: "Accent color, window effects, snap-to-grid, and other appearance preferences.",
+  description:
+    "Accent color, desktop picture, window effects, snap-to-grid, and other appearance preferences.",
   keywords: [
     "appearance",
     "display",
@@ -29,6 +30,9 @@ export const manifest = {
     "grid",
     "compiz",
     "sounds",
+    "wallpaper",
+    "desktop picture",
+    "background",
   ],
   help: "apps/settings-display/help.md",
   module: () => import("./index.ts"),

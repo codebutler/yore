@@ -4,6 +4,7 @@ import { staticFs } from "../../files/internal/static-fs.ts";
 import { appEntries, wpEntry, saverEntry } from "./native-file-entries.ts";
 import { appsInCategory, type CategorizedApp } from "./app-categories.ts";
 import type { FileEntry } from "../../files/internal/entries.ts";
+import { bundledPictureEntries } from "../../appearance/internal/bundled-pictures.ts";
 
 export interface NativeFileCatalogEntry {
   readonly label: string;
@@ -70,6 +71,7 @@ export function nativeFileVolumes(
       "/Toys": () => byCategory("wallpaper").map(wpEntry),
       "/Savers": () => byCategory("saver").map(saverEntry),
       "/Settings": () => byCategory("setting").flatMap(appEntries),
+      "/Pictures": () => bundledPictureEntries(),
     },
     xattrs: {
       "/": { icon: "px-toolcase" },
@@ -77,6 +79,7 @@ export function nativeFileVolumes(
       "/Settings": { icon: appFolderIcon("px-settings-cog") },
       "/Toys": { icon: appFolderIcon("px-image") },
       "/Savers": { icon: appFolderIcon("px-moon") },
+      "/Pictures": { icon: appFolderIcon("px-gallery-thumbnails") },
     },
   });
   return { apps, system };

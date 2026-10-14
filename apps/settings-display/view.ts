@@ -1,10 +1,10 @@
-// Appearance control panel — system accent color, window effects
-// (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
+// Appearance control panel — system accent color, the desktop picture,
+// window effects (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
 // their controls stay disabled with a short explanation. UI sounds,
 // snap-to-grid and accent remain available.
 
-import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
+import { signal, computed, onCleanup, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -18,6 +18,7 @@ import {
   Text,
   Button,
   Frame,
+  Image,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -38,7 +39,16 @@ import {
   snapEnabled,
   setSnapEnabled,
   type AccentId,
+  desktopPicture,
+  desktopPictures,
+  setDesktopPicture,
+  setDesktopPictureFit,
+  clearDesktopPicture,
+  type DesktopPicture,
+  type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
+import { stat } from "../../sdk/system/files.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
   { id: "wobbly", label: "Wobbly windows", needsTextures: true },
@@ -59,6 +69,123 @@ const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
   { value: "dust", label: "Dust" },
   { value: "wipe", label: "Wipe" },
 ];
+
+const FIT_OPTIONS: ReadonlyArray<{ value: DesktopPictureFit; label: string }> = [
+  { value: "fill", label: "Fill screen" },
+  { value: "fit", label: "Fit to screen" },
+  { value: "stretch", label: "Stretch" },
+];
+
+const NO_PICTURE = "";
+const IMAGE_FIT = { fill: "cover", fit: "contain", stretch: "fill" } as const;
+
+function fileName(path: string): string {
+  return (path.split("/").pop() || path).replace(/\.[^.]+$/, "");
+}
+
+// The desktop picture: a preview, the shipped pictures (and the user's own,
+// when one is set) in a dropdown, Choose… for any picture file, and the fit.
+function pictureSection(cx: ViewCx): Frame {
+  const current = signal<DesktopPicture | null>(desktopPicture.get());
+  onCleanup(desktopPicture.on((next) => current.set(next)));
+  const choices = desktopPictures();
+
+  const entries = computed(() => {
+    const path = current.get()?.path;
+    const list = [
+      { value: NO_PICTURE, label: "None (blueprint)" },
+      ...choices.map((c) => ({ value: c.path, label: c.label })),
+    ];
+    if (path && !choices.some((c) => c.path === path))
+      list.push({ value: path, label: fileName(path) });
+    return list;
+  });
+  const pictureSelect = new Select()
+    .w(200)
+    .ariaLabel("Desktop picture")
+    .bindEntries(entries)
+    .bindValue(computed(() => current.get()?.path ?? NO_PICTURE))
+    .onChange((path) => (path ? setDesktopPicture(path) : clearDesktopPicture()));
+
+  const fitSelect = new Select(FIT_OPTIONS)
+    .w(126)
+    .ariaLabel("Picture fit")
+    .bindEnabled(computed(() => current.get() !== null))
+    .bindValue(computed(() => current.get()?.fit ?? "fill"))
+    .onChange((raw) => {
+      const fit = FIT_OPTIONS.find((o) => o.value === raw)?.value ?? "fill";
+      setDesktopPictureFit(fit);
+    });
+
+  const choose = new Button("Choose…").onClick(() => {
+    void openFileDialog({
+      title: "Choose a Desktop Picture",
+      folder: "/Home/Documents",
+      fileAccept: "image/*",
+      okLabel: "Choose",
+      parent: cx.window,
+    }).then((path) => {
+      if (path) setDesktopPicture(path);
+    });
+  });
+
+  const preview = new Image()
+    .alt("")
+    .w(128)
+    .h(80)
+    .flexNone()
+    .background(Color.button)
+    .border(fg(0.35))
+    .bindFit(computed(() => IMAGE_FIT[current.get()?.fit ?? "fill"]));
+  // The preview loads the picture file itself (on each change of picture);
+  // no picture is the bare button colour the blueprint draws on. A file that
+  // is gone leaves the desktop on its blueprint, and says so here.
+  const missing = signal(false);
+  let checked = 0;
+  onCleanup(
+    desktopPicture.on((next) => {
+      preview.file(next?.path ?? null);
+      const at = ++checked;
+      missing.set(false);
+      if (next)
+        void stat(next.path)
+          .catch(() => null)
+          .then((entry) => at === checked && missing.set(!entry));
+    }),
+  );
+
+  const credit = new Text()
+    .size(13)
+    .opacity(0.65)
+    .lineHeight(1.3)
+    .bindText(
+      computed(() => {
+        const path = current.get()?.path;
+        if (path && missing.get())
+          return "The picture file is missing, so the desktop shows its blueprint.";
+        return choices.find((c) => c.path === path)?.credit ?? "";
+      }),
+    );
+
+  const row = (text: string, control: Select) => {
+    const r = new FormRow(text, control, { labelWidth: 52, gap: 6, labelAlign: "left" });
+    r.labelWidget.size(14).foreground(fg(0.85));
+    return r;
+  };
+  const controls = new Box()
+    .flexCol()
+    .gap(6)
+    .grow()
+    .minW(0)
+    .child(row("Picture", pictureSelect))
+    .child(row("Fit", fitSelect))
+    .child(new Box().flexRow().padL(58).child(choose));
+
+  return new Frame("Desktop picture")
+    .gap(6)
+    .child(new Box().flexRow().items("start").gap(10).child(preview).child(controls))
+    .child(credit);
+}
 
 export interface DisplayView {
   refresh(): void;
@@ -259,6 +386,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .maxW(480)
     .foreground(fg(0.9))
     .child(theme)
+    .child(pictureSection(cx))
     .child(effects)
     .child(placement);
 

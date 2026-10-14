@@ -1,13 +1,29 @@
 # Appearance
 
-The Appearance control panel sets the system accent color, window effects,
-and window placement.
+The Appearance control panel sets the system accent color, the desktop
+picture, window effects, and window placement.
 
 ## Theme
 
 - **Color** — system-wide accent. Highlights, window chrome, selection, and
   body text follow the chosen hue. **Blue** is the default (the original
   look). The choice persists in this browser and applies immediately.
+
+## Desktop picture
+
+- **Picture** — **None** shows the desktop's blueprint grid (the default).
+  The list also has the pictures that ship with the system, in
+  `/System/Pictures`: NASA photographs from Columbia's first launch to
+  Sojourner on Mars. A picture you chose yourself is listed too.
+- **Choose…** — pick any picture file (PNG, JPEG, WebP, GIF…) from your
+  files. A picture in your Home folder follows the file when it's renamed or
+  moved; if the file is deleted, the desktop goes back to its blueprint.
+- **Fit** — **Fill screen** crops the picture to cover the desktop, **Fit to
+  screen** shows all of it, and **Stretch** distorts it to the desktop's shape.
+
+Desktop toys (right-click the desktop ▸ Toys) draw over the picture. While a
+picture is set, icon names sit on a strip of the desktop colour so they stay
+readable.
 
 ## Window effects
 

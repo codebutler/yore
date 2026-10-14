@@ -2,12 +2,17 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
+import { nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/appearance.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Appearance, {
+    desktopPictures: (_a, _c) => {
+      const r = M.desktopPictures();
+      return [...r];
+    },
     accentSwatches: (_a, _c) => {
       const r = M.accentSwatches();
       return [...r];
@@ -33,5 +38,37 @@ export const bindings: readonly ServiceBinding[] = [
     setAccent: (a, _c) => M.setAccent(a.id),
     snapEnabled: (_a, _c) => M.snapEnabled(),
     setSnapEnabled: (a, _c) => M.setSnapEnabled(a.on),
+    clearDesktopPicture: (_a, _c) => {
+      M.clearDesktopPicture();
+    },
+    setDesktopPicture: (a, _c) => {
+      M.setDesktopPicture(a.path, opt(a.fit));
+    },
+    setDesktopPictureFit: (a, _c) => {
+      M.setDesktopPictureFit(a.fit);
+    },
+    onDesktopPictureChange: (a, c) => {
+      let live = false;
+      const off = M.desktopPicture.on((next, prev) => {
+        if (live) a.fn({ e: { value: nul(next), previous: nul(prev) } });
+      });
+      live = true;
+      c.signal.addEventListener(
+        "abort",
+        () => {
+          off();
+          a.fn.release();
+        },
+        { once: true },
+      );
+    },
+    props: {
+      desktopPicture: {
+        get: () => {
+          const r = M.desktopPicture.get();
+          return nul(r);
+        },
+      },
+    },
   }),
 ];

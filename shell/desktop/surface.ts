@@ -2,10 +2,12 @@ import { notify } from "../../sdk/system/notify.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
+import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
 import {
   Box,
+  Color,
   Surface,
   Icon,
   accentColor,
@@ -70,6 +72,17 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       else view.root.noOutline();
     }
   }
+  // Over a desktop picture each name sits on the desktop's own colour, as
+  // Windows 95 drew icon labels over wallpaper, so it stays readable on any
+  // photo; over the blueprint the names need no backing.
+  function paintLabels() {
+    const backed = desktopPictureProp.get() !== null;
+    for (const { label } of views.values())
+      label
+        .background(backed ? Color.button.withOpacity(0.85) : transparentColor())
+        .padX(backed ? 3 : 0);
+  }
+  root.own(desktopPictureProp.on(() => !disposed && paintLabels()));
   function select(id: string) {
     selected = new Set([id]);
     paintSelection();
@@ -331,6 +344,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       });
     }
     paintSelection();
+    paintLabels();
   }
   function setInset(area: DesktopArea) {
     if (disposed) return;

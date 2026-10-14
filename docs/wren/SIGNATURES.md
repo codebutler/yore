@@ -5998,8 +5998,10 @@ What a Timer's Tick event carries.
 
 ## Appearance (service, import "system/appearance")
 
-The desktop's look: its accent colour, window effects and snap-to-grid.
+The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.
 
+- `static desktopPicture` → `system/appearance.Appearance.desktopPicture` — `desktopPicture as DesktopPicture or Null (read-only)`. The picture covering the desktop, or null when the desktop shows its blueprint grid.
+- `static desktopPictures()` → `system/appearance.Appearance.desktopPictures` — `desktopPictures() as List(of DesktopPictureChoice)`. The pictures that ship with the desktop, in the Appearance panel's order.
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
 - `static openEffects()` → `system/appearance.Appearance.openEffects` — `openEffects() as List(of "fade" or "interlace")`. The effects a window can play as it opens.
@@ -6016,6 +6018,19 @@ The desktop's look: its accent colour, window effects and snap-to-grid.
 - `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
 - `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() as Bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
+- `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop, back to the blueprint grid.
+- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDesktopPictureFit(_)` → `system/appearance.Appearance.setDesktopPictureFit` — `setDesktopPictureFit(fit as "fill" or "fit" or "stretch")`. Changes how the desktop picture fits the screen (nothing when there is none).
+- `static onDesktopPictureChange(_)` → `system/appearance.Appearance.onDesktopPictureChange` — `onDesktopPictureChange(fn as Fn(DesktopPictureChangeEvent))`. Fires each time desktopPicture changes, for as long as the program runs.
+
+## DesktopPictureChoice (value, import "system/appearance")
+
+A picture that ships with the desktop, under `/System/Pictures`.
+
+- `path` — `path as String`. Its path, what `setDesktopPicture` takes.
+- `label` — `label as String`. Its name, as the Appearance panel shows it.
+- `credit` — `credit as String`. Who made it, and when.
 
 ## AccentSwatch (value, import "system/appearance")
 
@@ -6031,6 +6046,20 @@ Where the pointer is on the desktop, in pixels from its top left.
 
 - `x` — `x as Num`. Across, in desktop pixels.
 - `y` — `y as Num`. Down, in desktop pixels.
+
+## DesktopPicture (value, import "system/appearance")
+
+A picture covering the desktop.
+
+- `path` — `path as String`. The picture file's path.
+- `fit` — `fit as "fill" or "fit" or "stretch"`. How it fits the screen.
+
+## DesktopPictureChangeEvent (value, import "system/appearance")
+
+What a change of Appearance.desktopPicture carries.
+
+- `value` — `value as DesktopPicture or Null`. The new value.
+- `previous` — `previous as DesktopPicture or Null`. The value before the change.
 
 ## Audio (service, import "system/audio")
 

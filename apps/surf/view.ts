@@ -47,7 +47,7 @@ import {
   DocumentLayout,
   type DocumentAdoptRequest,
   type DocumentLayoutTab,
-  type DocumentWindowHost,
+  type DocumentTearOffRequest,
 } from "../../sdk/gui/document-layout.ts";
 import { createSurfTab, type SurfTabView } from "./tab-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
@@ -87,7 +87,7 @@ export interface SurfViewOpts {
   /** A tab dropped here from another Surf window: move its record in. */
   adopt(request: DocumentAdoptRequest): void;
   /** Opens a torn-off tab's new window. */
-  readonly windowHost: DocumentWindowHost;
+  readonly windowHost: (request: DocumentTearOffRequest) => void;
   /** The last tab left this window. */
   onEmpty(): void;
 }
@@ -434,12 +434,15 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .minW(0)
     .bindTabs(tabs.tabs)
     .bindActiveTab(tabs.active)
-    .pane((tab) => tab.view.pane)
     .onClose((id) => closeTab(id))
     .onEmpty(() => opts.onEmpty())
     .onAdopt((request) => opts.adopt(request))
-    .windowHost(opts.windowHost)
+    .onTearOff(opts.windowHost)
     .trailing(newTabBtn);
+  layout.onPaneNeeded((id) => {
+    const tab = tabs.tabs.get().find((t) => t.id === id);
+    if (tab) layout.paneContent(id, tab.view.pane);
+  });
 
   // A tab's engine is unparked while it is the shown tab of its group, in a
   // window on screen.

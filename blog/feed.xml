@@ -181,6 +181,22 @@
     <content type="text/markdown" src="2026-10-13-one-modal-path.md"/>
   </entry>
   <entry>
+    <title>Tasks in a project</title>
+    <id>2026-10-13-tasks-in-a-project</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-tasks-in-a-project.md"/>
+    <published>2026-10-13T13:18:53Z</published>
+    <updated>2026-10-13T13:18:53Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="tasks"/>
+    <category term="ui"/>
+    <summary>Moving Tasks into a Wrench project kept its saved records and scripting surface, but the first working window hid several runtime differences that only real interaction exposed.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1653" title="Pull request"/>
+    <link rel="related" href="codex:01a130c6-346c-7111-a56a-4cc3c786401f" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-tasks-in-a-project.md"/>
+  </entry>
+  <entry>
     <title>When the form had no app</title>
     <id>2026-10-12-when-the-form-had-no-app</id>
     <link rel="alternate" type="text/markdown" href="2026-10-12-when-the-form-had-no-app.md"/>

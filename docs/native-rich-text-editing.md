@@ -4201,20 +4201,17 @@ collaboration → vendored libdatachannel over Bun FFI behind Trystero's
 `RTCPeerConnection` seam; accessibility → an NSAccessibility bridge for the
 whole desktop. Nothing is open for Eric.
 
-**Exact state at hand-off (2026-10-13):**
-- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): CI green and every
-  review thread answered and resolved, but GitHub reports it **DIRTY**:
-  `origin/main` moved (#1666 "realize the last DOM-only recipes") and
-  conflicts in 6 files, 29 hunks: `skia-editor.ts` (22),
-  `skia-painter.ts` (2), `widget-defaults.ts` (2), `dom/rich-text.ts`,
-  `skia-capability-admission.ts`, `yoga-layout.ts`. #1666 overlaps 3d's
-  Select/text-field defaults and editor insets; resolve by keeping main's
-  recipe realization and re-applying 3d's behaviour (Select labels via the
-  hugging-row fix in `scene-layout.ts`, field insets/centerLine/placeholder
-  in `skia-editor.ts`, `#clampScroll` using the editor's own insets), then
-  rerun the native Page journeys (`scripts/native/page*.test.ts`, 16 tests)
-  and the targeted unit tests listed in this file. Merge with
-  `git -c rerere.enabled=false merge origin/main`.
+**Exact state at hand-off (2026-10-14):**
+- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): `origin/main`
+  (#1666's typed field/Select recipes) merged in. Resolution: main's
+  `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS` and the editor's
+  `inset` kept (Chromium measures main's values), plus 3d's placeholder and
+  `BARE_FIELD_DEFAULTS` (a bare field's base-sheet frame). Verified: lint,
+  format, typecheck, 140 targeted unit tests, the 8 native Page GPU tests
+  (5 files), and a 73-app native before/after sweep against main (one
+  desktop process per app, `timeout -s KILL`): only Selects and fields
+  changed (Page, Groove, Usage, Wire, …) besides random data, the clock
+  and opening-animation frames.
 - **3e** (`feat/page-skia-drag`, pushed, stacked on 3d, **no PR yet**): text
   drag and drop in both renderers plus Escape-cancel, with blog post
   `blog/2026-10-13-page-text-drag-and-drop.md`. Open its PR against `main`
@@ -4224,7 +4221,9 @@ whole desktop. Nothing is open for Eric.
   colspan/rowspan (box 9), collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export).
-- **Found outside Page, not fixed:** native desktop teardown kills apps
+- **Found outside Page, not fixed:** Tasks hangs the native desktop on
+  main (the process spins a core and ignores SIGTERM after `show()`);
+  Settings ▸ Packages BSODs natively ("caches is not defined"); native desktop teardown kills apps
   before Page's async `onQuit` flush reaches the editor ("Skia rich-text
   editor is retired"); `scripts/native/text-editing.test.ts` "Metal editor
   realizes shared selection…" fails on main; `native-desktop-catalog-child`

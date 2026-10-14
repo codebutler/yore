@@ -409,11 +409,19 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  #editable = true;
+
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
+    this.#editable = editable;
     this.control({ readOnly: !editable });
     if (this.lifecycle !== "mounted") return this;
     return this.#write({ type: "set-editable", editable });
+  }
+
+  /** Whether the text can be edited (setEditable's value). */
+  isEditable(): boolean {
+    return this.#editable;
   }
 
   /** Where the editor's page is on screen. */

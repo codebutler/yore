@@ -9,8 +9,10 @@ export const manifest = {
   description: "File browser for Yore.",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],
-  // Yore File Protocol — peer Neighbors shares (UI path stays /Neighbors/…).
-  schemes: ["yfp"],
+  // Yore File Protocol — peer Neighbors shares (UI path stays /Neighbors/…);
+  // `file:///Home/…` opens that file with its default app, as a double-click
+  // does (a file dropped on Page links to it).
+  schemes: ["yfp", "file"],
   creates: [
     {
       label: "Folder",

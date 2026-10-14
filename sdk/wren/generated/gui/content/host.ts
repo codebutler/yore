@@ -480,6 +480,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       setEditable: (a, _c) => {
         o.setEditable(a.editable);
       },
+      isEditable: (_a, _c) => o.isEditable(),
       hostRect: (_a, _c) => o.hostRect(),
       exportPdf: async (_a, _c) => await o.exportPdf(),
     },

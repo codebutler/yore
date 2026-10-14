@@ -10,6 +10,9 @@ import {
   showDesktop as domShowDesktop,
 } from "./filer-window.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { stat } from "../../sdk/system/files.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { filePathOfUrl } from "./file-url.ts";
 
 // Generic file-open dispatch (folder-view.js calls the real file-opener
 // directly for non-folder rows; this re-export matches the classic
@@ -35,9 +38,22 @@ export function openFile(entry: { path?: string } | null | undefined): void {
   void openFiler(entry?.path || "/");
 }
 
-/** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol). */
-export function openUrl(url: URL | string): void {
+/** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol);
+ *  file:///<path> → that file, opened with its default app. */
+export async function openUrl(url: URL | string): Promise<void> {
   const u = typeof url === "string" ? new URL(url) : url;
+  if (u.protocol === "file:") {
+    const path = filePathOfUrl(u);
+    const entry = path ? await stat(path) : null;
+    if (!entry) {
+      await alertDialog(`“${path ?? u.href}” isn’t on this computer any more.`, {
+        title: "Can’t open",
+      });
+      return;
+    }
+    await openFileEntry(entry);
+    return;
+  }
   const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;

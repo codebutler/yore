@@ -779,6 +779,9 @@ class RichTextEditor is Widget {
   // Whether the text can be edited.
   setEditable(editable as Bool) as RichTextEditor
 
+  // Whether the text can be edited (setEditable's value).
+  isEditable() as Bool
+
   // Where the editor's page is on screen.
   hostRect() as Rect
 

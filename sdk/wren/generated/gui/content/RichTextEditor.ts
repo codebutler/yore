@@ -290,6 +290,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     setEditable: method({ editable: t.bool }, t.void, "Whether the text can be edited.", {
       fluent: true,
     }),
+    isEditable: method({}, t.bool, "Whether the text can be edited (setEditable's value)."),
     hostRect: method({}, t.value(Rect), "Where the editor's page is on screen."),
     exportPdf: method({}, t.bytes, "The content as a PDF file's bytes."),
   },

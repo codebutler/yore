@@ -287,6 +287,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId as String)`. Selects an embed (null: none).
 - `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String`. Float an embed left or right, or put it inline, then await presentation.
 - `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable as Bool)`. Whether the text can be edited.
+- `isEditable()` → `gui/content.RichTextEditor.isEditable` — `isEditable() as Bool`. Whether the text can be edited (setEditable's value).
 - `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() as Rect`. Where the editor's page is on screen.
 - `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() as Bytes`. The content as a PDF file's bytes.
 - `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn as Fn(RichTextInputSample))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.

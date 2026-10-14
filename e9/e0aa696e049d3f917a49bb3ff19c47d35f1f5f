@@ -1,0 +1,98 @@
+scripts/native/ax-inprocess.test.mm
+  s_ebb24d71a69d08::t_c7219d3ebb4811 84-87,177-190,192-194
+  s_ebb24d71a69d08::t_148d131c309794 1-8,55,60-63,69,71,88-89,91-97,99-105,114-129,136-141,149-157,195-196
+  s_ebb24d71a69d08::t_7b8daf7f8bf371 106-113
+  s_ebb24d71a69d08::t_2728c877a046d5 130-135,142,144-148
+  s_ebb24d71a69d08::t_12d9a6f33f898d 143
+  s_ebb24d71a69d08::t_2fa74d2db41883 9-13,26,46-47,49-54,56-59,64-68,70,72-83,90,98,158-159,162-163,169-176,191,197
+  s_ebb24d71a69d08::t_f13d942cbe42c5 14-25,27-45,48,160-161,164-168
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_ebb24d71a69d08::t_a68e04c9d1349d 346-355,362-365,367-368,376-391,398-400,402-405
+  s_ebb24d71a69d08::t_3580178cce5441 356-361,369-375,392-397
+  s_ebb24d71a69d08::t_b674ac3cc67366 366,401
+scripts/native/desktop.ts
+  s_ebb24d71a69d08::t_ee0a04271d7085 17,563-564,567,1038,1041-1044
+sdk/platform/native/skia/text-accessibility.mm
+  s_ebb24d71a69d08::t_8b95cd679eb9ef 116,118-119,155-161,172-176,183,191
+sdk/platform/native/skia/text-accessibility.h
+  s_ebb24d71a69d08::t_8b95cd679eb9ef 25-30
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_ebb24d71a69d08::t_bafdc0ec83394e 7,65,73-85,90-91,93-107
+  s_ebb24d71a69d08::t_3b217de15ba6ae 6,38-46,55-64,66-70
+  s_ebb24d71a69d08::t_b674ac3cc67366 47-54,71-72,86-89,92
+  s_ebb24d71a69d08::t_c9238108f39855 108
+sdk/platform/native/skia/metal.mm
+  s_ebb24d71a69d08::t_ccd6e09fd342c4 6,46,201-202,288-295,763-769,772-779,800-816
+  s_ebb24d71a69d08::t_efe31a9a6c6aad 780-799,817-820
+  s_ebb24d71a69d08::t_8402bbab75c90c 770-771
+scripts/native/build-skia-ffi.mjs
+  s_ebb24d71a69d08::t_8065ce377de4fd 105
+  s_ebb24d71a69d08::t_39953af9e387a2 46-47
+sdk/platform/renderer/skia-rich-text.ts
+  s_ebb24d71a69d08::t_3794c4c4327aeb 479,491
+  s_ebb24d71a69d08::t_bad42f300a4d67 28
+  s_ebb24d71a69d08::t_11a0b7d7a4d804 475-478,480-490,492-500
+sdk/platform/native/skia/abi.h
+  s_ebb24d71a69d08::t_39953af9e387a2 395
+  s_ebb24d71a69d08::t_efe31a9a6c6aad 396-397
+blog/2026-10-14-a-desktop-voiceover-can-read.md
+  s_ebb24d71a69d08::t_37205c4bd898b3 1-107,115-130
+  s_ebb24d71a69d08::t_75bb3aed3690fe 108-114
+scripts/native/accessibility-tree.ts
+  s_ebb24d71a69d08::t_b674ac3cc67366 5-6,11,13-15,20,22-23,28,31-32,61
+  s_ebb24d71a69d08::t_ee0a04271d7085 1-4,7-10,16-19,21,24-27,29-30,33-54,56-60,62-65
+  s_ebb24d71a69d08::t_bafdc0ec83394e 12,55
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_daaddfc7905a58 4403-4459,4470-4471,4498-4502,4505
+  s_ebb24d71a69d08::t_1d3cccee2e0417 4532-4533
+  s_ebb24d71a69d08::t_b134a6b0650083 4536
+sdk/platform/native/skia/accessibility-tree.h
+  s_ebb24d71a69d08::t_efe31a9a6c6aad 17,19-21
+  s_ebb24d71a69d08::t_075e5d56e10928 1-16,18,22-24
+sdk/platform/native/skia/accessibility-tree.mm
+  s_ebb24d71a69d08::t_efe31a9a6c6aad 12,75-77,102-103,126-138,158,262
+  s_ebb24d71a69d08::t_7d54bdea846281 1-11,13-74,78-101,104-119,121-125,139-157,159-211,213-220,229-243,251-256,259-261,263-268
+  s_ebb24d71a69d08::t_12d9a6f33f898d 244-250,257-258
+  s_ebb24d71a69d08::t_bb01b727b94bb5 120,212,221-228
+scripts/native/accessibility-gpu.test.ts
+  s_ebb24d71a69d08::t_6317ed22b3ed33 7,12,15-40,42-45,48,50,52-53,71,80-81,83-86,89-94,97-112,137-153
+  s_ebb24d71a69d08::t_e3e4d822f40f56 1-6,8-11,13,41,46-47,49,51,54-57,59,61-70,72-74,79,82,113
+  s_ebb24d71a69d08::t_3580178cce5441 75-78,87-88
+  s_ebb24d71a69d08::t_6c49ec12d2edad 95-96
+  s_ebb24d71a69d08::t_4e682dd0ab5624 130-132
+  s_ebb24d71a69d08::t_3912f9ffa1b74d 125-127
+  s_ebb24d71a69d08::t_c7219d3ebb4811 14,58,60,114-124,128-129,133-136
+sdk/platform/renderer/accessible-tree.ts
+  s_ebb24d71a69d08::t_3580178cce5441 219-220,261-262,286,288-289,291
+  s_ebb24d71a69d08::t_b317098c311d2b 206,266
+  s_ebb24d71a69d08::t_b674ac3cc67366 60-61,74,93-94,293-304
+  s_ebb24d71a69d08::t_fc9c082706468c 1-59,62-73,75-92,95-205,207-218,221-260,263-265,267-275,277-285,287,290,292,305-337
+  s_ebb24d71a69d08::t_f07f6544a9e36c 276
+sdk/platform/native/skia/ffi.ts
+  s_ebb24d71a69d08::t_bd3da5965284c1 274,448-457,1519,1680-1713,1849-1850
+  s_ebb24d71a69d08::t_39953af9e387a2 273,445-447,1676-1679
+sdk/platform/renderer/skia-renderer.ts
+  s_ebb24d71a69d08::t_3580178cce5441 5590
+  s_ebb24d71a69d08::t_6c49ec12d2edad 5536
+  s_ebb24d71a69d08::t_66fe787e349765 5474
+  s_ebb24d71a69d08::t_c7f2fabcb6d770 1313-1325,5457-5473,5475-5505
+  s_ebb24d71a69d08::t_dc965e5864ee78 5506-5511,5517-5521,5523-5528,5532-5535,5537-5539,5541-5544,5547-5557,5584-5589,5591-5602
+  s_ebb24d71a69d08::t_900b0beb4b70c4 5522,5529-5531,5540
+  s_ebb24d71a69d08::t_f5ce95f77ba512 5512-5516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9e0aa696e049d3f917a49bb3ff19c47d35f1f5f",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

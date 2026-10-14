@@ -900,7 +900,7 @@ export function resolveWidgetStyle(
   context: WidgetPaintContext = {},
   base?: { readonly layout?: LayoutState; readonly paint?: PaintState },
 ): { layout: LayoutState; paint: PaintState } {
-  const defaults =
+  const defaults: WidgetRecipeDefaults | undefined =
     paint.recipe === "bare-input" && (context.kind === "text-field" || context.kind === "text-area")
       ? BARE_FIELD_DEFAULTS
       : recipeDefaults(paint.recipe, context.multiline);

@@ -360,31 +360,31 @@ export class SkiaRichSurface {
    *  picture an export draws in parts: its size, its rows drawn with their
    *  top left at `x`, `y`, and whether it is still the one presented (a
    *  later presentation replaces it, and with it the layout it draws). */
+  /** The document as it is presented now, held drawable until `release`
+   *  whatever is presented after it (`SkiaRichPresentation.lease`). */
   documentPicture(): {
     readonly width: number;
     readonly height: number;
-    readonly current: () => boolean;
     readonly draw: (
       canvas: SkiaCanvas,
       x: number,
       y: number,
       visible: { readonly top: number; readonly bottom: number },
     ) => void;
+    readonly release: () => void;
   } | null {
     this.#check();
-    const view = this.#presentation.view;
-    if (!view) return null;
-    const current = () => !this.#disposed && this.#presentation.view === view;
+    const lease = this.#presentation.lease();
+    if (!lease) return null;
+    const { layout } = lease.view;
     return {
-      width: view.layout.width,
-      height: view.layout.height,
-      current,
+      width: layout.width,
+      height: layout.height,
       draw: (canvas, x, y, visible) => {
-        this.#check();
-        if (!current()) throw new Error("Rich document picture is no longer presented");
-        view.layout.drawBackground(this.kit, canvas, x, y, visible);
-        view.layout.draw(canvas, x, y, visible, this.kit);
+        layout.drawBackground(this.kit, canvas, x, y, visible);
+        layout.draw(canvas, x, y, visible, this.kit);
       },
+      release: lease.release,
     };
   }
 

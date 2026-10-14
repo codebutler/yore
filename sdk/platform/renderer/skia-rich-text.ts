@@ -1276,35 +1276,31 @@ export class SkiaRichText {
   /** The document as it lays out now, drawn at twice its size on white and
    * cut into letter pages (`pdf-image-pages.ts`), as the browser renderer's
    * raster export cuts its picture. One page is drawn and encoded per task,
-   * so a long document never holds the desktop for its whole length. */
+   * so a long document never holds the desktop for its whole length; the
+   * picture is leased, so an edit meanwhile does not change what prints. */
   async #exportPdf(): Promise<Uint8Array> {
     await this.#owner.flush();
-    // One page is drawn per task. An edit between two pages replaces the
-    // picture, so the export starts again from the new one; after a few
-    // restarts it draws the rest without yielding, so typing cannot starve it.
-    for (let attempt = 0; ; attempt++) {
-      this.#check();
-      const picture = this.#surface.documentPicture();
-      if (!picture) throw new Error("Rich PDF export requires a presented layout");
-      const pages = await this.#pdfPages(picture, attempt < 3);
-      if (pages) return pdfFromImagePages(pages);
+    this.#check();
+    const picture = this.#surface.documentPicture();
+    if (!picture) throw new Error("Rich PDF export requires a presented layout");
+    try {
+      return pdfFromImagePages(await this.#pdfPages(picture));
+    } finally {
+      picture.release();
     }
   }
 
-  /** The picture's letter pages, or null when it stopped being presented. */
   async #pdfPages(
     picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
-    yieldBetween: boolean,
-  ): Promise<PdfImagePage[] | null> {
+  ): Promise<PdfImagePage[]> {
     const scale = 2;
     const width = Math.max(1, Math.ceil(picture.width * scale));
     const height = Math.ceil(picture.height * scale);
     const { kit } = this.services;
     const pages: PdfImagePage[] = [];
     for (const slice of pdfPageSlices(width, height)) {
-      if (yieldBetween) await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       this.#check();
-      if (!picture.current()) return null;
       const rows = Math.max(1, slice.height);
       const surface = kit.MakeSurface(width, rows);
       if (!surface) throw new Error("Rich PDF export could not make a raster surface");

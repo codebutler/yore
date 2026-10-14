@@ -437,3 +437,17 @@ test("ellipsis clips composed content while retaining explicit overflow policy",
     resolveWidgetStyle({}, { typography: { ellipsis: false } }).layout.overflowX,
   ).toBeUndefined();
 });
+
+test("a bare text field takes the base sheet's frame, a bare box does not", () => {
+  const field = resolveWidgetStyle({}, { recipe: "bare-input" }, { kind: "text-field" });
+  expect(field.layout.padding).toEqual({ top: 4, right: 6, bottom: 4, left: 6 });
+  expect(field.paint.border?.color).toEqual({ token: "accent", opacity: 0.4 });
+  expect(field.paint.typography?.size).toBe(14);
+  const focused = resolveWidgetStyle(
+    {},
+    { recipe: "bare-input" },
+    { kind: "text-area", focused: true },
+  );
+  expect(focused.paint.outline).toMatchObject({ offset: -1, width: 1 });
+  expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();
+});

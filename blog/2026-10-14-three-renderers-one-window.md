@@ -159,8 +159,11 @@ Once the harness was telling the truth, the report was worth reading:
 - Native host gaps: no `indexedDB` (Chirp), no `caches` (Packages), no
   `requestAnimationFrame` or `window` in some paths (Run, Linux, four
   visuals), and Tasks hangs. These are host work, not rendering.
-- The good news: where both Skia renderers draw a window, browser and
-  native are pixel-identical on most of them, 0.00%.
+- The good news: of the 73 windows both Skia renderers drew, 32 were
+  pixel-identical between browser and native (under 0.05%). Most of the rest
+  differ by host, not by drawing: native has window effects the browser
+  lacks, Executor gets fallback icons, and Groove's window isn't clamped to
+  the work area.
 
 The fixes follow as their own PRs, each verified by re-running only its
 scenes with `--scenes`, against this run as the baseline.

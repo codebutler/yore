@@ -44,33 +44,70 @@ export interface Rasterizer {
 /** The site's root URL: CanvasKit and the fonts load from under it. */
 const SITE_ROOT = new URL("../../../", import.meta.url).href;
 
+/** How long a request may wait for the raster worker's answer before the
+ *  worker is taken for hung: well under a test's default 5 s limit, so the
+ *  test that met the hang fails on its own and the next one gets a fresh
+ *  worker. A cold start (CanvasKit and the faces) takes well under a second. */
+export const RASTER_REQUEST_TIMEOUT_MS = 3000;
+
+/** How a worker rasterizer is built (tests give their own worker). */
+export interface RasterizerOptions {
+  /** How long a request waits for an answer (default RASTER_REQUEST_TIMEOUT_MS). */
+  readonly timeoutMs?: number;
+  /** Starts the worker (a test's stand-in); given, the worker path is used
+   *  even without a document, and no compiled CanvasKit is sent to it. */
+  readonly spawnWorker?: () => Worker;
+}
+
 /** A rasterizer: a module worker on the page, CanvasKit in-process under bun. */
-export function createRasterizer(): Rasterizer {
-  return typeof document === "undefined" ? inProcessRasterizer() : workerRasterizer();
+export function createRasterizer(options: RasterizerOptions = {}): Rasterizer {
+  return typeof document === "undefined" && !options.spawnWorker
+    ? inProcessRasterizer()
+    : workerRasterizer(options);
 }
 
 type Result = Extract<RasterResponse, { result: unknown }>["result"];
-type Pending = { resolve(value: Result): void; reject(error: Error): void };
+type Pending = {
+  resolve(value: Result): void;
+  reject(error: Error): void;
+  readonly timer: ReturnType<typeof setTimeout>;
+};
 type Job = Exclude<RasterRequest, { op: "init" }>;
 /** A request without its id (the client numbers it). */
 type JobBody = Job extends infer J ? (J extends Job ? Omit<J, "id"> : never) : never;
 
-function workerRasterizer(): Rasterizer {
+function workerRasterizer(options: RasterizerOptions): Rasterizer {
+  const timeoutMs = options.timeoutMs ?? RASTER_REQUEST_TIMEOUT_MS;
+  const start =
+    options.spawnWorker ??
+    (() => createModuleWorker(new URL("./raster-worker.ts", import.meta.url)));
   let worker: Worker | null = null;
   const pending = new Map<number, Pending>();
   let nextId = 0;
 
   const failAll = (message: string) => {
-    for (const p of pending.values()) p.reject(new Error(message));
+    for (const p of pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error(message));
+    }
     pending.clear();
   };
 
+  /** Stops the worker and rejects everything in flight; the next request
+   *  starts a fresh one. */
+  const reset = (message: string) => {
+    failAll(message);
+    worker?.terminate();
+    worker = null;
+  };
+
   const spawn = (): Worker => {
-    const w = createModuleWorker(new URL("./raster-worker.ts", import.meta.url));
+    const w = start();
     w.onmessage = ({ data }: MessageEvent<RasterResponse>) => {
       const p = pending.get(data.id);
       if (!p) return;
       pending.delete(data.id);
+      clearTimeout(p.timer);
       if ("error" in data) p.reject(new Error(data.error));
       else p.resolve(data.result);
     };
@@ -80,7 +117,9 @@ function workerRasterizer(): Rasterizer {
       w.terminate();
       if (worker === w) worker = null;
     };
-    const module = kitModule(SITE_ROOT);
+    // The page's compiled CanvasKit goes to the page's own worker only (a
+    // given worker is a test's, and needs none).
+    const module = options.spawnWorker ? null : kitModule(SITE_ROOT);
     const init: RasterRequest = {
       op: "init",
       root: SITE_ROOT,
@@ -92,10 +131,19 @@ function workerRasterizer(): Rasterizer {
 
   const request = (body: JobBody, transfer: Transferable[] = []) =>
     new Promise<Result>((resolve, reject) => {
-      worker ??= spawn();
+      const w = (worker ??= spawn());
       const id = ++nextId;
-      pending.set(id, { resolve, reject });
-      worker.postMessage({ ...body, id }, transfer);
+      // A worker that never answers (a load that never settles) would hold
+      // every later frame and snapshot: past the bound it is stopped, and
+      // everything waiting on it fails with why.
+      const timer = setTimeout(() => {
+        if (!pending.has(id) || worker !== w) return;
+        reset(
+          `The raster worker did not answer within ${timeoutMs} ms; it was stopped, and the next picture starts a fresh one.`,
+        );
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      w.postMessage({ ...body, id }, transfer);
     });
 
   return {
@@ -112,9 +160,7 @@ function workerRasterizer(): Rasterizer {
       return (await request({ op: "diff", a, b })) as PixelDiff | null;
     },
     dispose() {
-      failAll("The rasterizer was disposed.");
-      worker?.terminate();
-      worker = null;
+      reset("The rasterizer was disposed.");
     },
   };
 }

@@ -104,3 +104,66 @@ test("diff compares two images off the caller's thread, with the changed areas",
   expect((await raster.diff(a, a))!).toMatchObject({ differing: 0, regions: [] });
   expect(await raster.diff(a, { width: 1, height: 1, rgba: new Uint8Array(4) })).toBeNull();
 });
+
+/** A stand-in raster worker: answers the requests it is told to, ignores
+ *  the rest (a hang), and records what it was sent. */
+class FakeWorker {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { preventDefault(): void; message: string }) => void) | null = null;
+  readonly sent: { op: string; id?: number }[] = [];
+  terminated = false;
+  constructor(readonly hang: boolean) {}
+  postMessage(message: { op: string; id?: number }): void {
+    this.sent.push(message);
+    if (this.hang || message.op === "init") return;
+    const reply = { id: message.id, result: new Uint8Array([1, 2, 3]) };
+    queueMicrotask(() => this.onmessage?.({ data: reply }));
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+test("a hung raster worker times out: in-flight requests reject, it is stopped, and the next request gets a fresh one", async () => {
+  const spawned: FakeWorker[] = [];
+  const worker = createRasterizer({
+    timeoutMs: 30,
+    spawnWorker: () => {
+      const w = new FakeWorker(spawned.length === 0);
+      spawned.push(w);
+      return w as unknown as Worker;
+    },
+  });
+  const image: RasterImage = { width: 1, height: 1, rgba: new Uint8Array(4) };
+  const settled = await Promise.allSettled([worker.encodePng(image), worker.encodePng(image)]);
+  for (const s of settled) {
+    expect(s.status).toBe("rejected");
+    expect(String((s as PromiseRejectedResult).reason)).toMatch(/did not answer within 30 ms/);
+  }
+  expect(spawned.length).toBe(1);
+  expect(spawned[0]!.terminated).toBe(true);
+  // The next request respawns, and is answered.
+  expect(Array.from(await worker.encodePng(image))).toEqual([1, 2, 3]);
+  expect(spawned.length).toBe(2);
+  expect(spawned[1]!.sent.map((m) => m.op)).toEqual(["init", "encode"]);
+  worker.dispose();
+});
+
+test("an answered request clears its timeout: the worker is kept", async () => {
+  const spawned: FakeWorker[] = [];
+  const worker = createRasterizer({
+    timeoutMs: 20,
+    spawnWorker: () => {
+      const w = new FakeWorker(false);
+      spawned.push(w);
+      return w as unknown as Worker;
+    },
+  });
+  const image: RasterImage = { width: 1, height: 1, rgba: new Uint8Array(4) };
+  await worker.encodePng(image);
+  await new Promise((r) => setTimeout(r, 50));
+  await worker.encodePng(image);
+  expect(spawned.length).toBe(1);
+  expect(spawned[0]!.terminated).toBe(false);
+  worker.dispose();
+});

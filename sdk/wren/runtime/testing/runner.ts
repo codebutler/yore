@@ -267,7 +267,10 @@ let runsPending = 0;
  *  one for every run on this page, its worker started on the first frame
  *  drawn and kept, so a run does not pay for a fresh CanvasKit and its fonts
  *  inside its first test's time limit. A failed load is tried again on the
- *  next request (raster.ts). */
+ *  next request, and a worker that does not answer within
+ *  RASTER_REQUEST_TIMEOUT_MS (under a test's limit) is stopped and replaced
+ *  by the next request (raster.ts), so a hang fails one test, not every
+ *  later one. */
 let sharedRaster: Rasterizer | null = null;
 
 /** One test's TestingContext and what it booted. */

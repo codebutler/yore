@@ -148,6 +148,21 @@
     <content type="text/markdown" src="2026-10-13-one-desktop-input-route.md"/>
   </entry>
   <entry>
+    <title>A feature the reference didn&#39;t have: dragging text in Page</title>
+    <id>2026-10-13-page-text-drag-and-drop</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-13-page-text-drag-and-drop.md"/>
+    <published>2026-10-13T16:22:14Z</published>
+    <updated>2026-10-13T16:22:14Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="page"/>
+    <category term="rich-text"/>
+    <category term="skia"/>
+    <category term="drag-and-drop"/>
+    <summary>Page now drags selected text to a new place, in the browser and on the native Skia desktop, by the same rules. The browser was supposed to be the reference, but it had quietly lost text drag when its editor moved onto the shared editing owner.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-13-page-text-drag-and-drop.md"/>
+  </entry>
+  <entry>
     <title>Slide stops being a renderer: a card stack made of ordinary widgets</title>
     <id>2026-10-13-slide-from-toolkit-widgets</id>
     <link rel="alternate" type="text/markdown" href="2026-10-13-slide-from-toolkit-widgets.md"/>

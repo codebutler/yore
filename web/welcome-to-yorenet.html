@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Welcome to YoreNet</title>
+    <link rel="stylesheet" href="/.yore/fonts.css" />
+    <style>
+      /* The system's own welcome page, served from /System/Web by the local
+         gateway. Colours come from the theme variables the gateway's reader
+         sheet defines (--c-accent, --c-fg, --bg-window …), so the page
+         follows dark mode and the user's accent. */
+      :root {
+        --ink: rgb(var(--c-fg, 20 30 45));
+        --dim: rgb(var(--c-fg, 20 30 45) / 0.68);
+        --accent: rgb(var(--c-accent, 30 90 200));
+        --wash: rgb(var(--c-accent, 30 90 200) / 0.1);
+        --rule: rgb(var(--c-accent, 30 90 200) / 0.35);
+        --paper: var(--bg-window, #f2f6fa);
+        --well: var(--bg-button, #e4ecf5);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--well);
+      }
+      body {
+        margin: 0;
+        padding: 18px 14px 32px;
+        color: var(--ink);
+        font: 18px/1.2 "VT323", monospace;
+        letter-spacing: 0.02em;
+      }
+      b {
+        font-weight: 400;
+        color: var(--accent);
+      }
+      .page {
+        max-width: 860px;
+        margin: 0 auto;
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        box-shadow: 4px 4px 0 rgb(var(--c-accent, 30 90 200) / 0.18);
+      }
+
+      /* ── Masthead ─────────────────────────────────────────────── */
+      .masthead {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 18px 22px 16px;
+        background:
+          repeating-linear-gradient(
+            0deg,
+            rgb(var(--c-accent, 30 90 200) / 0.06) 0 1px,
+            transparent 1px 4px
+          ),
+          var(--wash);
+        border-bottom: 3px double var(--rule);
+      }
+      .masthead svg {
+        flex: none;
+        width: 112px;
+        height: 84px;
+        image-rendering: pixelated;
+      }
+      .kicker {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      h1 {
+        margin: 2px 0 4px;
+        font: 400 54px/1 "VT323", monospace;
+        letter-spacing: 0.04em;
+        color: var(--accent);
+      }
+      .tagline {
+        margin: 0;
+        font: 24px/1.2 "Instrument Serif", serif;
+        letter-spacing: 0;
+      }
+
+      /* ── Ticker ───────────────────────────────────────────────── */
+      .ticker {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 5px 22px;
+        border-bottom: 1px solid var(--rule);
+        font-size: 15px;
+        color: var(--dim);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .ticker b {
+        color: var(--accent);
+        font-weight: 400;
+        letter-spacing: 0.16em;
+      }
+      .ticker .lamp {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        background: var(--accent);
+        animation: blink 1.4s steps(2) infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0.2;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ticker .lamp {
+          animation: none;
+        }
+      }
+
+      /* ── Columns ──────────────────────────────────────────────── */
+      .columns {
+        display: grid;
+        grid-template-columns: 250px 1fr;
+      }
+      @media (max-width: 620px) {
+        .columns {
+          grid-template-columns: 1fr;
+        }
+        .rail {
+          border-right: 0;
+          border-bottom: 1px solid var(--rule);
+        }
+      }
+      .rail {
+        padding: 16px 16px 20px;
+        border-right: 1px solid var(--rule);
+        background: rgb(var(--c-accent, 30 90 200) / 0.04);
+      }
+      .rail h2,
+      .main h2 {
+        margin: 0 0 8px;
+        font-size: 15px;
+        font-weight: 400;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--accent);
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 3px;
+      }
+      .steps {
+        margin: 0 0 20px;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
+      }
+      .steps li {
+        counter-increment: step;
+        position: relative;
+        padding: 0 0 10px 30px;
+      }
+      .steps li::before {
+        content: counter(step);
+        position: absolute;
+        left: 0;
+        top: 1px;
+        width: 21px;
+        height: 21px;
+        line-height: 20px;
+        text-align: center;
+        color: var(--paper);
+        background: var(--accent);
+      }
+      .rail .note {
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px dashed var(--rule);
+        font-size: 15px;
+        color: var(--dim);
+      }
+
+      .main {
+        padding: 16px 22px 22px;
+      }
+      .lede {
+        margin: 0 0 18px;
+        font-size: 19px;
+      }
+      .lede strong {
+        font-weight: 400;
+        color: var(--accent);
+      }
+      .hint {
+        margin: 0 0 10px;
+        color: var(--dim);
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 12px;
+        margin: 0 0 22px;
+      }
+      .tile {
+        display: block;
+        padding: 10px 12px 11px;
+        border: 1px solid var(--rule);
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .tile .name {
+        display: block;
+        color: var(--accent);
+        font-size: 21px;
+        line-height: 1.1;
+      }
+      .tile .proto {
+        display: block;
+        margin: 1px 0 4px;
+        font: 13px/1.2 "Share Tech Mono", monospace;
+        color: var(--dim);
+      }
+      .tile .what {
+        display: block;
+        font-size: 16px;
+      }
+
+      .compare {
+        width: 100%;
+        margin: 0 0 22px;
+        border-collapse: collapse;
+        font-size: 16px;
+      }
+      .compare th,
+      .compare td {
+        padding: 5px 8px;
+        border: 1px solid var(--rule);
+        text-align: left;
+        vertical-align: top;
+      }
+      .compare th {
+        font-weight: 400;
+        letter-spacing: 0.1em;
+        color: var(--accent);
+        background: var(--wash);
+      }
+      .compare td:first-child {
+        color: var(--dim);
+      }
+
+      .faq dt {
+        color: var(--accent);
+        font-size: 19px;
+      }
+      .faq dd {
+        margin: 0 0 12px 18px;
+      }
+      code {
+        font: 15px "Share Tech Mono", monospace;
+        padding: 0 3px;
+        background: var(--wash);
+      }
+
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 16px;
+        padding: 8px 22px;
+        border-top: 3px double var(--rule);
+        font-size: 15px;
+        color: var(--dim);
+      }
+      .badge {
+        display: inline-block;
+        padding: 0 6px;
+        border: 1px solid var(--rule);
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="masthead">
+        <!-- A modem with its link lamps lit, wired to three neighbours. -->
+        <svg viewBox="0 0 28 21" aria-hidden="true" shape-rendering="crispEdges">
+          <g fill="rgb(var(--c-accent, 30 90 200))">
+            <rect x="0" y="2" width="5" height="4" />
+            <rect x="23" y="0" width="5" height="4" />
+            <rect x="23" y="16" width="5" height="4" />
+            <rect x="5" y="4" width="4" height="1" />
+            <rect x="9" y="5" width="1" height="5" />
+            <rect x="18" y="2" width="5" height="1" />
+            <rect x="18" y="3" width="1" height="7" />
+            <rect x="18" y="13" width="1" height="5" />
+            <rect x="19" y="17" width="4" height="1" />
+            <rect x="4" y="10" width="20" height="1" />
+            <rect x="3" y="11" width="22" height="6" />
+          </g>
+          <g fill="rgb(var(--c-accent, 30 90 200) / 0.25)">
+            <rect x="1" y="3" width="3" height="2" />
+            <rect x="24" y="1" width="3" height="2" />
+            <rect x="24" y="17" width="3" height="2" />
+          </g>
+          <g fill="var(--bg-window, #f2f6fa)">
+            <rect x="5" y="13" width="1" height="2" />
+            <rect x="7" y="13" width="1" height="2" />
+            <rect x="9" y="13" width="1" height="2" />
+            <rect x="11" y="13" width="1" height="2" />
+            <rect x="15" y="12" width="8" height="1" />
+            <rect x="15" y="15" width="8" height="1" />
+          </g>
+          <rect x="3" y="18" width="2" height="1" fill="rgb(var(--c-accent, 30 90 200))" />
+          <rect x="21" y="18" width="2" height="1" fill="rgb(var(--c-accent, 30 90 200))" />
+        </svg>
+        <div>
+          <p class="kicker">Yore Computer &middot; Your first connection</p>
+          <h1>Welcome to YoreNet</h1>
+          <p class="tagline">The network that came with your computer.</p>
+        </div>
+      </header>
+
+      <div class="ticker" role="note">
+        <span class="lamp" aria-hidden="true"></span>
+        <b>ON LINE</b>
+        <span>No sign-up &middot; No monthly fee &middot; No head office &middot; Just you and your neighbors</span>
+      </div>
+
+      <div class="columns">
+        <aside class="rail">
+          <h2>Getting started</h2>
+          <ol class="steps">
+            <li>Look for the <b>modem</b> in the tray, by the clock. Click it to come online.</li>
+            <li>Pick a screen name in <b>Settings &rsaquo; YoreNet</b>. That's how your neighbors will see you.</li>
+            <li>Drop something in your <b>Shared</b> folder, so there's something to visit.</li>
+            <li>Say hello in <b>Buzz</b>.</li>
+          </ol>
+          <p class="note">
+            You don't need an account. Your computer made you a key the first time it started up,
+            and that key is your address, your signature and your mailbox.
+          </p>
+        </aside>
+
+        <main class="main">
+          <p class="lede">
+            Most networks put a company in the middle. YoreNet puts <strong>your computer</strong>
+            there. Your computer is a server, a post office and a newsstand, and so is every
+            computer you meet. Nobody hands out the addresses or keeps the switchboard. Nobody
+            can switch it off.
+          </p>
+
+          <h2>On YoreNet today</h2>
+          <p class="hint">Each of these is a program on your computer. Look for them in the Start menu, most of them under Internet.</p>
+          <div class="tiles">
+            <div class="tile">
+              <span class="name">Surf the YoreNet web</span>
+              <span class="proto">Surf &middot; yore://</span>
+              <span class="what">Visit other people's sites. You're on one of them now.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Build your own site</span>
+              <span class="proto">Spin &middot; /Home/Site</span>
+              <span class="what">It's served from your own computer. Write it, publish it, done.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Neighbors</span>
+              <span class="proto">Desktop &middot; yfp://</span>
+              <span class="what">Browse the folders people near you have shared.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Chat with Buzz</span>
+              <span class="proto">Buzz &middot; Yore Chat Protocol</span>
+              <span class="what">Instant messages, buddy lists and open rooms.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Send YorePost</span>
+              <span class="proto">Mail &middot; YorePost</span>
+              <span class="what">Every letter is signed and sealed, and it goes straight to the recipient's computer.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Read the news</span>
+              <span class="proto">Beacon &middot; YoreNews</span>
+              <span class="what">Beacon carries the feeds your neighbors publish.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Pass files along</span>
+              <span class="proto">Wire &middot; YoreWire</span>
+              <span class="what">Send a file from your computer to theirs.</span>
+            </div>
+            <div class="tile">
+              <span class="name">Work together</span>
+              <span class="proto">Text, Page, Sheet, Brush &middot; YoreLink</span>
+              <span class="what">Invite someone into a document and edit it together, at the same time.</span>
+            </div>
+          </div>
+
+          <h2>How YoreNet is different</h2>
+          <table class="compare">
+            <tr>
+              <th></th>
+              <th>An online service</th>
+              <th>YoreNet</th>
+            </tr>
+            <tr>
+              <td>Joining</td>
+              <td>Install the disc, choose a plan, give your card number</td>
+              <td>You were on it before you opened this page</td>
+            </tr>
+            <tr>
+              <td>Your address</td>
+              <td>Given to you by the company</td>
+              <td>A key your own computer made</td>
+            </tr>
+            <tr>
+              <td>Your homepage</td>
+              <td>A few megabytes on their server</td>
+              <td>A folder on your disk</td>
+            </tr>
+            <tr>
+              <td>Where mail waits</td>
+              <td>In their mailbox</td>
+              <td>In yours</td>
+            </tr>
+            <tr>
+              <td>When it closes</td>
+              <td>Everything goes with it</td>
+              <td>It doesn't</td>
+            </tr>
+          </table>
+
+          <h2>Questions</h2>
+          <dl class="faq">
+            <dt>Who runs YoreNet?</dt>
+            <dd>Everyone who's online. When you visit someone's site, their computer answers you, not a company's.</dd>
+            <dt>What's my address?</dt>
+            <dd>
+              Your screen name and your key. Your site is <code>yore://</code> followed by your
+              computer's name. Look under <b>Settings &rsaquo; YoreNet</b>.
+            </dd>
+            <dt>Does anyone see my files?</dt>
+            <dd>Only what you put in <b>Shared</b> or publish to your site. Everything else stays yours.</dd>
+            <dt>What if I'm offline?</dt>
+            <dd>Your computer works just the same, and this page still opens. It lives on your disk, at <code>/System/Web</code>.</dd>
+          </dl>
+        </main>
+      </div>
+
+      <footer>
+        <span>Welcome to YoreNet &middot; on this computer since the day it started up</span>
+        <span class="badge">Best viewed in Surf</span>
+      </footer>
+    </div>
+  </body>
+</html>

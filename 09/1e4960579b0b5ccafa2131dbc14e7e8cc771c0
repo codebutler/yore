@@ -1,0 +1,26 @@
+sdk/platform/renderer/skia-rich-profile.ts
+  s_3a0b4a77d4a2ec::t_c3de932427deb7 26,626-630
+sdk/platform/renderer/rich-table-grid.ts
+  s_3a0b4a77d4a2ec::t_c3de932427deb7 1-49
+sdk/platform/renderer/rich-table-grid.test.ts
+  s_3a0b4a77d4a2ec::t_c3de932427deb7 1-29,32-33
+  s_3a0b4a77d4a2ec::t_ad84d1c01a49d1 30-31
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_12a6b4e915d83e 4334-4351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "091e4960579b0b5ccafa2131dbc14e7e8cc771c0",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

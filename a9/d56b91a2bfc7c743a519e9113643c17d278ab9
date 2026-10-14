@@ -1,0 +1,82 @@
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_3cca417a7f48bc 59,280-282,320,799,801,804,808-809,881
+sdk/wren/generated/system/testing/FrameText.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-20
+sdk/wren/generated/system/testing/FrameLine.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-20
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_f7e94c3ac5b225 15,103-164
+  s_6a0096c796d23b::t_2d871485f07a8e 165-168
+sdk/platform/drawing/thread.ts
+  s_6a0096c796d23b::t_5570c4754eaae1 13,108-116
+sdk/wren/generated/system/testing/FrameCircle.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-19
+sdk/system/testing/internal/frame.ts
+  s_6a0096c796d23b::t_ce53e28587b9fe 1-89
+sdk/wren/generated/system/testing/FrameRect.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-22
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_3a18c1b07a2bed 1538-1597
+  s_6a0096c796d23b::t_492b96c05b9897 1208
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 43,46,61,318-336,364-473,475-479,481-599
+  s_6a0096c796d23b::t_3bb81748b1cbc8 474,480
+  s_6a0096c796d23b::t_23603ef7616983 600
+sdk/wren/generated/system/testing/index.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 7,17-21,25,35-39,42,49,59-63
+sdk/wren/worker-client.ts
+  s_6a0096c796d23b::t_0a03ebfb173d45 4,79-84,126,228-234,399-407
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_6a0096c796d23b::t_4975ad2bb7a908 11-13,23,31,43
+  s_6a0096c796d23b::t_88e0c7256c78f8 74-75,84
+  s_6a0096c796d23b::t_fd08a29e7e3772 60-73,76-83,85-86
+sdk/wren/generated/system/testing/TestForm.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 6,96-101
+  s_6a0096c796d23b::t_e3f1261ea4a4e9 102-103
+sdk/wren/worker-protocol.ts
+  s_6a0096c796d23b::t_5570c4754eaae1 6,44-47,60-61
+sdk/wren/generated/system/testing/FrameSize.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-14
+sdk/wren/runtime/test-painter.test.ts
+  s_6a0096c796d23b::t_0ecfd5b19f056a 10-11,97-117,124-126
+  s_6a0096c796d23b::t_58f6dc530ea3d3 118-123
+  s_6a0096c796d23b::t_e0444a42843cef 127-128
+sdk/system/testing/internal/frame.test.ts
+  s_6a0096c796d23b::t_9ea151a2b9cacc 1-75
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_3b41fad5968b59 65-68,77-108,220-301
+sdk/wren/runtime/testing/form-driver.ts
+  s_6a0096c796d23b::t_c1abed73560bbb 74,77
+  s_6a0096c796d23b::t_f17bd6bc60f8f3 11-14,19,21-22,35-41,45,52-56,60,64-73,75-76,78-82,109,196-200,207,213,250-252,269
+sdk/wren/generated/system/testing/TestFrame.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 1-73
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_cf4f30cbbba89b 15-27,44-46
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_3b41fad5968b59 7192,7196-7209,7280-7325
+  s_6a0096c796d23b::t_099946281ba081 7326
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_cef7b7382508ff 418,423-430,1404-1407,1411-1412,1416-1418,1421-1426,1444,1448,1457-1458,1460,1694-1695
+  s_6a0096c796d23b::t_0f94aab1a45651 416-417,1433-1436,1439,1442,1445,1696-1697,1704
+  s_6a0096c796d23b::t_011b61960105cf 1408-1410,1413-1415,1419-1420
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_3b41fad5968b59 10,48-51,63-87,203
+sdk/wren/vm-worker.ts
+  s_6a0096c796d23b::t_0a03ebfb173d45 6-7,60-72,84-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9d56b91a2bfc7c743a519e9113643c17d278ab9",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

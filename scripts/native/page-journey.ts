@@ -57,7 +57,10 @@ export async function startPageJourney(
   await desktop.ready;
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
-    { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
+    {
+      SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
+      SDL_SetModState: { args: [FFIType.u16], returns: FFIType.void },
+    },
   );
   // SDL reads a text event's string when the desktop polls it: keep each
   // buffer alive for the whole journey.
@@ -215,6 +218,9 @@ export async function startPageJourney(
     capture,
     pointAt,
     openPage,
+    /** Holds modifiers (SHIFT/ALT/GUI) for mouse events, which read SDL's
+     *  modifier state rather than any key event; 0 lets them go. */
+    holdModifiers: (mask: number) => sdl.symbols.SDL_SetModState(mask),
     find,
     dispose,
   };

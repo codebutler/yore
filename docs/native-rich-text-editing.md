@@ -4222,6 +4222,40 @@ offset so it fails once the patch lands.
   The pages are 2x raster images (vector PDF needs Skia's PDF backend, which
   the native build leaves out: `skia_enable_pdf = false`).
 
+## Text drag and drop (step 3e)
+
+Browser Page had no text drag and drop: the shared owner's view is a passive
+projection over a hidden input receiver, and the editor's pointerdown
+prevents the browser's own drag. So this is new in both renderers, with one
+set of rules.
+
+- **The edit** (`sdk/gui/internal/rich-text/drag-move.ts`,
+  `move-selection` in the editing contract): the selection's content is
+  pasted at the drop offset as the document's own markup (marks, links and
+  colours travel), then, for a move, the source is deleted. Inserting first
+  keeps offsets before the source valid. One undo step, "Drop", with the
+  dropped content selected. A move onto the selection itself changes
+  nothing. The emptied mark a moved word leaves (`<b></b>`) is what Cut
+  leaves today: the same delete path.
+- **The gesture** (`sdk/platform/renderer/rich-text-drag.ts`): a plain single
+  press over the painted selection of an editable document arms a drag;
+  4px of travel starts it; the release drops at the caret position under the
+  pointer; Option or Ctrl at the release copies; Escape ends the drag where
+  it began. A press that never moves is a click (the caret goes there).
+  Accepted drops report `insertFromDrop`.
+- **Skia** paints a drop caret beside the selection (`setDropPoint`); **DOM**
+  moves the receiver's caret to the drop point while dragging.
+- **Verified** in both: `scripts/native/page-drag-gpu.test.ts` and the drag
+  half of `docs/repros/page-editing-browser.ts` end in the same documents
+  (move, undo, click without moving, Option copy, Escape).
+- **Not done:** a release outside the text drops at the nearest caret
+  position; text cannot be dragged out of the editor to another widget or
+  app.
+- **Files** (decided, Goal box 9): a generic drop contract on both
+  renderers lets any window accept dragged VFS files (Filer → window,
+  native included); Page turns a dropped image into an inline image object
+  and any other file into a link. Not built yet.
+
 ## Goal progress and how to resume
 
 Kept current at the end of every step so a fresh agent can resume from this
@@ -4229,9 +4263,9 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
-counts, the document window natively, Skia form controls, hugging rows) is
-`feat/page-skia-exports`. Work continues on branches from main (or stacked
+tables and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts,
+the document window natively, Skia form controls, hugging rows) — merged.
+3e (text drag and drop) is #1676, `feat/page-skia-drag`. Work continues on branches from main (or stacked
 on the open step), one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
@@ -4248,8 +4282,8 @@ whole desktop. Nothing is open for Eric.
   only the intended Select/field changes; the sweep is now
   `scripts/native/app-sweep.ts` (one desktop process per app; diff two runs
   with `scripts/visual/png-diff.mjs`).
-- **#1676** (3e, text drag and drop, `feat/page-skia-drag`): open,
-  auto-merge on.
+- **#1676** (3e, text drag and drop) merged.
+- **#1677** (step 4, native Print) open, auto-merge on.
 - **Step 4, native Print** (`feat/page-native-print`): see "Native Print
   (step 4)". The FFI library for it is built into
   `~/Library/Caches/Yore Native/pc-agent-ffi-print` by
@@ -4271,8 +4305,8 @@ whole desktop. Nothing is open for Eric.
 
 | Box | State |
 |---|---|
-| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
-| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Left: drag and drop of text/files (new for both renderers). |
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly; decided (box 9): normalize it in shared code and admit colspan/rowspan — next step. |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a generic drop contract (Eric's ruling, box 9). |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |

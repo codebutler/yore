@@ -1,0 +1,41 @@
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_400154c13ce3c7 80-84
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_1be819020f244a 473-520,522-531
+  s_6a0096c796d23b::t_d20967cc30c70b 14-22,38-46,81,87-89,145-156,159-162,180-185,187-210,263,296-298,321
+  s_6a0096c796d23b::t_000e197ce7914f 583-586
+  s_6a0096c796d23b::t_c83ff63b0bbce4 543-582,587-589,605,607
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_400154c13ce3c7 39,187-189,250-258
+sdk/wren/runtime/testing/form-driver.ts
+  s_6a0096c796d23b::t_41db1862e00cf5 15-20,22-29,81-82,112
+  s_6a0096c796d23b::t_b2024303189aa6 1-14,21,30-80,83-111,113-124
+sdk/wren/runtime/testing/fakes.test.ts
+  s_6a0096c796d23b::t_0e99d3d6135f3c 42,45-46,50-53,55-57
+  s_6a0096c796d23b::t_43c493a61ed80c 39-41,43-44,47-49,54,58-59
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_6a0096c796d23b::t_c83ff63b0bbce4 53
+  s_6a0096c796d23b::t_14436b48d3f7f2 1-26,31-52,54-57
+  s_6a0096c796d23b::t_ec5e70aa095dfd 27-30
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_39520e092cdbc7 733-765
+  s_6a0096c796d23b::t_4e114fa6e8954f 2-4,572-628,660-732
+  s_6a0096c796d23b::t_b46821eea3d3a9 629-659
+  s_6a0096c796d23b::t_c8e5d5cd2edb38 766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8efdbc41fe87dbb205bc1ef6eb4af3360b3ac2f9",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

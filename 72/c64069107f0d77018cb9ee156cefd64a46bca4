@@ -1,0 +1,19 @@
+blog/2026-10-14-a-print-shrunk-by-an-invisible-box.md
+  s_ebb24d71a69d08::t_009ba1eb0e36eb 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72c64069107f0d77018cb9ee156cefd64a46bca4",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

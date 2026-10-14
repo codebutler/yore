@@ -3,6 +3,7 @@
 import {
   APPS,
   killApp,
+  retireApp,
   registerProvidedApp,
   unregisterProvidedApp,
   type AppManifest,
@@ -177,6 +178,18 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
     appsWatch.cancel();
     installedWatch.cancel();
     await running?.catch(() => {});
+    // The desktop is closing: let each running app finish quitting (its last
+    // saves) before its registration goes. A file removed while the desktop
+    // runs still ends its apps at once (remove).
+    await Promise.all(
+      [...installed.values()].flatMap((old) =>
+        old.ids.map((id) =>
+          retireApp(id).catch((error: unknown) =>
+            console.error("[installed-apps] quit on shutdown failed:", id, error),
+          ),
+        ),
+      ),
+    );
     for (const [path, old] of installed) remove(path, old.ids);
   };
   try {

@@ -6,6 +6,9 @@ import {
   PAGE_OBJECTS_FIXTURE,
   PAGE_EXPORT_FIXTURE,
   PAGE_TABLES_FIXTURE,
+  PAGE_SPANS_FIXTURE,
+  PAGE_SPANS_PROBES,
+  PAGE_SPANS_BROWSER,
 } from "../../docs/repros/page-blocks-fixture.ts";
 
 // Page on the Skia renderer draws every block and inline mark Page makes —
@@ -109,6 +112,46 @@ gpu(
       page.driver!.formatBlock("P");
       await settle();
       expect(read("read-html")).toEndWith("<p>After</p>");
+    } finally {
+      await j.dispose();
+    }
+  },
+  120_000,
+);
+
+gpu(
+  "Page draws merged table cells (colspan, rowspan) where browser Page does",
+  async () => {
+    const j = await startPageJourney(library!, "page-spans-gpu");
+    const { settle, capture, read } = j;
+    try {
+      await j.openPage("/Home/Documents/Spans.page", PAGE_SPANS_FIXTURE);
+      const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+      const { getWindowInstance } =
+        await import("../../sdk/system/windows/internal/window-instance.ts");
+      const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+      const page = getAllInstanceWindows("page")
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey))
+        .find(Boolean);
+      if (!page) throw new Error("Missing Page window");
+      page.win.move(120, 40, 720, 1000);
+      await settle();
+      expect(j.editor().port.refusal).toBeNull();
+      await capture(shots, "page-spans");
+      const flat = read("read-offset-text");
+      const { tree, id } = j.editor();
+      const box = tree.rect(id)!;
+      const out: Record<string, [number, number]> = {};
+      for (const probe of PAGE_SPANS_PROBES) {
+        const at = await j.pointAt(flat.indexOf(probe) + 1);
+        out[probe] = [+(at.x - 1 - box.left).toFixed(2), +(at.y - box.top).toFixed(2)];
+      }
+      if (process.env.YORE_PAGE_BLOCKS_PROBE) console.log(JSON.stringify(out));
+      // Within the text layout tolerance of the browser's places.
+      for (const probe of PAGE_SPANS_PROBES) {
+        expect(Math.abs(out[probe][0] - PAGE_SPANS_BROWSER[probe][0])).toBeLessThan(2.5);
+        expect(Math.abs(out[probe][1] - PAGE_SPANS_BROWSER[probe][1])).toBeLessThan(2.5);
+      }
     } finally {
       await j.dispose();
     }

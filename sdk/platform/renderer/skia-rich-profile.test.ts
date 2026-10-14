@@ -22,7 +22,6 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
     editingLayoutAsync: async () => unexpected(),
   };
   for (const [source, error] of [
-    ['<table><tr><td colspan="2">cell</td></tr></table>', "attribute is not implemented: colspan"],
     ["<p>first <code>code</code></p>", "layout is not implemented for CODE"],
     ['<p style="padding-left:12px">indented</p>', "style is not implemented: padding-left"],
     ['<ol type="a"><li>lettered</li></ol>', "attribute is not implemented: type"],

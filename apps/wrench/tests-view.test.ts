@@ -3,7 +3,7 @@ import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.
 import { root } from "../../sdk/std/signal.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
-import { Button } from "../../sdk/gui/toolkit.ts";
+import { Button, Canvas, Slider } from "../../sdk/gui/toolkit.ts";
 import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { SnapshotEntry, SnapshotImage } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
@@ -113,7 +113,7 @@ test("a row's snapshots are reviewed in the detail pane; Accept, Reject and Acce
   dispose();
 });
 
-test("accepting one of a row's snapshots keeps the other's view, mode and all", () => {
+test("accepting one of a row's snapshots keeps the other's view live, mode and all", async () => {
   release = bindTestStorage(new Map());
   const { model, view, dispose } = root((dispose) => {
     const model = createTestsModel();
@@ -135,7 +135,8 @@ test("accepting one of a row's snapshots keeps the other's view, mode and all", 
     });
     return { model, view, dispose };
   });
-  view.root.mount(new RecordingRenderer(), "root");
+  const renderer = new RecordingRenderer();
+  view.root.mount(renderer, "root");
   const entry = (name: string): SnapshotEntry => ({
     name,
     status: "different",
@@ -163,5 +164,20 @@ test("accepting one of a row's snapshots keeps the other's view, mode and all", 
   expect(views()).toEqual([second]);
   expect(second.getMode()).toBe("zoom");
   expect(second.lifecycle).toBe("mounted");
+  // The kept view still responds: a new mode rebuilds its stage (Onion skin's
+  // slider, one picture) and writes it.
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+  await settle();
+  const writes = () =>
+    renderer.commands.filter((c) => c.type === "canvas-surface" && c.action.type === "write-pixels")
+      .length;
+  const before = writes();
+  second.mode("onion");
+  await settle();
+  expect(all(second).some((n) => n instanceof Slider)).toBe(true);
+  expect(all(second).filter((n) => n instanceof Canvas)).toHaveLength(1);
+  expect(writes() - before).toBe(1);
   dispose();
 });

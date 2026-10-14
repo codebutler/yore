@@ -31,6 +31,7 @@ import {
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
 import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
+import { root as reactiveRoot } from "../../sdk/std/signal.ts";
 import type { Color } from "../../sdk/std/color.ts";
 import type { SnapshotEntry } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestRow, TestRowStatus, TestsModel } from "./tests-model.ts";
@@ -293,19 +294,29 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     readonly caption: Text;
     readonly view: ImageDiffView;
     entry: SnapshotEntry;
+    /** Ends the review's reactive root. */
+    readonly dispose: () => void;
   }
   let reviews = new Map<string, Review>();
   let reviewedId: string | null = null;
   let reviewedRow: TestRow | null = null;
-  const reviewOf = (entry: SnapshotEntry): Review => {
-    const caption = new Text("").style("section");
-    const view = new ImageDiffView()
-      .onAccept(() => reviewedRow && opts.onAcceptSnapshot(reviewedRow, entry.name))
-      .onReject(() => reviewedRow && opts.onRejectSnapshot(reviewedRow, entry.name))
-      .h(420)
-      .flexNone();
-    const section = new Box().flexCol().gap(4).children([caption, view]);
-    return { section, caption, view, entry };
+  // Each review lives in a reactive root of its own: made inside the
+  // effect below, its view's effects would otherwise belong to that effect
+  // and be disposed on its next run (a kept view would stop responding).
+  const reviewOf = (entry: SnapshotEntry): Review =>
+    reactiveRoot((dispose) => {
+      const caption = new Text("").style("section");
+      const view = new ImageDiffView()
+        .onAccept(() => reviewedRow && opts.onAcceptSnapshot(reviewedRow, entry.name))
+        .onReject(() => reviewedRow && opts.onRejectSnapshot(reviewedRow, entry.name))
+        .h(420)
+        .flexNone();
+      const section = new Box().flexCol().gap(4).children([caption, view]);
+      return { section, caption, view, entry, dispose };
+    });
+  const drop = (review: Review) => {
+    review.section.dispose();
+    review.dispose();
   };
   const show = (review: Review, entry: SnapshotEntry) => {
     review.entry = entry;
@@ -317,8 +328,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   snapshotsBox.own(
     effect(() => {
       const row = selected.get();
-      // Built untracked: nothing a view reads while it is made may re-run
-      // this effect (which would dispose the views it shows).
+      // Built untracked: nothing a view reads while it is made re-runs this.
       untrack(() => {
         reviewedRow = row;
         const id = row?.id ?? null;
@@ -331,12 +341,15 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
           next.set(entry.name, review);
         }
         snapshotsBox.replaceChildren([...next.values()].map((r) => r.section));
-        for (const [name, review] of reviews)
-          if (next.get(name) !== review) review.section.dispose();
+        for (const [name, review] of reviews) if (next.get(name) !== review) drop(review);
         reviews = next;
       });
     }),
   );
+  snapshotsBox.own(() => {
+    for (const review of reviews.values()) drop(review);
+    reviews = new Map();
+  });
   const notRun = new Text("Not run yet.")
     .foreground(foregroundColor(0.6))
     .bindVisible(computed(() => selected.get() !== null && !selected.get()!.result));

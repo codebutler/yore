@@ -35,7 +35,11 @@ export const SHIFT = 0x0001,
   ALT = 0x0100,
   GUI = 0x0400;
 
-export async function startPageJourney(library: string, name: string) {
+export async function startPageJourney(
+  library: string,
+  name: string,
+  options: { readonly printDestination?: string } = {},
+) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
   const profile = await mkdtemp(join(tmpdir(), `yore-${name}-`));
@@ -43,7 +47,12 @@ export async function startPageJourney(library: string, name: string) {
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library, profile, bootUser: "Page Test" });
+  const desktop = await startNativeDesktop({
+    library,
+    profile,
+    bootUser: "Page Test",
+    printDestination: options.printDestination,
+  });
   // Apps register from their installed files during boot (#1651).
   await desktop.ready;
   const sdl = dlopen(

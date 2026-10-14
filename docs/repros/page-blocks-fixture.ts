@@ -112,3 +112,12 @@ export const PAGE_EXPORT_FIXTURE =
   "<ul><li>one</li><li>two</li></ul><blockquote>quoted</blockquote><pre>code  kept</pre>" +
   "<table><tbody><tr><th>H1</th><th>H2</th></tr><tr><td>a</td><td>b</td></tr></tbody></table>" +
   '<p>Art <img src="img/clipart/cat.svg" alt="Cat" class="clipart" data-clipart-id="cat"> end</p>';
+
+/** The print journey's document: a heading and 80 paragraphs, three letter
+ *  pages when browser Page prints it (`docs/repros/page-print.mjs`). */
+export const PAGE_PRINT_FIXTURE =
+  "<h1>Printed</h1>" +
+  Array.from({ length: 80 }, (_, index) => `<p>Paragraph ${index + 1} of the printed document.</p>`).join(
+    "",
+  );
+export const PAGE_PRINT_BROWSER_PAGES = 3;

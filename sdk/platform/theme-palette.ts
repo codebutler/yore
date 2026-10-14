@@ -179,6 +179,34 @@ export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemeP
   };
 }
 
+/** The palette a print uses, whatever the desktop's theme and accent: ink
+ *  and paper. Foreground and accent (text, borders, rules, washes) are
+ *  black, the surfaces white, and the status colours keep their light-theme
+ *  inks. The DOM's print sheet re-points its theme tokens at the same values
+ *  (`dom/print-styles.ts`); a raster print resolves through this. */
+export function printPalette(): ThemePalette {
+  const ink = { rgb: [0, 0, 0] as const, opacity: 1 };
+  const paper = { rgb: [255, 255, 255] as const, opacity: 1 };
+  const status = THEME_PALETTES.light.colors;
+  const rgb = (channels: Rgb): RgbColor => ({ rgb: [...channels], opacity: 1 });
+  return {
+    accent: ink,
+    foreground: ink,
+    background: paper,
+    window: paper,
+    button: paper,
+    input: paper,
+    start: paper,
+    paper: CLEAR,
+    ink,
+    paperLine: CLEAR,
+    warning: rgb(status.warning),
+    share: rgb(status.share),
+    success: rgb(status.success),
+    danger: rgb(status.danger),
+  };
+}
+
 function mixRgb(top: Rgb, bottom: Rgb, amount: number): Rgb {
   return [
     Math.round(top[0] * amount + bottom[0] * (1 - amount)),

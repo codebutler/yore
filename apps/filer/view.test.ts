@@ -44,7 +44,7 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
     onNewTab() {},
     onCloseTab() {},
     onAdoptTab() {},
-    windowHost: { async open() {} },
+    windowHost: () => {},
     preview: new Box(),
   });
 
@@ -86,7 +86,7 @@ test("Filer keeps composed folder glyphs in its tree", () => {
     onNewTab() {},
     onCloseTab() {},
     onAdoptTab() {},
-    windowHost: { async open() {} },
+    windowHost: () => {},
     preview: new Box(),
   });
 

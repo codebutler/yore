@@ -7,7 +7,6 @@ import type {
   RenderResult,
   ThemeColor,
 } from "../types.ts";
-import type { CanvasImage } from "../canvas-values-contract.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "../canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
@@ -228,6 +227,8 @@ export class DomCanvasSurface {
   command(action: CanvasSurfaceAction): RenderResult {
     validateCanvasSurfaceAction(this.profile, action);
     switch (action.type) {
+      case "drawing-picture":
+        throw new Error("Canvas: this surface draws in its transferred worker");
       case "set-backing":
         this.#setBacking(action.width, action.height);
         return { type: "none" };
@@ -250,6 +251,7 @@ export class DomCanvasSurface {
           (value) => computedRgba(this.#element, value),
         );
       }
+      case "begin-drawing":
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
@@ -266,7 +268,9 @@ export class DomCanvasSurface {
           displayPaced: hostsEnabled(),
         };
         registerCanvasWorkerTransfer(transfer, canvas);
-        return { type: "canvas-transfer", transfer };
+        return action.type === "begin-drawing"
+          ? { type: "canvas-drawing", target: transfer }
+          : { type: "canvas-transfer", transfer };
       }
       case "worker-frame-committed":
         // The worker's draws never touch the main thread, so under permanent
@@ -296,10 +300,6 @@ export class DomCanvasSurface {
       case "stop-mirror":
         this.#stopMirror?.();
         this.#stopMirror = null;
-        return { type: "none" };
-      case "blit-image":
-        this.#ensureNativeContext().drawImage(materializeImage(action.image), action.x, action.y);
-        invalidateHostedDescendant(this.#element);
         return { type: "none" };
       case "blit-pixels":
         const data = action.data;
@@ -347,8 +347,10 @@ export class DomCanvasSurface {
         this.#setBacking(width, height);
         const context = this.#ensureNativeContext();
         context.save();
-        context.translate(width, 0);
-        context.scale(-1, 1);
+        if (action.mirror) {
+          context.translate(width, 0);
+          context.scale(-1, 1);
+        }
         context.drawImage(drawableFrameSource(action.frame), 0, 0, width, height);
         context.restore();
         const image = context.getImageData(0, 0, width, height);
@@ -402,24 +404,24 @@ export class DomCanvasSurface {
         context.restore();
         return { type: "none" };
       }
-      case "camera-snapshot": {
-        const src = this.#element.toDataURL("image/jpeg", 0.9);
-        return {
-          type: "canvas-image",
-          image: { type: "image", src, width: this.#element.width, height: this.#element.height },
-        };
+      case "camera-pixels": {
+        const { width, height } = this.#element;
+        const image = this.#ensureNativeContext().getImageData(0, 0, width, height);
+        return { type: "canvas-pixels", pixels: { width, height, data: image.data } };
       }
       case "camera-mask": {
         const context = this.#ensureNativeContext();
         const width = this.#element.width;
         context.save();
         context.globalCompositeOperation = "destination-in";
-        context.translate(width, 0);
-        context.scale(-1, 1);
+        if (action.mirror) {
+          context.translate(width, 0);
+          context.scale(-1, 1);
+        }
         context.drawImage(drawableFrameSource(action.mask), 0, 0, width, this.#element.height);
         context.restore();
         context.globalCompositeOperation = "destination-over";
-        context.fillStyle = "#00b140";
+        context.fillStyle = resolveCanvasColor(this.#element, action.background);
         context.fillRect(0, 0, width, this.#element.height);
         context.globalCompositeOperation = "source-over";
         return { type: "none" };
@@ -548,9 +550,4 @@ export class DomCanvasSurface {
       };
     });
   }
-}
-function materializeImage(image: CanvasImage): CanvasImageSource {
-  const native = new Image();
-  native.src = image.src;
-  return native;
 }

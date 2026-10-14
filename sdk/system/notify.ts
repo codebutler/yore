@@ -224,7 +224,7 @@ function buildToast(opts: { title?: string } = {}): {
   };
 
   toast.onClick(dismiss);
-  requestAnimationFrame(() => toast.opacity(1).translate(0, 0));
+  toast.own(desktopEnvironment().services.scheduler.frame(() => toast.opacity(1).translate(0, 0)));
   return { toast, body, dismiss };
 }
 

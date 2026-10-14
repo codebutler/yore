@@ -12,8 +12,10 @@ export {
   type DocumentLayoutGroup,
   type DocumentLayoutOptions,
   type DocumentPlacement,
-  type DocumentWindowHost,
-  type DocumentWindowRequest,
+  type DocumentTabMenuRequest,
+  type DocumentTearOffRequest,
+  type DocumentTearOffRestore,
+  type DocumentWindowRect,
 } from "./internal/widgets/document-layout.ts";
 export type { DocumentLayoutTab } from "./internal/widgets/document-tab-row.ts";
 export type {

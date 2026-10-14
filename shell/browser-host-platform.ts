@@ -16,6 +16,7 @@ import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
 export const browserHostPlatform: Omit<DesktopHostPlatform, "desktop"> = {
   isApple: isApplePlatform(),
+  portableLinkBase: pageHref(),
   faults: { onFault: onBrowserFault, onUnhandled: onUnhandledError, restart: reloadPage },
   // A page opened from an invite web link (…#link=<internal URL>) routes the
   // inner URL; the fragment is stripped so the secret neither lingers in the

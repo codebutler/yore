@@ -215,20 +215,6 @@ function requestHostPaints(host: HTMLCanvasElement) {
   }
 }
 
-/** Options for `WindowHandle.beginTitleEdit` — in-place titlebar-label
- *  editing (document rename). Platform/frame own the contenteditable,
- *  select-all range, focus, and Enter/Escape/blur mechanics; the program
- *  supplies the seed text and receives a string. */
-export interface TitleEditOpts {
-  /** Seed text, already stripped of the dirty marker by the program. */
-  initial: string;
-  /** Enter, or blur with a changed value. The label has already been
-   *  restored to a non-editable state before this fires. */
-  onCommit(next: string): void;
-  /** Escape, or blur with an unchanged value. */
-  onCancel(): void;
-}
-
 export interface WindowTitleRect {
   left: number;
   top: number;
@@ -785,53 +771,6 @@ export class WindowHandle {
     return () => observer.disconnect();
   }
 
-  /** In-place editing of the titlebar label — see `TitleEditOpts`. The
-   *  frame (`sdk/gui/window-surface.ts`, which owns the label DOM) registers
-   *  the implementation at construction; the handle is the program-facing
-   *  contract. A window with no titlebar label returns a no-op Dispose.
-   *  W6 converts `installDocumentRename` onto this. */
-  beginTitleEdit(opts: TitleEditOpts): Dispose {
-    if (this.titleEditProvider) return this.titleEditProvider(opts);
-    const label = this.win.querySelector<HTMLElement>(
-      ".yore-titlebar > .yore-title > .yore-title-label",
-    );
-    if (!label) return () => {};
-    const prior = label.textContent ?? "";
-    let done = false;
-    label.textContent = opts.initial;
-    label.setAttribute("contenteditable", "plaintext-only");
-    const selection = document.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    label.focus();
-    const finish = (commit: boolean) => {
-      if (done) return;
-      done = true;
-      label.removeAttribute("contenteditable");
-      const value = label.textContent?.trim() ?? "";
-      label.textContent = commit ? value : prior;
-      label.removeEventListener("keydown", onKey);
-      label.removeEventListener("blur", onBlur);
-      if (commit) opts.onCommit(value);
-      else opts.onCancel();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finish(true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false);
-      }
-    };
-    const onBlur = () => finish((label.textContent ?? "").trim() !== opts.initial);
-    label.addEventListener("keydown", onKey);
-    label.addEventListener("blur", onBlur);
-    return () => finish(false);
-  }
-
   /** Read the title region's viewport rectangle as values. */
   titleRect(): WindowTitleRect | null {
     const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
@@ -868,12 +807,6 @@ export class WindowHandle {
     label.addEventListener("dblclick", listener);
     return () => label.removeEventListener("dblclick", listener);
   }
-  private titleEditProvider: ((opts: TitleEditOpts) => Dispose) | null = null;
-  /** @internal — the frame registers its label-edit implementation here. */
-  _setTitleEditProvider(fn: (opts: TitleEditOpts) => Dispose): void {
-    this.titleEditProvider = fn;
-  }
-
   // ── lifecycle ───────────────────────────────────────────────────────────
   /** Whether the window is still attached to the document. */
   isConnected(): boolean {

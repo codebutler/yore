@@ -297,6 +297,10 @@ export const Widget = defineClass("Widget", {
           "group",
           "grid",
           "gridcell",
+          "table",
+          "rowgroup",
+          "cell",
+          "columnheader",
           "list",
           "listbox",
           "listitem",
@@ -694,9 +698,9 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     display: method(
-      { value: t.enum(["", "none", "block", "flex", "inline-flex", "grid", "contents"]) },
+      { value: t.enum(["", "none", "block", "flex", "inline-flex", "grid"]) },
       t.void,
-      'How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default).',
+      'How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).',
       { fluent: true },
     ),
     minW: method(
@@ -1634,10 +1638,10 @@ export const Widget = defineClass("Widget", {
       'Whether the widget takes presses ("auto") or lets them through ("none").',
       { fluent: true },
     ),
-    touchAction: method(
-      { value: t.enum(["auto", "none", "manipulation"]) },
+    ownsTouch: method(
+      { value: t.optional(t.bool) },
       t.void,
-      'What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).',
+      "Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).",
       { fluent: true },
     ),
     noSelect: method({}, t.void, "Stops the user selecting the widget's text.", { fluent: true }),

@@ -1,5 +1,5 @@
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
-import { themeAccent, themePreferences } from "../../theme-palette.ts";
+import { preferences } from "../../preferences.ts";
 import { DomUiScheduler } from "../dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "../browser-keyboard-composition.ts";
 import { openLink } from "../../link-opener.ts";
@@ -20,10 +20,7 @@ export function createBrowserUiServices(
   observeProIconCanvases(document);
   const scheduler = new DomUiScheduler(view);
   const geometryListeners = new Set<() => void>();
-  const preferenceListeners = new Set<() => void>();
   const requests = new Set<AbortController>();
-  const dark = view.matchMedia("(prefers-color-scheme: dark)");
-  const motion = view.matchMedia("(prefers-reduced-motion: reduce)");
   const wholeDocument = target === document.body || target === document.documentElement;
   let disposed = false;
   const assertLive = () => {
@@ -31,9 +28,6 @@ export function createBrowserUiServices(
   };
   const geometryChanged = () => {
     for (const listener of geometryListeners) listener();
-  };
-  const preferencesChanged = () => {
-    for (const listener of preferenceListeners) listener();
   };
   const resize = new ResizeObserver(geometryChanged);
   resize.observe(target);
@@ -47,13 +41,6 @@ export function createBrowserUiServices(
     geometryChanged();
   };
   scale.addEventListener("change", scaleChanged);
-  const attributes = new MutationObserver(preferencesChanged);
-  attributes.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-accent"],
-  });
-  dark.addEventListener("change", preferencesChanged);
-  motion.addEventListener("change", preferencesChanged);
   // The pointer's last place, for a menu popped up at the pointer.
   let pointerAt: { x: number; y: number } | null = null;
   const pointerMoved = (event: Event) => {
@@ -100,20 +87,7 @@ export function createBrowserUiServices(
           };
         },
       },
-      preferences: {
-        read: () => {
-          assertLive();
-          const selected = document.documentElement.getAttribute("data-accent");
-          return themePreferences(dark.matches, motion.matches, themeAccent(selected));
-        },
-        subscribe: (listener) => {
-          assertLive();
-          preferenceListeners.add(listener);
-          return () => {
-            preferenceListeners.delete(listener);
-          };
-        },
-      },
+      preferences: preferences(),
       scheduler,
       keyboard: bindings.keyboard.registrations,
       assets: {
@@ -187,15 +161,11 @@ export function createBrowserUiServices(
       for (const controller of requests) attempt(() => controller.abort());
       requests.clear();
       attempt(() => resize.disconnect());
-      attempt(() => attributes.disconnect());
       attempt(() => view.removeEventListener("resize", geometryChanged));
       attempt(() => scale.removeEventListener("change", scaleChanged));
-      attempt(() => dark.removeEventListener("change", preferencesChanged));
-      attempt(() => motion.removeEventListener("change", preferencesChanged));
       attempt(() => pointerTarget.removeEventListener("pointermove", pointerMoved, true));
       attempt(() => pointerTarget.removeEventListener("pointerdown", pointerMoved, true));
       geometryListeners.clear();
-      preferenceListeners.clear();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "Browser UI service disposal failed");

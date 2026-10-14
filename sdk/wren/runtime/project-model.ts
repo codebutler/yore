@@ -385,7 +385,8 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.packages.length) out.packages = [...spec.packages];
   if (spec.launch !== "raise") out.launch = spec.launch;
   if (spec.closeToTray) out.closeToTray = true;
-  const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
+  const params = (list: readonly AppParam[]) =>
+    list.map((p) => ({ name: p.name, type: p.type, ...(p.optional ? { optional: true } : {}) }));
   if (spec.verbs.length)
     out.verbs = spec.verbs.map((v) => ({
       name: v.name,
@@ -458,7 +459,13 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       const type = p.type ?? "any";
       if (!(PARAM_TYPES as readonly unknown[]).includes(type))
         throw new FormParseError(`${where}[${i}].type must be one of ${PARAM_TYPES.join(", ")}.`);
-      return { name: str(p.name, `${where}[${i}].name`), type: type as ParamType };
+      if (p.optional !== undefined && typeof p.optional !== "boolean")
+        throw new FormParseError(`${where}[${i}].optional must be a boolean.`);
+      return {
+        name: str(p.name, `${where}[${i}].name`),
+        type: type as ParamType,
+        ...(p.optional === true ? { optional: true } : {}),
+      };
     });
   };
   const items = <T>(key: string, read: (r: Record<string, unknown>, where: string) => T): T[] => {

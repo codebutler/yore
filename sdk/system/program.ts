@@ -52,6 +52,12 @@ export function path(program: Program): string {
   return programSpec(program).path;
 }
 
+/** The app id when this program is running as an installed app, or null for
+ * a project running inside Wrench or a standalone script. */
+export function app(program: Program): string | null {
+  return programSpec(program).app || null;
+}
+
 /**
  * Ends the program at once. A Wrench program's forms close without their
  * Unload handlers (VB's End); a script stops where it is.

@@ -10,7 +10,7 @@ if (import.meta.main && Bun.argv[2] === "child") {
     "yore.welcome.disabled": "1",
     "yore.saver.disabled": "1",
   }))
-    storage.local.setItem(key, value);
+    storage.local.set(key, value);
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,

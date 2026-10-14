@@ -4,7 +4,6 @@
  *
  * @wren-service
  */
-import { pointerStream } from "./pointer-stream.ts";
 import { Widget } from "./internal/widgets/widget.ts";
 import { Canvas } from "./internal/widgets/canvas.ts";
 import { EmptyState } from "./internal/widgets/empty-state.ts";
@@ -46,27 +45,24 @@ export class MeshView extends Widget {
     super("box");
     this.flexCol().clip().child(this.#canvas).child(this.#error);
     let dragging = false;
-    pointerStream(this.fill().display("block").cursor("grab"), {
-      capture: true,
-      onDown: (event) => {
-        if (event.button !== 0) return;
-        dragging = true;
-        event.preventDefault();
-      },
-      onMove: (event) => {
-        if (dragging)
-          this.orientation(
-            this.#scene.yaw + event.movementX * 0.01,
-            Math.max(-1.2, Math.min(1.4, this.#scene.pitch + event.movementY * 0.01)),
-          );
-      },
-      onUp: () => {
-        dragging = false;
-      },
-      onCancel: () => {
-        dragging = false;
-      },
-    });
+    this.fill()
+      .display("block")
+      .cursor("grab")
+      .onPointer((event) => {
+        if (event.phase === "down") {
+          this.capturePointer(event.pointerId);
+          if (event.button !== 0) return;
+          dragging = true;
+          return { type: "prevent-default" };
+        }
+        if (event.phase === "move") {
+          if (dragging)
+            this.orientation(
+              this.#scene.yaw + event.movementX * 0.01,
+              Math.max(-1.2, Math.min(1.4, this.#scene.pitch + event.movementY * 0.01)),
+            );
+        } else if (event.phase === "up" || event.phase === "cancel") dragging = false;
+      });
     onCanvasWorkerFrameDue(this.#canvas, () => this.#host?.frameDue());
     this.#canvas.onResize(({ width, height }) =>
       this.#host?.resize(width, height, this.#density()),

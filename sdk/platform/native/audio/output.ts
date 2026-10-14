@@ -1,3 +1,4 @@
+import { PcmProducer } from "./producer.ts";
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
 import type { AudioHost } from "../../audio-host.ts";
 import type { PcmClip } from "../../audio-host.ts";
@@ -149,22 +150,16 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     // Streaming players retain their two-second queue limit. A finite clip has
     // a known end and a separate thirty-second bound, including scheduled silence.
     const player = createPlayer(30);
-    let drainedAt: number | null = null;
+    const producer = new PcmProducer(
+      player,
+      () => tones.delete(tick),
+      () => now() * 1000,
+    );
     const tick = () => {
       try {
-        if (player.queuedFrames()) {
-          drainedAt = null;
-          return;
-        }
-        drainedAt ??= now();
-        // Allow the final device quantum to play before destroying its logical device.
-        if (now() - drainedAt >= 0.1) {
-          tones.delete(tick);
-          player.close();
-        }
+        producer.pump();
       } catch (error) {
-        tones.delete(tick);
-        failAfterCleanup(error, player.close);
+        failAfterCleanup(error, () => producer.close());
       }
     };
     try {
@@ -174,10 +169,10 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         samples.set(data, delay);
       }
       player.play(sampleRate, [samples]);
-      player.flush();
+      producer.finish();
       tones.add(tick);
     } catch (error) {
-      failAfterCleanup(error, player.close);
+      failAfterCleanup(error, () => producer.close());
     }
   }
   const host: Omit<AudioHost, "createPlayer"> & {

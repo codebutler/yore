@@ -20,7 +20,14 @@ export const TabbedPane = defineClass("TabbedPane", {
         options: t.optional(
           t.list(
             t.record(
-              { value: t.string, label: t.string, trailing: t.optional(t.handle(WidgetNode)) },
+              {
+                value: t.string,
+                label: t.string,
+                icon: t.optional(t.string),
+                iconOnly: t.optional(t.bool),
+                end: t.optional(t.bool),
+                trailing: t.optional(t.handle(WidgetNode)),
+              },
               "TabOption",
             ),
           ),

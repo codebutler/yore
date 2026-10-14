@@ -1,7 +1,9 @@
 #include "../macos-helper/native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
+#import "print.h"
 #import "text-accessibility.h"
+#import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -39,7 +41,9 @@ struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
   YoreFileDragPeer *fileDrag = nil;
+  YorePrintPeer *print = nil;
   YoreTextAccessibilityPeer *textAccessibility = nil;
+  YoreAccessibilityTree *accessibilityTree = nil;
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
@@ -194,10 +198,14 @@ struct MetalHost : Host {
   }
   ~MetalHost() {
     @autoreleasepool {
+      [accessibilityTree detach];
+      accessibilityTree = nil;
       [textAccessibility detach];
       textAccessibility = nil;
       [fileDrag detach];
       fileDrag = nil;
+      [print detach];
+      print = nil;
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
@@ -262,6 +270,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
           SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(nativeWindow, "native window unavailable");
       host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
+      host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
       MetalHost *owner = host.get();
       host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
         Event event;
@@ -274,6 +283,14 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
           NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
           event.text.assign(static_cast<const char *>(data.bytes), data.length);
         }
+        owner->events.push_back(std::move(event));
+      }];
+      host->accessibilityTree = [[YoreAccessibilityTree alloc] initWithView:nativeWindow.contentView text:host->textAccessibility action:^(int kind, uint64_t root, uint64_t widget) {
+        // 20: press, 21: focus — the shared renderer decides what they do.
+        Event event;
+        event.values[0] = 20 + kind;
+        event.values[1] = root;
+        event.values[2] = widget;
         owner->events.push_back(std::move(event));
       }];
       host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
@@ -374,6 +391,7 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
       auto host = get<MetalHost>(h);
       require(!host->active, "host has active frame");
       require(![host->fileDrag pending], "host has pending file export");
+      require(![host->print pending], "host has a print in progress");
       require(host.use_count() == 2, "host has live GPU resources");
       handles.erase(h);
       return 1;
@@ -494,6 +512,22 @@ YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) noexcept {
   });
 }
 
+YORE_EXPORT uint32_t ys_host_clipboard_read_png(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    get<MetalHost>(h);
+    if (!SDL_HasClipboardData("image/png"))
+      return uint32_t(0);
+    size_t size = 0;
+    std::unique_ptr<void, decltype(&SDL_free)> data(
+        SDL_GetClipboardData("image/png", &size), SDL_free);
+    require(bool(data), SDL_GetError());
+    auto result = std::make_shared<Bytes>();
+    result->data = SkData::MakeWithCopy(data.get(), size);
+    require(bool(result->data), "clipboard copy failed");
+    return put(result);
+  });
+}
+
 namespace {
 struct RichClipboard {
   std::string text;
@@ -532,6 +566,24 @@ YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                 3)
                ? 1
                : 0;
+  });
+}
+
+namespace {
+const void *PngClipboardData(void *userdata, const char *, size_t *size) {
+  auto data = static_cast<std::string *>(userdata);
+  *size = data->size();
+  return data->data();
+}
+void PngClipboardCleanup(void *userdata) { delete static_cast<std::string *>(userdata); }
+}
+YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    get<MetalHost>(h);
+    require(bytes && n > 0, "empty clipboard PNG");
+    auto data = new std::string(reinterpret_cast<const char *>(bytes), n);
+    const char *types[] = {"image/png"};
+    return SDL_SetClipboardData(PngClipboardData, PngClipboardCleanup, data, types, 1) ? 1 : 0;
   });
 }
 
@@ -637,6 +689,38 @@ YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
   });
 }
 
+// Print a finished PDF: the macOS print panel as a sheet on the desktop's
+// window, or, with a destination path, the job saved to that file with no
+// panel (tests). 1 once started; poll ys_host_print_status.
+YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
+                                  const uint8_t *title, size_t titleBytes,
+                                  const uint8_t *destination, size_t destinationBytes,
+                                  int landscape) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(pdf && count > 0, "missing print document");
+      NSString *name = [[NSString alloc] initWithBytes:title length:titleBytes encoding:NSUTF8StringEncoding];
+      NSString *path = [[NSString alloc] initWithBytes:destination length:destinationBytes encoding:NSUTF8StringEncoding];
+      require(name != nil && path != nil, "invalid print title or destination");
+      NSData *data = [NSData dataWithBytes:pdf length:count];
+      BOOL started = [host->print printPdf:data title:name landscape:landscape != 0 destination:path];
+      require(started, [host->print failure].UTF8String ?: "print failed");
+      return 1;
+    }
+  });
+}
+// 2 while the panel is showing, 1 once printed, 0 when the user cancelled.
+YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if ([host->print pending]) return 2;
+    NSString *failure = [host->print failure];
+    require(failure == nil, failure ? failure.UTF8String : "print failed");
+    return [host->print completed] ? 1 : 0;
+  });
+}
+
 YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
@@ -672,6 +756,64 @@ YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexce
         *range = NSMakeRange(start, end - start);
         return YES;
       }];
+      return 1;
+    }
+  });
+}
+namespace {
+bool validAccessibleNode(id node, int depth) {
+  if (depth > 256 || ![node isKindOfClass:NSDictionary.class]) return false;
+  NSDictionary *n = node;
+  if (![n[@"id"] isKindOfClass:NSNumber.class] || ![n[@"role"] isKindOfClass:NSString.class] ||
+      ![n[@"name"] isKindOfClass:NSString.class] || ![n[@"children"] isKindOfClass:NSArray.class])
+    return false;
+  double identity = [n[@"id"] doubleValue];
+  if (!(identity >= 0 && identity <= 9007199254740991.0 && floor(identity) == identity)) return false;
+  for (NSString *key in @[ @"value", @"description" ])
+    if (n[key] && ![n[key] isKindOfClass:NSString.class]) return false;
+  for (id child in n[@"children"])
+    if (!validAccessibleNode(child, depth + 1)) return false;
+  return true;
+}
+}  // namespace
+
+/** Measures an accessible element's frame on demand: `query(root, widget,
+ *  out)` writes [left, top, width, height] and returns 1; null removes it. */
+YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!query) { [host->accessibilityTree setFrame:nil]; return 1; }
+      YoreAccessibleFrame callback = query;
+      [host->accessibilityTree setFrame:^BOOL(uint64_t root, uint64_t widget, NSRect *frame) {
+        double rect[4] = {};
+        if (callback(root, widget, rect) != 1) return NO;
+        for (double value : rect) if (!std::isfinite(value)) return NO;
+        if (rect[2] < 0 || rect[3] < 0) return NO;
+        *frame = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
+        return YES;
+      }];
+      return 1;
+    }
+  });
+}
+/** The desktop's accessibility tree (accessibility-tree.h): a JSON array of
+ *  `{ root, nodes }`; an empty buffer clears it. */
+YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!count) { [host->accessibilityTree clear]; return 1; }
+      require(json, "missing accessibility tree");
+      id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:count] options:0 error:nil];
+      require([parsed isKindOfClass:NSArray.class], "invalid accessibility tree");
+      for (id root in (NSArray *)parsed) {
+        require([root isKindOfClass:NSDictionary.class] && [root[@"root"] isKindOfClass:NSNumber.class] &&
+                    [root[@"nodes"] isKindOfClass:NSArray.class],
+                "invalid accessibility root");
+        for (id node in root[@"nodes"]) require(validAccessibleNode(node, 0), "invalid accessibility node");
+      }
+      [host->accessibilityTree applyRoots:parsed];
       return 1;
     }
   });

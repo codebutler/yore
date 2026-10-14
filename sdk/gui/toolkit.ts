@@ -207,20 +207,14 @@ export {
   type MouseButtonName,
   type MouseSample,
   type PointerPressSample,
+  type PointerSample,
   type PressSample,
   type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
-  SlideAction,
-  SlidePaintChange,
-  SlidePaintTool,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
   ExternalDropFile,
   FileDragExport,
   FileDragEntry,
@@ -236,7 +230,6 @@ export type {
   Length,
   Rect,
 } from "../platform/renderer/types.ts";
-export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.ts";
@@ -244,7 +237,5 @@ export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.
 export { SlideObjectView } from "./internal/widgets/slide-object-view.ts";
 export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
 export { SlidePaintLayer } from "./internal/widgets/slide-paint-layer.ts";
-export type {
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-} from "./internal/widgets/slide-paint-layer.ts";
+export type { SlidePaintLayerState } from "./internal/widgets/slide-paint-layer.ts";
+export type { SlidePaintTool, SlideTextEdit } from "./internal/slide-document.ts";

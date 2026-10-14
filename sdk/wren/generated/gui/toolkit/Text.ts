@@ -13,7 +13,7 @@ export const Text = defineClass("Text", {
   wire: "gui/toolkit.Text",
   description:
     'Text, in one of the toolkit\'s styles: a string, or runs composed like widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.',
-  docs: '`style` picks what the text is: `body` (a block of text, the default),\n`inline` (a run inside a line of other widgets), `bold`, `code` (inline,\nmonospace), `codeBlock` (a preformatted block), `caption` (a form field\'s\ncaption), `legend` (a Frame\'s title), `section` (the small uppercase\ncaption over a group or list) and `heading1` to `heading6` (the type scale\'s\nsizes, bold, with the heading role). A style\'s typography sticks only while\nthe caller has not set that property themselves: `size(20)` on a heading\nkeeps 20 through a later style change.\n\n```wren\nimport "gui/toolkit" for Text\nvar title = Text.new("Inventory").style("heading1")\nSystem.print(title.style) //> heading1\ntitle.style = "section"\nSystem.print(title.style) //> section\n```',
+  docs: '`style` picks what the text is: `body` (a block of text, the default),\n`inline` (a run inside a line of other widgets), `bold`, `code` (inline,\nmonospace), `codeBlock` (a preformatted block), `caption` (a form field\'s\ncaption), `section` (the small uppercase\ncaption over a group or list) and `heading1` to `heading6` (the type scale\'s\nsizes, bold, with the heading role). A style\'s typography sticks only while\nthe caller has not set that property themselves: `size(20)` on a heading\nkeeps 20 through a later style change.\n\n```wren\nimport "gui/toolkit" for Text\nvar title = Text.new("Inventory").style("heading1")\nSystem.print(title.style) //> heading1\ntitle.style = "section"\nSystem.print(title.style) //> section\n```',
   extends: Widget,
   constructors: {
     new: ctor(
@@ -40,7 +40,6 @@ export const Text = defineClass("Text", {
         "code",
         "codeBlock",
         "caption",
-        "legend",
         "section",
         "heading1",
         "heading2",
@@ -49,7 +48,7 @@ export const Text = defineClass("Text", {
         "heading5",
         "heading6",
       ]),
-      'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
+      'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
       { wren: { get: "return this.getStyle()", set: "this.style(value)" } },
     ),
   },
@@ -74,7 +73,6 @@ export const Text = defineClass("Text", {
           "code",
           "codeBlock",
           "caption",
-          "legend",
           "section",
           "heading1",
           "heading2",
@@ -85,7 +83,7 @@ export const Text = defineClass("Text", {
         ]),
       },
       t.void,
-      'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
+      'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
       { fluent: true, nowait: true },
     ),
     getStyle: method(
@@ -97,7 +95,6 @@ export const Text = defineClass("Text", {
         "code",
         "codeBlock",
         "caption",
-        "legend",
         "section",
         "heading1",
         "heading2",

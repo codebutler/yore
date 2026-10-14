@@ -94,6 +94,8 @@ export type RichEditingCommand =
   | { readonly type: "read-selection-fragment" }
   | { readonly type: "cut-selection" }
   | { readonly type: "paste"; readonly content: ReplaceCommand["content"] }
+  /** Drag and drop of the selection to offset `target` (a copy leaves it). */
+  | { readonly type: "move-selection"; readonly target: number; readonly copy: boolean }
   | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }

@@ -4,7 +4,7 @@ import { accentColor, Widget } from "./widget.ts";
 
 export class SelectionMarquee extends Widget {
   constructor() {
-    super("selection-marquee");
+    super("box");
     this.absolute()
       .z(1)
       .noPointer()

@@ -1,19 +1,22 @@
-/** The existing local/session key-value stores, supplied by the desktop host. */
+/** Host-owned key/value maps. Enumeration is a snapshot, not indexed access. */
 export interface KeyValueStorage {
-  readonly length: number;
-  key(index: number): string | null;
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  delete(key: string): void;
   clear(): void;
+  entries(prefix?: string): [string, string][];
+}
+
+export interface StorageChange {
+  readonly key: string | null;
+  /** This session's write, or an update made by another session. */
+  readonly origin: "local" | "external";
 }
 
 export interface StorageHost {
   readonly local: KeyValueStorage;
   readonly session: KeyValueStorage;
-  onLocalChange(listener: (key: string | null) => void): () => void;
-  /** Erase the host's databases for the existing explicit factory reset. */
-  resetDatabases(): Promise<void>;
+  onLocalChange(listener: (change: StorageChange) => void): () => void;
 }
 
 let current: StorageHost | null = null;

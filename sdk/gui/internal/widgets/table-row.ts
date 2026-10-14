@@ -1,3 +1,5 @@
+import type { PaintState } from "../../../platform/renderer/types.ts";
+import { tablePaint } from "./table-values.ts";
 // Retained TableRow widget (#950). A part of a Table, made only by the table
 // and its parts (toolkit consolidation PR 5), so it is not a Toolbox control.
 
@@ -20,9 +22,14 @@ export class TableRow extends Widget {
     make = () => new TableRow();
   }
 
+  protected override paint(changes: Partial<PaintState>): this {
+    return super.paint(tablePaint(this, changes));
+  }
+
   /** Makes an empty row. */
   private constructor() {
-    super("table-row");
+    super("box");
+    this.semantics({ role: "row" });
   }
 
   /** Adds a cell at the end (with its text, if given) and gives it back. */

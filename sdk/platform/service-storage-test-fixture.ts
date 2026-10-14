@@ -1,3 +1,4 @@
+import { validateServiceStores, validateServiceRow } from "./service-storage-host.ts";
 // Explicit in-memory transaction host for unit tests. Never bound by production.
 import type {
   ServiceStorageHost,
@@ -14,6 +15,7 @@ export function createTestServiceStorage(): ServiceStorageHost {
   return {
     transaction(name, stores, mode, operation) {
       const work = queue.then(async () => {
+        validateServiceStores(name, stores);
         const next = new Map(values);
         let admitting = true;
         const access = (store: ServiceStoreName, write = false) => {
@@ -28,6 +30,7 @@ export function createTestServiceStorage(): ServiceStorageHost {
           },
           async put(store, key, value) {
             access(store, true);
+            validateServiceRow(store, key, value);
             next.set(id(name, store, key), structuredClone(value));
           },
           async delete(store, key) {

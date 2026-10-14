@@ -73,8 +73,13 @@ if (!fixture) {
       },
     }),
   }));
-  mock.module("../sdk/gui/toolkit.ts", () => ({
-    ScreensaverBackdrop: class {},
+  mock.module("../sdk/gui/desktop.ts", () => ({
+    ScreensaverBackdrop: class {
+      showing(on: boolean) {
+        calls.push(`backdrop:${on ? "shown" : "hidden"}`);
+        return this;
+      }
+    },
   }));
   mock.module("../sdk/gui/menu.ts", () => ({
     closeAllMenus: () => {
@@ -156,7 +161,9 @@ if (!fixture) {
       "capture-focus",
       "context-shield",
       "mount-backdrop",
+      "backdrop:shown",
       "shell:true",
+      "backdrop:hidden",
       "shell:false",
       "restore-focus",
       "keyboard-off:shell",
@@ -174,6 +181,8 @@ if (!fixture) {
     expect(calls).toContain("active:true");
     expect(calls).toContain("active:false");
     expect(calls).toContain("shell:false");
+    // The backdrop follows the shell state: shown, then hidden on rollback.
+    expect(calls.lastIndexOf("backdrop:hidden")).toBeGreaterThan(calls.indexOf("backdrop:shown"));
     expect(calls.at(-1)).toBe("keyboard-off:property");
   });
 
@@ -191,6 +200,9 @@ if (!fixture) {
     expect(runner.isSaverActive()).toBe(true);
     expect(calls.lastIndexOf("active:true")).toBeGreaterThan(calls.lastIndexOf("active:false"));
     expect(calls.lastIndexOf("shell:true")).toBeGreaterThan(calls.lastIndexOf("shell:false"));
+    expect(calls.lastIndexOf("backdrop:shown")).toBeGreaterThan(
+      calls.lastIndexOf("backdrop:hidden"),
+    );
     expect(calls).not.toContain("keyboard-off:rollback-replacement");
     runner.stopSaver();
   });

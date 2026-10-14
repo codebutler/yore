@@ -813,8 +813,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       pointerEvents: (a, _c) => {
         o.pointerEvents(a.value);
       },
-      touchAction: (a, _c) => {
-        o.touchAction(a.value);
+      ownsTouch: (a, _c) => {
+        o.ownsTouch(opt(a.value));
       },
       noSelect: (_a, _c) => {
         o.noSelect();
@@ -1795,9 +1795,6 @@ export const membersTable = (o: M.Table): ClassImpl<typeof D.Table> => {
       fixedLayout: (_a, _c) => {
         o.fixedLayout();
       },
-      borderCollapse: (_a, _c) => {
-        o.borderCollapse();
-      },
     },
     events: { ...base.events },
   };
@@ -2085,7 +2082,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       ContextMenu: (fire) => {
         o.onContextMenu((p0) => {
-          fire({ e: { clientX: p0.clientX, clientY: p0.clientY } });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
     },
@@ -2481,13 +2478,29 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+        new M.Surface(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
+                })(a.options),
+        ),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+        new M.Overlay(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
+                })(a.options),
+        ),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

@@ -99,6 +99,15 @@ test("service policies share SQLite transactions, preserve rollback identity, an
     await kvDeleteVersions("other");
     expect(await kvVersionedKeys()).toEqual(["counter"]);
 
+    await expect(
+      owner.transaction("nostr", ["uploads"], "readwrite", async (tx) => {
+        await tx.put("uploads", "different-key", { id: "row-id" });
+      }),
+    ).rejects.toThrow("Upload row id does not match");
+    await owner.transaction("nostr", ["uploads"], "readonly", async (tx) => {
+      expect(await tx.entries("uploads")).toEqual([]);
+    });
+
     const failure = new Error("injected transaction failure");
     await expect(
       owner.transaction("web", ["kv", "kv-versions"], "readwrite", async (tx) => {

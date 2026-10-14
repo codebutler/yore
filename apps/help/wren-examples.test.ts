@@ -35,6 +35,7 @@ import {
 } from "../../sdk/wren/bindings/define.ts";
 import { GENERATED_BINDINGS } from "../../sdk/wren/generated/host.ts";
 installAppRuntimeFixture(beforeAll, afterAll);
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
@@ -157,12 +158,18 @@ function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
   return found.impl as ServiceBinding<D>["impl"];
 }
 
+let releaseStorage: (() => void) | null = null;
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+
 let releasePresenter: (() => void) | null = null;
 let releaseDesktopUi: (() => void) | null = null;
 let desktopUiHost: ReturnType<typeof recordingEnvironment> | null = null;
 
 afterAll(() => {
   setTestingHost(null);
+  releaseStorage?.();
   releasePresenter?.();
   releaseDesktopUi?.();
   desktopUiHost?.environment.dispose();

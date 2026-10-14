@@ -24,13 +24,14 @@ import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import type {
-  KeySample,
-  PointerStreamOpts,
-  Rect,
-  Dispose,
-} from "../../../platform/renderer/dom/dom.ts";
+import type { KeySample, Rect, Dispose } from "../../../platform/renderer/dom/dom.ts";
 import type { Box, StatusBar, Toolbar, Window } from "../../../gui/toolkit.ts";
+
+/** Where a click on a toy game landed, in page pixels. */
+export interface ToyClick {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
  *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`
@@ -88,9 +89,10 @@ export interface ToyHost {
     kinds?: readonly DesktopObstacleKind[],
   ): void;
   registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose;
-  /** Free pointer stream on the host's own canvas — replaces the classic
-   *  `addPointerListener(type, fn, opts)`. */
-  addPointer(opts: PointerStreamOpts): Dispose;
+  /** A primary-button click on the game, where it landed in page pixels.
+   *  The handler returns true when the game used the click, which keeps it
+   *  from the desktop under a wallpaper. */
+  onClick(handler: (click: ToyClick) => boolean | void): Dispose;
   isDark(): boolean;
   onQuit(fn: () => void): void;
   teardown(): void;

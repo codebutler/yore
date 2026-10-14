@@ -168,6 +168,24 @@ function lowerRichTree(root: RichHtmlNode): ParsedNode {
   return lower(root);
 }
 
+/** A fragment's children's HTML (an element's `innerHTML`). */
+export function richInnerHtml(root: RichHtmlNode): string {
+  if (root.nodeType !== 11) throw new Error("Rich HTML serialization requires a fragment root");
+  return serialize(lowerRichTree(root), { scriptingEnabled: false });
+}
+
+/** One node's HTML, itself included (an element's `outerHTML`). */
+export function richOuterHtml(node: RichHtmlNode): string {
+  if (node.nodeType !== 1) return "";
+  const fragment: RichHtmlNode = {
+    nodeType: 11,
+    namespace: null,
+    attributes: {},
+    childNodes: [node],
+  };
+  return serialize(lowerRichTree(fragment), { scriptingEnabled: false });
+}
+
 /** Explicit HTML round trip, including parser repair. Editing transactions use
  * admitRichHtmlTree instead so their live structural selections remain valid. */
 export function serializeRichHtml(root: RichHtmlNode, policy: RichHtmlPolicy) {

@@ -17,6 +17,7 @@ import { richFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
+import { moveRichSelection } from "./drag-move.ts";
 import { richSelectionPoints, richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
@@ -455,6 +456,10 @@ export class RichEditingSession {
         );
         break;
       }
+      case "move-selection":
+        next = moveRichSelection(before, command, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
+        break;
       case "paste":
         next = pasteRichDocument(before, command.content, this.#options);
         if (next !== before) typingFont = Object.freeze({});

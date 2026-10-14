@@ -13,6 +13,9 @@ const NAMED_ROLES: Readonly<Record<string, FontRole>> = {
   "share tech mono": "technical",
   "bitcount single ink": "display",
   cairo: "prose",
+  "instrument serif": "serif",
+  workbench: "workbench",
+  "comic neue": "handwriting",
 };
 
 /** CSS generic families, in the order a role is tried for each. */
@@ -30,8 +33,8 @@ const GENERIC_ROLES: Readonly<Record<string, readonly FontRole[]>> = {
 /**
  * The bundled typeface role a text shape's CSS family list draws in, read
  * the way CSS reads a list: the first family the host has wins. A family
- * with no bundled face (Comic Neue) is passed over, and a list with none at
- * all draws in the UI face.
+ * with no bundled face (Georgia), or whose role the host lacks, is passed
+ * over, and a list with none at all draws in the UI face.
  */
 export function vectorFontRole(fontFamily: string, has: (role: FontRole) => boolean): FontRole {
   for (const raw of fontFamily.split(",")) {

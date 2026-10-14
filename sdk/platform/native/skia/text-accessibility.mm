@@ -113,7 +113,10 @@
   void (^_action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
   BOOL (^_geometry)(uint64_t, uint64_t, NSRange, NSRect *);
   BOOL (^_hit)(uint64_t, uint64_t, NSPoint, NSRange *);
+  void (^_placement)(void);
 }
+- (NSAccessibilityElement *)element { return _element; }
+- (void)setPlacement:(void (^)(void))placement { _placement = [placement copy]; }
 - (instancetype)initWithView:(NSView *)view
                      action:(void (^)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *))action {
   self = [super init];
@@ -149,9 +152,13 @@
   _element.protectedText = protectedText;
   _element.composing = composing;
   if (changedFocus) {
-    NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
-    [children addObject:_element];
-    _view.accessibilityChildren = children;
+    if (_placement) {
+      _placement();
+    } else {
+      NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
+      [children addObject:_element];
+      _view.accessibilityChildren = children;
+    }
     NSAccessibilityPostNotification(_element, NSAccessibilityFocusedUIElementChangedNotification);
   }
   if (changedText) NSAccessibilityPostNotification(_element, NSAccessibilityValueChangedNotification);
@@ -162,15 +169,18 @@
   _element.action = nil;
   _element.geometry = nil;
   _element.hit = nil;
-  NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
-  [children removeObjectIdenticalTo:_element];
-  _view.accessibilityChildren = children;
+  if (!_placement) {
+    NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
+    [children removeObjectIdenticalTo:_element];
+    _view.accessibilityChildren = children;
+  }
   _element.accessibilityParent = nil;
   _element.text = @"";
   _element.selection = NSMakeRange(0, 0);
   _element.selections = @[];
   _element.lines = nil;
   _element = nil;
+  if (_placement) _placement();
 }
 - (void)setGeometry:(BOOL (^)(uint64_t, uint64_t, NSRange, NSRect *))geometry {
   _geometry = [geometry copy];
@@ -178,6 +188,7 @@
 }
 - (void)detach {
   [self clear];
+  _placement = nil;
   _action = nil;
   _geometry = nil;
   _hit = nil;

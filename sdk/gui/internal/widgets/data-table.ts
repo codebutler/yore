@@ -14,7 +14,7 @@ import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.t
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
-import { Table } from "./table.ts";
+import { Table, withTableUpdates } from "./table.ts";
 import { makeTableBody } from "./table-body.ts";
 import { makeTableCell, type TableCell } from "./table-cell.ts";
 import { makeTableHead, type TableHead } from "./table-head.ts";
@@ -402,7 +402,7 @@ export class DataTable extends Box {
             .h(percent(100))
             .cursor("col-resize")
             .noSelect()
-            .touchAction("none"),
+            .ownsTouch(),
         )
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
           .background(transparentColor())
@@ -445,98 +445,100 @@ export class DataTable extends Box {
       this.#renderedTable = new Table()
         .wFull()
         .fixedLayout()
-        .borderCollapse()
         .size(14)
         .foreground(foregroundColor(0.9))
         .children([makeTableHead().sticky().z(1).background(windowColor()), makeTableBody()]);
       this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
     }
-    this.#renderedTable.minW(headers.reduce((sum, header) => sum + header.width, 0));
-    const headRow = makeTableRow();
-    for (const header of headers) headRow.child(this.#headerCell(header));
-    const head = this.#renderedTable.childNodes[0]! as TableHead;
-    for (const previous of head.childNodes.slice()) previous.dispose();
-    head.replaceChildren([headRow]);
-    this.#head = head;
-    const body = this.#renderedTable.childNodes[1]!;
-    const specs = new Map(this.#columns.map((column) => [column.id, column]));
-    const rows = this.#model.rows();
-    for (let index = 0; index < rows.length; index++) {
-      const value = rows[index];
-      const row =
-        oldRows.get(value.original.id) ??
-        makeTableRow()
-          .borderBottom(accentColor(0.12))
-          .hover(new Style().background(accentColor(0.1)))
-          // A row-click callback can replace the data, so deliver a double
-          // click in the same handler even if the callback removes this row.
-          .onClick((event) => {
-            // Row clicks put navigation here; a click in an editor leaves
-            // focus and the caret in that editor.
-            if (this.#focusedCell === null) this.focus(true);
-            if (this.#navigable()) this.#cursor = { id: value.original.id };
-            this.#clickRow({
-              id: value.original.id,
-              shift: event.modifiers.shift,
-              ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+    const renderedTable = this.#renderedTable;
+    withTableUpdates(renderedTable, () => {
+      renderedTable.minW(headers.reduce((sum, header) => sum + header.width, 0));
+      const headRow = makeTableRow();
+      for (const header of headers) headRow.child(this.#headerCell(header));
+      const head = renderedTable.childNodes[0]! as TableHead;
+      for (const previous of head.childNodes.slice()) previous.dispose();
+      head.replaceChildren([headRow]);
+      this.#head = head;
+      const body = renderedTable.childNodes[1]!;
+      const specs = new Map(this.#columns.map((column) => [column.id, column]));
+      const rows = this.#model.rows();
+      for (let index = 0; index < rows.length; index++) {
+        const value = rows[index];
+        const row =
+          oldRows.get(value.original.id) ??
+          makeTableRow()
+            .borderBottom(accentColor(0.12))
+            .hover(new Style().background(accentColor(0.1)))
+            // A row-click callback can replace the data, so deliver a double
+            // click in the same handler even if the callback removes this row.
+            .onClick((event) => {
+              // Row clicks put navigation here; a click in an editor leaves
+              // focus and the caret in that editor.
+              if (this.#focusedCell === null) this.focus(true);
+              if (this.#navigable()) this.#cursor = { id: value.original.id };
+              this.#clickRow({
+                id: value.original.id,
+                shift: event.modifiers.shift,
+                ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+              });
+              this.#reportedSelection = this.#selectedRows().map((row) => row.id);
+              this.#paintCursor();
+              if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
             });
-            this.#reportedSelection = this.#selectedRows().map((row) => row.id);
-            this.#paintCursor();
-            if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
+        row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
+        if (!oldRows.has(value.original.id)) {
+          widgetKernel(row).onContextPressEvent((event) => {
+            if (!this.#rowContext.length) return;
+            const context = {
+              id: value.original.id,
+              x: event.clientX,
+              y: event.clientY,
+              modifiers: event.modifiers,
+            };
+            for (const handler of this.#rowContext.slice()) handler(context);
+            return { type: "consume" };
           });
-      row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
-      if (!oldRows.has(value.original.id)) {
-        widgetKernel(row).onContextPressEvent((event) => {
-          if (!this.#rowContext.length) return;
-          const context = {
-            id: value.original.id,
-            x: event.clientX,
-            y: event.clientY,
-            modifiers: event.modifiers,
-          };
-          for (const handler of this.#rowContext.slice()) handler(context);
-          return { type: "consume" };
-        });
-      }
-      if (value.original.selected)
-        widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
-      else widgetKernel(row).semantics({ selected: false });
-      row.opacity(value.original.muted ? 0.55 : 1);
-      const cells = new Map<string, TableCell>();
-      for (const valueCell of value.cells) {
-        const spec = specs.get(valueCell.columnId);
-        if (!spec) continue;
-        const cell = (oldCells.get(value.original.id)?.get(valueCell.columnId) ?? makeTableCell())
-          .w(valueCell.width)
-          .padY(4)
-          .padX(10)
-          .align(spec.align ?? "left")
-          .lineAlign("middle")
-          .ellipsis()
-          .boxBorder();
-        this.#columnCells.get(valueCell.columnId)?.push(cell);
-        const content = valueCell.row.cells[this.#columns.indexOf(spec)];
-        if (content instanceof WidgetNode) {
-          cell.text("").replaceChildren([content]);
-        } else {
-          cell.replaceChildren([]).text(String(content ?? ""));
         }
-        cells.set(valueCell.columnId, cell);
+        if (value.original.selected)
+          widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
+        else widgetKernel(row).semantics({ selected: false });
+        row.opacity(value.original.muted ? 0.55 : 1);
+        const cells = new Map<string, TableCell>();
+        for (const valueCell of value.cells) {
+          const spec = specs.get(valueCell.columnId);
+          if (!spec) continue;
+          const cell = (oldCells.get(value.original.id)?.get(valueCell.columnId) ?? makeTableCell())
+            .w(valueCell.width)
+            .padY(4)
+            .padX(10)
+            .align(spec.align ?? "left")
+            .lineAlign("middle")
+            .ellipsis()
+            .boxBorder();
+          this.#columnCells.get(valueCell.columnId)?.push(cell);
+          const content = valueCell.row.cells[this.#columns.indexOf(spec)];
+          if (content instanceof WidgetNode) {
+            cell.text("").replaceChildren([content]);
+          } else {
+            cell.replaceChildren([]).text(String(content ?? ""));
+          }
+          cells.set(valueCell.columnId, cell);
+        }
+        row.replaceChildren([...cells.values()]);
+        this.#cellsByRow.set(value.original.id, cells);
+        this.#rowById.set(value.original.id, row);
+        this.#rowWidgets.push(row);
       }
-      row.replaceChildren([...cells.values()]);
-      this.#cellsByRow.set(value.original.id, cells);
-      this.#rowById.set(value.original.id, row);
-      this.#rowWidgets.push(row);
-    }
-    body.replaceChildren(this.#rowWidgets);
-    for (const [id, cells] of oldCells) {
-      for (const [column, cell] of cells) {
-        if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
-        for (const widget of this.#cellWidgets) if (widget.parent === cell) cell.remove(widget);
-        cell.dispose();
+      body.replaceChildren(this.#rowWidgets);
+      for (const [id, cells] of oldCells) {
+        for (const [column, cell] of cells) {
+          if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
+          for (const widget of this.#cellWidgets) if (widget.parent === cell) cell.remove(widget);
+          cell.dispose();
+        }
       }
-    }
-    for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
+      for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
+    });
     this.#paintCursor();
     if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
       this.#focusedCell = null;

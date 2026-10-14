@@ -1,0 +1,34 @@
+{
+  "sources": {
+    "libdatachannel": {
+      "url": "https://github.com/paullouisageneau/libdatachannel.git",
+      "tag": "v0.24.6",
+      "commit": "6b1e2e620f1e37f0eafeee702eaea0043cb305fd",
+      "submodules": {
+        "deps/json": "55f93686c01528224f448c19128836e7df245f72",
+        "deps/libjuice": "b89c792e3612faf2f12cf35bcc56857313a06be3",
+        "deps/libsrtp": "24b3bf8f19b6f5ab4cd2bcceb4f4064efca86fd5",
+        "deps/plog": "94899e0b926ac1b0f4750bfbd495167b4a6ae9ef",
+        "deps/usrsctp": "fec583d54493f879d2ae44a743423bf8a04371ab"
+      }
+    },
+    "mbedtls": {
+      "url": "https://github.com/Mbed-TLS/mbedtls.git",
+      "tag": "v3.6.7",
+      "commit": "068ff080b369adfac81509f9b57b2afabaf82dc5",
+      "submodules": {
+        "framework": "dde0c4a0e448a0552f18817dcea633bb851fd288"
+      }
+    }
+  },
+  "mbedtlsConfig": ["MBEDTLS_SSL_DTLS_SRTP"],
+  "deploymentTarget": "13.0",
+  "libdatachannelOptions": [
+    "-DUSE_MBEDTLS=ON",
+    "-DNO_MEDIA=ON",
+    "-DNO_WEBSOCKET=ON",
+    "-DNO_EXAMPLES=ON",
+    "-DNO_TESTS=ON",
+    "-DBUILD_SHARED_LIBS=OFF"
+  ]
+}

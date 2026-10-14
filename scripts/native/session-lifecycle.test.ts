@@ -22,8 +22,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
   const { superviseNativeSessions, launchNativeSession } = await import("./session-supervisor.ts");
   const profile = process.argv[3]!;
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   const identity = createNativeIdentity(profile);
   await identity.setIdentity({ ...generateKeypair(), screenName: "Launcher Test" });
@@ -48,8 +48,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
   const { DesktopInputRouter } =
     await import("../../sdk/system/windows/internal/desktop-input-router.ts");
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   let action: SessionAction | null = null;
   const desktop = await startNativeDesktop({

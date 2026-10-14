@@ -1,3 +1,5 @@
+import type { RichTextVocabulary } from "./rich-page-vocabulary.ts";
+import type { PdfPageSetup } from "./pdf-image-pages.ts";
 /** One accepted edit in the rich-text history. */
 export interface RichTextHistoryStep {
   /** Stable edit identifier. */
@@ -52,7 +54,9 @@ export interface RichTextTreePresentation {
   readonly revision: number;
 }
 
-export type RichTextProfile = "word-processor";
+/** An editor's look and commands: `word-processor` (Page's page) or
+ *  `text-box` (a card's text, edited where it sits: Slide). */
+export type RichTextProfile = "word-processor" | "text-box";
 
 /** Required policy for document, clipboard and remote HTML ingress. */
 export interface RichTextHtmlPolicy {
@@ -68,6 +72,9 @@ export interface RichTextHtmlPolicy {
    *  attributes. Runs after `dropTags` and before the attribute scrub, which
    *  is the order Page's sanitizer has always used. */
   dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
+  /** The document's own vocabulary: a paste outside it is normalized into
+   *  it (`rich-paste-normalize.ts`). Absent, a paste is admitted as is. */
+  readonly vocabulary?: RichTextVocabulary;
 }
 
 /** A range of the text: character positions, `from` up to `to`. */
@@ -115,7 +122,7 @@ export interface RichTextEmbedInfo {
   /** The embed's id. */
   readonly id: string;
   /** What it is: a `fancytext` or `clipart`. */
-  readonly kind: "fancytext" | "clipart";
+  readonly kind: "fancytext" | "clipart" | "picture";
   /** Its position in the text. */
   readonly from: number;
   /** Where it is on screen. */
@@ -276,6 +283,9 @@ export type RichTextAction =
       readonly at?: RichTextRange;
     }
   | { readonly type: "read-link"; readonly at: number }
+  /** The text position at a point in the editor's own box (pixels from its
+   *  left and top edges), or null when the point is outside its text. */
+  | { readonly type: "read-offset-at"; readonly x: number; readonly y: number }
   | {
       readonly type: "set-link";
       readonly range: RichTextRange;
@@ -323,7 +333,9 @@ export type RichTextAction =
   | { readonly type: "tab"; readonly backward: boolean }
   | { readonly type: "focus" }
   | { readonly type: "read-host-rect" }
-  | { readonly type: "export-pdf" };
+  /** The document as a PDF of page images; `page` is a print's page setup
+   *  (the export's own is US letter, portrait, 36pt margins). */
+  | { readonly type: "export-pdf"; readonly page?: PdfPageSetup };
 
 export type RichTextResult =
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
@@ -333,6 +345,7 @@ export type RichTextResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
+  | { readonly type: "offset"; readonly value: number | null }
   | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
   | { readonly type: "document"; readonly value: readonly RichTextBlock[] }

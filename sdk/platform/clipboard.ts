@@ -1,69 +1,36 @@
-// OS clipboard operations, with browser selection realization below.
+/** OS clipboard mechanism. Permission refusals are values; unbound hosts are errors. */
 export interface ClipboardHost {
   readText(): Promise<string | null>;
   writeText(text: string): Promise<boolean>;
+  readImage(): Promise<Uint8Array | null>;
+  writeImage(png: Uint8Array): Promise<boolean>;
 }
-let clipboardHost: ClipboardHost | null = null;
+let current: ClipboardHost | null = null;
 export function bindClipboardHost(host: ClipboardHost): () => void {
-  if (clipboardHost) throw new Error("Clipboard host is already bound");
-  clipboardHost = host;
+  if (current) throw new Error("Clipboard host is already bound");
+  current = host;
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    if (clipboardHost === host) clipboardHost = null;
+    if (current === host) current = null;
   };
 }
-
-/** Write plain text to the system clipboard, reporting permission failures. */
+function host(): ClipboardHost {
+  if (!current) throw new Error("Clipboard host is not bound");
+  return current;
+}
 export async function writeClipboardText(text: string): Promise<boolean> {
-  try {
-    if (clipboardHost) return await clipboardHost.writeText(text);
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return host().writeText(text);
 }
-
-/** Read plain text from the system clipboard when permission permits. */
 export async function readClipboardText(): Promise<string | null> {
-  try {
-    if (clipboardHost) return await clipboardHost.readText();
-    return (await navigator.clipboard?.readText()) ?? null;
-  } catch {
-    return null;
-  }
+  return host().readText();
 }
-
-/** Write a PNG image to the system clipboard, reporting permission or
- *  unsupported-type failures. PNG is the one raster type every browser's
- *  Clipboard API accepts for `write` (Chromium and Firefox both restrict
- *  `ClipboardItem` to a small sanctioned type list). */
 export async function writeClipboardImage(png: Uint8Array): Promise<boolean> {
-  try {
-    const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    return true;
-  } catch {
-    return false;
-  }
+  return host().writeImage(png);
 }
-
-/** Read a PNG image from the system clipboard, or null when there isn't one
- *  (nothing copied, a non-image copy, or the browser refuses). */
 export async function readClipboardImage(): Promise<Uint8Array | null> {
-  try {
-    const items = await navigator.clipboard.read();
-    for (const item of items) {
-      if (!item.types.includes("image/png")) continue;
-      const blob = await item.getType("image/png");
-      return new Uint8Array(await blob.arrayBuffer());
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return host().readImage();
 }
 
 export interface PortableLinkClipboardPolicy {
@@ -73,45 +40,36 @@ export interface PortableLinkClipboardPolicy {
   readonly onCopied: (text: string) => void;
 }
 
-/** Install the PC↔system portable-link copy/paste transform. */
-export function installPortableLinkClipboard(policy: PortableLinkClipboardPolicy): () => void {
-  // These events realize DOM selection and native browser editing. Retained
-  // editing hosts have no DOM selection or ClipboardEvent to intercept;
-  // public clipboard calls still use their supplied OS clipboard capability.
-  if (typeof document === "undefined") return () => {};
-  const copy = (event: ClipboardEvent): void => {
-    const selected = String(window.getSelection?.() ?? "").trim();
-    if (selected) policy.onCopied(selected);
-    if (!selected || !policy.isInternal(selected)) return;
-    event.clipboardData?.setData("text/plain", policy.toExternal(selected));
-    event.preventDefault();
-  };
-  const paste = (event: ClipboardEvent): void => {
-    const pasted = event.clipboardData?.getData("text/plain") ?? "";
-    const internal = policy.fromExternal(pasted.trim());
-    if (!internal) return;
-    const target = event.target;
-    const field =
-      target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null;
-    const editable = field || (target instanceof HTMLElement && target.isContentEditable);
-    if (!editable) return;
-    event.preventDefault();
-    if (target instanceof HTMLElement && target.isContentEditable) {
-      document.execCommand("insertText", false, internal);
-      return;
-    }
-    if (!field) return;
-    const start = field.selectionStart ?? field.value.length;
-    const end = field.selectionEnd ?? field.value.length;
-    field.value = field.value.slice(0, start) + internal + field.value.slice(end);
-    const caret = start + internal.length;
-    field.setSelectionRange(caret, caret);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  document.addEventListener("copy", copy);
-  document.addEventListener("paste", paste);
+// A standalone editor has no desktop URL namespace. The desktop installs its
+// policy for its lifetime; hosts still own only byte transfer.
+let policy: PortableLinkClipboardPolicy | null = null;
+export function installPortableLinkClipboard(value: PortableLinkClipboardPolicy): () => void {
+  if (policy) throw new Error("Clipboard policy is already installed");
+  policy = value;
+  let active = true;
   return () => {
-    document.removeEventListener("copy", copy);
-    document.removeEventListener("paste", paste);
+    if (!active) return;
+    active = false;
+    if (policy === value) policy = null;
+  };
+}
+export function prepareCopiedText(text: string): string {
+  if (!policy) return text;
+  policy.onCopied(text);
+  const selected = text.trim();
+  return policy.isInternal(selected) ? policy.toExternal(selected) : text;
+}
+export function preparePastedText(text: string): string {
+  return policy?.fromExternal(text.trim()) ?? text;
+}
+
+export function prepareCopiedRichText(text: string, html: string): { text: string; html: string } {
+  const out = prepareCopiedText(text);
+  return {
+    text: out,
+    html:
+      out === text
+        ? html
+        : out.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"),
   };
 }

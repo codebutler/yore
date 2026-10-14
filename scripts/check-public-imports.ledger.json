@@ -1,7 +1,6 @@
 [
   "apps/amp/amp-window.ts -> sdk/platform/audio.ts",
   "apps/amp/amp-window.ts -> sdk/platform/fonts.ts",
-  "apps/amp/amp-window.ts -> sdk/platform/scheduling.ts",
   "apps/amp/backend-hybrid.ts -> sdk/platform/audio.ts",
   "apps/amp/backend-hybrid.ts -> sdk/platform/vendors/runtime-bundle.ts",
   "apps/amp/backend-soundfont.ts -> sdk/platform/audio.ts",

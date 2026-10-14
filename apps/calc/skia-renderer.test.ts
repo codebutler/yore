@@ -43,6 +43,7 @@ const palette: ThemePalette = {
   window: background,
   button: background,
   input: background,
+  start: background,
   warning: foreground,
   success: foreground,
   danger: foreground,

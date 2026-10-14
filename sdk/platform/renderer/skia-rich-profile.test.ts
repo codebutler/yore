@@ -1,4 +1,9 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { loadCoreFontAssets } from "../font-assets.ts";
+import { SkiaText } from "./skia-text.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
@@ -22,7 +27,6 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
     editingLayoutAsync: async () => unexpected(),
   };
   for (const [source, error] of [
-    ['<table><tr><td colspan="2">cell</td></tr></table>', "attribute is not implemented: colspan"],
     ["<p>first <code>code</code></p>", "layout is not implemented for CODE"],
     ['<p style="padding-left:12px">indented</p>', "style is not implemented: padding-left"],
     ['<ol type="a"><li>lettered</li></ol>', "attribute is not implemented: type"],
@@ -59,4 +63,58 @@ test("native profile preserves cancellation and font-service failure identity", 
     prepareSkiaRichProfile(text, root("<p>text</p>"), 200, paint, new AbortController().signal),
   ).rejects.toBe(failure);
   expect(requested).toBe(1);
+});
+
+test("a host without system fonts lays Page's body out in its bound bundled faces", async () => {
+  const kit = await init({
+    locateFile: (name) =>
+      fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+  });
+  const read = async (path: string) =>
+    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  // Times New Roman (the body), Arial (its sans-serif) and an unbound Georgia
+  // (its serif: Times New Roman).
+  const source =
+    '<p>Body</p><p style="font-family: Arial, sans-serif">Sans</p>' +
+    '<p style="font-family: Georgia, serif">Georgia</p>';
+  const browser = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
+  // CanvasKit has no background paragraph layout, so the shaping step is
+  // recorded rather than run: what is under test is the font each
+  // paragraph is handed.
+  const shaped: (readonly string[] | undefined)[] = [];
+  const done = new Error("shaped");
+  const text = {
+    resolveFontFamily: (name: string) => browser.resolveFontFamily(name),
+    fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => browser.fontFamilies(role),
+    fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => browser.fontMetrics(...args),
+    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) => {
+      shaped.push(args[1].fontFamilies);
+      if (shaped.length === 3) throw done;
+      return browser.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>));
+    },
+  };
+  try {
+    await expect(
+      prepareSkiaRichProfile(text, root(source), 400, paint, new AbortController().signal),
+    ).rejects.toBe(done);
+    const serif = "document-liberation-serif";
+    expect(shaped.map((families) => families?.[0])).toEqual([
+      serif,
+      "document-liberation-sans",
+      serif,
+    ]);
+  } finally {
+    browser.dispose();
+  }
+  // Without system fonts or bound families, the profile refuses rather than
+  // guessing a face.
+  const bare = new SkiaText(kit, await loadCoreFontAssets(read));
+  try {
+    await expect(
+      prepareSkiaRichProfile(bare, root(source), 400, paint, new AbortController().signal),
+    ).rejects.toThrow("System font family resolution is unavailable");
+  } finally {
+    await bare.layoutsSettled();
+    bare.dispose();
+  }
 });

@@ -9,13 +9,15 @@
 // it (`ready`), so a Paint always finds its surface.
 
 import type * as Surfaces from "./canvaskit-surface.ts";
-import type { SurfaceRequest } from "./thread.ts";
+import { registerSurface, unregisterSurface } from "./surfaces.ts";
+import type { SurfaceRequest, DrawingPicture } from "./thread.ts";
 
 export interface SurfaceHostEvents {
   /** A trace line (the page's yore.wrench.frameDebug). */
   trace(text: string): void;
   /** A picture (op "picture") reached its surface. */
   pictureDrawn(surface: number): void;
+  picture(surface: number, value: DrawingPicture): void;
   /** A surface request failed. */
   failed(message: string): void;
 }
@@ -31,19 +33,36 @@ export interface SurfaceHost {
 export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
   let surfaces: Promise<typeof Surfaces> | null = null;
   let chain: Promise<unknown> = Promise.resolve();
+  // Surfaces whose attach failed: their painters are told why, not that the
+  // canvas "is not drawn here".
+  const unattached = new Set<number>();
   return {
     handle(data) {
       surfaces ??= import("./canvaskit-surface.ts");
       const m = surfaces;
       const step = chain.then(async () => {
+        if (unattached.has(data.surface)) {
+          if (data.op === "detach") {
+            unattached.delete(data.surface);
+            unregisterSurface(data.surface);
+          }
+          return;
+        }
         const s = await m;
         if (data.op === "attach")
-          await s.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
-            root: data.root,
-            ...(data.kitModule ? { kitModule: data.kitModule } : {}),
-            ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
-            ...(data.software ? { software: true } : {}),
-          });
+          await s.attachSurface(
+            data.surface,
+            data.canvas,
+            data.size,
+            data.appearance,
+            {
+              root: data.root,
+              ...(data.kitModule ? { kitModule: data.kitModule } : {}),
+              ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
+              ...(data.software ? { software: true } : {}),
+            },
+            (value) => events.picture(data.surface, value),
+          );
         else if (data.op === "resize") s.resizeSurface(data.surface, data.size);
         else if (data.op === "appearance") s.setSurfaceAppearance(data.surface, data.appearance);
         else if (data.op === "picture") {
@@ -51,9 +70,18 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
             events.pictureDrawn(data.surface);
         } else s.detachSurface(data.surface);
       });
-      chain = step.catch((error: unknown) =>
-        events.failed(error instanceof Error ? error.message : String(error)),
-      );
+      chain = step.catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (data.op === "attach") {
+          unattached.add(data.surface);
+          registerSurface(data.surface, {
+            begin() {
+              throw new Error(`Painter: this canvas's surface failed to attach: ${message}`);
+            },
+          });
+        }
+        events.failed(message);
+      });
     },
     ready: () => chain,
     async flush() {

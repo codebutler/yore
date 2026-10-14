@@ -163,18 +163,18 @@ test("scene layout derives pill topology from the complete retained sibling orde
     layout.flush(scene, environment);
     expect(layout.get(firstPill.id).paint).toMatchObject({
       radius: 0,
-      borderLeft: { width: 0 },
+      borderRight: { width: 1 },
     });
     expect(layout.get(lastPill.id).paint).toMatchObject({
-      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
-      borderLeft: { width: 0 },
+      radius: 0,
+      borderRight: { width: 0 },
     });
     scene.apply([{ type: "children", id: root.id, children: [lastPill.snapshot()] }]);
     layout.flush(scene, environment);
     expect(layout.get(lastPill.id).paint).toMatchObject({
-      radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 },
+      radius: 0,
+      borderRight: { width: 0 },
     });
-    expect(layout.get(lastPill.id).paint.borderLeft).toBeUndefined();
   } finally {
     layout.dispose();
     scene.dispose();
@@ -1015,6 +1015,60 @@ test("an absolute box is placed against its nearest positioned ancestor, as in C
     expect(layout.get(loose.id).rect).toMatchObject({ left: 196, top: 0 });
     // The row centres the sticky box (top 40); the strip sits at its corner.
     expect(layout.get(held.id).rect).toMatchObject({ left: 96, top: 40 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("an absolute box's percentage offset resolves against the padding box, as in CSS", () => {
+  // A Select: border 1, padding 4 22 4 6, 34 tall; its caret at top 50%,
+  // margin-top -7, 14 tall sits centred: 1 + 32 / 2 - 7 = 10.
+  const caret = new Box()
+    .absolute()
+    .layout({ top: { unit: "percent", value: 50 } })
+    .right(3)
+    .mT(-7)
+    .w(14)
+    .h(14);
+  const select = new Box("select")
+    .layout({ boxSizing: "border-box", padding: { top: 4, right: 22, bottom: 4, left: 6 } })
+    .paint({ border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 1 } } })
+    .w(100)
+    .h(34)
+    .child(caret);
+  const scene = new RetainedScene(new Box().w(200).h(100).child(select).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const box = layout.get(select.id).rect;
+    expect(layout.get(caret.id).rect.top - box.top).toBe(10);
+    expect(box.right - layout.get(caret.id).rect.right).toBe(4);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("a Select in a row hugs its label, as a browser select sizes to its text", async () => {
+  const { Select } = await import("../../gui/internal/widgets/select.ts");
+  const select = new Select([{ value: "P", label: "Paragraph" }]);
+  const label = select.snapshot().children[0];
+  const root = new Box().flexRow().wrap().w(300).child(select);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const env = {
+    ...environment,
+    intrinsicText: (text: string) => ({ minWidth: 0, maxWidth: 7 * text.length }),
+  };
+  try {
+    layout.flush(scene, env);
+    // The label is filled in after the first layout, as Page's are.
+    scene.apply([{ type: "content", id: label.id, changes: { text: "Paragraph" } }]);
+    layout.flush(scene, env);
+    // Nine characters at 7px, 6 + 3 padding, two 1px borders, a 14px caret.
+    expect(layout.get(label.id).rect.width).toBe(63);
+    expect(layout.get(select.id).rect.width).toBe(88);
   } finally {
     layout.dispose();
     scene.dispose();

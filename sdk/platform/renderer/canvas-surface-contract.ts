@@ -25,7 +25,7 @@ const PROFILE_ACTIONS = {
   // A canvas not claimed yet answers only the common actions; claiming one
   // of the profiles below is a surface-state update first.
   unclaimed: new Set<CanvasSurfaceAction["type"]>([]),
-  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-image", "blit-pixels"]),
+  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-pixels"]),
   drawing: new Set<CanvasSurfaceAction["type"]>([
     "set-backing",
     "draw",
@@ -34,13 +34,18 @@ const PROFILE_ACTIONS = {
     "encode-png",
     "decode-image",
   ]),
-  worker: new Set<CanvasSurfaceAction["type"]>(["transfer-to-worker", "worker-frame-committed"]),
+  worker: new Set<CanvasSurfaceAction["type"]>([
+    "begin-drawing",
+    "drawing-picture",
+    "transfer-to-worker",
+    "worker-frame-committed",
+  ]),
   mirror: new Set<CanvasSurfaceAction["type"]>(["mirror-window", "stop-mirror"]),
   camera: new Set<CanvasSurfaceAction["type"]>([
     "camera-sample",
     "camera-frame",
     "camera-overlay",
-    "camera-snapshot",
+    "camera-pixels",
     "camera-mask",
     "camera-text",
     "blit-pixels",

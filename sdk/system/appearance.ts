@@ -1,12 +1,12 @@
 // Appearance settings a program may read or change: the accent colour, the
 // desktop effects (wobbly windows, genie and UI sounds), the opening
-// and closing effects, snap-to-grid, a collaborator's cursor colour, and the pointer's
+// and closing effects, snap-to-grid, the desktop picture, a collaborator's cursor colour, and the pointer's
 // position. Settings ▸ Appearance is the panel over the same calls; Wren's
 // Appearance is generated from this file. Implementation lives under
 // appearance/internal/ (and the snap preference under windows/internal/).
 
 /**
- * The desktop's look: its accent colour, window effects and snap-to-grid.
+ * The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.
  *
  * Every change applies at once, to every window, and is remembered. These
  * settings are the user's own taste, so a program may change them without
@@ -41,6 +41,8 @@ import {
   type OpenEffect,
 } from "./appearance/internal/window-effects.ts";
 import { windowEffects } from "../platform/renderer/window-effects.ts";
+import { desktopPictureProp } from "./appearance/internal/desktop-picture.ts";
+import { BUNDLED_PICTURES, bundledPicturePath } from "./appearance/internal/bundled-pictures.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
 export { cursorPosition, type CursorPosition } from "./appearance/internal/cursor.ts";
@@ -56,6 +58,41 @@ export type { CloseEffect, OpenEffect, FxName } from "./appearance/internal/wind
 export { accentId, setAccent } from "./appearance/internal/accent-prefs.ts";
 export type { AccentId } from "./appearance/internal/accent-prefs.ts";
 export { snapEnabled, setSnapEnabled } from "./windows/internal/window-snap-prefs.ts";
+export {
+  clearDarkDesktopPicture,
+  clearDesktopPicture,
+  setDarkDesktopPicture,
+  setDesktopPicture,
+  setDesktopPictureFit,
+} from "./appearance/internal/desktop-picture.ts";
+export type { DesktopPicture, DesktopPictureFit } from "./appearance/internal/desktop-picture.ts";
+
+/**
+ * The picture covering the desktop, or null when the desktop shows its blueprint grid.
+ *
+ * Its `dark` picture, when it has one, shows instead while the desktop is in
+ * dark mode. Desktop toys draw over it, and a see-through toy shows it.
+ */
+export const desktopPicture = desktopPictureProp;
+
+/** A picture that ships with the desktop, under `/System/Pictures`. */
+export interface DesktopPictureChoice {
+  /** Its path, what `setDesktopPicture` takes. */
+  readonly path: string;
+  /** Its name, as the Appearance panel shows it. */
+  readonly label: string;
+  /** Who made it, and when. */
+  readonly credit: string;
+}
+
+/** The pictures that ship with the desktop, in the Appearance panel's order. */
+export function desktopPictures(): DesktopPictureChoice[] {
+  return BUNDLED_PICTURES.map((picture) => ({
+    path: bundledPicturePath(picture),
+    label: picture.name.replace(/\.[^.]+$/, ""),
+    credit: picture.credit,
+  }));
+}
 
 /** One accent colour the desktop offers. */
 export interface AccentSwatch {

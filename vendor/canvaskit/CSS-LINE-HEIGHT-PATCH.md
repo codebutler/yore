@@ -35,6 +35,20 @@ paragraph-record value. Callers that never set it keep the default policy.
 `sdk/platform/native/skia/ffi.test.ts` compares native and CanvasKit rows and
 carets for cases measured in Chromium.
 
+Under the same CSS policy opt-in, the patch also removes two of
+SkParagraph's departures from CSS geometry. `TextLine` shifts every line
+right by half the paragraph's letter spacing (a Flutter compatibility shift
+upstream marks "must be removed"); CSS starts a line at the content edge, so
+a CSS-policy paragraph skips it (0.21px at Page's inherited 0.42px). And
+`Run::calculateMetrics` adds a run's baseline shift to its corrected
+ascent/descent while `correctAscent()`/`correctDescent()` add it again, so a
+line holding a sub- or superscript was taller than CSS makes it (36.5px
+against Chromium's 26.95px in Page's fixture); a CSS-policy run counts the
+shift once. Callers without the opt-in keep both upstream behaviours.
+`sdk/platform/native/skia/rich-profile-blocks.test.ts` holds Page's caret
+probes, the sub/superscript line included, to Chromium's within 0.5px, and
+`rich-editing-geometry.test.ts` the first caret to the content edge.
+
 ## Rebuild and verification
 
 Use `build-source.sh <clean-pinned-skia-checkout>` for the browser artifacts.

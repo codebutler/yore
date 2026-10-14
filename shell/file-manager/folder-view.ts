@@ -1341,6 +1341,10 @@ export function createFolderView(opts: {
   // null to revert to the path-based listing. Used by Filer's Find to flip
   // the view between recursive search results and the live folder.
   function setEntries(next: unknown[] | null) {
+    // Reverting to the folder when it already shows the folder changes
+    // nothing — and must keep the selection: Filer's find settles this way
+    // as a window opens, which deselected the file a `file:` link revealed.
+    if (next === null && entriesOverride === null) return;
     entriesOverride = Array.isArray(next) ? (next as FolderEntry[]) : null;
     selectionSet.clear();
     _anchor = null;

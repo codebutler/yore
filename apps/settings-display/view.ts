@@ -1,10 +1,11 @@
-// Appearance control panel — system accent color, window effects
-// (Compiz-era html-in-canvas extras), and snap-to-grid. Texture effects
+// Appearance control panel — a property sheet of three tabs: Theme (the
+// system accent color and monospace font), Desktop (the desktop picture) and Windows (window
+// effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
 // their controls stay disabled with a short explanation. UI sounds,
 // snap-to-grid and accent remain available.
 
-import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
+import { signal, computed, onCleanup, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -18,9 +19,12 @@ import {
   Text,
   Button,
   Frame,
+  Image,
+  TabbedPane,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
+import { monoFontId, MONO_FONT_OPTIONS, setSystemMonoFont } from "../../sdk/system/typography.ts";
 import {
   closeEffect,
   openEffect,
@@ -38,7 +42,18 @@ import {
   snapEnabled,
   setSnapEnabled,
   type AccentId,
+  desktopPicture,
+  desktopPictures,
+  setDesktopPicture,
+  setDesktopPictureFit,
+  clearDesktopPicture,
+  setDarkDesktopPicture,
+  clearDarkDesktopPicture,
+  type DesktopPicture,
+  type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
+import { stat } from "../../sdk/system/files.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
   { id: "wobbly", label: "Wobbly windows", needsTextures: true },
@@ -59,6 +74,190 @@ const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseEffect; label: string }> = [
   { value: "dust", label: "Dust" },
   { value: "wipe", label: "Wipe" },
 ];
+
+const FIT_OPTIONS: ReadonlyArray<{ value: DesktopPictureFit; label: string }> = [
+  { value: "fill", label: "Fill screen" },
+  { value: "fit", label: "Fit to screen" },
+  { value: "stretch", label: "Stretch" },
+];
+
+const NO_PICTURE = "";
+// The dropdown entry that opens the file picker (a value no path can be).
+const OTHER_PICTURE = "other:";
+const IMAGE_FIT = { fill: "cover", fit: "contain", stretch: "fill" } as const;
+
+function fileName(path: string): string {
+  return (path.split("/").pop() || path).replace(/\.[^.]+$/, "");
+}
+
+// The desktop picture: previews, the shipped pictures (and the user's own,
+// when one is set) in a dropdown whose Other… picks any picture file, an
+// optional other picture for dark mode, and the fit.
+function pictureSection(cx: ViewCx): Frame {
+  const current = signal<DesktopPicture | null>(desktopPicture.get());
+  onCleanup(desktopPicture.on((next) => current.set(next)));
+  const choices = desktopPictures();
+  const hasDark = computed(() => !!current.get()?.dark);
+
+  // A dropdown of pictures, showing `selected`; `pick` sets the chosen file.
+  function pictureSelect(
+    label: string,
+    selected: () => string | null,
+    allowNone: boolean,
+    pick: (path: string | null) => void,
+  ): Select {
+    const value = computed(() => selected() ?? NO_PICTURE);
+    const entries = computed(() => {
+      const path = selected();
+      const list = [
+        ...(allowNone ? [{ value: NO_PICTURE, label: "None (blueprint)" }] : []),
+        ...choices.map((c) => ({ value: c.path, label: c.label })),
+      ];
+      if (path && !choices.some((c) => c.path === path))
+        list.push({ value: path, label: fileName(path) });
+      list.push({ value: OTHER_PICTURE, label: "Other…" });
+      return list;
+    });
+    const select: Select = new Select()
+      .w(200)
+      .ariaLabel(label)
+      .bindEntries(entries)
+      .bindValue(value)
+      .onChange((chosen) => {
+        if (chosen !== OTHER_PICTURE) return pick(chosen || null);
+        // Other… is a command, not a choice: the dropdown goes back to the
+        // picture in use, and a picked file replaces it.
+        select.value(value.get());
+        void openFileDialog({
+          title: `Choose a ${label}`,
+          folder: "/Home/Documents",
+          fileAccept: "image/*",
+          okLabel: "Choose",
+          parent: cx.window,
+        }).then((path) => path && pick(path));
+      });
+    return select;
+  }
+
+  const lightSelect = pictureSelect(
+    "Desktop Picture",
+    () => current.get()?.path ?? null,
+    true,
+    (path) => (path ? setDesktopPicture(path) : clearDesktopPicture()),
+  );
+  const darkSelect = pictureSelect(
+    "Dark Mode Picture",
+    () => current.get()?.dark ?? null,
+    false,
+    (path) => path && setDarkDesktopPicture(path),
+  );
+
+  // Turning it on starts dark mode on the same picture, ready to change.
+  const darkBox = new Checkbox("Different in dark mode")
+    .bindEnabled(computed(() => current.get() !== null))
+    .bindChecked(hasDark)
+    .onChange((on) => {
+      const picture = current.get();
+      if (on && picture) setDarkDesktopPicture(picture.path);
+      else clearDarkDesktopPicture();
+    });
+
+  const fitSelect = new Select(FIT_OPTIONS)
+    .w(126)
+    .ariaLabel("Picture fit")
+    .bindEnabled(computed(() => current.get() !== null))
+    .bindValue(computed(() => current.get()?.fit ?? "fill"))
+    .onChange((raw) => {
+      const fit = FIT_OPTIONS.find((o) => o.value === raw)?.value ?? "fill";
+      setDesktopPictureFit(fit);
+    });
+
+  // A preview loads its picture file itself (on each change of picture); no
+  // picture is the bare button colour the blueprint draws on. A file that is
+  // gone leaves the desktop on its blueprint, and the credit line says so.
+  const fit = computed(() => IMAGE_FIT[current.get()?.fit ?? "fill"]);
+  const preview = () =>
+    new Image()
+      .alt("")
+      .w(128)
+      .h(80)
+      .flexNone()
+      .background(Color.button)
+      .border(fg(0.35))
+      .bindFit(fit);
+  const lightPreview = preview();
+  const darkPreview = preview();
+  const caption = (text: string) =>
+    new Text(text).size(12).opacity(0.65).textAlign("center").bindVisible(hasDark);
+  const missing = signal(false);
+  let checked = 0;
+  onCleanup(
+    desktopPicture.on((next) => {
+      lightPreview.file(next?.path ?? null);
+      darkPreview.file(next?.dark ?? null);
+      const at = ++checked;
+      missing.set(false);
+      const paths = [next?.path, next?.dark].filter((p): p is string => !!p);
+      void Promise.all(paths.map((p) => stat(p).catch(() => null))).then(
+        (entries) => at === checked && missing.set(entries.some((e) => !e)),
+      );
+    }),
+  );
+
+  const credit = new Text()
+    .size(13)
+    .opacity(0.65)
+    .lineHeight(1.3)
+    .preWrap()
+    .bindText(
+      computed(() => {
+        const picture = current.get();
+        if (!picture) return "";
+        if (missing.get()) return "A picture file is missing, so the desktop shows its blueprint.";
+        const credits = [picture.path, picture.dark]
+          .map((p) => choices.find((c) => c.path === p)?.credit)
+          .filter((c): c is string => !!c);
+        return [...new Set(credits)].join("\n");
+      }),
+    );
+
+  const row = (text: string, control: Select) => {
+    const r = new FormRow(text, control, { labelWidth: 52, gap: 6, labelAlign: "left" });
+    r.labelWidget.size(14).foreground(fg(0.85));
+    return r;
+  };
+  const controls = new Box()
+    .flexCol()
+    .gap(6)
+    .grow()
+    .minW(0)
+    .child(row("Picture", lightSelect))
+    .child(new Box().padL(58).child(darkBox))
+    .child(row("Dark", darkSelect).bindVisible(hasDark))
+    .child(row("Fit", fitSelect));
+  const previews = new Box()
+    .flexCol()
+    .gap(2)
+    .flexNone()
+    .child(lightPreview)
+    .child(caption("Light"))
+    .child(
+      new Box().flexCol().gap(2).bindVisible(hasDark).child(darkPreview).child(caption("Dark")),
+    );
+
+  return new Frame("Desktop picture")
+    .gap(6)
+    .child(new Box().flexRow().items("start").gap(10).child(previews).child(controls))
+    .child(credit);
+}
+
+type AppearanceTab = "theme" | "desktop" | "windows";
+const TABS: ReadonlyArray<{ value: AppearanceTab; label: string }> = [
+  { value: "theme", label: "Theme" },
+  { value: "desktop", label: "Desktop" },
+  { value: "windows", label: "Windows" },
+];
+const PAGE_HEIGHT = 340;
 
 export interface DisplayView {
   refresh(): void;
@@ -151,6 +350,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
+  const monoFont = signal<string>(monoFontId());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
@@ -158,6 +358,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     close.set(closeEffect());
     snap.set(snapEnabled());
     accent.set(accentId());
+    monoFont.set(monoFontId());
   }
 
   const unsupportedNote = new Text()
@@ -211,7 +412,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     labelAlign: "left",
   });
 
-  const theme = new Frame("Theme").gap(4).child(
+  const theme = new Frame("Accent color").gap(4).child(
     (() => {
       const colorRow = new FormRow("Color", accentPicker(accent), {
         labelWidth: 44,
@@ -223,6 +424,31 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       return colorRow;
     })(),
   );
+
+  const typography = new Frame("Typography")
+    .gap(6)
+    .child(
+      new FormRow(
+        "Monospace",
+        new Select(MONO_FONT_OPTIONS)
+          .w(180)
+          .bindValue(monoFont)
+          .onChange((value) => {
+            const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
+            if (choice) void setSystemMonoFont(choice.value);
+          }),
+        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+      ),
+    )
+    .child(
+      new Text()
+        .size(14)
+        .opacity(0.65)
+        .lineHeight(1.3)
+        .text(
+          "Used in terminals, code editors, consoles, and code blocks. Changing it restarts the desktop.",
+        ),
+    );
 
   const effects = new Frame("Window effects")
     .gap(8)
@@ -248,19 +474,20 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
+  const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).children(frames);
+  const tab = signal<AppearanceTab>("theme");
+  const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
+    .bindValue(tab)
+    .onChange((value) => tab.set(value))
+    .pane("theme", page(theme, typography))
+    .pane("desktop", page(pictureSection(cx)))
+    .pane("windows", page(effects, placement));
+  // Every page shares the tallest one's height (Windows), so switching tabs
+  // never resizes the window.
+  tabs.panes.h(PAGE_HEIGHT);
+
   const root = cx.window;
-  root
-    .title("Appearance")
-    .gap(12)
-    .padY(12)
-    .padX(14)
-    .size(16)
-    .minW(480)
-    .maxW(480)
-    .foreground(fg(0.9))
-    .child(theme)
-    .child(effects)
-    .child(placement);
+  root.title("Appearance").p(8).size(16).minW(480).maxW(480).foreground(fg(0.9)).child(tabs);
 
   return { root, refresh };
 }

@@ -56,7 +56,7 @@ export function parsePropertyFont(value: unknown): PropertyFont {
   };
 }
 
-/** The row's one-line summary: `Monaspace Krypton, 14px, Bold Italic`. */
+/** The row's one-line summary: `System monospace, 14px, Bold Italic`. */
 export function describePropertyFont(
   font: PropertyFont,
   families: readonly { readonly value: string; readonly label: string }[],

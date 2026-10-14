@@ -1378,6 +1378,23 @@ export class SkiaParagraphText {
           height: rect[3] - rect[1],
           dir,
         }));
+    /** The text's own box beside a caret on `line`: the character the caret
+     * belongs to, else its other neighbour when that one is text on the same
+     * line. An object (a placeholder) beside no text gives its own box. */
+    const textBox = (offset: number, trailing: boolean, line: { top: number; height: number }) => {
+      const sides = trailing ? [offset - 1, offset] : [offset, offset - 1];
+      let object: { top: number; height: number } | null = null;
+      for (const at of sides) {
+        if (at < 0 || at >= value.length || value[at] === "\n") continue;
+        const own = ranges(at, at + 1, true)[0];
+        if (!own || own.height <= 0) continue;
+        if (own.top < line.top - 0.5 || own.top + own.height > line.top + line.height + 0.5)
+          continue;
+        if (value[at] !== "\uFFFC") return own;
+        object ??= own;
+      }
+      return object;
+    };
     return {
       width: metrics.width,
       height: metrics.height,
@@ -1408,7 +1425,10 @@ export class SkiaParagraphText {
             endIncludingNewline: Math.min(value.length, line.endIncludingNewline),
           })),
       ranges,
-      caret: (offset: number, association: -1 | 0 | 1 = 0) => {
+      /** The caret at an offset, as tall as its line. `text` narrows it to
+       * the text's own box, as a browser draws its caret: a line holding a
+       * taller object keeps the caret at the text's size. */
+      caret: (offset: number, association: -1 | 0 | 1 = 0, text = false) => {
         const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];
         const previous = offset > 0 ? ranges(offset - 1, offset)[0] : undefined;
         // Explicit upstream affinity selects the trailing edge of the prior
@@ -1418,12 +1438,11 @@ export class SkiaParagraphText {
         if (!box) return { left: 0, top: 0, width: 1, height: Number(style.size) * 1.4 };
         // SkParagraph's TextDirection enum is kRtl=0, kLtr=1 in both hosts.
         const rtl = box.dir.value === 0;
-        return {
-          left: box.left + ((trailing ? !rtl : rtl) ? box.width : 0),
-          top: box.top,
-          width: 1,
-          height: box.height,
-        };
+        const left = box.left + ((trailing ? !rtl : rtl) ? box.width : 0);
+        const own = text ? textBox(offset, trailing, box) : null;
+        return own
+          ? { left, top: own.top, width: 1, height: own.height }
+          : { left, top: box.top, width: 1, height: box.height };
       },
       hit: (x: number, y: number) =>
         Math.min(value.length, current().getGlyphPositionAtCoordinate(x, y).pos),

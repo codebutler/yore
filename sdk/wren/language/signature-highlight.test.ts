@@ -400,3 +400,22 @@ items[`;
     expect(at("// items[0", "// items[0")).toBeNull();
   });
 });
+
+test("an untyped subscript inside a call is that call's argument", () => {
+  const source = `class A {
+  static f(x, y) { x }
+}
+var row = Fn.new { 1 }.call()
+A.f(row[0], 2)
+A.f(1, row[
+`;
+  const svc = createWrenLanguageService({
+    library: () => library,
+    provider: provider(() => [{ id: "main", source }]),
+  });
+  const at = (lineText: string, after: string) =>
+    shown(svc.signatureHelp("main", pos(source, lineText, after, after.length)));
+  expect(at("A.f(row[0], 2)", "A.f(row[")).toBe("A.f([x], y)");
+  expect(at("A.f(row[0], 2)", "A.f(row[0")).toBe("A.f([x], y)");
+  expect(at("A.f(1, row[", "A.f(1, row[")).toBe("A.f(x, [y])");
+});

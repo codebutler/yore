@@ -2301,10 +2301,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // A string or comment the caret is inside is no place for help.
     const k = tokenBefore(tokens, offset);
     if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
-    const call = enclosingCall(tokens, k, floor, false, true);
-    if (!call) return null;
-    const callee = calleeAt(unit, tokens, call.open);
-    if (!callee) return null;
+    let call = enclosingCall(tokens, k, floor, false, true);
+    let callee = call && calleeAt(unit, tokens, call.open);
+    // A subscript whose `[]` is unknown (an untyped value, a class without
+    // one) is an argument like any other: help for the call around it. A
+    // list literal resets the argument count, so scanning on from before
+    // its `[` counts the outer call's arguments.
+    while (call && !callee && tokens[call.open]!.text === "[") {
+      call = enclosingCall(tokens, call.open - 1, floor, false, true);
+      callee = call && calleeAt(unit, tokens, call.open);
+    }
+    if (!call || !callee) return null;
     const { via, found } = callee;
     const active = activeOverload(tokens, call.open, call.argument, found);
     const arity = arityOf(found[active]!.member);

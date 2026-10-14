@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/select.ts
+  s_6a0096c796d23b::t_f2cb6f994207f6 62-66
+sdk/platform/renderer/scene-layout.test.ts
+  s_6a0096c796d23b::t_8c68de5e7eb4c0 7,1068-1088
+  s_6a0096c796d23b::t_4a79e4b701cf52 1089-1093
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0681c775aeffb5d580f7486eb1cc58df78ff9fd7",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T13:06:00Z</updated>
+  <updated>2026-10-14T13:10:41Z</updated>
+  <entry>
+    <title>A Table Pasted Between Paragraphs</title>
+    <id>2026-10-14-a-table-pasted-between-paragraphs</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-table-pasted-between-paragraphs.md"/>
+    <published>2026-10-14T13:10:41Z</published>
+    <updated>2026-10-14T13:10:41Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="page"/>
+    <category term="rich-text"/>
+    <category term="paste"/>
+    <summary>Paste a spreadsheet into Page and the table landed inside the paragraph the caret was in, as `&lt;p&gt;&lt;table&gt;…&lt;/table&gt;Start&lt;/p&gt;`. That is what DOM Range.insertNode does, and what no browser&#39;s paste does. Paste now splits the paragraph around pasted blocks, in both renderers at once.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1694" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-table-pasted-between-paragraphs.md"/>
+  </entry>
   <entry>
     <title>The Last Save Before Shutdown</title>
     <id>2026-10-14-the-last-save-before-shutdown</id>

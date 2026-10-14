@@ -77,6 +77,7 @@ describe("the catalog joins TypeScript and Wren", () => {
         "net",
         "lib",
         "wren",
+        "wren-testie",
       ]);
     },
     SLOW,

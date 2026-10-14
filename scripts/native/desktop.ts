@@ -14,6 +14,7 @@ import { notify } from "../../sdk/system/notify.ts";
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
+import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -559,8 +560,11 @@ export async function createNativeRenderer(options: {
     });
     const accessibility = createNativeTextAccessibility(host.renderer, window);
     cleanups.push(() => accessibility.dispose());
+    const accessibilityTree = createNativeAccessibilityTree(host, window);
+    cleanups.push(() => accessibilityTree.dispose());
     return {
       accessibility,
+      accessibilityTree,
       host,
       window,
       workerSurfaces,
@@ -614,6 +618,9 @@ export async function startNativeDesktop(options: {
   height?: number;
   bootUser?: string;
   loggedOut?: boolean;
+  /** Pin the appearance instead of following macOS (dark mode, reduced
+   * motion): renderer parity captures compare against a light browser. */
+  osPreferences?: { dark: boolean; reducedMotion: boolean };
   onSessionEnd?: (action: SessionAction) => void | Promise<void>;
   /** Save every print to this PDF path instead of showing the print panel. */
   printDestination?: string;
@@ -691,7 +698,7 @@ export async function startNativeDesktop(options: {
       width: options.width,
       height: options.height,
       preferences: (window) => {
-        preferences = createAppearancePreferences(storage, window.poll());
+        preferences = createAppearancePreferences(storage, options.osPreferences ?? window.poll());
         cleanups.push(() => preferences.dispose());
         cleanups.push(bindPreferences(preferences));
         return preferences;
@@ -1015,7 +1022,7 @@ export async function startNativeDesktop(options: {
       }
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
-      preferences.updateOs(status);
+      preferences.updateOs(options.osPreferences ?? status);
       if (status.hidden !== hidden) {
         hidden = status.hidden;
         for (const callback of visibilityObservers) callback(hidden);
@@ -1031,8 +1038,13 @@ export async function startNativeDesktop(options: {
       const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
       renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
       renderer.accessibility.update(inputFocused);
+      renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind === 20 || kind === 21) {
+          renderer.accessibilityTree.event(kind, v[1], v[2]);
+          continue;
+        }
         if (kind === 17 || kind === 18 || kind === 19) {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;

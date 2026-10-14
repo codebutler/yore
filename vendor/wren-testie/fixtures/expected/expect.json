@@ -1,0 +1,14 @@
+{
+  "results": [
+    { "path": ["Expect tests", "equality"], "status": "pass" },
+    { "path": ["Expect tests", "expected equality failures"], "status": "pass" },
+    { "path": ["Expect tests", "numeric comparison"], "status": "pass" },
+    { "path": ["Expect tests", "nullity"], "status": "pass" },
+    { "path": ["Expect tests", "lists"], "status": "pass" },
+    { "path": ["Expect tests", "maps"], "status": "pass" },
+    { "path": ["Expect tests", "class that doesn't implement `==`"], "status": "pass" },
+    { "path": ["Expect tests", "class that does implement `==`"], "status": "pass" },
+    { "path": ["Expect tests", "exceptions"], "status": "pass" }
+  ],
+  "reporter": ["start 9", "success equality", "success expected equality failures", "success numeric comparison", "success nullity", "success lists", "success maps", "success class that doesn't implement `==`", "success class that does implement `==`", "success exceptions", "done"]
+}

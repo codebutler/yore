@@ -6,6 +6,7 @@ import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
+import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
 import { radialGeometry, radialRamp } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
@@ -833,36 +834,35 @@ export class SkiaPainter {
           }
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
           if (gradient && gradient.stops.length >= 2) {
-            const radians = (gradient.angleDegrees * Math.PI) / 180;
-            const dx = Math.sin(radians),
-              dy = -Math.cos(radians);
-            const extent = Math.abs(fillRect.width * dx) + Math.abs(fillRect.height * dy);
-            const positions = gradient.stops.map((stop, i) => {
-              if (stop.position === undefined) return (i * extent) / (gradient.stops.length - 1);
-              if (typeof stop.position === "number") return (stop.position * extent) / 100;
-              if (stop.position.unit === "px") return stop.position.value;
-              if (stop.position.unit === "percent") return (stop.position.value * extent) / 100;
-              throw new Error("Gradient stop requires a pixel or percentage position");
-            });
-            const first = positions[0],
-              last = positions[positions.length - 1];
-            if (last <= first) throw new Error("Gradient must have a positive span");
-            const startX = (fillRect.left + fillRect.right) / 2 - (dx * extent) / 2;
-            const startY = (fillRect.top + fillRect.bottom) / 2 - (dy * extent) / 2;
-            const shader = this.kit.Shader.MakeLinearGradient(
-              [startX + dx * first, startY + dy * first],
-              [startX + dx * last, startY + dy * last],
-              gradient.stops.map((stop) => this.#color(stop.color, foreground)),
-              positions.map((position) => (position - first) / (last - first)),
-              style.repeatingLinearGradient ? this.kit.TileMode.Repeat : this.kit.TileMode.Clamp,
-            );
-            try {
-              paint.setColor(this.kit.WHITE);
-              paint.setShader(shader);
-              this.#fillBox(canvas, fillRect, style, paint);
-              paint.setShader(null);
-            } finally {
-              shader.delete();
+            // CSS sizes a background gradient to the padding box and repeats
+            // that image under the borders (an inset fill is its own
+            // borderless box, the DOM's peer element), so the gradient's
+            // phase starts at the padding edge.
+            const area = inset ? fillRect : paddingBoxRect(rect, style);
+            const line = linearGeometry(gradient, area);
+            const colors = gradient.stops.map((stop) => this.#color(stop.color, foreground));
+            const mode = style.repeatingLinearGradient
+              ? this.kit.TileMode.Repeat
+              : this.kit.TileMode.Clamp;
+            paint.setColor(this.kit.WHITE);
+            for (const tile of backgroundTiles(area, fillRect)) {
+              const shader = this.kit.Shader.MakeLinearGradient(
+                [line.start[0] + tile.dx, line.start[1] + tile.dy],
+                [line.end[0] + tile.dx, line.end[1] + tile.dy],
+                colors,
+                line.offsets,
+                mode,
+              );
+              canvas.save();
+              try {
+                canvas.clipRect(this.#rect(tile.clip), this.kit.ClipOp.Intersect, false);
+                paint.setShader(shader);
+                this.#fillBox(canvas, fillRect, style, paint);
+              } finally {
+                paint.setShader(null);
+                canvas.restore();
+                shader.delete();
+              }
             }
           }
           if (

@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Tasks (Form)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.

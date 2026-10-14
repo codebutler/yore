@@ -5,7 +5,12 @@ import { describe, expect, test } from "bun:test";
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
 import { formTypes, readProject, writeProject } from "./collab-model.ts";
-import { addForm, blankProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  addForm,
+  addTest,
+  blankProject,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
@@ -640,5 +645,30 @@ describe("Records in the shared document (F16 § 3, decision 12)", () => {
     ]);
     writeProject(ydoc, edited, { ...edited, records: [] });
     expect(readProject(ydoc)!.records).toEqual([]);
+  });
+});
+
+describe("Test files in the shared document", () => {
+  test("the host's tests reach the peer; added, edited, renamed and removed tests follow", () => {
+    const { project, id } = addTest(blankProject());
+    const { host, peer, hostSync } = session(project);
+    expect(peer.tests.get()).toEqual(project.tests);
+    const added = host.addTest();
+    expect(peer.tests.get().map((t) => t.id)).toEqual([id, added]);
+    peer.setTestCode(id, "// the peer's\n");
+    expect(host.tests.get()[0]!.code).toBe("// the peer's\n");
+    expect(hostSync.codeText(id)?.toString()).toBe("// the peer's\n");
+    expect(host.renameTest(added, "Checks")).toBeNull();
+    expect(peer.tests.get()[1]!.name).toBe("Checks");
+    host.removeTest(added);
+    expect(peer.tests.get().map((t) => t.id)).toEqual([id]);
+    converged(host, peer);
+  });
+
+  test("tests round-trip through the Y.Doc", () => {
+    const { project } = addTest(blankProject());
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, project);
+    expect(readProject(ydoc)).toEqual(project);
   });
 });

@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Bill Splitter
   description: "Split a bill to the cent — shared items, tax and tip, saved to a file."

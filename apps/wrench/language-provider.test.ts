@@ -15,7 +15,10 @@ import {
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import {
+  addTest,
+  blankProject,
   parseProject,
+  setTestCode,
   terminalProject,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -964,3 +967,27 @@ async function fixture(file: string): Promise<ProjectDoc> {
     await Bun.file(join(import.meta.dir, "../../test-fixtures/wrench", file)).text(),
   );
 }
+
+test("a test file is a language unit: it imports testie and sees the project's classes", () => {
+  const { project, id } = addTest(blankProject());
+  const p = setTestCode(
+    project,
+    id,
+    `import "wren-testie/testie" for Testie, Expect
+Testie.test("Form") {|it| it.should("exist") { Expect.value(Form1).toBeDefined() } }
+`,
+  );
+  expect(
+    wrenchLanguageProvider(() => p)
+      .units()
+      .find((u) => u.id === id),
+  ).toMatchObject({
+    id,
+    label: "Test1",
+  });
+  const codes = serviceFor(p)
+    .diagnostics(id)
+    .map((d) => d.code);
+  expect(codes).not.toContain("not-imported");
+  expect(codes).not.toContain("missing-import");
+});

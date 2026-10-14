@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Desk Setup
   description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."

@@ -139,9 +139,11 @@ import { modesOf } from "../../sdk/wren/runtime/layout.ts";
 import { controlPreview, paintControlPreview } from "../../sdk/wren/runtime/control-preview.ts";
 import {
   projectResource,
+  testById,
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
+import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import { editDataTable, tableForRecord } from "./data-table-editor.ts";
@@ -294,6 +296,9 @@ export interface WrenchViewOpts {
   onRunEntry: (id: string | null) => void;
   onEnd: () => void;
   onRestart: () => void;
+  /** Run ▸ Run Tests (⌘/Ctrl+;): every test file, or the ones the filter
+   *  selects; results go to Output. */
+  onRunTests: (filter?: TestFilter) => void;
   /** The Wren library (core, desktop, app classes) the language service
    *  reads; null until it has loaded. */
   library: ReadSignal<WrenLibrary | null>;
@@ -602,6 +607,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
+  cx.action("run-tests", () => opts.onRunTests());
   // Edit and Continue: some file's code differs from what the program runs.
   const codePending = computed(() => {
     const applied = opts.appliedCode.get();
@@ -629,6 +635,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-resource", opts.onAddResource);
   cx.action("add-module", () => void project.addModule());
+  cx.action("add-test", () => void project.addTest());
   cx.action("add-usercontrol", () => void project.addUserControl());
   cx.action("add-record", () => {
     const id = project.addRecord();
@@ -3380,11 +3387,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
+  const testName = (id: string) =>
+    computed(() => project.tests.get().find((t) => t.id === id)?.name ?? "");
+  const isTest = (id: string) => project.tests.get().some((t) => t.id === id);
   const recordName = (id: string) => project.records.get().find((r) => r.id === id)?.name ?? "";
   const isRecord = (id: string | null) =>
     id !== null && project.records.get().some((r) => r.id === id);
   const unitName = (id: string) =>
-    project.storeOf(id)?.formName.get() ?? (moduleName(id).get() || recordName(id));
+    project.storeOf(id)?.formName.get() ??
+    (moduleName(id).get() || testName(id).get() || recordName(id));
 
   function formSource(form: WrenchStore, id: string): CodeSource {
     return {
@@ -3430,6 +3441,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ensureHandler: () => null,
       addProcedure: (kind, name, params) => project.addModuleProcedure(id, kind, name, params),
       debug: codeDebug(id),
+    };
+  }
+  /** A test file: a module's Code tab without the Procedure dropdown's
+   *  Add Procedure (a test file declares no class to add one to). */
+  function testSource(id: string): CodeSource {
+    return {
+      code: project.testCode(id),
+      className: testName(id),
+      eventObjects: { get: () => [] },
+      running: project.running,
+      readOnly: project.readOnly,
+      procedureKind: "static",
+      setCode: (code) => project.setTestCode(id, code),
+      ensureHandler: () => null,
+      addProcedure: () => null,
     };
   }
   // The project's Wren language service: hover docs, completion and Go to
@@ -3697,7 +3723,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
-    const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
+    const source = form
+      ? formSource(form, unit)
+      : untrack(() => isTest(unit))
+        ? testSource(unit)
+        : moduleSource(unit);
+    const code = buildCodeView(source, {
       typing,
       language,
       window,
@@ -3962,9 +3993,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                     ? "book"
                     : tab.kind === "resource"
                       ? "file-text"
-                      : isModule
-                        ? "file-text"
-                        : "script",
+                      : testById(project.snapshot(), tab.unit)
+                        ? "check-double"
+                        : isModule
+                          ? "file-text"
+                          : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -4243,6 +4276,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const MODULES_FOLDER = "*modules";
   const USER_CONTROLS_FOLDER = "*usercontrols";
   const RECORDS_FOLDER = "*records";
+  const TESTS_FOLDER = "*tests";
   const RESOURCES_FOLDER = "*resources";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
@@ -4327,6 +4361,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                     id: m.id,
                     label: m.name,
                     icon: "file-text",
+                  })),
+                },
+              ]
+            : []),
+          ...(p.tests.length
+            ? [
+                {
+                  id: TESTS_FOLDER,
+                  label: "Tests",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.tests.map((t) => ({
+                    id: t.id,
+                    label: t.name,
+                    icon: "check-double",
                   })),
                 },
               ]
@@ -4437,7 +4486,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ? form.renameObject("", name)
       : isRecord(id)
         ? project.renameRecord(id, name)
-        : project.renameModule(id, name);
+        : isTest(id)
+          ? project.renameTest(id, name)
+          : project.renameModule(id, name);
     if (message) opts.onRejected(message);
   }
   const explorerTree = new Tree()
@@ -4445,6 +4496,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       EXPLORER_ROOT,
       FORMS_FOLDER,
       MODULES_FOLDER,
+      TESTS_FOLDER,
       USER_CONTROLS_FOLDER,
       RECORDS_FOLDER,
       RESOURCES_FOLDER,
@@ -4545,6 +4597,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .icon("file-text")
         .enabled(!running.get())
         .onClick(() => cx.dispatch("add-module")),
+      new Menu("Add Test")
+        .icon("check-double")
+        .enabled(!running.get())
+        .onClick(() => cx.dispatch("add-test")),
       new Menu("Add UserControl")
         .icon("package")
         .enabled(!running.get())
@@ -4606,6 +4662,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .icon("file-text")
                 .enabled(!locked.get())
                 .onClick(() => cx.dispatch("add-module")),
+              new Menu("Test")
+                .icon("check-double")
+                .enabled(!locked.get())
+                .onClick(() => cx.dispatch("add-test")),
               new Menu("UserControl")
                 .icon("package")
                 .enabled(!locked.get())
@@ -4996,6 +5056,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "command-palette",
       "save",
       "split-right",
+      "run-tests",
     ];
     // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
     if (

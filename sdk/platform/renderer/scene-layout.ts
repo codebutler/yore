@@ -544,6 +544,12 @@ export class SceneLayout {
           }
           resolved.layout = { ...resolved.layout, minWidth: { unit: "px", value: minimum } };
         }
+        if (
+          parentStyle &&
+          resolved.layout.shrink !== 0 &&
+          keepsBlockSize(parentStyle.layout, resolved.layout)
+        )
+          resolved.layout = { ...resolved.layout, shrink: 0 };
         const item = {
           id,
           layout: resolved.layout,
@@ -654,6 +660,17 @@ export class SceneLayout {
             },
             intrinsicMinimum,
           );
+        } else if (node.kind === "text-field" && !node.children.length) {
+          // A one-line field's content is one line of its own type, as a
+          // native <input> is: with no height of its own (a bare field, or
+          // `h(auto)`) it is that line plus its padding and border, not just
+          // the padding. Its value, placeholder and caret are the editing
+          // session's, never content text, so nothing else measures it.
+          const style = textFieldLineStyle(paint.typography!, resolved.paint.typography);
+          measureLeaf(id, box, ["text-field", style], () => ({
+            width: 0,
+            height: environment.measureText("0", style).height,
+          }));
         } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
           // Was measured, no longer is (its text or image went away). Removing
           // the function does not dirty the node, so invalidate first or it
@@ -1101,6 +1118,38 @@ export class SceneLayout {
   }
 }
 
+/**
+ * Whether an in-flow box keeps its own block size however little room its
+ * parent has — CSS's rule, which Yoga does not have: Yoga lays every box
+ * out as a flex item and shrinks any item whose `shrink` is not 0.
+ *
+ * - A child of a block or `flow` box is no flex item (the DOM lowers them to
+ *   `display: block` / `flow-root`): it is as tall as its content and the
+ *   overflow spills or scrolls. Help's article — a column of blocks in a
+ *   block `scrollY()` pane — had every block squeezed under a pixel tall.
+ * - An item of a column has `min-height: auto`: it never shrinks below its
+ *   content unless it is a scroll container or says how small it may get
+ *   (`minH(0)`, which is why scroll panes carry it). For an item whose height
+ *   and basis are its content's, that minimum is its basis, so it cannot
+ *   shrink at all. An item with a set height or basis keeps Yoga's shrink: its
+ *   CSS minimum is its content, which Yoga cannot express, so it may still
+ *   shrink further than the DOM's.
+ */
+function keepsBlockSize(parent: LayoutState, child: LayoutState): boolean {
+  if (child.position === "absolute" || child.position === "fixed") return false;
+  const mode = parent.mode;
+  if (mode === undefined || mode === "block" || mode === "flow") return true;
+  if (mode !== "column") return false;
+  const auto = (value: LayoutState["height"]) => value === undefined || value.unit === "auto";
+  return (
+    (child.overflowX ?? "visible") === "visible" &&
+    (child.overflowY ?? "visible") === "visible" &&
+    auto(child.minHeight) &&
+    auto(child.height) &&
+    auto(child.basis)
+  );
+}
+
 /** Where a `flow` container's walk has got to within one layout pass. */
 interface FlowCursor {
   /** The top of the next in-flow child's margin box, from the content top. */
@@ -1113,6 +1162,20 @@ interface FlowCursor {
   readonly padTop: number;
   readonly padRight: number;
   readonly padLeft: number;
+}
+
+/** The type a one-line field's line is measured in: the field's resolved
+ *  type, with only the line height the field (or its recipe) declares. A
+ *  form control does not inherit its container's leading (the browser's
+ *  `font` shorthand on form controls resets it to `normal`), so a field in a
+ *  loosely led column is still one normal line tall. */
+export function textFieldLineStyle(
+  resolved: TypographyState,
+  own: TypographyState | undefined,
+): TypographyState {
+  const { lineHeight: _inherited, ...type } = resolved;
+  const lineHeight = own?.lineHeight;
+  return lineHeight === undefined || lineHeight === "normal" ? type : { ...type, lineHeight };
 }
 
 function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {

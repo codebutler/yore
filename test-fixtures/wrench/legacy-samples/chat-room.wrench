@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Chat Room
   description: One chat window, using either Buzz chat rooms or a raw YoreNet Rooms channel.

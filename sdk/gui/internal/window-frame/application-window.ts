@@ -11,6 +11,7 @@ import {
   transparentColor,
   viewportHeight,
   viewportWidth,
+  type RepeatingGradientStop,
   type Widget,
 } from "../widgets/widget.ts";
 import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
@@ -146,6 +147,17 @@ export function buildWindowChrome(options: WindowFrameOptions): WindowChrome {
   };
 }
 
+/** The titlebar's pin-stripes: 1px of nothing, then 1px of accent, running
+ * up from the bottom of the bar's padding box (above its bottom rule), so the
+ * row just above the rule is clear. Every renderer draws them from these
+ * stops and that origin. */
+export const TITLEBAR_STRIPES: readonly RepeatingGradientStop[] = [
+  { color: transparentColor(), position: px(0) },
+  { color: transparentColor(), position: px(1) },
+  { color: accentColor(0.25), position: px(1) },
+  { color: accentColor(0.25), position: px(2) },
+];
+
 function buildTitlebar(
   options: WindowFrameOptions,
   isPaper: boolean,
@@ -162,12 +174,7 @@ function buildTitlebar(
     .h(height)
     .padX(touchDialog ? 8 : isPaper ? 4 : 6)
     .borderBottom(accentColor(0.55))
-    .repeatingLinearGradient(0, [
-      { color: transparentColor(), position: px(0) },
-      { color: transparentColor(), position: px(1) },
-      { color: accentColor(0.25), position: px(1) },
-      { color: accentColor(0.25), position: px(2) },
-    ]);
+    .repeatingLinearGradient(0, TITLEBAR_STRIPES);
   const buttonSize = compact ? 8 : 11;
   const buttonTop = (height - buttonSize) / 2;
   const gap = compact ? 10 : 14;

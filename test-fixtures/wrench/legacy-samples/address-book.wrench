@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Address Book
   description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.

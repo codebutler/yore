@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Glyph Finder
   description: Http.fetch the desktop's icon catalogue; search it; copy a name.

@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Life
   description: "A wallpaper: Conway's Game of Life on the desktop's own grid, its windows walls of living cells."

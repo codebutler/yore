@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Note to Self
   description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."

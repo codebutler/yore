@@ -1074,3 +1074,101 @@ test("a Select in a row hugs its label, as a browser select sizes to its text", 
     scene.dispose();
   }
 });
+
+test("a block scroll pane's column keeps its blocks' natural heights and overflows", async () => {
+  const { MarkdownView } = await import("../../gui/internal/widgets/markdown-view.ts");
+  const { markdownDocument } = await import("../../gui/styled-document.ts");
+  // Help's article: a MarkdownView in a block scrollY() pane, taller than it.
+  const article = new MarkdownView(
+    markdownDocument(
+      Array.from({ length: 12 }, (_, i) => `## Heading ${i}\n\nParagraph ${i}.`).join("\n\n"),
+    ),
+  );
+  const pane = new Box().grow().minH(0).scrollY().child(article);
+  const root = new Box().flexCol().w(300).h(200).child(pane);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(pane.id).rect.height).toBe(200);
+    const blocks = article.childNodes.map((block) => layout.get(block.id));
+    expect(blocks.length).toBe(24);
+    // Every block is its one measured line (the fake measures a line at the
+    // font size), never squeezed.
+    for (const block of blocks)
+      expect(block.rect.height).toBe(Number(block.paint.typography?.size));
+    // The article is its content: blocks, their spacing and its padding.
+    const view = layout.get(article.id);
+    const padding = (view.layout.paddingTop ?? 0) + (view.layout.paddingBottom ?? 0);
+    const spaced = blocks.reduce(
+      (sum, block) => sum + block.rect.height + (block.layout.margin?.bottom ?? 0),
+      0,
+    );
+    expect(view.rect.height).toBe(spaced + padding);
+    expect(view.rect.height).toBeGreaterThan(200);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("children of a block box never shrink; column items shrink only as far as they allow", () => {
+  const texts = () => Array.from({ length: 10 }, (_, i) => new Text(`row ${i}`));
+  // A block box: no flex item, so its children keep their size (DOM block).
+  const block = new Box().w(300).h(100).children(texts());
+  // A column: items have min-height:auto and overflow rather than shrink...
+  const column = new Box().flexCol().w(300).h(100).children(texts());
+  // ...unless they say how small they may get, or are scroll containers.
+  const permitted = new Box()
+    .flexCol()
+    .w(300)
+    .h(100)
+    .children(texts().map((text) => text.minH(0)));
+  const scrollers = new Box()
+    .flexCol()
+    .w(300)
+    .h(100)
+    .children(texts().map((text) => text.scrollY()));
+  const root = new Box().flexCol().children([block, column, permitted, scrollers]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const heights = (box: Box) => box.childNodes.map((child) => layout.get(child.id).rect.height);
+    expect(heights(block)).toEqual(Array(10).fill(20));
+    expect(heights(column)).toEqual(Array(10).fill(20));
+    expect(heights(permitted)).toEqual(Array(10).fill(10));
+    expect(heights(scrollers)).toEqual(Array(10).fill(10));
+    for (const box of [block, column, permitted, scrollers])
+      expect(layout.get(box.id).rect.height).toBe(100);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("Tree rows in a scroll pane keep their height however long the tree", async () => {
+  const { Tree } = await import("../../gui/internal/widgets/tree.ts");
+  const tree = new Tree().nodes(
+    Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: `Node ${i}`, icon: "file" })),
+  );
+  // Help's Contents pane.
+  const pane = new Box().grow().minH(0).scrollY().child(tree);
+  const root = new Box().flexCol().w(200).h(200).child(pane);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const rows: string[] = [];
+    scene.walk((node) => {
+      if (node.state.semantics.role === "treeitem") rows.push(node.id);
+    });
+    expect(rows.length).toBe(30);
+    // padY(3) around the 16px icon and label line: the DOM's 22px row, not a
+    // squeezed one.
+    for (const id of rows) expect(layout.get(id).rect.height).toBe(22);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

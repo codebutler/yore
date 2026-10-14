@@ -137,7 +137,7 @@ forms:
         name: filterTabs
         parent: c_toolbar
         width: 206
-        height: 26
+        height: 20
         tabIndex: 5
         handlers:
           Change: filterChanged
@@ -147,7 +147,7 @@ forms:
             Today
             Upcoming
             Done
-          variant: pill
+          variant: pill-xs
       - id: c_tasklist
         type: ListView
         name: taskList
@@ -209,7 +209,7 @@ forms:
           removeButton.ariaLabel("Remove selected task")
           removeButton.tooltip("Remove selected task")
           this.background = Color.window
-          filterTabs.variant("pill").value("All")
+          filterTabs.variant("pill-xs").value("All")
           _store.start()
           _store.onChange { refresh_() }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})

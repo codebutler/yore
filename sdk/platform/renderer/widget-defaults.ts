@@ -286,8 +286,18 @@ export const SEGMENTED_ITEM_DEFAULTS = {
 } as const satisfies WidgetRecipeDefaults;
 
 export const SEGMENTED_PILL_BAR_DEFAULTS = {
-  layout: { boxSizing: "border-box", mode: "row", align: "stretch", gap: 1 },
-  paint: {},
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    align: "stretch",
+    gap: 0,
+    overflowX: "hidden",
+    overflowY: "hidden",
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.35 } },
+    radius: 3,
+  },
 } as const satisfies WidgetRecipeDefaults;
 
 export const SEGMENTED_PILL_ITEM_DEFAULTS = {
@@ -301,7 +311,7 @@ export const SEGMENTED_PILL_ITEM_DEFAULTS = {
     padding: { top: 2, right: 0, bottom: 2, left: 0 },
   },
   paint: {
-    border: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.2 } },
+    borderRight: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.35 } },
     radius: 0,
     background: { rgb: [0, 0, 0], opacity: 0 },
     foreground: { token: "foreground", opacity: 0.7 },
@@ -310,16 +320,13 @@ export const SEGMENTED_PILL_ITEM_DEFAULTS = {
     states: { hover: { background: { token: "foreground", opacity: 0.1 } } },
   },
   semanticPressed: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.85 } },
     background: { token: "accent", opacity: 0.85 },
     foreground: { token: "window" },
   },
   disabled: { opacity: 0.45 },
   disabledHover: { background: { token: "foreground", opacity: 0.1 } },
-  firstSibling: { radius: { topLeft: 3, topRight: 0, bottomRight: 0, bottomLeft: 3 } },
-  lastSibling: { radius: { topLeft: 0, topRight: 3, bottomRight: 3, bottomLeft: 0 } },
-  nonFirstSibling: {
-    borderLeft: { width: 0, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 0 } },
+  lastSibling: {
+    borderRight: { width: 0, pattern: "solid", color: { token: "foreground", opacity: 0.35 } },
   },
 } as const satisfies WidgetRecipeDefaults;
 

@@ -3,6 +3,7 @@ title: "Chirp, as a Pager"
 date: 2026-10-14T05:27:52Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1675
 tags: [chirp, nostr, design, toolkit, mockups]
 summary: >
   Chirp's redesign took four rounds of HTML mockups before any code. The

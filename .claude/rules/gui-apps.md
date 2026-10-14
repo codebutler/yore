@@ -846,8 +846,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   own (`sdk/gui/internal/document-drag.ts`); a drop on the bare desktop or
   another app (and Move to New Window, and a stored window reopening)
   raises `onTearOff({ owner, tab, rect, restore? })`: the program opens a
-  window whose layout has the same key and moves the tab's record into it,
-  and the live pane follows by the same claim as a drop. Without the handler
+  window whose layout has the same key and moves the tab's record into it
+  (list it there, then drop it here), and the live pane follows by the same
+  claim as a drop — even to a layout whose window has not shown yet, which
+  waits for the pane while a mounted layout of its key holds it. Without the handler
   there is no tear-off. TypeScript apps answer with
   `editorWindowTearOff(spec)` (`sdk/system/windows/toolkit-app.ts`) or their
   own window; a Wren program opens a `Window` of its own the same way, so

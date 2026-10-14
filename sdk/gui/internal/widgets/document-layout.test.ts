@@ -714,3 +714,41 @@ test("onTabMenu adds the program's rows after the layout's own, on the live menu
   expect(menu.items().at(-1)!.getText()).toBe("Later");
   t.dispose();
 });
+
+test("a layout not mounted yet (a window still opening) takes the live pane when the holder lets go", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  // A program's new window: its layout lists the tab before the window shows.
+  const built: string[] = [];
+  const list = signal<readonly Doc[]>([doc("x")]);
+  const fresh: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(list);
+  fresh.onPaneNeeded((id) => {
+    built.push(id);
+    fresh.paneContent(id, new Box());
+  });
+  expect(built).toEqual([]); // it waits for the pane another layout holds
+  t.a.list.set([doc("y")]);
+  expect(fresh.paneFor("x")).toBe(paneX);
+  const win = new Window({ frame: { name: "C" } }).child(fresh);
+  t.env.environment.mount(win);
+  t.env.scheduler.flush();
+  await Promise.resolve();
+  expect(fresh.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  expect(built).toEqual([]);
+  t.dispose();
+});
+
+test("an unmounted layout builds a tab no other layout holds right away", () => {
+  const t = twoWindows();
+  const built: string[] = [];
+  const fresh: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(
+    signal<readonly Doc[]>([doc("new")]),
+  );
+  fresh.onPaneNeeded((id) => {
+    built.push(id);
+    fresh.paneContent(id, new Box());
+  });
+  expect(built).toEqual(["new"]);
+  t.dispose();
+});

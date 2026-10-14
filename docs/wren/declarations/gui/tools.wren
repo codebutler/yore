@@ -1327,8 +1327,9 @@ class DocumentLayout is Box {
 
   // A tab is torn off into a window of its own (dropped outside every window,
   // Move to New Window, or a stored window reopening): open a window whose
-  // DocumentLayout has this one's key and move the tab's record into it, and
-  // its live pane follows. Without a handler there is no tear-off and no Move
+  // DocumentLayout has this one's key and move the tab's record into it —
+  // list it there, then drop it here — and its live pane follows, even before
+  // that window has shown. Without a handler there is no tear-off and no Move
   // to New Window.
   onTearOff(fn as Fn(DocumentTearOffRequest))
 

@@ -231,9 +231,9 @@ export const DocumentLayout = defineClass("DocumentLayout", {
     ),
     TearOff: event(
       { e: t.value(DocumentTearOffRequest) },
-      "A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it, and its live pane follows. Without a handler there is no tear-off and no Move to New Window.",
+      "A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it — list it there, then drop it here — and its live pane follows, even before that window has shown. Without a handler there is no tear-off and no Move to New Window.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/tools" for DocumentLayout\nvar docs = [{"id": "a", "title": "Notes"}, {"id": "b", "title": "Todo"}]\nvar layout = DocumentLayout.new({"key": "notes"})\nlayout.tabs(docs)\nlayout.onTearOff {|e|\n  // A window of the program\'s own, holding a layout with the same key:\n  // listing the tab there (and dropping it here) moves its live pane.\n  var other = DocumentLayout.new({"key": "notes"})\n  other.tabs(docs.where {|d| d["id"] == e.tab }.toList)\n  layout.tabs(docs.where {|d| d["id"] != e.tab }.toList)\n  Window.new().title("Notes").children([other]).show()\n}\n```',
+        docs: '```wren\nimport "gui/toolkit" for Text, Window\nimport "gui/tools" for DocumentLayout\nvar docs = [{"id": "a", "title": "Notes"}, {"id": "b", "title": "Todo"}]\nvar makeLayout = Fn.new {\n  var layout = DocumentLayout.new({"key": "notes"})\n  layout.onPaneNeeded {|e| layout.paneContent(e.id, Text.new(e.id)) }\n  return layout\n}\nvar main = makeLayout.call()\nmain.tabs(docs)\nmain.onTearOff {|e|\n  // A window of the program\'s own, with a layout of the same key. List\n  // the tab there first, then drop it here: its live pane moves over.\n  var other = makeLayout.call()\n  other.tabs(docs.where {|d| d["id"] == e.tab }.toList)\n  main.tabs(docs.where {|d| d["id"] != e.tab }.toList)\n  Window.new().title("Notes").children([other.grow()]).show()\n}\n```',
       },
     ),
     TabMenu: event(

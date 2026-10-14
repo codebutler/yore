@@ -199,6 +199,17 @@ export interface DocumentPlacement {
   readonly background?: boolean;
 }
 
+/** Keyed layouts that are not mounted yet (a window a program is still
+ *  opening) and list a tab whose pane another layout holds. The holder hands
+ *  the pane over when it lets the tab go, so the pane moves alive even though
+ *  the new layout has no environment, and so no drag coordinator, yet. Keyed
+ *  by drag key and tab id; a taker answers whether it took the pane. */
+const awaitingPane = new Map<string, (pane: PaneEntry) => boolean>();
+const awaitSlot = (key: string, tab: string) => `${key}\u0000${tab}`;
+/** Every mounted keyed layout, whatever its environment: an unmounted one
+ *  waits for a pane only when one of these holds it. */
+const mountedPeers = new Set<LayoutPeer>();
+
 interface PaneEntry {
   /** The permanent home of the tab's pane; this is what moves. */
   readonly host: Widget;
@@ -303,6 +314,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   #restoring = false;
   /** Tabs waiting for a restored window: kept out of this grid meanwhile. */
   readonly #held = new Set<string>();
+  /** This layout's entries in `awaitingPane` (while it is not mounted). */
+  readonly #awaiting = new Map<string, (pane: PaneEntry) => boolean>();
   /** Ends a restore early, once every held tab has left this layout. */
   #restoreTaken: (() => void) | null = null;
   /** Where tabs not here yet should land (`placeNext`), by tab id. */
@@ -357,7 +370,20 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       let unregister: (() => void) | null = null;
       const offs: (() => void)[] = [];
       this.afterMount(() => {
-        unregister ??= this.#coordinator().register(peer);
+        if (!unregister) {
+          const off = this.#coordinator().register(peer);
+          mountedPeers.add(peer);
+          unregister = () => {
+            off();
+            mountedPeers.delete(peer);
+          };
+        }
+        // Mounted now: claim through the coordinator like any layout, and ask
+        // for the panes of tabs no other layout handed over.
+        const awaited = this.#awaiting.size > 0;
+        this.#stopAwaiting();
+        this.#claimMissing();
+        if (awaited) this.#render();
         // A window moved or resized: the persisting layout stores its frame.
         const win = this.#ownerWindow();
         win?.onGeometryChange(() => {
@@ -372,9 +398,51 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       });
     }
     this.own(() => {
+      this.#stopAwaiting();
       for (const entry of this.#panes.values()) this.#disposePane(entry);
       this.#panes.clear();
     });
+  }
+
+  /** Wait for the pane of `id`, which this unmounted layout lists, from the
+   *  layout that holds it now. */
+  #awaitPane(key: string, id: string): void {
+    const slot = awaitSlot(key, id);
+    const take = (pane: PaneEntry): boolean => {
+      this.#awaiting.delete(slot);
+      const listed = untrack(() => this.#tabs.get()).some((tab) => tab.id === id);
+      const placeholder = this.#panes.get(id);
+      if (this.lifecycle === "disposed" || placeholder?.content || !listed) return false;
+      dbg("claim", key, id, "awaited by a layout not mounted yet");
+      // The empty host the render made while it waited gives way.
+      if (placeholder) this.#disposePane(placeholder);
+      this.#panes.set(id, pane);
+      this.#render();
+      return true;
+    };
+    this.#awaiting.set(slot, take);
+    awaitingPane.set(slot, take);
+  }
+
+  #stopAwaiting(): void {
+    for (const [slot, take] of this.#awaiting)
+      if (awaitingPane.get(slot) === take) awaitingPane.delete(slot);
+    this.#awaiting.clear();
+  }
+
+  /** Claim the panes of listed tabs this layout does not have yet. */
+  #claimMissing(): void {
+    const peer = this.#peer;
+    if (!peer) return;
+    let claimed = false;
+    for (const tab of untrack(() => this.#tabs.get())) {
+      if (this.#panes.has(tab.id)) continue;
+      const handoff = this.#coordinator().claim(peer.key, tab.id, peer);
+      if (!handoff) continue;
+      this.#panes.set(tab.id, { ...handoff });
+      claimed = true;
+    }
+    if (claimed) this.#render();
   }
 
   /** The drag key this layout was made with. */
@@ -509,23 +577,29 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    * A tab is torn off into a window of its own (dropped outside every
    * window, Move to New Window, or a stored window reopening): open a
    * window whose DocumentLayout has this one's key and move the tab's record
-   * into it, and its live pane follows. Without a handler there is no
+   * into it — list it there, then drop it here — and its live pane follows,
+   * even before that window has shown. Without a handler there is no
    * tear-off and no Move to New Window.
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Window
+   * import "gui/toolkit" for Text, Window
    * import "gui/tools" for DocumentLayout
    * var docs = [{"id": "a", "title": "Notes"}, {"id": "b", "title": "Todo"}]
-   * var layout = DocumentLayout.new({"key": "notes"})
-   * layout.tabs(docs)
-   * layout.onTearOff {|e|
-   *   // A window of the program's own, holding a layout with the same key:
-   *   // listing the tab there (and dropping it here) moves its live pane.
-   *   var other = DocumentLayout.new({"key": "notes"})
+   * var makeLayout = Fn.new {
+   *   var layout = DocumentLayout.new({"key": "notes"})
+   *   layout.onPaneNeeded {|e| layout.paneContent(e.id, Text.new(e.id)) }
+   *   return layout
+   * }
+   * var main = makeLayout.call()
+   * main.tabs(docs)
+   * main.onTearOff {|e|
+   *   // A window of the program's own, with a layout of the same key. List
+   *   // the tab there first, then drop it here: its live pane moves over.
+   *   var other = makeLayout.call()
    *   other.tabs(docs.where {|d| d["id"] == e.tab }.toList)
-   *   layout.tabs(docs.where {|d| d["id"] != e.tab }.toList)
-   *   Window.new().title("Notes").children([other]).show()
+   *   main.tabs(docs.where {|d| d["id"] != e.tab }.toList)
+   *   Window.new().title("Notes").children([other.grow()]).show()
    * }
    * ```
    *
@@ -788,6 +862,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       // With a key the tab may be moving to another window: park its pane for
       // a microtask, where the layout it arrives in can claim it alive.
       if (peer) {
+        const take = awaitingPane.get(awaitSlot(peer.key, id));
+        if (take) {
+          awaitingPane.delete(awaitSlot(peer.key, id));
+          entry.host.parent?.remove(entry.host);
+          if (take(entry)) continue;
+        }
         this.#stashPane(entry);
         this.#coordinator().park(peer.key, id, entry);
       } else this.#disposePane(entry);
@@ -801,6 +881,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         if (present.has(tab.id) || this.#panes.has(tab.id)) continue;
         const handoff = this.#coordinator().claim(peer.key, tab.id, peer);
         if (handoff) this.#panes.set(tab.id, { ...handoff });
+        else if (
+          this.lifecycle !== "mounted" &&
+          [...mountedPeers].some((p) => p !== peer && p.key === peer.key && p.holds(tab.id))
+        )
+          this.#awaitPane(peer.key, tab.id);
         const target = this.#coordinator().takeArrival(peer.key, tab.id, peer);
         if (target && findGroup(next, target.group)) next = insertTab(next, tab.id, target);
       }
@@ -1047,6 +1132,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
 
   #ensureContent(entry: PaneEntry, tab: T | undefined): void {
     if (entry.content || !tab) return;
+    // Another layout still holds this tab's live pane: wait for it.
+    const peer = this.#peer;
+    if (peer && this.#awaiting.has(awaitSlot(peer.key, tab.id))) return;
     const ask = this.#onPaneNeeded;
     if (!ask || this.#asked.has(tab.id)) return;
     this.#asked.add(tab.id);

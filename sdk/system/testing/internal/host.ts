@@ -1,9 +1,13 @@
 // The contract between `system/testing` (TestRun, TestForm, Fake.*) and the
 // test runner that drives a program's forms. The runner lives in sdk/wren
-// (sdk/wren/runtime/testing/runner.ts), which sdk/system may not import, so it
-// installs itself here with `setTestingHost` and the Wren-facing classes only
-// ever call `currentTest()`. Nothing is installed at import: outside a running
-// test every TestRun and Fake member aborts with NO_TEST.
+// (sdk/wren/runtime/testing/runner.ts), which sdk/system may not import, so
+// the Wren-facing classes only ever call `currentTest()`, and the runner
+// reaches them through `runInTest`: its own bindings of TestRun and Fake,
+// bound into the test VM alone (runner-bindings.ts), run each member inside
+// the test's context. Nothing is installed page-wide, so every other VM on
+// the page — a script, a droplet, a running app — gets NO_TEST, also while a
+// run is active. `setTestingHost` is for TypeScript tests (and the Help
+// examples' harness) that call the classes with no VM in between.
 
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
@@ -71,20 +75,48 @@ export interface TestingContext {
 }
 
 let provider: (() => TestingContext | null) | null = null;
+/** The context `runInTest` is running a member in, or null. */
+let scoped: TestingContext | null = null;
 
-/** Installed by the test runner (sdk/wren/runtime/testing/runner.ts). */
+/** A page-wide provider, for TypeScript tests and the Help examples' harness.
+ *  The test runner never installs one: it binds `runInTest` into its test VM. */
 export function setTestingHost(fn: (() => TestingContext | null) | null): void {
   provider = fn;
 }
 
-/** The provider installed now (a runner restores it when its run ends). */
+/** The provider installed now. */
 export function testingHost(): (() => TestingContext | null) | null {
   return provider;
 }
 
+/** What TestRun and Fake abort with outside a running test. */
+export function noTest(): YoreError {
+  return new YoreError("TestRun and Fake work only inside a running test.", "NO_TEST");
+}
+
+/**
+ * Run `fn` (one TestRun or Fake member) with `cx` as the running test.
+ *
+ * The scope lasts while `fn` runs synchronously: it is restored before `fn`'s
+ * promise settles. That is enough because every member of
+ * sdk/system/testing.ts calls `currentTest()` before its first `await`
+ * (TestRun.start/open read it to call `start`/`open`; each Fake getter reads
+ * it in `oneEach`); TestForm and TestApp hold their driver and never read it.
+ * A member that awaited before reading it would see no test (NO_TEST).
+ */
+export function runInTest<T>(cx: TestingContext, fn: () => T): T {
+  const previous = scoped;
+  scoped = cx;
+  try {
+    return fn();
+  } finally {
+    scoped = previous;
+  }
+}
+
 /** The test running now; throws when none is (TestRun and Fake work only inside a test). */
 export function currentTest(): TestingContext {
-  const cx = provider?.();
-  if (!cx) throw new YoreError("TestRun and Fake work only inside a running test.", "NO_TEST");
+  const cx = scoped ?? provider?.();
+  if (!cx) throw noTest();
   return cx;
 }

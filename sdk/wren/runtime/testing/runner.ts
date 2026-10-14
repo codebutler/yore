@@ -12,8 +12,10 @@
 // files, hears results, and shows them.
 //
 // `system/testing` (TestRun, TestForm, Fake.*) reaches the running test
-// through the testing host this runner installs while it holds the run lock:
-// one run at a time, a second runTests waits for the first. Each file's
+// only from the file's own test VM, whose TestRun and Fake bindings run in
+// the active test's context (context-bindings.ts); nothing is installed
+// page-wide, so no other VM on the page reaches it. One run at a time: a
+// second runTests waits for the first. Each file's
 // fakes are made once and bound into its test VM; each test gets them fresh
 // (reset) and a context of its own, and TestRun.start()/open() boot the
 // project in a program VM of its own (program-host.ts) that shares those
@@ -35,12 +37,8 @@ import {
 } from "../prelude.ts";
 import { projectSource, STARTUP_MAIN, type ProjectDoc } from "../project-model.ts";
 import { resolveLibraries } from "../libraries.ts";
-import {
-  setTestingHost,
-  testingHost,
-  type FormDriver,
-  type TestingContext,
-} from "../../../system/testing/internal/host.ts";
+import type { FormDriver, TestingContext } from "../../../system/testing/internal/host.ts";
+import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
@@ -158,7 +156,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let stopped = false;
   /** Wakes a run that is still waiting for the lock (stop()). */
   let stopWaiting: (() => void) | null = null;
-  /** The test running now: what `system/testing` sees, and what stop() ends. */
+  /** The test running now: what this run's test VMs' TestRun and Fake see, and what stop() ends. */
   let active: TestScope | null = null;
   /** Ends the running interpret of the current file's VM (stop()). */
   let interruptCurrent: (() => void) | null = null;
@@ -196,12 +194,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       summary.ms = Math.round(performance.now() - started);
       return summary;
     }
-    const previousHost = testingHost();
-    setTestingHost(() => active?.context ?? null);
     try {
       return await runAll();
     } finally {
-      setTestingHost(previousHost);
       runsPending--;
       release();
     }
@@ -318,7 +313,14 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           }),
         ...opts.methods,
       },
-      hosts: { bindings: [...fakes.bindings, ...(opts.bindings ?? [])] },
+      // TestRun and Fake reach the running test from this VM alone.
+      hosts: {
+        bindings: [
+          ...fakes.bindings,
+          ...testContextBindings(() => active?.context ?? null),
+          ...(opts.bindings ?? []),
+        ],
+      },
       write: (text) => {
         if (!stopped) opts.onOutput?.(text);
       },

@@ -14,6 +14,8 @@ import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
 import { runTests } from "./runner.ts";
+import { createFakes } from "./fakes.ts";
+import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 
 function withScore() {
@@ -760,17 +762,80 @@ Testie.test("A") {|it|
     expect(output.join("")).toBe("shown [hello]\nshown []\n");
   });
 
-  test("the testing host is installed only while a run holds the lock", async () => {
+  test("TestRun and Fake reach the test from its own VM only, never page-wide", async () => {
     const before = testingHost();
-    const outside = () => null;
-    setTestingHost(outside);
+    // A page-wide provider (another embedder's) whose fakes are told apart by
+    // its clock: the run must neither use it nor replace it.
+    const decoy = createFakes({ strictDialogs: false, strictHttp: false });
+    decoy.clock.set(12345);
+    const outside = () => ({
+      fakes: decoy,
+      start: () => Promise.reject(new Error("decoy")),
+      open: () => Promise.reject(new Error("decoy")),
+    });
+    setTestingHost(null);
+    const other: { rc: number; errors: string; providerDuring: unknown }[] = [];
     try {
-      const { results } = await run(`import "wren-testie/testie" for Testie
+      // While the test is parked in "probe", another VM on the page tries to
+      // reach the active test.
+      const { results, output } = await run(
+        `import "wren-testie/testie" for Testie, Expect
 import "system/testing" for Fake
-Testie.test("A") {|it| it.test("in") { Fake.clock.now } }
-`);
+Testie.test("A") {|it|
+  it.test("in") {
+    Fake.files.write("/Home/a.txt", "mine")
+    Host.call("probe", "")
+    System.print(Fake.files.read("/Home/a.txt"))
+  }
+}
+`,
+        {
+          methods: {
+            probe: async () => {
+              for (const source of [
+                `import "system/testing" for TestRun\nTestRun.start()`,
+                `import "system/testing" for Fake\nSystem.print(Fake.files.read("/Home/a.txt"))`,
+              ]) {
+                const vm = await createTestVM({ stdlib: true });
+                try {
+                  const rc = await vm.interpret(source);
+                  await tick();
+                  other.push({
+                    rc,
+                    errors:
+                      vm
+                        .errors()
+                        .map((e) => e.message)
+                        .join("\n") + vm.output(),
+                    providerDuring: testingHost(),
+                  });
+                } finally {
+                  vm.dispose();
+                }
+              }
+              return null;
+            },
+          },
+        },
+      );
       expect(results.map((r) => r.status)).toEqual(["pass"]);
+      expect(output.join("")).toBe("mine\n");
+      expect(other).toHaveLength(2);
+      for (const o of other) {
+        expect(o.rc).not.toBe(0);
+        expect(o.errors).toContain("TestRun and Fake work only inside a running test.");
+        expect(o.providerDuring).toBeNull();
+      }
+      // With a page-wide provider installed, the run still uses its own fakes.
+      setTestingHost(outside);
+      const second = await run(`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+Testie.test("A") {|it| it.test("in") { Expect.value(Fake.clock.now == 12345).toEqual(false) } }
+`);
+      expect(second.results.map((r) => r.status)).toEqual(["pass"]);
       expect(testingHost()).toBe(outside);
+      expect(decoy.clock.now()).toBe(12345);
+      setTestingHost(null);
       expect(() => currentTest()).toThrow("TestRun and Fake work only inside a running test.");
     } finally {
       setTestingHost(before);

@@ -3,7 +3,7 @@
 import { createMainVM } from "./main.ts";
 import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
-import { registerSurface } from "../platform/drawing/surfaces.ts";
+import { registerSurface, unregisterSurface } from "../platform/drawing/surfaces.ts";
 import { RecordingSurface } from "../platform/drawing/recording-surface.ts";
 import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
 import { localLoader, type LocalLoader } from "./local-loader.ts";
@@ -51,6 +51,12 @@ const surfaces = createSurfaceHost({
 });
 
 function surfaceMessage(data: SurfaceRequest): void {
+  // A recording surface is detached here: the surface host never had it.
+  if (data.op === "detach" && recording.has(data.surface)) {
+    recording.delete(data.surface);
+    unregisterSurface(data.surface);
+    return;
+  }
   // A Paint follows an attach: have the Painter's bindings ready for it
   // rather than loading them on its first call.
   if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});

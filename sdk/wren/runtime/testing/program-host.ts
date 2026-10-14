@@ -99,6 +99,7 @@ import { Box, Canvas, type Widget } from "../../../gui/toolkit.ts";
 import { canvasPainting } from "../../../gui/internal/widgets/canvas.ts";
 import {
   registerSurface,
+  unregisterSurface,
   replayPicture,
   type PictureCommand,
 } from "../../../platform/drawing/surfaces.ts";
@@ -1247,6 +1248,8 @@ export async function startProgramHost(
   /** Undo everything the host put in place: its timers, its presenter, its
    *  VM. Once, however often it is asked (dispose, an abort, a failed boot). */
   let tearingDown: Promise<void> | null = null;
+  /** Each Canvas's recording surface (`paint`), by control id. */
+  const recorded = new Map<string, Recorder>();
   const teardown = (): Promise<void> =>
     (tearingDown ??= (async () => {
       ended = true;
@@ -1258,6 +1261,10 @@ export async function startProgramHost(
         if (page) setWindowPresenter(page);
         else unsetPresenter();
       }
+      // The Canvases' recording surfaces leave their registry (the page's
+      // outlives the program; a worker's is told before the worker ends).
+      for (const rec of recorded.values()) rec.dispose();
+      recorded.clear();
       await vm.dispose();
     })());
   // Aborted while booting, a startup interpret parked in a host call never
@@ -1433,20 +1440,31 @@ export async function startProgramHost(
     readonly id: number;
     /** End frame `frame`: what it drew. */
     end(frame: number): Promise<readonly PainterCommand[]>;
+    /** Take the surface off its thread's registry (the program has ended). */
+    dispose(): void;
     frame: number;
   };
-  const recorded = new Map<string, Recorder>();
   function recorder(): Recorder {
     const thread = engine.drawing;
     if (thread?.record && thread.recorded) {
       const id = thread.record();
       const recordedOn = thread.recorded.bind(thread);
-      return { id, end: (frame) => recordedOn(id, frame), frame: 0 };
+      return {
+        id,
+        end: (frame) => recordedOn(id, frame),
+        dispose: () => thread.detach(id),
+        frame: 0,
+      };
     }
     const id = nextRecordingSurface++;
     const surface = new RecordingSurface({ images: "bytes" });
     registerSurface(id, surface);
-    return { id, end: async (frame) => surface.end(frame), frame: 0 };
+    return {
+      id,
+      end: async (frame) => surface.end(frame),
+      dispose: () => unregisterSurface(id),
+      frame: 0,
+    };
   }
   let clockMs = 0;
   const errorText = () =>

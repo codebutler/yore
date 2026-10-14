@@ -9,6 +9,22 @@ import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { startProgramHost } from "./testing/program-host.ts";
 import { createFakes } from "./testing/fakes.ts";
+import { drawingBackend } from "../../platform/drawing/surfaces.ts";
+
+/** The page's recording surfaces a program host registered (its ids start at
+ *  1,000,000): those a far-future frame can begin on. */
+function pageRecordingSurfaces(): number[] {
+  const held: number[] = [];
+  for (let id = 1_000_000; id < 1_000_500; id++) {
+    try {
+      drawingBackend(id, Number.MAX_SAFE_INTEGER);
+      held.push(id);
+    } catch {
+      // Not registered on this thread.
+    }
+  }
+  return held;
+}
 
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
@@ -124,5 +140,14 @@ describe("paint on a worker program VM", () => {
     } finally {
       await host.dispose();
     }
+  });
+
+  test("a page-side program's recording surfaces leave the page's registry when it ends", async () => {
+    const before = pageRecordingSurfaces();
+    const host = await startProgramHost(wireByName(project(GAME)), { fakes: createFakes() });
+    await host.paint("canvas1");
+    expect(pageRecordingSurfaces().length).toBe(before.length + 1);
+    await host.dispose();
+    expect(pageRecordingSurfaces()).toEqual(before);
   });
 });

@@ -4194,6 +4194,17 @@ offset so it fails once the patch lands.
   its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 43
   native apps changed only the Selects and fields this fixes (Page, Wire,
   Screensaver, Groove's number fields) besides random data and carets.
+- **The Find field's ×** was Chromium's own clear button on a bare
+  `type="search"` field, so native had none. Page's Find field (and the
+  Clipart picker's search) is now the toolkit `SearchField`, framed like the
+  Replace field (`size`/`codeFont` on a SearchField now reach its text). Its
+  × is a toolkit Button on both renderers; `page-clipboard-gpu.test.ts`
+  clicks it and the count goes to 0/0. `Input.type("search")` is gone, so a
+  browser-only × cannot come back. The field now shows SearchField's
+  magnifier in both renderers. The toolbar Find button's "pressed state"
+  has nothing to match: hovered, held down and released, both renderers
+  paint it the same (browser 211,219,233; native 211,218,233), and neither
+  holds it down while the panel is open.
 - **Since #1651** apps register from installed files during boot, so a
   native journey awaits `desktop.ready` before `loadAppModule`, and Page's
   `https:` link click dispatches to Surf (whose engine surface Skia

@@ -19,9 +19,11 @@ import {
   Checkbox,
   Icon,
   Input,
+  SearchField,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
+  inputColor as bgInput,
   type RichTextRange,
   Style,
   Text,
@@ -35,7 +37,7 @@ interface FindState {
   replacing: boolean;
   replaceButtons: readonly Button[];
   hidden: Signal<boolean>;
-  search: Input;
+  search: SearchField;
   replace: Input;
   count: Text;
   caseSensitive: Signal<boolean>;
@@ -56,8 +58,8 @@ export function openFind(entry: PageEntry, opts: { focusReplace?: boolean } = {}
     state.search.value(selText);
     runSearch(entry, state);
   }
-  const target = focusReplace ? state.replace : state.search;
-  target.selectAll();
+  if (focusReplace) state.replace.selectAll();
+  else state.search.focus();
 }
 
 export function closeFind(entry: PageEntry): void {
@@ -95,7 +97,21 @@ function mountPanel(entry: PageEntry): FindState {
   const hidden = signal(true);
   const caseSensitive = signal(false);
 
-  const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
+  // The toolkit's search box, so its × clear button is the same widget on
+  // every renderer (a bare `type="search"` field showed Chromium's own ×
+  // and nothing natively). Framed like the Replace field below it.
+  const search = new SearchField({ placeholder: "Find" })
+    .grow()
+    .minW(80)
+    .h(22)
+    .padX(6)
+    .padY(0)
+    .gap(4)
+    .codeFont()
+    .size(12)
+    .border(accent(0.4))
+    .background(bgInput())
+    .focusWithin(new Style().outline(accent(0.6), 1, -1));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
   const count = new Text()
     .text("0/0")

@@ -14,7 +14,7 @@ import {
   Box,
   Button,
   Image,
-  Input,
+  SearchField,
   accentColor as accent,
   inputColor as bgInput,
   foregroundColor as fg,
@@ -104,17 +104,17 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .uppercase()
     .letterSpacing(0.04)
     .foreground(fg(0.6));
-  const input = new Input()
-    .type("search")
-    .placeholder("cat, heart, gear…")
+  // The toolkit's search box: its × clear button is the same widget on every
+  // renderer, where a `type="search"` field showed Chromium's own.
+  const input = new SearchField({ placeholder: "cat, heart, gear…" })
     .flexNone()
     .h(28)
-    .padY(6)
+    .padY(0)
     .padX(8)
     .size(14)
     .border(accent(0.35))
     .background(bgInput())
-    .foreground(fg());
+    .focusWithin(new Style().outline(accent(0.6), 1, -1));
   const grid = new Box()
     .flow("grid")
     .gridColumns(6)

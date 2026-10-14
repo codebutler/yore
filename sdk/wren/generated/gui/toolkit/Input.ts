@@ -38,9 +38,9 @@ export const Input = defineClass("Input", {
     ),
     isPassword: method({}, t.bool, "Whether what is typed is hidden."),
     type: method(
-      { value: t.enum(["text", "search", "url", "date", "time", "number", "password"]) },
+      { value: t.enum(["text", "url", "date", "time", "number", "password"]) },
       t.void,
-      '`"color"` is deliberately absent — use the toolkit\'s `ColorPicker`.',
+      '`"color"` is deliberately absent — use the toolkit\'s `ColorPicker` — and so is `"search"`: a search box is a `SearchField`, whose clear button every renderer draws (a browser\'s own × drew only in the DOM).',
       { fluent: true },
     ),
     numericBounds: method(

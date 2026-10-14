@@ -1,0 +1,164 @@
+shell/bundled-wap-catalog.ts
+  s_92be826ab2846d::t_172263008460f9 28-33
+apps/surf/index.ts
+  s_92be826ab2846d::t_172263008460f9 14,36-44
+apps/surf/view.ts
+  s_92be826ab2846d::t_172263008460f9 50,90,440,442-445
+CLAUDE.md
+  s_92be826ab2846d::t_172263008460f9 58,61,70
+sdk/wren/generated/gui/tools/host.ts
+  s_92be826ab2846d::t_172263008460f9 863-872
+blog/2026-10-13-tasks-in-a-project.md
+  s_92be826ab2846d::t_172263008460f9 1-37
+docs/wren/declarations/gui/tools.wren
+  s_92be826ab2846d::t_172263008460f9 1267-1269,1311-1312,1328-1339,1605-1638,1690-1713,1919-1920
+sdk/wren/generated/system/awareness-publish/Awareness.ts
+  s_92be826ab2846d::t_172263008460f9 1-19
+sdk/wren/runtime/controls/widget-control.ts
+  s_92be826ab2846d::t_172263008460f9 54,506
+sdk/wren/generated/system/awareness-publish/host.ts
+  s_92be826ab2846d::t_172263008460f9 1-15
+sdk/gui/document-layout.ts
+  s_92be826ab2846d::t_172263008460f9 15-18
+docs/wren/declarations/gui/bars.wren
+  s_92be826ab2846d::t_172263008460f9 29,149,153,179,182
+sdk/gui/internal/widgets/list-view.ts
+  s_92be826ab2846d::t_172263008460f9 921
+sdk/gui/internal/widgets/document-layout.ts
+  s_92be826ab2846d::t_172263008460f9 125-131,133,135-136,139,142-159,162-175,202-212,302,310,317-320,373-386,401,407-447,500-501,576-582,584-609,613-615,617-628,658-660,665-666,684,703-705,708-717,719-727,764-765,767,865-870,884-888,916-919,1135-1142,1146,1200,1202-1203,1205,1261-1263,1353
+sdk/system/program.test.ts
+  s_92be826ab2846d::t_172263008460f9 2,19-24
+  s_92be826ab2846d::t_271744a54a8b8a 25
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_92be826ab2846d::t_172263008460f9 15,155-160,199-200,345-346,416,440,447,451-457,666-754
+sdk/system/awareness-publish.ts
+  s_92be826ab2846d::t_172263008460f9 1-20
+sdk/wren/generated/gui/tools/DocumentLayoutPaneNeededEvent.ts
+  s_92be826ab2846d::t_172263008460f9 18
+sdk/wren/generated/gui/tools/DocumentTearOffRequest.ts
+  s_92be826ab2846d::t_172263008460f9 1-29
+apps/filer/filer-window.ts
+  s_92be826ab2846d::t_172263008460f9 30,46-71
+apps/terminal/index.ts
+  s_92be826ab2846d::t_172263008460f9 24,52-55
+docs/wren/SIGNATURES.md
+  s_92be826ab2846d::t_172263008460f9 55-56,63-64,4677,4688,4693-4694,4833-4849,4879-4894,5031,6141-6146,6866
+sdk/platform/renderer/scene-layout.test.ts
+  s_92be826ab2846d::t_172263008460f9 166,169-170,175-176
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_92be826ab2846d::t_172263008460f9 335-338,349
+apps/spin/view.ts
+  s_92be826ab2846d::t_172263008460f9 401-406
+apps/terminal/terminal-window.ts
+  s_92be826ab2846d::t_172263008460f9 145-147
+sdk/system/windows/toolkit-app.ts
+  s_92be826ab2846d::t_172263008460f9 25,427-428,442,445,454,456-495,497,500-520,522-553
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_92be826ab2846d::t_172263008460f9 38,51,74,81
+sdk/wren/generated/gui/tools/index.ts
+  s_92be826ab2846d::t_172263008460f9 32-33,37-38,90-91,95-96,122,154-155,159-160
+sdk/gui/internal/widgets/segmented.ts
+  s_92be826ab2846d::t_172263008460f9 3,20,23,57,265-267,269
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_92be826ab2846d::t_172263008460f9 81-82
+sdk/wren/generated/system/awareness-publish/index.ts
+  s_92be826ab2846d::t_172263008460f9 1-13
+sdk/gui/internal/widgets/widget.ts
+  s_92be826ab2846d::t_172263008460f9 509-522,529-535,569-572
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_92be826ab2846d::t_172263008460f9 201-205
+  s_92be826ab2846d::t_087b0be4c46c28 200
+apps/tasks/tasks-wrap.test.ts
+  s_92be826ab2846d::t_172263008460f9 1-112
+sdk/gui/internal/widgets/segmented.test.ts
+  s_92be826ab2846d::t_172263008460f9 33-43
+sdk/gui/internal/widgets/list-view.test.ts
+  s_92be826ab2846d::t_172263008460f9 58
+docs/wren/declarations/system/program.wren
+  s_92be826ab2846d::t_172263008460f9 33-36
+sdk/gui/internal/widgets/document-layout-persist.test.ts
+  s_92be826ab2846d::t_172263008460f9 19,50,58-61,63-65,140-141,148-169,225,280,282-286
+apps/cards/store.ts
+  s_92be826ab2846d::t_172263008460f9 4-5
+blog/feed.xml
+  s_92be826ab2846d::t_172263008460f9 8-24,183-198
+docs/wren/declarations/system/awareness-publish.wren
+  s_92be826ab2846d::t_172263008460f9 1-10
+sdk/wren/generated/system/program/host.ts
+  s_92be826ab2846d::t_172263008460f9 5,15-18
+sdk/wren/runtime/params.ts
+  s_92be826ab2846d::t_172263008460f9 14,21,32-34,40
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_92be826ab2846d::t_172263008460f9 424-426,428
+sdk/wren/generated/gui/tools/DocumentTabMenuRequest.ts
+  s_92be826ab2846d::t_172263008460f9 1-24
+.claude/rules/gui-apps.md
+  s_92be826ab2846d::t_172263008460f9 3,13,168,845-848,852-853,859-869
+.claude/rules/wren.md
+  s_92be826ab2846d::t_172263008460f9 750-754
+docs/terminal.md
+  s_92be826ab2846d::t_172263008460f9 1326-1327,1358
+sdk/wren/generated/gui/tools/DocumentLayout.ts
+  s_92be826ab2846d::t_172263008460f9 16-17,150,217,232-245
+apps/wrench/view.ts
+  s_92be826ab2846d::t_172263008460f9 198,3979,3982,4022,4057,4059
+apps/tasks/tasks.wap
+  s_92be826ab2846d::t_172263008460f9 1-650
+apps/terminal/view.ts
+  s_92be826ab2846d::t_172263008460f9 21,40,83
+sdk/platform/renderer/widget-defaults.test.ts
+  s_92be826ab2846d::t_172263008460f9 219-222,228-229,235-236,242,249-256
+sdk/wren/runtime/project-model.test.ts
+  s_92be826ab2846d::t_172263008460f9 217-220,237-238
+blog/2026-10-14-a-tab-torn-off-by-a-script.md
+  s_92be826ab2846d::t_172263008460f9 1-113
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_92be826ab2846d::t_172263008460f9 125,144-145,148-151
+apps/filer/view.test.ts
+  s_92be826ab2846d::t_172263008460f9 47,89
+sdk/wren/generated/gui/tools/DocumentWindowRect.ts
+  s_92be826ab2846d::t_172263008460f9 1-19
+sdk/wren/generated/gui/tools/DocumentTearOffRestore.ts
+  s_92be826ab2846d::t_172263008460f9 1-18
+sdk/wren/generated/index.ts
+  s_92be826ab2846d::t_172263008460f9 41,104
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_92be826ab2846d::t_172263008460f9 15,38,44
+sdk/wren/runtime/project-model.ts
+  s_92be826ab2846d::t_172263008460f9 382-383,456-462
+sdk/wren/gen/no-hidden.test.ts
+  s_92be826ab2846d::t_172263008460f9 1-37
+sdk/wren/generated/host.ts
+  s_92be826ab2846d::t_172263008460f9 36,91
+sdk/platform/renderer/widget-defaults.ts
+  s_92be826ab2846d::t_172263008460f9 302-313,327,341-342
+sdk/gui/tools.ts
+  s_92be826ab2846d::t_172263008460f9 121-124
+sdk/wren/generated/system/program/Program.ts
+  s_92be826ab2846d::t_172263008460f9 24-28
+sdk/wren/generated/designer/Segmented.ts
+  s_92be826ab2846d::t_172263008460f9 208-210
+  s_92be826ab2846d::t_19aaee3475d79c 207
+apps/filer/view.ts
+  s_92be826ab2846d::t_172263008460f9 21,75,202,207-210
+sdk/system/program.ts
+  s_92be826ab2846d::t_172263008460f9 55-60
+apps/help/sdk-index.json
+  s_92be826ab2846d::t_7620196643d530 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "350c9b1d6e2f888c0e1231e1a3e0d6e9be25dbf0",
+  "prompts": {},
+  "sessions": {
+    "s_92be826ab2846d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "002c5f62-089c-401a-b0ec-4e7f9f6615bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

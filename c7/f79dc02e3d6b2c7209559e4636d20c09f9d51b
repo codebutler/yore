@@ -1,0 +1,39 @@
+blog/2026-10-14-a-tab-torn-off-by-a-script.md
+  s_14381e875138e7::t_6e4c3ffcfb386e 1-112
+sdk/wren/generated/gui/tools/DocumentLayout.ts
+  s_14381e875138e7::t_164f536325cf48 234,236
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_14381e875138e7::t_164f536325cf48 203
+sdk/gui/internal/widgets/document-layout.ts
+  s_14381e875138e7::t_7757eef8d4a92c 202-208,212,317-318,384-385,401,407-413,416,419-446,865-870
+  s_14381e875138e7::t_8fbf7ef282d94a 209-211,373-380,884-888
+  s_14381e875138e7::t_125eea3205dedd 414-415,417-418
+  s_14381e875138e7::t_8b63129262bd4f 381-383,386,1135-1137
+  s_14381e875138e7::t_164f536325cf48 580-581,586,589-599,601-602
+  s_14381e875138e7::t_08fb13d1b866ae 447
+docs/wren/declarations/gui/tools.wren
+  s_14381e875138e7::t_164f536325cf48 1330-1332
+docs/wren/SIGNATURES.md
+  s_14381e875138e7::t_164f536325cf48 4674
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_14381e875138e7::t_125eea3205dedd 717-741,743-754
+  s_14381e875138e7::t_8fbf7ef282d94a 742
+.claude/rules/gui-apps.md
+  s_14381e875138e7::t_164f536325cf48 849-852
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7f79dc02e3d6b2c7209559e4636d20c09f9d51b",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

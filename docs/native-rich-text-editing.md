@@ -4184,7 +4184,10 @@ offset so it fails once the patch lands.
   × is a toolkit Button on both renderers; `page-clipboard-gpu.test.ts`
   clicks it and the count goes to 0/0. `Input.type("search")` is gone, so a
   browser-only × cannot come back. The field now shows SearchField's
-  magnifier in both renderers.
+  magnifier in both renderers. The toolbar Find button's "pressed state"
+  has nothing to match: hovered, held down and released, both renderers
+  paint it the same (browser 211,219,233; native 211,218,233), and neither
+  holds it down while the panel is open.
 - **Since #1651** apps register from installed files during boot, so a
   native journey awaits `desktop.ready` before `loadAppModule`, and Page's
   `https:` link click dispatches to Surf (whose engine surface Skia

@@ -579,19 +579,6 @@
       ]
     },
     {
-      "path": "apps/tasks/view.ts",
-      "owner": "shared-policy-or-data",
-      "findings": {
-        "selector": [
-          54,
-          91
-        ]
-      },
-      "literalConsumers": [
-        "apps/tasks/index.ts"
-      ]
-    },
-    {
       "path": "apps/viewer/render-engine.ts",
       "owner": "shared-policy-or-data",
       "findings": {

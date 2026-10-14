@@ -21,6 +21,11 @@ export const Program = defineValue("Program", {
     path: method({}, t.string, 'The folder the program lives in ("" when it has none).', {
       docs: '```wren\nimport "system/program" for Program\nSystem.print(Program.path() is String) //> true\n```',
     }),
+    app: method(
+      {},
+      t.optional(t.string),
+      "The app id when this program is running as an installed app, or null for a project running inside Wrench or a standalone script.",
+    ),
     end: method(
       {},
       t.void,

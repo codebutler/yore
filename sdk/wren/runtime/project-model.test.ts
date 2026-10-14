@@ -214,7 +214,10 @@ describe("blank project / parse / serialize", () => {
         {
           name: "newNote",
           description: "Makes a note.",
-          args: [{ name: "text", type: "string" as const }],
+          args: [
+            { name: "text", type: "string" as const },
+            { name: "due", type: "string" as const, optional: true },
+          ],
           returns: "string" as const,
         },
       ],
@@ -231,7 +234,8 @@ describe("blank project / parse / serialize", () => {
     ]);
     expect(parseParams("text: str")).toContain("is not a type");
     expect(parseParams("a, a")).toContain("named twice");
-    expect(formatParams(app.verbs[0]!.args)).toBe("text: string");
+    expect(formatParams(app.verbs[0]!.args)).toBe("text: string, due?: string");
+    expect(parseParams("text: string, due?: string")).toEqual(app.verbs[0]!.args);
     expect(appSpecProblem({ ...app, verbs: [app.verbs[0]!, app.verbs[0]!] })).toContain(
       "Two verbs",
     );

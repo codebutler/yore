@@ -1,8 +1,8 @@
 // Cards store — wraps sdk/system/contacts.js (the canonical people-directory
 // data layer, shared with Buzz/Mail for read-only lookups) with in-memory
 // state + change notification the view can drive off signals with. Mirrors
-// tasks/store.ts's shape: plain module state + onChange(fn) subscribers,
-// headless-importable (bun-test rule) since it doesn't touch the DOM.
+// a plain module state + onChange(fn) subscriber shape, headless-importable
+// (bun-test rule) since it doesn't touch the DOM.
 
 import {
   load as loadAddressBook,

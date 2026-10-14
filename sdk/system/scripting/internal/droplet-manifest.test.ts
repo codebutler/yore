@@ -332,7 +332,10 @@ describe("Make App records", () => {
           {
             name: "newNote",
             description: "Makes one.",
-            args: [{ name: "text", type: "string" }],
+            args: [
+              { name: "text", type: "string" },
+              { name: "due", type: "string", optional: true },
+            ],
             returns: "string",
           },
         ],
@@ -343,7 +346,7 @@ describe("Make App records", () => {
     expect(row.verbs).toEqual({
       newNote: {
         description: "Makes one.",
-        args: { text: "string" },
+        args: { text: "string", due: { type: "string", optional: true } },
         raises: false,
         returns: "string",
       },

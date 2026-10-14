@@ -4503,7 +4503,7 @@ whole desktop. Nothing is open for Eric.
 - **Step 7, collaboration** (#1690, merged): see
   "Collaboration over native WebRTC (step 7)". The library is built at
   `~/Library/Caches/Yore Native/rtc/lib/libyore-rtc.dylib`.
-- **Step 9, the SkParagraph patch** (`feat/skparagraph-css-shifts`): the
+- **Step 9, the SkParagraph patch** (#1695): the
   shared `css-line-height.patch` now also drops TextLine's half
   letter-spacing line shift and counts a baseline shift once, both under the
   CSS metric policy only (`vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md`).

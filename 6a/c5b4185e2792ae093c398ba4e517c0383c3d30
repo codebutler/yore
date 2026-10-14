@@ -1,0 +1,28 @@
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_7808c42148925b 4345-4349
+  s_ebb24d71a69d08::t_0198ffc1c0fabe 4341-4344
+scripts/native/page-file-drop-gpu.test.ts
+  s_ebb24d71a69d08::t_51062ae56d3079 105-109
+  s_ebb24d71a69d08::t_6aba9a64ce4af0 85,92-104,110
+  s_ebb24d71a69d08::t_63ff1e862c6e14 111
+blog/2026-10-14-a-reveal-that-forgot-its-file.md
+  s_ebb24d71a69d08::t_65735bce082883 1-74
+shell/file-manager/folder-view.ts
+  s_ebb24d71a69d08::t_51062ae56d3079 1344-1347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6ac5b4185e2792ae093c398ba4e517c0383c3d30",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

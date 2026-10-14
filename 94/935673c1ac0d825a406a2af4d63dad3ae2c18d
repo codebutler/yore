@@ -1,0 +1,33 @@
+scripts/native/page-journey.ts
+  s_ebb24d71a69d08::t_c8c6fdd57f9429 41-46,50,209
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_9044636cf711ed 4510-4516,4523,4536
+blog/2026-10-14-the-last-save-before-shutdown.md
+  s_ebb24d71a69d08::t_3a9f22ba983993 1-66
+sdk/system/apps/internal/app-runtime.ts
+  s_ebb24d71a69d08::t_c8c6fdd57f9429 991-1016,1848
+sdk/system/apps.ts
+  s_ebb24d71a69d08::t_c8c6fdd57f9429 86-88
+shell/installed-apps.ts
+  s_ebb24d71a69d08::t_c8c6fdd57f9429 6,181-192
+sdk/system/apps/internal/app-runtime.test.ts
+  s_ebb24d71a69d08::t_c8c6fdd57f9429 290-327
+scripts/native/page-shutdown-save-gpu.test.ts
+  s_ebb24d71a69d08::t_311badd473cafb 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94935673c1ac0d825a406a2af4d63dad3ae2c18d",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

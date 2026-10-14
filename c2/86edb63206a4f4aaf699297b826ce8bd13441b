@@ -1,0 +1,32 @@
+sdk/platform/drawing/canvaskit-surface.ts
+  s_6a0096c796d23b::t_70a696c09b2b0b 84-86,119-120,130-132,138,143-153,898-900
+sdk/platform/drawing/raster.test.ts
+  s_6a0096c796d23b::t_b0f970a158ee3a 1-10,26-89
+  s_6a0096c796d23b::t_890e47fadc958e 11-19,21-25
+  s_6a0096c796d23b::t_a8c304f9a628cd 20
+sdk/platform/drawing/raster.ts
+  s_6a0096c796d23b::t_c18892f32bc41e 122,127-129
+  s_6a0096c796d23b::t_25868feae8d660 1-121,123-126,130-177
+sdk/platform/drawing/raster-core.ts
+  s_6a0096c796d23b::t_c53e7675470866 1-106
+sdk/platform/drawing/raster-worker.ts
+  s_6a0096c796d23b::t_aa47d937635ed6 82-85
+  s_6a0096c796d23b::t_d4e59477b87754 1-55,65-69,73,76,80-81,86-87
+  s_6a0096c796d23b::t_d8c9356bc82aea 56-64,70-72,74-75,77-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c286edb63206a4f4aaf699297b826ce8bd13441b",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

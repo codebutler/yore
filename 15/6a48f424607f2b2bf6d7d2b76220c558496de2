@@ -1,0 +1,19 @@
+vendor/canvaskit/SOURCE.md
+  s_c87bdb97ed2863::t_0b7fd0377d4735 19-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "156a48f424607f2b2bf6d7d2b76220c558496de2",
+  "prompts": {},
+  "sessions": {
+    "s_c87bdb97ed2863": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "511b6311-38d0-46b0-bd4f-766824b73fc3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -54,6 +54,9 @@ export interface TestsModel {
   readonly rows: ReadSignal<readonly TestRow[]>;
   /** Matches any path part or the file name, case-insensitive. */
   readonly filter: Signal<string>;
+  /** Whether saving the project runs its tests (per project; index.ts seeds
+   *  and stores it, the panel's menu toggles it). */
+  readonly testsOnSave: Signal<boolean>;
   /** "23 passed, 1 failed, 2 skipped (812 ms)" / "Running… 3 of 26". */
   readonly summary: ReadSignal<string>;
   /** A row id. */
@@ -204,6 +207,7 @@ export function createTestsModel(): TestsModel {
   });
 
   return {
+    testsOnSave: signal(false),
     phase,
     rows,
     filter,

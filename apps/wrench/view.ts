@@ -307,6 +307,8 @@ export interface WrenchViewOpts {
    *  or a Tests row's Debug). Breakpoints in the test file stop; a failure
    *  stops at its line. */
   onDebugTest: (filter: TestFilter) => void;
+  /** The Tests panel's Run tests on save: remember the choice for this project. */
+  onTestsOnSave: (on: boolean) => void;
   /** The Tests panel's Stop: end the running test run. */
   onStopTests: () => void;
   /** This window's test results (the Tests panel and the ▶ marks). */
@@ -3662,6 +3664,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onDebugRow: (row) => opts.onDebugTest({ file: row.file, path: row.path }),
     onGoTo: (file, line) => showCodeAt(file, line),
     openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
+    onTestsOnSave: (on) => opts.onTestsOnSave(on),
     runTestsKey: keyHint("run-tests"),
   });
   let problemsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4890,6 +4893,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       icon: "check-double",
       minWidth: 320,
       content: testsView.root,
+      menu: testsView.menu,
     })
     .panel({
       id: "history",

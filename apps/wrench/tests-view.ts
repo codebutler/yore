@@ -21,6 +21,7 @@ import {
   computed,
   dangerColor,
   effect,
+  signal,
   foregroundColor,
   successColor,
   accentColor,
@@ -44,12 +45,16 @@ export interface TestsViewOptions {
   onGoTo(file: string, line: number): void;
   /** Open a menu at a viewport point (a right-click's). */
   openMenu(x: number, y: number, menu: Menu): void;
+  /** Run tests on save was switched (the panel menu's row). */
+  onTestsOnSave(on: boolean): void;
   /** Run Tests' key, as the platform spells it ("Ctrl+;"), or null. */
   runTestsKey: string | null;
 }
 
 export interface TestsView {
   readonly root: Widget;
+  /** The panel's own menu (its header's ⋯): Run tests on save, Show Details. */
+  readonly menu: Menu;
 }
 
 /** How each status shows: its glyph, its tint, and where it sorts (a
@@ -302,14 +307,34 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   const split = new SplitView(table, detail, {
     mode: "ratio",
     persistKey: "wrench.tests.split",
+    persistShown: true,
     min: 0.25,
     max: 0.8,
     defaultRatio: 0.55,
   });
 
+  // The detail pane shows unless the user hid it (remembered with the split).
+  const showDetails = signal(split.storedShown("b") ?? true);
+  split.bindShowB(showDetails);
+
+  // ── The panel's menu ────────────────────────────────────────────────────
+  const menu = new Menu();
+  menu.onOpen(() =>
+    menu.replaceItems([
+      new Menu("Run tests on save")
+        .indicator("check")
+        .checked(model.testsOnSave.get())
+        .onClick(() => opts.onTestsOnSave(!model.testsOnSave.get())),
+      new Menu("Show Details")
+        .indicator("check")
+        .checked(showDetails.get())
+        .onClick(() => showDetails.set(!showDetails.get())),
+    ]),
+  );
+
   // ── Status bar ──────────────────────────────────────────────────────────
   const status = new StatusBar().child(new Text("").bindText(model.summary));
 
   const root = new Box().flexCol().grow().minH(0).minW(0).children([toolbar, split, status]);
-  return { root };
+  return { root, menu };
 }

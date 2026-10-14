@@ -134,7 +134,15 @@ import {
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
 import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
-import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import {
+  SETTINGS_KEY,
+  TESTS_ON_SAVE_KEY,
+  normalizeSettings,
+  parseTestsOnSave,
+  testsOnSave,
+  withTestsOnSave,
+  type WrenchSettings,
+} from "./settings.ts";
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import type { InstalledProject, NewProjectChoice, NewProjectResult } from "./new-project.ts";
@@ -344,6 +352,9 @@ export function create() {
   // dialog, launch notices) goes with the app when it is killed or quit.
   const proc = getProc("wrench");
   const settings = signal<WrenchSettings>(readSettings());
+  /** Which projects run their tests on save (inode → true). */
+  const testsOnSaveMap = () => parseTestsOnSave(storage.get(TESTS_ON_SAVE_KEY));
+
   function saveSettings(raw: WrenchSettings): void {
     const next = normalizeSettings(raw);
     settings.set(next);
@@ -687,6 +698,7 @@ export function create() {
     const breakpoints = cached?.breakpoints ?? createBreakpointStore();
     const pause = cached?.pause ?? signal<RunPause | null>(null);
     const tests = cached?.tests ?? createTestsModel();
+    tests.testsOnSave.set(testsOnSave(testsOnSaveMap(), id));
     loadLibrary();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -941,6 +953,15 @@ export function create() {
       onDebugTest: (filter) => {
         const entry = entryOf();
         if (entry) void debugProjectTest(entry, filter);
+      },
+      onTestsOnSave: (on) => {
+        const entry = entryOf();
+        if (!entry || entry.isPeer) return;
+        storage.set(
+          TESTS_ON_SAVE_KEY,
+          JSON.stringify(withTestsOnSave(testsOnSaveMap(), entry.id, on)),
+        );
+        entry.tests.testsOnSave.set(on);
       },
       onStopTests: () => {
         const entry = entryOf();
@@ -2384,6 +2405,7 @@ export function create() {
     } catch (e) {
       console.warn("[wrench] Save Now could not keep a version:", e);
     }
+    if (testsOnSave(testsOnSaveMap(), entry.id) && !entry.testRun) void runProjectTests(entry);
   }
 
   function flushSave(entry: WrenchEntry | undefined): Promise<void> | void {

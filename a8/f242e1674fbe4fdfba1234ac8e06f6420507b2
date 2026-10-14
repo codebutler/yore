@@ -1,0 +1,26 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_3ebddbc182c76b 1129-1181
+sdk/wren/generated/system/testing/FakeClock.ts
+  s_6a0096c796d23b::t_39bf9d90757f0a 24
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_39bf9d90757f0a 750-753
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_38bf95c13fe4eb 288-290,292-294
+  s_6a0096c796d23b::t_3a758a0e78b14c 70,291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8f242e1674fbe4fdfba1234ac8e06f6420507b2",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -92,12 +92,13 @@ test("Accept stores a different picture and passes the row; Reject of a new one 
     expect(status(two)).toBe("pass");
     expect(review.reject(one, "fresh")).toBeNull();
     expect(projectResource(store.snapshot(), "snapshots/fresh.png")).toBeNull();
-    expect(status(one)).toBe("new-snapshot");
+    // Rejected: nothing was stored, so the test fails.
+    expect(status(one)).toBe("fail");
     expect(tests.pendingSnapshots.get()).toBe(0);
   });
 });
 
-test("Accept All accepts every waiting snapshot, the filter notwithstanding", () => {
+test("Accept All accepts every snapshot of the latest run, the filter notwithstanding", () => {
   root(() => {
     const store = createProjectStore(blankProject());
     const tests = createTestsModel();
@@ -146,5 +147,46 @@ test("Accept All accepts every waiting snapshot, the filter notwithstanding", ()
     // Removed since the run: stored afresh.
     expect(projectResource(store.snapshot(), "snapshots/a.png")).toEqual(image(5).png);
     expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(5).png);
+  });
+});
+
+test("Accept All leaves the snapshots an earlier run left on rows a filtered rerun skipped", () => {
+  root(() => {
+    const store = createProjectStore(blankProject());
+    const tests = createTestsModel();
+    const files = [{ file: "t", name: "T", outline: testOutline(CODE) }];
+    const different = (name: string) => ({
+      name,
+      status: "different" as const,
+      expected: image(1),
+      actual: image(7),
+      diff: null,
+      differing: 0,
+    });
+    const failed = (test: string, name: string) =>
+      tests.result({
+        file: "t",
+        path: ["Board", test],
+        status: "fail",
+        ms: 1,
+        output: [],
+        failure: { message: "differs", line: 3 },
+        snapshots: [different(name)],
+      });
+    tests.begin(files);
+    failed("one", "a");
+    failed("two", "b");
+    tests.finish({ passed: 0, failed: 2, skipped: 0, newSnapshots: 0, ms: 1 });
+    tests.begin(files, [{ file: "t", path: ["Board", "two"] }]);
+    failed("two", "b");
+    tests.finish({ passed: 0, failed: 1, skipped: 0, newSnapshots: 0, ms: 1 });
+    expect(snapshotReview(store, tests).acceptAll()).toEqual([]);
+    const status = (t: string) =>
+      tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))!.status;
+    expect([status("one"), status("two")]).toEqual(["fail", "pass"]);
+    expect(projectResource(store.snapshot(), "snapshots/a.png")).toBeNull();
+    expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(7).png);
+    // Still reviewable one by one.
+    expect(tests.waitingSnapshots.get().map((w) => w.entry.name)).toEqual(["a"]);
   });
 });

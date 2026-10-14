@@ -38,9 +38,12 @@ export interface SnapshotReview {
    *  once nothing different is left in it. */
   accept(rowId: string, name: string): string | null;
   /** Throw the picture away: a new snapshot's resource is removed (the
-   *  next run makes it again); a different one leaves the stored picture. */
+   *  next run makes it again) and its test fails; a different one leaves
+   *  the stored picture. */
   reject(rowId: string, name: string): string | null;
-  /** Accept every snapshot waiting for review; the reasons any refused. */
+  /** Accept every snapshot the latest run left for review (not those an
+   *  earlier run left on rows a filtered rerun did not touch); the reasons
+   *  any refused. */
   acceptAll(): string[];
 }
 
@@ -75,7 +78,7 @@ export function snapshotReview(store: ResourceStore, tests: TestsModel): Snapsho
     },
     acceptAll() {
       const refusals: string[] = [];
-      for (const { rowId, entry } of tests.waitingSnapshots.get()) {
+      for (const { rowId, entry } of tests.runSnapshots.get()) {
         const refused = accept(rowId, entry.name);
         if (refused) refusals.push(refused);
       }

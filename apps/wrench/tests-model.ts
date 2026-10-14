@@ -8,6 +8,7 @@ import { batch, computed, signal, type ReadSignal, type Signal } from "../../sdk
 import {
   matchesFilter,
   type SnapshotEntry,
+  type TestFailure,
   type TestFilter,
   type TestResult,
   type TestStatus,
@@ -82,9 +83,13 @@ export interface TestsModel {
    *  shows). */
   readonly failureMarks: ReadSignal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>;
   /** Every snapshot waiting for review (new or different), row by row
-   *  (whatever `filter` shows): what Accept All accepts. */
+   *  (whatever `filter` shows), the latest run's and those an earlier run
+   *  left on rows it did not rerun. */
   readonly waitingSnapshots: ReadSignal<readonly WaitingSnapshot[]>;
-  /** How many snapshots wait for review. */
+  /** The snapshots waiting for review on the rows the latest run reported:
+   *  what Accept All accepts. */
+  readonly runSnapshots: ReadSignal<readonly WaitingSnapshot[]>;
+  /** How many of the latest run's snapshots wait for review. */
   readonly pendingSnapshots: ReadSignal<number>;
   /** The user accepted row `rowId`'s snapshot `name` (index.ts has stored
    *  the picture): it leaves the row. A failed row passes (its failure, and
@@ -94,8 +99,9 @@ export interface TestsModel {
    *  snapshot left passes. */
   acceptSnapshot(rowId: string, name: string): void;
   /** The user rejected row `rowId`'s snapshot `name`: its images leave the
-   *  row; the row's status is what the run said (a different one still
-   *  failed; a new one is still new until the next run). */
+   *  row. A different one leaves the row failed. A new one fails it —
+   *  `Snapshot "<name>" was rejected; nothing was stored.` — unless it
+   *  already failed for its own reason, which it keeps. */
   rejectSnapshot(rowId: string, name: string): void;
   /** The status of the test at `path` in `file`, or the worst of the tests
    *  under it for a suite or section (reactive: read it in a computed). */
@@ -106,6 +112,9 @@ export interface TestsModel {
   /** The run waits for another to finish. */
   waiting(): void;
   result(r: TestResult): void;
+  /** A run's results are all in. When no row is selected, or the selected
+   *  one has nothing to review, the first of the run's rows with a snapshot
+   *  to review is selected, so its review shows. */
   finish(summary: TestSummary): void;
   reset(): void;
 }
@@ -171,6 +180,8 @@ export function createTestsModel(): TestsModel {
   /** How many rows the current run expects (those it made pending). */
   const expectedCount = signal(0);
   const done = signal<TestSummary | null>(null);
+  /** The rows the latest run reported a result for. */
+  const ran = signal<ReadonlySet<string>>(new Set());
   let names = new Map<string, string>();
 
   const rows = computed(() => {
@@ -195,9 +206,15 @@ export function createTestsModel(): TestsModel {
     }
     const s = done.get();
     if (!s) return "";
-    const parts = [`${s.passed} passed`, `${s.failed} failed`];
-    if (s.skipped) parts.push(`${s.skipped} skipped`);
-    if (s.newSnapshots) parts.push(`${s.newSnapshots} new`);
+    // Counted from the run's rows, so a review (Accept turns a failure into
+    // a pass, Reject a new snapshot into a failure) shows at once.
+    const ids = ran.get();
+    const count = { pass: 0, fail: 0, skip: 0, "new-snapshot": 0 };
+    for (const r of all.get())
+      if (ids.has(r.id) && r.status in count) count[r.status as keyof typeof count]++;
+    const parts = [`${count.pass} passed`, `${count.fail} failed`];
+    if (count.skip) parts.push(`${count.skip} skipped`);
+    if (count["new-snapshot"]) parts.push(`${count["new-snapshot"]} new`);
     return `${parts.join(", ")} (${s.ms} ms)`;
   });
 
@@ -218,14 +235,22 @@ export function createTestsModel(): TestsModel {
   const waitingSnapshots = computed<readonly WaitingSnapshot[]>(() =>
     all.get().flatMap((r) => (r.result?.snapshots ?? []).map((entry) => ({ rowId: r.id, entry }))),
   );
-  const pendingSnapshots = computed(() => waitingSnapshots.get().length);
+  const runSnapshots = computed<readonly WaitingSnapshot[]>(() => {
+    const ids = ran.get();
+    return waitingSnapshots.get().filter((w) => ids.has(w.rowId));
+  });
+  const pendingSnapshots = computed(() => runSnapshots.get().length);
 
   /** Row `id` with snapshot `name` taken out of its result, its status
-   *  from `status(row, left)`. */
+   *  (and a failure of its own, if it gives one) from `status`. */
   const dropSnapshot = (
     id: string,
     name: string,
-    status: (row: TestRow, dropped: SnapshotEntry, left: readonly SnapshotEntry[]) => TestRowStatus,
+    status: (
+      row: TestRow,
+      dropped: SnapshotEntry,
+      left: readonly SnapshotEntry[],
+    ) => TestRowStatus | { readonly status: "fail"; readonly failure: TestFailure },
   ) => {
     const list = all.get();
     const at = list.findIndex((r) => r.id === id);
@@ -234,8 +259,10 @@ export function createTestsModel(): TestsModel {
     const dropped = result?.snapshots?.find((x) => x.name === name);
     if (!row || !result?.snapshots || !dropped) return;
     const left = result.snapshots.filter((x) => x.name !== name);
-    const next = status(row, dropped, left);
-    const { snapshots: _gone, failure, ...rest } = result;
+    const answer = status(row, dropped, left);
+    const next = typeof answer === "string" ? answer : answer.status;
+    const { snapshots: _gone, failure: _was, ...rest } = result;
+    const failure = typeof answer === "string" ? result.failure : answer.failure;
     const kept: TestResult = {
       ...rest,
       status: next === "pending" || next === "none" ? result.status : next,
@@ -276,6 +303,7 @@ export function createTestsModel(): TestsModel {
     failed,
     failureMarks,
     waitingSnapshots,
+    runSnapshots,
     pendingSnapshots,
     acceptSnapshot(id, name) {
       dropSnapshot(id, name, (row, dropped, left) => {
@@ -293,7 +321,17 @@ export function createTestsModel(): TestsModel {
       });
     },
     rejectSnapshot(id, name) {
-      dropSnapshot(id, name, (row) => row.status);
+      dropSnapshot(id, name, (row, dropped) =>
+        dropped.status === "new" && row.status !== "fail"
+          ? {
+              status: "fail",
+              failure: {
+                message: `Snapshot "${name}" was rejected; nothing was stored.`,
+                line: null,
+              },
+            }
+          : row.status,
+      );
     },
     statusOf(file, path) {
       let status: TestMarkStatus | null = null;
@@ -340,6 +378,7 @@ export function createTestsModel(): TestsModel {
       batch(() => {
         all.set(next);
         expectedCount.set(pending);
+        ran.set(new Set());
         done.set(null);
         phase.set("running");
         const id = selected.get();
@@ -365,6 +404,7 @@ export function createTestsModel(): TestsModel {
       }
       batch(() => {
         all.set(list);
+        ran.set(new Set(ran.get()).add(id));
         if (phase.get() === "waiting") phase.set("running");
       });
     },
@@ -374,12 +414,18 @@ export function createTestsModel(): TestsModel {
         all.set(all.get().map((r) => (r.status === "pending" ? { ...r, status: "none" } : r)));
         done.set(s);
         phase.set("done");
+        const picked = selectedRow.get();
+        if (!picked?.result?.snapshots?.length) {
+          const first = runSnapshots.get()[0];
+          if (first) selected.set(first.rowId);
+        }
       });
     },
     reset() {
       batch(() => {
         all.set([]);
         expectedCount.set(0);
+        ran.set(new Set());
         done.set(null);
         selected.set(null);
         phase.set("idle");

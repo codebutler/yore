@@ -1,0 +1,19 @@
+apps/wrench/help.md
+  s_6a0096c796d23b::t_6c768f3e90607f 1468-1471,1573,1646-1648,1650-1652,1676-1678
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d494505dff3a38faebfa6accde6f7cf67fd67c85",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

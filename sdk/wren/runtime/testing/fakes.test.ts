@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { createFakes, type Fakes } from "./fakes.ts";
+
+/** A host that just runs the timer's block, as the headless tests need. */
+function attachTrivial(f: Fakes) {
+  const host = {
+    currentForm: () => null,
+    fire: async (t: { fn: ((a: Record<string, never>) => void) | null }) => {
+      t.fn?.({});
+      return 0;
+    },
+  };
+  f.timers.attach(host);
+  return host;
+}
+
+describe("fakes", () => {
+  test("the clock is frozen at test-run's instant and moves only by set/advance", async () => {
+    const f = createFakes();
+    expect(new Date(f.clock.now()).getFullYear()).toBe(2003);
+    f.clock.set(Date.UTC(2026, 0, 1));
+    expect(f.clock.now()).toBe(Date.UTC(2026, 0, 1));
+    await f.clock.advance(1500);
+    expect(f.clock.now()).toBe(Date.UTC(2026, 0, 1) + 1500);
+  });
+
+  test("advance fires due timers in order; every re-arms, after runs once", async () => {
+    const fired: string[] = [];
+    const f = createFakes();
+    attachTrivial(f);
+    f.timers.make("every", 100, () => void fired.push("e"));
+    f.timers.make("after", 250, () => void fired.push("a"));
+    await f.clock.advance(300);
+    expect(fired).toEqual(["e", "e", "a", "e"]);
+    await f.clock.advance(100);
+    expect(fired).toEqual(["e", "e", "a", "e", "e"]);
+  });
+
+  test("a timer belongs to the host that attached; detach drops it", async () => {
+    const fired: string[] = [];
+    const f = createFakes();
+    const host = attachTrivial(f);
+    f.timers.make("every", 10, () => void fired.push("x"));
+    expect(f.timers.list()).toHaveLength(1);
+    f.timers.detach(host);
+    expect(f.timers.list()).toHaveLength(0);
+    await f.clock.advance(100);
+    expect(fired).toEqual([]);
+  });
+
+  test("dialogs: queued answers match by text; strict mode refuses an unanswered one", () => {
+    const f = createFakes();
+    f.dialogs.answer("Save", "Yes");
+    expect(f.dialogs.take("Save changes?", "No")).toBe("Yes");
+    expect(() => f.dialogs.take("Delete?", "No")).toThrow(
+      /no answer was queued for the dialog "Delete\?"/,
+    );
+    f.dialogs.strict = false;
+    expect(f.dialogs.take("Delete?", "No")).toBe("No");
+    expect(f.dialogs.shown()).toEqual(["Save changes?", "Delete?", "Delete?"]);
+  });
+
+  test("dialogs: a head that does not fit the dialog shown is a test bug", () => {
+    const f = createFakes();
+    f.dialogs.answer("Save", "Yes");
+    expect(() => f.dialogs.take("Delete?", "No")).toThrow(
+      /expected a dialog matching "Save" but "Delete\?" was shown/,
+    );
+  });
+
+  test("http: a stubbed URL answers; an unstubbed one is refused in strict mode and a 404 otherwise", () => {
+    const f = createFakes();
+    f.http.respond("https://x/a", "A");
+    expect(f.http.reply("https://x/a")).toMatchObject({ status: 200, body: "A" });
+    expect(() => f.http.reply("https://x/b")).toThrow(/no response was stubbed for https:\/\/x\/b/);
+    f.http.strict = false;
+    expect(f.http.reply("https://x/b")).toMatchObject({ status: 404 });
+    expect(f.http.requests()).toEqual(["https://x/a", "https://x/b", "https://x/b"]);
+  });
+
+  test("files: types follow the extension and a notify reaches nothing without a watch", async () => {
+    const f = createFakes({ files: new Map([["/Home/a.sticky", "x"]]) });
+    f.files.write("/Home/b.txt", "y");
+    expect(f.files.list("/Home")).toEqual(["/Home/a.sticky", "/Home/b.txt"]);
+    expect(f.files.read("/Home/zzz")).toBeNull();
+    await f.files.notify("/Home/b.txt");
+  });
+
+  test("reset clears state but keeps the binding objects", () => {
+    const f = createFakes();
+    const before = f.bindings;
+    f.files.write("/Home/a.txt", "x");
+    f.reset();
+    expect(f.files.exists("/Home/a.txt")).toBe(false);
+    expect(f.bindings).toBe(before);
+  });
+});

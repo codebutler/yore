@@ -1,0 +1,579 @@
+// The desktop services a headless Wren program talks to, as fakes: files,
+// dialogs, the clipboard, timers on a simulated clock, Http, audio, the
+// printer, identity and the network/mail/chat/session/shelf/sharing hubs.
+// Lifted out of test-run.ts so the test runner and the form tests share them.
+// Nothing here knows about forms or the VM: the HOST that runs the program
+// owns firing a due timer (`timers.attach`), because a timer's block runs in
+// the form whose code made it.
+
+import {
+  constructorsOf,
+  implement,
+  instanceOf,
+  stub,
+  type Instance,
+} from "../../bindings/define.ts";
+import type { ServiceBinding } from "../../bindings/define.ts";
+import { Files } from "../../generated/system/files/Files.ts";
+import { FileWatch } from "../../generated/system/files/FileWatch.ts";
+import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
+import { Dialog } from "../../generated/system/dialog/Dialog.ts";
+import { Date as DateDesc } from "../../generated/std/time/Date.ts";
+import { Timers } from "../../generated/std/timers/Timers.ts";
+import { Timer } from "../../generated/std/timers/Timer.ts";
+import { Printer } from "../../generated/gui/printer/Printer.ts";
+import { wrapPrintDocument } from "../../generated/gui/printer/host.ts";
+import { Audio } from "../../generated/system/audio/Audio.ts";
+import { Identity } from "../../generated/system/identity/Identity.ts";
+import { Apps as AppsDesc } from "../../generated/system/scripting/apps/Apps.ts";
+import { Http } from "../../generated/net/http/Http.ts";
+import { HttpResponse } from "../../generated/net/http/HttpResponse.ts";
+import type { PrintLine } from "../../../gui/printer.ts";
+import { createTestRoomHub, type TestRoomHub } from "../test-rooms.ts";
+import { createTestMailbox, type TestMailbox } from "../test-mail.ts";
+import { createTestNostr } from "../test-nostr.ts";
+import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
+import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
+import { createTestShelf, type TestShelf } from "../test-shelf.ts";
+import { createTestSharing, type TestSharing } from "../test-sharing.ts";
+
+/** A document Printer.print sent: its pages and the options it gave. */
+export interface PrintedDocument {
+  readonly pages: readonly (readonly PrintLine[])[];
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
+/** One moment's local date and time, as the Date value's fields. */
+function localFields(ms: number) {
+  const d = new Date(ms);
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    weekday: d.getDay(),
+    hour: d.getHours(),
+    minute: d.getMinutes(),
+    second: d.getSeconds(),
+    millisecond: d.getMilliseconds(),
+    epoch: d.getTime(),
+  };
+}
+
+/** The instant the program's clock starts at: 10:08:30 local on 2003-09-23. */
+const startInstant = () => new Date(2003, 8, 23, 10, 8, 30).getTime();
+
+export interface FakeClock {
+  /** Epoch ms the program's Date reads; fixed at 2003-09-23 10:08:30 local by default (test-run's instant). */
+  now(): number;
+  set(epochMs: number): void;
+  /** Move time on: timers due by then fire in due order (an `every` re-arms, an `after` runs once). */
+  advance(ms: number): Promise<void>;
+}
+
+export interface FakeDialogs {
+  /** Queue an answer. Answers are taken IN ORDER: the next dialog that returns a
+   *  choice (confirm, prompt, show, pickColor, pickFont, openFile, saveFile)
+   *  takes the head of the queue when its message contains the head's `match`
+   *  ("" matches any); a head whose `match` does not fit the dialog shown is a
+   *  test bug and fails the test: `expected a dialog matching "<match>" but
+   *  "<message>" was shown`. `alert` returns nothing, so it only records its
+   *  message in `shown` and never takes an answer. */
+  answer(match: string, choice: string | boolean | null): void;
+  /** Every message shown, in order ("? message" for a prompt). */
+  shown(): readonly string[];
+  /** An unanswered dialog fails the test (true: the default in the runner) or returns its default (test-run's model). */
+  strict: boolean;
+  /** The entry point the Dialog stubs call for a dialog that returns a choice. */
+  take<T>(message: string, fallback: T): T;
+  /** Note a message that was shown without asking for an answer (`alert`). */
+  record(message: string): void;
+}
+
+/** What an HTTP reply carries; the Http stub wraps it in an HttpResponse. */
+export interface FakeHttpReply {
+  readonly status: number;
+  readonly statusText: string;
+  readonly body: string;
+}
+
+export interface FakeHttp {
+  /** Stub what `url` answers. */
+  respond(url: string, body: string, status?: number): void;
+  /** Every URL asked for, in order (refused ones included). */
+  requests(): readonly string[];
+  /** An unstubbed URL fails the test (true: the default in the runner) or is a 404. */
+  strict: boolean;
+  /** The entry point the Http stubs call. */
+  reply(url: string): FakeHttpReply;
+}
+
+export interface FakeFilesApi {
+  read(path: string): string | null;
+  /** Put a file there (its type is its extension); no watch hears it. */
+  write(path: string, text: string): void;
+  exists(path: string): boolean;
+  /** The paths directly inside `folder`, sorted. */
+  list(folder: string): readonly string[];
+  /** Another program wrote `path`: every Files.watch over its folder hears a write. */
+  notify(path: string): Promise<void>;
+  readonly map: Map<string, string>;
+}
+
+/** One timer a program made (Timers.every / after, or a form's Timer component). */
+export interface FakeTimer {
+  readonly id: number;
+  readonly kind: "every" | "after" | "timer";
+  ms: number;
+  enabled: boolean;
+  live: boolean;
+  /** The simulated instant it next fires at. */
+  due: number;
+  /** The form whose code made it. */
+  readonly formId: string | null;
+  readonly fn: ((args: Record<string, never>) => void) | null;
+  readonly ticks: ((args: Record<string, unknown>) => void)[];
+  instance?: Instance<typeof Timer>;
+}
+
+/** What runs a program's timers: the host that attaches it. */
+export interface FakeTimerHost {
+  /** The form whose code runs now: a timer made now belongs to it. */
+  currentForm(): string | null;
+  /** Run one firing of `timer` (its block, its Tick handlers) and settle what it started. */
+  fire(timer: FakeTimer): Promise<number>;
+}
+
+export interface FakeTimerTable {
+  make(
+    kind: FakeTimer["kind"],
+    ms: number,
+    fn: FakeTimer["fn"],
+    enabled?: boolean,
+  ): Instance<typeof Timer>;
+  /** The live timers, in the order made. */
+  list(): readonly FakeTimer[];
+  /** One firing of timer `id`, as its timeout would; throws when it is not armed. */
+  tick(id: number): Promise<number>;
+  /** `host` runs the timers made while it is the latest attached. */
+  attach(host: FakeTimerHost): void;
+  /** `host` is going away: its timers go with it. */
+  detach(host: FakeTimerHost): void;
+}
+
+export interface FakeOptions {
+  /** What the dialogs that return a choice answer, in order (each is `answer("", v)`). */
+  readonly answers?: readonly unknown[];
+  /** The files Files.* sees, by path; mutated by the program's writes. */
+  readonly files?: Map<string, string>;
+  /** What Http.fetch finds, by URL. */
+  readonly web?: ReadonlyMap<string, string>;
+  readonly network?: { readonly hub: TestRoomHub; readonly peer: string };
+  readonly screenName?: string;
+  readonly mailbox?: TestMailbox;
+  readonly chat?: TestChatHub;
+  readonly sessions?: TestSessionHub;
+  readonly shelf?: TestShelf;
+  readonly sharing?: TestSharing;
+  /** What `Apps.tell(app, verb, args)` answers; throw to fail the call. */
+  readonly apps?: (app: string, verb: string, args: unknown) => unknown;
+  /** An unanswered dialog fails the test (default true). */
+  readonly strictDialogs?: boolean;
+  /** An unstubbed URL fails the test (default true; false: a 404). */
+  readonly strictHttp?: boolean;
+}
+
+export interface Fakes {
+  readonly bindings: readonly ServiceBinding[];
+  readonly files: FakeFilesApi;
+  readonly dialogs: FakeDialogs;
+  readonly http: FakeHttp;
+  readonly clock: FakeClock;
+  readonly clipboard: { text: string };
+  /** `now` is the audio clock Audio.now reads (seconds). */
+  readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
+  readonly printer: { pages(): readonly PrintedDocument[] };
+  readonly timers: FakeTimerTable;
+  /** Fresh state, same bindings (between tests). The network, mail, chat,
+   *  session, shelf and sharing hubs are the caller's and are left alone. */
+  reset(): void;
+}
+
+const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
+
+/** Build the fakes. Every state object is created once and emptied in place
+ *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
+export function createFakes(opts: FakeOptions = {}): Fakes {
+  const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+
+  // ── Clock and timers ─────────────────────────────────────────────────────
+  let nowMs = startInstant();
+  let timerSerial = 0;
+  const timerList: FakeTimer[] = [];
+  const timerHosts: FakeTimerHost[] = [];
+  const hostOf = new WeakMap<FakeTimer, FakeTimerHost | null>();
+  /** A timer with no host attached just runs its blocks. */
+  const bareHost: FakeTimerHost = {
+    currentForm: () => null,
+    fire: async (t) => {
+      t.fn?.({});
+      for (const fire of t.ticks) fire({ e: { source: t.instance } });
+      return 0;
+    },
+  };
+  const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
+
+  const timers: FakeTimerTable = {
+    make(kind, ms, fn, enabled = true) {
+      const host = timerHosts[timerHosts.length - 1] ?? null;
+      const t: FakeTimer = {
+        id: ++timerSerial,
+        kind,
+        ms,
+        enabled,
+        live: true,
+        // Never at the instant it was made: a 0 ms timer that re-arms itself
+        // must not hold `advance` at one moment forever.
+        due: nowMs + Math.max(ms, 1),
+        formId: host?.currentForm() ?? null,
+        fn,
+        ticks: [],
+      };
+      hostOf.set(t, host);
+      timerList.push(t);
+      t.instance = instanceOf(Timer, {
+        props: {
+          interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
+          enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
+        },
+        methods: { cancel: () => void (t.live = false) },
+        events: {
+          Tick: (fire: (args: Record<string, unknown>) => void) => {
+            t.ticks.push(fire);
+          },
+        },
+      });
+      return t.instance;
+    },
+    list: () => timerList.filter((t) => t.live),
+    async tick(id) {
+      const t = timerList.find((x) => x.id === id);
+      if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
+      if (t.kind === "after") t.live = false;
+      return fireVia(t);
+    },
+    attach: (host) => void timerHosts.push(host),
+    detach(host) {
+      const at = timerHosts.indexOf(host);
+      if (at >= 0) timerHosts.splice(at, 1);
+      for (let i = timerList.length - 1; i >= 0; i--)
+        if (hostOf.get(timerList[i]!) === host) timerList.splice(i, 1);
+    },
+  };
+
+  const clock: FakeClock = {
+    now: () => nowMs,
+    set: (epochMs) => void (nowMs = epochMs),
+    async advance(ms) {
+      const end = nowMs + ms;
+      for (;;) {
+        let next: FakeTimer | undefined;
+        for (const t of timerList)
+          if (t.live && t.enabled && t.due <= end && (!next || t.due < next.due)) next = t;
+        if (!next) break;
+        nowMs = Math.max(nowMs, next.due);
+        if (next.kind === "after") next.live = false;
+        else next.due += Math.max(next.ms, 1);
+        await fireVia(next);
+      }
+      nowMs = end;
+    },
+  };
+
+  // ── Dialogs ──────────────────────────────────────────────────────────────
+  const shown: string[] = [];
+  const queue: { match: string; choice: string | boolean | null }[] = [];
+  const dialogs: FakeDialogs = {
+    strict: opts.strictDialogs ?? true,
+    answer: (match, choice) => void queue.push({ match, choice }),
+    shown: () => shown,
+    record: (message) => void shown.push(message),
+    take: (message, fallback) => ask(message, fallback, message),
+  };
+  /** A dialog that returns a choice; `shownAs` null: it leaves no message. */
+  function ask<T>(message: string, fallback: T, shownAs: string | null): T {
+    if (shownAs !== null) shown.push(shownAs);
+    const head = queue[0];
+    if (head) {
+      if (!message.includes(head.match))
+        throw new Error(`expected a dialog matching "${head.match}" but "${message}" was shown`);
+      queue.shift();
+      return head.choice as T;
+    }
+    if (dialogs.strict) throw new Error(`no answer was queued for the dialog "${message}"`);
+    return fallback;
+  }
+  const seedAnswers = [...(opts.answers ?? [])];
+  const seedDialogs = () => {
+    for (const a of seedAnswers) queue.push({ match: "", choice: a as string | boolean | null });
+  };
+  seedDialogs();
+
+  // ── Http ─────────────────────────────────────────────────────────────────
+  const seedWeb = new Map(opts.web ?? []);
+  const stubs = new Map<string, FakeHttpReply>();
+  const requested: string[] = [];
+  const seedHttp = () => {
+    for (const [url, body] of seedWeb) stubs.set(url, { status: 200, statusText: "OK", body });
+  };
+  seedHttp();
+  const http: FakeHttp = {
+    strict: opts.strictHttp ?? true,
+    respond: (url, body, status = 200) =>
+      void stubs.set(url, { status, statusText: STATUS_TEXT[status] ?? String(status), body }),
+    requests: () => requested,
+    reply(url) {
+      requested.push(url);
+      const found = stubs.get(url);
+      if (found) return found;
+      if (http.strict) throw new Error(`no response was stubbed for ${url}`);
+      return { status: 404, statusText: "Not Found", body: "Not found" };
+    },
+  };
+  const httpResponse = (url: string) => {
+    const r = http.reply(url);
+    const ok = r.status >= 200 && r.status < 300;
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => r.status },
+        statusText: { get: () => r.statusText },
+        ok: { get: () => ok },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: () => null,
+        headerNames: () => [],
+        text: () => r.body,
+        json: () => JSON.parse(r.body),
+        bytes: () => new TextEncoder().encode(r.body),
+      },
+    });
+  };
+
+  // ── Files ────────────────────────────────────────────────────────────────
+  const files = opts.files ?? new Map<string, string>();
+  const seedFiles = new Map(files);
+  const typeOfPath = (p: string) => /\.([a-z0-9]+)$/i.exec(p)?.[1] ?? "txt";
+  /** Each path's file type (a folder's "folder"). */
+  const fileTypes = new Map<string, string>();
+  const seedFileTypes = () => {
+    fileTypes.clear();
+    // A seeded file's type is its extension (`Groceries.sticky` is a sticky).
+    for (const p of files.keys()) fileTypes.set(p, typeOfPath(p));
+  };
+  seedFileTypes();
+  /** Files.watch blocks: fired by `notify` (an outside write). */
+  const watches: {
+    prefix: string;
+    fn: (args: { change: { path: string } }) => void;
+    active: boolean;
+  }[] = [];
+  const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
+  const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  const filesApi: FakeFilesApi = {
+    map: files,
+    read: (path) => files.get(path) ?? null,
+    write(path, text) {
+      files.set(path, text);
+      fileTypes.set(path, typeOfPath(path));
+    },
+    exists: (path) => files.has(path) || fileTypes.has(path),
+    list: (folder) => [...fileTypes.keys()].filter((p) => folderOf(p) === folder).sort(),
+    async notify(path) {
+      const folder = folderOf(path) || "/";
+      for (const w of watches.slice())
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
+          await w.fn({ change: { path } });
+    },
+  };
+
+  // ── The rest of the state ────────────────────────────────────────────────
+  const clipboard = { text: "" };
+  const tones: Record<string, unknown>[] = [];
+  const audio = { now: 0, played: (): readonly Record<string, unknown>[] => tones };
+  const printed: PrintedDocument[] = [];
+
+  const bindings: ServiceBinding[] = [
+    // The Files members samples use, typed against the descriptor.
+    stub(Files, {
+      exists: ({ path }) => filesApi.exists(path),
+      readText: ({ path }) => {
+        const body = files.get(path);
+        if (body === undefined) throw new Error(`ENOENT: ${path}`);
+        return body;
+      },
+      writeText: ({ path, text }) => {
+        files.set(path, text);
+        fileTypes.set(path, "txt");
+        return { path, id: "v_1", type: "txt", body: text };
+      },
+      // A watch hears what `notify` (the test's "another program") reports
+      // under its prefix; the run's own writes are not reported.
+      watch: ({ prefix, fn }) => {
+        const w = { prefix, fn, active: true };
+        watches.push(w);
+        return instanceOf(FileWatch, {
+          props: { active: { get: () => w.active } },
+          methods: { cancel: () => void (w.active = false) },
+        });
+      },
+      // A record written whole (a made app's own file type), a folder, and a
+      // folder's listing: what Sticky Notes uses.
+      write: ({ path, record }) => {
+        const type = record.type ?? "file";
+        files.set(path, typeof record.body === "string" ? record.body : "");
+        fileTypes.set(path, type);
+        return { path, id: `v_${path}`, type, name: nameOf(path) };
+      },
+      mkdir: ({ path }) => {
+        fileTypes.set(path, "folder");
+        return { path, id: `v_${path}`, type: "folder", name: nameOf(path) };
+      },
+      list: ({ path }) =>
+        filesApi.list(path).map((p) => ({
+          path: p,
+          id: `v_${p}`,
+          type: fileTypes.get(p)!,
+          name: nameOf(p),
+        })),
+    }),
+    stub(Clipboard, {
+      read: () => clipboard.text,
+      write: ({ text }) => void (clipboard.text = text),
+    }),
+    stub(Dialog, {
+      alert: ({ message }) => dialogs.record(message),
+      confirm: ({ message }) => ask<boolean>(message, true, message),
+      prompt: ({ message }) => ask<string | null>(message, null, `? ${message}`),
+      show: ({ message, opts }) => ask<string | null>(message, opts?.buttons?.[0] ?? "OK", message),
+      pickColor: () => ask("the colour picker", null, null),
+      pickFont: () => ask("the font picker", null, null),
+      openFile: () => ask<string | null>("the open-file dialog", null, null),
+      saveFile: () => ask<string | null>("the save-file dialog", null, null),
+    }),
+    stub(Timers, {
+      every: ({ ms, fn }) => timers.make("every", ms, fn),
+      after: ({ ms, fn }) => timers.make("after", ms, fn),
+    }),
+    constructorsOf(Timer, {
+      new: ({ spec }) =>
+        timers.make(spec.once ? "after" : "timer", spec.interval, null, spec.enabled ?? true),
+    }),
+    stub(AppsDesc, {
+      tell: ({ id, verb, args }) => {
+        if (!opts.apps) throw new Error(`UNKNOWN_APP: no ${id} in this test`);
+        return (opts.apps(id, verb, args ?? null) ?? null) as never;
+      },
+    }),
+    // The clock the test moves; it starts at a fixed instant.
+    stub(DateDesc, {
+      statics: {
+        now: () => localFields(clock.now()),
+        fromEpoch: ({ ms }) => localFields(ms),
+      },
+    }),
+    // No speakers: tones are recorded against a clock the test moves.
+    stub(Audio, {
+      masterVolume: () => 1,
+      isMuted: () => false,
+      setMasterVolume: () => {},
+      setMuted: () => {},
+      beep: () => {},
+      now: () => audio.now,
+      tone: ({ options }) => void tones.push({ ...options }),
+      spectrum: () => Array.from({ length: 64 }, (_, i) => (tones.length ? 255 - i * 4 : 0)),
+      waveform: () => Array.from({ length: 2048 }, () => 128),
+      play: () => {
+        throw new Error("Audio.play: no sound files in a test run");
+      },
+      stream: () => {
+        throw new Error("Audio.stream: no sound in a test run");
+      },
+      synth: () => {
+        throw new Error("Audio.synth: no synthesizer in a test run");
+      },
+      soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
+    }),
+    (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
+    (opts.mailbox ?? createTestMailbox(card)).binding,
+    createTestNostr(card.pubkey),
+    (opts.chat ?? createTestChatHub()).user({
+      pubkey: card.pubkey,
+      screenName: card.screenName,
+    }),
+    (opts.sessions ?? createTestSessionHub()).user({
+      pubkey: card.pubkey,
+      screenName: card.screenName,
+    }),
+    ...(opts.shelf ?? createTestShelf()).bindings,
+    (opts.sharing ?? createTestSharing()).binding,
+    // The user, with a fixed key; signing is refused (no key in a test run).
+    stub(Identity, {
+      me: () => card,
+      current: () => card,
+      setScreenName: () => {},
+      setProfile: () => {},
+      sign: () => {
+        throw new Error("Identity.sign: no key in a test run");
+      },
+      verify: () => false,
+    }),
+    stub(Http, {
+      fetch: ({ url }) => httpResponse(url),
+      upload: ({ url }) => httpResponse(url),
+    }),
+    stub(Printer, {
+      print: ({ doc, options }) => {
+        const pages = wrapPrintDocument.unwrap(doc).pages();
+        if (!pages.some((page) => page.length)) return;
+        printed.push({
+          pages,
+          ...(options?.orientation ? { orientation: options.orientation } : {}),
+          ...(options?.margin ? { margin: options.margin } : {}),
+        });
+      },
+    }),
+  ];
+
+  return {
+    bindings,
+    files: filesApi,
+    dialogs,
+    http,
+    clock,
+    clipboard,
+    audio,
+    printer: { pages: () => printed },
+    timers,
+    reset() {
+      nowMs = startInstant();
+      timerSerial = 0;
+      timerList.length = 0;
+      shown.length = 0;
+      queue.length = 0;
+      seedDialogs();
+      requested.length = 0;
+      stubs.clear();
+      seedHttp();
+      files.clear();
+      for (const [p, text] of seedFiles) files.set(p, text);
+      seedFileTypes();
+      watches.length = 0;
+      clipboard.text = "";
+      tones.length = 0;
+      audio.now = 0;
+      printed.length = 0;
+    },
+  };
+}

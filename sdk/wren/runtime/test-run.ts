@@ -13,33 +13,16 @@ import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { constructorsOf, implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
-import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
-import { Files } from "../generated/system/files/Files.ts";
-import { FileWatch } from "../generated/system/files/FileWatch.ts";
-import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
-import { Dialog } from "../generated/system/dialog/Dialog.ts";
-import { Date as DateDesc } from "../generated/std/time/Date.ts";
-import { Timers } from "../generated/std/timers/Timers.ts";
-import { Timer } from "../generated/std/timers/Timer.ts";
-import { Printer } from "../generated/gui/printer/Printer.ts";
-import { Audio } from "../generated/system/audio/Audio.ts";
-import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
-import { createTestMailbox, type TestMailbox } from "./test-mail.ts";
-import { createTestNostr } from "./test-nostr.ts";
-import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
-import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
-import { createTestShelf, type TestShelf } from "./test-shelf.ts";
-import { createTestSharing, type TestSharing } from "./test-sharing.ts";
-import { Identity } from "../generated/system/identity/Identity.ts";
-import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
+import { createFakes, type PrintedDocument } from "./testing/fakes.ts";
+import type { TestRoomHub } from "./test-rooms.ts";
+import type { TestMailbox } from "./test-mail.ts";
+import type { TestChatHub } from "./test-chat.ts";
+import type { TestSessionHub } from "./test-session.ts";
+import type { TestShelf } from "./test-shelf.ts";
+import type { TestSharing } from "./test-sharing.ts";
 import { attachDocument, makeDocument, type WindowDocument } from "../../gui/internal/document.ts";
 import { decodeDocument, encodeDocument } from "./document-runtime.ts";
-import { Http } from "../generated/net/http/Http.ts";
-import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
-import type { PrintLine } from "../../gui/printer.ts";
-import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "./controls/registry.ts";
@@ -117,22 +100,6 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
  *  thread's. */
 let nextRecordingSurface = 1_000_000;
 
-/** One moment's local date and time, as the Date value's fields. */
-function localFields(ms: number) {
-  const d = new Date(ms);
-  return {
-    year: d.getFullYear(),
-    month: d.getMonth() + 1,
-    day: d.getDate(),
-    weekday: d.getDay(),
-    hour: d.getHours(),
-    minute: d.getMinutes(),
-    second: d.getSeconds(),
-    millisecond: d.getMilliseconds(),
-    epoch: d.getTime(),
-  };
-}
-
 export interface TestRunOptions {
   /** Input and arguments for a terminal project under the in-memory runner. */
   readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
@@ -183,12 +150,7 @@ export interface TestRunOptions {
 /** A dialog loop entry (runtime.ts's ModalEvent). */
 type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
-/** A document Printer.print sent: its pages and the options it gave. */
-export interface PrintedDocument {
-  readonly pages: readonly (readonly PrintLine[])[];
-  readonly orientation?: "portrait" | "landscape";
-  readonly margin?: "normal" | "narrow" | "none";
-}
+export type { PrintedDocument };
 
 export interface TestRun {
   readonly vm: TestVM;
@@ -196,15 +158,15 @@ export interface TestRun {
    *  the form is made; its saves land in `files`. */
   document(): WindowDocument | null;
   /** Every Dialog's message ("? message" for a prompt), in order. */
-  readonly messages: string[];
+  readonly messages: readonly string[];
   /** What Clipboard.write put on the clipboard (Clipboard.read reads it). */
   readonly clipboard: { text: string };
   /** Form method calls that reached the host ([form id, name, args]). */
   readonly calls: unknown[][];
   /** Documents Printer.print sent (one with nothing on it prints nothing). */
-  readonly printed: PrintedDocument[];
+  readonly printed: readonly PrintedDocument[];
   /** Every Audio.tone, in the order played: its options as the script gave them. */
-  readonly tones: Record<string, unknown>[];
+  readonly tones: readonly Record<string, unknown>[];
   /** The audio clock Audio.now reads (seconds); set it to move time on. */
   readonly audio: { now: number };
   /** What `this.print()` printed: [form id, the options the print used]. */
@@ -627,111 +589,55 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
-  const messages: string[] = [];
-  const answers = [...(opts.answers ?? [])];
-  const clipboard = { text: "" };
-  const files = opts.files ?? new Map<string, string>();
-  /** Files.watch blocks: fired by `writeFile` (an outside write). */
-  const watches: {
-    prefix: string;
-    fn: WrenCallback<{ change: { path: string } }>;
-    active: boolean;
-  }[] = [];
+  // The desktop services (files, dialogs, clock, timers, Http, audio, …) are
+  // the shared fakes; this host owns firing a timer (below).
+  const fakes = createFakes({
+    answers: opts.answers,
+    files: opts.files,
+    web: opts.web,
+    network: opts.network,
+    mailbox: opts.mailbox,
+    chat: opts.chat,
+    sessions: opts.sessions,
+    shelf: opts.shelf,
+    sharing: opts.sharing,
+    screenName: opts.screenName,
+    apps: opts.apps,
+    strictDialogs: false,
+    strictHttp: false,
+  });
+  const messages = fakes.dialogs.shown();
+  const clipboard = fakes.clipboard;
+  const files = fakes.files.map;
   /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
   const storeHistories = new Map<string, unknown>();
   /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
   const shares = new Map<string, unknown>();
-  const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
-  /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
-  const fileTypes = new Map<string, string>(
-    // A seeded file's type is its extension (`Groceries.sticky` is a sticky).
-    [...files.keys()].map((p) => [p, /\.([a-z0-9]+)$/i.exec(p)?.[1] ?? "txt"]),
-  );
-  const tones: Record<string, unknown>[] = [];
-  const audio = { now: 0 };
-  const web = opts.web ?? new Map<string, string>();
-  // A reply from `web`: 200 with its body, or a 404.
-  const webReply = (url: string) => {
-    const body = web.get(url);
-    const text = body ?? "Not found";
-    return implement(HttpResponse, {
-      props: {
-        status: { get: () => (body === undefined ? 404 : 200) },
-        statusText: { get: () => (body === undefined ? "Not Found" : "OK") },
-        ok: { get: () => body !== undefined },
-        url: { get: () => url },
-        redirected: { get: () => false },
-      },
-      methods: {
-        header: () => null,
-        headerNames: () => [],
-        text: () => text,
-        json: () => JSON.parse(text),
-        bytes: () => new TextEncoder().encode(text),
-      },
-    });
-  };
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
-  const printed: PrintedDocument[] = [];
+  const printed = fakes.printer.pages();
   const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
    *  now belongs to it. */
   let currentForm: string | null =
     p.project.startup === STARTUP_MAIN ? null : (p.project.startup ?? null);
-  // A Timers double on a clock that never fires by itself: `tick` runs one
-  // (sdk/std/timers.ts's semantics: an `after` runs once, a cancelled or paused
-  // timer does not tick). Each timer belongs to the form whose code made it.
-  // A `Timer.new` (a form's component tray, F16 § 4) is one too — kind
-  // "timer" — and its Tick reaches the blocks `onTick` was given.
-  interface FakeTimer {
-    readonly id: number;
-    readonly kind: "every" | "after" | "timer";
-    ms: number;
-    enabled: boolean;
-    live: boolean;
-    readonly formId: string | null;
-    readonly fn: WrenCallback<Record<string, never>> | null;
-    readonly ticks: ((args: Record<string, unknown>) => void)[];
-    instance?: Instance<typeof Timer>;
-  }
-  const userTimers: FakeTimer[] = [];
-  let timerSerial = 0;
+  /** The form a timer's block runs in while it fires. */
   let blockForm: string | null = null;
-  const makeTimer = (
-    kind: FakeTimer["kind"],
-    ms: number,
-    fn: WrenCallback<Record<string, never>> | null,
-    enabled = true,
-  ): Instance<typeof Timer> => {
-    const t: FakeTimer = {
-      id: ++timerSerial,
-      kind,
-      ms,
-      enabled,
-      live: true,
-      formId: currentForm,
-      fn,
-      ticks: [],
-    };
-    userTimers.push(t);
-    t.instance = instanceOf(Timer, {
-      props: {
-        interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
-        enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
-      },
-      methods: { cancel: () => void (t.live = false) },
-      events: {
-        Tick: (fire: (args: Record<string, unknown>) => void) => {
-          t.ticks.push(fire);
-        },
-      },
-    });
-    return t.instance;
-  };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
   let blockRun: Promise<number> = Promise.resolve(0);
-  const nextAnswer = <T>(fallback: T): T => (answers.length ? (answers.shift() as T) : fallback);
+  // This host runs the timers the fakes keep: a due timer's block fires in
+  // the form whose code made it, and its interpret is awaited.
+  fakes.timers.attach({
+    currentForm: () => currentForm,
+    fire(t) {
+      blockRun = Promise.resolve(0);
+      blockForm = t.formId;
+      t.fn?.({});
+      for (const fire of t.ticks) fire({ e: { source: t.instance } });
+      blockForm = null;
+      return blockRun;
+    },
+  });
 
   function formOf(name: string): string {
     const f = p.forms.find((x) => x.doc.form.name === name);
@@ -1047,164 +953,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       }),
     },
     hosts: {
-      bindings: [
-        // The Files members samples use, typed against the descriptor.
-        stub(Files, {
-          exists: ({ path }) => files.has(path) || fileTypes.has(path),
-          readText: ({ path }) => {
-            const body = files.get(path);
-            if (body === undefined) throw new Error(`ENOENT: ${path}`);
-            return body;
-          },
-          writeText: ({ path, text }) => {
-            files.set(path, text);
-            fileTypes.set(path, "txt");
-            return { path, id: "v_1", type: "txt", body: text };
-          },
-          // A watch hears what `writeFile` (the test's "another program")
-          // writes under its prefix; the run's own writes are not reported.
-          watch: ({ prefix, fn }) => {
-            const w = { prefix, fn, active: true };
-            watches.push(w);
-            return instanceOf(FileWatch, {
-              props: { active: { get: () => w.active } },
-              methods: { cancel: () => void (w.active = false) },
-            });
-          },
-          // A record written whole (a made app's own file type), a folder,
-          // and a folder's listing: what Sticky Notes uses.
-          write: ({ path, record }) => {
-            const type = record.type ?? "file";
-            files.set(path, typeof record.body === "string" ? record.body : "");
-            fileTypes.set(path, type);
-            return { path, id: `v_${path}`, type, name: path.slice(path.lastIndexOf("/") + 1) };
-          },
-          mkdir: ({ path }) => {
-            fileTypes.set(path, "folder");
-            return {
-              path,
-              id: `v_${path}`,
-              type: "folder",
-              name: path.slice(path.lastIndexOf("/") + 1),
-            };
-          },
-          list: ({ path }) =>
-            [...fileTypes.keys()]
-              .filter((p) => p.slice(0, p.lastIndexOf("/")) === path)
-              .sort()
-              .map((p) => ({
-                path: p,
-                id: `v_${p}`,
-                type: fileTypes.get(p)!,
-                name: p.slice(p.lastIndexOf("/") + 1),
-              })),
-        }),
-        stub(Clipboard, {
-          read: () => clipboard.text,
-          write: ({ text }) => void (clipboard.text = text),
-        }),
-        stub(Dialog, {
-          alert: ({ message }) => void messages.push(message),
-          confirm: ({ message }) => {
-            messages.push(message);
-            return nextAnswer(true);
-          },
-          prompt: ({ message }) => {
-            messages.push(`? ${message}`);
-            return nextAnswer<string | null>(null);
-          },
-          show: ({ message, opts }) => {
-            messages.push(message);
-            return nextAnswer<string | null>(opts?.buttons?.[0] ?? "OK");
-          },
-          pickColor: () => nextAnswer(null),
-          pickFont: () => nextAnswer(null),
-          openFile: () => nextAnswer<string | null>(null),
-          saveFile: () => nextAnswer<string | null>(null),
-        }),
-        stub(Timers, {
-          every: ({ ms, fn }) => makeTimer("every", ms, fn),
-          after: ({ ms, fn }) => makeTimer("after", ms, fn),
-        }),
-        constructorsOf(Timer, {
-          new: ({ spec }) =>
-            makeTimer(spec.once ? "after" : "timer", spec.interval, null, spec.enabled ?? true),
-        }),
-        stub(AppsDesc, {
-          tell: ({ id, verb, args }) => {
-            if (!opts.apps) throw new Error(`UNKNOWN_APP: no ${id} in this test`);
-            return (opts.apps(id, verb, args ?? null) ?? null) as never;
-          },
-        }),
-        // A fixed instant, so a fixture's clock reads 10:08:30 local time.
-        stub(DateDesc, {
-          statics: {
-            now: () => localFields(new Date(2003, 8, 23, 10, 8, 30).getTime()),
-            fromEpoch: ({ ms }) => localFields(ms),
-          },
-        }),
-        // No speakers: tones are recorded against a clock the test moves.
-        stub(Audio, {
-          masterVolume: () => 1,
-          isMuted: () => false,
-          setMasterVolume: () => {},
-          setMuted: () => {},
-          beep: () => {},
-          now: () => audio.now,
-          tone: ({ options }) => void tones.push({ ...options }),
-          spectrum: () => Array.from({ length: 64 }, (_, i) => (tones.length ? 255 - i * 4 : 0)),
-          waveform: () => Array.from({ length: 2048 }, () => 128),
-          play: () => {
-            throw new Error("Audio.play: no sound files in a test run");
-          },
-          stream: () => {
-            throw new Error("Audio.stream: no sound in a test run");
-          },
-          synth: () => {
-            throw new Error("Audio.synth: no synthesizer in a test run");
-          },
-          soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
-        }),
-        (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
-        (opts.mailbox ?? createTestMailbox(card)).binding,
-        createTestNostr(card.pubkey),
-        (opts.chat ?? createTestChatHub()).user({
-          pubkey: card.pubkey,
-          screenName: card.screenName,
-        }),
-        (opts.sessions ?? createTestSessionHub()).user({
-          pubkey: card.pubkey,
-          screenName: card.screenName,
-        }),
-        ...(opts.shelf ?? createTestShelf()).bindings,
-        (opts.sharing ?? createTestSharing()).binding,
-        // The user, with a fixed key; signing is refused (no key in a test run).
-        stub(Identity, {
-          me: () => card,
-          current: () => card,
-          setScreenName: () => {},
-          setProfile: () => {},
-          sign: () => {
-            throw new Error("Identity.sign: no key in a test run");
-          },
-          verify: () => false,
-        }),
-        stub(Http, {
-          fetch: ({ url }) => webReply(url),
-          upload: ({ url }) => webReply(url),
-        }),
-        stub(Printer, {
-          print: ({ doc, options }) => {
-            const pages = wrapPrintDocument.unwrap(doc).pages();
-            if (!pages.some((page) => page.length)) return;
-            printed.push({
-              pages,
-              ...(options?.orientation ? { orientation: options.orientation } : {}),
-              ...(options?.margin ? { margin: options.margin } : {}),
-            });
-          },
-        }),
-      ],
+      bindings: fakes.bindings,
       onBindings: (made) => {
         bindings = made;
       },
@@ -1561,12 +1310,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     clipboard,
     calls,
     async writeFile(path, text) {
-      files.set(path, text);
-      fileTypes.set(path, /\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "txt");
-      const folder = path.slice(0, path.lastIndexOf("/")) || "/";
-      for (const w of watches.slice())
-        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
-          await w.fn({ change: { path } });
+      fakes.files.write(path, text);
+      await fakes.files.notify(path);
       await settled();
     },
     share(formId, trayId) {
@@ -1576,8 +1321,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       return storeHistories.get(`${formId}/${trayId}`) ?? null;
     },
     printed,
-    tones,
-    audio,
+    tones: fakes.audio.played(),
+    audio: fakes.audio,
     printedForms: () => formPrints.slice(),
     async picture(name) {
       const widget = all.get(idOf(name))!.instance.widget;
@@ -1681,30 +1426,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     // Live views: enabled and ms follow the program's changes.
     timers: () =>
-      userTimers
-        .filter((t) => t.live)
-        .map((t) => ({
-          id: t.id,
-          kind: t.kind,
-          get ms() {
-            return t.ms;
-          },
-          get enabled() {
-            return t.enabled && t.live;
-          },
-          formId: t.formId,
-        })),
-    async tick(id) {
-      const t = userTimers.find((x) => x.id === id);
-      if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
-      if (t.kind === "after") t.live = false;
-      blockRun = Promise.resolve(0);
-      blockForm = t.formId;
-      t.fn?.({});
-      for (const fire of t.ticks) fire({ e: { source: t.instance } });
-      blockForm = null;
-      return blockRun;
-    },
+      fakes.timers.list().map((t) => ({
+        id: t.id,
+        kind: t.kind,
+        get ms() {
+          return t.ms;
+        },
+        get enabled() {
+          return t.enabled && t.live;
+        },
+        formId: t.formId,
+      })),
+    tick: (id) => fakes.timers.tick(id),
     async fire(object, event, data = {}, form) {
       const formId = target(object, form);
       currentForm = formId;

@@ -1,0 +1,19 @@
+apps/tasks/tasks.wap
+  s_ebb24d71a69d08::t_cf104ccaae5826 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba3eeda8ad0ee80a705a6227976cf6263d791cd9",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

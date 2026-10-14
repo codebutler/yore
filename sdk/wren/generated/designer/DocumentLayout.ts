@@ -198,6 +198,12 @@ export const DocumentLayoutDesign: DesignerControl = {
       sample: "DocumentLayoutEmptyEvent",
     },
     {
+      name: "TearOff",
+      description:
+        "A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it, and its live pane follows. Without a handler there is no tear-off and no Move to New Window.",
+      sample: "DocumentTearOffRequest",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

@@ -13,6 +13,8 @@ import { DocumentLayoutGroup } from "./DocumentLayoutGroup.ts";
 import { DocumentLayoutPaneNeededEvent } from "./DocumentLayoutPaneNeededEvent.ts";
 import { DocumentLayoutPressEvent } from "./DocumentLayoutPressEvent.ts";
 import { DocumentLayoutValue } from "./DocumentLayoutValue.ts";
+import { DocumentTabMenuRequest } from "./DocumentTabMenuRequest.ts";
+import { DocumentTearOffRequest } from "./DocumentTearOffRequest.ts";
 import { Menu } from "../toolkit/Menu.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -145,7 +147,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
     restore: method(
       {},
       t.void,
-      "Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.",
+      "Place the reopened tabs as stored, and reopen the stored editor windows once mounted (an `onTearOff` request each). Resolves when every one of their tabs has left this layout for its window, or after ten seconds; a tab no window took by then lands in this grid.",
     ),
     arrange: method(
       {
@@ -212,7 +214,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
   events: {
     PaneNeeded: event(
       { e: t.value(DocumentLayoutPaneNeededEvent) },
-      "The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.",
+      "The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.",
     ),
     Close: event(
       { e: t.value(DocumentLayoutCloseEvent) },
@@ -226,6 +228,20 @@ export const DocumentLayout = defineClass("DocumentLayout", {
     Adopt: event(
       { e: t.value(DocumentAdoptRequest) },
       "A tab from another window's layout (same key) was dropped here.",
+    ),
+    TearOff: event(
+      { e: t.value(DocumentTearOffRequest) },
+      "A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it, and its live pane follows. Without a handler there is no tear-off and no Move to New Window.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/tools" for DocumentLayout\nvar docs = [{"id": "a", "title": "Notes"}, {"id": "b", "title": "Todo"}]\nvar layout = DocumentLayout.new({"key": "notes"})\nlayout.tabs(docs)\nlayout.onTearOff {|e|\n  // A window of the program\'s own, holding a layout with the same key:\n  // listing the tab there (and dropping it here) moves its live pane.\n  var other = DocumentLayout.new({"key": "notes"})\n  other.tabs(docs.where {|d| d["id"] == e.tab }.toList)\n  layout.tabs(docs.where {|d| d["id"] != e.tab }.toList)\n  Window.new().title("Notes").children([other]).show()\n}\n```',
+      },
+    ),
+    TabMenu: event(
+      { e: t.value(DocumentTabMenuRequest) },
+      "A tab's right-click menu is opening: add the program's rows to the request's `menu` (after the layout's own Split, Move and Close).",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Menu\nimport "gui/tools" for DocumentLayout\nvar layout = DocumentLayout.new()\nlayout.tabs([{"id": "a", "title": "One"}])\nlayout.onTabMenu {|e| e.menu.add(Menu.new("Rename %(e.tab)…")) }\nSystem.print(layout.tabMenu("a").items()[-1].text) //> Rename a…\n```',
+      },
     ),
     Press: event(
       { e: t.value(DocumentLayoutPressEvent) },

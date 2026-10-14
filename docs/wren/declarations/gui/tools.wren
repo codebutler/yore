@@ -1264,8 +1264,9 @@ class DocumentLayout is Box {
   restoredTabs() as List(of String)
 
   // Place the reopened tabs as stored, and reopen the stored editor windows
-  // through the window host once mounted. Resolves when every window has
-  // opened; a tab whose window did not take it lands in this grid.
+  // once mounted (an `onTearOff` request each). Resolves when every one of
+  // their tabs has left this layout for its window, or after ten seconds; a
+  // tab no window took by then lands in this grid.
   restore()
 
   // Place this layout's tabs as `value` arranges them (a restored window).
@@ -1307,7 +1308,8 @@ class DocumentLayout is Box {
   tabMenu(tab as String) as Menu
 
   // The tab `id` is shown for the first time and has no pane yet: answer with
-  // `paneContent(id, widget)`. Not called for a tab `pane` builds.
+  // `paneContent(id, widget)`. Asked once per tab; the pane is kept while the
+  // tab is hidden or moves, even to another window.
   onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))
 
   // A close REQUEST — the layout never removes a tab itself.
@@ -1322,6 +1324,17 @@ class DocumentLayout is Box {
 
   // A tab from another window's layout (same key) was dropped here.
   onAdopt(fn as Fn(DocumentAdoptRequest))
+
+  // A tab is torn off into a window of its own (dropped outside every window,
+  // Move to New Window, or a stored window reopening): open a window whose
+  // DocumentLayout has this one's key and move the tab's record into it, and
+  // its live pane follows. Without a handler there is no tear-off and no Move
+  // to New Window.
+  onTearOff(fn as Fn(DocumentTearOffRequest))
+
+  // A tab's right-click menu is opening: add the program's rows to the
+  // request's `menu` (after the layout's own Split, Move and Close).
+  onTabMenu(fn as Fn(DocumentTabMenuRequest))
 
   // A press landed anywhere in the layout — a strip, a pane, a divider — even
   // one a pane consumes (capture phase). An app whose panels follow "the
@@ -1588,6 +1601,40 @@ class DocumentAdoptRequest(of T as DocumentLayout) {
   source as T or Null
 }
 
+// A tab torn off into a window of its own (dropped outside every window, Move
+// to New Window, or a stored window reopening): the program opens a window
+// holding a DocumentLayout with this one's key and moves `tab`'s record into
+// it; the tab's live pane follows on its own. `rect` is the new window's
+// frame, in desktop pixels.
+class DocumentTearOffRequest(of T as DocumentLayout) {
+  // The tab's id.
+  tab as String
+
+  // Where the new window goes.
+  rect as DocumentWindowRect
+
+  // Reopening a stored window: move every one of `tabs` in (`tab` is the
+  // first), then `arrange(value)` the new window's layout.
+  restore as DocumentTearOffRestore or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A tab's right-click menu is opening: add the program's own rows to `menu`,
+// after the layout's. The menu is live, so rows added a moment later still
+// show.
+class DocumentTabMenuRequest(of T as DocumentLayout) {
+  // The tab's id.
+  tab as String
+
+  // The menu that is opening.
+  menu as Menu
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // Where every tab sits: a tree of groups, and the group with the focus.
 class DocumentLayoutValue {
   // The value's format: 1.
@@ -1637,6 +1684,30 @@ class DocTree {
 
   // The shown tab (null only for the lone empty group).
   active as String or Null
+}
+
+// A window's frame, in desktop pixels.
+class DocumentWindowRect {
+  // Its left edge.
+  x as Num
+
+  // Its top edge.
+  y as Num
+
+  // Its width.
+  width as Num
+
+  // Its height.
+  height as Num
+}
+
+// A stored window reopening: the tabs it held and how they sat.
+class DocumentTearOffRestore {
+  // How the window's tabs were arranged.
+  value as DocumentLayoutValue
+
+  // Every tab it held, the request's `tab` first.
+  tabs as List(of String)
 }
 
 // What a PropertyGrid's RowContext event carries.
@@ -1844,7 +1915,8 @@ class DocumentTabsActivateEvent(of T as DocumentTabs) {
 // What a DocumentLayout's PaneNeeded event carries.
 class DocumentLayoutPaneNeededEvent(of T as DocumentLayout) {
   // The tab `id` is shown for the first time and has no pane yet: answer with
-  // `paneContent(id, widget)`. Not called for a tab `pane` builds.
+  // `paneContent(id, widget)`. Asked once per tab; the pane is kept while the
+  // tab is hidden or moves, even to another window.
   id as String
 
   // The object the event happened to: the one whose handler or block it is.

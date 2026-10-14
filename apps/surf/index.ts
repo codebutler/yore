@@ -11,7 +11,7 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow } from "../../sdk/system/windows.ts";
 import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
+import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { ensureNetworkForBrowse } from "../../sdk/system/web.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
@@ -33,16 +33,15 @@ export function create(context: AppFactoryContext) {
 
   // A tab torn off onto the desktop: a new Surf window at the drop point,
   // then (once it has mounted) the tab moves in, still on its page.
-  const windowHost: DocumentWindowHost = {
-    async open(request) {
-      // The window takes its frame before it shows, so it does not jump.
-      const dest = await app.show((view) => view.place(request.rect));
-      if (!dest) return;
-      adoptTab(dest, request.tab);
-      const win = views.get(dest);
-      if (win && !dest.tabCount()) void closeWindow(win); // the tab was gone already
-    },
-  };
+  async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
+    // The window takes its frame before it shows, so it does not jump.
+    const dest = await app.show((view) => view.place(request.rect));
+    if (!dest) return;
+    adoptTab(dest, request.tab);
+    const win = views.get(dest);
+    if (win && !dest.tabCount()) void closeWindow(win); // the tab was gone already
+  }
+  const windowHost = (request: DocumentTearOffRequest): void => void openTornOff(request);
 
   const app = toolkitApp<SurfView>(
     context,

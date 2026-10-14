@@ -15,7 +15,7 @@ export const DocumentLayoutPaneNeededEvent = defineValue("DocumentLayoutPaneNeed
     source: t.typeParam("T", t.optional(t.handle(classRef("DocumentLayout")))),
   },
   fieldDocs: {
-    id: "The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.",
+    id: "The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

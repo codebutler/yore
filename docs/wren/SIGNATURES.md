@@ -4655,7 +4655,7 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
 - `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
 - `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
-- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.
+- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows once mounted (an `onTearOff` request each). Resolves when every one of their tabs has left this layout for its window, or after ten seconds; a tab no window took by then lands in this grid.
 - `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
 - `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
 - `placeNext(_,_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String, options as DocumentPlacement)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
@@ -4666,11 +4666,13 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `moveTabToNeighbour(_,_)` → `gui/tools.DocumentLayout.moveTabToNeighbour` — `moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down")`. Move a tab into the group beside its own (a new one when there is none).
 - `focusGroup(_)` → `gui/tools.DocumentLayout.focusGroup` — `focusGroup(direction as "left" or "right" or "up" or "down")`. Give the focus to the group beside the focused one.
 - `tabMenu(_)` → `gui/tools.DocumentLayout.tabMenu` — `tabMenu(tab as String) as Menu`. A tab's right-click menu.
-- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `onClose(_)` → `gui/tools.DocumentLayout.onClose` — `onClose(fn as Fn(DocumentLayoutCloseEvent))`. A close REQUEST — the layout never removes a tab itself.
 - `onEmpty(_)` → `gui/tools.DocumentLayout.onEmpty` — `onEmpty(fn as Fn(DocumentLayoutEmptyEvent))`. The last tab left the layout.
 - `onActivate(_)` → `gui/tools.DocumentLayout.onActivate` — `onActivate(fn as Fn(DocumentLayoutActivateEvent))`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
 - `onAdopt(_)` → `gui/tools.DocumentLayout.onAdopt` — `onAdopt(fn as Fn(DocumentAdoptRequest))`. A tab from another window's layout (same key) was dropped here.
+- `onTearOff(_)` → `gui/tools.DocumentLayout.onTearOff` — `onTearOff(fn as Fn(DocumentTearOffRequest))`. A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it, and its live pane follows. Without a handler there is no tear-off and no Move to New Window.
+- `onTabMenu(_)` → `gui/tools.DocumentLayout.onTabMenu` — `onTabMenu(fn as Fn(DocumentTabMenuRequest))`. A tab's right-click menu is opening: add the program's rows to the request's `menu` (after the layout's own Split, Move and Close).
 - `onPress(_)` → `gui/tools.DocumentLayout.onPress` — `onPress(fn as Fn(DocumentLayoutPressEvent))`. A press landed anywhere in the layout — a strip, a pane, a divider — even one a pane consumes (capture phase). An app whose panels follow "the window you are working in" listens here.
 
 ## PropertyFormulaRequest (value, import "gui/tools")
@@ -4809,6 +4811,23 @@ A tab dropped here from another layout with the same key: the app moves its reco
 - `tab` — `tab as String`. The dropped tab's id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DocumentTearOffRequest (value, import "gui/tools")
+
+A tab torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): the program opens a window holding a DocumentLayout with this one's key and moves `tab`'s record into it; the tab's live pane follows on its own. `rect` is the new window's frame, in desktop pixels.
+
+- `tab` — `tab as String`. The tab's id.
+- `rect` — `rect as DocumentWindowRect`. Where the new window goes.
+- `restore` — `restore as DocumentTearOffRestore or Null`. Reopening a stored window: move every one of `tabs` in (`tab` is the first), then `arrange(value)` the new window's layout.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabMenuRequest (value, import "gui/tools")
+
+A tab's right-click menu is opening: add the program's own rows to `menu`, after the layout's. The menu is live, so rows added a moment later still show.
+
+- `tab` — `tab as String`. The tab's id.
+- `menu` — `menu as Menu`. The menu that is opening.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentLayoutValue (value, import "gui/tools")
 
 Where every tab sits: a tree of groups, and the group with the focus.
@@ -4837,6 +4856,22 @@ One node of a document arrangement: a split or a group.
 - `id` — `id as String or Null`. The group's id, stable while it exists.
 - `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
 - `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
+
+## DocumentWindowRect (value, import "gui/tools")
+
+A window's frame, in desktop pixels.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+
+## DocumentTearOffRestore (value, import "gui/tools")
+
+A stored window reopening: the tabs it held and how they sat.
+
+- `value` — `value as DocumentLayoutValue`. How the window's tabs were arranged.
+- `tabs` — `tabs as List(of String)`. Every tab it held, the request's `tab` first.
 
 ## PropertyGridRowContextEvent (value, import "gui/tools")
 
@@ -4974,7 +5009,7 @@ What a DocumentTabs's Activate event carries.
 
 What a DocumentLayout's PaneNeeded event carries.
 
-- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutCloseEvent (value, import "gui/tools")

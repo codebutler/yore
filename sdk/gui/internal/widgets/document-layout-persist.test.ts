@@ -16,7 +16,7 @@ import {
 } from "../document-layout-model.ts";
 import { Box } from "./box.ts";
 import type { DocumentLayoutTab } from "./document-tab-row.ts";
-import { DocumentLayout, type DocumentWindowRequest } from "./document-layout.ts";
+import { DocumentLayout, type DocumentTearOffRequest } from "./document-layout.ts";
 import { Window, windowSystem } from "./window.ts";
 
 interface Doc extends DocumentLayoutTab {
@@ -47,8 +47,7 @@ const settle = async () => {
 
 function harness() {
   const env = recordingWindowEnvironment(1600, 1000);
-  const opened: DocumentWindowRequest[] = [];
-  let hold: Promise<void> = Promise.resolve();
+  const opened: DocumentTearOffRequest[] = [];
   const mount = (
     name: string,
     ids: string[],
@@ -56,17 +55,14 @@ function harness() {
   ) => {
     const list = signal<readonly Doc[]>(ids.map(doc));
     const active = signal<string | null>(ids[0] ?? null);
-    const layout = new DocumentLayout<Doc>({ key: "k", persistKey: options.persistKey })
+    const layout: DocumentLayout<Doc> = new DocumentLayout<Doc>({
+      key: "k",
+      persistKey: options.persistKey,
+    })
       .bindTabs(list)
-      .bindActiveTab(active)
-      .pane(() => new Box());
-    if (options.host)
-      layout.windowHost({
-        open: (request) => {
-          opened.push(request);
-          return hold;
-        },
-      });
+      .bindActiveTab(active);
+    layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
+    if (options.host) layout.onTearOff((request) => opened.push(request));
     const win = new Window({ frame: { name } }).child(layout);
     env.environment.mount(win);
     return { win, layout, list, active };
@@ -76,7 +72,6 @@ function harness() {
     opened,
     mount,
     flush: () => env.scheduler.flush(),
-    holdOpens: (promise: Promise<void>) => (hold = promise),
   };
 }
 
@@ -128,8 +123,6 @@ test("restore reopens each stored window that still has a tab, with its rect", a
     ],
   });
   const h = harness();
-  let release!: () => void;
-  h.holdOpens(new Promise((resolve) => (release = resolve)));
   const main = h.mount("A", ["x", "w1", "w2", "w3"], { persistKey: "p", host: true });
   const before = values.get(STORE);
   const done = main.layout.restore();
@@ -144,12 +137,34 @@ test("restore reopens each stored window that still has a tab, with its rect", a
   main.layout.splitTab("x", "right");
   await settle();
   expect(values.get(STORE)).toBe(before);
-  release();
+  // No window takes its tabs: at the deadline they land in the main grid.
+  h.env.scheduler.advance(10_000);
   await done;
-  // A window that never took its tabs leaves them in the main grid.
   expect(tabsIn(main.layout.value()).sort()).toEqual(["w1", "w2", "w3", "x"]);
   await settle();
   expect(values.get(STORE)).not.toBe(before);
+});
+
+test("restore settles as soon as the reopened windows take their tabs", async () => {
+  store({
+    version: 1,
+    main: documentLayout(["x"]),
+    windows: [{ rect: { x: 10, y: 20, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
+  });
+  const h = harness();
+  const main = h.mount("A", ["x", "w1"], { persistKey: "p", host: true });
+  let settled = false;
+  const done = main.layout.restore().then(() => (settled = true));
+  h.flush();
+  expect(h.opened.map((r) => r.tab)).toEqual(["w1"]);
+  await settle();
+  expect(settled).toBe(false);
+  // The program's window took w1: this layout's list no longer has it.
+  const editor = h.mount("B", ["w1"]);
+  main.list.set([doc("x")]);
+  await done;
+  expect(tabsIn(main.layout.value())).toEqual(["x"]);
+  void editor;
 });
 
 test("another keyed layout with tabs is written as a window with its frame", async () => {
@@ -207,6 +222,7 @@ test("restore pulls a stored window inside the desktop's work area", async () =>
     const done = main.layout.restore();
     h.flush();
     expect(h.opened.map((r) => r.rect)).toEqual([{ x: 900, y: 660, width: 400, height: 300 }]);
+    h.env.scheduler.advance(10_000);
     await done;
   } finally {
     remove();
@@ -239,14 +255,11 @@ test("a layout disposed while its windows reopen settles quietly", async () => {
     windows: [{ rect: { x: 10, y: 20, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
   });
   const h = harness();
-  let release!: () => void;
-  h.holdOpens(new Promise((resolve) => (release = resolve)));
   const main = h.mount("A", ["x", "w1"], { persistKey: "p", host: true });
   const done = main.layout.restore();
   h.flush();
   expect(h.opened).toHaveLength(1);
   main.win.dispose();
-  release();
   const outcome = await Promise.race([
     done.then(
       () => "resolved",
@@ -264,13 +277,13 @@ test("a restore that never mounts settles when the layout is disposed, building 
     windows: [{ rect: { x: 10, y: 20, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
   });
   const built: string[] = [];
-  const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" })
+  const layout: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k", persistKey: "p" })
     .bindTabs(signal<readonly Doc[]>([doc("x"), doc("w1")]))
-    .pane((tab) => {
-      built.push(tab.id);
-      return new Box();
-    })
-    .windowHost({ open: () => Promise.resolve() });
+    .onTearOff(() => {});
+  layout.onPaneNeeded((id) => {
+    built.push(id);
+    layout.paneContent(id, new Box());
+  });
   const done = layout.restore();
   const before = built.length;
   layout.dispose();

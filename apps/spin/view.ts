@@ -390,11 +390,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .minH(0)
     .bindTabs(documentTabs)
     .bindActiveTab(activeTab)
-    .pane((tab) =>
-      tab.id === PREVIEW_TAB
-        ? previewFrame
-        : (editors.get(tab.id) ?? new EmptyState("Page unavailable.")),
-    )
     .onActivate((id) => {
       if (id === PREVIEW_TAB) void doPreview();
       else void selectPage(id);
@@ -403,6 +398,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (id === PREVIEW_TAB) return;
       void closePage(id);
     });
+  documents.onPaneNeeded((id) =>
+    documents.paneContent(
+      id,
+      id === PREVIEW_TAB ? previewFrame : (editors.get(id) ?? new EmptyState("Page unavailable.")),
+    ),
+  );
 
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().grow().minW(0).minH(0).dnd();

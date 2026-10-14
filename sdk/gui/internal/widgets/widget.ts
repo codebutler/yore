@@ -500,12 +500,33 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
   "select",
 ]);
 
+let setDesign: (widget: Widget, value: boolean) => void;
+let readDesign: (widget: Widget) => boolean;
+
+/** Internal (the designer): presents `widget` on an inert design surface,
+ *  or takes it off one. Programs never call it. */
+export function setWidgetDesignMode(widget: Widget, value: boolean): void {
+  setDesign(widget, value);
+}
+
+/** Internal: whether a designer is presenting `widget`. */
+export function widgetDesignMode(widget: Widget): boolean {
+  return readDesign(widget);
+}
+
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
  * A widget is made with its own class (`Button.new("OK")`, `Box.new().flow("column")`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
+  static {
+    setDesign = (widget, value) => {
+      widget.#designMode = value;
+      widget.designModeChanged(value);
+    };
+    readDesign = (widget) => widget.#designMode;
+  }
   #designMode = false;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
     from: Color.accent.withOpacity(0.1),
@@ -534,18 +555,10 @@ export class Widget extends WidgetNode {
     if (CONTAINING_RECIPES.has(recipe)) this.relative();
   }
 
-  /** The per-widget context supplied by a designer before the widget mounts.
-   *  @wren-hidden The designer, not user code, owns this context. */
-  designMode(value: boolean): this {
-    this.#designMode = value;
-    return this;
-  }
-
-  /** Whether this widget is being presented on an inert design surface.
-   *  @wren-hidden The designer, not user code, owns this context. */
-  isDesignMode(): boolean {
-    return this.#designMode;
-  }
+  /** A designer presented the widget on its inert surface, or took it off
+   *  (`setWidgetDesignMode`). A widget with live behaviour a designer must
+   *  stop (a blinking cursor, input) answers here. */
+  protected designModeChanged(_value: boolean): void {}
 
   /** Where the widget is and how big, in pixels, as it was last laid out. */
   rect(): Rect {

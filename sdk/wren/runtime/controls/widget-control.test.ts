@@ -12,6 +12,7 @@ import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { Box } from "../../../gui/toolkit.ts";
+import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -34,13 +35,13 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     const designed = type.build("design", props);
     const running = type.build("run", props);
     try {
-      expect(designed.widget.isDesignMode()).toBe(true);
+      expect(widgetDesignMode(designed.widget)).toBe(true);
       expect(designed.widget.snapshot().state.semantics.inert).toBe(true);
       expect(designed.widget.snapshot().state.content.terminalSurface).toEqual({
         mode: "interactive",
         cursorBlink: false,
       });
-      expect(running.widget.isDesignMode()).toBe(false);
+      expect(widgetDesignMode(running.widget)).toBe(false);
       expect(running.widget.snapshot().state.semantics.inert).toBeUndefined();
       expect(running.widget.snapshot().state.content.terminalSurface).toEqual({
         mode: "interactive",

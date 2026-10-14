@@ -843,21 +843,31 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Split Down / Move to Group ▸ / Move to New Window), plus the panes it hosts.
   `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` (the focused group's active
   tab; the layout writes it back, so closing a tab activates a neighbour IN
-  ITS GROUP — the store must not pick a flat-list neighbour), `pane(tab =>
-  Widget)` or `onPaneNeeded` → `paneContent(id, widget)` (built once per
+  ITS GROUP — the store must not pick a flat-list neighbour),
+  `onPaneNeeded` → `paneContent(id, widget)` (asked synchronously, so wire
+  it after the layout's `const` is assigned, never inside its constructor
+  chain; built once per
   id in a permanent host, MOVED — never rebuilt — between groups and windows,
   hidden not disposed when inactive, disposed when the id leaves)/`onClose`
   (a REQUEST — dirty-close prompts stay app policy)/`onEmpty`/`onActivate`/
-  `trailing`/`emptyState`/`tabMenuItems`, and commands (`splitTab`,
+  `trailing`/`emptyState`/`onTabMenu` (`{ tab, menu }`: add rows to the
+  live tab menu, after the layout's own), and commands (`splitTab`,
   `moveTabToGroup`, `moveTabToNeighbour`, `focusGroup`, `focusedTabs`,
   `groups()`). Across windows: layouts with one `key` accept each other's
   tabs — a drop calls the receiving app's `onAdopt({ tab, from })`, which
   moves the RECORD between windows' lists, and the live pane follows on its
   own (`sdk/gui/internal/document-drag.ts`); a drop on the bare desktop or
-  another app tears the tab off through the app's `windowHost`. `pane`,
-  `windowHost` and `tabMenuItems` are TypeScript-only (`@wren-hidden`: a
-  worker VM cannot answer a callback or implement an async host), so a Wren
-  layout splits and moves tabs within its window but cannot tear off. Inside its
+  another app (and Move to New Window, and a stored window reopening)
+  raises `onTearOff({ owner, tab, rect, restore? })`: the program opens a
+  window whose layout has the same key and moves the tab's record into it
+  (list it there, then drop it here), and the live pane follows by the same
+  claim as a drop — even to a layout whose window has not shown yet, which
+  waits for the pane while a mounted layout of its key holds it. Without the handler
+  there is no tear-off. TypeScript apps answer with
+  `editorWindowTearOff(spec)` (`sdk/system/windows/toolkit-app.ts`) or their
+  own window; a Wren program opens a `Window` of its own the same way, so
+  the whole API is the same in both languages. `restore()` resolves once its
+  reopened windows have taken their tabs (or after ten seconds). Inside its
   window a tab never leaves the layout (never joins dock panels). Wrench's
   document area and Terminal's windows are the consumers; the model is
   `document-layout-model.ts`, the splits Phase 1's `split-tree.ts` /

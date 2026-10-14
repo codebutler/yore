@@ -12,6 +12,7 @@ import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-fra
 import type { DocumentLayoutTab } from "./document-tab-row.ts";
 import { DocumentLayout } from "./document-layout.ts";
 import { Icon } from "./icon.ts";
+import { Menu } from "../menu-tree.ts";
 import { type DocTree } from "../document-layout-model.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -150,13 +151,13 @@ function setup(ids: string[]) {
   const layout = new DocumentLayout<Doc>()
     .bindTabs(list)
     .bindActiveTab(active)
-    .pane((tab) => {
-      built.push(tab.id);
-      const pane = new Box();
-      panes.set(tab.id, pane);
-      return pane;
-    })
     .onClose((id) => closes.push(id));
+  layout.onPaneNeeded((id) => {
+    built.push(id);
+    const pane = new Box();
+    panes.set(id, pane);
+    layout.paneContent(id, pane);
+  });
   const renderer = new RecordingRenderer();
   layout.mount(renderer, "root");
   return { list, active, built, panes, closes, layout, renderer };
@@ -195,7 +196,8 @@ test("a late paneContent for a tab that has gone is dropped", () => {
 test("a tab whose icon follows a signal repaints its row's icon", () => {
   const icon = signal("globe");
   const list = signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A", icon }]);
-  const layout = new DocumentLayout().bindTabs(list).pane(() => new Box());
+  const layout: DocumentLayout = new DocumentLayout().bindTabs(list);
+  layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
   layout.mount(new RecordingRenderer(), "root");
   // The row's own icon is its first (the close button and strip chevron follow).
   const icon0 = () => String(findAll(layout, (n) => n instanceof Icon)[0]!.state.content.icon);
@@ -340,11 +342,8 @@ test("the empty state survives a group collapsing and still shows when the last 
   const list = signal<readonly Doc[]>([doc("a"), doc("b")]);
   const active = signal<string | null>("a");
   const empty = new Box();
-  const layout = new DocumentLayout<Doc>()
-    .bindTabs(list)
-    .bindActiveTab(active)
-    .pane(() => new Box())
-    .emptyState(empty);
+  const layout = new DocumentLayout<Doc>().bindTabs(list).bindActiveTab(active).emptyState(empty);
+  layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
   const renderer = new RecordingRenderer();
   layout.mount(renderer, "root");
   layout.splitTab("b", "right");
@@ -414,7 +413,7 @@ test("a group's tabs never pan or select text under a drag", () => {
 import { recordingEnvironment } from "../../test-environment.ts";
 import { installWindowStack } from "../../../platform/window-stack.ts";
 import { Window } from "./window.ts";
-import type { DocumentAdoptRequest, DocumentWindowRequest } from "./document-layout.ts";
+import type { DocumentAdoptRequest, DocumentTearOffRequest } from "./document-layout.ts";
 
 interface Side {
   readonly win: Window;
@@ -438,30 +437,24 @@ function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
     }
     return original(tree, command);
   };
-  const opened: DocumentWindowRequest[] = [];
+  const opened: DocumentTearOffRequest[] = [];
   const make = (name: string, ids: string[]): Side => {
     const list = signal<readonly Doc[]>(ids.map(doc));
     const active = signal<string | null>(ids[0] ?? null);
     const built: string[] = [];
     const panes = new Map<string, Box>();
     const adopts: DocumentAdoptRequest[] = [];
-    const layout = new DocumentLayout<Doc>({ key: "k" })
+    const layout: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" })
       .bindTabs(list)
       .bindActiveTab(active)
-      .pane((tab) => {
-        built.push(tab.id);
-        const pane = new Box();
-        panes.set(tab.id, pane);
-        return pane;
-      })
       .onAdopt((request) => adopts.push(request));
-    if (options.host)
-      layout.windowHost({
-        open: (request) => {
-          opened.push(request);
-          return Promise.resolve();
-        },
-      });
+    layout.onPaneNeeded((id) => {
+      built.push(id);
+      const pane = new Box();
+      panes.set(id, pane);
+      layout.paneContent(id, pane);
+    });
+    if (options.host) layout.onTearOff((request) => opened.push(request));
     const win = new Window({ frame: { name } }).child(layout);
     env.environment.mount(win);
     return { win, layout, list, active, built, panes, adopts };
@@ -668,5 +661,94 @@ test("a parked pane waits at the size it had, not the layout's", async () => {
   await Promise.resolve();
   expect(holder.lifecycle).toBe("disposed");
   expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});
+
+test("Move to New Window asks onTearOff; the window it opens takes the live pane", async () => {
+  const t = twoWindows({ host: true });
+  const paneX = t.a.panes.get("x")!;
+  expect(
+    t.a.layout
+      .tabMenu("x")
+      .items()
+      .map((m) => m.getText()),
+  ).toContain("Move to New Window");
+  t.a.layout.moveTabToNewWindow("x");
+  expect(t.opened.map((r) => [r.tab, r.owner === t.a.win])).toEqual([["x", true]]);
+  // The program answers as a Wren one would: its new window's layout (here
+  // B's, the same key) lists the tab, then the old one drops it.
+  t.b.list.set([doc("z"), doc("x")]);
+  t.a.list.set([doc("y")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});
+
+test("without onTearOff the tab menu has no Move to New Window", () => {
+  const t = twoWindows();
+  expect(
+    t.a.layout
+      .tabMenu("x")
+      .items()
+      .map((m) => m.getText()),
+  ).not.toContain("Move to New Window");
+  t.dispose();
+});
+
+test("onTabMenu adds the program's rows after the layout's own, on the live menu", () => {
+  const t = twoWindows();
+  const asked: string[] = [];
+  t.a.layout.onTabMenu(({ tab, menu }) => {
+    asked.push(tab);
+    menu.add(new Menu("Rename…"));
+  });
+  const menu = t.a.layout.tabMenu("y");
+  const rows = menu.items();
+  expect(asked).toEqual(["y"]);
+  expect(rows.at(-1)!.getText()).toBe("Rename…");
+  expect(rows.at(-2)!.isSeparator()).toBe(true);
+  // Rows added later (a worker VM's answer) land on the same menu.
+  menu.add(new Menu("Later"));
+  expect(menu.items().at(-1)!.getText()).toBe("Later");
+  t.dispose();
+});
+
+test("a layout not mounted yet (a window still opening) takes the live pane when the holder lets go", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  // A program's new window: its layout lists the tab before the window shows.
+  const built: string[] = [];
+  const list = signal<readonly Doc[]>([doc("x")]);
+  const fresh: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(list);
+  fresh.onPaneNeeded((id) => {
+    built.push(id);
+    fresh.paneContent(id, new Box());
+  });
+  expect(built).toEqual([]); // it waits for the pane another layout holds
+  t.a.list.set([doc("y")]);
+  expect(fresh.paneFor("x")).toBe(paneX);
+  const win = new Window({ frame: { name: "C" } }).child(fresh);
+  t.env.environment.mount(win);
+  t.env.scheduler.flush();
+  await Promise.resolve();
+  expect(fresh.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  expect(built).toEqual([]);
+  t.dispose();
+});
+
+test("an unmounted layout builds a tab no other layout holds right away", () => {
+  const t = twoWindows();
+  const built: string[] = [];
+  const fresh: DocumentLayout<Doc> = new DocumentLayout<Doc>({ key: "k" }).bindTabs(
+    signal<readonly Doc[]>([doc("new")]),
+  );
+  fresh.onPaneNeeded((id) => {
+    built.push(id);
+    fresh.paneContent(id, new Box());
+  });
+  expect(built).toEqual(["new"]);
   t.dispose();
 });

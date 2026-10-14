@@ -203,6 +203,7 @@ const symbols = {
   ys_image_width: { args: ["u32"], returns: "f64" },
   ys_image_height: { args: ["u32"], returns: "f64" },
   ys_image_png: { args: ["u32"], returns: "u32" },
+  ys_image_jpeg: { args: ["u32", "i32"], returns: "u32" },
   ys_bytes_size: { args: ["u32"], returns: "f64" },
   ys_bytes_copy: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_image_shader: {
@@ -681,10 +682,13 @@ export function createNativeSkia(
         s.ys_image_shader(this.handle, tx.value, ty.value, filter.value, mip.value, m, m),
       );
     }
-    encodeToBytes(format?: API.EncodedImageFormat, _quality?: number) {
-      if (format && format.value !== 4)
-        throw new Error("Native image encoding currently supports PNG");
-      const h = s.ys_image_png(this.handle);
+    encodeToBytes(format?: API.EncodedImageFormat, quality = 100) {
+      if (format && format.value !== 4 && format.value !== 3)
+        throw new Error("Native image encoding supports PNG and JPEG");
+      const h =
+        format?.value === 3
+          ? s.ys_image_jpeg(this.handle, Math.round(quality))
+          : s.ys_image_png(this.handle);
       if (!h) return null;
       const data = new Resource(h);
       try {
@@ -1221,7 +1225,7 @@ export function createNativeSkia(
     ColorType: { RGBA_8888: enumeration(4) },
     AlphaType: { Unpremul: enumeration(3), Premul: enumeration(2) },
     ColorSpace: { SRGB: srgb },
-    ImageFormat: { PNG: enumeration(4) },
+    ImageFormat: { PNG: enumeration(4), JPEG: enumeration(3) },
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },

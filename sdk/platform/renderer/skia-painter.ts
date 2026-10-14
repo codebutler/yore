@@ -1303,6 +1303,7 @@ export class SkiaPainter {
             // UI face fields always drew in, as a VectorCanvas text does.
             const leading = style.typography?.lineHeight;
             const face = field ? style.typography?.family : undefined;
+            editor.placeholder = field ? (node.state.control.placeholder ?? null) : null;
             editor.style = {
               family:
                 node.kind === "code-editor"

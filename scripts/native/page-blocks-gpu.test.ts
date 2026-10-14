@@ -4,6 +4,7 @@ import {
   PAGE_BLOCKS_FIXTURE,
   PAGE_BLOCKS_PROBES,
   PAGE_OBJECTS_FIXTURE,
+  PAGE_EXPORT_FIXTURE,
   PAGE_TABLES_FIXTURE,
 } from "../../docs/repros/page-blocks-fixture.ts";
 
@@ -59,13 +60,16 @@ gpu(
       window.poll = poll;
       await settle();
 
-      // A click on a link is the link's: the application hears it (Page opens
-      // internal links), and the caret goes there as in the browser.
+      // A click on a link is the link's: Page dispatches it to the app that
+      // owns its scheme (Surf, for https), and the caret goes there as in the
+      // browser. Surf's engine is not drawn natively, so its instance only
+      // records the URL here.
       const clicked: string[] = [];
-      page.surface!.onLinkClick((href) => {
-        clicked.push(href);
-        return false;
-      });
+      const { loadAppModule } = await import("../../sdk/system/apps.ts");
+      const surf = await loadAppModule("surf");
+      surf.openUrl = (url) => {
+        clicked.push(String(url));
+      };
       const flat = read("read-offset-text");
       const link = await pointAt(flat.indexOf("link") + 2);
       await Bun.sleep(600); // past the double-click interval
@@ -73,7 +77,7 @@ gpu(
       mouse(0x401, link.x, link.y);
       mouse(0x402, link.x, link.y);
       await settle();
-      expect(clicked).toEqual(["https://example.com"]);
+      expect(clicked).toEqual(["https://example.com/"]);
 
       // Enter at the end of a list item starts the next item, and typing
       // fills it: the new item draws its own marker.
@@ -244,7 +248,8 @@ gpu(
       if (restored?.type !== "embed" || !restored.value)
         throw new Error("Selection lost on resize");
       expect(restored.value.rect.top).toBeCloseTo(box.top + 31, 3);
-      await j.until("the float bar to follow", () => barRect()?.top === 248);
+      // Under the object: its bottom (31 + 90) and Page's 4px gap.
+      await j.until("the float bar to follow", () => barRect()?.top === box.top + 125);
       // Page's float bar (an absolute box in the editor's positioned
       // host) floats the selection: its right button is Float right.
       let bar: { left: number; top: number; width: number; height: number } | null = null;
@@ -322,6 +327,104 @@ gpu(
       await settle();
       expect(j.editor().port.refusal).toBeNull();
       await capture(shots, "page-objects-clipart-inserted");
+    } finally {
+      await j.dispose();
+    }
+  },
+  120_000,
+);
+
+gpu(
+  "Page's exports on the Skia renderer are what browser Page writes",
+  async () => {
+    const j = await startPageJourney(library!, "page-exports-gpu");
+    try {
+      // The light scheme, as the browser reference was taken (the host's
+      // appearance may be dark).
+      const window = j.desktop.renderer.window;
+      const poll = window.poll.bind(window);
+      window.poll = () => ({ ...poll(), dark: false });
+      await j.openPage("/Home/Documents/Export.page", PAGE_EXPORT_FIXTURE);
+      const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+      const { getWindowInstance } =
+        await import("../../sdk/system/windows/internal/window-instance.ts");
+      const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+      const page = getAllInstanceWindows("page")
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey))
+        .find(Boolean);
+      if (!page?.surface) throw new Error("Missing Page window");
+      await j.settle();
+      expect(j.editor().port.refusal).toBeNull();
+      // docs/repros/page-exports.browser.json: Chromium 153, browser Page in
+      // the light scheme (docs/repros/page-blocks.mjs `runExports`).
+      const browser = (await import("../../docs/repros/page-exports.browser.json")).default;
+      const { toMarkdown } = await import("../../apps/page/export.ts");
+      const { toRichTextBlocks } = await import("../../sdk/gui/internal/document-blocks.ts");
+      expect(toMarkdown(await page.surface.checkpointNodes())).toBe(browser.markdown);
+      expect(
+        JSON.parse(JSON.stringify(toRichTextBlocks(page.surface.getDocument().blocks))),
+      ).toEqual(browser.blocks);
+      expect(await page.surface.checkpointStandaloneHtml()).toBe(browser.standalone);
+      // The status bar counts the rendered text as browser Page now does:
+      // 22 words, 97 chars (an image adds nothing, FancyText its words).
+      const status: string[] = [];
+      for (const tree of j.trees())
+        tree.scene.walk((node) => {
+          const text = (node.state.content as { text?: unknown }).text;
+          if (typeof text === "string" && /^\d+ (words?|chars?)$/.test(text)) status.push(text);
+        });
+      expect(status).toEqual(["22 words", "97 chars"]);
+
+      // PDF: the document as the editor lays it out, at 2x, cut into letter
+      // pages the way the browser export cuts its picture.
+      const pdf = await page.surface.exportPdf();
+      const text = new TextDecoder("latin1").decode(pdf);
+      expect(text.startsWith("%PDF-1.4")).toBe(true);
+      const images = [...text.matchAll(/\/Width (\d+) \/Height (\d+)/g)].map(([, w, h]) => [
+        Number(w),
+        Number(h),
+      ]);
+      const { tree, id } = j.editor();
+      expect(images[0][0]).toBe(Math.ceil(tree.rect(id)!.width * 2));
+      expect(text.match(/\/Type \/Page\b/g)!.length).toBe(images.length);
+      // Each page's JPEG decodes, and the first has ink on it.
+      const { createNativeSkia } = await import("../../sdk/platform/native/skia/ffi.ts");
+      const native = createNativeSkia(library!);
+      const kit = native.kit;
+      let at = 0;
+      for (let page = 0; page < images.length; page++) {
+        const start = pdf.indexOf(
+          0xff,
+          text.indexOf("stream\n", text.indexOf("/DCTDecode", at)) + 7,
+        );
+        const end = text.indexOf("\nendstream", start);
+        at = end;
+        const image = kit.MakeImageFromEncoded(pdf.slice(start, end));
+        expect(image).not.toBeNull();
+        const [width, height] = images[page];
+        expect([image!.width(), image!.height()]).toEqual([width, height]);
+        if (page === 0) {
+          // Not a blank page: draw it and count dark pixels (the text).
+          const raster = kit.MakeSurface(width, height)!;
+          const canvas = raster.getCanvas();
+          canvas.drawImage(image!, 0, 0, null);
+          const pixels = canvas.readPixels(0, 0, {
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!;
+          let ink = 0;
+          for (let i = 0; i < pixels.length; i += 4)
+            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) ink++;
+          expect(ink).toBeGreaterThan(2000);
+          raster.delete();
+        }
+        image!.delete();
+      }
+      native.dispose();
+      if (shots) await Bun.write(`${shots}/page-export.pdf`, pdf);
     } finally {
       await j.dispose();
     }

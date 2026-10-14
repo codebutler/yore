@@ -33,6 +33,10 @@ export class SkiaRichPresentation {
   readonly #pending = new Set<Promise<() => void>>();
   readonly #retirementFailures: unknown[] = [];
   #view: SkiaRichView | null = null;
+  // Layouts a reader holds past their presentation (an export's pages): a
+  // superseded one is disposed when its last lease ends, not before.
+  readonly #leases = new Map<Layout, number>();
+  readonly #deferred = new Set<Layout>();
   #disposed = false;
   #disposal: Promise<void> | null = null;
 
@@ -71,7 +75,8 @@ export class SkiaRichPresentation {
       if (installed && this.#view === installed) this.#view = null;
       const owned = layout;
       layout = null;
-      owned?.dispose();
+      if (owned && this.#leases.has(owned)) this.#deferred.add(owned);
+      else owned?.dispose();
     };
     const retire = () => {
       try {
@@ -124,6 +129,32 @@ export class SkiaRichPresentation {
       () => this.#pending.delete(task),
     );
     return task;
+  }
+
+  /** Keep the current view's layout drawable until `release`, even after a
+   *  newer presentation replaces it or the presentation is disposed: a
+   *  reader that spans several tasks (an export) sees one version of the
+   *  document. Null when nothing is presented. */
+  lease(): { readonly view: SkiaRichView; readonly release: () => void } | null {
+    const view = this.view;
+    if (!view) return null;
+    const layout = view.layout;
+    this.#leases.set(layout, (this.#leases.get(layout) ?? 0) + 1);
+    let released = false;
+    return {
+      view,
+      release: () => {
+        if (released) return;
+        released = true;
+        const count = this.#leases.get(layout)! - 1;
+        if (count > 0) {
+          this.#leases.set(layout, count);
+          return;
+        }
+        this.#leases.delete(layout);
+        if (this.#deferred.delete(layout)) layout.dispose();
+      },
+    };
   }
 
   #checkRetirement(): void {

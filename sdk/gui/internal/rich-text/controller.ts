@@ -110,6 +110,31 @@ export class RichEditingController {
     return this.#afterOpen(() => this.#worker.apply(request, readOnly));
   }
 
+  /** Select offsets in `text`, after preceding input. A selection changes the
+   * revision, so offsets captured from the presented state go stale when an
+   * earlier selection is still in flight (Find selects a match per keystroke);
+   * they stay valid while the text they were measured in is unchanged. */
+  selectText(
+    text: string,
+    selection: { readonly anchor: number; readonly focus: number },
+    readOnly = false,
+  ): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => {
+      const current = this.#current;
+      if (!current) throw new Error("Rich selection requires a presented document");
+      if (current.state.text !== text)
+        throw new Error("Rich selection offsets refer to text that has changed");
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: current.state.revision,
+          command: { type: "select", selection },
+        },
+        readOnly,
+      );
+    });
+  }
+
   /** Resolve visual movement after preceding input is presented, and admit its
    * exact tree boundaries before later input can change that revision. */
   selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot> {

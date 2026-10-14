@@ -355,6 +355,39 @@ export class SkiaRichSurface {
     }
   }
 
+  /** The presented document's size, or null before the first layout. */
+  /** The presented document alone (no selection, caret or scroll), as one
+   *  picture an export draws in parts: its size, its rows drawn with their
+   *  top left at `x`, `y`, and whether it is still the one presented (a
+   *  later presentation replaces it, and with it the layout it draws). */
+  /** The document as it is presented now, held drawable until `release`
+   *  whatever is presented after it (`SkiaRichPresentation.lease`). */
+  documentPicture(): {
+    readonly width: number;
+    readonly height: number;
+    readonly draw: (
+      canvas: SkiaCanvas,
+      x: number,
+      y: number,
+      visible: { readonly top: number; readonly bottom: number },
+    ) => void;
+    readonly release: () => void;
+  } | null {
+    this.#check();
+    const lease = this.#presentation.lease();
+    if (!lease) return null;
+    const { layout } = lease.view;
+    return {
+      width: layout.width,
+      height: layout.height,
+      draw: (canvas, x, y, visible) => {
+        layout.drawBackground(this.kit, canvas, x, y, visible);
+        layout.draw(canvas, x, y, visible, this.kit);
+      },
+      release: lease.release,
+    };
+  }
+
   draw(
     canvas: SkiaCanvas,
     caretColor: InputColor,

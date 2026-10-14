@@ -41,6 +41,34 @@ measured text-layout tolerance.
    screenshots for every block type in light and dark.
 8. **Shipped:** each step is its own PR with CI green, review threads resolved,
    blog post per CLAUDE.md, merged to main.
+9. **Eric's rulings (2026-10-13), done as steps:**
+   - **Native Print opens the macOS print dialog.** Render the print document
+     to PDF (reuse the export path) and hand it to the macOS print panel
+     through a host print seam that the native host binds; the browser host
+     keeps `window.print`. No app-specific code.
+   - **Foreign paste is normalized, not refused.** Map pasted HTML into
+     Page's vocabulary in shared code for both renderers (keep bold, italic,
+     underline, links, lists, headings, tables and the colours Page
+     supports; drop unknown styles, classes and tags), and admit tables with
+     colspan/rowspan (the spreadsheet case).
+   - **The SkParagraph fix is a shared patch** (the 0.21px letter-spacing
+     shift and the doubled baseline shift): add it to the existing
+     `vendor/canvaskit/patches` set so native Skia and browser canvas mode
+     stay identical, and rebuild both (`vendor/skia/SOURCE.md`,
+     `.claude/rules/vendoring.md`).
+   - **File drag is a generic drop contract** on both renderers: any window
+     can accept dragged VFS files (Filer → window, native included). Page
+     turns a dropped image into an inline image object and any other file
+     into a link.
+   - **Native WebRTC for collaboration:** vendor libdatachannel and bind it
+     with Bun FFI behind the `RTCPeerConnection`-shaped seam Trystero uses
+     (Bun-first, no Node APIs or Node FFI, no upstream contact). Then
+     YoreLink share/join works with a native Page as host and as peer,
+     interoperating with a browser Page.
+   - **Native accessibility:** an NSAccessibility bridge over FFI exposing
+     the retained tree's semantics (roles, names, values, focus, text
+     ranges) for the whole desktop, not only Page; verified with
+     VoiceOver-style AX queries in tests.
 
 Physical keyboard/mouse/IME verification on real hardware is the one item
 that may be listed as "for Eric to confirm" — everything else is proven with
@@ -4084,8 +4112,74 @@ offset so it fails once the patch lands.
   in both. The floats fixture's probes match Chromium within 0.21px.
 - **Known gaps:** a caret on a line with a tall object is as tall as the line
   box natively (SkParagraph's `Max` height) where Chromium's is the text's
-  own height; the native toolbar's Selects still lack their frame and caret
-  padding (box 6).
+  own height.
+
+## Exports, counts and the document window (step 3d)
+
+- **Node tree and styled blocks are renderer-neutral.** `rich-html-nodes.ts`
+  builds `getNodes`'s plain data from the admitted tree (per-node HTML from
+  the shared codec), and `rich-text-blocks-read.ts` reads styled blocks from
+  those nodes. The DOM renderer's `read-document` now goes through the same
+  reader. Its old CSSOM reader dropped colours (it never read
+  `data-yore-text-color`, and `parseColor` knew no colour names), so a
+  document's colours and highlights now survive `getDocument` in both.
+  Native nodes carry the saved markup; the browser's carry its display
+  projection's `style="color: …"` too, a difference nothing reads (Markdown
+  uses only `href`/`alt`/`src` and SVG `outerHTML`).
+- **Standalone HTML** (`rich-standalone-html.ts`): every
+  `data-yore-text-color` is written as the colour it paints now, in CSS's
+  computed form, and the attribute dropped, as the browser's export does.
+- **PDF**: the laid-out document drawn at 2x on white, cut into letter
+  pages with the browser export's geometry (`pdf-image-pages.ts`: 36pt
+  margins, page-wide slices), each page a native JPEG (`ys_image_jpeg`, new
+  in the binding) written by a small PDF writer; one page is drawn per task.
+  The browser's own PDF is wrong (see box 6): html2canvas loses the
+  shadow-root styles (a sans face, no padding, doubled spacing).
+- **Parity**: on `PAGE_EXPORT_FIXTURE`, Markdown, styled blocks and
+  standalone HTML match browser Page byte for byte (light scheme;
+  `docs/repros/page-exports.browser.json`, `runExports`).
+- **Counts** (box 6): the browser counted a document before its window had
+  rendered, where `innerText` is `textContent` and drops every block break —
+  14 words for the 29-word blocks fixture. Both renderers now read a shared
+  document's rendered text from its presented tree with the HTML standard's
+  innerText algorithm (`rich-rendered-text.ts`), which now reads embedded art
+  as Chromium does (an image adds nothing; each SVG `text` is a block). It
+  equals Chromium's `innerText` on every fixture and all 30 FancyText styles.
+- **Document window natively** (`page-document-gpu.test.ts`): autosave, a
+  named version and Revert, the titlebar document menu, a rename the window
+  follows, an edited draft's close prompt (Cancel keeps it, Delete closes it
+  and tears its editor down). Native menus spelled `Ctrl+Z` on a Mac: the
+  native desktop now sets the shortcut platform as the browser shell does.
+- **Box 6, Skia form controls**: the Select recipe is realized natively
+  (`SELECT_DEFAULTS`: its frame, the caret's right padding, hover and focus),
+  and so are text fields and areas. #1666 (merged into 3d) made the recipe
+  sheet project `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS`, which
+  now outrank the layered base sheet (measured in Chromium: an `input`-recipe
+  field computes 16px, 8px side padding, 26px tall); a bare field has no
+  recipe rule, so the base sheet's `input[type=text]`/`textarea` rule frames
+  it, which Skia reproduces with `BARE_FIELD_DEFAULTS`. The caret also exposed a layout
+  bug: Skia resolved an absolute box's percentage offset against the content
+  box; Yoga now resolves it, against the padding box as CSS does. A native
+  text field now takes its inset from its padding (the editor's own 6/4px
+  margin stays a code editor's), its type from its style, centres a one-line
+  field's line as a browser does, and draws its placeholder in the form
+  controls' placeholder colour (foreground 0.4).
+- **Hugging rows and zero-basis items**: every native Select was an empty
+  25px box. Its label is a `grow()` Text (`flex: 1 1 0`); a browser sizes a
+  fit-content flex container from its items' content, Yoga from their bases.
+  In a row that hugs its width (auto width, not growing in a row, not
+  stretched in a column), a zero-basis growing item now gets its content as
+  its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 43
+  native apps changed only the Selects and fields this fixes (Page, Wire,
+  Screensaver, Groove's number fields) besides random data and carets.
+- **Since #1651** apps register from installed files during boot, so a
+  native journey awaits `desktop.ready` before `loadAppModule`, and Page's
+  `https:` link click dispatches to Surf (whose engine surface Skia
+  refuses); the blocks journey records Surf's `openUrl` instead.
+- **Print is not available natively**: the native desktop has no print host
+  (`printWidget`), so Page's Print… throws "Skia print requires a
+  presentation host". Where a native Print should go — the macOS print
+  dialog, a PDF, or a Yore printer — is Eric's call.
 
 ## Goal progress and how to resume
 
@@ -4094,27 +4188,67 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab) — merged. 3c (embeds and floats, `feat/page-skia-embeds`,
-#1561) is open. Next, 3d (box 3: node tree, Markdown, standalone HTML and PDF
-natively) stacks on 3c in `feat/page-skia-exports`. Work continues on
-branches from main (or stacked on the open step), one PR per step.
+tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
+counts, the document window natively, Skia form controls, hugging rows) is
+`feat/page-skia-exports`. Work continues on branches from main (or stacked
+on the open step), one PR per step.
+
+**Decided (goal box 9):** native Print → macOS print dialog via a host print
+seam; foreign paste → normalize in shared code, admit colspan/rowspan;
+SkParagraph → a shared `vendor/canvaskit/patches` patch, both rebuilt; file
+drag → a generic drop contract (image → inline image object, other → link);
+collaboration → vendored libdatachannel over Bun FFI behind Trystero's
+`RTCPeerConnection` seam; accessibility → an NSAccessibility bridge for the
+whole desktop. Nothing is open for Eric.
+
+**Exact state at hand-off (2026-10-14):**
+- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): `origin/main`
+  (#1666's typed field/Select recipes) merged in. Resolution: main's
+  `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS` and the editor's
+  `inset` kept (Chromium measures main's values), plus 3d's placeholder and
+  `BARE_FIELD_DEFAULTS` (a bare field's base-sheet frame). Verified: lint,
+  format, typecheck, 140 targeted unit tests, the 8 native Page GPU tests
+  (5 files), and a 73-app native before/after sweep against main (one
+  desktop process per app, `timeout -s KILL`): only Selects and fields
+  changed (Page, Groove, Usage, Wire, …) besides random data, the clock
+  and opening-animation frames.
+- **3e** (`feat/page-skia-drag`, pushed, stacked on 3d, **no PR yet**): text
+  drag and drop in both renderers plus Escape-cancel, with blog post
+  `blog/2026-10-13-page-text-drag-and-drop.md`. Open its PR against `main`
+  only after #1656 merges (merge main into it first; deleting a merged base
+  closes stacked PRs).
+- **Next steps, in order:** Print (box 9), foreign paste normalization and
+  colspan/rowspan (box 9), collaboration (box 4), accessibility and the
+  SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
+  field × clear button and Find button pressed state, browser PDF export).
+- **Found outside Page, not fixed:** Tasks hangs the native desktop on
+  main (the process spins a core and ignores SIGTERM after `show()`);
+  Settings ▸ Packages BSODs natively ("caches is not defined"); native desktop teardown kills apps
+  before Page's async `onQuit` flush reaches the editor ("Skia rich-text
+  editor is retired"); `scripts/native/text-editing.test.ts` "Metal editor
+  realizes shared selection…" fails on main; `native-desktop-catalog-child`
+  tests fail on main ("Unknown app: calc", #1651 fallout); 20Q fails
+  natively with "Cannot resolve auto to an absolute layout length"; plain
+  Cut leaves an empty `<b></b>` behind.
 
 | Box | State |
 |---|---|
 | 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
 | 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Left: drag and drop of text/files (new for both renderers). |
-| 3 Commands/exports | Refused by name in `skia-rich-text.ts` `UNAVAILABLE`: checkpoint-nodes, read-nodes, read-document (Markdown), standalone HTML, export-pdf (embed commands done in 3c). The HTML codec is in `sdk/platform/renderer/rich-text-html.ts`, so standalone HTML and the node tree can be built natively. |
+| 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Not started (browser status 20/140 vs 23/146; Skia Select caret over label — the Select recipe's frame and padding are DOM CSS only; Skia find-bar Input fields without frames; native caret beside a tall object spans the line box). Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
-| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
-| 8 Shipped | #1488, #1489, #1524, #1530, #1535 merged. |
+| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Found outside Page: native desktop teardown runs the provider stop's `killApp`, which disposes windows before Page's async `onQuit` flush reaches the editor ("Skia rich-text editor is retired"); 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
+| 8 Shipped | #1488, #1489, #1524, #1530, #1535, #1561 merged. |
 
-**How to run things here:** FFI library `/private/tmp/claude/embeds-ffi/libyore-skia.dylib`
-(`YORE_SKIA_FFI_LIBRARY`; built with SkSVG — rebuild with
-`bun /private/tmp/claude/embeds-build-ffi.mjs`, which calls
+**How to run things here:** FFI library `~/Library/Caches/Yore Native/pc-agent-ffi/libyore-skia.dylib`
+(`YORE_SKIA_FFI_LIBRARY`; built with SkSVG and ANGLE — rebuild with
+`bun "~/Library/Caches/Yore Native/pc-agent-build-ffi.mjs"`, which calls
 `scripts/native/build-skia-ffi.mjs` against the SVG-enabled Skia cache
-`/private/tmp/pc-skia-svg-cache`, after native source changes; ~30 s); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
+`~/Library/Caches/Yore Native/pc-agent-skia-svg` and the ANGLE cache
+`pc-agent-angle` beside it, after native source changes; ~30 s. Not under
+`/tmp`: macOS's periodic cleaner deleted the earlier caches there); GPU tests also need `YORE_SKIA_GPU_TESTS=1` and must
 run unsandboxed (SDL needs the display); `YORE_NATIVE_PAGE_SCREENSHOTS=<dir>`
 saves PNGs. Browser: `python3 dev-server.py <port>` from this worktree (8751 for step 3), one agent-browser session
 (`pc-blocks`), raw CDP for chords/IME/click counts (see

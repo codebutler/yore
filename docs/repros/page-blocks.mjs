@@ -14,6 +14,7 @@ import {
   PAGE_FLOATS_FIXTURE,
   PAGE_FLOATS_PROBES,
   PAGE_OBJECTS_FIXTURE,
+  PAGE_EXPORT_FIXTURE,
 } from './page-blocks-fixture.ts';
 
 function content(root = document) {
@@ -34,6 +35,28 @@ export const runFloats = () => measure(PAGE_FLOATS_FIXTURE, PAGE_FLOATS_PROBES);
 // FancyText and its float bar's right button with real input, then
 // `objectBoxes()` reports the art and the bar relative to the editor.
 export const runObjects = () => measure(PAGE_OBJECTS_FIXTURE, [], 600);
+// Page's exports of PAGE_EXPORT_FIXTURE as plain data — Markdown (from the
+// node tree), the styled blocks and the standalone HTML — in the light
+// scheme (`set media light`); docs/repros/page-exports.browser.json.
+export async function runExports() {
+  const { page } = await prepareExports();
+  const { toMarkdown } = await import('/apps/page/export.ts');
+  const { toRichTextBlocks } = await import('/sdk/gui/internal/document-blocks.ts');
+  return {
+    markdown: toMarkdown(await page.surface.checkpointNodes()),
+    blocks: toRichTextBlocks(page.surface.getDocument().blocks),
+    standalone: await page.surface.checkpointStandaloneHtml(),
+  };
+}
+async function prepareExports() {
+  await prepare(PAGE_EXPORT_FIXTURE);
+  const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
+  const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
+  const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
+  const page = getAllInstanceWindows('page').map((win) => getWindowInstance(win, pageWindowInstanceKey)).find(Boolean);
+  return { page };
+}
+
 export function objectBoxes() {
   const editor = content();
   const box = editor.getBoundingClientRect();

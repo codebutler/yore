@@ -11,7 +11,8 @@ import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
-import { documentHtml, readDocument } from "./rich-text-document.ts";
+import { documentHtml } from "./rich-text-document.ts";
+import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
 import {
@@ -3580,8 +3581,10 @@ function richTextCommand(
       surface.setHtml(documentHtml(action.blocks));
       return { type: "none" };
     case "read-document": {
-      const body = new DOMParser().parseFromString(surface.getHtml(), "text/html").body;
-      return { type: "rich-text", result: { type: "document", value: readDocument(body) } };
+      return {
+        type: "rich-text",
+        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+      };
     }
     case "read-offset-text":
       return {

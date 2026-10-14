@@ -16,6 +16,8 @@ import { annotationType, classTypes, memberTypes, type Named } from "./language/
 import { bindingLangClass, classRecords } from "./language/library.ts";
 import type { LangClass, Type } from "./language/types.ts";
 import { nonNull } from "./typing/model.ts";
+import { bindingSignatures } from "./bindings/signatures.ts";
+import { TestForm } from "./generated/system/testing/TestForm.ts";
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -127,4 +129,20 @@ describe("declaration files", () => {
         });
       }
     });
+});
+
+test("TestForm declares the generated subscript and no named lookup alias", () => {
+  const members = bindingSignatures(TestForm);
+  expect(members.find((m) => m.signature === "[_]")).toMatchObject({
+    display: "[name]",
+    typed: "[name as String] as Widget",
+    kind: "operator",
+    wire: "system/testing.TestForm.[]",
+  });
+  expect(members.some((m) => /^(lookup|control)\(/.test(m.signature))).toBe(false);
+  const declaration = declarationFiles().get("docs/wren/declarations/system/testing.wren")!;
+  expect(declaration).toContain("[name as String] as Widget");
+  const digest = readFileSync(join(ROOT, "docs/wren/SIGNATURES.md"), "utf8");
+  expect(digest).toContain("`system/testing.TestForm.[]`");
+  expect(digest).toContain("`[name as String] as Widget`");
 });

@@ -419,3 +419,46 @@ A.f(1, row[
   expect(at("A.f(row[0], 2)", "A.f(row[0")).toBe("A.f([x], y)");
   expect(at("A.f(1, row[", "A.f(1, row[")).toBe("A.f(x, [y])");
 });
+
+describe("a generated subscript: TestForm's form[name]", () => {
+  const source = `import "system/testing" for TestRun
+var form = TestRun.start()
+form["entry"].visible
+`;
+  const svc = () =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: provider(() => [{ id: "main", source }]),
+    });
+
+  test("completion through form[name] offers the widget's members", () => {
+    const names = completionMembersAt(svc().completionScope("main"), ["form", "[]"], 3)?.map(
+      (m) => m.name,
+    );
+    expect(names).toEqual(expect.arrayContaining(["visible", "enabled"]));
+  });
+
+  test("the form's own members have no named lookup alias", () => {
+    const names = completionMembersAt(svc().completionScope("main"), ["form"], 3)?.map(
+      (m) => m.name,
+    );
+    expect(names).toBeDefined();
+    expect(names).not.toContain("lookup");
+    expect(names).not.toContain("control");
+  });
+
+  test("hover on form[name] shows the subscript's head", () => {
+    const text = svc().hover("main", 'form["entry"]', { line: 3, col: 5 })?.text ?? "";
+    expect(text).toContain("[name as String] as Widget");
+  });
+
+  test("signature help after the bracket names TestForm's subscript", () => {
+    const help = svc().signatureHelp("main", { line: 3, col: 6 });
+    expect(help).not.toBeNull();
+    const sig = help!.signatures[help!.active]!;
+    expect(sig.label).toBe("TestForm.[name as String] as Widget");
+    expect(help!.activeParameter).toBe(0);
+    const p = sig.parameters[0]!;
+    expect(sig.label.slice(p.start, p.end)).toBe("name as String");
+  });
+});

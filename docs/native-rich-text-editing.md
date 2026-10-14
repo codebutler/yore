@@ -4331,7 +4331,24 @@ whole desktop. Nothing is open for Eric.
   `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
 - **Step 5, foreign paste + merged cells:** this branch
   (`feat/page-paste-normalize`), see "Foreign paste and merged cells".
-- **Next steps, in order:** file drops (the generic drop contract, box 9),
+- **Step 6, file drops** (`feat/page-file-drop`, stacked on
+  `feat/page-paste-normalize`; after #1680 merges, `rebase --onto
+  origin/main <paste tip>`). Findings: the generic drop contract already
+  exists and Skia implements it — `Widget.allowDrop()` + `dropFilter`
+  (`"files"`) + `onDrop(e.paths)` (`sdk/gui/internal/drag-drop.ts` →
+  `widgetKernel(...).fileDropTarget`), fed by Filer's and the desktop's file
+  drags in both renderers. OS drops reach native too (SDL drop events →
+  `scripts/native/external-file-drop.ts` → `acceptExternalFileDrop`), but
+  `setDropTarget` binds only `onDrop` (VFS paths), not `onExternalDrop`, so
+  a Finder → Page drop is not covered by `allowDrop` yet. Missing for box 9:
+  a closed offset-at-point read on `RichTextEditor` (DOM
+  `caretPositionFromPoint` in the shadow root; Skia surface hit), a picture
+  embed in both renderers (`img.picture` with a raster `data:` URL the policy
+  admits; native art via `MakeImageFromEncoded`; DOM `max-width: 100%`), and
+  Page's `onDrop` (image → picture, other file → link). Reading taken:
+  "inline image object" = the image's bytes in the document (a data URL),
+  as opposed to a link; a large photo's size/decode cost is a known gap.
+- **Next steps, in order:** file drops (step 6 above),
   collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export,

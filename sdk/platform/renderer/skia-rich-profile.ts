@@ -23,6 +23,7 @@ import type { StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
 import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
+import { richTableGrid } from "./rich-table-grid.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import {
   richClipartBox,
@@ -482,40 +483,6 @@ export async function prepareSkiaRichProfile(
     return rows;
   };
 
-  /** The table's cell grid (HTML's table model): each cell in document order
-   * takes the first column its row has free and the columns and rows it
-   * spans; a `rowspan` of 0 reaches the last row. */
-  const tableGrid = (rows: readonly (readonly TableItem[])[]) => {
-    // Each column's first row not yet held by a cell from above: placing a
-    // cell costs its column span, however many rows it spans (a pasted
-    // table's spans are not trusted to be small).
-    const freeFrom: number[] = [];
-    const cells: { column: number; colSpan: number; rowSpan: number }[] = [];
-    let columns = 0;
-    const span = (value: string | undefined, fallback: number, most: number) => {
-      const count = value === undefined ? fallback : Number.parseInt(value, 10);
-      return Number.isFinite(count) ? Math.min(most, Math.max(1, count)) : fallback;
-    };
-    rows.forEach((row, rowIndex) => {
-      let column = 0;
-      for (const entry of row) {
-        if (entry.kind !== "cell") continue;
-        const attributes = entry.cell.node.attributes;
-        while ((freeFrom[column] ?? 0) > rowIndex) column++;
-        // HTML's limits: 1000 columns, 65534 rows (and never past the last).
-        const colSpan = span(attributes.colspan, 1, 1000);
-        const rest = rows.length - rowIndex;
-        const rowSpan =
-          attributes.rowspan === "0" ? rest : span(attributes.rowspan, 1, Math.min(rest, 65534));
-        for (let c = column; c < column + colSpan; c++) freeFrom[c] = rowIndex + rowSpan;
-        cells.push({ column, colSpan, rowSpan });
-        column += colSpan;
-        columns = Math.max(columns, column);
-      }
-    });
-    return { cells, columns };
-  };
-
   // ── boxes (horizontal geometry and paint; vertical waits for shaping) ──
   const build = (
     item: Extract<RichStyleFlow, { kind: "block" }>,
@@ -656,7 +623,11 @@ export async function prepareSkiaRichProfile(
     const left = parent.left + margin.left;
     const right = parent.right + margin.right;
     const rows = tableRows(item);
-    const grid = tableGrid(rows);
+    const grid = richTableGrid(
+      rows.map((row) =>
+        row.flatMap((entry) => (entry.kind === "cell" ? [entry.cell.node.attributes] : [])),
+      ),
+    );
     const count = grid.columns;
     const widths = columns?.get(item.node);
     // Measuring, every cell is as wide as the table could be.

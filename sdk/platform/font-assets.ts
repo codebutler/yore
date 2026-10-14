@@ -32,13 +32,65 @@ export const CORE_FONT_FACES = {
     path: "fonts/NotoSansSymbols-Regular.ttf",
     probe: "←→",
   },
+  comicNeue: {
+    id: "core-comic-neue",
+    family: "Comic Neue",
+    path: "fonts/gf-06.woff2",
+    // The DOM's weight-700 face: bold handwriting is the real cut, not a
+    // synthesized one, on both renderers.
+    styles: ["fonts/gf-07.woff2"],
+    probe: "Dear diary",
+  },
   symbols2: {
     id: "core-noto-symbols-2",
     family: "Noto Sans Symbols 2",
     path: "fonts/NotoSansSymbols2-Regular.ttf",
     probe: "⌘⌥",
   },
+  // The faces below are the Google subsets fonts.css serves for one family
+  // across several files (latin, latin-ext, …, split by unicode-range). A
+  // Skia stack lists each subset as a face of its own, latin first, so the
+  // line metrics are the latin face's, as in the DOM.
+  instrumentSerif: {
+    id: "core-instrument-serif",
+    family: "Instrument Serif",
+    path: "fonts/gf-15.woff2",
+    probe: "Omnia",
+  },
+  instrumentSerifExt: {
+    id: "core-instrument-serif-ext",
+    family: "Instrument Serif",
+    path: "fonts/gf-14.woff2",
+    probe: "ŁŹ",
+  },
+  // Workbench's math and symbols subsets (gf-23, gf-24) carry no glyph
+  // inside their own unicode-ranges, so the DOM never draws from them.
+  workbench: {
+    id: "core-workbench",
+    family: "Workbench",
+    path: "fonts/gf-25.woff2",
+    probe: "READY.",
+  },
+  // Cairo is a variable face (wght): one file serves the DOM's 400, 500 and
+  // 600, and the paragraph's `wght` variation picks the weight.
+  cairo: { id: "core-cairo", family: "Cairo", path: "fonts/gf-05.woff2", probe: "Hello" },
+  cairoExt: { id: "core-cairo-ext", family: "Cairo", path: "fonts/gf-04.woff2", probe: "ŁŹ" },
+  cairoArabic: {
+    id: "core-cairo-arabic",
+    family: "Cairo",
+    path: "fonts/gf-03.woff2",
+    probe: "مرحبا",
+  },
 } as const;
+
+/** One bundled face: its regular file (`path`) and any further style files
+ *  (`styles`: a bold cut) registered under the same family. */
+export interface BundledFontFace {
+  readonly id: string;
+  readonly family: string;
+  readonly path: string;
+  readonly styles?: readonly string[];
+}
 
 /** The face a Skia host draws a character no face in a stack covers with:
  * its `.notdef` is a visible box (tofu), where VT323's is blank. */
@@ -68,6 +120,14 @@ export const CORE_FONT_ASSETS = {
     return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
   },
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
+  // A note pad's hand (Stickies); its Latin subset falls back to the UI
+  // symbol faces.
+  handwriting: [
+    CORE_FONT_FACES.comicNeue,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
   display: [
     CORE_FONT_FACES.bitcount,
     CORE_FONT_FACES.vt323,
@@ -75,12 +135,88 @@ export const CORE_FONT_ASSETS = {
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
   ],
+  // `'Courier','Courier New',monospace` in the DOM: OS faces pc does not
+  // bundle. A Skia host draws it in the bundled monospace face, as the
+  // Painter worker already does (`faceFor` in canvaskit-surface.ts).
+  "classic-mono": [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
+  serif: [
+    CORE_FONT_FACES.instrumentSerif,
+    CORE_FONT_FACES.instrumentSerifExt,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
+  workbench: [
+    CORE_FONT_FACES.workbench,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
+  // `'Cairo','Monaspace Krypton',sans-serif` in the DOM.
+  chat: [
+    CORE_FONT_FACES.cairo,
+    CORE_FONT_FACES.cairoExt,
+    CORE_FONT_FACES.cairoArabic,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.symbols2,
+  ],
+  prose: [
+    CORE_FONT_FACES.cairo,
+    CORE_FONT_FACES.cairoExt,
+    CORE_FONT_FACES.cairoArabic,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+    CORE_FONT_FACES.symbols2,
+  ],
 } as const;
+
+/** The Liberation faces: metric-compatible with Times New Roman, Arial and
+ *  Courier New (same advance widths, different outlines), each with its
+ *  regular, bold, italic and bold-italic files. Windows-1252 subsets; see
+ *  fonts/CORE-RENDERER-SOURCE.md. */
+function liberation(name: "Serif" | "Sans" | "Mono"): BundledFontFace {
+  return {
+    id: `document-liberation-${name.toLowerCase()}`,
+    family: `Liberation ${name}`,
+    path: `fonts/Liberation${name}-Regular.ttf`,
+    styles: [
+      `fonts/Liberation${name}-Bold.ttf`,
+      `fonts/Liberation${name}-Italic.ttf`,
+      `fonts/Liberation${name}-BoldItalic.ttf`,
+    ],
+  };
+}
+export const DOCUMENT_FONT_FACES = {
+  serif: liberation("Serif"),
+  sans: liberation("Sans"),
+  mono: liberation("Mono"),
+} as const;
+
+/** Document family names a host WITHOUT system fonts (the browser's canvas
+ *  mode, `?renderer=skia`) binds to bundled faces, so a document that names
+ *  Times New Roman, Arial or Courier New (Page) lays out with the same
+ *  advances it has in the DOM. A host with system fonts (native) resolves
+ *  names through the OS and never loads these. Matched case-insensitively,
+ *  as CSS matches family names; any other name is not found. */
+export const DOCUMENT_FONT_FAMILIES: Readonly<Record<string, BundledFontFace>> = {
+  "Times New Roman": DOCUMENT_FONT_FACES.serif,
+  Times: DOCUMENT_FONT_FACES.serif,
+  Arial: DOCUMENT_FONT_FACES.sans,
+  Helvetica: DOCUMENT_FONT_FACES.sans,
+  "Courier New": DOCUMENT_FONT_FACES.mono,
+  Courier: DOCUMENT_FONT_FACES.mono,
+};
 
 export type CoreFontRole = keyof typeof CORE_FONT_ASSETS;
 export interface NativeFontAssets<Family extends string = string> {
-  readonly faces: Readonly<Record<string, ArrayBuffer>>;
+  /** Each face id's files: one, or its regular file and then further style
+   *  files registered under the same family. */
+  readonly faces: Readonly<Record<string, ArrayBuffer | readonly ArrayBuffer[]>>;
   readonly stacks: Readonly<Partial<Record<Family, readonly string[]>>>;
+  /** Document family names this host draws in bundled faces (each a stack
+   *  of face ids), for a host with no system fonts to resolve names with. */
+  readonly documentFamilies?: Readonly<Record<string, readonly string[]>>;
 }
 export type LoadedCoreFonts = NativeFontAssets<CoreFontRole>;
 
@@ -103,16 +239,34 @@ export function requireNativeFontRoles<Family extends string>(
  * native, a same-origin fetch in the browser. */
 export async function loadCoreFontAssets(
   read: (path: string) => Promise<ArrayBuffer>,
+  options: {
+    /** Also bind DOCUMENT_FONT_FAMILIES: for a host with no system fonts. */
+    readonly documentFamilies?: boolean;
+  } = {},
 ): Promise<NativeFontAssets> {
+  const bundled: BundledFontFace[] = Object.values(CORE_FONT_FACES);
+  if (options.documentFamilies) bundled.push(...Object.values(DOCUMENT_FONT_FACES));
   const faces = Object.fromEntries(
     await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (face) => [face.id, await read(face.path)] as const),
+      bundled.map(
+        async (face) =>
+          [
+            face.id,
+            face.styles?.length
+              ? await Promise.all([face.path, ...face.styles].map(read))
+              : await read(face.path),
+          ] as const,
+      ),
     ),
   );
   const stacks = Object.fromEntries(
     Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map((face) => face.id)]),
   );
-  return { faces, stacks };
+  if (!options.documentFamilies) return { faces, stacks };
+  const documentFamilies = Object.fromEntries(
+    Object.entries(DOCUMENT_FONT_FAMILIES).map(([name, face]) => [name, [face.id]]),
+  );
+  return { faces, stacks, documentFamilies };
 }
 
 export function coreFontStackNames(role: CoreFontRole): string {

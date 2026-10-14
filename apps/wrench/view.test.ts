@@ -225,6 +225,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Spacing",
     "Center in Form",
     "Lock Controls",
+    "Layout: Desktop",
     "Preview: Desktop",
   ]);
   // Menu buttons say so; the renderer draws their caret.
@@ -239,6 +240,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Make Same Size",
     "Spacing",
     "Center in Form",
+    "Layout: Desktop",
     "Preview: Desktop",
   ]);
   // No menubar: no labeled tool button with a menu and no dropdown caret.
@@ -772,15 +774,28 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
   const add = button("Add") as Button;
   expect(add.state.semantics.hasPopup).toBe("menu");
   const rows = rowsOf(add.getMenu()!);
-  expect(labels(rows)).toEqual(["Form", "Module", "UserControl", "Record", "Resource…"]);
+  expect(labels(rows)).toEqual([
+    "Form",
+    "Module",
+    "Test",
+    "UserControl",
+    "Record",
+    "Resource…",
+    "Help Document",
+  ]);
   const forms = s.project.project.get().forms.length;
   rows.find((row) => row.getText() === "Form")!.click();
   const modules = s.project.project.get().modules.length;
   rows.find((row) => row.getText() === "Module")!.click();
+  rows.find((row) => row.getText() === "Help Document")!.click();
   return Promise.resolve().then(async () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(s.project.project.get().forms.length).toBe(forms + 1);
     expect(s.project.project.get().modules.length).toBe(modules + 1);
+    expect(
+      s.project.project.get().resources?.find((resource) => resource.name === "Help.md"),
+    ).toEqual({ name: "Help.md", text: "# Help\n\n" });
+    expect(s.project.activeTab.get()).toBe("resource:Help.md");
     s.runState.set("running");
     expect(button("Add").state.control.enabled).toBe(false);
     expect(button("Make App").state.control.enabled).toBe(false);

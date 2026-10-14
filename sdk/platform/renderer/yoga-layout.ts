@@ -220,13 +220,7 @@ export class YogaLayoutBox {
     )
       throw new Error("Grid span must be a positive integer");
     node.setDisplay(
-      layout.hidden
-        ? Display.None
-        : layout.mode === "contents"
-          ? Display.Contents
-          : layout.mode === "grid"
-            ? Display.Grid
-            : Display.Flex,
+      layout.hidden ? Display.None : layout.mode === "grid" ? Display.Grid : Display.Flex,
     );
     node.setFlexDirection(layout.mode === "row" ? FlexDirection.Row : FlexDirection.Column);
     node.setBoxSizing(
@@ -261,7 +255,9 @@ export class YogaLayoutBox {
     node.setJustifyContent(
       blockContent
         ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment!]]
-        : justification[layout.justify ?? "start"],
+        : layout.mode === "grid" && layout.justify === undefined
+          ? Justify.Stretch
+          : justification[layout.justify ?? "start"],
     );
     node.setAlignContent(
       layout.contentAlign === "between"
@@ -313,12 +309,20 @@ export class YogaLayoutBox {
       node.setMargin(edge, layout.margin?.[side] ?? 0);
       node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
       const value = layout[side];
-      node.setPosition(
-        edge,
-        value
-          ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
-          : layout.inset?.[side],
-      );
+      if (value?.unit === "auto") {
+        node.setPositionAuto(edge);
+        continue;
+      }
+      // A percentage offset is Yoga's to resolve: against the containing
+      // block's padding box for an absolute box, as in CSS.
+      if (value?.unit === "percent") node.setPositionPercent(edge, value.value);
+      else
+        node.setPosition(
+          edge,
+          value
+            ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
+            : layout.inset?.[side],
+        );
     }
     for (const [value, edge] of [
       [layout.marginLeft, Edge.Left],

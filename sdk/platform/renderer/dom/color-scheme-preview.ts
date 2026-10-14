@@ -6,8 +6,8 @@
 // from the palette for that mode and the user's current accent — and set
 // again when the accent changes.
 
-import { onAccentChange } from "../../preferences.ts";
-import { themeAccent, themePalette, themeSurfaces, type AccentId } from "../../theme-palette.ts";
+import { onAccentChange, preferences } from "../../preferences.ts";
+import { themePalette, themeSurfaces } from "../../theme-palette.ts";
 import { themeChannelVar, type ChannelToken } from "./theme-channel.ts";
 
 const CHANNELS: readonly ChannelToken[] = [
@@ -23,16 +23,11 @@ const CHANNELS: readonly ChannelToken[] = [
 const previews = new Map<HTMLElement, "light" | "dark">();
 let unwatch: (() => void) | null = null;
 
-function accentId(element: HTMLElement): AccentId {
-  const selected = element.ownerDocument.documentElement.getAttribute("data-accent");
-  return themeAccent(selected);
-}
-
 const hex = (rgb: readonly number[]) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
 function paint(element: HTMLElement, mode: "light" | "dark"): void {
-  const accent = accentId(element);
+  const accent = preferences().read().accent;
   const palette = themePalette(mode, accent);
   const style = element.style;
   style.setProperty("color-scheme", mode);

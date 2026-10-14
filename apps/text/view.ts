@@ -124,7 +124,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       if (!frame) {
         for (const child of previewPane.childNodes.slice()) child.dispose();
         markdown = null;
-        frame = new WebView().sandbox("").grow().minW(0).background(bgWindow());
+        frame = new WebView().sandbox({}).grow().minW(0).background(bgWindow());
         previewPane.replaceChildren([frame]);
       }
       frame.document(preview.html);

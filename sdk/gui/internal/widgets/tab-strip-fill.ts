@@ -26,6 +26,7 @@ export class TabStripFill<T extends string> {
   readonly #current: Signal<T>;
   readonly #variant: TabsVariant;
   readonly #onActivate: ((value: T) => void) | undefined;
+  readonly #compact: boolean;
   readonly #overflow: TabStripOverflow;
   /** Bumped when the tabs are replaced, so the effects re-run. */
   readonly #version = signal(0);
@@ -38,18 +39,24 @@ export class TabStripFill<T extends string> {
     current: Signal<T>,
     variant: TabsVariant,
     onActivate?: (value: T) => void,
+    compact = false,
   ) {
     this.#strip = strip;
     this.#current = current;
     this.#variant = variant;
     this.#onActivate = onActivate;
+    this.#compact = compact;
     this.#overflow = new TabStripOverflow({
       strip,
       // After the tabs, centred across the strip (a connected strip sits its
       // tabs on the rule; the » is not a tab).
       place: (button) => strip.child(button),
       tabs: () =>
-        this.#tabs.map((widget, index) => ({ widget, label: this.#options[index]!.label })),
+        this.#tabs.map((widget, index) => ({
+          widget,
+          label: this.#options[index]!.label,
+          icon: this.#options[index]!.icon,
+        })),
       selected: () => this.#options.findIndex((option) => option.value === current.get()),
       activate: (index) => this.#activate(index),
     });
@@ -101,7 +108,7 @@ export class TabStripFill<T extends string> {
     for (const tab of this.#tabs) tab.dispose();
     this.#options = options;
     this.#tabs = options.map(
-      (option) => new Tab(option, this.#current, this.#variant, this.#onActivate),
+      (option) => new Tab(option, this.#current, this.#variant, this.#onActivate, this.#compact),
     );
     this.#tabs.forEach((tab, index) => {
       widgetKernel(tab).onKeyEvent((event) => {
@@ -154,8 +161,9 @@ export function fillTabStrip<T extends string>(
   current: Signal<T>,
   variant: TabsVariant,
   onActivate?: (value: T) => void,
+  compact = false,
 ): TabStripFill<T> {
-  const fill = new TabStripFill(strip, current, variant, onActivate);
+  const fill = new TabStripFill(strip, current, variant, onActivate, compact);
   fill.set(options);
   return fill;
 }

@@ -18,7 +18,6 @@ import type {
   PreparedWindowFrameProjection,
   WindowFramePositionClamp,
   WindowFrameRect,
-  WindowFrameTitleEdit,
 } from "../window-frame-contract.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -29,6 +28,7 @@ import { windowFramePartPresentation } from "../window-frame-contract.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
+import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 
 import {
   FRAME_DEFAULTS,
@@ -54,11 +54,24 @@ export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classe
 const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
 
-/** Native descendants that always own pointer interaction instead of starting
- * a window drag. Document titles deliberately are not in this list: their
- * click-versus-drag intent is resolved by the movement threshold below. */
-export const WINDOW_DRAG_BLOCK_SELECTOR =
-  "input,textarea,button,select,[contenteditable],.yore-resize,[data-no-drag]";
+/** The attribute the DOM renderer projects from a widget's
+ * `interactions.dragBlock`: the kernel sets it on pointer-owning controls
+ * (`sdk/gui/internal/pointer-ownership.ts`) and `Widget.noDrag()` on anything
+ * else. A press under one never starts a window drag. Document titles are not
+ * marked: their click-versus-drag intent is resolved by the movement
+ * threshold below. */
+export const DRAG_BLOCK_ATTRIBUTE = "data-no-drag";
+
+/** Whether a press whose composed path is `path` lands on a drag-blocking
+ *  widget below `owner` (the element whose drag would start). Marks at or
+ *  above the owner do not count: a reorderable Button still drags itself. */
+export function dragBlockedBelow(path: readonly EventTarget[], owner: EventTarget): boolean {
+  for (const node of path) {
+    if (node === owner) return false;
+    if (node instanceof Element && node.hasAttribute(DRAG_BLOCK_ATTRIBUTE)) return true;
+  }
+  return false;
+}
 
 export { WINDOW_DRAG_START_DISTANCE, windowDragStarted } from "../window-frame-math.ts";
 
@@ -402,8 +415,6 @@ type WindowFrameOwnerBridge = (window: WindowHandle, owner: WindowHandle | null)
 let ownerBridge: WindowFrameOwnerBridge | null = null;
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
 let detachBridge: WindowFrameDetachBridge | null = null;
-type DesktopPointerBridge = () => void;
-let desktopPointerBridge: DesktopPointerBridge | null = null;
 
 /** Install the host window manager's ownership policy at the DOM boundary. */
 export function registerWindowFrameOwnerBridge(bridge: WindowFrameOwnerBridge): void {
@@ -423,25 +434,6 @@ export function registerWindowFrameDetachBridge(bridge: WindowFrameDetachBridge)
 /** Let the host manager perform registry/stack cleanup before removal. */
 export function applyWindowFrameDetach(window: HTMLElement): void {
   detachBridge?.(windowHandle(window));
-}
-
-/** Keep desktop-click deactivation in the native renderer boundary. */
-export function registerDesktopPointerBridge(bridge: DesktopPointerBridge): void {
-  desktopPointerBridge = bridge;
-}
-
-if (typeof document !== "undefined") {
-  document.addEventListener("pointerdown", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (
-      target.closest(
-        ".yore-window, #yore-taskbar, #yore-start-menu, .yore-desktop-icon, .yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim",
-      )
-    )
-      return;
-    desktopPointerBridge?.();
-  });
 }
 
 function ensureFrameStyles(): void {
@@ -588,9 +580,9 @@ function setPaperAppearance(
     delete element.dataset.color;
     for (const property of [
       "--c-accent",
-      "--sticky-paper",
-      "--sticky-ink",
-      "--sticky-line-color",
+      PAPER_COLOR_PROPERTIES.paper.property,
+      PAPER_COLOR_PROPERTIES.ink.property,
+      PAPER_COLOR_PROPERTIES.paperLine.property,
       "--paper-thumb",
     ])
       element.style.removeProperty(property);
@@ -600,9 +592,12 @@ function setPaperAppearance(
   if (appearance.colorId === null) delete element.dataset.color;
   else element.dataset.color = appearance.colorId;
   element.style.setProperty("--c-accent", palette.accent.rgb.join(" "));
-  element.style.setProperty("--sticky-paper", paperColor(palette.paper));
-  element.style.setProperty("--sticky-ink", paperColor(palette.ink));
-  element.style.setProperty("--sticky-line-color", paperColor(palette.lineColor));
+  element.style.setProperty(PAPER_COLOR_PROPERTIES.paper.property, paperColor(palette.paper));
+  element.style.setProperty(PAPER_COLOR_PROPERTIES.ink.property, paperColor(palette.ink));
+  element.style.setProperty(
+    PAPER_COLOR_PROPERTIES.paperLine.property,
+    paperColor(palette.lineColor),
+  );
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
@@ -648,7 +643,6 @@ export class DomWindowFrameAttachment {
   private resizeHandle: HTMLElement | null = null;
   private bodyHost: HTMLElement | null = null;
   private bodyAmbiguous = false;
-  private titleEditDispose: (() => void) | null = null;
   private dragClamp: WindowFramePositionClamp | null = null;
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
@@ -810,7 +804,6 @@ export class DomWindowFrameAttachment {
   ): void {
     for (const dispose of this.partListeners.splice(0)) dispose();
     const oldBody = this.bodyHost;
-    const oldTitleLabel = this.titleLabel;
     const nextBody = directBodies.length === 1 ? directBodies[0] : null;
     if (oldBody !== nextBody) {
       this.collapseGeneration++;
@@ -821,7 +814,6 @@ export class DomWindowFrameAttachment {
     const listenerStart = this.listeners.length;
     this.titlebar = children.get("window-titlebar") ?? null;
     this.titleLabel = children.get("window-title-label") ?? null;
-    if (oldTitleLabel && oldTitleLabel !== this.titleLabel) this.titleEditDispose?.();
     this.resizeHandle = children.get("window-resize") ?? null;
     this.bodyAmbiguous = directBodies.length > 1;
     this.bodyHost = nextBody;
@@ -955,13 +947,7 @@ export class DomWindowFrameAttachment {
     if (!source) return;
     this.listen(source, "pointerdown", (event) => {
       const target = event.target as Element;
-      if (!this.options.dragAnywhere && target.closest(WINDOW_CONTROL_HOST_SELECTOR)) return;
-      if (
-        event
-          .composedPath()
-          .some((node) => node instanceof Element && node.matches(WINDOW_DRAG_BLOCK_SELECTOR))
-      )
-        return;
+      if (dragBlockedBelow(event.composedPath(), this.element)) return;
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused
@@ -1360,16 +1346,16 @@ export class DomWindowFrameAttachment {
       case "on-context-menu":
         return {
           type: "dispose",
-          dispose: windowHandle(this.element).onContextMenu(command.handler),
+          dispose: windowHandle(this.element).onContextMenu((pointer) => {
+            const response = command.handler({ x: pointer.clientX, y: pointer.clientY });
+            if (response?.type === "consume") pointer.consume();
+            else if (response?.type === "prevent-default") pointer.preventDefault();
+          }),
         };
       case "set-title":
         this.element.setAttribute("label", command.title ?? "");
         if (this.titleLabel) setLeadingLabel(this.titleLabel, command.title ?? "");
         return { type: "none" };
-      case "set-key-handler":
-        return { type: "none" };
-      case "begin-title-edit":
-        return { type: "title-edit", dispose: this.beginTitleEdit(command.edit) };
       case "set-body-size": {
         this.sizeBody(command.width, command.height);
         return { type: "none" };
@@ -1752,45 +1738,6 @@ export class DomWindowFrameAttachment {
     }
   }
 
-  private beginTitleEdit(edit: WindowFrameTitleEdit): () => void {
-    this.titleEditDispose?.();
-    if (!this.titleLabel) return () => {};
-    const prior = this.titleLabel.textContent ?? "";
-    let done = false;
-    this.titleLabel.textContent = edit.initial;
-    this.titleLabel.setAttribute("contenteditable", "plaintext-only");
-    const finish = (commit: boolean) => {
-      if (done) return;
-      done = true;
-      this.titleLabel!.removeAttribute("contenteditable");
-      const value = this.titleLabel!.textContent?.trim() ?? "";
-      this.titleLabel!.textContent = commit ? value : prior;
-      this.titleEditDispose = null;
-      if (commit) edit.onCommit(value);
-      else edit.onCancel();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finish(true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false);
-      }
-    };
-    const blur = () => finish((this.titleLabel!.textContent ?? "").trim() !== edit.initial);
-    this.titleLabel.addEventListener("keydown", key);
-    this.titleLabel.addEventListener("blur", blur);
-    this.titleLabel.focus();
-    const dispose = () => {
-      this.titleLabel?.removeEventListener("keydown", key);
-      this.titleLabel?.removeEventListener("blur", blur);
-      finish(false);
-    };
-    this.titleEditDispose = dispose;
-    return dispose;
-  }
-
   dispose(): void {
     this.disposed = true;
     this.releaseResize();
@@ -1801,7 +1748,6 @@ export class DomWindowFrameAttachment {
     this.pendingDrag = null;
     this.drag = null;
     document.documentElement.classList.remove("yore-window-dragging");
-    this.titleEditDispose?.();
     this.collapseGeneration++;
     this.collapseDispose?.();
     this.collapseDispose = null;

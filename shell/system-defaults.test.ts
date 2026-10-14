@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { bindIdentityPersistence } from "../sdk/system/identity/internal/identity-persistence.ts";
@@ -14,22 +14,17 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
-import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
-import { EXAMPLES_FOLDER, examplePath } from "../apps/wrench/sample-files.ts";
 import { renderPage } from "../sdk/system/web/render.ts";
 
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
   return {
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
       values.set(key, value);
     },
-    removeItem: (key) => {
+    delete: (key) => {
       values.delete(key);
     },
     clear: () => values.clear(),
@@ -43,7 +38,6 @@ test("original default manifests use host assets, retry failed reads and preserv
     local,
     session: store(),
     onLocalChange: () => () => {},
-    resetDatabases: async () => {},
   });
   let identity: IdentityRecord | null = null;
   let neighbor: NetFsIdentity | null = null;
@@ -87,16 +81,21 @@ test("original default manifests use host assets, retry failed reads and preserv
       "documents/manifest.json",
       "roms/manifest.json",
     ]);
-    expect((await vfs.stat("/Home/Desktop/Wrench Examples"))?.target).toBe(
-      "/Home/Documents/Wrench/Examples",
+    expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    const welcome = await vfs.stat("/Home/Desktop/Welcome to YoreNet");
+    expect(welcome?.target).toBe("/System/Web/Welcome to YoreNet.html");
+    const welcomePage = await vfs.stat(welcome!.target!);
+    expect(welcomePage?.type).toBe("webpage");
+    expect(welcomePage?.writable).toBe(false);
+    expect(await readFile(resolve(import.meta.dir, "..", welcomePage!.file!), "utf8")).toContain(
+      "Welcome to YoreNet",
     );
-    expect((await vfs.list(EXAMPLES_FOLDER)).map((entry) => entry.name).sort()).toEqual([
-      "Apps",
-      "Games",
-      "Libraries",
-    ]);
-    for (const sample of SAMPLES) expect(await vfs.stat(examplePath(sample))).not.toBeNull();
-    expect(local.getItem("yore.documents-seed-version")).toBeNull();
+    expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
+    const calcPin = "/Home/Library/Launcher/Calc";
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
+    expect(local.get("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
     const first = (await vfs.list("/Home/Music"))[0]!;
@@ -105,102 +104,39 @@ test("original default manifests use host assets, retry failed reads and preserv
     reads.length = 0;
     await seedSystemDefaults(assets);
     expect(reads).toEqual(["documents/manifest.json"]);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
+    expect((await vfs.stat(calcPin))?.ordinal).toBe(350);
+    await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.wrap" });
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
-    expect(local.getItem("yore.documents-seed-version")).toBe("2");
+    expect(local.get("yore.documents-seed-version")).toBe("3");
+    expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
     expect((await vfs.stat(first.path!))?.title).toBe("User title");
 
-    // Version 2 used four folders. Merge Code-Only Apps into Apps and give
-    // the other folders their shorter names without rewriting project files.
-    const code = SAMPLES.find((sample) => sample.file === "tasks-code.wrench")!;
-    const library = SAMPLES.find((sample) => sample.file === "contacts-library.wrench")!;
-    const address = SAMPLES.find((sample) => sample.file === "address-book.wrench")!;
-    const oldCode = `${EXAMPLES_FOLDER}/Code-Only Apps/${code.title}.wrench`;
-    const oldLibrary = `${EXAMPLES_FOLDER}/Shared Libraries/${library.title}.wrench`;
-    const oldAddress = `${EXAMPLES_FOLDER}/Example Apps/${address.title}.wrench`;
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Code-Only Apps`);
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Shared Libraries`);
-    await vfs.mkdir(`${EXAMPLES_FOLDER}/Example Apps`);
-    await vfs.move(examplePath(code), oldCode);
-    await vfs.move(examplePath(library), oldLibrary);
-    await vfs.move(examplePath(address), oldAddress);
-    await vfs.patch(oldCode, { body: "edited code project" });
-    const oldCodeId = (await vfs.stat(oldCode))?.id;
-    local.setItem("yore.wrench.examples-seed-version", "2");
+    // A prior backfill version gains Wrench without restoring an older icon
+    // the user removed; removing Wrench afterward also stays a user choice.
+    await vfs.remove("/Home/Desktop/Home");
+    await vfs.remove("/Home/Desktop/Wrench");
+    local.set("yore.desktop-aliases-backfill-version", "1");
     await seedSystemDefaults(assets);
-    expect((await vfs.stat(examplePath(code)))?.body).toBe("edited code project");
-    expect((await vfs.stat(examplePath(code)))?.id).toBe(oldCodeId);
-    expect(await vfs.stat(examplePath(library))).not.toBeNull();
-    expect(await vfs.stat(examplePath(address))).not.toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Example Apps`)).toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Code-Only Apps`)).toBeNull();
-    expect(await vfs.stat(`${EXAMPLES_FOLDER}/Shared Libraries`)).toBeNull();
+    expect(await vfs.stat("/Home/Desktop/Home")).toBeNull();
+    expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    await vfs.remove("/Home/Desktop/Wrench");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
 
-    // Upgrade old flat filenames by moving their records, keeping edits and
-    // respecting files a user removed from the earlier seed.
-    const hello = SAMPLES.find((sample) => sample.file === "hello.wrench")!;
-    const bill = SAMPLES.find((sample) => sample.file === "bill-splitter.wrench")!;
-    const oldHello = `${EXAMPLES_FOLDER}/${hello.file}`;
-    await vfs.move(examplePath(hello), oldHello);
-    await vfs.patch(oldHello, { body: "user-edited project" });
-    const oldHelloId = (await vfs.stat(oldHello))?.id;
-    await vfs.remove(examplePath(bill));
-    local.setItem("yore.wrench.examples-seed-version", "1");
+    // An established desktop gains Welcome to YoreNet once; deleting it sticks.
+    await vfs.remove("/Home/Desktop/Welcome to YoreNet");
+    local.set("yore.desktop-aliases-backfill-version", "2");
     await seedSystemDefaults(assets);
-    expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
-    expect((await vfs.stat(examplePath(hello)))?.id).toBe(oldHelloId);
-    expect(await vfs.stat(oldHello)).toBeNull();
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect(local.getItem("yore.wrench.examples-seed-version")).toBe("5");
-
-    // Version 3 profiles receive the eight newly shipped games, while a
-    // previously removed example remains removed and an edit survives.
-    const newGame = SAMPLES.find((sample) => sample.file === "arkanoid.wrench")!;
-    await vfs.remove(examplePath(newGame));
-    local.setItem("yore.wrench.examples-seed-version", "3");
+    expect((await vfs.stat("/Home/Desktop/Welcome to YoreNet"))?.ordinal).toBe(2);
+    await vfs.remove("/Home/Desktop/Welcome to YoreNet");
     await seedSystemDefaults(assets);
-    expect(await vfs.stat(examplePath(newGame))).not.toBeNull();
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
-    expect((await vfs.stat(examplePath(hello)))?.body).toBe("user-edited project");
-
-    // Preview profiles may hold v10 copies. Upgrade their metadata without
-    // replacing edits, changing file identity, or restoring removed examples.
-    const oldGameCopies = [
-      ["arkanoid.wrench", "arkanoid-app", "f_desktop"],
-      ["asteroids.wrench", "asteroids-app", "f_window"],
-      ["chomp.wrench", "chomp-app", "f_desktop"],
-      ["invaders.wrench", "invaders-app", "f_desktop"],
-      ["mines.wrench", "mines-app", "f_desktop"],
-      ["pinball.wrench", "pinball", "f_game"],
-      ["reversi.wrench", "reversi", "f_game"],
-      ["walls.wrench", "walls-app", "f_desktop"],
-    ] as const;
-    const gameIds = new Map<string, string | undefined>();
-    for (const [file, target, startup] of oldGameCopies) {
-      const sample = SAMPLES.find((item) => item.file === file)!;
-      const path = examplePath(sample);
-      const entry = await vfs.stat(path);
-      gameIds.set(file, entry?.id);
-      let body = (entry!.body as string)
-        .replace("version: 11", "version: 10")
-        .replace(`  defaultTarget: ${target}`, `  startup: ${startup}`);
-      if (startup === "f_desktop") body = body.replace("  app:\n", "  app:\n    kind: wallpaper\n");
-      if (file === "arkanoid.wrench") body = body.replace("Bounce a ball", "My edited ball");
-      await vfs.patch(path, { body });
-    }
-    local.setItem("yore.wrench.examples-seed-version", "4");
-    await seedSystemDefaults(assets);
-    for (const [file, target] of oldGameCopies) {
-      const sample = SAMPLES.find((item) => item.file === file)!;
-      const entry = await vfs.stat(examplePath(sample));
-      expect(entry?.id).toBe(gameIds.get(file));
-      expect(entry?.body).toContain(`defaultTarget: ${target}`);
-      expect(entry?.body).toStartWith("version: 11\n");
-    }
-    expect((await vfs.stat(examplePath(newGame)))?.body).toContain("My edited ball");
-    expect(await vfs.stat(examplePath(bill))).toBeNull();
+    expect(await vfs.stat("/Home/Desktop/Welcome to YoreNet")).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
-    local.removeItem("yore.buzz-startup-migration-version");
+    local.delete("yore.buzz-startup-migration-version");
     await vfs.remove("/Home/Library/Startup/Buzz");
     await vfs.remove("/Home/Library/Startup/Tips");
     await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
@@ -212,18 +148,6 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect(await vfs.stat("/Home/Library/Startup/Tips")).toBeNull();
     expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
     expect((await vfs.stat("/Home/Library/Startup/Custom"))?.target).toBe("calc:");
-
-    // Existing desktops gain the shortcut once, without a desktop reset.
-    await vfs.remove("/Home/Desktop/Wrench Examples");
-    local.removeItem("yore.wrench-examples-shortcut-version");
-    await seedSystemDefaults(assets);
-    expect((await vfs.stat("/Home/Desktop/Wrench Examples"))?.target).toBe(
-      "/Home/Documents/Wrench/Examples",
-    );
-    expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
-    await vfs.remove("/Home/Desktop/Wrench Examples");
-    await seedSystemDefaults(assets);
-    expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
 
     // After migration, a user's choice to remove startup or restore the alias persists.
     await vfs.remove("/Home/Library/Startup/Buzz");
@@ -246,7 +170,7 @@ test("original default manifests use host assets, retry failed reads and preserv
         );
       await vfs.patch(path, { body: legacy + "\nCustom footer" });
     }
-    local.setItem("yore.site-seed-version", "3");
+    local.set("yore.site-seed-version", "3");
     await seedSystemDefaults(assets);
     for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
       const migrated = (await vfs.stat(path))?.body as string;
@@ -280,7 +204,7 @@ test("original default manifests use host assets, retry failed reads and preserv
       .replace(/\.guestbook-proof[^\n]*\n/g, "")
       .replace(" Hover over “Signed” to see the key.", "");
     await vfs.patch("/Home/Site/index.md", { body: oldSignedPage });
-    local.setItem("yore.site-seed-version", "4");
+    local.set("yore.site-seed-version", "4");
     await seedSystemDefaults(assets);
     const upgradedSignedPage = (await vfs.stat("/Home/Site/index.md"))?.body as string;
     const upgradedRender = await renderPage(upgradedSignedPage, { storeOverlay, preview: true });

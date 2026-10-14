@@ -1,0 +1,587 @@
+version: 12
+project:
+  name: Calc
+  description: A four-function calculator.
+  keywords:
+    - calculator
+    - math
+    - arithmetic
+    - compute
+    - numbers
+    - add
+    - subtract
+  defaultTarget: calc
+  icon: calculator
+  app:
+    verbs:
+      - name: press
+        description: Press a calculator key.
+        args:
+          - name: key
+            type: string
+        returns: void
+      - name: display
+        description: Read the current display.
+        args: []
+        returns: string
+      - name: clear
+        description: Reset the calculator.
+        args: []
+        returns: void
+      - name: evaluate
+        description: Compute a whole expression from left to right.
+        args:
+          - name: expression
+            type: string
+        returns: string
+    entries:
+      - id: calc
+        label: Calc
+        kind: app
+        category: accessories
+        startup: f_calc
+forms:
+  - id: f_calc
+    form:
+      name: CalcForm
+      text: Calc
+      width: 200
+      height: 272
+      resizable: false
+      maximizable: false
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+      mobile:
+        height: 784
+        width: 390
+    controls:
+      - id: c_body
+        type: Box
+        name: body
+        x: 0
+        y: 0
+        width: 200
+        height: 272
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 8
+          heightSizing: fill
+          padding: 10
+          widthSizing: fill
+        mobile:
+          gap: 12
+          height: 784
+          padding: 12
+          width: 390
+      - id: c_resulttext
+        type: Text
+        name: resultText
+        width: 180
+        height: 45
+        tabIndex: 1
+        parent: c_body
+        props:
+          text: "0"
+          background: accent@0.04
+          borderColor: accent@0.3
+          font: display 26px
+          foreground: foreground@0.9
+          textAlign: right
+          widthSizing: fill
+        mobile:
+          font: display 40px
+          height: 80
+          width: 366
+      - id: c_keypad
+        type: Box
+        name: keypad
+        width: 180
+        height: 196
+        tabIndex: 2
+        parent: c_body
+        props:
+          flow: grid
+          gap: 4
+          gridColumns: 4
+          widthSizing: fill
+        mobile:
+          gap: 8
+          height: 668
+          width: 366
+      - id: c_keyclear
+        type: Button
+        name: keyClear
+        width: 40
+        height: 36
+        tabIndex: 3
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: C
+          tag: C
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keynegate
+        type: Button
+        name: keyNegate
+        width: 40
+        height: 36
+        tabIndex: 4
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "±"
+          tag: "±"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keypercent
+        type: Button
+        name: keyPercent
+        width: 40
+        height: 36
+        tabIndex: 5
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "%"
+          tag: "%"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keydivide
+        type: Button
+        name: keyDivide
+        width: 40
+        height: 36
+        tabIndex: 6
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "÷"
+          background: accent@0.07
+          tag: /
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyseven
+        type: Button
+        name: keySeven
+        width: 40
+        height: 36
+        tabIndex: 7
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "7"
+          tag: "7"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyeight
+        type: Button
+        name: keyEight
+        width: 40
+        height: 36
+        tabIndex: 8
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "8"
+          tag: "8"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keynine
+        type: Button
+        name: keyNine
+        width: 40
+        height: 36
+        tabIndex: 9
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "9"
+          tag: "9"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keymultiply
+        type: Button
+        name: keyMultiply
+        width: 40
+        height: 36
+        tabIndex: 10
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "×"
+          background: accent@0.07
+          tag: "*"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyfour
+        type: Button
+        name: keyFour
+        width: 40
+        height: 36
+        tabIndex: 11
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "4"
+          tag: "4"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyfive
+        type: Button
+        name: keyFive
+        width: 40
+        height: 36
+        tabIndex: 12
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "5"
+          tag: "5"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keysix
+        type: Button
+        name: keySix
+        width: 40
+        height: 36
+        tabIndex: 13
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "6"
+          tag: "6"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keysubtract
+        type: Button
+        name: keySubtract
+        width: 40
+        height: 36
+        tabIndex: 14
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "−"
+          background: accent@0.07
+          tag: "-"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyone
+        type: Button
+        name: keyOne
+        width: 40
+        height: 36
+        tabIndex: 15
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "1"
+          tag: "1"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keytwo
+        type: Button
+        name: keyTwo
+        width: 40
+        height: 36
+        tabIndex: 16
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "2"
+          tag: "2"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keythree
+        type: Button
+        name: keyThree
+        width: 40
+        height: 36
+        tabIndex: 17
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "3"
+          tag: "3"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyadd
+        type: Button
+        name: keyAdd
+        width: 40
+        height: 36
+        tabIndex: 18
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "+"
+          background: accent@0.07
+          tag: "+"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyzero
+        type: Button
+        name: keyZero
+        width: 40
+        height: 36
+        tabIndex: 19
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "0"
+          tag: "0"
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keydecimal
+        type: Button
+        name: keyDecimal
+        width: 40
+        height: 36
+        tabIndex: 20
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "."
+          tag: "."
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_keyequals
+        type: Button
+        name: keyEquals
+        width: 40
+        height: 36
+        tabIndex: 21
+        parent: c_keypad
+        handlers:
+          Click: keyClick
+        props:
+          text: "="
+          background: accent@0.18
+          tag: "="
+          group: keys
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Button, KeySample, PressSample, Style, Toolkit
+      import "std/color" for Color
+      import "std/signal" for Signal
+      import "system/screen" for Screen
+
+      class CalcForm is Form {
+        formLoad(e as FormLoadEvent) {
+          CalcState.init()
+          var mobile = Screen.mobile()
+          this.background = Color.window
+          body.background(Color.window)
+          resultText.ariaLabel("Calculator display")
+            .rounded(0).padX(mobile ? 20 : 10)
+            .padY(mobile ? 18 : 8).minW(0).lineHeight(1.05).displayFont().nowrap()
+            .bindText(CalcState.displaySignal)
+          for (button in this.group("keys")) {
+            var key = button.tag
+            button.ariaLabel(button.text).noOutline().size(mobile ? 28 : 18)
+              .rounded(0).minW(0).padX(0).padY(mobile ? 0 : 8)
+            if (key == "=") {
+              button.weight("bold")
+                .hover(Style.new().background(Color.accent.withOpacity(0.28)))
+                .active(Style.new().background(Color.accent.withOpacity(0.28)))
+            }
+            if (["+", "-", "*", "/"].contains(key)) {
+              button.weight("bold")
+                .hover(Style.new().background(Color.accent.withOpacity(0.16)))
+                .active(Style.new().background(Color.accent.withOpacity(0.16)))
+                .bindSelected(Signal.computed { CalcState.pending == key })
+                .selectedStyle(Style.new().background(Color.accent.withOpacity(0.28)).foreground(Color.foreground))
+            }
+          }
+          keyZero.colSpan(2)
+          if (mobile) keypad.grow().minH(0).gridRows([Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1), Toolkit.fr(1)])
+        }
+        formKeyDown(e as KeySample) { CalcState.press(e.key) }
+        keyClick(e as PressSample(of Button)) { CalcState.press(e.source.tag) }
+      }
+modules:
+  - id: m_calc
+    name: CalcState
+    code: |
+      import "std/signal" for Signal
+      import "std/number-format" for NumberFormat
+
+      class CalcState {
+        __display as Signal(of String) or Null
+        __pending as Signal(of String or Null) or Null
+        __acc as Num or Null
+        __op as String or Null
+        __fresh as Bool
+        __evaluated as Bool
+
+        static init() {
+          __display = Signal.new("0")
+          __pending = Signal.new(null)
+          clear()
+        }
+        static displaySignal { __display }
+        static pendingSignal { __pending }
+        static display { __display.value }
+        static pending { __pending.value }
+        static clear() {
+          __acc = null
+          __op = null
+          __fresh = true
+          __evaluated = false
+          __display.set("0")
+          __pending.set(null)
+        }
+        static press(raw as String) {
+          var k = lower_(raw)
+          if (k == "c" || k == "clear" || k == "escape" || k == "delete") {
+            clear()
+            return true
+          }
+          if (k == "±" || k == "negate") {
+            if (display != "0") __display.set(display.startsWith("-") ? display[1..-1] : "-%(display)")
+          } else if (k == "\%" || k == "percent") {
+            __display.set(fmt_(Num.fromString(display) / 100))
+            __fresh = false
+          } else if (k == ".") {
+            if (__fresh || __evaluated) {
+              __display.set("0.")
+              __fresh = false
+              __evaluated = false
+            } else if (!display.contains(".")) {
+              __display.set(display + ".")
+            }
+          } else if ("0123456789".contains(k) && k.count == 1) {
+            if (__evaluated) {
+              __acc = null
+              __op = null
+            }
+            if (__fresh || __evaluated) {
+              __display.set(k)
+            } else if (display.replace("-", "").replace(".", "").count < 12) {
+              __display.set(display == "0" ? k : display + k)
+            }
+            __fresh = false
+            __evaluated = false
+          } else if (k == "+" || k == "-" || k == "*" || k == "/" || k == "x") {
+            if (k == "x") k = "*"
+            var value = Num.fromString(display)
+            if (__acc == null) {
+              __acc = value
+            } else if (!__fresh && __op != null) {
+              __acc = operate_(__acc, value, __op)
+              __display.set(fmt_(__acc))
+            }
+            __op = k
+            __fresh = true
+            __evaluated = false
+          } else if (k == "=" || k == "enter" || k == "equals") {
+            if (__op != null && __acc != null) {
+              __acc = operate_(__acc, Num.fromString(display), __op)
+              __display.set(fmt_(__acc))
+              __op = null
+              __fresh = true
+              __evaluated = true
+            }
+          } else {
+            return false
+          }
+          __pending.set(__evaluated ? null : __op)
+          return true
+        }
+        static evaluate(expression as String) {
+          clear()
+          for (key in expression) {
+            if (key == " " || key == "=") continue
+            if (!press(key)) Fiber.abort("Unsupported calculator key: %(key)")
+          }
+          press("=")
+          return display
+        }
+        static operate_(a as Num, b as Num, op as String) {
+          if (op == "+") return a + b
+          if (op == "-") return a - b
+          if (op == "*") return a * b
+          return b == 0 ? 1/0 : a / b
+        }
+        static fmt_(n as Num) {
+          if (n.isInfinity || n.isNan) return "Error"
+          if (n == 0) return "0"
+          var magnitude = n.abs
+          if (magnitude >= 1e12 || magnitude < 1e-6) {
+            var parts = NumberFormat.exponential(n, 6).split("e")
+            var mantissa = parts[0]
+            while (mantissa.endsWith("0")) mantissa = mantissa[0..-2]
+            if (mantissa.endsWith(".")) mantissa = mantissa[0..-2]
+            return mantissa + "e" + parts[1]
+          }
+          var formatted = NumberFormat.significant(n, 12)
+          if (formatted.count > 12) formatted = NumberFormat.significant(n, 11)
+          return formatted
+        }
+        static lower_(text as String) {
+          return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
+        }
+      }
+  - id: m_verbs
+    name: Verbs
+    code: |
+      class Verbs {
+        static press(args as Map(of String, Any)) {
+          var key = args["key"]
+          if (CalcState.press(key)) return null
+          return {"$error": {"code": "BAD_ARGS", "message": "Calc.press: unrecognised key \"%(key)\""}}
+        }
+        static display(args as Map(of String, Any)) { CalcState.display }
+        static clear(args as Map(of String, Any)) { CalcState.clear() }
+        static evaluate(args as Map(of String, Any)) { CalcState.evaluate(args["expression"]) }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Calc
+
+      A four-function calculator. Click its keys or use your keyboard. `C` or Escape clears, `±` changes sign, and `%` divides the current number by 100.
+
+      Scripts can use `press`, `display`, `clear`, and `evaluate`.

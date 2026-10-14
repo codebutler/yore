@@ -45,3 +45,14 @@ test("default centered origin, reflections, and singular transforms have explici
     "Invalid Skia paint transform",
   );
 });
+
+test("fractional transform origins retain the authored pivot", () => {
+  const matrix = paintTransform(
+    { originX: 0.5, originY: 0.9, rotateDegrees: 35, scaleX: 1.2 },
+    rect,
+    lengths,
+  );
+  const pivot = { x: 20, y: 29 };
+  expect(point(matrix, pivot.x, pivot.y).x).toBeCloseTo(pivot.x);
+  expect(point(matrix, pivot.x, pivot.y).y).toBeCloseTo(pivot.y);
+});

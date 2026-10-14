@@ -2,11 +2,7 @@
 //
 // A retained Canvas exposes pixel blits and an opaque worker transfer token. Native drawing surfaces remain entirely inside the renderer.
 
-import type {
-  CanvasImage,
-  CanvasPixels,
-  CanvasWorkerTransfer,
-} from "./renderer/canvas-values-contract.ts";
+import type { CanvasPixels, CanvasWorkerTransfer } from "./renderer/canvas-values-contract.ts";
 import {
   isNativeWorkerSurface,
   type NativeWorkerSurface,
@@ -110,27 +106,15 @@ export function cachedDataUrlFromPixels(data: CanvasPixels): string {
   return url;
 }
 
-/** Decode an image source into a renderer-neutral image value. */
-export function decodeImage(src: string): Promise<CanvasImage> {
+/** The natural size of the image at an address (SVG included), decoded by
+ *  the platform's image decoder. */
+export function measureImage(src: string): Promise<{ width: number; height: number }> {
   if (typeof Image === "undefined")
-    return Promise.reject(new Error("decodeImage: source requires a browser image decoder"));
+    return Promise.reject(new Error("measureImage: source requires a browser image decoder"));
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () =>
-      resolve({
-        type: "image",
-        src,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      });
-    img.onerror = () => reject(new Error("decodeImage: image failed to load"));
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => reject(new Error("measureImage: image failed to load"));
     img.src = src;
   });
-}
-
-/** Snapshot a host-owned canvas into the semantic image value consumed by a
- * renderer. DOM capture code may own the source element, but callers only
- * receive the closed image contract. */
-export function imageFromCanvasElement(canvas: HTMLCanvasElement): Promise<CanvasImage> {
-  return decodeImage(canvas.toDataURL());
 }

@@ -13,8 +13,14 @@ this document does not claim to reconstruct those exact historical responses.
 | UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
+| Handwriting (a note pad) primary | `gf-06.woff2` | Comic Neue, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 | UI and display last fallback (Mac shortcut glyphs ⌘ ⌥ ⌫ ⌦) | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2, Version 2.008 | `licenses/Noto-Sans-Symbols-OFL.txt` (byte-identical notice) |
+| Handwriting bold | `gf-07.woff2` | Comic Neue Bold, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
+| Serif (latin, latin-ext) | `gf-15.woff2`, `gf-14.woff2` | Instrument Serif, Version 1.000 | `licenses/Instrument-Serif-OFL.txt` |
+| Workbench (latin) | `gf-25.woff2` | Workbench, Version 2.001 | `licenses/Workbench-OFL.txt` |
+| Chat and prose (latin, latin-ext, arabic; variable `wght`) | `gf-05.woff2`, `gf-04.woff2`, `gf-03.woff2` | Cairo, Version 3.130 | `licenses/Cairo-OFL.txt` |
+| Document families on a host without system fonts (Times New Roman, Arial, Courier New) | `Liberation{Serif,Sans,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf` | Liberation Serif/Sans/Mono, Version 2.1.5 (Windows-1252 subsets) | `licenses/Liberation-OFL.txt` |
 
 `core-renderer-metadata.json` records SHA-256 and the embedded OpenType name
 records read from the actual checked-in font bytes. The two original WOFF2
@@ -124,3 +130,69 @@ Share Tech Mono is another existing Google Fonts subset from the original
 CSS import; its original subset response URL was not recorded. Its complete
 OFL notice is copied from https://raw.githubusercontent.com/google/fonts/main/ofl/sharetechmono/OFL.txt.
 The technical role uses the browser's existing Share Tech Mono → VT323 order.
+
+Comic Neue (regular) is another existing Google Fonts Latin subset from the
+original CSS import; its original subset response URL was not recorded. It
+embeds "Copyright 2014 The Comic Neue Project Authors" and points to the OFL
+in name record 14. Its complete notice is copied from
+https://raw.githubusercontent.com/google/fonts/main/ofl/comicneue/OFL.txt
+(SHA-256 `7c38a22e5878e60fe423360553e63dd7be23d29f1f60336034935dbfc96e8320`).
+The handwriting role (a sticky note's ruled text) follows it with the UI
+symbol faces; the DOM keeps its own `'Comic Neue','Comic Sans MS',cursive`.
+
+## Every typography role on a Skia host
+
+A Skia host draws only the faces it registers, so a role with no stack threw
+(`Native font stack workbench is not registered`) the first time a widget
+named it — Help, ScummVM and Omnia could not open under `?renderer=skia` or on
+the native desktop. Every role in `TypographyState["family"]` now has a stack,
+made of faces the DOM already serves from `fonts.css`:
+
+- `serif` — Instrument Serif's latin (`gf-15`) and latin-ext (`gf-14`)
+  subsets, as the DOM's `'Instrument Serif',serif`.
+- `workbench` — Workbench's latin subset (`gf-25`), as the DOM's
+  `'Workbench',monospace`. Its math and symbols subsets (`gf-23`, `gf-24`)
+  carry almost nothing inside their own unicode-ranges — the symbols subset
+  nothing, the math subset only U+2074 (⁴); the rest is Latin the latin
+  subset already has — so the Skia stack leaves them out, and a superscript
+  four in Workbench falls back to the symbol faces.
+- `chat` and `prose` — Cairo's latin (`gf-05`), latin-ext (`gf-04`) and
+  arabic (`gf-03`) subsets. Cairo is variable (`wght`), the one file serving
+  the DOM's 400, 500 and 600, so the paragraph's `wght` variation picks the
+  weight as it does for Krypton.
+- `classic-mono` — the DOM asks for the OS's Courier / Courier New, which pc
+  does not bundle; a Skia host draws it in Krypton, as the Painter worker
+  (`sdk/platform/drawing/canvaskit-surface.ts`) already did.
+- `handwriting` now registers Comic Neue Bold (`gf-07`, the DOM's weight 700
+  face) beside the regular file, under one family, so bold handwriting is the
+  real cut rather than a synthesized one.
+
+Each subset is a face of its own in the stack, latin first (the strut's
+metrics come from the first face), then the UI symbol faces. These Google
+subsets come from the original CSS import (issue #72); their response URLs
+were not recorded. `core-renderer-metadata.json` records their hashes and
+name records, read from the checked-in bytes. Their complete OFL notices
+were retrieved on 2026-10-14 from google/fonts `main`:
+`ofl/instrumentserif/OFL.txt`, `ofl/workbench/OFL.txt` and `ofl/cairo/OFL.txt`.
+
+## Document families (Liberation)
+
+Page's body asks for Times New Roman by name, and its font menu for Arial and
+Courier New. The native desktop resolves those through the OS. The browser's
+canvas mode has no OS fonts to give CanvasKit, so it binds those names (and
+Times, Helvetica, Courier) to the Liberation faces, which are metric-compatible
+with them: the same advance widths, so a page breaks its lines where the DOM
+does. Only the browser Skia host loads these (`loadCoreFontAssets(read, {
+documentFamilies: true })`); a name outside the table is "not found", as an
+uninstalled family is in the DOM.
+
+The twelve files are copied byte-for-byte from
+`vendor/wine-assembly/fonts/subset/` (Liberation 2.1.5, cut to the
+Windows-1252 repertoire with hinting kept; provenance, the source archive's
+SHA-256 and each file's hash are in `vendor/wine-assembly/fonts/README.md`).
+They are copies rather than references because `vendor/wine-assembly/` is
+replaced wholesale by its `fetch.sh`. Characters outside Windows-1252 fall
+back as any missing glyph does. The notice is
+`vendor/wine-assembly/fonts/liberation/LICENSE`, copied as
+`licenses/Liberation-OFL.txt`. "Liberation" is a Reserved Font Name and these
+are subsets; pc already deploys the same subset files for Wine.

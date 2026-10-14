@@ -29,7 +29,7 @@ import {
   environmentDesktopWindowComposition,
 } from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import type { WindowClosedSettlement } from "../../sdk/system/windows/internal/window-close-events.ts";
 import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
 import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";
@@ -293,7 +293,7 @@ async function main(): Promise<void> {
         if (
           canvas === null &&
           node.kind === "canvas" &&
-          node.state.content.canvasSurface?.profile === "skia"
+          node.state.content.canvasSurface?.profile === "drawing"
         ) {
           canvas = node.id;
         }
@@ -307,7 +307,7 @@ async function main(): Promise<void> {
       if (
         baseCanvas === null &&
         node.kind === "canvas" &&
-        node.state.content.canvasSurface?.profile === "skia"
+        node.state.content.canvasSurface?.profile === "drawing"
       ) {
         baseCanvas = node.id;
       }
@@ -315,14 +315,9 @@ async function main(): Promise<void> {
     if (baseCanvas === null) throw new Error("Brush base canvas is absent");
     const canvasId = baseCanvas as WidgetId;
     const surfaceHash = () => {
-      const image = tree.canvasSurface(canvasId).receipt().surface.makeImageSnapshot();
-      try {
-        const encoded = image.encodeToBytes();
-        if (!encoded) throw new Error("Brush surface PNG encoding failed");
-        return sha256(encoded);
-      } finally {
-        image.delete();
-      }
+      const result = tree.canvasSurface(canvasId).command({ type: "encode-png" });
+      if (result.type !== "canvas-bytes") throw new Error("Brush surface PNG encoding failed");
+      return sha256(result.bytes);
     };
     const beforePixels = surfaceHash();
     if (options.mode === "draw") {
@@ -394,7 +389,7 @@ async function main(): Promise<void> {
         rootDirectory: options.rootDirectory,
         catalogApps: Object.keys(runtime.APPS).length,
         windows: 1,
-        canvasProfile: "skia",
+        canvasProfile: "drawing",
         pointerClassification: options.mode === "draw" ? "synthetic-router" : "none",
         initialDraftCount: before.length,
         inode: record.id,

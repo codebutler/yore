@@ -43,6 +43,7 @@ let local: LocalLoader | null = null;
 // Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
 // with the first one, and work waits for a surface still being attached.
 const surfaces = createSurfaceHost({
+  picture: (surface, value) => scope.postMessage({ type: "drawing-picture", surface, value }),
   trace: (text) => scope.postMessage({ type: "drawTrace", text }),
   pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
   failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
@@ -77,6 +78,12 @@ scope.onmessage = ({ data }) => {
   void (async () => {
     try {
       let result = 0;
+      if (data.type === "inspect") {
+        if (!vm?.inspectGlobals) throw new Error("wren: worker not initialized");
+        const globals = await vm.inspectGlobals();
+        scope.postMessage({ type: "result", id: data.id, result: 0, globals });
+        return;
+      }
       if (data.type === "replace") {
         if (!vm) throw new Error("wren: worker not initialized");
         const replaced = await vm.replaceMethods(data.target, data.source);

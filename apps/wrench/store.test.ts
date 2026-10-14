@@ -7,6 +7,22 @@ function seeded(): FormDoc {
 }
 
 describe("createWrenchStore", () => {
+  test("mobile rows are opt-in, editable, removable, and undoable", () => {
+    const store = createWrenchStore(seeded());
+    store.selection.set(["c_a"]);
+    expect(store.hasMobileOverride("text")).toBe(false);
+    expect(store.setMobileOverride("text", true)).toBeNull();
+    expect(store.hasMobileOverride("text")).toBe(true);
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).toContain("mobile:text");
+    expect(store.editProperty({ key: "mobile:text", value: "Phone", phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]!.mobile?.text).toBe("Phone");
+    expect(store.doc.get().controls[0]!.props.text).not.toBe("Phone");
+    expect(store.history.undo()).toBe(true);
+    expect(store.doc.get().controls[0]!.mobile?.text).not.toBe("Phone");
+    expect(store.setMobileOverride("text", false)).toBeNull();
+    expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).not.toContain("mobile:text");
+  });
+
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];
@@ -423,6 +439,15 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "F7" })).toEqual({ type: "view-code" });
     expect(wrenchKeyCommand({ ...base, key: "F7", shift: true })).toEqual({ type: "view-object" });
     expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
+  });
+
+  test("Ctrl/⌘+; runs the tests", () => {
+    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true })).toEqual({ type: "run-tests" });
+    expect(wrenchKeyCommand({ ...base, key: ";", meta: true })).toEqual({ type: "run-tests" });
+    // Like ⌘/Ctrl+\, it works from a Code tab (a test file is where you are).
+    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true, inText: true })).toEqual({
+      type: "run-tests",
+    });
   });
 
   test("VB6's debugging keys work even while typing", () => {

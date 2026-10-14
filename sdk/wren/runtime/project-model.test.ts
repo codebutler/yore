@@ -16,6 +16,11 @@ import {
   splitExts,
   splitList,
   addModule,
+  addTest,
+  removeTest,
+  renameTest,
+  setTestCode,
+  withoutTests,
   blankProject,
   codeOnlyProject,
   emptyProject,
@@ -94,6 +99,22 @@ describe("blank project / parse / serialize", () => {
       /relative resource path/,
     );
     expect(() => parseProject(text.replace("AAECAw==", "not base64"))).toThrow(/valid base64/);
+  });
+
+  test("text resources stay readable in YAML and return UTF-8 bytes", () => {
+    const help = "# Café\n\nPress **Start**.\n";
+    const text = serializeProject({
+      ...blankProject(),
+      resources: [{ name: "Help.md", text: help }],
+    });
+    expect(text).toContain("name: Help.md\n    text: |\n      # Café");
+    const saved = parseProject(text);
+    expect(saved.resources).toEqual([{ name: "Help.md", text: help }]);
+    expect(new TextDecoder().decode(projectResource(saved, "Help.md")!)).toBe(help);
+    expect(serializeProject(saved)).toBe(text);
+    expect(() => parseProject(text.replace("text: |", "base64: AA==\n    text: |"))).toThrow(
+      /either text or base64/,
+    );
   });
 
   test("a file of any other version is refused, never upgraded", () => {
@@ -198,7 +219,10 @@ describe("blank project / parse / serialize", () => {
         {
           name: "newNote",
           description: "Makes a note.",
-          args: [{ name: "text", type: "string" as const }],
+          args: [
+            { name: "text", type: "string" as const },
+            { name: "due", type: "string" as const, optional: true },
+          ],
           returns: "string" as const,
         },
       ],
@@ -215,7 +239,8 @@ describe("blank project / parse / serialize", () => {
     ]);
     expect(parseParams("text: str")).toContain("is not a type");
     expect(parseParams("a, a")).toContain("named twice");
-    expect(formatParams(app.verbs[0]!.args)).toBe("text: string");
+    expect(formatParams(app.verbs[0]!.args)).toBe("text: string, due?: string");
+    expect(parseParams("text: string, due?: string")).toEqual(app.verbs[0]!.args);
     expect(appSpecProblem({ ...app, verbs: [app.verbs[0]!, app.verbs[0]!] })).toContain(
       "Two verbs",
     );
@@ -632,5 +657,62 @@ describe("Records (F16 § 3)", () => {
     expect(() => pm.parseProject(pm.serializeProject(p))).toThrow(/are named "Todo"/);
     const clash = { ...pm.blankProject(), records: [{ ...todo, name: "Form1" }] };
     expect(() => pm.parseProject(pm.serializeProject(clash))).toThrow(/are named "Form1"/);
+  });
+});
+
+describe("tests section", () => {
+  test("a new project has no tests; addTest adds a starter file named Test1 and round-trips", () => {
+    const p = blankProject();
+    expect(p.tests).toEqual([]);
+    const { project, id } = addTest(p);
+    expect(id.startsWith("t_")).toBe(true);
+    expect(project.tests[0]).toMatchObject({ id, name: "Test1" });
+    expect(project.tests[0]!.code).toContain('import "wren-testie/testie" for Testie, Expect');
+    // PR 2 adds `import "system/testing" for TestRun, Fake` once that module exists.
+    const text = serializeProject(project);
+    expect(text).toContain("\ntests:\n  - id: " + id);
+    expect(parseProject(text)).toEqual(project);
+    // An empty section is left out of the file.
+    expect(serializeProject(p)).not.toContain("tests:");
+  });
+  test("test names share the project's class namespace; rename follows the class line", () => {
+    const { project, id } = addTest(blankProject());
+    expect(() => renameTest(project, id, "Form1")).toThrow();
+    const renamed = renameTest(setTestCode(project, id, "class Test1 {\n}\n"), id, "ScoreTest");
+    expect(renamed.tests[0]).toMatchObject({ name: "ScoreTest", code: "class ScoreTest {\n}\n" });
+    expect(removeTest(renamed, id).tests).toEqual([]);
+  });
+  test("the project format is 12; a version 11 file is refused", () => {
+    expect(PROJECT_VERSION).toBe(12);
+    expect(() => parseProject("version: 11\nproject: {}\nforms: []\n")).toThrow(WRONG_VERSION);
+  });
+  test("projectSource leaves tests out: they compile only in a test VM", () => {
+    const { project, id } = addTest(blankProject());
+    const code = project.tests[0]!.code;
+    const src = projectSource(project);
+    expect(src.units.map((u) => u.id)).not.toContain(id);
+    expect(src.source).not.toContain(code);
+    expect(src.source).not.toContain("Testie");
+  });
+  test("shareProject keeps an unchanged test's identity", () => {
+    const { project } = addTest(blankProject());
+    const copy = parseProject(serializeProject(project));
+    expect(shareProject(project, copy)).toBe(project);
+  });
+  test("withoutTests drops tests and snapshot resources for a made app, leaving the input alone", () => {
+    const { project } = addTest(blankProject());
+    const withRes: ProjectDoc = {
+      ...project,
+      resources: [
+        { name: "help.md", text: "# Help" },
+        { name: "snapshots/board.png", base64: "AAAA" },
+      ],
+    };
+    const made = withoutTests(withRes);
+    expect(made.tests).toEqual([]);
+    expect(made.resources?.map((r) => r.name)).toEqual(["help.md"]);
+    expect(withRes.tests).toHaveLength(1);
+    expect(withRes.resources).toHaveLength(2);
+    expect(serializeProject(made)).not.toContain("tests:");
   });
 });

@@ -4,6 +4,6 @@ import { Widget } from "../widgets/widget.ts";
 export class WindowResizeHandle extends Widget {
   constructor() {
     super("window-resize");
-    this.touchAction("none");
+    this.ownsTouch();
   }
 }

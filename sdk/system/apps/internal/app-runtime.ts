@@ -6,7 +6,6 @@ import type {
   AppCatalogVerbMetadata,
   AppFactoryContext,
   AppInstance,
-  AppContextItem,
   AppManifest,
   AppModule,
   AppProcessScope,
@@ -92,6 +91,7 @@ export function createAppRuntime({
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
+  const providedOwners = new Map<string, string>();
 
   const projectVerbs = (
     verbs: AppManifest["verbs"],
@@ -220,42 +220,26 @@ export function createAppRuntime({
     });
   };
   // ── Dynamic (synthetic) registration ─────────────────────────────────
-  // Runtime-generated apps — Wren droplets (sdk/wren/droplets.js) —
-  // register here instead of shipping a manifest file. The entry shape is
-  // identical to a static manifest; everything downstream (openApp,
-  // appsByCategory → /Apps listing → Start menu, file-opener creator
-  // lookup, process records) works unmodified because it all reads APPS
-  // at call time. Callers own VFS invalidation (the registry doesn't know
-  // which listing paths an entry surfaces under) and must killApp(id)
-  // before unregistering a running app.
-  function registerDynamicApp(
-    id: string,
-    manifest: {
-      label: string;
-      kind: string;
-      category: string;
-      icon: string;
-      fileIcon: string;
-      description: string;
-      module: () => Promise<{
-        create: () =>
-          | {
-              show: () => Promise<void>;
-              hide: () => void;
-              isVisible: () => boolean;
-              openFile(entry: unknown): Promise<void>;
-              openUrl?(url: string | URL, params?: unknown): unknown;
-              onQuit: () => void;
-            }
-          // A visual kind (wallpaper or saver): started and stopped.
-          | { start: () => void; stop: () => void; isActive: () => boolean };
-      }>;
-      contextItems?: () => readonly AppContextItem[];
-    } & Pick<
-      AppManifest,
-      "scheme" | "opens" | "openExts" | "creates" | "packages" | "verbs" | "events" | "scripting"
-    >,
-  ) {
+  // Installed-file discovery owns provided rows by path. Droplets use
+  // dynamic rows for scripts outside the installed app folders. Both feed
+  // launch, Start, file handlers, and process records through APPS. Callers
+  // must kill a running app before removing its registration.
+  function registerProvidedApp(id: string, manifest: AppManifest, owner: string) {
+    if (!id || !manifest || !owner)
+      throw new Error("registerProvidedApp: id, manifest and owner required");
+    if (APPS[id] && providedOwners.get(id) !== owner)
+      throw new Error("registerProvidedApp: app id already registered: " + id);
+    APPS[id] = { ...manifest };
+    providedOwners.set(id, owner);
+    notifyProcessesChanged();
+  }
+  function unregisterProvidedApp(id: string, owner: string) {
+    if (providedOwners.get(id) !== owner) return;
+    providedOwners.delete(id);
+    delete APPS[id];
+    notifyProcessesChanged();
+  }
+  function registerDynamicApp(id: string, manifest: AppManifest) {
     if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
     if (APPS[id] && !APPS[id]._dynamic) {
       throw new Error("registerDynamicApp: id collides with a static app: " + id);
@@ -1004,6 +988,32 @@ export function createAppRuntime({
     }
   }
 
+  // Ending an app because its source is going away with the desktop (an app
+  // provider's session ending at shutdown): no prompts, no cancel, but its
+  // onQuit() is awaited before its windows are released, so an editor's last
+  // save lands. killApp, by contrast, releases them at once — a document's
+  // final flush then finds its editor already retired.
+  async function retireApp(id: string) {
+    assertLive();
+    const rec = processes.get(id) ?? constructingRecords.get(id);
+    if (!rec || rec.tearingDown || quiescingRecords.has(rec)) return;
+    const failures: unknown[] = [];
+    try {
+      await retireInstance(rec);
+    } catch (error) {
+      failures.push(error);
+    }
+    if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
+      try {
+        rec.instance?.stop?.();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (!disposed) discardRecord(id, rec, rec.instance, false, failures);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Application retirement failed");
+  }
+
   // Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
   // tear everything down regardless of what the module did. The escape
   // hatch for a wedged app (Monitor's Kill button).
@@ -1682,7 +1692,7 @@ export function createAppRuntime({
     const cat = entry.category || entry.kind;
     const base = CATEGORY_PATHS[cat];
     if (!base) return null; // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
-    return base + entry.label + ".app";
+    return entry.installedPath ?? base + entry.label + ".app";
   }
 
   // Flat list of every `creates` entry across the registry, paired with
@@ -1821,6 +1831,8 @@ export function createAppRuntime({
   return {
     APPS,
     registerDynamicApp,
+    registerProvidedApp,
+    unregisterProvidedApp,
     unregisterDynamicApp,
     captureProcessScope,
     getProc,
@@ -1833,6 +1845,7 @@ export function createAppRuntime({
     quitApp,
     maybeQuit,
     killApp,
+    retireApp,
     replaceAppModuleForDevelopment,
     listRunningProcesses,
     registerService,

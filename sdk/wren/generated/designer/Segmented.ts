@@ -205,6 +205,10 @@ export const SegmentedDesign: DesignerControl = {
           label: "Pill",
         },
         {
+          value: "pill-xs",
+          label: "Pill xs",
+        },
+        {
           value: "strip",
           label: "Strip",
         },

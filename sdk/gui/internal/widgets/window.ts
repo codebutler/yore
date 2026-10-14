@@ -4,9 +4,10 @@ import type {
   MountedWidgetTree,
   WidgetId,
   WidgetMountOptions,
+  WindowKeyHandler,
 } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
+import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
@@ -32,10 +33,8 @@ import type {
   WindowFrameGeometry,
   WindowFrameIdentity,
   WindowFrameRect,
-  WindowFrameKeyHandler,
   WindowFrameOptions,
   WindowFramePaperAppearance,
-  WindowFrameContextSample,
   WindowFramePositionClamp,
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
@@ -55,6 +54,7 @@ import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
@@ -101,10 +101,10 @@ export interface WindowKeySample {
 
 /** A right-click on the window's frame (`Window.onContextMenu`): where, on the page. */
 export interface WindowContextSample {
-  /** The pointer's x on the page. */
-  readonly clientX: number;
-  /** The pointer's y on the page. */
-  readonly clientY: number;
+  /** Where the pointer was, in pixels from the left of the page. */
+  readonly x: number;
+  /** Where the pointer was, in pixels from the top of the page. */
+  readonly y: number;
   /**
    * Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that
    * runs the handler honours it after the handler returns.
@@ -581,8 +581,13 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
    * ```
    */
-  show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
-    return this.present(owner, { sheet: false, center: false }, signal, drawing);
+  show(
+    owner: Window | null = null,
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+  ): this {
+    return this.present(owner, { sheet: false, center: false }, signal, drawing, program);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -592,6 +597,7 @@ export class Window extends WindowBody {
     how: { readonly sheet: boolean; readonly center: boolean },
     signal?: AbortSignal,
     drawing?: DrawingThread,
+    program?: ProgramContext,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
     if (signal && this.#frame.lifecycle !== "mounted") {
@@ -604,6 +610,7 @@ export class Window extends WindowBody {
     if (!presenter) throw new Error("there is no desktop to show the window on");
     presenter.present(this, {
       owner,
+      ...(program ? { program } : {}),
       title: this.#label,
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,
@@ -872,7 +879,7 @@ export class Window extends WindowBody {
 
   #identityGroup: string | null = null;
 
-  #keyHandler: WindowFrameKeyHandler | null = null;
+  #keyHandler: WindowKeyHandler | null = null;
 
   /**
    * Hears every key pressed while the window is active, before its content
@@ -893,7 +900,7 @@ export class Window extends WindowBody {
     return this.#setKeyHandler(
       handler &&
         ((info) => {
-          let consumed = false;
+          let response: WidgetEventResponse | undefined;
           handler({
             key: info.key,
             code: info.code ?? "",
@@ -903,19 +910,21 @@ export class Window extends WindowBody {
             shift: info.shift,
             inText: info.inText,
             inLocalControl: info.inLocalControl ?? false,
-            preventDefault: () => info.preventDefault(),
+            preventDefault: () => {
+              if (response?.type !== "consume") response = { type: "prevent-default" };
+            },
             consume: () => {
-              consumed = true;
+              response = { type: "consume" };
             },
           });
-          return consumed;
+          return response;
         }),
     );
   }
 
-  #setKeyHandler(handler: WindowFrameKeyHandler | null): this {
+  #setKeyHandler(handler: WindowKeyHandler | null): this {
     this.#keyHandler = handler;
-    this.#command({ type: "set-key-handler", handler });
+    this.#frame.setKeyHandler(handler);
     return this;
   }
 
@@ -930,7 +939,7 @@ export class Window extends WindowBody {
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const handler = mark as WindowFrameKeyHandler | null;
+    const handler = mark as WindowKeyHandler | null;
     if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
   }
 
@@ -1219,13 +1228,20 @@ export class Window extends WindowBody {
   }
 
   #frameContextMenu(handler: (sample: WindowContextSample) => void): Dispose {
-    const sink = (sample: WindowFrameContextSample) =>
-      handler({
-        clientX: sample.clientX,
-        clientY: sample.clientY,
-        preventDefault: () => sample.preventDefault(),
-      });
-    const result = this.#command({ type: "on-context-menu", handler: sink });
+    const result = this.#command({
+      type: "on-context-menu",
+      handler: (sample) => {
+        let response: WidgetEventResponse | undefined;
+        handler({
+          x: sample.x,
+          y: sample.y,
+          preventDefault: () => {
+            response = { type: "prevent-default" };
+          },
+        });
+        return response;
+      },
+    });
     return result.type === "dispose" ? result.dispose : () => {};
   }
 

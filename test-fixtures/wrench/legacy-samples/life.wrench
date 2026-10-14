@@ -1,0 +1,144 @@
+version: 12
+project:
+  name: Life
+  description: "A wallpaper: Conway's Game of Life on the desktop's own grid, its windows walls of living cells."
+  defaultTarget: life
+  icon: bug
+  app:
+    entries:
+      - id: life
+        label: Life
+        kind: wallpaper
+        category: wallpaper
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Life
+      width: 400
+      height: 300
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_field
+        type: Canvas
+        name: field
+        x: 0
+        y: 0
+        width: 400
+        height: 300
+        tabIndex: 0
+        handlers:
+          Paint: fieldPaint
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+      import "std/timers" for Timers
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "system/screen" for Screen
+      import "random" for Random
+
+      // Conway's Game of Life on the desktop's grid. Made (Project Properties
+      // ▸ App ▸ Type: Wallpaper), it runs behind the windows, and everything
+      // standing on the desktop is a wall of living cells: it feeds life into
+      // the open desktop, and dragging a window reshapes the field. Run shows
+      // it in a window, where nothing stands on it.
+      class Life is Form {
+        _cell as Num
+        _cols as Num
+        _rows as Num
+        _random as Random
+        _paint as Paint
+        _alive as List(of Num)
+        _walls as List(of Num)
+        _next as List(of Num)
+        _onDesktop as Bool or Null
+
+        formLoad(e as FormLoadEvent) {
+          _cell = Screen.cell()
+          _cols = 0
+          _rows = 0
+          _random = Random.new()
+          _paint = Paint.new().color(Color.accent).alpha(0.5)
+          Timers.every(110) { step_() }
+        }
+
+        // Paint draws the cells that live in the open, and learns the size.
+        fieldPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          var cols = (p.width / _cell).ceil
+          var rows = (p.height / _cell).ceil
+          if (cols != _cols || rows != _rows) seed_(cols, rows)
+          p.clear()
+          for (y in 0..._rows) {
+            for (x in 0..._cols) {
+              var i = y * _cols + x
+              if (_alive[i] == 1 && _walls[i] == 0) {
+                p.drawRect(x * _cell + 1, y * _cell + 1, _cell - 2, _cell - 2, _paint)
+              }
+            }
+          }
+        }
+
+        seed_(cols as Num, rows as Num) {
+          _cols = cols
+          _rows = rows
+          _alive = List.filled(cols * rows, 0)
+          _next = List.filled(cols * rows, 0)
+          _walls = List.filled(cols * rows, 0)
+          for (i in 0...cols * rows) {
+            if (_random.float() < 0.32) _alive[i] = 1
+          }
+          _onDesktop = null
+        }
+
+        // What stands on the desktop now: its cells are walls, always alive.
+        // In a window the desktop's rectangles are not the field's.
+        markWalls_() {
+          for (i in 0..._walls.count) _walls[i] = 0
+          if (_onDesktop == null) _onDesktop = Screen.width() <= _cols * _cell
+          if (!_onDesktop) return
+          for (r in Screen.obstacles()) {
+            var left = (r.left / _cell).floor.max(0)
+            var right = ((r.left + r.width) / _cell).ceil.min(_cols)
+            var top = (r.top / _cell).floor.max(0)
+            var bottom = ((r.top + r.height) / _cell).ceil.min(_rows)
+            for (y in top...bottom) {
+              for (x in left...right) {
+                _walls[y * _cols + x] = 1
+                _alive[y * _cols + x] = 1
+              }
+            }
+          }
+        }
+
+        // One generation, the field wrapping at its edges.
+        step_() {
+          if (_cols == 0) return
+          markWalls_()
+          var cols = _cols
+          var rows = _rows
+          var c = _alive
+          for (y in 0...rows) {
+            var up = ((y - 1 + rows) % rows) * cols
+            var mid = y * cols
+            var down = ((y + 1) % rows) * cols
+            for (x in 0...cols) {
+              var l = (x - 1 + cols) % cols
+              var r = (x + 1) % cols
+              var n = c[up + l] + c[up + x] + c[up + r] + c[mid + l] + c[mid + r] + c[down + l] + c[down + x] + c[down + r]
+              var i = mid + x
+              _next[i] = _walls[i] == 1 || n == 3 || (n == 2 && c[i] == 1) ? 1 : 0
+            }
+          }
+          _alive = _next
+          _next = c
+          field.refresh()
+        }
+      }
+modules: []

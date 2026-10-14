@@ -12,6 +12,7 @@ import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { Box } from "../../../gui/toolkit.ts";
+import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -28,6 +29,29 @@ function another(
 }
 
 describe("the Toolbox's controls are the toolkit widgets", () => {
+  test("TerminalSurface is inert with a steady cursor only in the designer", () => {
+    const type = BUILTIN_CONTROLS.type("TerminalSurface");
+    const props = type.defaultProps("terminal1");
+    const designed = type.build("design", props);
+    const running = type.build("run", props);
+    try {
+      expect(widgetDesignMode(designed.widget)).toBe(true);
+      expect(designed.widget.snapshot().state.semantics.inert).toBe(true);
+      expect(designed.widget.snapshot().state.content.terminalSurface).toEqual({
+        mode: "interactive",
+        cursorBlink: false,
+      });
+      expect(widgetDesignMode(running.widget)).toBe(false);
+      expect(running.widget.snapshot().state.semantics.inert).toBeUndefined();
+      expect(running.widget.snapshot().state.content.terminalSurface).toEqual({
+        mode: "interactive",
+      });
+    } finally {
+      designed.dispose();
+      running.dispose();
+    }
+  });
+
   test("every type builds from its defaults, in the designer and at run time", () => {
     expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
     for (const kind of CONTROL_TYPES) {

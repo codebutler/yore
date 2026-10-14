@@ -44,6 +44,7 @@ import {
   PROJECT_VERSION,
   addForm as addFormTo,
   addModule as addModuleTo,
+  addTest as addTestTo,
   addRecord as addRecordTo,
   addUserControl as addUserControlTo,
   recordById,
@@ -57,13 +58,18 @@ import {
   removeForm as removeFormFrom,
   removeModule as removeModuleFrom,
   renameModule as renameModuleIn,
+  removeTest as removeTestFrom,
+  renameTest as renameTestIn,
   serializeProject,
   setModuleCode as withModuleCode,
+  setTestCode as withTestCode,
+  testById,
   setProjectInfo,
   shareProject,
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
+  type ProjectResource,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
@@ -72,6 +78,20 @@ import {
   type WrenchStore,
   type WrenchStoreOptions,
 } from "./store.ts";
+
+function resourceFromBytes(name: string, bytes: Uint8Array, asText: boolean): ProjectResource {
+  if (asText) {
+    try {
+      return { name, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      // An imported file with invalid UTF-8 remains a binary resource.
+    }
+  }
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return { name, base64: btoa(binary) };
+}
 
 /** The project window itself; editor windows have keys of their own. */
 export const MAIN_WINDOW = "main";
@@ -150,6 +170,9 @@ export interface ProjectStore {
   /** The project's UserControls (F15), each with its designer store. */
   readonly userControls: ReadSignal<readonly FormEntry[]>;
   readonly modules: ReadSignal<readonly ModuleDoc[]>;
+  /** The project's test files: a module's shape, run by Run Tests, left
+   *  out of a made app. */
+  readonly tests: ReadSignal<readonly ModuleDoc[]>;
   /** The project's Records (F16 § 3). */
   readonly records: ReadSignal<readonly RecordUnit[]>;
   readonly info: ReadSignal<ProjectInfo>;
@@ -213,6 +236,9 @@ export interface ProjectStore {
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
   addModule(): string;
+  /** A new test file, its code tab opened; its id (nothing while running
+   *  or read-only). */
+  addTest(): string;
   /** A new, empty Record; its id (nothing while running or read-only). */
   addRecord(): string;
   removeRecord(recordId: string): void;
@@ -235,6 +261,12 @@ export interface ProjectStore {
   /** Refused (a message) while the program runs or the copy is read only. */
   removeForm(formId: string): string | null;
   removeModule(moduleId: string): void;
+  removeTest(testId: string): void;
+  /** Rename a test file (name and class line): null, or why it cannot be. */
+  renameTest(testId: string, name: string): string | null;
+  testCode(testId: string): ReadSignal<string>;
+  /** A test file's code; editable while the program runs, as a module's is. */
+  setTestCode(testId: string, code: string): void;
   /** Refused (a message) as removeForm is. Its placed instances stay, drawn
    *  as placeholders. */
   removeUserControl(id: string): string | null;
@@ -303,6 +335,7 @@ export function createProjectStore(
   const formEntries = computed(() => entries.get().filter((e) => e.kind === "form"));
   const userControlEntries = computed(() => entries.get().filter((e) => e.kind === "usercontrol"));
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
+  const tests = signal<readonly ModuleDoc[]>(initial.tests);
   const records = signal<readonly RecordUnit[]>(initial.records);
   const resources = signal<ProjectDoc["resources"]>(initial.resources);
   const info = signal<ProjectInfo>(initial.project);
@@ -400,6 +433,7 @@ export function createProjectStore(
       project: info.get(),
       forms: formEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
+      tests: tests.get(),
       userControls: assembledUserControls(),
       records: records.get(),
       ...(resources.get()?.length ? { resources: resources.get() } : {}),
@@ -566,6 +600,8 @@ export function createProjectStore(
         }
       for (const m of untrack(() => modules.get()))
         if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
+      for (const t of untrack(() => tests.get()))
+        if (!next.tests.some((n) => n.id === t.id)) closeTabsOf(t.id);
       for (const record of untrack(() => records.get()))
         if (!next.records.some((nextRecord) => nextRecord.id === record.id)) closeTabsOf(record.id);
       for (const resource of untrack(() => resources.get()) ?? [])
@@ -575,6 +611,7 @@ export function createProjectStore(
       if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
         lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
+      tests.set(next.tests);
       records.set(next.records);
       resources.set(next.resources);
       info.set(next.project);
@@ -598,6 +635,7 @@ export function createProjectStore(
 
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
+    tests.set(next.tests);
     records.set(next.records);
     resources.set(next.resources);
     info.set(next.project);
@@ -609,6 +647,7 @@ export function createProjectStore(
     forms: formEntries,
     userControls: userControlEntries,
     modules,
+    tests,
     records,
     info,
     libraries,
@@ -671,6 +710,7 @@ export function createProjectStore(
       const known = new Set([
         ...untrack(() => entries.get()).map((e) => e.id),
         ...untrack(() => modules.get()).map((m) => m.id),
+        ...untrack(() => tests.get()).map((t) => t.id),
         ...untrack(() => records.get()).map((r) => r.id),
       ]);
       const resourceNames = new Set(untrack(() => resources.get())?.map((r) => r.name) ?? []);
@@ -777,6 +817,13 @@ export function createProjectStore(
       open({ id: codeTabId(id), kind: "code", unit: id });
       return id;
     },
+    addTest() {
+      if (runningFlag.get() || readOnlyFlag.get()) return "";
+      const { project: next, id } = addTestTo(untrack(assemble));
+      editProject(next);
+      open({ id: codeTabId(id), kind: "code", unit: id });
+      return id;
+    },
     removeForm(formId) {
       if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change the project.";
@@ -819,6 +866,31 @@ export function createProjectStore(
       if (runningFlag.get() || readOnlyFlag.get()) return;
       closeTabsOf(moduleId);
       editProject(removeModuleFrom(untrack(assemble), moduleId));
+    },
+    removeTest(testId) {
+      if (runningFlag.get() || readOnlyFlag.get()) return;
+      closeTabsOf(testId);
+      editProject(removeTestFrom(untrack(assemble), testId));
+    },
+    renameTest(testId, name) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      try {
+        const next = renameTestIn(untrack(assemble), testId, name, options.reservedNames);
+        if (next !== untrack(assemble)) editProject(next);
+        return null;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    },
+    testCode: (testId) => computed(() => tests.get().find((t) => t.id === testId)?.code ?? ""),
+    // Code stays editable while the program runs (Edit and Continue).
+    setTestCode(testId, code) {
+      if (readOnlyFlag.get()) return;
+      const current = untrack(assemble);
+      if (!testById(current, testId)) return;
+      const next = withTestCode(current, testId, code);
+      if (next !== current) editProject(next);
     },
     setRenameEngine(engine) {
       renameEngine = engine;
@@ -866,12 +938,12 @@ export function createProjectStore(
       )
         return "Choose a plain resource file name.";
       if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 32768)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
       editProject({
         ...current,
-        resources: [...(current.resources ?? []), { name, base64: btoa(binary) }],
+        resources: [
+          ...(current.resources ?? []),
+          resourceFromBytes(name, bytes, name.toLowerCase().endsWith(".md")),
+        ],
       });
       return null;
     },
@@ -885,19 +957,14 @@ export function createProjectStore(
       if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change a resource.";
       const current = untrack(assemble);
-      const resources = current.resources;
-      if (!resources?.some((resource) => resource.name === name))
-        return `There is no resource named ${name}.`;
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 32768)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-      const base64 = btoa(binary);
-      if (resources.find((resource) => resource.name === name)?.base64 === base64) return null;
+      const resources = current.resources ?? [];
+      const previous = resources.find((resource) => resource.name === name);
+      if (!previous) return `There is no resource named ${name}.`;
+      const replacement = resourceFromBytes(name, bytes, previous.text !== undefined);
+      if (previous.text === replacement.text && previous.base64 === replacement.base64) return null;
       editProject({
         ...current,
-        resources: resources.map((resource) =>
-          resource.name === name ? { name, base64 } : resource,
-        ),
+        resources: resources.map((resource) => (resource.name === name ? replacement : resource)),
       });
       return null;
     },
@@ -938,12 +1005,14 @@ export function createProjectStore(
       for (const id of before.keys()) if (!designed.some((f) => f.id === id)) dropStore(id);
       entries.set(kept);
       modules.set(next.modules);
+      tests.set(next.tests);
       records.set(next.records);
       resources.set(next.resources);
       info.set(next.project);
       const units = new Set([
         ...designed.map((f) => f.id),
         ...next.modules.map((m) => m.id),
+        ...next.tests.map((t) => t.id),
         ...next.records.map((r) => r.id),
       ]);
       const left = tabs.get().filter((t) => units.has(t.unit));
@@ -1036,6 +1105,8 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setFormulaText: (objectId, key, text, label) =>
       now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),
+    setMobileOverride: (key, enabled) => now().setMobileOverride(key, enabled),
+    hasMobileOverride: (key) => now().hasMobileOverride(key),
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),
     resizeForm: (width, height) => now().resizeForm(width, height),

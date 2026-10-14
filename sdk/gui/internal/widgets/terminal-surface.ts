@@ -1,5 +1,5 @@
-// Semantic byte-duplex terminal. The renderer privately owns xterm.js or
-// Ghostty and exposes only ordinary terminal values and actions.
+// Semantic byte-duplex terminal. A shared VT session owns terminal state;
+// each renderer paints its closed grid and projects host input.
 
 import type {
   RenderResult,
@@ -59,9 +59,11 @@ export interface TerminalKeySample extends TerminalKey {
  * @wren-category Engines
  */
 export class TerminalSurface extends Widget {
+  readonly #options: TerminalSurfaceOptions;
   /** A terminal; an interactive one if no options are given. */
   constructor(options: TerminalSurfaceOptions = { mode: "interactive" }) {
     super("terminal-surface");
+    this.#options = options;
     this.content({ terminalSurface: options });
     this.grow().minW(0).minH(0).relative().clip();
     // Tab belongs to the guest shell (completion), not to focus traversal.
@@ -74,6 +76,14 @@ export class TerminalSurface extends Widget {
     // A Tab stop in its own right: its focusable input is private to the
     // renderer, which forwards traversal focus there.
     this.focusStop();
+  }
+
+  /** In a designer the surface is inert, and its cursor does not blink. */
+  protected override designModeChanged(value: boolean): void {
+    this.content({
+      terminalSurface: value ? { ...this.#options, cursorBlink: false } : this.#options,
+    });
+    this.inert(value);
   }
 
   #command(action: TerminalSurfaceAction): RenderResult | undefined {

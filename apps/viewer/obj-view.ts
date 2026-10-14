@@ -1,0 +1,59 @@
+// View a Wavefront OBJ as an ordinary document. MeshView owns its worker,
+// orbit gesture and rendering; Viewer only loads the file and supplies chrome.
+import {
+  Box,
+  EmptyState,
+  MeshView,
+  StatusBar,
+  Text,
+  signal,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
+import { readBlob } from "../../sdk/system/files.ts";
+
+export function mountObjViewer(window: Window) {
+  const { mesh, error, status } = mountView(window, () => {
+    const mesh = new MeshView()
+      .grow()
+      .minH(0)
+      .camera(11.5)
+      .orientation(0, 0.35)
+      .material(0.85, 0.42, 0.28)
+      .spin(0.6);
+    const error = new EmptyState().hidden();
+    const status = signal("Wavefront OBJ · Drag to orbit");
+    const content = new Box().flexCol().grow().minH(0).child(mesh).child(error);
+    window
+      .fill()
+      .minH(0)
+      .child(content)
+      .child(new StatusBar().child(new Text().selectable().bindText(status)));
+    return { root: window, mesh, error, status };
+  });
+  let loadSeq = 0;
+  return {
+    async loadPath(path: string): Promise<void> {
+      const seq = ++loadSeq;
+      status.set("Loading model…");
+      try {
+        const bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
+        if (seq !== loadSeq) return;
+        mesh.obj(bytes);
+        mesh.hidden(false);
+        error.hidden();
+        status.set(
+          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes · Drag to orbit`,
+        );
+      } catch (failure) {
+        if (seq !== loadSeq) return;
+        mesh.hidden();
+        error.text(`Couldn't open this OBJ — ${String(failure)}`).hidden(false);
+        status.set("Couldn't open model");
+      }
+    },
+    dispose(): void {
+      loadSeq++;
+    },
+  };
+}

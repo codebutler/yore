@@ -25,6 +25,7 @@
 
 import type { JsonValue } from "../std/json-value.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
+import type { ProgramContext } from "../std/program-context.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 
 /** A window that loads once, shows (or shows as a dialog) and closes. */
@@ -68,9 +69,14 @@ export class Form extends Window {
   }
 
   /** Shows the form, loading it first. The code after it runs at once. */
-  override show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
+  override show(
+    owner: Window | null = null,
+    signal?: AbortSignal,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+  ): this {
     this.load();
-    return this.present(owner, { sheet: false, center: true }, signal, drawing);
+    return this.present(owner, { sheet: false, center: true }, signal, drawing, program);
   }
 
   /**

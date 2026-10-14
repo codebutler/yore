@@ -1,0 +1,1295 @@
+version: 12
+project:
+  name: Clock
+  description: Analog and digital clock with a month calendar.
+  keywords:
+    - clock
+    - time
+    - calendar
+    - date
+    - month
+    - watch
+    - analog
+    - digital
+  defaultTarget: clock
+  icon: clock
+  app:
+    verbs:
+      - name: now
+        description: Return the current desktop date and time.
+        args: []
+        returns: record
+    entries:
+      - id: clock
+        label: Clock
+        kind: app
+        category: accessories
+        startup: f_clock
+forms:
+  - id: f_clock
+    form:
+      name: ClockForm
+      text: Clock
+      width: 240
+      height: 406
+      resizable: false
+      minimizable: false
+      maximizable: false
+      utility: true
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+        Unload: formUnload
+      mobile:
+        height: 784
+        width: 390
+    controls:
+      - id: c_body
+        type: Box
+        name: body
+        x: 0
+        y: 0
+        width: 240
+        height: 406
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 8
+          heightSizing: fill
+          items: center
+          padding: 14
+          foreground: foreground@0.9
+          widthSizing: fill
+        mobile:
+          gap: 18
+          height: 784
+          justify: around
+          padding: 20
+          width: 390
+      - id: c_face
+        type: AnalogClock
+        name: face
+        width: 180
+        height: 180
+        tabIndex: 1
+        parent: c_body
+        props: {}
+        mobile:
+          height: 304
+          width: 304
+      - id: c_readout
+        type: Box
+        name: readout
+        width: 212
+        height: 42
+        tabIndex: 2
+        parent: c_body
+        props:
+          flow: column
+          items: center
+          widthSizing: fill
+        mobile:
+          height: 60
+          width: 350
+      - id: c_digital
+        type: Text
+        name: digital
+        width: 212
+        height: 25
+        tabIndex: 3
+        parent: c_readout
+        props:
+          text: "12:00:00 PM"
+          font: default 22px
+          foreground: accent@0.95
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          font: default 32px
+          height: 36
+          width: 350
+      - id: c_datetext
+        type: Text
+        name: dateText
+        width: 212
+        height: 17
+        tabIndex: 4
+        parent: c_readout
+        props:
+          text: Oct 12, 2003
+          foreground: foreground@0.7
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          font: default 18px
+          height: 24
+          width: 350
+      - id: c_calendar
+        type: Box
+        name: calendar
+        width: 212
+        height: 150
+        tabIndex: 5
+        parent: c_body
+        props:
+          flow: column
+          widthSizing: fill
+        mobile:
+          height: 230
+          width: 350
+      - id: c_header
+        type: Box
+        name: header
+        width: 212
+        height: 22
+        tabIndex: 6
+        parent: c_calendar
+        props:
+          flow: row
+          foreground: accent@0.9
+          items: center
+          justify: between
+          widthSizing: fill
+        mobile:
+          height: 24
+          width: 350
+      - id: c_previous
+        type: Button
+        name: previous
+        width: 28
+        height: 22
+        tabIndex: 7
+        parent: c_header
+        handlers:
+          Click: previousClick
+        props:
+          text: "‹"
+          tag: previous
+      - id: c_monthtitle
+        type: Text
+        name: monthTitle
+        width: 156
+        height: 22
+        tabIndex: 8
+        parent: c_header
+        props:
+          text: October 2003
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          width: 294
+      - id: c_next
+        type: Button
+        name: next
+        width: 28
+        height: 22
+        tabIndex: 9
+        parent: c_header
+        handlers:
+          Click: nextClick
+        props:
+          text: "›"
+          tag: next
+      - id: c_calendargrid
+        type: Box
+        name: calendarGrid
+        width: 212
+        height: 100
+        tabIndex: 10
+        parent: c_calendar
+        props:
+          flow: grid
+          gap: 1
+          gridColumns: 7
+          widthSizing: fill
+        mobile:
+          height: 192
+          width: 350
+      - id: c_weekday0
+        type: Text
+        name: weekday0
+        width: 29
+        height: 14
+        tabIndex: 11
+        parent: c_calendargrid
+        props:
+          text: S
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday1
+        type: Text
+        name: weekday1
+        width: 29
+        height: 14
+        tabIndex: 12
+        parent: c_calendargrid
+        props:
+          text: M
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday2
+        type: Text
+        name: weekday2
+        width: 29
+        height: 14
+        tabIndex: 13
+        parent: c_calendargrid
+        props:
+          text: T
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday3
+        type: Text
+        name: weekday3
+        width: 29
+        height: 14
+        tabIndex: 14
+        parent: c_calendargrid
+        props:
+          text: W
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday4
+        type: Text
+        name: weekday4
+        width: 29
+        height: 14
+        tabIndex: 15
+        parent: c_calendargrid
+        props:
+          text: T
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday5
+        type: Text
+        name: weekday5
+        width: 29
+        height: 14
+        tabIndex: 16
+        parent: c_calendargrid
+        props:
+          text: F
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_weekday6
+        type: Text
+        name: weekday6
+        width: 29
+        height: 14
+        tabIndex: 17
+        parent: c_calendargrid
+        props:
+          text: S
+          foreground: accent@0.8
+          group: weekdays
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day0
+        type: Text
+        name: day0
+        width: 29
+        height: 16
+        tabIndex: 18
+        parent: c_calendargrid
+        props:
+          text: "28"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day1
+        type: Text
+        name: day1
+        width: 29
+        height: 16
+        tabIndex: 19
+        parent: c_calendargrid
+        props:
+          text: "29"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day2
+        type: Text
+        name: day2
+        width: 29
+        height: 16
+        tabIndex: 20
+        parent: c_calendargrid
+        props:
+          text: "30"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day3
+        type: Text
+        name: day3
+        width: 29
+        height: 16
+        tabIndex: 21
+        parent: c_calendargrid
+        props:
+          text: "1"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day4
+        type: Text
+        name: day4
+        width: 29
+        height: 16
+        tabIndex: 22
+        parent: c_calendargrid
+        props:
+          text: "2"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day5
+        type: Text
+        name: day5
+        width: 29
+        height: 16
+        tabIndex: 23
+        parent: c_calendargrid
+        props:
+          text: "3"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day6
+        type: Text
+        name: day6
+        width: 29
+        height: 16
+        tabIndex: 24
+        parent: c_calendargrid
+        props:
+          text: "4"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day7
+        type: Text
+        name: day7
+        width: 29
+        height: 16
+        tabIndex: 25
+        parent: c_calendargrid
+        props:
+          text: "5"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day8
+        type: Text
+        name: day8
+        width: 29
+        height: 16
+        tabIndex: 26
+        parent: c_calendargrid
+        props:
+          text: "6"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day9
+        type: Text
+        name: day9
+        width: 29
+        height: 16
+        tabIndex: 27
+        parent: c_calendargrid
+        props:
+          text: "7"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day10
+        type: Text
+        name: day10
+        width: 29
+        height: 16
+        tabIndex: 28
+        parent: c_calendargrid
+        props:
+          text: "8"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day11
+        type: Text
+        name: day11
+        width: 29
+        height: 16
+        tabIndex: 29
+        parent: c_calendargrid
+        props:
+          text: "9"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day12
+        type: Text
+        name: day12
+        width: 29
+        height: 16
+        tabIndex: 30
+        parent: c_calendargrid
+        props:
+          text: "10"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day13
+        type: Text
+        name: day13
+        width: 29
+        height: 16
+        tabIndex: 31
+        parent: c_calendargrid
+        props:
+          text: "11"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day14
+        type: Text
+        name: day14
+        width: 29
+        height: 16
+        tabIndex: 32
+        parent: c_calendargrid
+        props:
+          text: "12"
+          foreground: accent
+          background: accent@0.25
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day15
+        type: Text
+        name: day15
+        width: 29
+        height: 16
+        tabIndex: 33
+        parent: c_calendargrid
+        props:
+          text: "13"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day16
+        type: Text
+        name: day16
+        width: 29
+        height: 16
+        tabIndex: 34
+        parent: c_calendargrid
+        props:
+          text: "14"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day17
+        type: Text
+        name: day17
+        width: 29
+        height: 16
+        tabIndex: 35
+        parent: c_calendargrid
+        props:
+          text: "15"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day18
+        type: Text
+        name: day18
+        width: 29
+        height: 16
+        tabIndex: 36
+        parent: c_calendargrid
+        props:
+          text: "16"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day19
+        type: Text
+        name: day19
+        width: 29
+        height: 16
+        tabIndex: 37
+        parent: c_calendargrid
+        props:
+          text: "17"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day20
+        type: Text
+        name: day20
+        width: 29
+        height: 16
+        tabIndex: 38
+        parent: c_calendargrid
+        props:
+          text: "18"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day21
+        type: Text
+        name: day21
+        width: 29
+        height: 16
+        tabIndex: 39
+        parent: c_calendargrid
+        props:
+          text: "19"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day22
+        type: Text
+        name: day22
+        width: 29
+        height: 16
+        tabIndex: 40
+        parent: c_calendargrid
+        props:
+          text: "20"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day23
+        type: Text
+        name: day23
+        width: 29
+        height: 16
+        tabIndex: 41
+        parent: c_calendargrid
+        props:
+          text: "21"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day24
+        type: Text
+        name: day24
+        width: 29
+        height: 16
+        tabIndex: 42
+        parent: c_calendargrid
+        props:
+          text: "22"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day25
+        type: Text
+        name: day25
+        width: 29
+        height: 16
+        tabIndex: 43
+        parent: c_calendargrid
+        props:
+          text: "23"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day26
+        type: Text
+        name: day26
+        width: 29
+        height: 16
+        tabIndex: 44
+        parent: c_calendargrid
+        props:
+          text: "24"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day27
+        type: Text
+        name: day27
+        width: 29
+        height: 16
+        tabIndex: 45
+        parent: c_calendargrid
+        props:
+          text: "25"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day28
+        type: Text
+        name: day28
+        width: 29
+        height: 16
+        tabIndex: 46
+        parent: c_calendargrid
+        props:
+          text: "26"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day29
+        type: Text
+        name: day29
+        width: 29
+        height: 16
+        tabIndex: 47
+        parent: c_calendargrid
+        props:
+          text: "27"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day30
+        type: Text
+        name: day30
+        width: 29
+        height: 16
+        tabIndex: 48
+        parent: c_calendargrid
+        props:
+          text: "28"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day31
+        type: Text
+        name: day31
+        width: 29
+        height: 16
+        tabIndex: 49
+        parent: c_calendargrid
+        props:
+          text: "29"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day32
+        type: Text
+        name: day32
+        width: 29
+        height: 16
+        tabIndex: 50
+        parent: c_calendargrid
+        props:
+          text: "30"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day33
+        type: Text
+        name: day33
+        width: 29
+        height: 16
+        tabIndex: 51
+        parent: c_calendargrid
+        props:
+          text: "31"
+          foreground: foreground@0.9
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day34
+        type: Text
+        name: day34
+        width: 29
+        height: 16
+        tabIndex: 52
+        parent: c_calendargrid
+        props:
+          text: "1"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day35
+        type: Text
+        name: day35
+        width: 29
+        height: 16
+        tabIndex: 53
+        parent: c_calendargrid
+        props:
+          text: "2"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day36
+        type: Text
+        name: day36
+        width: 29
+        height: 16
+        tabIndex: 54
+        parent: c_calendargrid
+        props:
+          text: "3"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day37
+        type: Text
+        name: day37
+        width: 29
+        height: 16
+        tabIndex: 55
+        parent: c_calendargrid
+        props:
+          text: "4"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day38
+        type: Text
+        name: day38
+        width: 29
+        height: 16
+        tabIndex: 56
+        parent: c_calendargrid
+        props:
+          text: "5"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day39
+        type: Text
+        name: day39
+        width: 29
+        height: 16
+        tabIndex: 57
+        parent: c_calendargrid
+        props:
+          text: "6"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day40
+        type: Text
+        name: day40
+        width: 29
+        height: 16
+        tabIndex: 58
+        parent: c_calendargrid
+        props:
+          text: "7"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+      - id: c_day41
+        type: Text
+        name: day41
+        width: 29
+        height: 16
+        tabIndex: 59
+        parent: c_calendargrid
+        props:
+          text: "8"
+          foreground: foreground@0.3
+          group: days
+          textAlign: center
+          widthSizing: fill
+        mobile:
+          height: 30
+          width: 49
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
+      import "gui/toolkit" for Button, KeySample, PressSample, Text
+      import "gui/pictures" for Icon
+      import "std/color" for Color
+      import "system/screen" for Screen
+
+      class ClockForm is Form {
+        _model as ClockModel
+
+        formLoad(e as FormLoadEvent) {
+          _model = ClockModel.new()
+          var mobile = Screen.mobile()
+          this.background = Color.window
+          body.background(Color.window).foreground(Color.foreground.withOpacity(0.9))
+          if (mobile) {
+            body.padT(24).padX(20).padBSafeArea(24)
+          } else {
+            body.padT(12).padX(14).padB(14)
+          }
+          if (mobile) {
+            var diameter = (Screen.width() * 0.78).min(320)
+            face.width = diameter
+            face.height = diameter
+          }
+          digital.size(mobile ? 32 : 22).foreground(Color.accent.withOpacity(0.95)).letterSpacing(0.05)
+          dateText.size(mobile ? 18 : 14).foreground(Color.foreground.withOpacity(0.7)).letterSpacing(0.04)
+          readout.lineHeight(1.1)
+          previous.text = ""
+          previous.minW(0).padY(1).padX(6).tooltip("Previous month")
+            .ariaLabel("Previous month").child(Icon.new("chevron-left-2"))
+          next.text = ""
+          next.minW(0).padY(1).padX(6).tooltip("Next month")
+            .ariaLabel("Next month").child(Icon.new("chevron-right-2"))
+          header.mB(4).size(14).foreground(Color.accent.withOpacity(0.9)).letterSpacing(0.06)
+          calendar.borderTop(Color.accent.withOpacity(0.3)).padT(8)
+          if (mobile) calendar.maxW(460)
+          calendarGrid.size(13)
+          for (label in this.group("weekdays")) {
+            label.padY(mobile ? 8 : 2).size(mobile ? 14 : 11)
+              .foreground(Color.accent.withOpacity(0.8)).letterSpacing(0.05)
+          }
+          for (cell in this.group("days")) {
+            cell.padY(mobile ? 8 : 2)
+            if (mobile) cell.size(16)
+          }
+          _model.attach(digital, dateText, monthTitle, [day0, day1, day2, day3, day4, day5, day6, day7, day8, day9, day10, day11, day12, day13, day14, day15, day16, day17, day18, day19, day20, day21, day22, day23, day24, day25, day26, day27, day28, day29, day30, day31, day32, day33, day34, day35, day36, day37, day38, day39, day40, day41])
+          this.onShowingChange {|event|
+            if (event.showing) {
+              _model.resync()
+              _model.resume()
+              face.resume()
+            } else {
+              _model.pause()
+              face.pause()
+            }
+          }
+          this.onSuspendedChange {|event|
+            if (event.suspended) {
+              _model.pause()
+              face.pause()
+            } else {
+              _model.resume()
+              face.resume()
+            }
+          }
+        }
+        formUnload(e as FormUnloadEvent) {
+          _model.dispose()
+          face.pause()
+        }
+        formKeyDown(e as KeySample) {
+          if (e.key == "ArrowLeft") _model.navigate(-1)
+          if (e.key == "ArrowRight") _model.navigate(1)
+        }
+        previousClick(e as PressSample(of Button)) { _model.navigate(-1) }
+        nextClick(e as PressSample(of Button)) { _model.navigate(1) }
+      }
+modules:
+  - id: m_clock
+    name: ClockModel
+    code: |
+      import "gui/toolkit" for Text
+      import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for Timers, Timer
+
+      class ClockModel {
+        _year as Num
+        _month as Num
+        _digital as Text
+        _date as Text
+        _title as Text
+        _cells as List(of Text)
+        _timer as Timer or Null
+        _todayYear as Num
+        _todayMonth as Num
+        _todayDay as Num
+
+        construct new() {
+          var d = Date.now()
+          _year = d.year
+          _month = d.month
+          _timer = null
+          _todayYear = 0
+          _todayMonth = 0
+          _todayDay = 0
+        }
+        attach(digital as Text, date as Text, title as Text, cells as List(of Text)) {
+          _digital = digital
+          _date = date
+          _title = title
+          _cells = cells
+          resume()
+        }
+        dispose() {
+          pause()
+        }
+        pause() {
+          if (_timer != null) _timer.cancel()
+          _timer = null
+        }
+        resume() {
+          if (_timer != null) return
+          tick()
+          _timer = Timers.every(1000) { tick() }
+        }
+        resync() {
+          var d = Date.now()
+          _year = d.year
+          _month = d.month
+          tick()
+          calendar_()
+        }
+        navigate(delta as Num) {
+          _month = _month + delta
+          if (_month == 0) {
+            _month = 12
+            _year = _year - 1
+          }
+          if (_month == 13) {
+            _month = 1
+            _year = _year + 1
+          }
+          calendar_()
+        }
+        tick() {
+          var d = Date.now()
+          var hour = d.hour % 12
+          if (hour == 0) hour = 12
+          _digital.text = "%(hour):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
+          _date.text = "%(ClockModel.monthName(d.month)[0..2]) %(d.day), %(d.year)"
+          if (d.year != _todayYear || d.month != _todayMonth || d.day != _todayDay) {
+            _todayYear = d.year
+            _todayMonth = d.month
+            _todayDay = d.day
+            calendar_()
+          }
+        }
+        calendar_() {
+          _title.text = "%(ClockModel.monthName(_month)) %(_year)"
+          var first = weekday_(_year, _month, 1)
+          var days = days_(_year, _month)
+          var previous = _month == 1 ? days_(_year - 1, 12) : days_(_year, _month - 1)
+          var total = first + days
+          var count = total + (7 - total % 7) % 7
+          var today = Date.now()
+          for (i in 0...42) {
+            var cell = _cells[i]
+            if (i >= count) {
+              cell.display("none")
+              continue
+            }
+            cell.display("")
+            var day = i - first + 1
+            var adjacent = day < 1 || day > days
+            if (day < 1) day = previous + day
+            if (day > days) day = day - days
+            cell.text = day.toString
+            var selected = !adjacent && _year == today.year && _month == today.month && day == today.day
+            cell.foreground = selected ? Color.accent : (adjacent ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9))
+            cell.background = selected ? Color.accent.withOpacity(0.25) : Color.transparent
+            cell.outline(selected ? Color.accent.withOpacity(0.6) : Color.transparent, 1, 0, "dashed")
+          }
+        }
+        days_(y as Num, m as Num) {
+          if (m == 2) return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28
+          if ([4, 6, 9, 11].contains(m)) return 30
+          return 31
+        }
+        weekday_(year as Num, month as Num, day as Num) {
+          var offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+          var y = month < 3 ? year - 1 : year
+          return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
+        }
+        static monthName(m as Num) {
+          return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]
+        }
+        static pad(n as Num) { n < 10 ? "0%(n)" : n.toString }
+      }
+  - id: m_verbs
+    name: Verbs
+    code: |
+      import "std/time" for Date
+      class Verbs {
+        static now(args as Map(of String, Any)) {
+          var d = Date.now()
+          var iso = "%(d.year)-%(ClockModel.pad(d.month))-%(ClockModel.pad(d.day))T%(ClockModel.pad(d.hour)):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second))"
+          return {"iso": iso, "year": d.year, "month": d.month, "day": d.day,
+            "hour": d.hour, "minute": d.minute, "second": d.second, "weekday": d.weekday}
+        }
+      }
+userControls:
+  - id: u_analog_clock
+    control:
+      name: AnalogClock
+      width: 180
+      height: 180
+      handlers:
+        Load: controlLoad
+        Unload: controlUnload
+    controls:
+      - id: c_analog_face
+        type: Canvas
+        name: face
+        x: 0
+        y: 0
+        width: 180
+        height: 180
+        tabIndex: 0
+        handlers:
+          Paint: facePaint
+        props:
+          widthSizing: fill
+          heightSizing: fill
+    code: |
+      import "gui/form" for FormLoadEvent, FormUnloadEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for Timers, Timer
+
+      #previewCanvas = "face"
+      #previewHour = 10
+      #previewMinute = 8
+      #previewSecond = 30
+      class AnalogClock is UserControl {
+        _timer as Timer or Null
+
+        controlLoad(e as FormLoadEvent) {
+          _timer = null
+          face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
+          if (!DesignContext.isDesignMode) resume()
+        }
+        controlUnload(e as FormUnloadEvent) { pause() }
+        pause() {
+          if (_timer != null) _timer.cancel()
+          _timer = null
+        }
+        resume() {
+          if (_timer != null || DesignContext.isDesignMode) return
+          face.refresh()
+          _timer = Timers.every(1000) { face.refresh() }
+        }
+        facePaint(e as CanvasPaintEvent(of Canvas)) {
+          var d = Date.now()
+          AnalogClock.paintFace(e.painter, d.hour, d.minute, d.second)
+        }
+        static designPaint(p as Painter, data as Map) {
+          AnalogClock.paintFace(p, data["hour"], data["minute"], data["second"])
+        }
+        static paintFace(p as Painter, hour as Num, minute as Num, second as Num) {
+          var cx = p.width / 2
+          var cy = p.height / 2
+          var r = cx.min(cy) - 3
+          p.clear()
+          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          for (i in 0...12) {
+            var a = i * Num.pi / 6
+            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
+              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
+              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          }
+          hand_(p, cx, cy, (hour % 12 + minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
+          hand_(p, cx, cy, (minute + second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
+          hand_(p, cx, cy, second * Num.pi / 30, r * 0.85, 1, Color.danger)
+          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
+        }
+        static hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
+          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
+            Paint.new().stroke(width).color(color).alpha(0.95))
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Clock
+
+      The analog face and digital display show the current desktop time. The calendar highlights today. Use the arrows to browse months, or press Left and Right.
+
+      Scripts can use the `now` verb to read the current date and time.

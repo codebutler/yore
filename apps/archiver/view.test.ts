@@ -114,9 +114,10 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
 
   const row = nodes.find(
     (node) =>
-      node.kind === "table-row" &&
+      node.state.semantics.role === "row" &&
       descendants(node).some((child) => child.state.content.text === "README.txt"),
   );
+  expect(row).toBeDefined();
   renderer.emit(press(row!.id));
   expect(selected.get()).toBe(file);
 

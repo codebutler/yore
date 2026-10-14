@@ -109,6 +109,10 @@ interface PropertySpecBase {
   readonly label: string;
   /** Shown in the grid's description pane while the row is selected. */
   readonly description?: string;
+  /** Spoken row name when the visual label needs surrounding context. */
+  readonly ariaLabel?: string;
+  /** An opt-in value shown as a child of another property row. */
+  readonly indent?: boolean;
 }
 
 /** A free-text row — a bare field that previews every keystroke. */
@@ -781,7 +785,8 @@ export class PropertyGrid extends Box {
         .relative()
         .bindWidth(this.#nameWidth)
         .minH(ROW_HEIGHT)
-        .padX(4)
+        .padL(spec.indent ? 18 : 4)
+        .padR(4)
         .boxBorder()
         .background(inputColor())
         .borderRight(gridline())
@@ -833,7 +838,7 @@ export class PropertyGrid extends Box {
     // inside it, starving the value cell's own controls.
     const row = widgetKernel(
       widgetKernel(new Box().flexRow().items("stretch").padL(GUTTER).background(shade()))
-        .semantics({ role: "row", label: spec.label })
+        .semantics({ role: "row", label: spec.ariaLabel ?? spec.label })
         .children([name, value])
         .onPointer((sample) => {
           if (sample.phase === "down") this.#select(key);
@@ -870,7 +875,7 @@ export class PropertyGrid extends Box {
       .right(-5)
       .w(9)
       .z(1)
-      .touchAction("none")
+      .ownsTouch()
       .cursor("col-resize")
       .child(line)
       .onDrag((event: DragSample) => {

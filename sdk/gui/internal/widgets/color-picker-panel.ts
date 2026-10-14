@@ -23,8 +23,8 @@
 //     with). That is the shape `PropertyGrid` already emits, which is why
 //     Burst's live-preview-then-one-undo-step gesture survives.
 //
-//   * A swatch click commits a whole colour. While the colour is split, a
-//     click sets the active half and previews; Enter or Done commits the pair.
+//   * In a popover, swatches and opacity preview together; Done commits the
+//     combined colour. A docked panel can still commit a swatch directly.
 //
 // Two widgets ship, deliberately split: this module is the BODY (grid + theme
 // row + recents + hex field + split); `./color-picker.ts` is the swatch button
@@ -45,6 +45,7 @@ import { Button } from "./button.ts";
 import { Checkbox } from "./checkbox.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
+import { Slider } from "./slider.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -199,6 +200,8 @@ interface SwatchGroup {
 interface SwatchEntry {
   readonly color: Color;
   readonly label: string;
+  /** Palette and theme swatches keep the opacity selected separately. */
+  readonly preserveOpacity?: boolean;
 }
 
 export interface ColorPickerPanelOptions {
@@ -285,17 +288,29 @@ export class ColorPickerPanel extends Box {
 
     this.child(
       this.#grid(
-        COLOR_PICKER_PALETTE.map((hex) => ({ color: Color.hex(hex), label: hex })),
+        COLOR_PICKER_PALETTE.map((hex) => ({
+          color: Color.hex(hex),
+          label: hex,
+          preserveOpacity: true,
+        })),
         PALETTE_COLUMNS,
       ),
     );
 
-    this.child(this.#caption("Theme"));
+    this.child(
+      this.#caption("Theme").bindText(
+        computed(() => {
+          const color = this.#current.get();
+          return color.isTheme ? `Theme · ${THEME_LABELS[color.token as ColorToken]}` : "Theme";
+        }),
+      ),
+    );
     this.child(
       this.#grid(
         COLOR_PICKER_THEME_TOKENS.map((entry) => ({
           color: Color.theme(entry.token),
           label: entry.label,
+          preserveOpacity: true,
         })),
         THEME_COLUMNS,
       ),
@@ -312,6 +327,29 @@ export class ColorPickerPanel extends Box {
       );
     }
 
+    if (!this.#fixed) {
+      const opacity = widgetKernel(
+        new Slider(Math.round(this.#initial.opacity * 100), 0, 100, 1)
+          .w(px(GRID_WIDTH))
+          .h(18)
+          .bindValue(computed(() => Math.round(this.#current.get().opacity * 100)))
+          .onInput((percent) => this.setOpacity(percent)),
+      ).semantics({ label: "Opacity" });
+      this.child(
+        new Box()
+          .flexRow()
+          .justify("between")
+          .w(px(GRID_WIDTH))
+          .child(this.#caption("Opacity"))
+          .child(
+            new Text()
+              .size(11)
+              .bindText(computed(() => `${Math.round(this.#current.get().opacity * 100)}%`)),
+          ),
+      );
+      this.child(opacity);
+    }
+
     this.#hex = widgetKernel(
       new Input({ bare: true })
         .mono()
@@ -326,8 +364,8 @@ export class ColorPickerPanel extends Box {
         .border(foregroundColor(0.3))
         .foreground(foregroundColor(0.9))
         .value(this.#fieldText(this.#initial))
-        .placeholder("#rrggbb"),
-    ).semantics({ label: "Hex color" });
+        .placeholder("accent or #rrggbb"),
+    ).semantics({ label: "Color value" });
     this.#hex.onInput((raw) => {
       const typed = this.#typed(raw);
       if (typed) this.#apply(typed, "preview", { echoToField: false });
@@ -343,7 +381,7 @@ export class ColorPickerPanel extends Box {
         .size(12)
         .padY(1)
         .minW(48)
-        .bindVisible(this.#split)
+        .bindVisible(computed(() => this.#transaction === "once" || this.#split.get()))
         .onClick(() => this.activateFocus());
       this.child(
         new Box().flexRow().items("center").justify("between").gap(4).child(split).child(done),
@@ -412,6 +450,13 @@ export class ColorPickerPanel extends Box {
     return this.#half.get();
   }
 
+  /** Set a colour's opacity from the graphical 0–100% control. */
+  setOpacity(percent: number): void {
+    if (this.#fixed) return;
+    const opacity = Math.max(0, Math.min(100, Math.round(percent))) / 100;
+    this.#apply(this.#current.get().withOpacity(opacity), "preview");
+  }
+
   /** True once this panel has reported a `commit` or a `cancel`; the popover
    *  host reads it so a dismissal after a commit is not also a cancel. */
   get settled(): boolean {
@@ -438,12 +483,12 @@ export class ColorPickerPanel extends Box {
       this.#half.set(this.#mode());
       const light = this.#hexIn(current, "light");
       const dark = this.#hexIn(current, "dark");
-      this.#apply(Color.adaptive(light, dark), "preview");
+      this.#apply(Color.adaptive(light, dark).withOpacity(current.opacity), "preview");
       return;
     }
     const hex = this.#hexIn(current, this.#half.get());
     this.#split.set(false);
-    this.#apply(Color.hex(hex), "preview");
+    this.#apply(Color.hex(hex).withOpacity(current.opacity), "preview");
   }
 
   /** Choose which half the hex field and the palette edit while split. */
@@ -541,9 +586,11 @@ export class ColorPickerPanel extends Box {
   }
 
   #withHalf(color: Color, hex: string): Color {
-    return this.#half.get() === "dark"
-      ? Color.adaptive(this.#hexIn(color, "light"), hex)
-      : Color.adaptive(hex, this.#hexIn(color, "dark"));
+    const pair =
+      this.#half.get() === "dark"
+        ? Color.adaptive(this.#hexIn(color, "light"), hex)
+        : Color.adaptive(hex, this.#hexIn(color, "dark"));
+    return pair.withOpacity(color.opacity);
   }
 
   #caption(text: string): Text {
@@ -560,7 +607,9 @@ export class ColorPickerPanel extends Box {
    *  only previews — the pair commits with Enter or Done. Anything else (a
    *  theme colour, a stored pair) replaces the whole colour. */
   #pick(entry: SwatchEntry, phase: "preview" | "commit"): void {
-    const { color } = entry;
+    const color = entry.preserveOpacity
+      ? entry.color.withOpacity(this.#current.get().opacity)
+      : entry.color;
     if (this.#split.get() && !color.isTheme && !color.isAdaptive) {
       this.#apply(this.#withHalf(this.#current.get(), color.light), "preview");
       return;
@@ -662,7 +711,7 @@ export class ColorPickerPanel extends Box {
     const { color } = entry;
     if (this.#split.get() && !color.isTheme && !color.isAdaptive)
       return current.hexIn(this.#half.get()) === color.light;
-    return current.equals(color);
+    return current.equals(entry.preserveOpacity ? color.withOpacity(current.opacity) : color);
   }
 
   #swatch(entry: SwatchEntry, index: number): Widget {
@@ -693,7 +742,7 @@ export class ColorPickerPanel extends Box {
       .hover(new Style().border(accentColor(0.85), 2))
       .onClick(() => {
         this.#focused.set(index);
-        this.#pick(entry, "commit");
+        this.#pick(entry, this.#transaction === "once" && !this.#fixed ? "preview" : "commit");
       });
     button.own(
       effect(() => {

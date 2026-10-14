@@ -1,7 +1,15 @@
-// Font-loading capability for code that measures rendered text.
-
-export function fontsReady(): Promise<void> {
-  if (typeof document === "undefined") return Promise.resolve();
-  const fonts = document.fonts;
-  return fonts ? fonts.ready.then(() => undefined) : Promise.resolve();
+let ready: (() => Promise<void>) | null = null;
+export function bindFontsReady(value: () => Promise<void>): () => void {
+  if (ready) throw new Error("Font host is already bound");
+  ready = value;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (ready === value) ready = null;
+  };
+}
+export async function fontsReady(): Promise<void> {
+  if (!ready) throw new Error("Font host is not bound");
+  await ready();
 }

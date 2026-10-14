@@ -2,8 +2,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
-// that stays in platform per #627 Phase 3 (uses CanvasSurface + pointerStream
-// + onWheel capability seams); the toolbar/search/statusbar CHROME lives in
+// that stays in platform per #627 Phase 3 (uses CanvasSurface + the canvas
+// widget's onPointer/onWheel events); the toolbar/search/statusbar CHROME lives in
 // view.ts as real widgets, and drives/reads this engine only through the plain
 // functions below plus the reactive `AtlasState` signals it writes into (store.ts).
 // The highway-routing graph search itself is DOM-free pure logic and lives in
@@ -48,7 +48,6 @@ import {
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapStep } from "./map-frame.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -146,7 +145,7 @@ export interface AtlasEngine {
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
   // The pushpin-label prompt is about this map — a sheet on Atlas's window.
-  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
+  const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch();
   host.child(canvasEl);
   // The map draws in its painter worker (map-worker.ts): each draw posts the
   // view as a list of steps in screen pixels. The canvas's laid-out size is
@@ -459,16 +458,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     let lastX = 0;
     let lastY = 0;
 
-    pointerStream(canvasEl, {
-      capture: true,
-      onDown: (p) => {
+    canvasEl.onPointer((p) => {
+      if (p.phase === "down") {
+        canvasEl.capturePointer(p.pointerId);
         dragging = true;
         moved = false;
         lastX = p.clientX;
         lastY = p.clientY;
         if (mode() === "pan") canvasEl.cursor("grabbing");
-      },
-      onMove: (p) => {
+      } else if (p.phase === "move") {
         if (data) {
           const r = canvasEl.measure();
           const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
@@ -488,15 +486,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
           lastY = p.clientY;
           draw();
         }
-      },
-      onUp: (p) => {
+      } else if (p.phase === "up") {
         dragging = false;
         if (mode() === "pan") canvasEl.cursor("grab");
         if (!moved) {
           const r = canvasEl.measure();
-          handleClick(p.clientX - r.left, p.clientY - r.top);
+          void handleClick(p.clientX - r.left, p.clientY - r.top);
         }
-      },
+      }
     });
 
     canvasEl.onWheel((s) => {

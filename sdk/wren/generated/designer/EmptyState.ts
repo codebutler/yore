@@ -43,6 +43,17 @@ export const EmptyStateDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description:
+        "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:
@@ -110,7 +121,7 @@ export const EmptyStateDesign: DesignerControl = {
       key: "style",
       label: "Style",
       description:
-        'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
+        'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
       kind: "enum",
       options: [
         {
@@ -136,10 +147,6 @@ export const EmptyStateDesign: DesignerControl = {
         {
           value: "caption",
           label: "Caption",
-        },
-        {
-          value: "legend",
-          label: "Legend",
         },
         {
           value: "section",

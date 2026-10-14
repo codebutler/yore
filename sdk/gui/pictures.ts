@@ -40,4 +40,7 @@ export {
 } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
 export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
-export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
+export {
+  AssistantCharacter,
+  type AssistantGesture,
+} from "./internal/widgets/assistant-character.ts";

@@ -36,6 +36,7 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
       message: error instanceof Error ? (error.stack ?? error.message) : String(error),
     });
   const surfaces = createSurfaceHost({
+    picture: (surface, value) => send({ type: "drawing-picture", surface, value }),
     trace: (text) => send({ type: "trace", text }),
     pictureDrawn: (surface) => send({ type: "committed", surface }),
     failed: (message) => send({ type: "error", message }),

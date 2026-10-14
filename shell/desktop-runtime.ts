@@ -1,12 +1,13 @@
+import { bindPortableLinkBase } from "../sdk/platform/portable-link-base.ts";
 import { shellViewport } from "../sdk/platform/viewport.ts";
 import { installWindowStack } from "../sdk/platform/window-stack.ts";
 import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
 import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
 import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
-import { bindAppRuntime, registerAppProvider } from "../sdk/system/apps.ts";
+import { bindAppRuntime } from "../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
 // Library imports cannot install or replace the desktop's environment.
-import { APP_TABLE as STATIC_APPS } from "./app-table.ts";
+import { registerDesktopAppProviders } from "./app-providers.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
@@ -51,6 +52,8 @@ import { installCrashScreen, type FaultHost } from "./bsod.ts";
 export interface DesktopHostPlatform {
   /** Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac). */
   readonly isApple: boolean;
+  /** Web deployment opened by a portable link copied from this desktop. */
+  readonly portableLinkBase: string;
   /** Uncaught faults the crash screen reports, and how it starts over. */
   readonly faults: FaultHost;
   /** The internal URL the desktop was opened with (an invite link), taken
@@ -123,6 +126,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     setShortcutPlatform(options.platform.isApple ? "mac" : "other");
     cleanup.unshift(() => setShortcutPlatform("other"));
     // A clicked link in styled text opens through the URL registry.
+    cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
@@ -148,7 +152,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({
-      catalog: STATIC_APPS,
+      catalog: {},
       vfs: options.vfs,
       events: {
         processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
@@ -221,8 +225,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
     const unsetPresenter = setWindowPresenter({
-      present(win, { owner, title, bodySize, position, sheet, center, closeRequest, menu }) {
-        const app = owner?.app() ?? "system";
+      present(
+        win,
+        { owner, program, title, bodySize, position, sheet, center, closeRequest, menu },
+      ) {
+        const app = owner?.app() ?? program?.app ?? "system";
         void windowMounts
           .mountExistingWindow(
             win,
@@ -256,11 +263,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       titleMenu: (win, menu) => setTitleMenu(win, menu),
     });
     cleanup.splice(2, 0, unsetPresenter);
-    const unregisterProvider = registerAppProvider(() =>
-      import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
-    );
-
-    cleanup.splice(2, 0, unregisterProvider);
+    cleanup.splice(2, 0, registerDesktopAppProviders());
 
     const shellStops: Array<() => void | Promise<void>> = [];
     const disposeShell = async () => {

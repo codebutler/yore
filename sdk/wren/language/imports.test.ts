@@ -9,8 +9,9 @@
 // preludes and seeded pages included.
 
 import { beforeAll, describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP_TABLE } from "../../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../../test-fixtures/test-app-table.ts";
 import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import {
@@ -64,6 +65,15 @@ describe("every shipped Wren text imports what it uses", () => {
   test("Buzz's and Slide's preludes", () => {
     const texts = preludes();
     expect(texts.length).toBe(2);
+    expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
+  });
+
+  test("wren-testie's fixtures import what they use from its modules", () => {
+    const dir = join(ROOT, "vendor/wren-testie/fixtures");
+    const texts = readdirSync(dir)
+      .filter((f) => f.endsWith(".wren"))
+      .map((f) => ({ name: f, source: readFileSync(join(dir, f), "utf8") }));
+    expect(texts.length).toBe(5);
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 

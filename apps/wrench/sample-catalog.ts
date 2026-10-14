@@ -1,8 +1,5 @@
-// What the New Project dialog offers — pure data. The New tab's templates,
-// then the Examples tab's samples: each sample is a committed project under
-// samples/, compiled and exercised by samples.test.ts and run in the browser
-// by scripts/e2e/wrench-samples-smoke.mjs. Opening either kind makes a new
-// draft; the shipped file is only ever read.
+// The New tab offers templates. Shipped game projects and their shared
+// library live under samples/ and are installed as editable apps.
 
 export interface TemplateEntry {
   readonly id: string;
@@ -14,7 +11,6 @@ export interface TemplateEntry {
 }
 
 export const SAMPLE_CATEGORIES = [
-  { id: "apps", label: "Apps" },
   { id: "games", label: "Games" },
   { id: "libraries", label: "Libraries" },
 ] as const;
@@ -79,79 +75,6 @@ export const TEMPLATES: readonly TemplateEntry[] = [
 
 export const SAMPLES: readonly SampleEntry[] = [
   {
-    file: "hello-terminal.wrench",
-    category: "apps",
-    title: "Hello (Terminal)",
-    description: "A command-line greeting that accepts an argument or asks for a name.",
-    icon: "script",
-  },
-  {
-    file: "telnet.wrench",
-    category: "apps",
-    title: "Telnet",
-    description: "A terminal, TCP sockets, and ten favorites from the live text internet.",
-    icon: "modem",
-  },
-  {
-    file: "teapot.wrench",
-    category: "apps",
-    title: "Teapot",
-    description: "The shaded Utah teapot: an OBJ resource, a MeshView, and drag-to-orbit.",
-    icon: "tea",
-  },
-  {
-    file: "hello.wrench",
-    category: "apps",
-    title: "Hello",
-    description: "Type a name, click the button, get a greeting and an alert.",
-    icon: "message",
-  },
-  {
-    file: "bill-splitter.wrench",
-    category: "apps",
-    title: "Bill Splitter",
-    description: "Split a bill to the cent — shared items, tax and tip, saved to a file.",
-    icon: "calculator",
-  },
-  {
-    file: "stopwatch.wrench",
-    category: "apps",
-    title: "Stopwatch",
-    description: "A tray Timer counts into a Signal; a bound readout shows it. Access keys.",
-    icon: "alarm-clock",
-  },
-  {
-    file: "reaction-test.wrench",
-    category: "games",
-    title: "Reaction Test",
-    description: "Wait for green, then click or press Space as fast as you can.",
-    icon: "target",
-  },
-  {
-    file: "countdown.wrench",
-    category: "apps",
-    title: "Countdown",
-    description: "Ask for seconds, count them down, then ask whether to go again.",
-    icon: "bomb",
-  },
-  {
-    file: "address-book.wrench",
-    category: "apps",
-    title: "Address Book",
-    description: "Store-bound DataTable, contact editor, undo and printing. Uses Contacts Library.",
-    icon: "contact",
-    libraries: {
-      "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
-    },
-  },
-  {
-    file: "analog-clock.wrench",
-    category: "apps",
-    title: "Analog Clock",
-    description: "A Canvas's Paint event draws the face; a Timer moves the hands.",
-    icon: "clock",
-  },
-  {
     file: "tetris.wrench",
     category: "games",
     title: "Tetris",
@@ -193,34 +116,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "spiral",
   },
   {
-    file: "life.wrench",
-    category: "apps",
-    title: "Life",
-    description: "A wallpaper: the Game of Life behind the windows, walls of living cells.",
-    icon: "bug",
-  },
-  {
-    file: "warp.wrench",
-    category: "apps",
-    title: "Warp",
-    description: "A screensaver: stars stream out of the middle of the screen.",
-    icon: "moon",
-  },
-  {
-    file: "bouncing-shapes.wrench",
-    category: "apps",
-    title: "Bouncing Shapes",
-    description: "A Canvas animates: Update moves the balls, Paint draws every frame.",
-    icon: "paint-brush",
-  },
-  {
-    file: "oscilloscope.wrench",
-    category: "apps",
-    title: "Oscilloscope",
-    description: "Paths, a sweep gradient, a blur and dashes: a Canvas's Painter at work.",
-    icon: "audio-waveform",
-  },
-  {
     file: "tic-tac-toe.wrench",
     category: "games",
     title: "Tic-Tac-Toe",
@@ -233,23 +128,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "20Q",
     description: "A computer guesses your thing in 20 questions using an embedded catalogue.",
     icon: "wrench-question",
-  },
-  {
-    file: "review-controls.wrench",
-    category: "libraries",
-    title: "Review Controls",
-    description: "Rating, Scale and slotted Card controls. Used by Dinner Review.",
-    icon: "package",
-  },
-  {
-    file: "dinner-review.wrench",
-    category: "apps",
-    title: "Dinner Review",
-    description: "Reusable ratings and containers. Uses Review Controls.",
-    icon: "smile",
-    libraries: {
-      "/Home/Library/Wrench/Controls/Review Controls.wrench": "review-controls.wrench",
-    },
   },
   {
     file: "mines.wrench",
@@ -306,124 +184,5 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Reversi",
     description: "Flip discs against a computer player that favors corners and edges.",
     icon: "circle",
-  },
-  {
-    file: "drag-and-drop.wrench",
-    category: "apps",
-    title: "Drag and Drop",
-    description: "Drag fruit between lists, a note across the form, files in from Filer.",
-    icon: "square-dashed-cursor",
-  },
-  {
-    file: "glyph-finder.wrench",
-    category: "apps",
-    title: "Glyph Finder",
-    description: "Http.fetch the icon catalogue, search it, copy a glyph's name.",
-    icon: "search",
-  },
-  {
-    file: "beat-box.wrench",
-    category: "apps",
-    title: "Beat Box",
-    description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",
-    icon: "music",
-  },
-  {
-    file: "tasks-form.wrench",
-    category: "apps",
-    title: "Tasks (Form)",
-    description: "Tasks and habits: persistence, undo and sharing, designed as a form.",
-    icon: "checklist",
-  },
-  {
-    file: "tasks-code.wrench",
-    category: "apps",
-    title: "Tasks (Code)",
-    description: "The same Tasks UI and features, built entirely in code.",
-    icon: "checkbox-on",
-  },
-  {
-    file: "front-porch.wrench",
-    category: "apps",
-    title: "Front Porch",
-    description: "What your neighbors see: your name, shared folders, web site, shell.",
-    icon: "home",
-  },
-  {
-    file: "shelf.wrench",
-    category: "apps",
-    title: "Shelf",
-    description: "Packages and synced folders: install, remove, pause, copy an invite.",
-    icon: "archive",
-  },
-  {
-    file: "desk-setup.wrench",
-    category: "apps",
-    title: "Desk Setup",
-    description: "The desktop's settings: accent, effects, screen saver, Talking Alerts.",
-    icon: "settings-cog",
-  },
-  {
-    file: "chat-room.wrench",
-    category: "apps",
-    title: "Chat Room",
-    description: "One chat window: Buzz chat service or a raw YoreNet channel.",
-    icon: "users",
-  },
-  {
-    file: "hashtag-wall.wrench",
-    category: "apps",
-    title: "Hashtag Wall",
-    description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it.",
-    icon: "hash",
-  },
-  {
-    file: "note-to-self.wrench",
-    category: "apps",
-    title: "Note to Self",
-    description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",
-    icon: "mail",
-  },
-  {
-    file: "contacts-library.wrench",
-    category: "libraries",
-    title: "Contacts Library",
-    description: "Contact search, files and reports. Used by Address Book.",
-    icon: "library",
-  },
-  {
-    file: "signature.wrench",
-    category: "apps",
-    title: "Signature",
-    description: "An add-in: signs another project through Wrench's own verbs.",
-    icon: "pencil",
-  },
-  {
-    file: "notes.wrench",
-    category: "apps",
-    title: "Notes",
-    description: "Plain and formatted notes, drafts, undo, export, sharing and a tray.",
-    icon: "notebook",
-  },
-  {
-    file: "sketchbook.wrench",
-    category: "apps",
-    title: "Sketchbook",
-    description: "Strokes, shapes and text on one page, with undo, sharing and SVG export.",
-    icon: "brush",
-  },
-  {
-    file: "flashcards.wrench",
-    category: "apps",
-    title: "Flashcards",
-    description: "A deck of questions played by a Slide, in the window or full screen.",
-    icon: "card",
-  },
-  {
-    file: "ledger.wrench",
-    category: "apps",
-    title: "Ledger",
-    description: "A budget in a Sheet: its formulas are worked out in Wren; exported as CSV.",
-    icon: "dollar",
   },
 ];

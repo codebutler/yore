@@ -1,8 +1,13 @@
-// Retained assistant character capability. The renderer owns the sprite,
-// animation classes, mouth canvas, and all native descendants.
-
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { Color } from "../../../std/color.ts";
 import { Widget } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { Text } from "./text.ts";
+import { VectorCanvas } from "./vector-canvas.ts";
+import { mouthEnvelope } from "./assistant-mouth.ts";
+import { CHARACTER_GESTURES, type AssistantGesture } from "./assistant-character-motion.ts";
+export type { AssistantGesture } from "./assistant-character-motion.ts";
 
 /**
  * The desktop assistant's animated character: a 64×64 sprite that plays
@@ -22,21 +27,42 @@ import { Widget } from "./widget.ts";
  */
 export class AssistantCharacter extends Widget {
   #asleep = false;
-  #gesture: string | null = null;
-  #gestureRevision = 0;
-  #waveform: readonly number[] | null = null;
+  readonly #face = new Box().w(64).h(64).relative().transformOrigin(0.5, 0.9);
+  readonly #icon = new Icon("robot").w(64).h(64).block();
+  readonly #mouth = new VectorCanvas()
+    .absolute()
+    .left(19)
+    .top(21)
+    .w(25)
+    .h(15)
+    .flexNone()
+    .pointerEnabled(false);
+  readonly #zzz = new Text("zZz")
+    .absolute()
+    .left(46)
+    .top(2)
+    .font("ui")
+    .size(13)
+    .letterSpacing(0.1)
+    .foreground(Color.foreground.withOpacity(0.8))
+    .pointerEnabled(false)
+    .hidden();
 
   /** The character, awake and still. */
   constructor() {
-    super("assistant-character");
+    super("box");
     this.w(64).h(64).relative().flexNone().cursor("pointer").ariaLabel("Assistant character");
-    this.#commit();
+    this.child(this.#face.child(this.#icon).child(this.#mouth).child(this.#zzz));
+    this.waveform(null);
   }
 
   /** Dozes off (true) or wakes up (false). */
   asleep(value = true): this {
     this.#asleep = value;
-    return this.#commit();
+    this.#icon.opacity(value ? 0.55 : 1);
+    this.#mouth.opacity(value ? 0.55 : 1);
+    this.#zzz.hidden(!value);
+    return this;
   }
 
   /** Whether it is asleep. */
@@ -44,33 +70,36 @@ export class AssistantCharacter extends Widget {
     return this.#asleep;
   }
 
-  /** Follows a signal of whether it is asleep (see `asleep`). */
+  /** Follows a signal of whether it is asleep. */
   bindAsleep(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.asleep(value.get())));
   }
 
-  /** Plays a gesture ("wave", "think", …; null: none). Re-applying the
-   *  same gesture restarts its animation. */
-  gesture(value: string | null): this {
-    this.#gesture = value;
-    this.#gestureRevision += 1;
-    return this.#commit();
+  /** Plays a gesture; null stops it. Repeating the gesture restarts it. */
+  gesture(value: AssistantGesture | null): this {
+    if (value === null) this.#face.stopKeyframes();
+    else this.#face.keyframes(CHARACTER_GESTURES[value]);
+    return this;
   }
 
-  /** The speech waveform its mouth follows, as levels (null: silent). */
+  /** The unsigned byte speech waveform its mouth follows (null: silent). */
   waveform(value: readonly number[] | null): this {
-    this.#waveform = value ? Array.from(value) : null;
-    return this.#commit();
-  }
-
-  #commit(): this {
-    return this.content({
-      assistantCharacter: {
-        asleep: this.#asleep,
-        gesture: this.#gesture,
-        gestureRevision: this.#gestureRevision,
-        waveform: this.#waveform,
-      },
+    // One pixel of scene padding preserves the outline beyond the mouth's bounds.
+    this.#mouth.scene({
+      appearance: "plain",
+      width: 25,
+      height: 15,
+      overlay: [],
+      content: [
+        {
+          kind: "path",
+          closed: true,
+          rings: [mouthEnvelope(value).map(({ x, y }) => ({ x: x + 1, y: y + 1 }))],
+          paint: { type: "solid", color: Color.window },
+          stroke: { color: Color.accent, width: 1 },
+        },
+      ],
     });
+    return this;
   }
 }

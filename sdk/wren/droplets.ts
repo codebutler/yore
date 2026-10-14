@@ -55,6 +55,7 @@ import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { notRespondingSheet } from "./not-responding.ts";
+import { YoreError } from "../std/errors.ts";
 import {
   DROPLETS_DIR,
   dropletStem,
@@ -381,7 +382,23 @@ export function madeAppVerbs(id: string, names: readonly string[]) {
           callVerb?: (verb: string, args: unknown) => Promise<unknown>;
         };
         if (!app.callVerb) throw new Error(`${id} cannot answer ${verb}`);
-        return app.callVerb(verb, args);
+        const answer = await app.callVerb(verb, args);
+        // A made app can reject a verb with a structured error without
+        // aborting its VM (which would also show a program error sheet).
+        if (answer && typeof answer === "object" && "$error" in answer) {
+          const error = (answer as { $error: unknown }).$error;
+          if (
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            typeof error.code === "string" &&
+            "message" in error &&
+            typeof error.message === "string"
+          ) {
+            throw new YoreError(error.message, error.code);
+          }
+        }
+        return answer;
       },
     ]),
   );
@@ -422,7 +439,6 @@ async function ensureDropletsDir() {
   }
 }
 
-let rescanTimer: ReturnType<typeof setTimeout> | undefined;
 async function rescan() {
   let items: VfsEntryLike[] = [];
   try {
@@ -457,11 +473,33 @@ async function rescan() {
 // removes / renames re-register live.
 export async function restoreDroplets() {
   await ensureDropletsDir();
-  await rescan();
-  vfsWatch(DROPLETS_DIR, () => {
-    clearTimeout(rescanTimer);
-    rescanTimer = setTimeout(() => rescan().catch(() => {}), 100);
-  });
+  let closed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> = Promise.resolve();
+  let watcher: ReturnType<typeof vfsWatch> | null = null;
+  const scan = () => {
+    running = running.catch(() => {}).then(() => (closed ? undefined : rescan()));
+    return running;
+  };
+  const stop = async () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    watcher?.cancel();
+    await running.catch(() => {});
+    for (const id of registered.keys()) unregisterDroplet(id);
+  };
+  try {
+    await scan();
+    watcher = vfsWatch(DROPLETS_DIR, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void scan().catch(() => {}), 100);
+    });
+    return stop;
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }
 
 // ── Entry points for Filer / Scribe ──────────────────────────────────

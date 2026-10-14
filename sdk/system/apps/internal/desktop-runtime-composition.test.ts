@@ -4,7 +4,9 @@ import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
-import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
+import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { manifest as nativeCalcReference } from "../../../../apps/calc/manifest.ts";
+const APPS = { ...APP_TABLE, calc: nativeCalcReference };
 import type { AppRuntimeScheduling } from "./app-runtime.ts";
 import { createDesktopAppRuntime } from "./desktop-runtime-composition.ts";
 import {

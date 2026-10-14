@@ -1,11 +1,21 @@
-// The face of a Frame's group box: a fieldset drawn behind the frame's
-// children, carrying the border and the legend. Toolkit plumbing, not a
-// widget a program places.
-
-import { Widget } from "./widget.ts";
+// Paint-only face behind a Frame's content.
+import type { Color } from "../../../std/color.ts";
+import type { WidgetId } from "../../../platform/renderer/types.ts";
+import { Widget, colorPaint } from "./widget.ts";
 
 export class FrameFace extends Widget {
-  constructor() {
-    super("fieldset");
+  readonly #title: WidgetId;
+  constructor(title: WidgetId) {
+    super("box");
+    this.#title = title;
+  }
+
+  frameColor(color: Color): this {
+    return this.paint({
+      titledFrame: {
+        title: this.#title,
+        border: { color: colorPaint(color), width: 1, pattern: "solid" },
+      },
+    });
   }
 }

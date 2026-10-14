@@ -29,9 +29,14 @@ async function open(
   file: string,
   fixture = false,
 ): Promise<{ p: ProjectDoc; svc: WrenLanguageService }> {
+  const source = Bun.file(
+    join(import.meta.dir, fixture ? "../../test-fixtures/wrench" : "samples", file),
+  );
   const p = parseProject(
-    await Bun.file(
-      join(import.meta.dir, fixture ? "../../test-fixtures/wrench" : "samples", file),
+    await (
+      (await source.exists())
+        ? source
+        : Bun.file(join(import.meta.dir, "../../test-fixtures/wrench/legacy-samples", file))
     ).text(),
   );
   const svc = createWrenLanguageService({

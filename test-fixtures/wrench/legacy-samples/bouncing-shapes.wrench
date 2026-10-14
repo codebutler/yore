@@ -1,0 +1,139 @@
+version: 12
+project:
+  name: Bouncing Shapes
+  description: "A Canvas animates: Update moves the balls, Paint draws every frame."
+  defaultTarget: bouncing-shapes
+  icon: paint-brush
+  app:
+    entries:
+      - id: bouncing-shapes
+        label: Bouncing Shapes
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: BouncingShapes
+      text: Bouncing Shapes
+      width: 420
+      height: 300
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_stage
+        type: Canvas
+        name: stage
+        x: 0
+        y: 0
+        width: 420
+        height: 300
+        tabIndex: 0
+        handlers:
+          Paint: stagePaint
+          Update: stageUpdate
+        props: {}
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+      import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
+
+      class Ball {
+        _x as Num
+        _y as Num
+        _dx as Num
+        _dy as Num
+        _r as Num
+        _paint as Paint
+
+        construct new(x as Num, y as Num, dx as Num, dy as Num, r as Num, color as Color) {
+          _x = x
+          _y = y
+          _dx = dx
+          _dy = dy
+          _r = r
+          _paint = Paint.new().color(color)
+        }
+        x { _x }
+        y { _y }
+        r { _r }
+        paint { _paint }
+
+        // Moves on by `dt` seconds, bouncing off the edges of a w × h box.
+        step(dt as Num, w as Num, h as Num) {
+          _x = _x + _dx * dt
+          _y = _y + _dy * dt
+          if (_x < _r || _x > w - _r) {
+            _dx = -_dx
+            _x = _x.clamp(_r, w - _r)
+          }
+          if (_y < _r || _y > h - _r) {
+            _dy = -_dy
+            _y = _y.clamp(_r, h - _r)
+          }
+        }
+      }
+
+      class BouncingShapes is Form {
+        _balls as List(of Ball)
+        _spin as Num
+        _frames as Num
+        _w as Num
+        _h as Num
+        _grid as Paint
+        _square as Paint
+        _text as Paint
+
+        // Update moves the world; Paint only draws it, so the desktop may ask
+        // for a Paint again (a theme change, a resize) without moving a thing.
+        formLoad(e as FormLoadEvent) {
+          var colors = [Color.accent, Color.share, Color.danger, Color.success, Color.warning]
+          _balls = []
+          for (i in 0...12) {
+            var a = i * 0.52
+            _balls.add(Ball.new(60 + i * 25, 50 + i * 15, 90 * a.cos + 40, 120 * a.sin + 30, 10 + i % 4 * 5, colors[i % colors.count]))
+          }
+          _spin = 0
+          _frames = 0
+          // The size Paint last drew at (the canvas's own, no trip to ask).
+          _w = 420
+          _h = 300
+          _grid = Paint.new().stroke(1).color(Color.accent).alpha(0.15)
+          _square = Paint.new().stroke(3).color(Color.foreground).join("round")
+          _text = Paint.new().color(Color.foreground)
+          stage.animate = true
+        }
+
+        stageUpdate(e as CanvasUpdateEvent(of Canvas)) {
+          for (b in _balls) b.step(e.elapsed, _w, _h)
+          _spin = _spin + e.elapsed * 90
+          _frames = _frames + 1
+        }
+
+        stagePaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          _w = p.width
+          _h = p.height
+          p.clear(Color.window)
+          var x = 0
+          while (x < p.width) {
+            p.drawLine(x, 0, x, p.height, _grid)
+            x = x + 20
+          }
+          var y = 0
+          while (y < p.height) {
+            p.drawLine(0, y, p.width, y, _grid)
+            y = y + 20
+          }
+          for (b in _balls) p.drawCircle(b.x, b.y, b.r, b.paint)
+          p.save()
+          p.translate(p.width / 2, p.height / 2)
+          p.rotate(_spin)
+          p.drawRect(-30, -30, 60, 60, _square)
+          p.restore()
+          p.drawText("frame %(_frames)", 8, p.height - 10, _text)
+        }
+      }
+modules: []

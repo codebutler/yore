@@ -30,6 +30,7 @@ export interface AppManifestLike {
   help?: string;
   verbs?: Record<string, VerbSpec>;
   _dynamic?: boolean;
+  installedPath?: string;
 }
 export type AppsMapLike = Record<string, AppManifestLike | undefined> | null | undefined;
 export interface AppRow extends AppManifestLike {
@@ -44,8 +45,8 @@ function byLabel(a: AppRow, b: AppRow): number {
 }
 
 // Visible, user-facing apps from the registry as a sorted array of
-// `{ id, ...manifest }`. Dynamic (Wren droplet) apps and shell-only
-// categories are skipped — they aren't part of the documented surface.
+// `{ id, ...manifest }`. Installed Wrap apps publish their own Help from
+// YAML; transient script droplets and shell-only categories are skipped.
 export function listedApps(apps: AppsMapLike): AppRow[] {
   return Object.entries(apps || {})
     .filter(
@@ -53,13 +54,13 @@ export function listedApps(apps: AppsMapLike): AppRow[] {
         !!entry[1] &&
         DOC_KINDS.has(entry[1].kind ?? "") &&
         entry[1].category !== "shell" &&
-        !entry[1]._dynamic,
+        (!entry[1]._dynamic || !!entry[1].installedPath),
     )
     .map(([id, m]) => ({ id, ...m }))
     .sort(byLabel);
 }
 
-// Apps that declare a `help` page (string path or inline markdown), sorted
+// Apps that declare a `help` page (Markdown path or Wrench project URL), sorted
 // by label. The Help app's "Applications" section is built from this.
 export function appsWithHelp(apps: AppsMapLike): AppRow[] {
   return listedApps(apps).filter((a) => typeof a.help === "string" && a.help.length > 0);

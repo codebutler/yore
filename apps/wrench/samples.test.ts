@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
 import { menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
   documentProject,
@@ -38,6 +38,11 @@ import { manifest as wrenchManifest } from "./manifest.ts";
 import { Button, Checkbox, Input, Text, type WidgetNode } from "../../sdk/gui/toolkit.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
+const LEGACY_DIR = new URL("../../test-fixtures/wrench/legacy-samples/", import.meta.url);
+const sampleURL = (file: string) => {
+  const shipped = new URL(file, DIR);
+  return existsSync(shipped) ? shipped : new URL(file, LEGACY_DIR);
+};
 
 // Signature tells Wrench what to do (`import "apps" for Wrench`): the
 // program's "apps" module is made from the roster, which boot fills.
@@ -66,17 +71,11 @@ const releaseApps = !APPS.wrench
 afterAll(() => releaseApps?.());
 
 function loadProject(file: string): ProjectDoc {
-  return parseProject(
-    readFileSync(
-      new URL(
-        file,
-        file == "star-rating.wrench"
-          ? new URL("../../test-fixtures/wrench/", import.meta.url)
-          : DIR,
-      ),
-      "utf8",
-    ),
-  );
+  const url =
+    file === "star-rating.wrench"
+      ? new URL("../../test-fixtures/wrench/star-rating.wrench", import.meta.url)
+      : sampleURL(file);
+  return parseProject(readFileSync(url, "utf8"));
 }
 
 /** A one-form sample's form. */
@@ -90,8 +89,8 @@ function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
     "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
   return startTestRun(project, {
     libraries: new Map([
-      [CONTACTS_LIBRARY, readFileSync(new URL("contacts-library.wrench", DIR), "utf8")],
-      [REVIEW_CONTROLS, readFileSync(new URL("review-controls.wrench", DIR), "utf8")],
+      [CONTACTS_LIBRARY, readFileSync(sampleURL("contacts-library.wrench"), "utf8")],
+      [REVIEW_CONTROLS, readFileSync(sampleURL("review-controls.wrench"), "utf8")],
     ]),
     ...opts,
   });
@@ -119,14 +118,14 @@ function sampleOptions(file: string): TestRunOptions {
     return {
       file: "/Home/Documents/Dinner Review.wrench",
       libraries: new Map([
-        [REVIEW_CONTROLS, readFileSync(new URL("review-controls.wrench", DIR), "utf8")],
+        [REVIEW_CONTROLS, readFileSync(sampleURL("review-controls.wrench"), "utf8")],
       ]),
     };
   if (file !== "address-book.wrench") return {};
   return {
     file: "/Home/Documents/Address Book.wrench",
     libraries: new Map([
-      [CONTACTS_LIBRARY, readFileSync(new URL("contacts-library.wrench", DIR), "utf8")],
+      [CONTACTS_LIBRARY, readFileSync(sampleURL("contacts-library.wrench"), "utf8")],
     ]),
   };
 }
@@ -135,53 +134,20 @@ test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
     "20q.wrench",
-    "address-book.wrench",
-    "analog-clock.wrench",
     "arkanoid.wrench",
     "asteroids.wrench",
-    "beat-box.wrench",
-    "bill-splitter.wrench",
-    "bouncing-shapes.wrench",
     "card-table-library.wrench",
-    "chat-room.wrench",
     "chomp.wrench",
-    "contacts-library.wrench",
-    "countdown.wrench",
-    "desk-setup.wrench",
-    "dinner-review.wrench",
-    "drag-and-drop.wrench",
-    "flashcards.wrench",
-    "front-porch.wrench",
-    "glyph-finder.wrench",
-    "hashtag-wall.wrench",
     "hearts.wrench",
-    "hello-terminal.wrench",
-    "hello.wrench",
     "invaders.wrench",
-    "ledger.wrench",
-    "life.wrench",
     "mines.wrench",
-    "note-to-self.wrench",
-    "notes.wrench",
-    "oscilloscope.wrench",
     "pinball.wrench",
-    "reaction-test.wrench",
     "reversi.wrench",
-    "review-controls.wrench",
     "serpent.wrench",
-    "shelf.wrench",
-    "signature.wrench",
-    "sketchbook.wrench",
     "solitaire.wrench",
-    "stopwatch.wrench",
-    "tasks-code.wrench",
-    "tasks-form.wrench",
-    "teapot.wrench",
-    "telnet.wrench",
     "tetris.wrench",
     "tic-tac-toe.wrench",
     "walls.wrench",
-    "warp.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -197,15 +163,7 @@ test("every sample is in canonical form: parse → write gives the same bytes", 
   // Samples hold only non-default values, in the writer's key order, so a
   // save in Wrench leaves an untouched sample byte-identical.
   for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
-    const text = readFileSync(
-      new URL(
-        file,
-        file == "star-rating.wrench"
-          ? new URL("../../test-fixtures/wrench/", import.meta.url)
-          : DIR,
-      ),
-      "utf8",
-    );
+    const text = readFileSync(sampleURL(file), "utf8");
     expect([file, serializeProject(parseProject(text))]).toEqual([file, text]);
   }
 });
@@ -841,38 +799,6 @@ describe("Address Book: Store", () => {
     } finally {
       again.vm.dispose();
     }
-  });
-});
-
-describe("Reaction Test", () => {
-  test("a Timers.after turns the light green; mouse and key events carry their values", async () => {
-    const sample = await run(load("reaction-test.wrench"));
-    // Reacting before green is too soon (and cancels the timer).
-    await sample.fire("startButton", "Click");
-    expect(sample.get("startButton", "enabled")).toBe(false);
-    expect(sample.timers()).toHaveLength(1);
-    const click = { button: "left", x: 12, y: 34 };
-    await sample.fire("light", "MouseDown", click);
-    expect(sample.get("result", "text")).toBe("Too soon!");
-    expect(sample.timers()).toHaveLength(0);
-    // Green, then a click: the handler saw the button and x/y.
-    await sample.fire("startButton", "Click");
-    const go = sample.timers()[0]!;
-    expect(go.kind).toBe("after");
-    await sample.tick(go.id);
-    expect(sample.get("light", "background")).toBe("#00ff00");
-    await sample.fire("light", "MouseDown", click);
-    expect(String(sample.get("result", "text"))).toMatch(/^\d+ ms \(left click at 12, 34\)$/);
-    // Green, then Space (e.key " ") through Form_KeyDown; other keys do nothing.
-    await sample.fire("startButton", "Click");
-    await sample.tick(sample.timers()[0]!.id);
-    await sample.fire("Form", "KeyDown", { key: "a" });
-    expect(sample.get("light", "background")).toBe("#00ff00");
-    await sample.fire("Form", "KeyDown", { key: " " });
-    expect(String(sample.get("result", "text"))).toMatch(/ms \(Space\)$/);
-    expect(sample.get("startButton", "enabled")).toBe(true);
-    expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
   });
 });
 

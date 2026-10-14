@@ -1,7 +1,7 @@
 // The page's side of a TypeScript app's painter worker: the module worker the
 // app names with `Canvas.painterWorker(url)`, where its Update and Paint run
-// and its Painter draws on the canvas's surface (CanvasKit) with no trip back
-// here. This spawns the worker, is the canvas's DrawingThread — surfaces as
+// and its Painter either draws on the transferred surface or streams a
+// complete picture back to its renderer. This spawns the worker, is the canvas's DrawingThread — surfaces as
 // for a Wren program's worker, plus `frame`, since the handlers live over
 // there — and carries the app's own messages both ways.
 //
@@ -11,7 +11,7 @@
 // cannot start a worker itself.
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { postCanvasToWorker } from "../canvas.ts";
+import { postDrawingTarget } from "./drawing-target.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import { readLocalStorage } from "../storage.ts";
 import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
@@ -45,6 +45,9 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
 
   worker.onmessage = ({ data }: MessageEvent<PainterWorkerResponse>) => {
     switch (data.type) {
+      case "drawing-picture":
+        surfaces.get(data.surface)?.picture(data.value);
+        break;
       case "committed":
         surfaces.get(data.surface)?.committed();
         break;
@@ -75,7 +78,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
       const surface = ++nextSurface;
       surfaces.set(surface, events);
       if (!dead)
-        postCanvasToWorker(worker, transfer, {
+        postDrawingTarget(worker, transfer, {
           type: "surface",
           op: "attach",
           surface,

@@ -10,7 +10,10 @@ import { wrenLiteral } from "../../sdk/wren/bindings/dispatch.ts";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
 
 const project = parseProject(
-  readFileSync(new URL("./samples/bill-splitter.wrench", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../test-fixtures/wrench/legacy-samples/bill-splitter.wrench", import.meta.url),
+    "utf8",
+  ),
 );
 const BILL = project.modules.find((m) => m.name === "Bill")!.code;
 

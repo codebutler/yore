@@ -6,7 +6,7 @@
 export const manifest = {
   label: "ScummVM",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-castle",
   description: "Classic point-and-click adventures (ScummVM WASM port).",
   keywords: [

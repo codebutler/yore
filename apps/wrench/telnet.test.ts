@@ -4,7 +4,10 @@ import { createTestVM, type TestVM } from "../../sdk/wren/test-vm.ts";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
 
 const project = parseProject(
-  readFileSync(new URL("./samples/telnet.wrench", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../test-fixtures/wrench/legacy-samples/telnet.wrench", import.meta.url),
+    "utf8",
+  ),
 );
 let vm: TestVM;
 beforeAll(async () => {

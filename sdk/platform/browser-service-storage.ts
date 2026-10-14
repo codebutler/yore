@@ -1,14 +1,10 @@
+import { STORES, validateServiceStores, validateServiceRow } from "./service-storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
   ServiceStorageTransaction,
   ServiceStoreName,
 } from "./service-storage-host.ts";
-
-const STORES: Record<ServiceDatabaseName, readonly ServiceStoreName[]> = {
-  nostr: ["uploads"],
-  web: ["kv", "kv-versions"],
-};
 
 function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -59,8 +55,7 @@ async function runTransaction<T>(
   mode: "readonly" | "readwrite",
   operation: (transaction: ServiceStorageTransaction) => Promise<T>,
 ): Promise<T> {
-  if (!stores.length || stores.some((store) => !STORES[database].includes(store)))
-    throw new TypeError(`Invalid ${database} service store`);
+  validateServiceStores(database, stores);
   const handle = await databaseHandle(database);
   const transaction = handle.transaction([...stores], mode);
   let admitting = true;
@@ -94,10 +89,9 @@ async function runTransaction<T>(
       return value === undefined ? null : value;
     },
     async put(store, key, value) {
+      validateServiceRow(store, key, value);
       const objectStore = access(store);
       if (objectStore.keyPath === "id") {
-        if (typeof value !== "object" || value === null || (value as { id?: unknown }).id !== key)
-          throw new TypeError("Upload row id does not match its storage key");
         await requestResult(objectStore.put(value));
       } else {
         await requestResult(objectStore.put(value, key));

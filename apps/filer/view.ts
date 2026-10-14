@@ -18,7 +18,7 @@ import {
   dockTabs,
   DocumentLayout,
   type DocumentAdoptRequest,
-  type DocumentWindowHost,
+  type DocumentTearOffRequest,
   buttonColor as bgButton,
   accentColor,
   foregroundColor as fg,
@@ -72,7 +72,7 @@ interface FilerViewOptions {
   onNewTab: () => void;
   onCloseTab: (id: string) => void;
   onAdoptTab: (request: DocumentAdoptRequest) => void;
-  windowHost: DocumentWindowHost;
+  windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
 }
 
@@ -197,14 +197,17 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const documents = new DocumentLayout<FilerDocumentTab>({ key: "filer" })
     .bindTabs(opts.tabs)
     .bindActiveTab(opts.activeTab)
-    .pane((tab) => tab.pane)
     .onClose(opts.onCloseTab)
     .onAdopt(opts.onAdoptTab)
-    .windowHost(opts.windowHost)
+    .onTearOff(opts.windowHost)
     .trailing(newTabButton)
     .grow()
     .minW(0)
     .minH(0);
+  documents.onPaneNeeded((id) => {
+    const tab = opts.tabs.get().find((t) => t.id === id);
+    if (tab) documents.paneContent(id, tab.pane);
+  });
 
   const dock = new DockLayout({
     persistKey: "filer.dock",

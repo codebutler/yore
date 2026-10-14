@@ -10,7 +10,7 @@ import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // stack, and file opening. This file is checked under the no-DOM gate
 // (tsconfig.nodom.json — lib omits "dom", so HTMLElement/Element/KeyboardEvent/
 // AudioContext etc. don't exist here); window identity is the interned
-// semantic Window from mountToolkitWindow, key events are WindowKeyInfo, and
+// semantic Window from mountToolkitWindow, key events are WindowKeySample, and
 // audio/MIDI/backend instances use typed platform/domain capabilities. All
 // UI lives in view.ts and all imperative surfaces in amp-window.ts. No
 // module-level mutable state — create() builds a fresh instance per launch.
@@ -47,7 +47,7 @@ import {
   onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
-import { Menu, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
@@ -698,7 +698,7 @@ export function create() {
   }
 
   // ── keyboard ────────────────────────────────────────────────────────────
-  function onPlayerKey(e: WindowKeyInfo): boolean {
+  function onPlayerKey(e: WindowKeySample): boolean {
     if (e.meta || e.ctrl || e.alt || e.inText) return false;
     switch (e.key) {
       case " ":

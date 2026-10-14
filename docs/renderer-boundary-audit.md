@@ -81,6 +81,13 @@ editing), button → `Button`, image → `Image`, shapes → `VectorCanvas` node
 paint layer → `Canvas` pixels (Brush's path), player → the same views plus
 window-effect transitions, Present → a full-screen surface, PDF → print.
 Delete the three kinds.
+**Resolution (#1513):** done as written. Text is a `Text` of styled runs (a
+`RichTextEditor` with the new `text-box` profile while editing), buttons
+`Button`, images `Image`, shapes one-node `VectorCanvas` scenes, the paint
+layer a Painter-drawn `Canvas`; the player builds cards from the same views,
+Present is a full-screen `Surface`, transitions are toolkit motion, and PDF
+export became printing (`Slide.printCards`). The three kinds, their DOM files
+and Skia's refusals are deleted.
 
 ### A3. `vector-canvas`
 The contract (`vector-canvas-contract.ts`) is a good closed scene, but in-place
@@ -180,12 +187,14 @@ CSS font string (`:201-204`). CLAUDE.md bans shared layers knowing apps.
 factory registered by the composition root; status as a composed
 `Label`/`EmptyState`.
 
-### A12. `assistant-character`
-Butler's character is renderer code: `butler-*` CSS keyframes, a robot mask,
-"zZz", the waveform→mouth envelope maths (`dom/assistant-character.ts:13-81`),
-and an open-string `gesture` (`types.ts:1176`). Skia rejects it.
-**Fix:** compose `Icon` + `Label` + a `VectorCanvas` mouth; envelope maths and
-gesture keyframes as shared data. Delete the kind.
+### A12. `assistant-character` — composed (#1522)
+The renderer kind and DOM character surface are deleted. `AssistantCharacter`
+in `sdk/gui` composes `Icon`, `Text` (the former Label), and a plain
+`VectorCanvas`; its waveform envelope is pure shared math and its closed
+`AssistantGesture` union selects shared typed keyframes. The toolkit's host-clock
+keyframe player supplies the same transforms, opacity and saturation to both
+renderers. With VectorCanvas support (#1539) merged, the complete character is
+verified on DOM and real CanvasKit, including gestures, sleep and speaking.
 
 ### A13. `canvas` camera profile
 Cam's decisions live in the renderer: the mask's chroma green `#00b140`, an
@@ -233,6 +242,12 @@ Enter/Escape and the default button are correctly shared
 **Fix:** `retainedPresentation` + `DesktopWindowSystem.modalityState()` are
 the only policy, Escape and focus restoration included; DOM realizes backdrop
 and animation.
+**Status:** fixed (#1503). `transient-window-presentation.ts` decides
+placement, the parent's move and move-back, backdrop rect and z, Escape on a
+screen modal and focus restoration for every host; hosts implement the closed
+`WindowPresentationPeer` (`sdk/platform/renderer/transient-presentation-contract.ts`),
+and the DOM dialog host keeps only the backdrop fade, `inert` and the sheet
+genie. `dialogPolicyState` is deleted.
 
 ### B4. Tooltips
 Delay (350 ms), placement and flip, coarse-pointer suppression and
@@ -255,18 +270,27 @@ URL bar (`apps/surf/view.ts:341-347`) does nothing on Skia.
 **Fix:** a shared rule — Enter in a single-line field inside a `FieldGroup`
 emits `submit`; `form` becomes a plain box.
 
-### B7. Window drag-blocking
-DOM uses a selector list (`window-frame-renderer.ts:58`), Skia a kind list
-(`skia-renderer.ts:3912-3925`). They disagree, and both name `select`, which
-is never a widget kind (`Select` is a `box`).
-**Fix:** the kernel sets `interactions.dragBlock` on pointer-owning controls;
-both renderers read it.
+### B7. Window drag-blocking — fixed (#1507)
+The kernel sets `interactions.dragBlock` on every pointer-owning kind
+(`sdk/gui/internal/pointer-ownership.ts`: buttons, checks, sliders, text
+fields, the code, rich-text and terminal editors, the frame's own buttons and
+grip); `Select`, a `box`, marks itself. Skia reads only the flag; the DOM
+projects it as `data-no-drag`, and its frame and toolkit drags share one rule
+(a mark between the press and the drag's owner blocks it). The DOM selector
+list and the Skia kind list are gone. Measured in a drag-anywhere window: on
+`main` the DOM moved the window from a `Select` and a `CodeEditor`; now
+neither renderer does, and a plain box still drags on both.
 
-### B8. Word boundaries and click sequences
-The word regex is duplicated (`dom.ts:717-722`, `skia-paragraph.ts:1169-1173`);
-500 ms / 4 px click-sequence thresholds appear three times on the Skia path
-(`editor-clicks.ts:9`, `skia-renderer.ts:2361, 2504`).
-**Fix:** one pure helper each.
+### B8. Word boundaries and click sequences — fixed (#1507)
+`wordAround` (`sdk/platform/renderer/word-boundary.ts`) is the one word
+lookup; `click-sequence.ts` holds the 500 ms / 4 px thresholds,
+`continuesClickSequence` and `withinClickSlop`, and absorbs `EditorClicks`.
+Callers keep their own counting (an editor cycles 1-2-3; a press counts up per
+widget and pointer). The DOM document title's 400 ms double-click is the
+browser frame's own gesture and stays.
+**Still open:** a DOM `onWordDoubleClick` on text that is not `selectable()`
+reports nothing (the point lookup cannot see into the window's shadow root and
+there is no selection to fall back on); Skia reports the word.
 
 ### B9. Glyph layout and badges
 DOM uses CSS custom properties and pseudo-elements
@@ -276,22 +300,32 @@ clock rotation.
 **Fix:** drive both from `glyph-layout.ts`, or compose badges from `Icon` and
 `Box` with a shared motion.
 
-### B10. Text fields
-DOM uses native `<input>`/`<textarea>` and reports values
-(`dom-renderer.ts:1180-1186, 4546-4551`); Skia routes through the shared
-`TextEditingSession` (`widget-kernel.ts:4418-4467`). Whether undo grouping,
-word movement and IME behave the same is **unverified**.
-**Fix:** test the same key sequences on both; then project DOM fields from
-the session as the code editor does, or write the contract native delegation
-must meet.
+### B10. Text fields — contract (#1507)
+DOM text fields stay native; their behaviour is held to
+`TEXT_FIELD_DELEGATION` (`sdk/gui/internal/text-field-delegation.ts`): word
+delete and movement, undo after paste, input-method commit, select-all and a
+word selection replaced by typing. The shared session is tested against it on
+both keyboard platforms. Replayed with real keys in Chromium on macOS (CDP
+keys carrying the editing command macOS would send; the headless clipboard
+filled by the browser's own copy), DOM native fields passed every case on
+`main` and on the branch. Skia failed one on `main`: a paste from the
+browser's paste event merged into the typing before it, so one undo removed
+both. The session now makes a platform paste its own step, and Skia passes
+every case. Copy, cut and paste then agree on both renderers.
+Projecting DOM fields from the session (as the code editor does) was not
+needed to make them agree; the contract is the gate if either side changes.
 
-### B11. `legacyKeyDefault`
-DOM (`"native-peer"`) leaves scroll keys, link Enter, form Enter, native text
-editing and Tab-stop discovery to the browser (B1, B2, B5, B6). Skia
-(`"renderer"`) keeps Ctrl/Cmd+C/X/V policy in the renderer
-(`skia-renderer.ts:4501-4537`); its Space-up branch (`:5016-5034`) is dead.
-**Fix:** clipboard chords move into the shared editing session; replace the
-field with a declared `editingExecutor`; delete `#legacyKeyDefault`.
+### B11. `legacyKeyDefault` — fixed (#1507)
+`RendererInputConfig.editingExecutor` (`"shared"` | `"native-peer"`) replaces
+it. Ctrl/Cmd+C/X/V are recognized once (`editorClipboardChord`); the editing
+session turns the chord into a clipboard request (what to copy, or paste) and
+the Skia editor fulfils it with the host clipboard (`fulfilEditingClipboard`),
+so `keyDefault` holds no chord policy. The DOM code editor and the browser
+Skia host use the same recognizer to leave the chord to the browser's
+clipboard event. `#legacyKeyDefault` and its dead Space-up branch are deleted.
+**Still open (browser Skia host):** a chord queued behind a key still waiting
+on async layout (Shift+Arrow straight after typing) runs after the browser's
+`copy`/`cut` event has passed, so a cut copies but keeps the text.
 
 ### B12. Title editing
 The shared editor is `gui/internal/window-frame/title-label.ts:22`; two DOM
@@ -311,6 +345,13 @@ covers only toolbar/button/tab/segmented/status/data-table-header
 (`widget-defaults.ts:534-570`), so Skia paints the rest plain.
 **Fix:** typed `*_DEFAULTS` in `widget-defaults.ts` with DOM CSS generated
 from them, as `buttonRecipeCss()` already is.
+**Resolution (#1553, #1508):** done. Every recipe with a look is a typed
+`*_DEFAULTS` value both renderers resolve; the DOM rules are generated from
+them (`recipe-css.ts`), including the sticky's `paper-window`/`ruled-note`
+(paper tokens, `ruledLines`), `empty-state` and the icon grid (`gridLines`,
+the drop-target refinement). `SkiaRecipeDisposition` has no `unrealized`:
+a recipe is realized or structural, and one a DOM stylesheet styles must be
+realized (`skia-degradation.test.ts`).
 
 ### C2. CardTable looks
 `lcd-*` and `card-*` recipes (bezel, glow, felt, piles, hatch) exist only as
@@ -339,6 +380,10 @@ title is **unverified**).
 `icon-grid-label`, `selection-marquee` exist mainly to attach ids/data
 attributes for CSS (`dom-renderer.ts:493, 2778-2782`; `yore-screensaver.css:7`).
 **Fix:** `box` + typed recipe defaults.
+**Resolution (#1553, #1508):** done. The four desktop hooks are boxes with
+typed recipes (#1553); the preview stamp is a `Surface` with
+`layer: "desktop"`, mounted through the UI environment and placed beneath
+the windows by each renderer, with no kind, id or DOM mount module (#1508).
 
 ---
 
@@ -504,7 +549,9 @@ and gunzips the Linux baseline on the main thread, against
 
 ### E11. Silent native gaps and unguarded `window`
 Silent: `openExternal`, `network-probe` (`rtcpc-unavailable`, so YoreNet is
-offline), `pointerLock(HTMLElement)` (also a native-handle handout),
+offline — fixed: the native host binds an `RTCPeerConnection` over
+libdatachannel, `sdk/platform/native/rtc/`, through `NetworkHost.peerConnection`,
+and without that library the probe says `native-webrtc-unavailable`), `pointerLock(HTMLElement)` (also a native-handle handout),
 `fontsReady`. Throws on native: `onBrowserOffline` (Buzz
 `apps/buzz/index.ts:1028`), `onUnhandledRejection` (Butler `:795`),
 `system-info.onNetworkChange`.
@@ -542,6 +589,28 @@ unsupported on Skia too (emulators, Internals, Wayland).
 transfer is a DOM optimization. Skia realizes `blit-pixels` with an RGBA image.
 Target: Painter (immediate) + `VectorCanvas` (retained) + pixel blit, with
 `rasterizeRects` and the camera operations folded in.
+
+**Status (2026-10-13):** #1566 shipped the closed worker command transport
+and Skia RGBA blits. The remaining `rasterizeRects` caller was Internals'
+Performance tab (LcdDevice had already been removed). Its four graphs now
+submit retained rectangle pictures through `canvasPicture`, using the shared
+picture worker and the same renderer-owned drawing targets; the CPU
+rasterizer and its rectangle type are deleted.
+
+**Camera follow-up (A13 / F1):** #1545 moved mirror, mask-background and
+snapshot encoding choices out of the renderer. The remaining operations are
+`camera-sample`, `camera-frame`, `camera-overlay`, `camera-text`,
+`camera-pixels` and `camera-mask`. They are not a clean command-only migration:
+`DrawableFrame` currently resolves through a DOM-owned WeakMap to live video
+or mask images (`sdk/platform/camera-frame.ts`), filters synchronously sample
+pixels, and snapshots read the composed frame. Painter images carry encoded
+bytes rather than live frames; Skia explicitly refuses CameraSource and the
+camera canvas profile. A follow-up needs a host-owned, lifetime-safe live-frame
+transport plus asynchronous sampling/readback before frame drawing, masking,
+overlays and text can share Painter. Do not add a DOM-frame lookup to the
+command stream or migrate just overlays while leaving a second camera canvas
+pipeline in place.
+
 
 ### F2. Raw CanvasKit handed to Brush
 `CanvasKitSurfaceReceipt` gives the app `kit` and `surface`; Brush calls
@@ -600,8 +669,7 @@ DOM-event-shaped samples with `preventDefault()`/`consume()` methods,
 ### H1
 - `sdk/platform/code-editor-search.ts`, `sdk/platform/code-editor-history.ts`
   (CodeMirror era; only tests import them).
-- The `pixel` canvas profile (F3); DOM title editors (B12);
-  `dialogPolicyState` (B3).
+- The `pixel` canvas profile (F3); DOM title editors (B12).
 - Never-constructed widget kinds: `select`, `menu`, `dialog`, `tooltip`,
   `split-view`; `Option` only via `OptionGroup`, which nothing builds.
 - `renderer/dom/dom.ts:672,685,833,841` re-define `isMobileUserAgent`,
@@ -645,7 +713,7 @@ Patterns to copy:
   whether native `inText: false` dispatch changes key behavior.
 - Skia's group-box notch (C4), plain non-fixed `Table` layout in Skia (C3),
   popover clipping inside Skia scroll ancestors.
-- DOM double tooltip (B4); two stacked Escape handlers in DOM modals (B3).
+- DOM double tooltip (B4).
 - Text-field behavior parity (B10).
 - `onLocalChange` timing impact on native (E8); whether native's wider
   context-menu shield is deliberate (E3).

@@ -107,7 +107,14 @@ Wayland-shaped pair:
   clock commits twice in some display frames and never in others (13-window
   desktop: 60 commits/s, 43 shown; with callbacks 60/60).
 
-Both apply only when the transfer token says `displayPaced: true` (a
+Painter canvases negotiate a `DrawingTarget`: DOM keeps the transferred
+OffscreenCanvas fast path; other renderers receive complete `PictureCommand`
+frames, replayed on their own surfaces during presentation. Both the app painter
+worker and Wren use this transport. A command stream always says
+`displayPaced: true`: its commit invalidates the renderer and its next frame
+callback follows presentation. It must never start an independent worker clock.
+
+Both apply only when the drawing target or transfer token says `displayPaced: true` (a
 compositing renderer shows the surface). When it is `false` the browser
 presents the worker's frames itself: the worker keeps its own
 `requestAnimationFrame`, posts no commits, and stays immune to a stalled main

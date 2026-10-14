@@ -121,6 +121,29 @@ test("a theme swatch commits its token, never the hex it paints today", () => {
   expect(recentColors()).toEqual([]);
 });
 
+test("theme selection and graphical opacity commit as one colour", () => {
+  const { widget, changes } = panel();
+  widget.moveFocus("down");
+  for (let row = 0; row < 5; row++) widget.moveFocus("down");
+  widget.setOpacity(80);
+  expect(changes.at(-1)).toEqual({ value: "accent@0.8", phase: "preview" });
+  widget.activateFocus();
+  expect(changes.at(-1)).toEqual({ value: "accent@0.8", phase: "commit" });
+  expect(recentColors()).toEqual([]);
+});
+
+test("a palette swatch and light/dark split keep the chosen opacity", () => {
+  const { widget, changes } = panel("accent@0.8");
+  widget.moveFocus("right");
+  expect(changes.at(-1)).toEqual({ value: `${COLOR_PICKER_PALETTE[0]}@0.8`, phase: "preview" });
+  widget.setSplit(true);
+  expect(widget.currentValue().opacity).toBe(0.8);
+  widget.setSplit(false);
+  expect(widget.currentValue().opacity).toBe(0.8);
+  widget.setOpacity(120);
+  expect(widget.currentValue().opacity).toBe(1);
+});
+
 test("the theme row paints each token, so its swatches follow the theme", () => {
   expect(COLOR_PICKER_THEME_TOKENS.map((entry) => entry.token)).toEqual([
     "accent",

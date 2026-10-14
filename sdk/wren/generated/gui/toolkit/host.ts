@@ -568,6 +568,17 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       motion: (a, _c) => {
         o.motion([...a.properties], a.durationMs, opt(a.easing), opt(a.delayMs));
       },
+      stopKeyframes: (_a, _c) => {
+        o.stopKeyframes();
+      },
+      keyframes: (a, _c) => {
+        o.keyframes(
+          ((r) => ({
+            ...compact(r),
+            frames: r.frames.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(a.sequence),
+        );
+      },
       marquee: (a, _c) => {
         o.marquee(a.durationMs, a.steps);
       },
@@ -802,8 +813,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       pointerEvents: (a, _c) => {
         o.pointerEvents(a.value);
       },
-      touchAction: (a, _c) => {
-        o.touchAction(a.value);
+      ownsTouch: (a, _c) => {
+        o.ownsTouch(opt(a.value));
       },
       noSelect: (_a, _c) => {
         o.noSelect();
@@ -1784,9 +1795,6 @@ export const membersTable = (o: M.Table): ClassImpl<typeof D.Table> => {
       fixedLayout: (_a, _c) => {
         o.fixedLayout();
       },
-      borderCollapse: (_a, _c) => {
-        o.borderCollapse();
-      },
     },
     events: { ...base.events },
   };
@@ -1932,7 +1940,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         return r == null ? null : wrapMenu.wrap(r);
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined);
+        o.show(c.window, c.signal, c.drawing ?? undefined, c.app);
       },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),
@@ -2074,7 +2082,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       ContextMenu: (fire) => {
         o.onContextMenu((p0) => {
-          fire({ e: { clientX: p0.clientX, clientY: p0.clientY } });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
     },
@@ -2204,6 +2212,13 @@ export const membersText = (o: M.Text): ClassImpl<typeof D.Text> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
       style: (a, _c) => {
         o.style(a.value);
       },
@@ -2463,13 +2478,29 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+        new M.Surface(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
+                })(a.options),
+        ),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+        new M.Overlay(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  layer: r.layer == null ? undefined : literal(r.layer, ["desktop"] as const),
+                })(a.options),
+        ),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

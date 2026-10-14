@@ -1,0 +1,224 @@
+version: 12
+project:
+  name: Desk Setup
+  description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."
+  defaultTarget: desk-setup
+  icon: settings-cog
+  app:
+    entries:
+      - id: desk-setup
+        label: Desk Setup
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: DeskSetup
+      text: Desk Setup
+      width: 360
+      height: 360
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_accentlabel
+        type: Text
+        name: accentLabel
+        x: 10
+        y: 14
+        width: 80
+        height: 24
+        tabIndex: 0
+        props:
+          text: Accent
+      - id: c_accent
+        type: Select
+        name: accent
+        x: 100
+        y: 10
+        width: 150
+        height: 26
+        tabIndex: 1
+        handlers:
+          Change: accentChange
+        props: {}
+      - id: c_wobbly
+        type: Checkbox
+        name: wobbly
+        x: 10
+        y: 48
+        width: 330
+        height: 24
+        tabIndex: 2
+        handlers:
+          Click: effectsChanged
+        props:
+          text: "&Wobbly windows"
+      - id: c_genie
+        type: Checkbox
+        name: genie
+        x: 10
+        y: 74
+        width: 330
+        height: 24
+        tabIndex: 3
+        handlers:
+          Click: effectsChanged
+        props:
+          text: "&Genie minimize"
+      - id: c_ui_sounds
+        type: Checkbox
+        name: uiSounds
+        x: 10
+        y: 100
+        width: 330
+        height: 24
+        tabIndex: 4
+        handlers:
+          Click: effectsChanged
+        props:
+          text: "&UI sounds"
+      - id: c_snap
+        type: Checkbox
+        name: snap
+        x: 10
+        y: 126
+        width: 330
+        height: 24
+        tabIndex: 5
+        handlers:
+          Click: effectsChanged
+        props:
+          text: "&Snap windows to the grid"
+      - id: c_waitlabel
+        type: Text
+        name: waitLabel
+        x: 10
+        y: 166
+        width: 130
+        height: 24
+        tabIndex: 6
+        props:
+          text: Screen saver after
+      - id: c_wait
+        type: Select
+        name: saverWait
+        x: 150
+        y: 162
+        width: 130
+        height: 26
+        tabIndex: 7
+        handlers:
+          Change: saverWaitChange
+        props: {}
+      - id: c_lock
+        type: Button
+        name: lockButton
+        x: 10
+        y: 198
+        width: 120
+        height: 30
+        tabIndex: 8
+        handlers:
+          Click: lockButtonClick
+        props:
+          text: "&Lock Screen"
+      - id: c_alerts
+        type: Checkbox
+        name: speakAlerts
+        x: 10
+        y: 242
+        width: 330
+        height: 24
+        tabIndex: 9
+        handlers:
+          Click: alertsChanged
+        props:
+          text: Speak &alerts aloud
+      - id: c_try
+        type: Button
+        name: alertButton
+        x: 10
+        y: 272
+        width: 120
+        height: 30
+        tabIndex: 10
+        handlers:
+          Click: alertButtonClick
+        props:
+          text: "&Try an Alert"
+      - id: c_status
+        type: Text
+        name: status
+        x: 10
+        y: 312
+        width: 340
+        height: 36
+        tabIndex: 11
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for PressSample, Button, Checkbox
+      import "gui/lists" for SelectChangeEvent, Select
+      import "system/appearance" for Appearance, AccentSwatch
+      import "system/screensaver" for Screensaver
+      import "system/speech" for Speech
+      import "system/dialog" for Dialog
+
+      // The desktop's own settings from Wren: the accent colour, the window
+      // effects, snap-to-grid, the screen saver's wait and Talking Alerts.
+      // Each change applies at once and is remembered; Settings shows the
+      // same values, so change one there and reopen this to see it.
+      class DeskSetup is Form {
+        _swatches as List(of AccentSwatch)
+        _waits as List(of Num or Null)
+
+        formLoad(e as FormLoadEvent) {
+          _swatches = Appearance.accentSwatches()
+          accent.options = _swatches.map {|s as AccentSwatch| s.label }.toList
+          accent.selectedIndex = _swatches.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
+          wobbly.checked = Appearance.fxEnabled("wobbly")
+          genie.checked = Appearance.fxEnabled("genie")
+          uiSounds.checked = Appearance.fxEnabled("uiSounds")
+          snap.checked = Appearance.snapEnabled()
+          _waits = [60, 300, 900, null]
+          saverWait.options = ["1 minute", "5 minutes", "15 minutes", "Never"]
+          var wait = _waits.indexOf(Screensaver.getConfig().timeoutSec)
+          saverWait.selectedIndex = wait < 0 ? 1 : wait
+          speakAlerts.checked = Speech.alertPrefs().textOn
+          status.text = Appearance.effectsAvailable() ? "" : "Window effects play only where the browser draws windows as textures."
+        }
+
+        accentChange(e as SelectChangeEvent(of Select)) {
+          Appearance.setAccent(_swatches[accent.selectedIndex].id)
+        }
+
+        // Every effect checkbox shares this handler.
+        effectsChanged(e as PressSample(of Checkbox)) {
+          Appearance.setFxEnabled("wobbly", wobbly.checked)
+          Appearance.setFxEnabled("genie", genie.checked)
+          Appearance.setFxEnabled("uiSounds", uiSounds.checked)
+          Appearance.setSnapEnabled(snap.checked)
+        }
+
+        saverWaitChange(e as SelectChangeEvent(of Select)) {
+          Screensaver.setIdleTimeout(_waits[saverWait.selectedIndex])
+        }
+
+        lockButtonClick(e as PressSample(of Button)) {
+          Screensaver.lockScreen()
+        }
+
+        alertsChanged(e as PressSample(of Checkbox)) {
+          Speech.setAlertPrefs({"phraseOn": speakAlerts.checked, "textOn": speakAlerts.checked})
+        }
+
+        alertButtonClick(e as PressSample(of Button)) {
+          Dialog.alert("This is what an alert sounds like.", {"title": "Desk Setup"})
+        }
+      }
+modules: []

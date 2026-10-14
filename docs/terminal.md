@@ -38,7 +38,7 @@ voice running a real WASI CLI binary in-browser today).
 3. [Conceptual model](#3-conceptual-model)
 4. [Architecture](#4-architecture)
 5. [Module layout](#5-module-layout)
-6. [The Ghostty renderer interface](#6-the-ghostty-renderer-interface)
+6. [Shared VT model and cell painters](#6-shared-vt-model-and-cell-painters)
 7. [PTY + line discipline (`sdk/system/kernel/internal/tty/`)](#7-pty--line-discipline-jstty)
 8. [Process model & the kernel service (`sdk/system/kernel/internal/`)](#8-process-model--the-kernel-service-jskernel)
 9. [The process contract & `spawn`](#9-the-process-contract--spawn)
@@ -235,8 +235,8 @@ Invariants:
    open <app>…)     in a worker, §13.2 B)
 ```
 
-Everything below the renderer is plain ES modules; the renderer is the only
-WASM the terminal *requires* (the coreutils WASM is optional/Phase-3).
+The terminal model uses ghostty-vt WASM in a worker. DOM and Skia paint its
+closed cell snapshots; the PTY and shell remain independent of either painter.
 
 ---
 
@@ -276,17 +276,26 @@ apps/terminal/
                                     sdk/gui toolkit port (no template.html/style.css),
                                     DOM-FREE (#627 Phase 3 §5)
 
-sdk/platform/vendors/   #627 Phase 3 §5 — vendored DOM libs only import here
-  ghostty-terminal.ts   the real GhosttyTerminal impl over vendor/ghostty (Phase 2)
-  xterm-terminal.ts     the real xterm.js impl (Phase 1, §6) + xterm.css adoption
-  terminal-theme.ts     desktop-token → terminal theme (matchMedia/getComputedStyle)
-  term/renderer-types.ts  private DOM adapter contract (never app-facing)
-
-sdk/platform/terminal/   renderer-independent session policy
+sdk/platform/terminal/   renderer-independent VT session and policy
+  model.ts              Ghostty VT owner: cells, selection, history, modes, graphics
+  worker.ts             module worker; changed rows + transferable image updates
+  session.ts            async client, host-owned worker, renderer adoption leases
+  grid.ts               closed cell/cursor/selection/scrollback/image messages
+  key-encoder.ts        bounded key encoding using the acknowledged native modes
   term-protocol.ts      shared OSC host effects + streaming scanner/writer
   term-marks.ts         prompt/status state + tracked line observations
-  scrollback-search.ts  shared yielding cell search + navigation
-  term-colors.ts        dynamic-color state for the xterm adapter
+  scrollback-search.ts  yielding cell search + navigation
+  paint.ts  palette.ts  shared style interpretation and ANSI palette
+
+sdk/platform/vendors/
+  ghostty-vt.ts          engine adapter + native tracked grid positions
+  ghostty-key.ts         pinned engine key enum
+
+sdk/platform/renderer/
+  dom/terminal-surface.ts    canvas cell painter + browser input/clipboard
+  dom/terminal-scrollback.ts native browser scrollbar
+  dom/terminal-theme.ts      CSS tokens → terminal colors
+  skia-terminal.ts          Skia cells, graphics, input and scrollbar
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
@@ -300,113 +309,86 @@ vendor/vim/             Vim 9.2 TUI wasm32-wasi (`vim`, not BusyBox `vi`) (§23.
 app is just one client; a second terminal window is a second pty + shell on
 the same kernel.
 
-**Renderer boundary (#1517, first slice):** the app creates a semantic
-`TerminalSurface()` with `{ mode: "interactive" }` by default. Its closed
-contract carries no backend name. The DOM surface privately selects Ghostty
-(default) or xterm using `yore.terminal.backend` (`"ghostty"` / `"xterm"` in
-local storage; other values choose Ghostty). This is an internal setting for
-new surfaces, not a per-tab application option. The "+" defaults menu chooses
-only the shell; `TERM_PROGRAM` identifies the terminal as `Yore`. Readiness
-reports a closed `imageProtocol: "kitty" | "none"` capability. The app derives
-`TERM=xterm-kitty` or `xterm-256color` from that protocol value, not a vendor.
-
-The two vendor adapters still own their VT buffers, selection, input and
-painting. Shared host OSC dispatch, notification assembly, prompt state and
-scrollback search now live under `sdk/platform/terminal/`, with no DOM or
-vendor imports. The xterm adapter reports reflow/trim positions using model
-mark IDs; native marker objects never leave that adapter. Ghostty's byte
-writer observes each OSC after feeding the engine through its terminator,
-so several prompts in one output chunk retain distinct positions.
-
-**Still pending:** a single worker-owned Ghostty VT model emitting a closed
-cell grid/cursor/selection and graphics values, followed by DOM cell painting
-and Skia realization. This slice does not admit Terminal on Skia or claim
-#1517 is complete. Ghostty's existing mark drift at scrollback trim remains
-until the shared model owns stable buffer positions.
+**Renderer boundary (#1517):** the app creates a semantic `TerminalSurface()`
+with `{ mode: "interactive" }` by default. Its contract carries no backend name.
+The "+" menu chooses the shell; `TERM_PROGRAM` identifies the terminal as
+`Yore`. Readiness reports `imageProtocol: "kitty" | "none"`; the app derives
+`TERM=xterm-kitty` or `xterm-256color` from that capability. The old private
+`yore.terminal.backend` preference is no longer read. Both desktop renderers
+use the same worker-owned VT. Raw Wren consoles keep their scrollback, font,
+EOL and cursor options and do not opt into interactive host OSC effects.
 
 ---
 
-## 6. The Ghostty renderer interface
+## 6. Shared VT model and cell painters
 
-The application uses `sdk/gui/engines.ts`'s `TerminalSurface`, with the closed
-options, actions and events in `sdk/platform/renderer/terminal-surface-contract.ts`.
+The application uses `sdk/gui/engines.ts`'s `TerminalSurface`, with options,
+actions and events in `sdk/platform/renderer/terminal-surface-contract.ts`.
 It writes bytes, receives byte input and cell geometry, and subscribes to title,
 bell, cwd, clipboard, notification, marks and viewport events. It never mounts
 an element or selects an engine.
 
-`sdk/platform/vendors/term/renderer-types.ts` is a **private DOM adapter**
-interface, not an SDK boundary. Its `open(HTMLElement)` and vendor-key adapters
-remain below the DOM surface while the cell-model follow-up replaces them.
+`TerminalSession` obtains an owned module worker from `workerHost()`. The host
+provides worker creation in the browser and on native; releasing the host
+terminates its workers. `TerminalModel` owns one unmodified `ghostty-vt.wasm`
+instance, the streaming OSC observer, search and selection. The existing pinned
+Ghostty bundle is imported only by the worker's engine adapter; neither cell
+painter imports the vendor's browser terminal. No vendored artifacts change.
 
-Ghostty's browser wrapper still needs byte-level EOL conversion and OSC
-observation. `createProtocolWriter` feeds bytes through each OSC terminator
-before calling shared `createTerminalProtocol`; its scanner survives UTF-8
-and OSC splits. xterm's `registerOscHandler` supplies completed OSCs directly
-at the parser position. Both dispatch the same title, cwd, clipboard,
-notification and mark policy; xterm's native bell and Ghostty's scanner bell
-enter the same event path. Color query handling remains engine-specific.
+The model emits plain cell text, width, flags, resolved colors and hyperlink
+URIs; cursor, selection, marks, viewport and history length; and cropped image
+placements with RGBA assets. No VT pointers, canvas handles or browser objects
+cross this boundary. The worker sends changed rows and transfers changed image
+assets once per generation. Native dirty-row reads avoid copying the complete
+viewport on every keystroke. Painters interpret the same runs and image layers.
+
+Keystrokes use the native encoder. The client can encode a bounded key operation
+locally only when its mode snapshot acknowledges every preceding output/resize.
+Otherwise the worker encodes after those messages, preserving application-cursor
+and Kitty modes. Output parsing, search, history reflow and image decoding stay
+in the worker. Local key encoding also waits for acknowledgement of every
+preceding worker operation, so Enter cannot overtake queued text or paste.
+Grid frames acknowledge operations that repaint; a closed `processed` event
+acknowledges operations that do not. Printable Skia keys wait for host text commits, so SDL/IME text
+is delivered once. Option/AltGr printables also wait: committed text consumes
+those layout modifiers, while an Alt press that produces no text is encoded
+on release (or before the next press). Ctrl-only shortcuts remain immediate.
+Focused block cursors repaint the styled cell glyph over the cursor fill in
+the cell's background color; if that equals the cursor color, its RGB inverse
+keeps the glyph visible. Both painters cover the full width of a wide cell.
+The browser Skia host preserves `insertFromPaste` provenance
+as a closed text-input source; the model applies bracketed-paste framing when
+enabled. Terminal declares a multiline editing target so Enter reaches the VT.
+DOM uses its textarea; clipboard and link activation remain
+host effects. Double/triple click word/line selection belongs to the model.
+Captured pointer rows may extend beyond the viewport. The model advances
+scrollback and the selection endpoint every 50 ms while the primary button is
+held outside an edge, then parks at the history limit. Release, lost capture,
+blur, resize and disposal retire the timer. Both adapters project the host's
+held-button mask to the same VT button numbers, including middle/right motion.
 
 ### 6.1 Escape-sequence feature coverage
 
-The VT *parsing* is essentially complete on both engines (SGR incl. truecolor,
-cursor/scroll regions, insert/delete, alt-screen, bracketed paste, DA/DSR/CPR
-query responses). The host-cooperative features — the ones that need the wrapper
-or app to act, not just parse — are wired as follows:
+| Feature | Shared implementation (DOM and Skia) |
+|---|---|
+| SGR, truecolor, cursor/scroll regions, insert/delete, alternate screen, query replies | Native VT; cells carry resolved colors and flags. |
+| Title OSC 0/2, cwd OSC 7, clipboard OSC 52 set | Stream observer → shared protocol → host event. Clipboard reads remain refused. |
+| Bell BEL | Stream scanner ignores OSC terminators and emits only actual bell controls. |
+| Notifications OSC 9 / 777 / 99 | Shared dispatch and Kitty multipart/base64 title/body assembly. |
+| Mouse 1000/1002/1003 + SGR 1006, focus 1004 | Shared model reads native modes and emits reports through `onData`. Shift allows selection during mouse tracking. |
+| Hyperlink OSC 8 / bare URLs | Native explicit URI or shared soft-wrap-aware URL detection → cell state → host link activation on Ctrl/⌘ click. |
+| Dynamic colors OSC 10/11/12, 4/104, 110–112 | Native set/query/reset; desktop theme updates native defaults without replacing program overrides. |
+| Shell integration OSC 133 | Observer feeds the VT through each terminator before recording the position. Native tracked grid references survive reflow and expire on history trim. |
+| Cursor shape DECSCUSR | Closed block/bar/underline state; painter realizes focus and blinking. |
+| Synchronized output 2026 | Shared publication pause, released by the closing sequence or a one-second timeout. |
+| Bracketed paste | Shared model wraps pasted text when enabled. |
+| Kitty graphics APC G | Native RGB/RGBA/PNG decode, chunking, crop/offset/z layers, scrollback, replacement/deletion and virtual placeholders. Painters consume RGBA assets and placements. Animation playback and file/shared-memory transfers remain unwired. |
+| Sixel / iTerm2 graphics | Unsupported. |
 
-| Feature (escape) | Ghostty (default) | xterm.js |
-|---|---|---|
-| **Title** OSC 0/2 | byte scanner → shared protocol → tab label | parser OSC handler → shared protocol → tab label |
-| **Bell** BEL | byte OSC scanner → beep + pane flash (NOT ghostty's `onBell`, which fires on any `0x07` in a write chunk — including OSC terminators, so the shell's per-prompt title/cwd reports would ring it) | native `onBell` → beep + flash |
-| **cwd** OSC 7 | shared protocol → new-tab-here | same (parser observation) |
-| **Clipboard** OSC 52 (set) | shared protocol → clipboard request event | same (parser observation) |
-| **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | parser handler → same shared protocol → `notify()` toast |
-| **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
-| **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
-| **Hyperlink** OSC 8 | Native per-cell hyperlink URI lookup; the source-built browser bridge routes Ctrl/⌘-clicks through `onLinkActivate` → `onLink` → desktop dispatcher. Bare URLs use the same hook. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
-| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | Native libghostty set/query/reset handling. The canvas reads resolved render-state colors; desktop theme changes update native defaults while preserving program overrides. No draw-time RGB remapping or duplicate wrapper query replies. | `term-colors.ts` state machine via the scanner; parser handlers consume these OSCs to avoid duplicate handling. Sets land via `options.theme`. |
-| **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`sdk/platform/vendors/terminal-theme.ts` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
-| **Shell integration** OSC 133 (A/C/D prompt marks) | scanner feeds VT through each OSC before shared mark state records the cursor line; several prompts in one chunk remain distinct. Existing drift at the 2000-line scrollback trim limit is not resolved yet. | parser handler + `registerMarker(0)` report exact, trim-tracked positions to the same mark state. Both surface gutter status dots and prompt navigation. The JS shell emits A/C/D; ash does not. |
-| **Synchronized output** 2026 | engine-internal | native batch |
-| **Cursor shape** DECSCUSR | engine-internal | native |
-| **Kitty graphics** APC G | Direct RGB/RGBA/PNG, chunking, queries, placements, crop/offset/z layers, scrollback, replacement/deletion. Ghostty owns parsing/storage; Wuffs decodes PNG in WASM; canvas paints native placements. 64 MiB image limit per screen. Animation playback and file/shared-memory transfers are not wired. | unsupported |
-| OSC 52 **read**, Sixel/iTerm2 **graphics** | unsupported; clipboard reads remain refused | same |
-
-OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
-to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
-`COLUMNS`/`LINES` immediately (so the next prompt/command is correct), but live
-mid-run reflow of a full-screen program still needs the §23.5 substrate work.
-Mouse/focus reporting flows back through the existing `onData` channel.
-
-The private vendor adapter is deliberately an **xterm.js API subset** — `write()`,
-`onData()`, `open(el)`, `resize()` — following ghostty-web's xterm.js-compatible
-browser API. The current build compiles the native `ghostty-org/ghostty` engine
-and a generic `codebutler/ghostty-web` bridge from source; it does not consume
-the npm package. See §22.3 and `vendor/ghostty/README.md` for source provenance
-and the update procedure. Both renderers below satisfy the same interface.
-
-- **Phase 1 — xterm.js as the dev-harness renderer.** Rather than hand-roll a
-  VT emulator, vendor **xterm.js** (the JS-reimplemented incumbent ghostty-web
-  mimics) as `renderer-xterm.ts`. It's a drop-in for the interface, fully
-  drives/tests the stack headless, and means zero throwaway renderer code.
-  (Vendored like our other third-party JS — no CDN.)
-- **Phase 2 — `renderer-ghostty.ts`.** Wrap the source-built native engine and
-  browser bridge in `vendor/ghostty/` (§22.3). Same `init()`/`Terminal`
-  surface → the adapter is nearly a re-export. The data path is unchanged:
-  `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
-  renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
-  lazily on first use); xterm.js remains available through the private
-  `yore.terminal.backend` setting (see §5).
-
-Conceptually, the semantic terminal wires to the PTY in four lines:
-
-```js
-term.onData((bytes) => pty.master.write(bytes));   // keys → program
-term.onResize((c, r) => pty.setWinsize(c, r));      // resize → SIGWINCH/$COLUMNS
-pty.master.onData((bytes) => term.write(bytes));    // program → screen
-term.open(root.querySelector(".term-screen"));
-```
-
-[gw]: https://github.com/coder/ghostty-web
+**SIGWINCH:** geometry is still delivered through the existing PTY contract.
+The engine's source provenance and update procedure remain in §22.3 and
+`vendor/ghostty/README.md`. The removed xterm/Ghostty DOM adapters are no longer
+runtime implementations; their vendored source artifacts remain untouched.
 
 ---
 
@@ -850,6 +832,11 @@ the prompt the shell switches the tty to **raw mode** and runs a readline:
 This is a real component, not free — it's most of the "interactive" in an
 interactive shell. The shell hands raw→cooked back when a foreground program
 wants canonical input, and reclaims raw on return.
+
+Each readline owns a streaming UTF-8 decoder. Raw input is decoded before
+editing or reverse search, retaining partial code points across writes. IME
+commits and pasted multibyte text therefore reach the shell unchanged; treating
+individual bytes as characters would corrupt them before command execution.
 
 **Prompt timing:** the editor paints the prompt when `read()` begins an
 interactive wait — *not* eagerly when Enter submits a line. An eager paint
@@ -1336,7 +1323,8 @@ classic template.html/style.css path), factory pattern, shadow-DOM isolated.
 The chrome is the toolkit's **`DocumentLayout`** widget (`sdk/gui/internal/
 widgets/document-layout.ts`) in `view.ts` over the reactive tab model in
 `store.ts`: the widget owns the strips AND the panes it hosts, so the app
-supplies a `pane(tab => Widget)` factory and never parents a screen itself.
+answers `onPaneNeeded(id)` with `paneContent(id, screen)` and never parents a
+screen itself.
 Tabs sit in GROUPS the user can split side by side or stacked (drag a tab to a
 pane's edge band, or the tab menu's Split Right / Split Down); each group's
 strip ends in the "+" button when it has the focus. The
@@ -1367,7 +1355,7 @@ the pre-toolkit strip did not expose at all. Pure metadata + the defaults parser
   it), so the shell session and renderer keep running with their scrollback.
   The receiving layout places the tab where it was dropped (a strip position,
   a join, or a new split) and raises its window. A drop on the bare desktop or
-  another app's window tears the tab off: the layout's `windowHost` opens a
+  another app's window tears the tab off: the layout's `onTearOff` request opens a
   fresh Terminal window at the drop point with no first tab and adopts the
   dragged one. Emptying the source window closes it, browser-style. Tab ids
   are therefore minted per-store with a window prefix (`w<seq>t<n>`, the
@@ -1439,6 +1427,11 @@ the pre-toolkit strip did not expose at all. Pure metadata + the defaults parser
 - **Each terminal window** owns one pty + one shell process tree. Closing the
   window (`onQuit`) hangs up that session only; other terminals and the
   kernel survive.
+- **Each terminal surface** leases a shared session by widget identity. Moving
+  between roots/renderers in one commit retains the worker, selection and
+  scrollback. The final lease release retires the worker in a microtask;
+  renderer disposal also releases image resources, listeners and cursor timers.
+  Host shutdown cancels pending delivery and awaits native worker exit.
 - **WASI runs** execute in a worker (§13.2 B), one wasm instance per spawn;
   the host disposes it (and may recycle the worker) on exit. Compiled
   `WebAssembly.Module`s (coreutils.wasm) are cached across spawns.
@@ -1452,7 +1445,21 @@ the pre-toolkit strip did not expose at all. Pure metadata + the defaults parser
 
 ## 18. Testing strategy
 
-Following the repo split (pure logic → `bun test`; DOM/visual → Playwright):
+Use targeted tests for the touched subsystem. The shared VT and actual WASM
+run in Bun; browser verification uses the repository-pinned `agent-browser`.
+
+- `bun test sdk/platform/terminal` covers native VT cells, marks/selection after
+  trim and reflow, shared protocols/search, console policy and worker adoption.
+- `bun test sdk/platform/renderer/skia-terminal.test.ts` exercises a real worker
+  and CanvasKit pixels: ANSI backgrounds, selection, Kitty images and text/IME.
+- `scripts/native/terminal-gpu.test.ts` is the opt-in SDL/Metal shell journey,
+  requiring a current verified native FFI cache.
+- `bun scripts/renderer/measure-terminal.mjs <session> <url>` compares DOM
+  keydown-to-marker-draw latency and 10,000-line burst throughput. Run the same
+  script against this branch and an origin/main reference server, with no other
+  local tests running. It reports medians, p95 and synchronous write blocking.
+
+The broader subsystem test inventory remains:
 
 - **`bun test` (pure, headless, dependency-light):**
   - `sdk/lib/sh/internal/parser.test.ts` — AST shape for pipelines/redirection/`$()`/
@@ -1477,8 +1484,8 @@ Following the repo split (pure logic → `bun test`; DOM/visual → Playwright):
   - Launch terminal via `openApp("terminal")`; type `ls /Home`, assert
     rendered grid; `mkdir /Home/x && ls /Home` round-trips the VFS;
     `open calc` opens the Calc window; `^C` interrupts a builtin.
-  - Screenshot before/after for the app UI (CLAUDE.md visual rule); the
-    xterm.js renderer makes this deterministic pre-Ghostty.
+  - Screenshot before/after for the app UI (CLAUDE.md visual rule), comparing
+    the shared DOM painter with the reference and exercising the Skia host.
 - **WASI bridge integration (Phase 1, core):** a tiny known `wasm32-wasi`
   test binary (e.g. a 20-line Rust `cat`) exercised against a seeded VFS
   subtree to validate the lazy `SyncVfs` (live reads/writes + an unknown-

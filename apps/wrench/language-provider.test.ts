@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell/app-table.ts";
+import { TEST_APP_TABLE as APP_TABLE } from "../../test-fixtures/test-app-table.ts";
 import { completionMembersAt } from "../../sdk/platform/renderer/code-editor-completion.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
 import {
@@ -15,7 +15,10 @@ import {
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import {
+  addTest,
+  blankProject,
   parseProject,
+  setTestCode,
   terminalProject,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -31,7 +34,14 @@ beforeAll(async () => {
 });
 
 async function sample(file: string): Promise<ProjectDoc> {
-  return parseProject(await Bun.file(join(import.meta.dir, "samples", file)).text());
+  const shipped = Bun.file(join(import.meta.dir, "samples", file));
+  return parseProject(
+    await (
+      (await shipped.exists())
+        ? shipped
+        : Bun.file(join(import.meta.dir, "../../test-fixtures/wrench/legacy-samples", file))
+    ).text(),
+  );
 }
 
 function serviceFor(project: ProjectDoc): WrenLanguageService {
@@ -957,3 +967,27 @@ async function fixture(file: string): Promise<ProjectDoc> {
     await Bun.file(join(import.meta.dir, "../../test-fixtures/wrench", file)).text(),
   );
 }
+
+test("a test file is a language unit: it imports testie and sees the project's classes", () => {
+  const { project, id } = addTest(blankProject());
+  const p = setTestCode(
+    project,
+    id,
+    `import "wren-testie/testie" for Testie, Expect
+Testie.test("Form") {|it| it.should("exist") { Expect.value(Form1).toBeDefined() } }
+`,
+  );
+  expect(
+    wrenchLanguageProvider(() => p)
+      .units()
+      .find((u) => u.id === id),
+  ).toMatchObject({
+    id,
+    label: "Test1",
+  });
+  const codes = serviceFor(p)
+    .diagnostics(id)
+    .map((d) => d.code);
+  expect(codes).not.toContain("not-imported");
+  expect(codes).not.toContain("missing-import");
+});

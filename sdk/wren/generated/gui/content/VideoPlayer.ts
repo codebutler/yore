@@ -8,7 +8,8 @@ import { MediaPlayer } from "./MediaPlayer.ts";
 export const VideoPlayer = defineClass("VideoPlayer", {
   module: "gui/content",
   wire: "gui/content.VideoPlayer",
-  description: "Plays a video, scaled to fit its box, with the player's own controls.",
+  description:
+    "Plays a video, scaled to fit its box, with playback controls supplied separately by `MediaControls`.",
   docs: '```wren\nimport "gui/content" for VideoPlayer\nvar clip = VideoPlayer.new().source("/Home/Movies/intro.mp4").fit("cover")\n```',
   extends: MediaPlayer,
   constructors: {

@@ -59,21 +59,13 @@ test("existingTiles puts folders first, picks projects and dims other files", ()
   ]);
 });
 
-test("examples group apps, games and reusable libraries", () => {
-  expect(SAMPLE_CATEGORIES.map((category) => category.label)).toEqual([
-    "Apps",
-    "Games",
-    "Libraries",
-  ]);
+test("shipped projects contain games and their reusable library", () => {
+  expect(SAMPLE_CATEGORIES.map((category) => category.label)).toEqual(["Games", "Libraries"]);
   expect(
     SAMPLES.filter((s) => s.category === "libraries")
       .map((s) => s.title)
       .sort(),
-  ).toEqual(["Card Table Library", "Contacts Library", "Review Controls"]);
-  expect(SAMPLES.filter((s) => s.category === "apps")).toHaveLength(30);
-  expect(SAMPLES.filter((s) => s.category === "apps").map((s) => s.title)).toEqual(
-    expect.arrayContaining(["Hello (Terminal)", "Tasks (Code)"]),
-  );
+  ).toEqual(["Card Table Library"]);
   expect(
     SAMPLES.filter((s) => s.category === "games")
       .map((s) => s.title)
@@ -87,7 +79,6 @@ test("examples group apps, games and reusable libraries", () => {
     "Invaders",
     "Mines",
     "Pinball",
-    "Reaction Test",
     "Reversi",
     "Serpent",
     "Solitaire",

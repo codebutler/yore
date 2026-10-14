@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { bindBrowserInput } from "./browser-input.ts";
+import {
+  onAwarenessActivity,
+  onIdleResetActivity,
+  onScreensaverPointerActivity,
+} from "../../input.ts";
+
+test("browser awareness preserves pointerdown, keydown, wheel and touchstart activity", () => {
+  // An EventTarget is enough to exercise the adapter's actual listener wiring.
+  const view = new EventTarget();
+  const document = { defaultView: view } as unknown as Document;
+  const previousElement = globalThis.Element;
+  globalThis.Element = class extends EventTarget {} as typeof Element;
+  const releaseHost = bindBrowserInput(document);
+  let awareness = 0;
+  let idle = 0;
+  let wake = 0;
+  const stops = [
+    onAwarenessActivity(() => awareness++),
+    onIdleResetActivity(() => idle++),
+    onScreensaverPointerActivity({ onMove() {}, onPress: () => wake++ }),
+  ];
+  try {
+    for (const [type, aware, reset, press] of [
+      ["pointerdown", 1, 1, 1],
+      ["keydown", 1, 1, 0],
+      ["wheel", 1, 1, 1],
+      ["touchstart", 1, 1, 1],
+      ["pointermove", 0, 1, 0],
+      ["pointerup", 0, 0, 0],
+      ["pointercancel", 0, 0, 0],
+      ["keyup", 0, 0, 0],
+      ["touchmove", 0, 0, 0],
+      ["touchend", 0, 0, 0],
+      ["blur", 0, 0, 0],
+    ] as const) {
+      awareness = idle = wake = 0;
+      view.dispatchEvent(new Event(type));
+      expect({ type, awareness, idle, wake }).toEqual({
+        type,
+        awareness: aware,
+        idle: reset,
+        wake: press,
+      });
+    }
+    for (const stop of stops) stop();
+    view.dispatchEvent(new Event("touchstart"));
+    expect([awareness, idle, wake]).toEqual([0, 0, 0]);
+  } finally {
+    for (const stop of stops) stop();
+    releaseHost();
+    globalThis.Element = previousElement;
+  }
+});

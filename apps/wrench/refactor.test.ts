@@ -14,8 +14,10 @@ import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import { applyCodeEditorEdits } from "../../sdk/platform/renderer/code-editor-contract.ts";
 import {
+  addTest,
   blankProject,
   parseProject,
+  setTestCode,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { bindProjectSync } from "./collab-sync.ts";
@@ -145,6 +147,25 @@ describe("the designer's renames go through the engine", () => {
     expect(project.modules.get()[0]!.name).toBe("Contacts");
     expect(codeOf("f_book")).toContain("Contacts.load()");
     expect(codeOf("m_contacts")).toContain("class Contacts {");
+  });
+
+  test("a module's rename reaches its uses in a test file; one undo puts them back", () => {
+    const { project: withTest, id } = addTest(addressBook);
+    const initial = setTestCode(
+      withTest,
+      id,
+      `import "wren-testie/testie" for Testie, Expect
+Testie.test("Contacts") {|it, skip|
+  it.should("load") { Expect.value(Contacts.load()).toBeDefined() }
+}
+`,
+    );
+    const { project, linked } = workspace(initial);
+    const testCode = () => project.tests.get()[0]!.code;
+    expect(project.renameModule("m_contacts", "People")).toBeNull();
+    expect(testCode()).toContain("People.load()");
+    linked.wrap(project.active.get().history).undo();
+    expect(testCode()).toContain("Contacts.load()");
   });
 });
 

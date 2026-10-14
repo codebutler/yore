@@ -1,3 +1,4 @@
+import { toExternalLink } from "../sdk/system/urls.ts";
 import { viewport, verticalScrollOffset } from "../sdk/platform/viewport.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { expect, test } from "bun:test";
@@ -8,7 +9,7 @@ import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { windowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
-import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { APPS, listRunningProcesses } from "../sdk/system/apps.ts";
 import {
   bindDesktopWindowSystem,
@@ -48,7 +49,7 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
   const calls: string[] = [];
   let reentrant: Promise<void> | null = null;
   try {
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // providers have not run yet
     expect(viewport()).toEqual({ width: 320, height: 240 });
     expect(workingArea()).toMatchObject({ width: 320, height: 240 });
     expect(verticalScrollOffset()).toBe(0);
@@ -148,7 +149,7 @@ test("async shell cleanup settles before public bindings retire and does not ski
     expect(calls).toEqual(["pending"]);
     expect(desktopWindowSystem()).toBe(owner.windows);
     expect(desktopEnvironment()).toBe(f.host.environment);
-    expect(APPS.calc?.label).toBe("Calc");
+    expect(APPS.wrench).toBeUndefined(); // boot has not registered files
     release();
     const failure = await result;
     expect(failure).toBeInstanceOf(AggregateError);
@@ -183,6 +184,7 @@ test("every host's runtime installs the boot policy from its platform values, an
       // Shortcut hints spell the host's keyboard.
       expect(shortcutPlatform()).toBe("mac");
       // A styled-text link has a handler (it is not dropped).
+      expect(toExternalLink("help://wren")).toBe("https://desktop.test/#link=help%3A%2F%2Fwren");
       openLink("not-a-url");
       expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(false);
       // An injected fault shows the crash screen; Escape asks the host to restart.
@@ -198,8 +200,8 @@ test("every host's runtime installs the boot policy from its platform values, an
     }
     expect(shortcutPlatform()).toBe("other");
     expect(host.listeners).toBe(0);
-    openLink("not-a-url");
-    expect(warnings.some(([message]) => String(message).includes("no URL handler"))).toBe(true);
+    expect(() => openLink("not-a-url")).toThrow("Link opener is not bound");
+    expect(() => toExternalLink("help://wren")).toThrow("Portable link base is not bound");
   } finally {
     console.warn = warn;
     await f.dispose();

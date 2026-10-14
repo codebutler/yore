@@ -1,0 +1,411 @@
+version: 12
+project:
+  name: Ledger
+  description: "A document app for budgets: a Sheet whose formulas (=SUM(B2:B5)) are worked out in Wren, shared cell by cell, exported as CSV."
+  defaultTarget: ledger
+  icon: dollar
+  app:
+    scheme: ledger
+    creates:
+      - label: Ledger
+        type: ledger
+        defaultName: Untitled ledger
+    document:
+      form: f_ledger
+      label: Ledger
+      type: ledger
+      icon: dollar
+      content: json
+      share: true
+      exports:
+        - csv
+    entries:
+      - id: ledger
+        label: Ledger
+        kind: app
+        category: app
+        startup: f_ledger
+forms:
+  - id: f_ledger
+    form:
+      name: Ledger
+      width: 420
+      height: 320
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_sheet
+        type: Sheet
+        name: sheet
+        x: 0
+        y: 0
+        width: 420
+        height: 296
+        tabIndex: 0
+        handlers:
+          CellCommit: cellCommit
+        props:
+          widthSizing: fill
+      - id: c_status
+        type: Text
+        name: status
+        x: 8
+        y: 298
+        width: 404
+        height: 20
+        tabIndex: 1
+        props:
+          text: ""
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/document" for DocumentChange
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/sheet" for Sheet, SheetCellCommit, SheetClear, SheetResize
+
+      // Ledger: a document app for budgets. The document's value is what was typed
+      // in each cell, by address ({"A1": "Rent", "B1": "1200"}), and the column
+      // widths; a formula (=SUM(B2:B5)) is worked out in Wren (the Formulas
+      // module) every time the sheet is shown. Shared, each cell is its own key,
+      // so two people can type in different cells at once.
+      class Ledger is Form {
+        formLoad(e as FormLoadEvent) {
+          // A new ledger starts as a small budget.
+          if (document.isDraft && document.value.count == 0) {
+            document.set(Formulas.starter, "New ledger")
+          }
+          show_()
+          sheet.onClear {|c as SheetClear(of Sheet)| clear_(c) }
+          sheet.onCellResize {|r as SheetResize(of Sheet)| resize_(r) }
+          document.onChange {|change as DocumentChange|
+            if (!change.local) show_()
+          }
+        }
+
+        cellCommit(e as SheetCellCommit(of Sheet)) {
+          var entries = document.value
+          var at = Formulas.address(e.position.col, e.position.row)
+          if (e.text == "") {
+            entries.remove(at)
+          } else {
+            entries[at] = e.text
+          }
+          document.set(entries, "Edit %(at)")
+          show_()
+        }
+
+        clear_(c as SheetClear(of Sheet)) {
+          var entries = document.value
+          for (at in Formulas.block(c.selection)) entries.remove(at)
+          document.set(entries, "Clear")
+          show_()
+        }
+
+        resize_(r as SheetResize(of Sheet)) {
+          if (r.axis != "column") return
+          var entries = document.value
+          var widths = entries.containsKey("widths") ? entries["widths"] : {}
+          widths[String.fromCodePoint(64 + r.index)] = r.size
+          entries["widths"] = widths
+          document.set(entries, "Resize column")
+          show_()
+        }
+
+        show_() {
+          sheet.document = Formulas.sheet(document.value)
+          var total = Formulas.values(document.value)["B6"]
+          status.text = total is Num ? "Total %(Formulas.money(total))" : ""
+        }
+      }
+
+      // Export ▸ CSV (Project Properties ▸ Document): what each cell shows.
+      class Exports {
+        static csv(value as Map(of String, Any)) { Formulas.csv(value) }
+      }
+modules:
+  - id: m_formulas
+    name: Formulas
+    code: |
+      import "gui/sheet" for SheetSelection
+      // Ledger's arithmetic, written in Wren: a cell's text is a number, a label or
+      // a formula over other cells (=B2*12, =SUM(B2:B5), AVERAGE, MIN, MAX).
+      class Formulas {
+        // "B3" for column 2, row 3.
+        static address(col as Num, row as Num) { String.fromCodePoint(64 + col) + row.toString }
+
+        // The column and row of an address ("B3": [2, 3]), or null.
+        static parse(at as String) {
+          if (at.count < 2) return null
+          var col = at.codePoints[0] - 64
+          var row = Num.fromString(at[1..-1])
+          if (col < 1 || col > 26 || row == null) return null
+          return [col, row]
+        }
+
+        // Every address in a selected block.
+        static block(selection as SheetSelection) {
+          var out = []
+          var c0 = selection.start.col.min(selection.end.col)
+          var c1 = selection.start.col.max(selection.end.col)
+          var r0 = selection.start.row.min(selection.end.row)
+          var r1 = selection.start.row.max(selection.end.row)
+          for (c in c0..c1) for (r in r0..r1) out.add(address(c, r))
+          return out
+        }
+
+        // A new ledger: a few lines of a budget and their total.
+        static starter {
+          return {
+            "A1": "Item", "B1": "Amount",
+            "A2": "Rent", "B2": "1200",
+            "A3": "Food", "B3": "450",
+            "A4": "Transport", "B4": "120",
+            "A6": "Total", "B6": "=SUM(B2:B5)",
+            "widths": {"A": 160, "B": 110}
+          }
+        }
+
+        // What every cell shows: a number, a label, or a formula's result
+        // ("#ERR" when it cannot be worked out, "#CYCLE" when it needs itself).
+        static values(entries as Map(of String, Any)) {
+          var done = {}
+          for (at in entries.keys) if (parse(at) != null) valueOf_(at, entries, done, {})
+          return done
+        }
+
+        static valueOf_(at as String, entries as Map(of String, Any), done as Map(of String, Num or String or Null), busy as Map(of String, Bool)) {
+          if (done.containsKey(at)) return done[at]
+          var text = entries.containsKey(at) ? entries[at] : null
+          if (text == null || text == "") return null
+          var value = null
+          if (text.startsWith("=")) {
+            if (busy.containsKey(at)) return "#CYCLE"
+            busy[at] = true
+            var parser = FormulaParser_.new(text[1..-1], entries, done, busy)
+            var fiber = Fiber.new { parser.run() }
+            var result = fiber.try()
+            value = fiber.error == null ? result : "#ERR"
+            busy.remove(at)
+          } else {
+            var n = Num.fromString(text)
+            value = n == null ? text : n
+          }
+          done[at] = value
+          return value
+        }
+
+        // The sheet's document: each cell's value, its formula, and its look.
+        static sheet(entries as Map(of String, Any)) {
+          var shown = values(entries)
+          var cells = {}
+          for (at in entries.keys) {
+            var place = parse(at)
+            if (place == null) continue
+            var text = entries[at]
+            var v = shown[at]
+            var cell = {"v": v}
+            if (text.startsWith("=")) cell["f"] = text
+            if (place[1] == 1 || text.startsWith("=SUM")) cell["bold"] = true
+            if (v is Num) {
+              cell["fmt"] = "currency"
+              cell["align"] = "right"
+            }
+            cells[at] = cell
+          }
+          var widths = entries.containsKey("widths") ? entries["widths"] : {}
+          return {"version": 1, "cells": cells, "cols": widths, "rows": {}, "images": []}
+        }
+
+        // $1,770.00
+        static money(n as Num) {
+          var cents = (n * 100).round
+          var whole = (cents / 100).truncate.abs.toString
+          var frac = (cents.abs % 100).toString
+          if (frac.count < 2) frac = "0" + frac
+          var grouped = ""
+          var i = whole.count
+          while (i > 3) {
+            grouped = "," + whole[i - 3...i] + grouped
+            i = i - 3
+          }
+          return (cents < 0 ? "-$" : "$") + whole[0...i] + grouped + "." + frac
+        }
+
+        // The cells as comma-separated lines, row by row.
+        static csv(entries as Map(of String, Any)) {
+          var shown = values(entries)
+          var cols = 0
+          var rows = 0
+          for (at in shown.keys) {
+            var place = parse(at)
+            cols = cols.max(place[0])
+            rows = rows.max(place[1])
+          }
+          if (rows == 0) return ""
+          var lines = []
+          for (r in 1..rows) {
+            var fields = []
+            for (c in 1..cols) {
+              var v = shown[address(c, r)]
+              var text = v == null ? "" : v.toString
+              if (text.contains(",") || text.contains("\"")) text = "\"" + text.replace("\"", "\"\"") + "\""
+              fields.add(text)
+            }
+            lines.add(fields.join(","))
+          }
+          return lines.join("\n") + "\n"
+        }
+      }
+
+      // One formula, read and worked out: + - * /, parentheses, cell addresses,
+      // and SUM, AVERAGE, MIN and MAX over a range (B2:B5) or a list.
+      class FormulaParser_ {
+        _s as String
+        _i as Num
+        _entries as Map(of String, Any)
+        _done as Map(of String, Num or String or Null)
+        _busy as Map(of String, Bool)
+
+        construct new(text as String, entries as Map(of String, Any), done as Map(of String, Num or String or Null), busy as Map(of String, Bool)) {
+          _s = FormulaParser_.upper_(text.replace(" ", ""))
+          _i = 0
+          _entries = entries
+          _done = done
+          _busy = busy
+        }
+
+        static upper_(s as String) {
+          var out = ""
+          for (c in s.codePoints) out = out + String.fromCodePoint(c >= 97 && c <= 122 ? c - 32 : c)
+          return out
+        }
+
+        run() {
+          var v = expr_()
+          if (_i < _s.count) Fiber.abort("Unexpected %(_s[_i])")
+          return v
+        }
+
+        peek_ { _i < _s.count ? _s[_i] : "" }
+        isDigit_(c as String) { c != "" && "0123456789.".contains(c) }
+        isLetter_(c as String) { c != "" && c.codePoints[0] >= 65 && c.codePoints[0] <= 90 }
+
+        expect_(c as String) {
+          if (peek_ != c) Fiber.abort("Expected %(c)")
+          _i = _i + 1
+        }
+
+        num_(v as Num or String or Null) {
+          if (v is Num) return v
+          if (v == null) return 0
+          Fiber.abort("%(v) is not a number")
+        }
+
+        expr_() {
+          var v = term_()
+          while (peek_ == "+" || peek_ == "-") {
+            var op = peek_
+            _i = _i + 1
+            var r = term_()
+            v = op == "+" ? num_(v) + num_(r) : num_(v) - num_(r)
+          }
+          return v
+        }
+
+        term_() {
+          var v = factor_()
+          while (peek_ == "*" || peek_ == "/") {
+            var op = peek_
+            _i = _i + 1
+            var r = num_(factor_())
+            if (op == "/" && r == 0) Fiber.abort("Division by zero")
+            v = op == "*" ? num_(v) * r : num_(v) / r
+          }
+          return v
+        }
+
+        factor_() {
+          var c = peek_
+          if (c == "-") {
+            _i = _i + 1
+            return -num_(factor_())
+          }
+          if (c == "(") {
+            _i = _i + 1
+            var v = expr_()
+            expect_(")")
+            return v
+          }
+          if (isDigit_(c)) {
+            var start = _i
+            while (isDigit_(peek_)) _i = _i + 1
+            return Num.fromString(_s[start..._i])
+          }
+          if (isLetter_(c)) {
+            var start = _i
+            while (isLetter_(peek_)) _i = _i + 1
+            var name = _s[start..._i]
+            if (peek_ == "(") return call_(name)
+            return cell_(name + digits_())
+          }
+          Fiber.abort("Unexpected %(c == "" ? "end" : c)")
+        }
+
+        digits_() {
+          var start = _i
+          while (isRowDigit_(peek_)) _i = _i + 1
+          if (start == _i) Fiber.abort("A cell needs a row")
+          return _s[start..._i]
+        }
+
+        cell_(at as String) { Formulas.valueOf_(at, _entries, _done, _busy) }
+
+        call_(name as String) {
+          expect_("(")
+          var args = []
+          while (peek_ != ")") {
+            args.addAll(arg_())
+            if (peek_ == ",") _i = _i + 1
+          }
+          expect_(")")
+          var nums = args.where {|v as Num or String or Null| v is Num }.toList
+          if (name == "SUM") return nums.reduce(0) {|a as Num, b as Num| a + b }
+          if (name == "AVERAGE") return nums.count == 0 ? 0 : nums.reduce(0) {|a as Num, b as Num| a + b } / nums.count
+          if (name == "MIN") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a as Num, b as Num| a.min(b) }
+          if (name == "MAX") return nums.reduce(nums.count == 0 ? 0 : nums[0]) {|a as Num, b as Num| a.max(b) }
+          Fiber.abort("No function %(name)")
+        }
+
+        // One argument: a range (B2:B5) gives every cell in it, anything else one
+        // value.
+        arg_() {
+          var start = _i
+          if (isLetter_(peek_)) {
+            while (isLetter_(peek_)) _i = _i + 1
+            if (isRowDigit_(peek_)) {
+              var from = _s[start..._i] + digits_()
+              if (peek_ == ":") {
+                _i = _i + 1
+                var toStart = _i
+                while (isLetter_(peek_)) _i = _i + 1
+                return range_(from, _s[toStart..._i] + digits_())
+              }
+            }
+          }
+          _i = start
+          return [expr_()]
+        }
+
+        isRowDigit_(c as String) { c != "" && "0123456789".contains(c) }
+
+        range_(from as String, to as String) {
+          var a = Formulas.parse(from)
+          var b = Formulas.parse(to)
+          if (a == null || b == null) Fiber.abort("%(from):%(to) is not a range")
+          var out = []
+          for (c in a[0].min(b[0])..a[0].max(b[0])) {
+            for (r in a[1].min(b[1])..a[1].max(b[1])) out.add(cell_(Formulas.address(c, r)))
+          }
+          return out
+        }
+      }

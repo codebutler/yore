@@ -7,7 +7,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../../shell/app-table.ts";
+import { TEST_APP_TABLE } from "../../../test-fixtures/test-app-table.ts";
 import { formRunMembers, wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import {
@@ -27,7 +27,7 @@ let library: WrenLibrary;
 beforeAll(async () => {
   library = await loadWrenLibrary(
     (path) => Bun.file(join(ROOT, path)).text(),
-    APP_TABLE as AppsRegistry,
+    TEST_APP_TABLE as AppsRegistry,
   );
 });
 

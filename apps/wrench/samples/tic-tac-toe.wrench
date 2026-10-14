@@ -1,8 +1,9 @@
-version: 11
+version: 12
 project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.
   defaultTarget: tic-tac-toe
+  icon: grid-2x2
   app:
     entries:
       - id: tic-tac-toe
@@ -442,3 +443,11 @@ forms:
         }
       }
 modules: []
+resources:
+  - name: Help.md
+    text: |
+      # Tic-Tac-Toe
+
+      Take turns placing marks on the board. Play with someone at the same computer, or use Host and Join to play over YoreLink.
+
+      This game is a Wrench project. Use **Open in Wrench** from its app menu to edit a copy.

@@ -7,6 +7,7 @@ export const manifest = {
   help: "apps/wrench/help.md",
   keywords: ["wrench", "visual basic", "vb", "form", "designer", "rad", "gui builder", "ide"],
   opens: ["wrench"],
+  secondaryOpens: ["wap"],
   openExts: ["wrench"],
   creates: [
     {

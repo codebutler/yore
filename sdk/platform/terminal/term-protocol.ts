@@ -174,6 +174,11 @@ export function createKittyNotifications(
 }
 
 // ── Mouse reports ───────────────────────────────────────────────────────────
+/** Project the shared PointerEvent-style held-button mask into VT button codes. */
+export function heldMouseButton(buttons: number): 0 | 1 | 2 | 3 {
+  return buttons & 1 ? 0 : buttons & 4 ? 1 : buttons & 2 ? 2 : 3;
+}
+
 // Encode a mouse event the way xterm does, so a program that enabled mouse
 // tracking gets the same bytes it would from a real terminal. `sgr` picks the
 // modern SGR (1006) encoding (coordinate-unbounded, distinguishes press/release)

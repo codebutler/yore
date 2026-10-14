@@ -1,14 +1,19 @@
 # Viewer
 
-A reader for PDF documents.
+A reader for PDF documents and Wavefront OBJ models.
 
-## Opening a PDF
+## Opening a file
 
-- Open a `.pdf` file from Filer or the desktop, or launch Viewer to choose one.
-- Each PDF opens in its own document window. Opening the same file again raises
+- Open a `.pdf` or `.obj` file from Filer or the desktop, or launch Viewer to choose one.
+- Each file opens in its own document window. Opening the same file again raises
   its existing window.
 
-## Reading
+## Viewing a 3D model
+
+- Drag an OBJ model with the left mouse button to orbit it.
+- Viewer shades the model's geometry. OBJ material libraries and textures are not rendered.
+
+## Reading a PDF
 
 - Scroll the document, or use the **previous** and **next** page arrows.
 - Type a page number into the page box to jump straight there.

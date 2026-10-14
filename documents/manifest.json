@@ -9,5 +9,11 @@
     "name": "Sample Disc.iso",
     "mime": "application/x-iso9660-image",
     "icon": "px-cd"
+  },
+  {
+    "file": "documents/teapot.obj",
+    "name": "Teapot.obj",
+    "mime": "model/obj",
+    "icon": "px-mesh"
   }
 ]

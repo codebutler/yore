@@ -19,7 +19,6 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
-import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
@@ -152,7 +151,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       stopPlacement?.();
-      stopPlacement = scheduleFrame(() => {
+      stopPlacement = desktopEnvironment().services.scheduler.frame(() => {
         stopPlacement = undefined;
         if (popover) place(popover, btn);
       });

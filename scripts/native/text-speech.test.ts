@@ -15,10 +15,10 @@ if (import.meta.main && process.argv[2] === "child") {
   const failing = process.argv[4]!.endsWith("failure");
   const directClose = process.argv[4]!.startsWith("close-");
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
-  storage.local.setItem("yore-muted", "1");
-  storage.local.setItem("yore.tts.engine", "sam");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore-muted", "1");
+  storage.local.set("yore.tts.engine", "sam");
   storage.dispose();
   const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Text Speech" });
   const entered = Promise.withResolvers<void>();
@@ -176,7 +176,7 @@ if (import.meta.main && process.argv[2] === "child") {
   assert.equal(desktop.renderer.native.resources, 0);
   const persisted = createNativeStorage(profile);
   try {
-    assert.equal(persisted.local.getItem("yore.tts.engine"), "sam-elf");
+    assert.equal(persisted.local.get("yore.tts.engine"), "sam-elf");
   } finally {
     persisted.dispose();
   }

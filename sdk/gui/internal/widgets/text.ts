@@ -45,7 +45,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * `style` picks what the text is: `body` (a block of text, the default),
  * `inline` (a run inside a line of other widgets), `bold`, `code` (inline,
  * monospace), `codeBlock` (a preformatted block), `caption` (a form field's
- * caption), `legend` (a Frame's title), `section` (the small uppercase
+ * caption), `section` (the small uppercase
  * caption over a group or list) and `heading1` to `heading6` (the type scale's
  * sizes, bold, with the heading role). A style's typography sticks only while
  * the caller has not set that property themselves: `size(20)` on a heading
@@ -83,6 +83,7 @@ function typographyOf(style: TextStyle): TypographyState {
  */
 export class Text extends Widget {
   #caption: StyledContent = "";
+  #borderColor: Color | null = null;
   #labels = false;
   #style: TextStyle = "body";
   /** The typography the current style wrote (what a style change may take back). */
@@ -94,6 +95,22 @@ export class Text extends Widget {
     super("text");
     this.content({ textStyle: "body" });
     if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+  }
+
+  /** The colour of a one-pixel frame around the text (null: no frame).
+   * Stored as a designer property so a form can show its frame without
+   * running its Load handler.
+   *
+   * @wren-design
+   */
+  borderColor(value: Color | null): this {
+    this.#borderColor = value;
+    return value ? this.border(value) : this.noBorder();
+  }
+
+  /** The frame colour chosen with `borderColor`, or null. */
+  getBorderColor(): Color | null {
+    return this.#borderColor;
   }
 
   /**
@@ -116,7 +133,7 @@ export class Text extends Widget {
 
   /**
    * Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-   * "caption", "legend", "section" or "heading1" to "heading6". The style's
+   * "caption", "section" or "heading1" to "heading6". The style's
    * own typography applies unless the caller has set that property; set the
    * style before the widget is shown, since a block/inline style decides how
    * it is placed in its line.

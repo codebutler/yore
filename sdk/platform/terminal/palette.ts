@@ -1,0 +1,38 @@
+// ANSI colors shared by terminal realizations.
+export const ANSI_DARK = {
+  black: "#14161a",
+  red: "#e06c75",
+  green: "#98c379",
+  yellow: "#e5c07b",
+  blue: "#61afef",
+  magenta: "#c678dd",
+  cyan: "#56b6c2",
+  white: "#d6dae0",
+  brightBlack: "#5a626e",
+  brightRed: "#ef8a93",
+  brightGreen: "#b2d49a",
+  brightYellow: "#eed3a0",
+  brightBlue: "#8cc4f4",
+  brightMagenta: "#d8a1e8",
+  brightCyan: "#7ecbd4",
+  brightWhite: "#f0f3f7",
+};
+
+export const ANSI_LIGHT = {
+  black: "#1c2330",
+  red: "#b3303c",
+  green: "#3d7a2e",
+  yellow: "#9a6a00",
+  blue: "#1f5fbf",
+  magenta: "#8a3fa6",
+  cyan: "#0f7e8c",
+  white: "#c8d2e0",
+  brightBlack: "#5d6b80",
+  brightRed: "#d8525e",
+  brightGreen: "#55984a",
+  brightYellow: "#b4861e",
+  brightBlue: "#4480d8",
+  brightMagenta: "#a661c0",
+  brightCyan: "#2d99a8",
+  brightWhite: "#f2f6fa",
+};

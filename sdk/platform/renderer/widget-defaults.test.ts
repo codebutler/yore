@@ -4,7 +4,6 @@ import {
   BUTTON_DEFAULTS,
   DATA_TABLE_HEADER_DEFAULTS,
   DATA_TABLE_HEADER_SORTABLE_DEFAULTS,
-  SEGMENTED_PILL_ITEM_DEFAULTS,
   TAB_DEFAULTS,
   TABS_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
@@ -217,34 +216,44 @@ describe("shared widget defaults", () => {
     expect(TABS_DEFAULTS.paint.scrollbar).toBe("thin");
     expect(TAB_DEFAULTS.paint.outline).toBe("none");
   });
-  test("pill topology follows complete sibling order and preserves authored radius", () => {
+  test("pill group owns the outline and each inner seam is drawn once", () => {
+    const group = resolveWidgetStyle({}, { recipe: "segmented-pill-bar" });
+    expect(group.layout.gap).toBe(0);
+    expect(group.paint.border?.width).toBe(1);
     const first = resolveWidgetStyle(
       {},
       { recipe: "segmented-pill-item" },
       { firstSibling: true, lastSibling: false },
     );
-    expect(first.paint.radius).toEqual(SEGMENTED_PILL_ITEM_DEFAULTS.firstSibling.radius);
-    expect(first.paint.borderLeft?.width).toBeUndefined();
+    expect(first.paint.border).toBeUndefined();
+    expect(first.paint.borderRight?.width).toBe(1);
     const middle = resolveWidgetStyle(
       {},
       { recipe: "segmented-pill-item" },
       { firstSibling: false, lastSibling: false },
     );
-    expect(middle.paint.radius).toBe(0);
-    expect(middle.paint.borderLeft?.width).toBe(0);
+    expect(middle.paint.border).toBeUndefined();
+    expect(middle.paint.borderRight?.width).toBe(1);
     const single = resolveWidgetStyle(
       {},
       { recipe: "segmented-pill-item" },
       { firstSibling: true, lastSibling: true },
     );
-    expect(single.paint.radius).toEqual(SEGMENTED_PILL_ITEM_DEFAULTS.lastSibling.radius);
+    expect(single.paint.borderRight?.width).toBe(0);
     const authored = resolveWidgetStyle(
       {},
       { recipe: "segmented-pill-item", radius: 9 },
       { firstSibling: false, lastSibling: true },
     );
     expect(authored.paint.radius).toBe(9);
-    expect(authored.paint.borderLeft?.width).toBe(0);
+    expect(authored.paint.borderRight?.width).toBe(0);
+    const selected = resolveWidgetStyle(
+      {},
+      { recipe: "segmented-pill-item" },
+      { semanticPressed: true, lastSibling: false },
+    );
+    expect(selected.paint.borderRight?.width).toBe(1);
+    expect(selected.paint.border).toBeUndefined();
     const disabledHover = resolveWidgetStyle(
       {},
       { recipe: "segmented-pill-item" },
@@ -436,4 +445,18 @@ test("ellipsis clips composed content while retaining explicit overflow policy",
   expect(
     resolveWidgetStyle({}, { typography: { ellipsis: false } }).layout.overflowX,
   ).toBeUndefined();
+});
+
+test("a bare text field takes the base sheet's frame, a bare box does not", () => {
+  const field = resolveWidgetStyle({}, { recipe: "bare-input" }, { kind: "text-field" });
+  expect(field.layout.padding).toEqual({ top: 4, right: 6, bottom: 4, left: 6 });
+  expect(field.paint.border?.color).toEqual({ token: "accent", opacity: 0.4 });
+  expect(field.paint.typography?.size).toBe(14);
+  const focused = resolveWidgetStyle(
+    {},
+    { recipe: "bare-input" },
+    { kind: "text-area", focused: true },
+  );
+  expect(focused.paint.outline).toMatchObject({ offset: -1, width: 1 });
+  expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();
 });

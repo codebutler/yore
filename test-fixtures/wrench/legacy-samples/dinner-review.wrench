@@ -1,0 +1,135 @@
+version: 12
+project:
+  name: Dinner Review
+  description: Ratings and scales inside slotted Cards from the Review Controls library.
+  defaultTarget: dinner-review
+  icon: smile
+  app:
+    entries:
+      - id: dinner-review
+        label: Dinner Review
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Review
+      text: Dinner Review
+      width: 360
+      height: 330
+    controls:
+      - id: c_ratings
+        type: Card
+        name: ratingsCard
+        x: 16
+        y: 10
+        width: 328
+        height: 132
+        tabIndex: 0
+        props:
+          title: Food and service
+      - id: c_room
+        type: Card
+        name: roomCard
+        x: 16
+        y: 150
+        width: 328
+        height: 132
+        tabIndex: 1
+        props:
+          title: Atmosphere
+      - id: c_foodLabel
+        type: Text
+        name: foodLabel
+        x: 10
+        y: 28
+        width: 60
+        height: 20
+        tabIndex: 2
+        parent: c_ratings
+        slot: body
+        props:
+          text: Food
+      - id: c_food
+        type: Rating
+        name: food
+        x: 70
+        y: 18
+        width: 200
+        height: 40
+        tabIndex: 3
+        parent: c_ratings
+        slot: body
+        handlers:
+          Changed: ratingChanged
+        props: {}
+      - id: c_serviceLabel
+        type: Text
+        name: serviceLabel
+        x: 10
+        y: 78
+        width: 60
+        height: 20
+        tabIndex: 4
+        parent: c_ratings
+        slot: body
+        props:
+          text: Service
+      - id: c_service
+        type: Rating
+        name: service
+        x: 70
+        y: 68
+        width: 200
+        height: 40
+        tabIndex: 5
+        parent: c_ratings
+        slot: body
+        handlers:
+          Changed: ratingChanged
+        props:
+          value: 3
+          color: "#2463a6"
+      - id: c_noise
+        type: Scale
+        name: noise
+        x: 12
+        y: 22
+        width: 220
+        height: 28
+        tabIndex: 6
+        parent: c_room
+        slot: body
+        handlers:
+          Changed: noiseChanged
+        props:
+          value: 4
+          caption: Noise
+      - id: c_summary
+        type: Text
+        name: summary
+        x: 16
+        y: 302
+        width: 328
+        height: 20
+        tabIndex: 7
+        props:
+          text: Rate the food and the service.
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "/Home/Library/Wrench/Controls/Review Controls.wrench" for Rating, Scale, Card
+
+      // Rating, Scale and Card come from the Review Controls pack in
+      // Library/Wrench/Controls. Placing them from the Toolbox wrote the import
+      // above; each one here is its own object, and the form hears its Changed.
+      class Review is Form {
+        ratingChanged(e as RatingChangedEvent) { summarize_() }
+        noiseChanged(e as ScaleChangedEvent) { summarize_() }
+
+        summarize_() {
+          summary.text = "Food %(food.value), service %(service.value), noise %(noise.value)"
+        }
+      }
+modules: []

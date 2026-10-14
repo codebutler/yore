@@ -1,7 +1,8 @@
 // A Canvas that paints: its surface handed to a drawing thread (a Wren
-// program's VM worker), where the Paint event's Painter draws immediate-mode
-// with no trip back to the page. This is the page's half — when to ask for a
-// frame, the Update/Paint split, pacing — and it never sees a pixel.
+// program's VM worker), where the Paint event's Painter draws immediate-mode.
+// The renderer chooses a transferred surface or replay of command frames.
+// This is the page's half — when to ask for a frame, the Update/Paint split,
+// pacing — and it never sees a pixel.
 //
 // Frames follow .claude/rules/workers.md:
 //   - display-paced (a compositor shows the surface): each frame the thread
@@ -36,6 +37,7 @@ import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
 import { pictureThread } from "../picture-thread.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { ACCENT_IDS, themePalette } from "../../../platform/theme-palette.ts";
 
 /** What a Canvas's Paint event carries. */
 export interface CanvasPaintEvent {
@@ -100,6 +102,8 @@ export class CanvasPainting {
    *  draws in those pixels at density 1, whatever the box's size. */
   #fixed: { readonly width: number; readonly height: number } | null = null;
   #owned: (() => void) | null = null;
+  /** A designer preview may paint this surface in a different mode from the desktop. */
+  #previewColorScheme: "light" | "dark" | null = null;
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -138,6 +142,14 @@ export class CanvasPainting {
   }
 
   refresh(): void {
+    this.#request("paint");
+  }
+
+  previewColorScheme(mode: "light" | "dark" | null): void {
+    if (this.#previewColorScheme === mode) return;
+    this.#previewColorScheme = mode;
+    if (this.#surface === null) return;
+    this.#thread!.appearance(this.#surface, this.#appearance());
     this.#request("paint");
   }
 
@@ -225,10 +237,9 @@ export class CanvasPainting {
       this.#warned = true;
       return false;
     }
-    const transfer = canvasModes(this.#canvas).transferToWorker(
+    const transfer = canvasModes(this.#canvas).beginDrawing(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),
-      "offscreen",
     );
     this.#displayPaced = transfer.displayPaced;
     // A canvas that only shows a retained picture is drawn in software: no
@@ -239,6 +250,7 @@ export class CanvasPainting {
       size,
       this.#appearance(),
       {
+        picture: (value) => canvasModes(this.#canvas).drawingPicture(value),
         committed: () => {
           this.#committed = true;
           // The browser presents a self-paced surface itself: nothing to report.
@@ -281,7 +293,14 @@ export class CanvasPainting {
   #appearance(): DrawingAppearance {
     const prefs = widgetKernel(this.#canvas).environment?.services.preferences.read();
     if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
-    return { colorScheme: prefs.colorScheme, palette: prefs.palette };
+    const mode = this.#previewColorScheme ?? prefs.colorScheme;
+    if (mode === prefs.colorScheme) return { colorScheme: mode, palette: prefs.palette };
+    const accent = ACCENT_IDS.find((id) =>
+      themePalette(prefs.colorScheme, id).accent.rgb.every(
+        (channel, index) => channel === prefs.palette.accent.rgb[index],
+      ),
+    );
+    return { colorScheme: mode, palette: accent ? themePalette(mode, accent) : prefs.palette };
   }
 
   #now(): number {

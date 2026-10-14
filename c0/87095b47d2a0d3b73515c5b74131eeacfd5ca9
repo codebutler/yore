@@ -1,0 +1,25 @@
+vendor/canvaskit/build-source.sh
+  s_ebb24d71a69d08::t_af788fc1d043cf 19
+vendor/canvaskit/patches/css-line-height.patch
+  s_ebb24d71a69d08::t_77340845573923 328,400-416,525,528-541,559,569,578
+vendor/canvaskit/write-source-manifest.mjs
+  s_ebb24d71a69d08::t_8a141f75bc3567 33
+vendor/skia/manifest.json
+  s_ebb24d71a69d08::t_76470b5c427a89 7,18,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c087095b47d2a0d3b73515c5b74131eeacfd5ca9",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

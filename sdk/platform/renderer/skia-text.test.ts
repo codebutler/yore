@@ -141,7 +141,8 @@ test("plain preformatted text preserves spaces and hard lines without soft wrapp
     expect(text.measure(" 12\n3 ", style, 1)).toMatchObject({ width: 24, height: 40 });
     expect(text.intrinsic(" 12\n3 ", style)).toEqual({ minWidth: 24, maxWidth: 24 });
     expect(text.measure(" 12\r\n3 ", style, 1)).toEqual(text.measure(" 12\n3 ", style, 1));
-    expect(() => text.measure("1\t2", style)).toThrow("tab-stop");
+    // "1", then a tab to the 64px stop, then "2".
+    expect(text.measure("1\t2", style).width).toBe(72);
   } finally {
     text.dispose();
   }

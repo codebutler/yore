@@ -590,6 +590,9 @@ export async function startNativeDesktop(options: {
   height?: number;
   bootUser?: string;
   loggedOut?: boolean;
+  /** Pin the appearance instead of following macOS (dark mode, reduced
+   * motion): renderer parity captures compare against a light browser. */
+  osPreferences?: { dark: boolean; reducedMotion: boolean };
   onSessionEnd?: (action: SessionAction) => void | Promise<void>;
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
@@ -661,7 +664,7 @@ export async function startNativeDesktop(options: {
       width: options.width,
       height: options.height,
       preferences: (window) => {
-        preferences = createAppearancePreferences(storage, window.poll());
+        preferences = createAppearancePreferences(storage, options.osPreferences ?? window.poll());
         cleanups.push(() => preferences.dispose());
         cleanups.push(bindPreferences(preferences));
         return preferences;
@@ -975,7 +978,7 @@ export async function startNativeDesktop(options: {
       }
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
-      preferences.updateOs(status);
+      preferences.updateOs(options.osPreferences ?? status);
       if (status.hidden !== hidden) {
         hidden = status.hidden;
         for (const callback of visibilityObservers) callback(hidden);

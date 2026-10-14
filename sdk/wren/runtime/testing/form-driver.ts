@@ -67,7 +67,7 @@ export function createWindowDriver(
 
 /** A painted frame as a test reads it: its pixels drawn (light theme) on
  *  the first `pixel`, and kept for the rest. */
-function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
+export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
   let image: Promise<RasterImage> | null = null;
   const { commands, width, height } = frame;
   return {
@@ -75,8 +75,12 @@ function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
     width,
     height,
     async pixel(x, y) {
-      if (x < 0 || y < 0 || x >= width || y >= height)
-        throw new Error(`pixel(${x}, ${y}) is outside the ${width}×${height} frame`);
+      // Against the pixels the frame is drawn into: its size rounded, at
+      // least 1×1 (a 10.6-wide painter is 11 pixels wide).
+      const across = Math.max(1, Math.round(width));
+      const down = Math.max(1, Math.round(height));
+      if (!(x >= 0 && y >= 0 && x < across && y < down))
+        throw new Error(`pixel(${x}, ${y}) is outside the ${across}×${down} frame`);
       const img = await (image ??= raster.rasterize(commands, { width, height }, "light"));
       const i = (Math.floor(y) * img.width + Math.floor(x)) * 4;
       return [img.rgba[i]!, img.rgba[i + 1]!, img.rgba[i + 2]!, img.rgba[i + 3]!];

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { parseProject } from "../project-model.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
-import { createFormDriver } from "./form-driver.ts";
+import { createFormDriver, frameData } from "./form-driver.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 
 const raster = createRasterizer();
@@ -84,4 +84,13 @@ describe("FormDriver", () => {
     await other.dispose();
     await host.dispose();
   }, 20000);
+
+  test("pixel is bounded by the pixels a fractional frame is drawn into", async () => {
+    // 10.6 × 4.4 is drawn into 11 × 4 pixels.
+    const frame = frameData({ commands: [], width: 10.6, height: 4.4 }, raster);
+    expect(await frame.pixel(10, 3)).toHaveLength(4);
+    await expect(frame.pixel(11, 0)).rejects.toThrow("pixel(11, 0) is outside the 11×4 frame");
+    await expect(frame.pixel(0, 4)).rejects.toThrow("pixel(0, 4) is outside the 11×4 frame");
+    await expect(frame.pixel(-1, 0)).rejects.toThrow("is outside the 11×4 frame");
+  });
 });

@@ -56,6 +56,7 @@ import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
+import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   filtersFile,
@@ -276,6 +277,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
   let interpreting = false;
+  /** Draws the frames tests paint (TestFrame.pixel): one per run, its
+   *  worker started on the first frame drawn, stopped when the run ends. */
+  const raster = createRasterizer();
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
   const started = performance.now();
   // Nothing reaches the caller after stop(): it may have closed its view.
@@ -313,6 +317,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     try {
       return await runAll();
     } finally {
+      raster.dispose();
       runsPending--;
       release();
     }
@@ -791,17 +796,17 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // A Main.run() startup has no startup form: the first form it
         // showed, else the first window code built (spec deviation 11a).
         if (opts.project.project.startup !== STARTUP_MAIN)
-          return createFormDriver(host, host.startupForm());
+          return createFormDriver(host, host.startupForm(), raster);
         const form = host.shown()[0];
-        if (form !== undefined) return createFormDriver(host, form);
+        if (form !== undefined) return createFormDriver(host, form, raster);
         const index = host.windows.findIndex((_, i) => host.windowOpen(i));
         if (index < 0) throw new Error("TestRun.start(): the program showed no window.");
-        return createWindowDriver(host, index);
+        return createWindowDriver(host, index, raster);
       },
       async open(form: string): Promise<FormDriver> {
         const host = await running();
-        if (host === null) return createFormDriver(await boot(form), form);
-        return createFormDriver(host, form).open(form);
+        if (host === null) return createFormDriver(await boot(form), form, raster);
+        return createFormDriver(host, form, raster).open(form);
       },
     };
     return {
@@ -873,6 +878,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // runs — no further test, no finish_, no further file.
     stop() {
       stopped = true;
+      raster.dispose();
       stopWaiting?.();
       interruptCurrent?.();
       void active?.dispose();

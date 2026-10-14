@@ -1205,6 +1205,7 @@ Testie.test("Main") {|it|
     form.press("Escape")
     form.advance(100)
     Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
+    Expect.that { form.paint("canvas1") }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
     form.close()
     Expect.value(form.shown).toBe(false)
     Expect.that { form.press("Escape") }.toAbortWith("press Escape: Clock has closed")
@@ -1534,3 +1535,63 @@ Testie.test("Containers") {|it|
     ["refuse a control in a disabled container", "fail", "inner is disabled: panel is disabled"],
   ]);
 }, 20000);
+
+// test-painter.test.ts's GAME form: a 200×100 Canvas `canvas1` whose Paint
+// draws one rectangle and its size (duplicated: importing a test file would
+// run its tests here too).
+const PAINT_GAME = `import "gui/form" for Form
+import "gui/drawing" for Paint
+import "std/color" for Color
+class Form1 is Form {
+  Form_Load() { _x = 10 }
+  canvas1_Paint(e) {
+    var p = e.painter
+    p.clear(Color.window)
+    p.save()
+    p.translate(1, 2)
+    p.drawRect(_x, 20, 8, 8, Paint.new().color(Color.accent))
+    p.restore()
+    p.drawText("size %(p.width)x%(p.height)", 4, 90, Paint.new())
+  }
+}
+`;
+
+test("TestForm.paint: what a Canvas drew on the worker program VM, as queries and pixels", async () => {
+  const p = blankProject();
+  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+    rect: { x: 0, y: 0, width: 200, height: 100 },
+    id: "c_1",
+  });
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", setCode(placed.doc, PAINT_GAME))),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Paint") {|it|
+  it.should("read the frame") {
+    var f = TestRun.start().paint("canvas1")
+    Expect.value(f.rects.count).toEqual(1)
+    Expect.value(f.rects[0].x).toEqual(10)
+    Expect.value(f.rects[0].color).toEqual("accent")
+    Expect.value(f.textAt(5, 88)).toEqual("size 200x100")
+    Expect.value(f.textAt(5, 95)).toEqual(null)
+    Expect.value(f.size.width).toEqual(200)
+    Expect.value(f.commands[0]["op"]).toEqual("clear")
+    var px = f.pixel(0, 0)
+    Expect.value(px.count).toEqual(4)
+    Expect.value(px[3]).toEqual(255)
+  }
+  it.should("refuse a pixel outside the frame") {
+    TestRun.start().paint("canvas1").pixel(200, 0)
+  }
+  it.should("refuse a control that is not a Canvas") {
+    TestRun.start().paint("nope")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["read the frame", "pass", undefined],
+    ["refuse a pixel outside the frame", "fail", "pixel(200, 0) is outside the 200×100 frame"],
+    ["refuse a control that is not a Canvas", "fail", 'Form1 has no control "nope"'],
+  ]);
+}, 30000);

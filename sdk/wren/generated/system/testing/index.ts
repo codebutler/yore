@@ -4,6 +4,7 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { TestRun } from "./TestRun.ts";
 import { TestForm } from "./TestForm.ts";
+import { TestFrame } from "./TestFrame.ts";
 import { TestApp } from "./TestApp.ts";
 import { Fake } from "./Fake.ts";
 import { FakeFiles } from "./FakeFiles.ts";
@@ -13,9 +14,15 @@ import { FakeClock } from "./FakeClock.ts";
 import { FakeClipboard } from "./FakeClipboard.ts";
 import { FakeAudio } from "./FakeAudio.ts";
 import { FakePrinter } from "./FakePrinter.ts";
+import { FrameRect } from "./FrameRect.ts";
+import { FrameCircle } from "./FrameCircle.ts";
+import { FrameText } from "./FrameText.ts";
+import { FrameLine } from "./FrameLine.ts";
+import { FrameSize } from "./FrameSize.ts";
 export {
   TestRun,
   TestForm,
+  TestFrame,
   TestApp,
   Fake,
   FakeFiles,
@@ -25,15 +32,21 @@ export {
   FakeClipboard,
   FakeAudio,
   FakePrinter,
+  FrameRect,
+  FrameCircle,
+  FrameText,
+  FrameLine,
+  FrameSize,
 };
 
-/** `import "system/testing" for TestRun, TestForm, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter` */
+/** `import "system/testing" for TestRun, TestForm, TestFrame, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
 export const MODULE = {
   path: "system/testing",
   file: "sdk/system/testing.ts",
   descriptors: [
     TestRun,
     TestForm,
+    TestFrame,
     TestApp,
     Fake,
     FakeFiles,
@@ -43,5 +56,10 @@ export const MODULE = {
     FakeClipboard,
     FakeAudio,
     FakePrinter,
+    FrameRect,
+    FrameCircle,
+    FrameText,
+    FrameLine,
+    FrameSize,
   ] as readonly AnyDesc[],
 } as const;

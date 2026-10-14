@@ -62,12 +62,48 @@ class TestForm {
   // control.
   pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)
 
+  // Runs the named Canvas's Paint handler once, at the canvas's size, and
+  // answers what it drew.
+  paint(name as String) as TestFrame
+
   // Moves the program's clock on by ms milliseconds; the timers due by then
   // fire, in order.
   advance(ms as Num)
 
   // Closes the form, as its close button would.
   close()
+}
+
+// One frame of a Canvas: what its Paint handler drew in a test.
+class TestFrame {
+  // Every Painter call the frame made, in order, as a map of its op and
+  // arguments.
+  commands as List(of Map(of String, Any)) // read-only
+
+  // The rectangles the frame drew (`drawRect` and `drawRoundRect`), in order.
+  rects as List(of FrameRect) // read-only
+
+  // The circles the frame drew, in order.
+  circles as List(of FrameCircle) // read-only
+
+  // The text the frame drew, in order.
+  texts as List(of FrameText) // read-only
+
+  // The lines the frame drew, in order.
+  lines as List(of FrameLine) // read-only
+
+  // How many paths the frame drew.
+  paths as Int // read-only
+
+  // The frame's size: its painter's width and height, in pixels.
+  size as FrameSize // read-only
+
+  // The text drawn last over the point x, y, or null when none covers it.
+  textAt(x as Num, y as Num) as String or Null
+
+  // The colour of the pixel at x, y as the frame is drawn in the light theme:
+  // [r, g, b, a], each 0 to 255.
+  pixel(x as Int, y as Int) as List(of Num)
 }
 
 // The running program a form belongs to.
@@ -180,4 +216,86 @@ class FakePrinter {
 
   // Every line the program printed, in order, one per line.
   text as String // read-only
+}
+
+// A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint
+// handler gave it.
+class FrameRect {
+  // Its left edge.
+  x as Num
+
+  // Its top edge.
+  y as Num
+
+  // Its width.
+  width as Num
+
+  // Its height.
+  height as Num
+
+  // Its paint's colour, as text (`accent`, `#336699`).
+  color as String
+
+  // Whether it was stroked (an outline) rather than filled.
+  stroke as Bool
+}
+
+// A circle a frame drew, as its Paint handler gave it.
+class FrameCircle {
+  // Its centre's x.
+  x as Num
+
+  // Its centre's y.
+  y as Num
+
+  // Its radius.
+  radius as Num
+
+  // Its paint's colour, as text.
+  color as String
+}
+
+// A piece of text a frame drew, as its Paint handler gave it.
+class FrameText {
+  // The text.
+  text as String
+
+  // Where its baseline starts: x.
+  x as Num
+
+  // Where its baseline starts: y.
+  y as Num
+
+  // Its font's size (16 when it was drawn with no font).
+  size as Num
+
+  // Its paint's colour, as text.
+  color as String
+}
+
+// A line a frame drew, as its Paint handler gave it.
+class FrameLine {
+  // Where it starts: x.
+  x0 as Num
+
+  // Where it starts: y.
+  y0 as Num
+
+  // Where it ends: x.
+  x1 as Num
+
+  // Where it ends: y.
+  y1 as Num
+
+  // Its paint's colour, as text.
+  color as String
+}
+
+// The size of a frame: its painter's, in pixels.
+class FrameSize {
+  // How wide.
+  width as Num
+
+  // How tall.
+  height as Num
 }

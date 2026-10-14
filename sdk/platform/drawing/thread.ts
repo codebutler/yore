@@ -10,6 +10,7 @@
 import type { CanvasWorkerTransfer } from "../renderer/canvas-values-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import type { PictureCommand } from "./surfaces.ts";
+import type { PainterCommand } from "./recording-surface.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 
 /** A surface's size: CSS pixels and the device scale under them. */
@@ -104,6 +105,15 @@ export interface DrawingThread {
   picture(surface: number, frame: number, picture: readonly PictureCommand[]): void;
   appearance(surface: number, appearance: DrawingAppearance): void;
   detach(surface: number): void;
+  /** Present when the thread can record: a surface on the thread whose
+   *  frames are kept as PainterCommands instead of drawn (a test reads what a
+   *  Paint handler drew; a painter made for it is sent to the program as
+   *  usual). Images are kept with their bytes. Returns the id its painters
+   *  name. */
+  record?(): number;
+  /** End frame `frame` of a recording surface (its painter draws no more)
+   *  and answer what it drew. Ask once the Paint that drew it has run. */
+  recorded?(surface: number, frame: number): Promise<readonly PainterCommand[]>;
   /** Present when the thread runs the canvas's Update and Paint itself (a
    *  TypeScript app's painter worker): the canvas asks for each frame here
    *  instead of firing handlers of its own, and hears `idle` when the

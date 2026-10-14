@@ -413,8 +413,19 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  loaded and no window code showed still open. A hidden form that is
    *  still loaded keeps it running. */
   hasEnded(): boolean;
+  /** `paint` (by name or id) at the canvas's own size, with that size:
+   *  the frame's commands and the painter's width and height. */
+  paintSized(name: string): Promise<PaintedFrame>;
   /** End the program: the VM, its timers, its window presenter. */
   dispose(): Promise<void>;
+}
+
+/** One frame of a Canvas (`ProgramHost.paintSized`): what its Paint handler
+ *  drew, and the painter's size. */
+export interface PaintedFrame {
+  readonly commands: readonly PainterCommand[];
+  readonly width: number;
+  readonly height: number;
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -1390,32 +1401,51 @@ export async function startProgramHost(
     }
   }
   // Canvas frames (`paint` / `frame`): each canvas's recording surface, on
-  // this thread's drawing registry, which its painter's calls look up.
-  const recorded = new Map<string, { id: number; surface: RecordingSurface; frame: number }>();
+  // the drawing registry of the thread the VM runs on, where its painter's
+  // calls look it up — the page's for a main-thread VM, the VM worker's own
+  // (DrawingThread.record) for a worker one. Images are kept with their
+  // bytes, so a frame replays whole.
+  type Recorder = {
+    readonly id: number;
+    /** End frame `frame`: what it drew. */
+    end(frame: number): Promise<readonly PainterCommand[]>;
+    frame: number;
+  };
+  const recorded = new Map<string, Recorder>();
+  function recorder(): Recorder {
+    const thread = engine.drawing;
+    if (thread?.record && thread.recorded) {
+      const id = thread.record();
+      const recordedOn = thread.recorded.bind(thread);
+      return { id, end: (frame) => recordedOn(id, frame), frame: 0 };
+    }
+    const id = nextRecordingSurface++;
+    const surface = new RecordingSurface({ images: "bytes" });
+    registerSurface(id, surface);
+    return { id, end: async (frame) => surface.end(frame), frame: 0 };
+  }
   let clockMs = 0;
   const errorText = () =>
     vm
       .errors()
       .map((e) => e.message)
       .join("; ");
-  function canvasControl(name: string): TestControl {
-    const c = all.get(idOf(name));
+  /** The Canvas named (or with id) `nameOrId`, and its name. */
+  function canvasControl(nameOrId: string): [TestControl, string] {
+    const c = all.get(idOf(nameOrId));
+    const name = c?.spec.name ?? nameOrId;
     if (!c || !(c.instance.widget instanceof Canvas)) throw new Error(`${name} is not a Canvas`);
     if (c.formId === null) throw new Error(`${name} is on no form`);
-    return c;
+    return [c, name];
   }
   async function paintFrame(
-    name: string,
+    nameOrId: string,
     size: Partial<DrawingSurfaceSize> = {},
-  ): Promise<readonly PainterCommand[]> {
-    const c = canvasControl(name);
+  ): Promise<PaintedFrame> {
+    const [c, name] = canvasControl(nameOrId);
     if (!routeOf(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
     let rec = recorded.get(c.spec.id);
-    if (!rec) {
-      rec = { id: nextRecordingSurface++, surface: new RecordingSurface(), frame: 0 };
-      registerSurface(rec.id, rec.surface);
-      recorded.set(c.spec.id, rec);
-    }
+    if (!rec) recorded.set(c.spec.id, (rec = recorder()));
     const canvas = c.instance.widget as Canvas;
     const fixed = fixedBacking(canvas);
     const width = size.width ?? fixed?.width ?? (canvas.getWidth() || c.spec.width || 0);
@@ -1424,9 +1454,10 @@ export async function startProgramHost(
     const frame = ++rec.frame;
     route(c, "Paint", { e: { painter: makePainter(rec.id, frame, width, height, density) } });
     const rc = await settled();
-    const drawn = rec.surface.end(frame);
+    // Ended either way: a painter the handler kept draws no more.
+    const commands = await rec.end(frame);
     if (rc !== 0) throw new Error(`${name}'s Paint failed: ${errorText()}`);
-    return drawn;
+    return { commands, width, height };
   }
   async function settled(): Promise<number> {
     let rc = 0;
@@ -1660,16 +1691,17 @@ export async function startProgramHost(
       }
       return last ?? [];
     },
-    paint: (name, size) => paintFrame(name, size),
-    async frame(name, elapsed, size) {
-      const c = canvasControl(name);
+    paint: async (name, size) => (await paintFrame(name, size)).commands,
+    paintSized: (name) => paintFrame(name),
+    async frame(nameOrId, elapsed, size) {
+      const [c, name] = canvasControl(nameOrId);
       clockMs += elapsed * 1000;
       if (!routeOf(c.formId!, c.spec.id, "Update"))
         throw new Error(`${name} has no Update handler`);
       route(c, "Update", { e: { elapsed, now: clockMs } });
       const rc = await settled();
       if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
-      return paintFrame(name, size);
+      return (await paintFrame(nameOrId, size)).commands;
     },
     prevented,
     windows,

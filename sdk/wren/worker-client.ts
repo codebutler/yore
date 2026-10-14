@@ -1,6 +1,7 @@
 import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
 import { postCanvasToWorker } from "../platform/canvas.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
+import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
 
 import { readLocalStorage } from "../platform/storage.ts";
 
@@ -75,7 +76,12 @@ export async function createWorkerVM(
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
-  type Settled = { result: number; detail?: string; globals?: WrenDebugVariable[] };
+  type Settled = {
+    result: number;
+    detail?: string;
+    globals?: WrenDebugVariable[];
+    recorded?: PainterCommand[];
+  };
   const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
   // Stops block the worker and a runaway script never reads its messages, so
   // the debugger and the watchdog talk to it through shared memory.
@@ -117,7 +123,7 @@ export async function createWorkerVM(
     onDeath();
   }
 
-  type Settling = Exclude<Request, { type: "surface" }>;
+  type Settling = Exclude<Request, { type: "surface" | "record" }>;
 
   function request(message: Settling): Promise<number> {
     return settle(message).then((settled) => settled.result);
@@ -219,7 +225,13 @@ export async function createWorkerVM(
           if (timed.delete(data.id)) clock?.interpretSettled();
           settled(data.committed);
           if ("error" in data) job?.reject(new Error(data.error));
-          else job?.resolve({ result: data.result, detail: data.detail, globals: data.globals });
+          else
+            job?.resolve({
+              result: data.result,
+              detail: data.detail,
+              globals: data.globals,
+              recorded: data.recorded,
+            });
           break;
         }
       }
@@ -384,6 +396,15 @@ export async function createWorkerVM(
       surfaceEvents.delete(surface);
       post({ type: "surface", op: "detach", surface });
     },
+    record() {
+      const surface = ++nextSurface;
+      post({ type: "record", surface });
+      return surface;
+    },
+    recorded: (surface, frame) =>
+      settle({ type: "recorded", id: nextRequest++, surface, frame }).then(
+        (settled) => settled.recorded ?? [],
+      ),
   };
   /** A request finished: its frames reached their surfaces, and every
    *  canvas waiting on a frame hears that the worker is free again. */

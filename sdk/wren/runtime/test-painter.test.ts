@@ -7,6 +7,8 @@ import { addControl, setCode } from "./form-model.ts";
 import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { startProgramHost } from "./testing/program-host.ts";
+import { createFakes } from "./testing/fakes.ts";
 
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
@@ -90,5 +92,37 @@ class Form1 is Form {
     );
     await expect(run.paint("canvas1")).rejects.toThrow(/nope/);
     run.vm.dispose();
+  });
+});
+
+describe("paint on a worker program VM", () => {
+  test("the worker's own recording surface: what Paint drew, and a kept painter fails", async () => {
+    const host = await startProgramHost(wireByName(project(GAME)), {
+      fakes: createFakes(),
+      thread: "worker",
+    });
+    try {
+      const drawn = await host.paint("canvas1");
+      expect(drawn.map((c) => c.op)).toEqual([
+        "clear",
+        "save",
+        "translate",
+        "drawRect",
+        "restore",
+        "drawText",
+      ]);
+      expect(drawn[3]).toMatchObject({ op: "drawRect", x: 10, y: 20, width: 8, height: 8 });
+      expect(drawn[5]).toMatchObject({ op: "drawText", text: "size 200x100" });
+      expect(await host.paintSized("canvas1")).toMatchObject({ width: 200, height: 100 });
+      expect(await host.fire("Form", "Click")).not.toBe(0);
+      expect(
+        host.vm
+          .errors()
+          .map((e) => e.message)
+          .join("\n"),
+      ).toContain("frame has ended");
+    } finally {
+      await host.dispose();
+    }
   });
 });

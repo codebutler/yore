@@ -12,6 +12,19 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { DriverModifiers } from "../../testing.ts";
+import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
+
+/** One frame of a Canvas, as a test reads it (`FormDriver.paint`). */
+export interface FrameData {
+  /** What the canvas's Paint handler drew, one value per Painter call. */
+  readonly commands: readonly PainterCommand[];
+  /** The painter's size, in CSS pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** The frame's pixel at (x, y), drawn in the light theme: [r, g, b, a],
+   *  0–255. Throws outside the frame. */
+  pixel(x: number, y: number): Promise<[number, number, number, number]>;
+}
 
 /** One form of the program under test, as the test drives it. */
 export interface FormDriver {
@@ -28,6 +41,9 @@ export interface FormDriver {
   select(name: string, value: string): Promise<void>;
   drag(from: string, to: string): Promise<void>;
   pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** One frame of the named Canvas: its form's Paint handler run with a
+   *  painter that records, at the canvas's own size. */
+  paint(name: string): Promise<FrameData>;
   /** Move the program's clock on: its timers due by then fire, in order. */
   advance(ms: number): Promise<void>;
   close(): Promise<void>;

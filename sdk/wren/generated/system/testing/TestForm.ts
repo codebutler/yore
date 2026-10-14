@@ -3,6 +3,7 @@
 
 import { classRef, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { TestFrame } from "./TestFrame.ts";
 import { Widget } from "../../gui/toolkit/Widget.ts";
 
 export const TestForm = defineClass("TestForm", {
@@ -90,6 +91,14 @@ export const TestForm = defineClass("TestForm", {
       'Sends one pointer event ("down", "move" or "up") at x, y inside the named control.',
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.pointer("canvas", "down", 10, 10)\n  form.pointer("canvas", "move", 40, 30)\n  form.pointer("canvas", "up", 40, 30)\n}\n```',
+      },
+    ),
+    paint: method(
+      { name: t.string },
+      t.handle(TestFrame),
+      "Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.",
+      {
+        docs: 'The handler gets a Painter that records instead of drawing; the frame\nanswers what was drawn, and its pixels as the light theme paints them.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var frame = TestRun.start().paint("canvas1")\n  System.print(frame.rects.count)\n}\n```',
       },
     ),
     advance: method(

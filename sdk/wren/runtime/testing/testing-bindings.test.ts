@@ -12,6 +12,7 @@ import {
   currentTest,
   setTestingHost,
   type FormDriver,
+  type FrameData,
   type TestingContext,
 } from "../../../system/testing/internal/host.ts";
 
@@ -95,6 +96,72 @@ System.print(TestRun.start().name)
     expect(vm.output().trim().split("\n")).toEqual(["hi", "Form1"]);
     // Nothing page-wide: TypeScript outside the VM sees no test.
     expect(() => currentTest()).toThrow("only inside a running test");
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("TestForm.paint crosses as a TestFrame whose queries are values", async () => {
+  const frame: FrameData = {
+    commands: [
+      {
+        op: "drawText",
+        text: "hi",
+        x: 10,
+        y: 20,
+        font: null,
+        paint: {
+          color: "accent",
+          alpha: 1,
+          mode: "fill",
+          strokeWidth: 1,
+          cap: "butt",
+          join: "miter",
+          miter: 4,
+          antialias: true,
+          blend: "sourceOver",
+          shader: null,
+          pathEffect: null,
+          maskFilter: null,
+          imageFilter: null,
+        },
+      },
+    ],
+    width: 40,
+    height: 30,
+    pixel: async (x, y) => [x, y, 0, 255],
+  };
+  const start = { ...driverNamed("Form1"), paint: async () => frame } as unknown as FormDriver;
+  const cx: TestingContext = {
+    fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    start: async () => start,
+    open: async () => start,
+  };
+  setTestingHost(() => cx);
+  const vm = await createTestVM({ stdlib: true });
+  try {
+    const rc = await vm.interpret(`import "system/testing" for TestRun, TestFrame
+var f = TestRun.start().paint("canvas1")
+System.print(f is TestFrame)
+System.print(f.texts[0].text)
+System.print(f.texts[0].size)
+System.print(f.textAt(12, 15))
+System.print(f.size.width)
+System.print(f.pixel(3, 4))
+System.print(f.commands[0]["op"])
+`);
+    await tick();
+    expect(vm.errors()).toEqual([]);
+    expect(rc).toBe(0);
+    expect(vm.output().trim().split("\n")).toEqual([
+      "true",
+      "hi",
+      "16",
+      "hi",
+      "40",
+      "[3, 4, 0, 255]",
+      "drawText",
+    ]);
   } finally {
     vm.dispose();
   }

@@ -7,7 +7,7 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/testing.ts";
 import * as D from "./index.ts";
 import { wrapWidget } from "../../gui/toolkit/host.ts";
@@ -45,6 +45,10 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       pointer: async (a, _c) => {
         await o.pointer(a.name, a.phase, a.x, a.y);
       },
+      paint: async (a, _c) => {
+        const r = await o.paint(a.name);
+        return wrapTestFrame.wrap(r);
+      },
       advance: async (a, _c) => {
         await o.advance(a.ms);
       },
@@ -56,6 +60,31 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
   };
 };
 export const wrapTestForm = handleClass(D.TestForm, M.TestForm, membersTestForm);
+export const membersTestFrame = (o: M.TestFrame): ClassImpl<typeof D.TestFrame> => {
+  return {
+    props: {
+      commands: { get: () => [...o.commands] },
+      rects: { get: () => [...o.rects] },
+      circles: { get: () => [...o.circles] },
+      texts: { get: () => [...o.texts] },
+      lines: { get: () => [...o.lines] },
+      paths: { get: () => o.paths },
+      size: { get: () => o.size },
+    },
+    methods: {
+      textAt: (a, _c) => {
+        const r = o.textAt(a.x, a.y);
+        return nul(r);
+      },
+      pixel: async (a, _c) => {
+        const r = await o.pixel(a.x, a.y);
+        return [...r];
+      },
+    },
+    events: {},
+  };
+};
+export const wrapTestFrame = handleClass(D.TestFrame, M.TestFrame, membersTestFrame);
 export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
   return {
     props: {},
@@ -171,6 +200,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
   }),
   constructorsOf(D.TestForm, {}),
+  constructorsOf(D.TestFrame, {}),
   constructorsOf(D.TestApp, {}),
   implement(D.Fake, {
     statics: {},

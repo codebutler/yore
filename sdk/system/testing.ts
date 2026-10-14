@@ -40,8 +40,10 @@ import {
   currentTest,
   type FakeSet,
   type FormDriver,
+  type FrameData,
   type TestingContext,
 } from "./testing/internal/host.ts";
+import { frameQueries, type FrameQueries } from "./testing/internal/frame.ts";
 
 /** The modifier keys held down for a key press `TestForm.press` sends. */
 export interface DriverModifiers {
@@ -56,6 +58,7 @@ export interface DriverModifiers {
 }
 
 let makeTestForm: (driver: FormDriver) => TestForm;
+let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
 
 /**
@@ -313,6 +316,25 @@ export class TestForm {
   }
 
   /**
+   * Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
+   *
+   * The handler gets a Painter that records instead of drawing; the frame
+   * answers what was drawn, and its pixels as the light theme paints them.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var frame = TestRun.start().paint("canvas1")
+   *   System.print(frame.rects.count)
+   * }
+   * ```
+   */
+  async paint(name: string): Promise<TestFrame> {
+    return makeTestFrame(await this.driver.paint(name));
+  }
+
+  /**
    * Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
    *
    * @example
@@ -336,6 +358,243 @@ export class TestForm {
    */
   close(): Promise<void> {
     return this.driver.close();
+  }
+}
+
+/** A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint handler gave it. */
+export interface FrameRect {
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top edge. */
+  readonly y: number;
+  /** Its width. */
+  readonly width: number;
+  /** Its height. */
+  readonly height: number;
+  /** Its paint's colour, as text (`accent`, `#336699`). */
+  readonly color: string;
+  /** Whether it was stroked (an outline) rather than filled. */
+  readonly stroke: boolean;
+}
+
+/** A circle a frame drew, as its Paint handler gave it. */
+export interface FrameCircle {
+  /** Its centre's x. */
+  readonly x: number;
+  /** Its centre's y. */
+  readonly y: number;
+  /** Its radius. */
+  readonly radius: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** A piece of text a frame drew, as its Paint handler gave it. */
+export interface FrameText {
+  /** The text. */
+  readonly text: string;
+  /** Where its baseline starts: x. */
+  readonly x: number;
+  /** Where its baseline starts: y. */
+  readonly y: number;
+  /** Its font's size (16 when it was drawn with no font). */
+  readonly size: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** A line a frame drew, as its Paint handler gave it. */
+export interface FrameLine {
+  /** Where it starts: x. */
+  readonly x0: number;
+  /** Where it starts: y. */
+  readonly y0: number;
+  /** Where it ends: x. */
+  readonly x1: number;
+  /** Where it ends: y. */
+  readonly y1: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** The size of a frame: its painter's, in pixels. */
+export interface FrameSize {
+  /** How wide. */
+  readonly width: number;
+  /** How tall. */
+  readonly height: number;
+}
+
+/**
+ * One frame of a Canvas: what its Paint handler drew in a test.
+ *
+ * Coordinates are as the handler passed them to its Painter: a translate,
+ * scale or clip around a call is not applied. `pixel` reads the frame as
+ * drawn, in the light theme. Text is placed by a test metric (half its size
+ * wide per character, four fifths of its size tall above its baseline), so
+ * `textAt` is deterministic, not faithful to the font.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var frame = TestRun.start().paint("canvas1")
+ *   System.print(frame.textAt(10, 20))
+ * }
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestFrame {
+  static {
+    makeTestFrame = (frame) => new TestFrame(frame);
+  }
+
+  private readonly frame: FrameData;
+  private readonly queries: FrameQueries;
+
+  private constructor(frame: FrameData) {
+    this.frame = frame;
+    this.queries = frameQueries(frame.commands);
+  }
+
+  /**
+   * Every Painter call the frame made, in order, as a map of its op and arguments.
+   *
+   * An image's map carries its size in `bytes`, not the bytes.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").commands[0]["op"])
+   * ```
+   *
+   * @wren-type List(of Map)
+   */
+  get commands(): Record<string, JsonValue>[] {
+    const plain = this.frame.commands.map((c) => {
+      if (c.op !== "drawImage") return c;
+      const { encoded: _encoded, ...rest } = c;
+      return rest;
+    });
+    return JSON.parse(JSON.stringify(plain)) as Record<string, JsonValue>[];
+  }
+
+  /**
+   * The rectangles the frame drew (`drawRect` and `drawRoundRect`), in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var r = TestRun.start().paint("canvas1").rects[0]
+   *   System.print([r.x, r.y, r.width, r.height, r.color])
+   * }
+   * ```
+   */
+  get rects(): FrameRect[] {
+    return this.queries.rects.map((r) => ({ ...r }));
+  }
+
+  /**
+   * The circles the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").circles.count)
+   * ```
+   */
+  get circles(): FrameCircle[] {
+    return this.queries.circles.map((c) => ({ ...c }));
+  }
+
+  /**
+   * The text the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").texts.map {|t| t.text }.toList)
+   * ```
+   */
+  get texts(): FrameText[] {
+    return this.queries.texts.map((t) => ({ ...t }));
+  }
+
+  /**
+   * The lines the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").lines.count)
+   * ```
+   */
+  get lines(): FrameLine[] {
+    return this.queries.lines.map((l) => ({ ...l }));
+  }
+
+  /**
+   * How many paths the frame drew.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").paths)
+   * ```
+   *
+   * @wren-int
+   */
+  get paths(): number {
+    return this.queries.paths;
+  }
+
+  /**
+   * The text drawn last over the point x, y, or null when none covers it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").textAt(5, 88))
+   * ```
+   */
+  textAt(x: number, y: number): string | null {
+    return this.queries.textAt(x, y);
+  }
+
+  /**
+   * The colour of the pixel at x, y as the frame is drawn in the light theme: [r, g, b, a], each 0 to 255.
+   *
+   * Aborts when x, y is outside the frame.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").pixel(0, 0))
+   * ```
+   *
+   * @wren-int x
+   * @wren-int y
+   */
+  async pixel(x: number, y: number): Promise<number[]> {
+    return [...(await this.frame.pixel(x, y))];
+  }
+
+  /**
+   * The frame's size: its painter's width and height, in pixels.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var size = TestRun.start().paint("canvas1").size
+   *   System.print("%(size.width)x%(size.height)")
+   * }
+   * ```
+   */
+  get size(): FrameSize {
+    return { width: this.frame.width, height: this.frame.height };
   }
 }
 

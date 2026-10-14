@@ -161,7 +161,7 @@ export interface SkiaApi {
   ColorType: { RGBA_8888: SkiaEnum };
   AlphaType: { Unpremul: SkiaEnum; Premul: SkiaEnum };
   ColorSpace: { SRGB: SkiaColorSpace };
-  ImageFormat: { PNG: SkiaEnum };
+  ImageFormat: { PNG: SkiaEnum; JPEG: SkiaEnum };
   StrokeCap: { Square: SkiaEnum; Round: SkiaEnum; Butt: SkiaEnum };
   StrokeJoin: { Miter: SkiaEnum; Round: SkiaEnum; Bevel: SkiaEnum };
   FillType: { EvenOdd: SkiaEnum; Winding: SkiaEnum };

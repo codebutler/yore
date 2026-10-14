@@ -1622,7 +1622,10 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> };
+  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
+  /** A print a host finishes later (the native print panel): settles when
+   *  it was printed or cancelled. */
+  | { readonly type: "print-task"; readonly value: Promise<void> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {

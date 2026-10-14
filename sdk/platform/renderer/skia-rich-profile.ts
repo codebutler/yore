@@ -6,7 +6,6 @@ import { richStyleFlow, type RichComputedStyle, type RichStyleFlow } from "./ric
 import { parseRichFontFamilies } from "./rich-text-families.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
 import { richCssColor } from "./rich-css-color.ts";
-import { richTextColorAttribute } from "./rich-text-color-value.ts";
 import { richBlockBackground } from "./rich-text-paint.ts";
 import { richListOrdinals } from "./rich-list-numbering.ts";
 import {
@@ -23,6 +22,7 @@ import type { SkiaText } from "./skia-text.ts";
 import type { StyledParagraphPaint } from "./skia-paragraph.ts";
 import type { InputColor, SkiaSvgDocument } from "./skia-api.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
+import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import {
   richClipartBox,
@@ -40,75 +40,6 @@ import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 const inheritedLetterSpacing = WINDOW_TYPOGRAPHY.letterSpacing * WINDOW_TYPOGRAPHY.size;
 
 const html = "http://www.w3.org/1999/xhtml";
-const tags = new Set([
-  "P",
-  "DIV",
-  "H1",
-  "H2",
-  "H3",
-  "H4",
-  "H5",
-  "H6",
-  "UL",
-  "OL",
-  "LI",
-  "BLOCKQUOTE",
-  "PRE",
-  "HR",
-  "TABLE",
-  "TBODY",
-  "THEAD",
-  "TFOOT",
-  "TR",
-  "TD",
-  "TH",
-  "SPAN",
-  "BR",
-  "B",
-  "STRONG",
-  "I",
-  "EM",
-  "U",
-  "S",
-  "STRIKE",
-  "SUB",
-  "SUP",
-  "A",
-  "FONT",
-  "SMALL",
-  "BIG",
-]);
-const properties = new Set([
-  "font-family",
-  "font-size",
-  "font-style",
-  "font-weight",
-  "line-height",
-  "color",
-  "text-align",
-  "text-decoration",
-  "text-decoration-line",
-  "background-color",
-  "margin",
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
-]);
-const attributes = new Set([
-  "style",
-  "align",
-  "dir",
-  "face",
-  "size",
-  "color",
-  "href",
-  "start",
-  "reversed",
-  "value",
-  richTextColorAttribute,
-]);
-
 /** This compiler is deliberately not capability admission for the complete
  * word-processor profile. It realizes Page's paragraph, list, quote, code,
  * rule and inline-formatting vocabulary while the table and object
@@ -121,15 +52,18 @@ function admit(root: RichTextTreeNode): void {
     // Embedded art is atomic: its own vocabulary is checked as it is drawn.
     if (isRichEmbed(node)) return;
     if (node.nodeType !== 11) {
-      if (node.namespace !== html || !tags.has(node.tagName ?? ""))
+      if (node.namespace !== html || !PAGE_VOCABULARY.tags.has(node.tagName ?? ""))
         throw new Error(
           `Native rich document layout is not implemented for ${node.tagName ?? node.nodeType}`,
         );
       for (const name of Object.keys(node.attributes))
-        if (!attributes.has(name))
+        if (!PAGE_VOCABULARY.attributes.has(name))
           throw new Error(`Native rich document attribute is not implemented: ${name}`);
       for (const declaration of parseRichStyle(node.attributes.style ?? ""))
-        if (declaration.validity !== "invalid" && !properties.has(declaration.property))
+        if (
+          declaration.validity !== "invalid" &&
+          !PAGE_VOCABULARY.properties.has(declaration.property)
+        )
           throw new Error(`Native rich document style is not implemented: ${declaration.property}`);
     }
     node.childNodes.forEach(visit);
@@ -174,7 +108,13 @@ interface Table {
   readonly left: number;
   readonly width: number;
   readonly rows: readonly {
-    readonly cells: readonly { readonly box: Box; readonly left: number; readonly width: number }[];
+    readonly cells: readonly {
+      readonly box: Box;
+      readonly left: number;
+      readonly width: number;
+      /** Rows it spans, this one included (`rowspan`). */
+      readonly rowSpan: number;
+    }[];
   }[];
   /** White space between the table's parts: a paragraph with no line box. */
   readonly strays: readonly Para[];
@@ -487,6 +427,9 @@ export async function prepareSkiaRichProfile(
       readonly count: number;
       readonly rows: readonly (readonly {
         readonly plans: readonly { index: number; inset: number }[];
+        /** Its first column and how many it spans (`colspan`). */
+        readonly column: number;
+        readonly span: number;
       }[])[];
     }
   >();
@@ -537,6 +480,40 @@ export async function prepareSkiaRichProfile(
       rows[rows.length - 1].push(...pending);
     }
     return rows;
+  };
+
+  /** The table's cell grid (HTML's table model): each cell in document order
+   * takes the first column its row has free and the columns and rows it
+   * spans; a `rowspan` of 0 reaches the last row. */
+  const tableGrid = (rows: readonly (readonly TableItem[])[]) => {
+    // Each column's first row not yet held by a cell from above: placing a
+    // cell costs its column span, however many rows it spans (a pasted
+    // table's spans are not trusted to be small).
+    const freeFrom: number[] = [];
+    const cells: { column: number; colSpan: number; rowSpan: number }[] = [];
+    let columns = 0;
+    const span = (value: string | undefined, fallback: number, most: number) => {
+      const count = value === undefined ? fallback : Number.parseInt(value, 10);
+      return Number.isFinite(count) ? Math.min(most, Math.max(1, count)) : fallback;
+    };
+    rows.forEach((row, rowIndex) => {
+      let column = 0;
+      for (const entry of row) {
+        if (entry.kind !== "cell") continue;
+        const attributes = entry.cell.node.attributes;
+        while ((freeFrom[column] ?? 0) > rowIndex) column++;
+        // HTML's limits: 1000 columns, 65534 rows (and never past the last).
+        const colSpan = span(attributes.colspan, 1, 1000);
+        const rest = rows.length - rowIndex;
+        const rowSpan =
+          attributes.rowspan === "0" ? rest : span(attributes.rowspan, 1, Math.min(rest, 65534));
+        for (let c = column; c < column + colSpan; c++) freeFrom[c] = rowIndex + rowSpan;
+        cells.push({ column, colSpan, rowSpan });
+        column += colSpan;
+        columns = Math.max(columns, column);
+      }
+    });
+    return { cells, columns };
   };
 
   // ── boxes (horizontal geometry and paint; vertical waits for shaping) ──
@@ -679,26 +656,35 @@ export async function prepareSkiaRichProfile(
     const left = parent.left + margin.left;
     const right = parent.right + margin.right;
     const rows = tableRows(item);
-    const count = Math.max(
-      0,
-      ...rows.map((row) => row.filter((entry) => entry.kind === "cell").length),
-    );
+    const grid = tableGrid(rows);
+    const count = grid.columns;
     const widths = columns?.get(item.node);
     // Measuring, every cell is as wide as the table could be.
     const available = Math.max(0, width - left - right - spacing * (count + 1));
-    const place = (index: number) =>
+    // Column edges, so placing a cell is constant time whatever it spans.
+    const edges = [0];
+    for (const value of widths ?? []) edges.push(edges.at(-1)! + value + spacing);
+    const place = (column: number, span: number) =>
       widths
         ? {
-            left: left + spacing + widths.slice(0, index).reduce((a, b) => a + b + spacing, 0),
-            width: widths[index],
+            left: left + spacing + edges[column],
+            width: edges[column + span] - edges[column] - spacing,
           }
         : { left: left + spacing, width: available };
-    const record: { plans: { index: number; inset: number }[] }[][] = [];
+    const record: {
+      plans: { index: number; inset: number }[];
+      column: number;
+      span: number;
+    }[][] = [];
+    let cellIndex = 0;
     const strayParas: Para[] = [];
     const built = rows.map((row) => {
-      const cells: { box: Box; left: number; width: number }[] = [];
-      const measures: { plans: { index: number; inset: number }[] }[] = [];
-      let index = 0;
+      const cells: { box: Box; left: number; width: number; rowSpan: number }[] = [];
+      const measures: {
+        plans: { index: number; inset: number }[];
+        column: number;
+        span: number;
+      }[] = [];
       for (const entry of row) {
         if (entry.kind === "stray") {
           const result = skiaRichParagraphPlan(
@@ -712,7 +698,8 @@ export async function prepareSkiaRichProfile(
           continue;
         }
         const cell = entry.cell;
-        const at = place(index++);
+        const slot = grid.cells[cellIndex++];
+        const at = place(slot.column, slot.colSpan);
         const first = plans.length;
         const box = build(
           cell,
@@ -721,12 +708,14 @@ export async function prepareSkiaRichProfile(
           null,
           true,
         );
-        cells.push({ box, ...at });
+        cells.push({ box, ...at, rowSpan: slot.rowSpan });
         measures.push({
           plans: plans.slice(first).map((plan, offset) => ({
             index: first + offset,
             inset: plan.insetLeft - at.left + plan.insetRight - (width - at.left - at.width),
           })),
+          column: slot.column,
+          span: slot.colSpan,
         });
       }
       record.push(measures);
@@ -774,14 +763,42 @@ export async function prepareSkiaRichProfile(
     for (const [node, table] of measured) {
       const min = Array.from({ length: table.count }, () => 0);
       const max = Array.from({ length: table.count }, () => 0);
-      for (const row of table.rows)
-        row.forEach((cell, column) => {
-          for (const { index, inset } of cell.plans) {
-            const size = intrinsic.get(index)!;
-            min[column] = Math.max(min[column], size.min + inset);
-            max[column] = Math.max(max[column], size.max + inset);
-          }
-        });
+      const cellSize = (cell: (typeof table.rows)[number][number]) => {
+        let low = 0,
+          high = 0;
+        for (const { index, inset } of cell.plans) {
+          const size = intrinsic.get(index)!;
+          low = Math.max(low, size.min + inset);
+          high = Math.max(high, size.max + inset);
+        }
+        return { low, high };
+      };
+      const cells = table.rows.flat();
+      for (const cell of cells)
+        if (cell.span === 1) {
+          const { low, high } = cellSize(cell);
+          min[cell.column] = Math.max(min[cell.column], low);
+          max[cell.column] = Math.max(max[cell.column], high);
+        }
+      // A cell that spans columns widens them by what it needs beyond their
+      // own widths and the spacing between them, in proportion to their
+      // widest content (evenly when they have none), narrowest spans first.
+      for (const cell of cells.filter((cell) => cell.span > 1).sort((a, b) => a.span - b.span)) {
+        const { low, high } = cellSize(cell);
+        const spanned = Array.from({ length: cell.span }, (_, offset) => cell.column + offset);
+        const gaps = spacing * (cell.span - 1);
+        const grow = (sizes: number[], need: number) => {
+          const have = spanned.reduce((sum, column) => sum + sizes[column], 0) + gaps;
+          if (need <= have) return;
+          const weight = spanned.reduce((sum, column) => sum + max[column], 0);
+          for (const column of spanned)
+            sizes[column] +=
+              ((need - have) * (weight ? max[column] / weight : 1)) / (weight ? 1 : cell.span);
+        };
+        grow(min, low);
+        grow(max, high);
+        for (const column of spanned) max[column] = Math.max(max[column], min[column]);
+      }
       const available = Math.max(0, tableAvailable.get(node)! - spacing * (table.count + 1));
       const sumMin = min.reduce((a, b) => a + b, 0);
       const sumMax = max.reduce((a, b) => a + b, 0);
@@ -854,15 +871,25 @@ export async function prepareSkiaRichProfile(
         tops[stray.index] = top;
       }
       y += spacing;
-      for (const row of table.rows) {
+      // Two passes. Each cell's content is laid out where its row would start
+      // if rows were only as tall as their single-row cells (a cell's content
+      // does not depend on where it sits: floats in tables are refused). Then
+      // the rows are sized as Chromium sizes them — a cell spanning rows that
+      // is taller than they are shares the extra among them, in proportion
+      // to their heights (evenly when they have none) — and each cell's
+      // content moves to its row's final place and is centred in its span.
+      const laid: {
+        cell: Table["rows"][number]["cells"][number];
+        own: number;
+        paras: number[];
+        paints: readonly [number, number];
+        start: number;
+        provisional: number;
+      }[] = [];
+      const heights: number[] = [];
+      for (let rowIndex = 0; rowIndex < table.rows.length; rowIndex++) {
         const rowTop = y;
-        const placed: {
-          cell: (typeof row.cells)[number];
-          height: number;
-          paras: number[];
-          paints: readonly [number, number];
-        }[] = [];
-        for (const cell of row.cells) {
+        for (const cell of table.rows[rowIndex].cells) {
           // Each cell is its own block formatting context: its children's
           // margins stay inside it.
           const outer = { y, pending, waiting };
@@ -878,38 +905,71 @@ export async function prepareSkiaRichProfile(
           cell.box.children.forEach(collect);
           for (const child of cell.box.children) await place(child, false);
           resolve();
-          const height = y - rowTop;
+          const own = y - rowTop;
           ({ y, pending, waiting } = outer);
-          placed.push({ cell, height, paras, paints: [paintsBefore, background.length] as const });
+          laid.push({
+            cell,
+            own,
+            paras,
+            paints: [paintsBefore, background.length] as const,
+            start: rowIndex,
+            provisional: rowTop,
+          });
         }
-        const height = Math.max(0, ...placed.map((cell) => cell.height));
-        const backgrounds: RichBoxPaint[] = [];
-        for (const { cell, height: own, paras, paints } of placed) {
-          // `vertical-align: middle` (the user agent's for table rows).
-          const offset = (height - own) / 2;
-          for (const index of paras) {
-            tops[index] += offset;
-            areas[index] = { left: cell.left, top: rowTop, width: cell.width, height };
-          }
-          for (let index = paints[0]; index < paints[1]; index++) {
-            const item = background[index];
-            if (item.kind !== "text") background[index] = { ...item, top: item.top + offset };
-          }
-          if (cell.box.background)
-            backgrounds.push({
-              kind: "rect",
-              layer: "background",
-              left: cell.left,
-              top: rowTop,
-              width: cell.width,
-              height,
-              color: cell.box.background,
-            });
-        }
-        // A cell's background is behind its content.
-        background.unshift(...backgrounds);
-        y = rowTop + height + spacing;
+        heights[rowIndex] = Math.max(
+          0,
+          ...laid
+            .filter((entry) => entry.start === rowIndex && entry.cell.rowSpan === 1)
+            .map((entry) => entry.own),
+        );
+        y = rowTop + heights[rowIndex] + spacing;
       }
+      for (const entry of laid
+        .filter((entry) => entry.cell.rowSpan > 1)
+        .sort((a, b) => a.cell.rowSpan - b.cell.rowSpan)) {
+        const rows = heights.slice(entry.start, entry.start + entry.cell.rowSpan);
+        const have = rows.reduce((sum, value) => sum + value, 0) + spacing * (rows.length - 1);
+        if (entry.own <= have) continue;
+        const total = rows.reduce((sum, value) => sum + value, 0);
+        rows.forEach((value, offset) => {
+          heights[entry.start + offset] +=
+            ((entry.own - have) * (total ? value : 1)) / (total || rows.length);
+        });
+      }
+      const rowTops: number[] = [];
+      for (let rowIndex = 0, at = top + spacing; rowIndex < heights.length; rowIndex++) {
+        rowTops[rowIndex] = at;
+        at += heights[rowIndex] + spacing;
+      }
+      y = (rowTops.at(-1) ?? top + spacing) + (heights.at(-1) ?? -spacing) + spacing;
+      const backgrounds: RichBoxPaint[] = [];
+      for (const { cell, own, paras, paints, start, provisional } of laid) {
+        const rowTop = rowTops[start];
+        const end = start + cell.rowSpan - 1;
+        const span = rowTops[end] + heights[end] - rowTop;
+        // `vertical-align: middle` (the user agent's for table rows).
+        const offset = rowTop - provisional + (span - own) / 2;
+        for (const index of paras) {
+          tops[index] += offset;
+          areas[index] = { left: cell.left, top: rowTop, width: cell.width, height: span };
+        }
+        for (let index = paints[0]; index < paints[1]; index++) {
+          const item = background[index];
+          if (item.kind !== "text") background[index] = { ...item, top: item.top + offset };
+        }
+        if (cell.box.background)
+          backgrounds.push({
+            kind: "rect",
+            layer: "background",
+            left: cell.left,
+            top: rowTop,
+            width: cell.width,
+            height: span,
+            color: cell.box.background,
+          });
+      }
+      // A cell's background is behind its content.
+      background.unshift(...backgrounds);
     };
     /** Shape a paragraph at `top` around the floats that reach it. */
     const wrap = async (index: number, top: number): Promise<SkiaRichParagraph> => {

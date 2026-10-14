@@ -35,7 +35,11 @@ export const SHIFT = 0x0001,
   ALT = 0x0100,
   GUI = 0x0400;
 
-export async function startPageJourney(library: string, name: string) {
+export async function startPageJourney(
+  library: string,
+  name: string,
+  options: { readonly printDestination?: string } = {},
+) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
   const profile = await mkdtemp(join(tmpdir(), `yore-${name}-`));
@@ -43,10 +47,20 @@ export async function startPageJourney(library: string, name: string) {
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library, profile, bootUser: "Page Test" });
+  const desktop = await startNativeDesktop({
+    library,
+    profile,
+    bootUser: "Page Test",
+    printDestination: options.printDestination,
+  });
+  // Apps register from their installed files during boot (#1651).
+  await desktop.ready;
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
-    { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
+    {
+      SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
+      SDL_SetModState: { args: [FFIType.u16], returns: FFIType.void },
+    },
   );
   // SDL reads a text event's string when the desktop polls it: keep each
   // buffer alive for the whole journey.
@@ -204,6 +218,9 @@ export async function startPageJourney(library: string, name: string) {
     capture,
     pointAt,
     openPage,
+    /** Holds modifiers (SHIFT/ALT/GUI) for mouse events, which read SDL's
+     *  modifier state rather than any key event; 0 lets them go. */
+    holdModifiers: (mask: number) => sdl.symbols.SDL_SetModState(mask),
     find,
     dispose,
   };

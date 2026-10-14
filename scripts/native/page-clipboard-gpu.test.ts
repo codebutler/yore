@@ -64,6 +64,15 @@ gpu(
         return selected?.type === "string" && selected.value === "fox";
       });
       await capture(shots, "page-find");
+      // The Find field holds one line: the wheel over it scrolls nothing.
+      const target = () => j.desktop.renderer.host.renderer.editingTarget();
+      const before = target()!.caret!;
+      expect(target()!.multiline).toBe(false);
+      for (const dy of [-3, -3]) {
+        j.wheel(before.left, before.top + before.height / 2, dy);
+        await settle();
+      }
+      expect(target()!.caret).toEqual(before);
       const flat = read("read-offset-text");
       expect(command({ type: "read-selection" })).toEqual({
         type: "selection",

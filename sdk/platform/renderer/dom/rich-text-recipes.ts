@@ -87,7 +87,7 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
   .yore-print-target .write-editor {
     position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; padding: 0 !important;
-    background: #fff !important; color: #000 !important; font-size: 12pt; line-height: 1.5;
+    background: #fff !important; color: #000 !important; font-size: ${PAGE.print!.size}px; line-height: ${PAGE.print!.lineHeight};
   }
   .write-editor.yore-print-target a,
   .yore-print-target .write-editor a { color: #000 !important; text-decoration: underline !important; }

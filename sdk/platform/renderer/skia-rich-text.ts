@@ -6,6 +6,22 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
+import {
+  armsRichTextDrag,
+  pastRichTextDragThreshold,
+  richTextDropCommand,
+  RICH_TEXT_DROP_INPUT_TYPE,
+} from "./rich-text-drag.ts";
+import {
+  pdfFromImagePages,
+  pdfPageSlices,
+  pdfPrintableWidth,
+  type PdfImagePage,
+  type PdfPageSetup,
+} from "./pdf-image-pages.ts";
+import { richStandaloneHtml } from "./rich-standalone-html.ts";
+import { richHtmlNodes } from "./rich-html-nodes.ts";
+import { readRichDocument } from "./rich-text-blocks-read.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
@@ -87,6 +103,8 @@ export interface SkiaRichTextServices {
   emit(event: RichTextEvent): WidgetEventResponse;
   /** A theme colour as it paints now. */
   color(value: ThemeColor): InputColor;
+  /** A theme colour as it prints: ink on paper (`printPalette`). */
+  printColor(value: ThemeColor): InputColor;
   invalidate(): void;
   /** How the host's keyboard spells shortcuts and navigation. */
   readonly keyboardPlatform?: EditorKeyboardPlatform;
@@ -113,20 +131,6 @@ export interface SkiaRichKey {
 
 /** Commands whose DOM implementation reads a browser projection that has no
  * native equivalent yet. Each is refused by name, never answered approximately. */
-const UNAVAILABLE = new Set<RichTextAction["type"]>([
-  "checkpoint-nodes",
-  "read-document",
-  "read-nodes",
-  "export-pdf",
-]);
-
-export class SkiaRichTextUnavailableError extends Error {
-  readonly code = "ERR_SKIA_RICH_TEXT_UNAVAILABLE";
-  constructor(readonly action: string) {
-    super(`The Skia rich-text editor does not implement "${action}" yet`);
-    this.name = "SkiaRichTextUnavailableError";
-  }
-}
 
 function sameRect(a: Rect, b: Rect): boolean {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
@@ -182,6 +186,12 @@ export class SkiaRichText {
     /** The press count (two: a double click) and the object it began on. */
     readonly clicks: number;
     readonly object: string | null;
+    /** A press on the selection (rich-text-drag.ts): where it began, and the
+     *  drop point once it has moved far enough to be a drag. */
+    readonly drag: {
+      readonly start: { readonly x: number; readonly y: number };
+      drop: RichTextTreePoint | null;
+    } | null;
   } | null = null;
 
   constructor(
@@ -200,22 +210,7 @@ export class SkiaRichText {
         // Colours resolve while the layout is prepared: remember which theme.
         const theme = this.#themeKey();
         try {
-          const layout = await prepareSkiaRichProfile(
-            services.text,
-            value.root,
-            width,
-            { color: services.color, icon: () => this.#unsupportedIcon() },
-            signal,
-            {
-              svg: (source) => this.#art(source),
-              read: async (path, signal) => {
-                if (!services.readAsset)
-                  throw new Error("Native rich objects need an asset reader");
-                return new TextDecoder().decode(await services.readAsset(path, signal));
-              },
-            },
-            services.look,
-          );
+          const layout = await this.#prepareLayout(value.root, width, services.color, signal);
           this.#layoutThemes.set(layout, theme);
           return layout;
         } catch (error) {
@@ -653,6 +648,12 @@ export class SkiaRichText {
    * and copies; its editing keys are not handled, never failed. */
   key({ key, modifiers, composing }: SkiaRichKey): boolean {
     this.#check();
+    // Escape ends a text drag where it began; its release then does nothing.
+    if (key === "Escape" && this.#pointer?.drag?.drop) {
+      this.#pointer = null;
+      this.#surface.setDropPoint(0, null);
+      return true;
+    }
     if (composing || this.#composing || !this.#owner.presented) return false;
     const platform = this.services.keyboardPlatform ?? "other";
     const navigation = richEditorNavigation(key, modifiers, platform);
@@ -873,19 +874,23 @@ export class SkiaRichText {
 
   /** A primary-button gesture in the viewport's coordinates. Two presses
    * select a word and three a paragraph; Shift extends the selection. The
-   * selection is painted while the gesture runs and sent once, when it ends. */
+   * selection is painted while the gesture runs and sent once, when it ends.
+   * A press on the selection that moves drags it (`copy`: Option or Ctrl,
+   * read when it drops). */
   pointer(
     phase: "down" | "move" | "up" | "cancel",
     x: number,
     y: number,
     shift: boolean,
     time: number,
+    copy = false,
   ): void {
     this.#check();
     if (this.#refusal) return;
     if (phase === "cancel") {
       this.#pointer = null;
       this.#surface.setProvisional(0, null);
+      this.#surface.setDropPoint(0, null);
       return;
     }
     if (phase === "down") {
@@ -903,6 +908,14 @@ export class SkiaRichText {
             ? richParagraphSelection(root, hit.point, isRichEmbed)
             : { anchor: caret, focus: caret };
       const selection = richGestureSelection(origin, hit.point);
+      const drag = armsRichTextDrag({
+        clicks,
+        shift,
+        overSelection: this.#surface.overSelection(x, y),
+        editable: this.#editable,
+      })
+        ? { start: { x, y }, drop: null }
+        : null;
       this.#pointer = {
         revision: hit.revision,
         html: snapshot.presentation.html,
@@ -911,8 +924,10 @@ export class SkiaRichText {
         link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
         clicks,
         object: this.#objectAt(x, y)?.id ?? null,
+        drag,
       };
-      this.#surface.setProvisional(hit.revision, selection);
+      // A press on the selection keeps it painted: it may be a drag.
+      if (!drag) this.#surface.setProvisional(hit.revision, selection);
       this.#blink.reset();
       return;
     }
@@ -924,6 +939,14 @@ export class SkiaRichText {
       if (this.#owner.presented?.presentation.html !== gesture.html) {
         this.#pointer = null;
         this.#surface.setProvisional(0, null);
+        this.#surface.setDropPoint(0, null);
+        return;
+      }
+      if (gesture.drag) {
+        if (gesture.drag.drop || pastRichTextDragThreshold(gesture.drag.start, { x, y })) {
+          gesture.drag.drop = hit.point;
+          this.#surface.setDropPoint(hit.revision, hit.point);
+        }
         return;
       }
       gesture.selection = richGestureSelection(gesture.origin, hit.point);
@@ -931,6 +954,11 @@ export class SkiaRichText {
       return;
     }
     this.#pointer = null;
+    if (gesture.drag?.drop) {
+      this.#surface.setDropPoint(0, null);
+      this.#drop(gesture.revision, gesture.drag.drop, copy);
+      return;
+    }
     // A click (press and release over the same link) is the link's, as the
     // browser's click event is: the application may open it. The caret moves
     // there either way.
@@ -965,6 +993,29 @@ export class SkiaRichText {
         })
         .finally(() => {
           if (!this.#disposed) this.#surface.setProvisional(0, null);
+        }),
+    );
+  }
+
+  /** Drops the selection at `point` (a text drag's release), one step. */
+  #drop(revision: number, point: RichTextTreePoint, copy: boolean): void {
+    const snapshot = this.#owner.presented;
+    if (!snapshot || snapshot.state.revision !== revision) return;
+    const target = this.#offsetOf(snapshot.presentation.root, point);
+    if (target === null) return;
+    const command = richTextDropCommand(snapshot.state.selection, target, copy);
+    if (!command) return;
+    this.#blink.reset();
+    this.#observe(
+      this.#owner
+        .apply({ session: this.#owner.session, baseRevision: revision, command })
+        .then(() => {
+          if (!this.#disposed)
+            this.services.emit({
+              type: "rich-text-input",
+              id: this.id,
+              sample: { inputType: RICH_TEXT_DROP_INPUT_TYPE, data: null, composing: false },
+            });
         }),
     );
   }
@@ -1015,15 +1066,34 @@ export class SkiaRichText {
 
   command(action: RichTextAction): RichTextResult | null {
     this.#check();
-    if (UNAVAILABLE.has(action.type)) throw new SkiaRichTextUnavailableError(action.type);
     switch (action.type) {
       case "read-html":
         return { type: "string", value: this.#presented().current.source };
+      case "read-nodes":
+        return { type: "nodes", value: richHtmlNodes(this.#presented().current.root) };
+      case "checkpoint-nodes":
+        return {
+          type: "nodes-task",
+          value: this.#owner.flush().then((snapshot) => {
+            this.#check();
+            return richHtmlNodes(snapshot.current.root);
+          }),
+        };
+      case "read-document":
+        return {
+          type: "document",
+          value: readRichDocument(richHtmlNodes(this.#presented().current.root)),
+        };
       case "checkpoint-html":
         if (action.standalone)
           return {
             type: "string-task",
-            value: Promise.reject(new SkiaRichTextUnavailableError("read-standalone-html")),
+            value: this.#owner.flush().then((snapshot) => {
+              this.#check();
+              return richStandaloneHtml(snapshot.current.root, (color) =>
+                Array.from(this.services.color(color)),
+              );
+            }),
           };
         return {
           type: "string-task",
@@ -1092,13 +1162,9 @@ export class SkiaRichText {
       case "set-selection": {
         const snapshot = this.#presented();
         this.#observe(
-          this.#owner.apply({
-            session: this.#owner.session,
-            baseRevision: snapshot.state.revision,
-            command: {
-              type: "select",
-              selection: { anchor: action.selection.from, focus: action.selection.to },
-            },
+          this.#owner.selectText(snapshot.state.text, {
+            anchor: action.selection.from,
+            focus: action.selection.to,
           }),
         );
         return null;
@@ -1257,12 +1323,151 @@ export class SkiaRichText {
         this.#editable = action.editable;
         this.services.invalidate();
         return null;
+      case "export-pdf":
+        return { type: "bytes-task", value: this.#exportPdf(action.page) };
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
         throw new Error(`Rich text "${action.type}" belongs to the renderer`);
     }
-    throw new SkiaRichTextUnavailableError(action.type);
+    const unhandled: never = action;
+    throw new Error(`Rich text action is not handled: ${JSON.stringify(unhandled)}`);
+  }
+
+  #prepareLayout(
+    root: RichTextTreeNode,
+    width: number,
+    color: (value: ThemeColor) => InputColor,
+    signal: AbortSignal,
+    look: RichTextProfileLook = this.services.look,
+  ) {
+    const { services } = this;
+    return prepareSkiaRichProfile(
+      services.text,
+      root,
+      width,
+      { color, icon: () => this.#unsupportedIcon() },
+      signal,
+      {
+        svg: (source) => this.#art(source),
+        read: async (path, signal) => {
+          if (!services.readAsset) throw new Error("Native rich objects need an asset reader");
+          return new TextDecoder().decode(await services.readAsset(path, signal));
+        },
+      },
+      look,
+    );
+  }
+
+  /** The document as it lays out now, drawn at twice its size on white and
+   * cut into letter pages (`pdf-image-pages.ts`), as the browser renderer's
+   * raster export cuts its picture. One page is drawn and encoded per task,
+   * so a long document never holds the desktop for its whole length; the
+   * picture is leased, so an edit meanwhile does not change what prints. */
+  async #exportPdf(page?: PdfPageSetup): Promise<Uint8Array> {
+    await this.#owner.flush();
+    this.#check();
+    if (page) return this.#printPdf(page);
+    const picture = this.#surface.documentPicture();
+    if (!picture) throw new Error("Rich PDF export requires a presented layout");
+    try {
+      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
+    } finally {
+      picture.release();
+    }
+  }
+
+  /** A print: the presented document laid out again at its width in ink on
+   *  paper (theme colours through `printPalette`; a colour the document
+   *  chose prints as chosen), as the browser's print sheet re-points its
+   *  tokens, then cut into the print's pages. */
+  async #printPdf(page: PdfPageSetup): Promise<Uint8Array> {
+    const { look } = this.services;
+    const root = this.#presented().presentation.root;
+    // Laid out at the page's width, in the profile's printed type with no
+    // padding, as the browser prints (the profile's print sheet).
+    const layout = await this.#prepareLayout(
+      root,
+      pdfPrintableWidth(page),
+      this.services.printColor,
+      new AbortController().signal,
+      look.print
+        ? {
+            ...look,
+            size: look.print.size,
+            lineHeight: look.print.lineHeight,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          }
+        : look,
+    );
+    try {
+      this.#check();
+      const picture = {
+        width: layout.width,
+        height: layout.height,
+        draw: (
+          canvas: SkiaCanvas,
+          x: number,
+          y: number,
+          visible: { readonly top: number; readonly bottom: number },
+        ) => {
+          layout.drawBackground(this.services.kit, canvas, x, y, visible);
+          layout.draw(canvas, x, y, visible, this.services.kit);
+        },
+        release: () => {},
+        unbreakable: layout.unbreakable(),
+      };
+      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
+    } finally {
+      layout.dispose();
+    }
+  }
+
+  async #pdfPages(
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>> & {
+      /** Spans a page must not end inside (a print's lines). */
+      readonly unbreakable?: readonly { readonly top: number; readonly bottom: number }[];
+    },
+    page?: PdfPageSetup,
+  ): Promise<PdfImagePage[]> {
+    const scale = 2;
+    const width = Math.max(1, Math.ceil(picture.width * scale));
+    const height = Math.ceil(picture.height * scale);
+    const { kit } = this.services;
+    const pages: PdfImagePage[] = [];
+    const spans = (picture.unbreakable ?? []).map(({ top, bottom }) => ({
+      top: top * scale,
+      bottom: bottom * scale,
+    }));
+    for (const slice of pdfPageSlices(width, height, page, spans)) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      this.#check();
+      const rows = Math.max(1, slice.height);
+      const surface = kit.MakeSurface(width, rows);
+      if (!surface) throw new Error("Rich PDF export could not make a raster surface");
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.WHITE);
+        canvas.scale(scale, scale);
+        canvas.translate(0, -slice.top / scale);
+        picture.draw(canvas, 0, 0, {
+          top: slice.top / scale,
+          bottom: (slice.top + rows) / scale,
+        });
+        surface.flush();
+        const image = surface.makeImageSnapshot();
+        try {
+          const jpeg = image.encodeToBytes(kit.ImageFormat.JPEG, 92);
+          if (!jpeg) throw new Error("Rich PDF page could not be encoded");
+          pages.push({ jpeg, width, height: rows });
+        } finally {
+          image.delete();
+        }
+      } finally {
+        surface.dispose();
+      }
+    }
+    return pages;
   }
 
   /** Tab in the document (`rich-tab-target.ts`): a list item indents, a

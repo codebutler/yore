@@ -122,7 +122,7 @@ export interface MadeAppDecl {
   readonly verbs?: readonly {
     name: string;
     description?: string;
-    args?: readonly { name: string; type: string }[];
+    args?: readonly { name: string; type: string; optional?: boolean }[];
     returns?: string;
   }[];
   readonly events?: readonly {
@@ -141,12 +141,14 @@ export function madeAppTopic(label: string, event: string): string {
 }
 
 /** `[{name, type}]` as a dictionary's `{name: type}`. */
-function paramRecord(v: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+function paramRecord(v: unknown): Record<string, string | { type: string; optional: true }> {
+  const out: Record<string, string | { type: string; optional: true }> = {};
   for (const p of Array.isArray(v) ? v : []) {
     const r = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
-    if (typeof r.name === "string" && r.name)
-      out[r.name] = typeof r.type === "string" ? r.type : "any";
+    if (typeof r.name === "string" && r.name) {
+      const type = typeof r.type === "string" ? r.type : "any";
+      out[r.name] = r.optional === true ? { type, optional: true } : type;
+    }
   }
   return out;
 }

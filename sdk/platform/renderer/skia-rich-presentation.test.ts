@@ -184,3 +184,34 @@ test("reentrant native shaping and release observe the same awaited disposal", a
   expect(reentrant).toBe(retirement);
   expect(late.releases).toBe(1);
 });
+
+test("a leased layout outlives its replacement and the presentation, then is disposed once", async () => {
+  const first = shape(),
+    second = shape();
+  const layouts = [first, second];
+  const host = new SkiaRichPresentation(async () => layouts.shift()!);
+  const old = new AbortController(),
+    next = new AbortController();
+  (await host.prepare(presentation(1), old.signal))();
+  const lease = host.lease()!;
+  const again = host.lease()!;
+  expect(lease.view.layout).toBe(first);
+  (await host.prepare(presentation(2), next.signal))();
+  old.abort(new Error("superseded"));
+  // Superseded but leased: still drawable.
+  expect(first.releases).toBe(0);
+  lease.release();
+  lease.release();
+  expect(first.releases).toBe(0);
+  const held = host.lease()!;
+  await host.dispose();
+  expect(second.releases).toBe(0);
+  again.release();
+  expect(first.releases).toBe(1);
+  held.release();
+  expect(second.releases).toBe(1);
+});
+
+test("an unleased presentation has nothing to lease", () => {
+  expect(new SkiaRichPresentation(async () => shape()).lease()).toBeNull();
+});

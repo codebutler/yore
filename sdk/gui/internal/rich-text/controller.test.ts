@@ -938,3 +938,27 @@ test("object wrap is one undo step and preserves unrelated declarations", async 
     await controller.dispose();
   }
 });
+
+test("back-to-back text selections both land; a selection in changed text is refused", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const opened = await controller.open("<p>Find the fox, the other fox.</p>");
+    const text = opened.state.text;
+    // Find selects a match per keystroke, each from the same presented text,
+    // before the previous selection is presented.
+    const first = controller.selectText(text, { anchor: 9, focus: 12 });
+    const second = controller.selectText(text, { anchor: 24, focus: 27 });
+    await first;
+    const last = await second;
+    expect(last.state.selection).toEqual({ anchor: 24, focus: 27 });
+    await controller.input({ type: "insert-text", text: "x" });
+    await expect(controller.selectText(text, { anchor: 0, focus: 1 })).rejects.toThrow(
+      "text that has changed",
+    );
+  } finally {
+    await controller.dispose();
+  }
+});

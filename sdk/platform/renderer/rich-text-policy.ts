@@ -1,6 +1,7 @@
 // Shared import policy for the word-processor profile. Host realization does
 // not decide which document links or artwork are admitted.
 import type { RichTextHtmlPolicy } from "./rich-text-contract.ts";
+import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
 
 function allowedClipartSource(src: string | null): boolean {
   if (!src) return false;
@@ -13,6 +14,7 @@ export function wordProcessorPolicy(
 ): RichTextHtmlPolicy {
   return {
     dropTags: ["script", "iframe", "object", "embed", "link", "meta", "style"],
+    vocabulary: PAGE_VOCABULARY,
     dropAttrPrefixes: ["on"],
     urlAttrs: ["href", "src"],
     allowUrl(attr, raw) {

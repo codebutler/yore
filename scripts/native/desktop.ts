@@ -352,6 +352,9 @@ export async function createNativeRenderer(options: {
   links: UiEnvironmentServices["links"];
   /** Verified ANGLE libraries; enables worker WebGL canvases. */
   angleDirectory?: string;
+  /** Save every print to this PDF path instead of showing the print panel
+   *  (tests: there is no one to answer the panel). */
+  printDestination?: string;
 }) {
   const [binding, desktop, textModule, clockModule, keyboardModule, fontModule] = await Promise.all(
     [
@@ -438,6 +441,9 @@ export async function createNativeRenderer(options: {
       workerSurfaces = surfaces;
       cleanups.push(() => surfaces.dispose());
     }
+    // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
+    // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
+    (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
@@ -449,6 +455,24 @@ export async function createNativeRenderer(options: {
         readClipboardHtml: () => window.readClipboardHtml(),
         writeClipboardRich: (text, html) => window.writeClipboardRich(text, html),
         textInput: (rect, active) => window.textInput(rect, active),
+      },
+      // Print shows the macOS print panel as a sheet on the desktop window.
+      // A failure to make the document or to print it is reported here; a
+      // cancelled panel is not a failure.
+      async printDocument(pdf, print) {
+        try {
+          window.printPdf(await pdf, {
+            title: print.title ?? "",
+            landscape: print.orientation === "landscape",
+            destination: options.printDestination,
+          });
+          while (window.printStatus() === "pending") await Bun.sleep(50);
+        } catch (error) {
+          console.error("[print] failed:", error);
+          notify(`Couldn't print: ${error instanceof Error ? error.message : String(error)}`, {
+            title: "Print",
+          });
+        }
       },
       text: { ownership: "supplied", value: text },
       services: {
@@ -594,6 +618,8 @@ export async function startNativeDesktop(options: {
    * motion): renderer parity captures compare against a light browser. */
   osPreferences?: { dark: boolean; reducedMotion: boolean };
   onSessionEnd?: (action: SessionAction) => void | Promise<void>;
+  /** Save every print to this PDF path instead of showing the print panel. */
+  printDestination?: string;
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
   await mkdir(options.profile, { recursive: true, mode: 0o700 });
@@ -660,6 +686,7 @@ export async function startNativeDesktop(options: {
       trace: options.trace,
       library: options.library,
       angleDirectory,
+      printDestination: options.printDestination,
       repository,
       width: options.width,
       height: options.height,

@@ -83,6 +83,14 @@ test("original default manifests use host assets, retry failed reads and preserv
     ]);
     expect(await vfs.stat("/Home/Desktop/Wrench Examples")).toBeNull();
     expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
+    const welcome = await vfs.stat("/Home/Desktop/Welcome to YoreNet");
+    expect(welcome?.target).toBe("/System/Web/Welcome to YoreNet.html");
+    const welcomePage = await vfs.stat(welcome!.target!);
+    expect(welcomePage?.type).toBe("webpage");
+    expect(welcomePage?.writable).toBe(false);
+    expect(await readFile(resolve(import.meta.dir, "..", welcomePage!.file!), "utf8")).toContain(
+      "Welcome to YoreNet",
+    );
     expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
     const calcPin = "/Home/Library/Launcher/Calc";
     expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
@@ -117,6 +125,15 @@ test("original default manifests use host assets, retry failed reads and preserv
     await vfs.remove("/Home/Desktop/Wrench");
     await seedSystemDefaults(assets);
     expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
+
+    // An established desktop gains Welcome to YoreNet once; deleting it sticks.
+    await vfs.remove("/Home/Desktop/Welcome to YoreNet");
+    local.set("yore.desktop-aliases-backfill-version", "2");
+    await seedSystemDefaults(assets);
+    expect((await vfs.stat("/Home/Desktop/Welcome to YoreNet"))?.ordinal).toBe(2);
+    await vfs.remove("/Home/Desktop/Welcome to YoreNet");
+    await seedSystemDefaults(assets);
+    expect(await vfs.stat("/Home/Desktop/Welcome to YoreNet")).toBeNull();
 
     // Upgrade an existing profile without resetting its customized folders.
     local.delete("yore.buzz-startup-migration-version");

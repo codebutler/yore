@@ -142,7 +142,9 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
           row.fileName,
           testRowTime(row),
         ],
-        sortKeys: [look.rank, name, row.fileName, row.ms ?? -1],
+        // The status sorts by text ("0" fail … "5" skip): a numeric key
+        // sorts descending on the first click, and a failure must lead.
+        sortKeys: [String(look.rank), name, row.fileName, row.ms ?? -1],
         selected: row.id === selected,
         muted: row.status === "none" || row.status === "skip",
       };

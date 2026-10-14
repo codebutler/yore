@@ -3,6 +3,7 @@
 import { Style } from "../style.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import type { Length } from "../../../platform/renderer/types.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
@@ -137,6 +138,20 @@ export class SearchField extends Box {
    *  what it would do, `consume` stops it reaching the widgets around. */
   onKeys(handler: (event: TextControlKeySample) => void): this {
     this.#input.onKeys(handler);
+    return this;
+  }
+
+  /** Sets the text size, the field's included. */
+  override size(value: number | Length | "inherit"): this {
+    super.size(value);
+    this.#input?.size(value);
+    return this;
+  }
+
+  /** Sets the text, the field's included, in the code face. */
+  override codeFont(): this {
+    super.codeFont();
+    this.#input?.codeFont();
     return this;
   }
 

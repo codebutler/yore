@@ -78,6 +78,20 @@ gpu(
         type: "selection",
         value: { from: flat.indexOf("fox"), to: flat.indexOf("fox") + 3, direction: "forward" },
       });
+      // The Find field's × (the toolkit SearchField's own, drawn by every
+      // renderer) clears the search and its count.
+      expect(find((content) => content.text === "1/2")).not.toBeNull();
+      let clear: ReturnType<ReturnType<typeof j.trees>[number]["rect"]> = null;
+      for (const tree of j.trees())
+        tree.scene.walk((node) => {
+          const semantics = (node.state as { semantics?: { label?: string } }).semantics;
+          if (!clear && semantics?.label === "Clear") clear = tree.rect(node.id);
+        });
+      if (!clear) throw new Error("The Find field has no clear button");
+      const { left, top, width, height } = clear;
+      for (const type of [0x400, 0x401, 0x402] as const)
+        mouse(type, left + width / 2, top + height / 2);
+      await until("the cleared search", () => !!find((content) => content.text === "0/0"));
     } finally {
       await j.dispose();
     }

@@ -48,7 +48,7 @@ import { SkiaRichSurface } from "./skia-rich-surface.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
-import { isRichEmbed } from "./rich-text-embeds.ts";
+import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
 import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
 import { EditorClicks } from "./click-sequence.ts";
@@ -89,6 +89,9 @@ type RichTextEvent = Extract<
       | "rich-text-context-menu";
   }
 >;
+
+/** The most pixels a picture may decode to (50 megapixels: a large photo). */
+const MAX_PICTURE_PIXELS = 50_000_000;
 
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;
@@ -294,7 +297,7 @@ export class SkiaRichText {
     const rect = box.rect;
     return {
       id,
-      kind: found.node.tagName === "svg" ? "fancytext" : "clipart",
+      kind: richEmbedKind(found.node),
       from: this.#offsetOf(root, { path: found.path, offset: 0 }) ?? 0,
       rect: {
         ...rect,
@@ -368,12 +371,45 @@ export class SkiaRichText {
   /** Embedded art's SVG documents, parsed once per source and kept until the
    * editor goes: a layout on screen draws them, so none is freed under it. */
   readonly #arts = new Map<string, SkiaSvgDocument>();
+  readonly #pictures = new Map<string, SkiaSvgDocument>();
 
   #art(source: string): SkiaSvgDocument {
     let document = this.#arts.get(source);
     if (!document) {
       document = this.services.text.makeSvg(new TextEncoder().encode(source));
       this.#arts.set(source, document);
+    }
+    return document;
+  }
+
+  /** A picture's image, decoded once per source and drawn into its box. */
+  #picture(bytes: Uint8Array): SkiaSvgDocument {
+    const key = `${bytes.length}:${bytes.subarray(0, 64).join(",")}:${bytes.subarray(-64).join(",")}`;
+    let document = this.#pictures.get(key);
+    if (!document) {
+      const { kit } = this.services;
+      const image = kit.MakeImageFromEncoded(bytes);
+      if (!image) throw new Error("Native picture could not be decoded");
+      // A document's bytes are not trusted: a small file can claim a huge
+      // image. The header gives its size before any pixels are decoded.
+      if (image.width() * image.height() > MAX_PICTURE_PIXELS) {
+        image.delete();
+        throw new Error("Native picture is too large to draw");
+      }
+      document = {
+        width: image.width(),
+        height: image.height(),
+        render: (canvas, x, y, width, height) =>
+          canvas.drawImageRectOptions(
+            image,
+            kit.XYWHRect(0, 0, image.width(), image.height()),
+            kit.XYWHRect(x, y, width, height),
+            kit.FilterMode.Linear,
+            kit.MipmapMode.None,
+          ),
+        delete: () => image.delete(),
+      };
+      this.#pictures.set(key, document);
     }
     return document;
   }
@@ -1328,6 +1364,7 @@ export class SkiaRichText {
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
+      case "read-offset-at":
         throw new Error(`Rich text "${action.type}" belongs to the renderer`);
     }
     const unhandled: never = action;
@@ -1350,6 +1387,7 @@ export class SkiaRichText {
       signal,
       {
         svg: (source) => this.#art(source),
+        image: (bytes) => this.#picture(bytes),
         read: async (path, signal) => {
           if (!services.readAsset) throw new Error("Native rich objects need an asset reader");
           return new TextDecoder().decode(await services.readAsset(path, signal));
@@ -1468,6 +1506,20 @@ export class SkiaRichText {
       }
     }
     return pages;
+  }
+
+  /** The text position at a point in the renderer's coordinates (where
+   *  pointer samples arrive), or null outside the presented text. */
+  offsetAt(x: number, y: number): number | null {
+    this.#check();
+    const snapshot = this.#owner.presented;
+    if (!snapshot || this.#refusal) return null;
+    const viewport = this.#viewport;
+    if (x < viewport.left || x >= viewport.right || y < viewport.top || y >= viewport.bottom)
+      return null;
+    const hit = this.#surface.hitAt(x, y);
+    if (hit.revision !== snapshot.state.revision) return null;
+    return this.#offsetOf(snapshot.presentation.root, hit.point);
   }
 
   /** Tab in the document (`rich-tab-target.ts`): a list item indents, a
@@ -1656,6 +1708,8 @@ export class SkiaRichText {
     return this.#surface.dispose().finally(() => {
       for (const document of this.#arts.values()) document.delete();
       this.#arts.clear();
+      for (const document of this.#pictures.values()) document.delete();
+      this.#pictures.clear();
     });
   }
 }

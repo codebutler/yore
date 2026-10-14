@@ -3427,7 +3427,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
 }
 
 function retainedEmbedInfo(embed: EmbedInfo): RichTextEmbedInfo {
-  if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
+  if (embed.kind !== "fancytext" && embed.kind !== "clipart" && embed.kind !== "picture") {
     throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
   }
   return { id: embed.id, kind: embed.kind, from: embed.from, rect: embed.rect };
@@ -3741,6 +3741,16 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "rect", value: surface.hostRect() },
       };
+    case "read-offset-at": {
+      const box = surface.hostRect();
+      return {
+        type: "rich-text",
+        result: {
+          type: "offset",
+          value: surface.offsetAtPoint(box.left + action.x, box.top + action.y),
+        },
+      };
+    }
     case "export-pdf":
       // The browser prints through window.print, never a page-image PDF.
       if (action.page) throw new Error("DOM rich-text PDF export has no print page setup");

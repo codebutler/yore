@@ -31,5 +31,6 @@ test("word-processor recipe recognizes the existing Page embed markers", () => {
   expect(options.embeds).toEqual([
     { selector: "svg.fancytext", kind: "fancytext" },
     { selector: "img.clipart", kind: "clipart" },
+    { selector: "img.picture", kind: "picture" },
   ]);
 });

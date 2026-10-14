@@ -122,7 +122,7 @@ export interface RichTextEmbedInfo {
   /** The embed's id. */
   readonly id: string;
   /** What it is: a `fancytext` or `clipart`. */
-  readonly kind: "fancytext" | "clipart";
+  readonly kind: "fancytext" | "clipart" | "picture";
   /** Its position in the text. */
   readonly from: number;
   /** Where it is on screen. */
@@ -283,6 +283,9 @@ export type RichTextAction =
       readonly at?: RichTextRange;
     }
   | { readonly type: "read-link"; readonly at: number }
+  /** The text position at a point in the editor's own box (pixels from its
+   *  left and top edges), or null when the point is outside its text. */
+  | { readonly type: "read-offset-at"; readonly x: number; readonly y: number }
   | {
       readonly type: "set-link";
       readonly range: RichTextRange;
@@ -342,6 +345,7 @@ export type RichTextResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
+  | { readonly type: "offset"; readonly value: number | null }
   | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
   | { readonly type: "document"; readonly value: readonly RichTextBlock[] }

@@ -432,6 +432,10 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       },
       formatState: (a, _c) => o.formatState([...a.commands]),
       insertInline: async (a, _c) => await o.insertInline(a.html, compact(a.at)),
+      offsetAt: (a, _c) => {
+        const r = o.offsetAt(a.x, a.y);
+        return nul(r);
+      },
       linkAt: (a, _c) => {
         const r = o.linkAt(a.at);
         return nul(r);
@@ -476,6 +480,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       setEditable: (a, _c) => {
         o.setEditable(a.editable);
       },
+      isEditable: (_a, _c) => o.isEditable(),
       hostRect: (_a, _c) => o.hostRect(),
       exportPdf: async (_a, _c) => await o.exportPdf(),
     },

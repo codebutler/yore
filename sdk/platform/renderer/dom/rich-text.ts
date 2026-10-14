@@ -2085,7 +2085,8 @@ export class RichTextSurface {
   /** The flat offset of the caret position under a client point, or null
    *  when the point is not over the editor's text. Shadow roots between the
    *  document and the editor are passed along so the hit test can see in. */
-  private offsetAtPoint(x: number, y: number): number | null {
+  /** The text position at a client point, or null outside the text. */
+  offsetAtPoint(x: number, y: number): number | null {
     const shadowRoots: ShadowRoot[] = [];
     for (let root = this.editor.getRootNode(); root instanceof ShadowRoot; ) {
       shadowRoots.push(root);

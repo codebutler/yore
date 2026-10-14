@@ -56,3 +56,39 @@ export async function read() {
     selected: page.surface.selectedText(),
   };
 }
+
+// ── File drops (docs/repros/page-file-drop-browser.ts) ──
+
+/** Seeds /Home/Documents/Drop with a 48×32 PNG and a text file, opens it in
+ *  Filer beside the page, and returns where the PNG's tile is. */
+export async function prepareDrop() {
+  const files = await import('/sdk/system/files.ts');
+  const apps = await import('/sdk/system/apps.ts');
+  const { PAGE_DROP_PNG, PAGE_DROP_TEXT } = await import('/docs/repros/page-drop-fixture.ts');
+  const png = new Blob([Uint8Array.from(atob(PAGE_DROP_PNG), (c) => c.charCodeAt(0))], {
+    type: 'image/png',
+  });
+  if (!(await files.stat('/Home/Documents/Drop'))) await files.mkdir('/Home/Documents/Drop');
+  await files.writeBlob('/Home/Documents/Drop/dot.png', png);
+  await files.writeText('/Home/Documents/Drop/notes.txt', PAGE_DROP_TEXT);
+  await apps.quitApp('filer');
+  const filer = await (await import('/apps/filer/filer-window.ts')).openFiler('/Home/Documents/Drop');
+  page.win.move(20, 60, 600, 480);
+  filer.move(640, 60, 660, 420);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  return { png: tile('dot.png'), text: tile('notes.txt') };
+}
+
+function tile(name, root = document) {
+  for (const element of root.querySelectorAll('*')) {
+    if (element.shadowRoot) {
+      const found = tile(name, element.shadowRoot);
+      if (found) return found;
+    }
+    if (element.children.length === 0 && element.textContent === name) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width) return { x: rect.left + rect.width / 2, y: rect.top - 14 };
+    }
+  }
+  return null;
+}

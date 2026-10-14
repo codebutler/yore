@@ -432,6 +432,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "code-editor-data-tip-link") return "codeEditorDataTipLink";
   if (type === "code-editor-completion") return "codeEditorCompletion";
   if (type === "code-editor-code-action") return "codeEditorCodeAction";
+  if (type === "code-editor-test-mark") return "codeEditorTestMark";
   if (type === "code-editor-submit") return "codeEditorSubmit";
   if (type === "code-editor-history") return "codeEditorHistory";
   if (type === "web-view-navigation") return "webViewNavigation";
@@ -968,6 +969,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-code-action", handler, phase);
+  }
+
+  protected onCodeEditorTestMarkEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-test-mark" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-test-mark", handler, phase);
   }
 
   protected onWebViewNavigationEvent(
@@ -4865,7 +4873,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               ? { type: "code-editor-breakpoint", id, line: intent.line }
               : intent.type === "action"
                 ? { type: "code-editor-code-action", id, line: intent.line, bounds: intent.bounds }
-                : { type: "code-editor-data-tip-link", id, line: intent.line, col: intent.col },
+                : intent.type === "test"
+                  ? { type: "code-editor-test-mark", id, line: intent.line, bounds: intent.bounds }
+                  : { type: "code-editor-data-tip-link", id, line: intent.line, col: intent.col },
       );
     }
     if (code && presentation.hoverChanged && node._root === this && !this.#stopped)

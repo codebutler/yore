@@ -118,6 +118,11 @@ record CodeEditorSignatureParameter {
   end as Num
 }
 
+record CodeEditorTestMark {
+  line as Num
+  status as "none" or "pass" or "fail" or "skip" or "new"
+}
+
 record CodeEditorTextEdit {
   line as Num
   col as Num
@@ -271,6 +276,18 @@ class CodeEditor is Widget {
   // edited (a line inserted above moves them down; deleting a marked line
   // drops its mark) and `onBreakpointsMoved` reports the new set.
   breakpoints(lines as List(of Num)) as CodeEditor
+
+  // Show the run gutter with a ▶ beside each marked test line, tinted by its
+  // last result, or remove the gutter with `null` (the default). An empty
+  // list keeps the gutter with no marks. A click on a ▶ reports
+  // `onTestMarkClick`; the app decides what runs.
+  testMarks() as CodeEditor
+
+  // Show the run gutter with a ▶ beside each marked test line, tinted by its
+  // last result, or remove the gutter with `null` (the default). An empty
+  // list keeps the gutter with no marks. A click on a ▶ reports
+  // `onTestMarkClick`; the app decides what runs.
+  testMarks(marks as List(of CodeEditorTestMark)) as CodeEditor
 
   // Highlight the 1-based line a stopped program resumes at; `null` clears
   // it. The line is also scrolled into view.
@@ -486,6 +503,9 @@ class CodeEditor is Widget {
   // A lightbulb was clicked: its 1-based line and where it is drawn (a menu
   // of the line's code actions opens under it).
   onCodeActionClick(fn as Fn(CodeEditorCodeActionClickEvent))
+
+  // A test's ▶ was clicked: its 1-based line and where it is drawn.
+  onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))
 
   // The link of the data tip shown for this place was clicked.
   onDataTipLink(fn as Fn(CodeEditorSelection))
@@ -1699,6 +1719,18 @@ class CodeEditorCodeActionClickEvent(of T as CodeEditor) {
 
   // A lightbulb was clicked: its 1-based line and where it is drawn (a menu
   // of the line's code actions opens under it).
+  bounds as CodeEditorBounds
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's TestMarkClick event carries.
+class CodeEditorTestMarkClickEvent(of T as CodeEditor) {
+  // A test's ▶ was clicked: its 1-based line and where it is drawn.
+  line as Num
+
+  // A test's ▶ was clicked: its 1-based line and where it is drawn.
   bounds as CodeEditorBounds
 
   // The object the event happened to: the one whose handler or block it is.

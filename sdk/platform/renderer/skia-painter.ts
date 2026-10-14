@@ -1155,6 +1155,7 @@ export class SkiaPainter {
             editor.folding = node.state.content.codeEditor?.foldRanges != null;
             editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
             editor.codeActions = node.state.content.codeEditor?.codeActions != null;
+            editor.testMarks = node.state.content.codeEditor?.testMarks ?? null;
             editor.password = node.state.control.inputType === "password";
             editor.readOnly =
               node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;

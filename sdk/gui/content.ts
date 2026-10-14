@@ -95,6 +95,7 @@ export type {
   CodeEditorSignature,
   CodeEditorSignatureHelp,
   CodeEditorSignatureParameter,
+  CodeEditorTestMark,
   CodeEditorTextEdit,
   RichTextEmbedClick,
   RichTextEmbedInfo,

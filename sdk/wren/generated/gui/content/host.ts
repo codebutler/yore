@@ -96,6 +96,9 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       breakpoints: (a, _c) => {
         o.breakpoints(nul(a.lines));
       },
+      testMarks: (a, _c) => {
+        o.testMarks(nul(a.marks));
+      },
       executionLine: (a, _c) => {
         o.executionLine(nul(a.line));
       },
@@ -256,6 +259,11 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       },
       CodeActionClick: (fire) => {
         o.onCodeActionClick((p0, p1) => {
+          fire({ e: { line: p0, bounds: p1 } });
+        });
+      },
+      TestMarkClick: (fire) => {
+        o.onTestMarkClick((p0, p1) => {
           fire({ e: { line: p0, bounds: p1 } });
         });
       },

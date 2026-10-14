@@ -13,6 +13,7 @@ import { CodeEditorHover } from "./CodeEditorHover.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
 import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorSubmitEvent } from "./CodeEditorSubmitEvent.ts";
+import { CodeEditorTestMarkClickEvent } from "./CodeEditorTestMarkClickEvent.ts";
 import { CodeEditorToggleBreakpointEvent } from "./CodeEditorToggleBreakpointEvent.ts";
 import { CodeEditorUserEditEvent } from "./CodeEditorUserEditEvent.ts";
 import { ScreenBounds } from "../toolkit/ScreenBounds.ts";
@@ -206,6 +207,24 @@ export const CodeEditor = defineClass("CodeEditor", {
       t.void,
       "Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.",
       { fluent: true },
+    ),
+    testMarks: method(
+      {
+        marks: t.optional(
+          t.list(
+            t.record(
+              { line: t.num, status: t.enum(["none", "pass", "fail", "skip", "new"]) },
+              "CodeEditorTestMark",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/content" for CodeEditor\nvar code = CodeEditor.new().language("wren").doc("test(\\"adds\\") {}")\ncode.testMarks([{"line": 1, "status": "pass"}])\ncode.onTestMarkClick {|e| System.print("run line %(e.line)") }\n```',
+      },
     ),
     executionLine: method(
       { line: t.optional(t.num) },
@@ -504,6 +523,10 @@ export const CodeEditor = defineClass("CodeEditor", {
     CodeActionClick: event(
       { e: t.value(CodeEditorCodeActionClickEvent) },
       "A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).",
+    ),
+    TestMarkClick: event(
+      { e: t.value(CodeEditorTestMarkClickEvent) },
+      "A test's ▶ was clicked: its 1-based line and where it is drawn.",
     ),
     DataTipLink: event(
       { e: t.value(CodeEditorSelection) },

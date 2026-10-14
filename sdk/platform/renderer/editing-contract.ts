@@ -53,7 +53,7 @@ export type EditingInput =
   | { readonly type: "data-tip-link" }
   | {
       readonly type: "gutter";
-      readonly kind: "breakpoint" | "action";
+      readonly kind: "breakpoint" | "action" | "test";
       readonly offset: number;
       readonly bounds: CodeEditorBounds;
     }
@@ -147,6 +147,7 @@ export interface EditingPresentation {
     | { readonly type: "history"; readonly direction: "previous" | "next" }
     | { readonly type: "breakpoint"; readonly line: number }
     | { readonly type: "action"; readonly line: number; readonly bounds: CodeEditorBounds }
+    | { readonly type: "test"; readonly line: number; readonly bounds: CodeEditorBounds }
     | { readonly type: "data-tip-link"; readonly line: number; readonly col: number }
     | null;
   readonly goToLine: { readonly revision: number; readonly text: string } | null;

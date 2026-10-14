@@ -13,6 +13,7 @@ import {
   type TestSummary,
 } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestMark } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import type { CodeEditorTestMark } from "../../sdk/gui/content.ts";
 
 export type TestRunPhase = "idle" | "waiting" | "running" | "done";
 
@@ -37,18 +38,8 @@ export interface TestRow {
   readonly result: TestResult | null;
 }
 
-/** A ▶ mark's status, in the code editor's vocabulary.
- *  TODO(Task 3.2): the same shape as CodeEditorTestMark's status; use that
- *  type once it exists. */
-export type TestMarkStatus = "none" | "pass" | "fail" | "skip" | "new";
-
-/** One ▶ mark in a test file's gutter.
- *  TODO(Task 3.2): replace with CodeEditorTestMark (sdk/gui/content.ts). */
-export interface TestEditorMark {
-  /** 1-based line. */
-  readonly line: number;
-  readonly status: TestMarkStatus;
-}
+/** A ▶ mark's status, in the code editor's vocabulary. */
+export type TestMarkStatus = CodeEditorTestMark["status"];
 
 /** One test file a run expects: its id, its name and its outline now. */
 export interface ExpectedTestFile {
@@ -112,7 +103,7 @@ export function worstStatus(a: TestMarkStatus, b: TestMarkStatus): TestMarkStatu
 export function testMarks(
   outline: readonly TestMark[],
   statusOf: (path: readonly string[]) => TestMarkStatus,
-): TestEditorMark[] {
+): CodeEditorTestMark[] {
   const byLine = new Map<number, TestMarkStatus>();
   for (const mark of outline) {
     const status = statusOf(mark.path);

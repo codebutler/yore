@@ -313,6 +313,14 @@ export function applyCodeEditorEdits(
 /** A foldable region: `from` is the line that stays visible (a member's
  *  header), `to` its last line, both 1-BASED. A last line that ends in a
  *  closing bracket keeps that bracket visible (`foo() {…}`). */
+/** A ▶ in the run gutter beside a test, tinted by its last result. */
+export interface CodeEditorTestMark {
+  /** The 1-based line the ▶ sits on. */
+  readonly line: number;
+  /** The test's last result: not run, passed, failed, skipped, or a new snapshot. */
+  readonly status: "none" | "pass" | "fail" | "skip" | "new";
+}
+
 export interface CodeEditorFoldRange {
   readonly from: number;
   readonly to: number;
@@ -357,6 +365,10 @@ export interface CodeEditorState {
    *  all (the default: an editor that never debugs stays pixel-identical).
    *  An empty list shows the gutter with no marks, so lines can be clicked. */
   readonly breakpoints: readonly number[] | null;
+  /** Run marks (a ▶ beside each test, tinted by its last result), or null
+   *  for no run gutter at all (the default: an editor without tests stays
+   *  pixel-identical). An empty list keeps the gutter with no marks. */
+  readonly testMarks: readonly CodeEditorTestMark[] | null;
   /** 1-based line where a stopped program will resume, highlighted in the
    *  text and marked in the breakpoint gutter; null when none. Clamped to the
    *  live document like diagnostics. */

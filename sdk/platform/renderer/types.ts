@@ -197,6 +197,7 @@ export type {
   CodeEditorSelection,
   CodeEditorSelectionRange,
   CodeEditorState,
+  CodeEditorTestMark,
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
@@ -1321,6 +1322,7 @@ export interface InteractionState {
   readonly codeEditorChrome?: boolean;
   readonly codeEditorHoverPosition?: boolean;
   readonly codeEditorCodeAction?: boolean;
+  readonly codeEditorTestMark?: boolean;
   readonly codeEditorSubmit?: boolean;
   readonly codeEditorHistory?: boolean;
   readonly webViewNavigation?: boolean;
@@ -1869,6 +1871,14 @@ export type WidgetEvent =
    *  the page's client coordinates (a menu opens under it). */
   | {
       readonly type: "code-editor-code-action";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly bounds: CodeEditorBounds;
+    }
+  /** A test's ▶ was clicked: its 1-based line, and where it is drawn in
+   *  the page's client coordinates. */
+  | {
+      readonly type: "code-editor-test-mark";
       readonly id: WidgetId;
       readonly line: number;
       readonly bounds: CodeEditorBounds;

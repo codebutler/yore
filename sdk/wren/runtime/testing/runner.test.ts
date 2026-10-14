@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { blankProject, addModule, parseProject, setModuleCode } from "../project-model.ts";
+import {
+  blankProject,
+  addModule,
+  codeOnlyProject,
+  parseProject,
+  replaceForm,
+  setModuleCode,
+  type ProjectDoc,
+} from "../project-model.ts";
+import { addControl, setCode } from "../form-model.ts";
+import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
 import { runTests } from "./runner.ts";
@@ -840,3 +850,148 @@ Testie.test("${id}") {|it| it.test("t") { ${body} } }
     expect(order).toEqual(["b:done", "a:pass", "c:pass"]);
   });
 });
+
+/** Form1 with four buttons and a label, each button reaching one desktop
+ *  service the fakes stand in for. */
+function servicesProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["save", 10],
+    ["fetch", 40],
+    ["stamp", 70],
+    ["ask", 100],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  doc = addControl(doc, "Text", {
+    rect: { x: 100, y: 10, width: 200, height: 24 },
+    name: "label",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "system/dialog" for Dialog
+import "system/files" for Files
+import "net/http" for Http
+import "std/time" for Date
+class Form1 is Form {
+  save_Click() {
+    if (Dialog.confirm("Save changes?")) Files.writeText("/Home/list.json", "[]")
+  }
+  fetch_Click() { label.text = Http.fetch("https://api/x").text() }
+  stamp_Click() { label.text = "%(Date.now().year)" }
+  ask_Click() {
+    Dialog.confirm("Really?")
+    Http.fetch("https://api/other")
+  }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+async function runWren(project: ProjectDoc, code: string): Promise<TestResult[]> {
+  const results: TestResult[] = [];
+  await runTests({
+    project,
+    files: [{ id: "t", name: "T", code }],
+    onResult: (r) => results.push(r),
+  }).done;
+  return results;
+}
+
+test("the fakes drive the program; TestRun.start after close boots a fresh one", async () => {
+  const results = await runWren(
+    servicesProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Fakes") {|it|
+  it.should("answer, store, respond and tell the time") {
+    Fake.dialogs.answer("Save", true)
+    var f = TestRun.start()
+    f.click("save")
+    Expect.value(Fake.dialogs.shown).toEqual(["Save changes?"])
+    Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
+    f.close()
+    var g = TestRun.start()
+    Expect.value(g.shown).toBe(true)
+    Expect.value(g == f).toBe(false)
+    Fake.http.respond("https://api/x", "pong")
+    g.click("fetch")
+    Expect.value(g["label"].text).toEqual("pong")
+    Expect.value(Fake.http.requests).toEqual(["https://api/x"])
+    Fake.clock.set(10000000000)
+    g.click("stamp")
+    Expect.value(g["label"].text).toEqual("1970")
+  }
+  it.should("start the next test with fresh fakes") {
+    Expect.value(Fake.dialogs.shown).toEqual([])
+    Expect.value(Fake.files.exists("/Home/list.json")).toBe(false)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["answer, store, respond and tell the time", "pass", undefined],
+    ["start the next test with fresh fakes", "pass", undefined],
+  ]);
+}, 20000);
+
+test("an unanswered dialog and an unstubbed request fail the test, naming them", async () => {
+  const results = await runWren(
+    servicesProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun, Fake
+Testie.test("Refusals") {|it|
+  it.should("refuse the dialog") { TestRun.start().click("ask") }
+  it.should("refuse the request") {
+    Fake.dialogs.answer("Really?", true)
+    TestRun.start().click("ask")
+  }
+}
+`,
+  );
+  expect(results.map((r) => r.status)).toEqual(["fail", "fail"]);
+  expect(results[0]!.failure?.message).toContain('no answer was queued for the dialog "Really?"');
+  expect(results[1]!.failure?.message).toContain("no response was stubbed for https://api/other");
+}, 20000);
+
+test("a code-built window is a TestForm without named controls; no window refuses", async () => {
+  const windowed = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/toolkit" for Window, Box
+class Main {
+  static run() { Window.new().title("Clock").setBodySize(200, 80).children([Box.new()]).show() }
+}
+`,
+  );
+  const shown = await runWren(
+    windowed,
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Main") {|it|
+  it.should("expose the window") {
+    var form = TestRun.start()
+    Expect.value(form.shown).toBe(true)
+    Expect.value(form.name).toEqual("Clock")
+    form.press("Escape")
+    form.advance(100)
+    Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
+    form.close()
+    Expect.value(form.shown).toBe(false)
+  }
+}
+`,
+  );
+  expect(shown.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const silent = setModuleCode(codeOnlyProject(), "m_main", "class Main {\n  static run() {}\n}\n");
+  const none = await runWren(
+    silent,
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Main") {|it| it.should("refuse") { TestRun.start() } }
+`,
+  );
+  expect(none[0]!.failure?.message).toContain("TestRun.start(): the program showed no window.");
+}, 20000);

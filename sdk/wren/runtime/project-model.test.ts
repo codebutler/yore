@@ -664,7 +664,7 @@ describe("tests section", () => {
     expect(id.startsWith("t_")).toBe(true);
     expect(project.tests[0]).toMatchObject({ id, name: "Test1" });
     expect(project.tests[0]!.code).toContain('import "wren-testie/testie" for Testie, Expect');
-    // PR 2 adds `import "system/testing" for TestRun, Fake` once that module exists.
+    expect(project.tests[0]!.code).toContain('import "system/testing" for TestRun, Fake');
     const text = serializeProject(project);
     expect(text).toContain("\ntests:\n  - id: " + id);
     expect(parseProject(text)).toEqual(project);

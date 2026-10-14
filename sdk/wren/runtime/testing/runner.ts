@@ -33,7 +33,7 @@ import {
   runnableFormCode,
   runnableUserControlCode,
 } from "../prelude.ts";
-import { projectSource, type ProjectDoc } from "../project-model.ts";
+import { projectSource, STARTUP_MAIN, type ProjectDoc } from "../project-model.ts";
 import { resolveLibraries } from "../libraries.ts";
 import {
   setTestingHost,
@@ -42,7 +42,7 @@ import {
   type TestingContext,
 } from "../../../system/testing/internal/host.ts";
 import { createFakes, type Fakes } from "./fakes.ts";
-import { createFormDriver } from "./form-driver.ts";
+import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
@@ -540,11 +540,11 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     }
   }
 
-  /** One test's context: `TestRun.start()` boots the project once in a
-   *  program VM sharing the file's fakes and answers the startup form's
-   *  driver (the same one again later in the test); `TestRun.open(name)`
-   *  boots it with that form as the startup, or shows that form on the
-   *  program already running. One form is one driver (createFormDriver),
+  /** One test's context: `TestRun.start()` boots the project in a program
+   *  VM sharing the file's fakes and answers the startup form's driver (the
+   *  same one again later in the test, until the program has ended: then
+   *  it boots a fresh one); `TestRun.open(name)` boots it with that form as
+   *  the startup, or shows that form on the program already running. One form is one driver (createFormDriver),
    *  so one TestForm handle. */
   function testScope(fakes: Fakes, budgetMs: number): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
@@ -575,15 +575,36 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       ]);
       clearTimeout(timer);
     };
+    /** The program running now: null when none was booted, or the one
+     *  booted has ended (its user closed every form and window), which is
+     *  disposed so the next boot starts a fresh one. */
+    const running = async (): Promise<ProgramHost | null> => {
+      if (booting === null) return null;
+      const host = await booting;
+      if (!host.hasEnded()) return host;
+      const gone = booting;
+      booting = null;
+      await ended(gone);
+      return null;
+    };
     const context: TestingContext = {
       fakes,
       async start(): Promise<FormDriver> {
-        const host = await boot();
-        return createFormDriver(host, host.startupForm());
+        const host = (await running()) ?? (await boot());
+        // A Main.run() startup has no startup form: the first form it
+        // showed, else the first window code built (spec deviation 11a).
+        if (opts.project.project.startup !== STARTUP_MAIN)
+          return createFormDriver(host, host.startupForm());
+        const form = host.shown()[0];
+        if (form !== undefined) return createFormDriver(host, form);
+        const index = host.windows.findIndex((_, i) => host.windowOpen(i));
+        if (index < 0) throw new Error("TestRun.start(): the program showed no window.");
+        return createWindowDriver(host, index);
       },
       async open(form: string): Promise<FormDriver> {
-        if (booting === null) return createFormDriver(await boot(form), form);
-        return createFormDriver(await booting, form).open(form);
+        const host = await running();
+        if (host === null) return createFormDriver(await boot(form), form);
+        return createFormDriver(host, form).open(form);
       },
     };
     return {

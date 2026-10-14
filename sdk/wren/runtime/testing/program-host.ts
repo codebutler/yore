@@ -391,6 +391,16 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** Close form `form` (the project's first when none is named) as its
    *  window's close button does, then settle what that started. */
   close(form?: string): Promise<number>;
+  /** Whether the window code showed at `index` (in `windows`) is still
+   *  open: shown and not closed with `closeWindow`. */
+  windowOpen(index: number): boolean;
+  /** Close the window code showed at `index` (in `windows`): it is hidden
+   *  and stays closed (the program's own close request does not run); then
+   *  settle what is queued. */
+  closeWindow(index: number): Promise<number>;
+  /** Whether the program has ended for its user: no form shown and no
+   *  window code showed still open. */
+  hasEnded(): boolean;
   /** End the program: the VM, its timers, its window presenter. */
   dispose(): Promise<void>;
 }
@@ -1134,7 +1144,18 @@ export async function startProgramHost(
   // Windows code builds (`Window.new()…show()`): the desktop's presenter
   // mounts them; here each goes on a RecordingRenderer of its own, so a test
   // can read the tree and send it input (`emit`).
-  const windows: { window: Window; request: WindowShowRequest; renderer: RecordingRenderer }[] = [];
+  const windows: {
+    window: Window;
+    request: WindowShowRequest;
+    renderer: RecordingRenderer;
+    /** Closed by the user (`closeWindow`): it stays closed. */
+    closed: boolean;
+  }[] = [];
+  /** A window code showed that its user can still see. */
+  const windowOpen = (index: number): boolean => {
+    const shown = windows[index];
+    return !!shown && !shown.closed && shown.window.isVisible();
+  };
   // Only this program's windows: the page's presenter (the desktop's, or an
   // earlier host's) keeps every other program's, and is put back when the
   // host goes. With none (a bun test) the host takes every window, as the
@@ -1154,7 +1175,7 @@ export async function startProgramHost(
       // Shown on the desktop, as the window system shows it (a hidden
       // window takes no input).
       window.setVisibility(true);
-      windows.push({ window, request, renderer });
+      windows.push({ window, request, renderer, closed: false });
     },
     titleMenu(window, menu) {
       if (windows.some((w) => w.window === window)) return;
@@ -1551,6 +1572,17 @@ export async function startProgramHost(
       });
       const queued = await settled();
       return rc || queued;
+    },
+    windowOpen: (index) => windowOpen(index),
+    async closeWindow(index) {
+      const shown = windows[index];
+      if (!shown) throw new Error(`no window ${index}`);
+      shown.closed = true;
+      shown.window.setVisibility(false);
+      return settled();
+    },
+    hasEnded() {
+      return visible.size === 0 && !windows.some((_, i) => windowOpen(i));
     },
     dispose: teardown,
     messages,

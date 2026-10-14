@@ -331,6 +331,7 @@ function mechanicalFixture() {
     key: unexpectedInput,
     wheel: () => false,
     observePointerPress: () => {},
+    pointerDown: () => ({ type: "ignored" }),
     heldKeyOperations: () => [],
     button: unexpectedInput,
     beginButtonOperation: unexpectedInput,

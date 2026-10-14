@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/rich-text-recipes.test.ts
+  s_3a0b4a77d4a2ec::t_f9497c2d9c9211 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80cdc8f6ded25e595ae457322e00f18718cfbba8",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

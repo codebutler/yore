@@ -109,7 +109,8 @@ export function lintDescriptor(desc: AnyDesc): string[] {
   };
 
   /** Public members are lowerCamel; an internal one ends in `_`; a VM
-   *  method may be an operator (`==`). */
+   *  method may be an operator (`==`), and a host instance method the
+   *  subscript (`[]`). */
   const memberName = (member: string, internal = false, operator = false) => {
     if (operator && OPERATOR.test(member)) return;
     const bare = internal ? member.replace(/_$/, "") : member;
@@ -183,7 +184,15 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       checkProp(member, p);
     }
     for (const [member, m] of Object.entries(desc.methods)) {
-      memberName(member, m.internal === true, m.where === "vm");
+      // A host-backed instance method may be the subscript
+      // (`@wren-operator []`): `object[index]` with one required index.
+      const subscript = member === "[]" && m.where === "host";
+      memberName(member, m.internal === true, m.where === "vm" || subscript);
+      if (subscript) {
+        const params = Object.values(m.params);
+        if (params.length !== 1 || params[0]!.optional)
+          out.push(`${at(member)}: a subscript takes exactly one required index.`);
+      }
       // A fluent setter shares its name with the property it backs
       // (`text(v)` under `text=`): Wren tells `text`, `text=(_)` and
       // `text(_)` apart, and the property is sugar over the method.

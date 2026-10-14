@@ -70,6 +70,9 @@ interface Refs {
   /** Values named through a stand-in (`shape_Block`) instead of an import:
    *  one edge of each cycle of values that name each other. */
   readonly shapes?: ReadonlyMap<string, string>;
+  /** Handle classes named through `classRef` instead of an import: one edge
+   *  of each cycle of classes that name each other (`handleBreaks`). */
+  readonly handleBreaks?: ReadonlySet<string>;
 }
 
 /** The value classes `c` names anywhere (fields, members, events). */
@@ -113,6 +116,76 @@ function cycleBreaks(m: ModuleIR, c: ClassIR): string[] {
     .sort();
 }
 
+/** The handle classes `c`'s descriptor would import: every handle it names
+ *  other than by name (a value's fields name handles by name already). */
+function handleRefs(c: ClassIR): Set<string> {
+  const out = new Set<string>();
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) for (const v of x) walk(v);
+    else if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      if (o.k === "handle" && typeof o.cls === "string" && !o.byName) out.add(o.cls);
+      for (const v of Object.values(o)) walk(v);
+    }
+  };
+  if (c.kind !== "value") walk(c.fields);
+  walk(c.methods);
+  walk(c.statics);
+  walk(c.props);
+  walk(c.staticProps);
+  walk(c.events);
+  if (c.constructor) walk(c.constructor);
+  return out;
+}
+
+/** The handle classes of `m` that `c` names through `classRef`: those that
+ *  name `c` back (directly or not, through any class of the module) and sort
+ *  before it — so every cycle of handles that name each other (TestForm.app
+ *  is a TestApp, TestApp.open answers a TestForm) has an edge that imports
+ *  nothing, and the descriptor modules load in any order. A handle named by
+ *  `classRef` resolves by its name when it crosses, as a value's field does. */
+function handleBreaks(m: ModuleIR, c: ClassIR): string[] {
+  const byName = new Map(m.classes.map((k) => [k.name, k]));
+  const edges = (k: ClassIR) => [
+    ...valueRefs(k),
+    ...handleRefs(k),
+    ...(k.extends ? [k.extends] : []),
+  ];
+  const reaches = (from: string, to: string, seen = new Set<string>()): boolean => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    const k = byName.get(from);
+    return !!k && edges(k).some((n) => n !== from && reaches(n, to, seen));
+  };
+  return [...handleRefs(c)]
+    .filter((y) => y !== c.name && byName.get(y)?.kind === "handle" && y < c.name)
+    .filter((y) => reaches(y, c.name))
+    .sort();
+}
+
+/** Every cycle the descriptor imports of one module still make, as
+ *  `A → B → A`: a module like that fails to load (`Cannot access 'A'
+ *  before initialization`), so generation stops instead. */
+function importCycles(imports: ReadonlyMap<string, ReadonlySet<string>>): string[] {
+  const found: string[] = [];
+  const state = new Map<string, "open" | "done">();
+  const path: string[] = [];
+  const visit = (n: string) => {
+    state.set(n, "open");
+    path.push(n);
+    for (const y of [...(imports.get(n) ?? [])].sort()) {
+      if (!imports.has(y)) continue;
+      if (state.get(y) === "open") found.push([...path.slice(path.indexOf(y)), y].join(" → "));
+      else if (!state.has(y)) visit(y);
+    }
+    path.pop();
+    state.set(n, "done");
+  };
+  for (const n of [...imports.keys()].sort()) if (!state.has(n)) visit(n);
+  return found;
+}
+
 function typeCode(t: TypeIR, refs: Refs): string {
   const base = (): string => {
     switch (t.k) {
@@ -130,7 +203,7 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
         if (t.k === "value" && refs.shapes?.has(t.cls)) return `t.value(${refs.shapes.get(t.cls)})`;
-        if (t.byName || (refs.handlesByName && t.k === "handle"))
+        if (t.byName || (t.k === "handle" && (refs.handlesByName || refs.handleBreaks?.has(t.cls))))
           return `t.${t.k}(classRef(${str(t.cls)}))`;
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
@@ -283,13 +356,18 @@ function fieldDocs(fields: readonly FieldIR[]): string {
   return `{ ${documented.map((f) => `${str(f.name)}: ${str(f.description)}`).join(", ")} }`;
 }
 
-function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): [string, string] {
+function classFileCode(
+  m: ModuleIR,
+  c: ClassIR,
+  classes: Map<string, ClassIR>,
+): [string, string, ReadonlySet<string>] {
   const file = classFile(m.module, c.name);
   const breaks = cycleBreaks(m, c);
   const refs: Refs = {
     used: new Set(),
     self: c.name,
     shapes: new Map(breaks.map((y) => [y, `shape_${y}`])),
+    handleBreaks: new Set(handleBreaks(m, c)),
   };
   const wire = `${m.module}.${c.name}`;
   const lines: string[] = [];
@@ -414,6 +492,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
   return [
     file,
     `${BANNER(c.file)}\n${head}\n\n${usesSelf ? selfDecl : ""}${shapes}${body}${bindSelf}\n`,
+    refs.used,
   ];
 }
 
@@ -1281,7 +1360,17 @@ export function emitProgram(program: ProgramIR): GeneratedFiles {
   const files: GeneratedFiles = new Map();
   for (const m of program.modules) {
     if (m.service) files.set(...serviceFile(m, m.service, classes));
-    for (const c of m.classes) files.set(...classFileCode(m, c, classes));
+    const imports = new Map<string, ReadonlySet<string>>();
+    for (const c of m.classes) {
+      const [path, text, used] = classFileCode(m, c, classes);
+      files.set(path, text);
+      imports.set(c.name, used);
+    }
+    const cycles = importCycles(imports);
+    if (cycles.length)
+      throw new Error(
+        `${m.module}: generated descriptors import each other and cannot load: ${cycles.join("; ")}.`,
+      );
     files.set(...moduleIndex(m));
     const host = hostFile(m, classes);
     if (host) files.set(...host);

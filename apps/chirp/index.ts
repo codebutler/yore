@@ -117,7 +117,10 @@ export function create(context: AppFactoryContext) {
       titleMenu: true, // My Profile, Bookmarks, Lists, Relays & Media… (see view.ts)
       width: 380,
       height: 600,
-      minWidth: 340,
+      // The five tabs, Find pinned at the end, fit from ~358px (measured with
+      // a one-digit Mentions badge); 370 leaves room for two digits. Narrower,
+      // the trailing tabs would fold into the strip's » menu.
+      minWidth: 370,
       minHeight: 420,
     },
     (window) => buildChirpView(window, { store, compose: (request) => void openCompose(request) }),

@@ -246,6 +246,22 @@ gpu(
       const { tree, id } = j.editor();
       const box = tree.rect(id)!;
 
+      // The caret is the text's own height, as Chromium draws it, not the
+      // line box: on the line with the 90px FancyText Chromium's is 15px at
+      // 67.13 (docs/repros/page-blocks.mjs), and on the next line 15px at 139.
+      for (const [offset, top] of [
+        [2, 67.13],
+        [5, 67.13],
+        [21, 139],
+      ] as const) {
+        command({ type: "set-selection", selection: { from: offset, to: offset } });
+        await settle();
+        const caret = j.desktop.renderer.host.renderer.editingTarget()?.caret;
+        if (!caret) throw new Error("The editor reported no caret");
+        expect(Math.abs(caret.top - box.top - top)).toBeLessThan(0.6);
+        expect(Math.abs(caret.height - 15)).toBeLessThan(0.6);
+      }
+
       const clicks: unknown[] = [];
       page.surface!.onEmbedClick((embed) => clicks.push(embed));
       // A click on the FancyText selects it (Page's float bar appears), and

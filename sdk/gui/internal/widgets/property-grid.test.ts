@@ -662,7 +662,7 @@ test("font/list rows summarise their scalar value; path rows add a picker", () =
             key: "font",
             label: "Font",
             kind: "font",
-            families: [{ value: "code", label: "Monaspace Krypton" }],
+            families: [{ value: "code", label: "Iosevka Term Slab" }],
           },
           { key: "list", label: "List", kind: "list" },
           { key: "picture", label: "Picture", kind: "path" },
@@ -675,7 +675,7 @@ test("font/list rows summarise their scalar value; path rows add a picker", () =
       picture: "/old.png",
     });
   const text = labels(grid);
-  expect(text).toContain("Monaspace Krypton, 18px, Bold");
+  expect(text).toContain("Iosevka Term Slab, 18px, Bold");
   expect(text).toContain("(2 items)");
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/old.png");
   const browse = walk(grid).find((n) => n.state.semantics.label === "Choose Picture");

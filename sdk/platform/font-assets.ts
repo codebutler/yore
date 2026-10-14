@@ -1,9 +1,17 @@
+import { parseMonoFontId, type MonoFontId } from "./mono-font-options.ts";
+
 export const CORE_FONT_FACES = {
   vt323: { id: "core-vt323", family: "VT323", path: "fonts/gf-22.woff2", probe: "gyp" },
   krypton: {
     id: "core-monaspace-krypton",
     family: "Monaspace Krypton",
     path: "fonts/MonaspaceKryptonVar.woff2",
+    probe: "{}=>",
+  },
+  iosevka: {
+    id: "core-iosevka-term-slab",
+    family: "Iosevka Term Slab",
+    path: "fonts/IosevkaTermSlab-Regular.woff2",
     probe: "{}=>",
   },
   bitcount: {
@@ -94,6 +102,8 @@ export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;
 // fall back on for them. Each comes after the faces before it so existing
 // glyphs retain their face.
 /** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
+let selectedMonoFont: MonoFontId = "iosevka";
+
 export const CORE_FONT_ASSETS = {
   ui: [
     CORE_FONT_FACES.vt323,
@@ -101,10 +111,14 @@ export const CORE_FONT_ASSETS = {
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
   ],
-  mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
+  get mono() {
+    return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
+  },
   // One monospace face, as in the DOM renderer: "code" is the programming-text
   // spelling of "mono" (Page's find bar and Wrench's fields ask for it).
-  code: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
+  get code() {
+    return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
+  },
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   // A note pad's hand (Stickies); its Latin subset falls back to the UI
   // symbol faces.
@@ -263,10 +277,17 @@ export function coreFontStackNames(role: CoreFontRole): string {
  * sdk/platform/renderer/dom/styles/tokens.css mirrors it as `--font-mono` for stylesheet text; this
  * constant is for the places a CSS variable cannot reach (canvas `font`,
  * xterm/Ghostty options, `document.fonts.load`). */
-export const MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+export let MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+
+/** Configure the one system monospace face before creating a desktop host.
+ * A font switch restarts the desktop because terminals cache cell metrics. */
+export function configureCoreMonoFont(id: MonoFontId): void {
+  selectedMonoFont = parseMonoFontId(id);
+  MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+}
 
 /** Terminal cell size in CSS px (xterm.js and Ghostty). */
-export const TERMINAL_FONT_SIZE = 14;
+export const TERMINAL_FONT_SIZE = 17;
 
 /** Test/embedding adapter for hosts that intentionally provide one face per role. */
 export function singleFaceFontAssets<Family extends string>(

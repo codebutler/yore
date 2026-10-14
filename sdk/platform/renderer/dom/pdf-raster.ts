@@ -28,6 +28,7 @@ type Html2Canvas = (
     scale: number;
     useCORS: boolean;
     logging: boolean;
+    onclone?: (document: Document) => void;
   },
 ) => Promise<HTMLCanvasElement>;
 
@@ -87,6 +88,94 @@ export async function pdfBytesFromElementPages(
   return new Uint8Array(doc.output("arraybuffer"));
 }
 
+/** An element's children as html2canvas clones them: a shadow root's in
+ * place of the light ones, a slot's assigned nodes in place of the slot,
+ * and no scripts or ignored elements. */
+function clonedChildren(node: Element): Element[] {
+  const out: Element[] = [];
+  for (let child = (node.shadowRoot ?? node).firstChild; child; child = child.nextSibling) {
+    const nodes =
+      child instanceof HTMLSlotElement && child.assignedNodes().length
+        ? child.assignedNodes()
+        : [child];
+    for (const each of nodes)
+      if (
+        each instanceof Element &&
+        !skipped(each) &&
+        !each.hasAttribute("data-html2canvas-ignore")
+      )
+        out.push(each);
+  }
+  return out;
+}
+
+// Scripts are not cloned, and html2canvas adds `<style>` elements of its own
+// (its pseudo-element hiding rules in `<body>`), so neither side counts them.
+const skipped = (element: Element) =>
+  element.localName === "script" ||
+  element.localName === "style" ||
+  element.localName === "html2canvaspseudoelement";
+
+/** html2canvas draws no `<img>` of a Page document: it loads the picture
+ * (an SVG Clipart one) and finishes with nothing drawn, though the browser
+ * draws the same loaded image into a canvas. So each loaded image's clone
+ * becomes a canvas the browser has drawn the original into at its laid-out
+ * size, which html2canvas draws like any canvas. */
+function drawnImage(source: Element, target: Element, scale: number): Element | null {
+  if (!(source instanceof HTMLImageElement) || !source.complete || source.naturalWidth === 0)
+    return null;
+  const width = source.offsetWidth,
+    height = source.offsetHeight;
+  if (width <= 0 || height <= 0) return null;
+  const canvas = target.ownerDocument.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext("2d")?.drawImage(source, 0, 0, canvas.width, canvas.height);
+  target.replaceWith(canvas);
+  return canvas;
+}
+
+/** html2canvas draws a clone of the whole document in which a shadow root's
+ * children are flattened into the light DOM, so the clone loses the shadow
+ * root's adopted sheets and gains every document rule (a rich-text editor
+ * in a window body printed in the page's paragraph face, with no block
+ * layout). Each element of the drawn subtree is given its own computed
+ * style inline instead, found by walking the original and the clone side by
+ * side; the original is never modified. */
+function computedStyles(element: Element, scale: number): (clone: Document) => void {
+  const path: number[] = [];
+  for (let node: Element = element; node !== node.ownerDocument.documentElement; ) {
+    const parent = node.parentElement ?? (node.parentNode as ShadowRoot | null)?.host;
+    if (!parent) throw new Error("PDF source element is not connected");
+    path.unshift(clonedChildren(parent).indexOf(node));
+    node = parent;
+  }
+  const view = element.ownerDocument.defaultView;
+  if (!view) throw new Error("PDF source element has no window");
+  const copy = (source: Element, original: Element) => {
+    const target = drawnImage(source, original, scale) ?? original;
+    const style = view.getComputedStyle(source);
+    const inline = (target as HTMLElement | SVGElement).style;
+    for (let index = 0; index < style.length; index++) {
+      const property = style.item(index);
+      inline.setProperty(property, style.getPropertyValue(property));
+    }
+    const sources = clonedChildren(source);
+    const targets = [...target.children].filter((child) => !skipped(child));
+    if (sources.length !== targets.length) return;
+    sources.forEach((child, index) => copy(child, targets[index]));
+  };
+  return (clone) => {
+    let target: Element | undefined = clone.documentElement;
+    for (const index of path)
+      target = target && [...target.children].filter((child) => !skipped(child))[index];
+    // A missed path would draw the unstyled clone: refuse instead.
+    if (!target || target.localName !== element.localName)
+      throw new Error("PDF export could not find its element in html2canvas's clone");
+    copy(element, target);
+  };
+}
+
 export async function pdfBytesFromTallElement(
   element: HTMLElement,
   opts: { readonly background?: string; readonly scale?: number } = {},
@@ -97,6 +186,7 @@ export async function pdfBytesFromTallElement(
     scale: opts.scale ?? 2,
     useCORS: true,
     logging: false,
+    onclone: computedStyles(element, opts.scale ?? 2),
   });
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   const availableWidth = PAGE.width - MARGIN * 2;

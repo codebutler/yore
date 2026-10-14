@@ -34,6 +34,10 @@ export function replaceRichRange(
   // Keyboard replacement retains the start's typing context. Programmatic
   // Range replacement keeps the DOM Range collapse rule by default.
   collapseAtStart = false,
+  // Paste: blocks in the replacement split the paragraph (and the inline
+  // elements) around the insertion point, as a browser's paste does, instead
+  // of landing inside it as Range.insertNode would.
+  splitBlocks = false,
 ): {
   readonly root: RichHtmlNode;
   /** Structural commands can identify surviving copies without guessing paths. */
@@ -177,6 +181,8 @@ export function replaceRichRange(
     inserted = replacement.map((node) => clone(node, collapsed.node));
     collapsed.node.childNodes.splice(collapsed.offset, 0, ...inserted);
     collapsed.offset += inserted.length;
+    if (splitBlocks && inserted.some(isBlock) && !holdsBlocks(collapsed.node))
+      collapsed = liftBlocks(collapsed.node, collapsed.offset - inserted.length, inserted, parents);
   }
   const mapped = buildOffsetMap(result, {
     ...options,
@@ -194,6 +200,103 @@ export function replaceRichRange(
     caret,
     inserted: first && last ? { start: first.start, end: last.end } : null,
   };
+}
+
+const BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "TABLE",
+  "UL",
+  "OL",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "BLOCKQUOTE",
+  "PRE",
+  "HR",
+  "DL",
+]);
+/** Elements whose content may be blocks (the rest hold only phrasing). */
+const FLOW_TAGS = new Set(["DIV", "LI", "TD", "TH", "BLOCKQUOTE", "DD", "BODY", "HTML"]);
+const isBlock = (node: MutableNode): boolean =>
+  node.nodeType === 1 && BLOCK_TAGS.has(node.tagName ?? "");
+const holdsBlocks = (node: MutableNode): boolean =>
+  node.nodeType !== 1 || FLOW_TAGS.has(node.tagName ?? "");
+/** Whether a split-off half shows anything (text other than white space, or
+ *  an element of its own, such as a line break or an object). */
+const hasContent = (node: MutableNode): boolean =>
+  node.nodeType === 3
+    ? /\S/.test(node.data ?? "")
+    : node.nodeType === 1 && (!node.childNodes.length ? true : node.childNodes.some(hasContent));
+
+/** Moves the inserted nodes out of `parent` (and every ancestor that cannot
+ *  hold blocks) by splitting each around them: the content before stays in
+ *  the first half, the content after in a copy, both dropped when empty. A
+ *  run of inline nodes among the inserted blocks becomes a paragraph. Returns
+ *  where the caret goes: the start of the following half, or after the
+ *  inserted nodes when nothing follows. */
+function liftBlocks(
+  parent: MutableNode,
+  at: number,
+  inserted: MutableNode[],
+  parents: Map<MutableNode, MutableNode>,
+): Position {
+  let container = parent;
+  let first = at;
+  let moving: MutableNode[] = inserted;
+  let following: MutableNode | null = null;
+  while (!holdsBlocks(container)) {
+    const outer = parents.get(container);
+    if (!outer) break;
+    const tail: MutableNode = {
+      ...container,
+      childNodes: container.childNodes.slice(first + moving.length),
+    };
+    container.childNodes = container.childNodes.slice(0, first);
+    for (const child of tail.childNodes) parents.set(child, tail);
+    const index = outer.childNodes.indexOf(container);
+    const before = hasContent(container) ? [container] : [];
+    const after = hasContent(tail) ? [tail] : [];
+    if (after.length) parents.set(tail, outer);
+    outer.childNodes.splice(index, 1, ...before, ...moving, ...after);
+    for (const node of moving) parents.set(node, outer);
+    following = after[0] ?? null;
+    first = index + before.length;
+    container = outer;
+  }
+  // Inline nodes now sitting among blocks become paragraphs of their own.
+  const placed: MutableNode[] = [];
+  let run: MutableNode[] = [];
+  const flush = () => {
+    if (run.some(hasContent)) {
+      const paragraph: MutableNode = {
+        nodeType: 1,
+        tagName: "P",
+        namespace: "http://www.w3.org/1999/xhtml",
+        attributes: {},
+        childNodes: run,
+      };
+      for (const node of run) parents.set(node, paragraph);
+      parents.set(paragraph, container);
+      placed.push(paragraph);
+    }
+    run = [];
+  };
+  for (const node of moving) {
+    if (isBlock(node)) {
+      flush();
+      placed.push(node);
+    } else run.push(node);
+  }
+  flush();
+  container.childNodes.splice(first, moving.length, ...placed);
+  moving = placed;
+  return following
+    ? { node: following, offset: 0 }
+    : { node: container, offset: first + moving.length };
 }
 
 export function richTextLeaf(data: string): RichHtmlNode {

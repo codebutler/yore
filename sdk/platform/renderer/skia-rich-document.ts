@@ -468,9 +468,11 @@ export class SkiaRichDocument {
     return block;
   }
 
-  caret(position: RichParagraphPosition, affinity: -1 | 1 = 1): Rect {
+  /** The caret's line box; `text` narrows it to the text's own box, which
+   * is the caret a browser draws (navigation and selection keep the line). */
+  caret(position: RichParagraphPosition, affinity: -1 | 1 = 1, text = false): Rect {
     const block = this.#block(position);
-    const box = block.paragraph.caret(position.offset, affinity);
+    const box = block.paragraph.caret(position.offset, affinity, text);
     return placedRect(box, block);
   }
 
@@ -569,8 +571,8 @@ export class SkiaRichDocument {
     return this.source;
   }
 
-  treeCaret(point: RichTextTreePoint, affinity: -1 | 1 = 1): Rect {
-    return this.caret(this.#treeSource().position(point, affinity), affinity);
+  treeCaret(point: RichTextTreePoint, affinity: -1 | 1 = 1, text = false): Rect {
+    return this.caret(this.#treeSource().position(point, affinity), affinity, text);
   }
 
   treeHit(x: number, y: number, affinity: -1 | 1 = 1): RichTextTreePoint {

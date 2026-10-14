@@ -191,6 +191,7 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
 #include "include/effects/SkGradient.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkLumaColorFilter.h"
+#include "include/encode/SkJpegEncoder.h"
 #include "include/encode/SkPngEncoder.h"
 #include "include/utils/SkParsePath.h"
 #include <cstring>
@@ -696,6 +697,23 @@ YORE_EXPORT uint32_t ys_image_png(uint32_t h) noexcept {
     auto data = SkPngEncoder::Encode(image->host ? image->host->gpu() : nullptr,
                                      image->image.get(), {});
     require(bool(data), "PNG encoding failed");
+    auto b = std::make_shared<Bytes>();
+    b->data = std::move(data);
+    return put(b);
+  });
+}
+// quality: 0–100. An image with alpha is composited onto black, as JPEG has
+// no alpha; callers draw onto an opaque background first.
+YORE_EXPORT uint32_t ys_image_jpeg(uint32_t h, int quality) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(quality >= 0 && quality <= 100, "invalid JPEG quality");
+    auto image = get<Image>(h);
+    SkJpegEncoder::Options options;
+    options.fQuality = quality;
+    options.fAlphaOption = SkJpegEncoder::AlphaOption::kBlendOnBlack;
+    auto data = SkJpegEncoder::Encode(image->host ? image->host->gpu() : nullptr,
+                                      image->image.get(), options);
+    require(bool(data), "JPEG encoding failed");
     auto b = std::make_shared<Bytes>();
     b->data = std::move(data);
     return put(b);

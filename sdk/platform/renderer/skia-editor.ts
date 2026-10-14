@@ -151,6 +151,8 @@ export class SkiaEditorSurface {
   /** Where the text starts inside the box: a code editor's own margin. A
    *  text field's padding comes from its recipe, so it sets none. */
   inset: { readonly x: number; readonly y: number } = { x: 6, y: 4 };
+  /** The hint an empty field shows. */
+  placeholder: string | null = null;
   lineNumbers = false;
   folding = false;
   breakpoints = false;
@@ -1223,6 +1225,20 @@ export class SkiaEditorSurface {
         this.kit.ClipOp.Intersect,
         false,
       );
+      // An empty field shows its hint where its text would start, in the
+      // form controls' placeholder colour.
+      if (this.placeholder && !geometry.view.document && !this.composing) {
+        paint.setColor(this.colorFor?.({ token: "foreground", opacity: 0.4 }) ?? color);
+        this.text.draw(
+          canvas,
+          this.placeholder,
+          this.style,
+          x,
+          y,
+          Math.max(1, box.width - 2 * this.inset.x),
+          paint,
+        );
+      }
       paint.setColor(this.colorFor?.({ token: "accent", opacity: 0.05 }) ?? selectionColor);
       for (const line of this.transparentBackground ? [] : geometry.view.activeLines) {
         const first = this.#shaped!.row(this.#toRendered(line.from));

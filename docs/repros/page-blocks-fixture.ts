@@ -99,3 +99,16 @@ export const PAGE_FLOATS_PROBES = [
   "reaches",
   "Last",
 ] as const;
+
+/** What Page's exports read (the node tree, Markdown, styled blocks and
+ * standalone HTML): theme and concrete colours, a highlight, marks, a link,
+ * a list, a quote, code, a table and both kinds of embedded art. */
+export const PAGE_EXPORT_FIXTURE =
+  "<h2>Export</h2>" +
+  '<p>Plain <b>bold</b> <i>it</i> <u>u</u> <s>s</s> x<sup>2</sup> <a href="https://example.com/">link</a> ' +
+  `<span data-yore-text-color='{"token":"accent","opacity":1}'>accent</span> ` +
+  `<span data-yore-text-color='{"rgb":[51,102,153],"opacity":1}'>blue</span> ` +
+  '<span style="background-color: yellow">mark</span></p>' +
+  "<ul><li>one</li><li>two</li></ul><blockquote>quoted</blockquote><pre>code  kept</pre>" +
+  "<table><tbody><tr><th>H1</th><th>H2</th></tr><tr><td>a</td><td>b</td></tr></tbody></table>" +
+  '<p>Art <img src="img/clipart/cat.svg" alt="Cat" class="clipart" data-clipart-id="cat"> end</p>';

@@ -6,6 +6,10 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
+import { pdfFromImagePages, pdfPageSlices, type PdfImagePage } from "./pdf-image-pages.ts";
+import { richStandaloneHtml } from "./rich-standalone-html.ts";
+import { richHtmlNodes } from "./rich-html-nodes.ts";
+import { readRichDocument } from "./rich-text-blocks-read.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
@@ -113,20 +117,6 @@ export interface SkiaRichKey {
 
 /** Commands whose DOM implementation reads a browser projection that has no
  * native equivalent yet. Each is refused by name, never answered approximately. */
-const UNAVAILABLE = new Set<RichTextAction["type"]>([
-  "checkpoint-nodes",
-  "read-document",
-  "read-nodes",
-  "export-pdf",
-]);
-
-export class SkiaRichTextUnavailableError extends Error {
-  readonly code = "ERR_SKIA_RICH_TEXT_UNAVAILABLE";
-  constructor(readonly action: string) {
-    super(`The Skia rich-text editor does not implement "${action}" yet`);
-    this.name = "SkiaRichTextUnavailableError";
-  }
-}
 
 function sameRect(a: Rect, b: Rect): boolean {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
@@ -1015,15 +1005,34 @@ export class SkiaRichText {
 
   command(action: RichTextAction): RichTextResult | null {
     this.#check();
-    if (UNAVAILABLE.has(action.type)) throw new SkiaRichTextUnavailableError(action.type);
     switch (action.type) {
       case "read-html":
         return { type: "string", value: this.#presented().current.source };
+      case "read-nodes":
+        return { type: "nodes", value: richHtmlNodes(this.#presented().current.root) };
+      case "checkpoint-nodes":
+        return {
+          type: "nodes-task",
+          value: this.#owner.flush().then((snapshot) => {
+            this.#check();
+            return richHtmlNodes(snapshot.current.root);
+          }),
+        };
+      case "read-document":
+        return {
+          type: "document",
+          value: readRichDocument(richHtmlNodes(this.#presented().current.root)),
+        };
       case "checkpoint-html":
         if (action.standalone)
           return {
             type: "string-task",
-            value: Promise.reject(new SkiaRichTextUnavailableError("read-standalone-html")),
+            value: this.#owner.flush().then((snapshot) => {
+              this.#check();
+              return richStandaloneHtml(snapshot.current.root, (color) =>
+                Array.from(this.services.color(color)),
+              );
+            }),
           };
         return {
           type: "string-task",
@@ -1092,13 +1101,9 @@ export class SkiaRichText {
       case "set-selection": {
         const snapshot = this.#presented();
         this.#observe(
-          this.#owner.apply({
-            session: this.#owner.session,
-            baseRevision: snapshot.state.revision,
-            command: {
-              type: "select",
-              selection: { anchor: action.selection.from, focus: action.selection.to },
-            },
+          this.#owner.selectText(snapshot.state.text, {
+            anchor: action.selection.from,
+            focus: action.selection.to,
           }),
         );
         return null;
@@ -1257,12 +1262,71 @@ export class SkiaRichText {
         this.#editable = action.editable;
         this.services.invalidate();
         return null;
+      case "export-pdf":
+        return { type: "bytes-task", value: this.#exportPdf() };
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
         throw new Error(`Rich text "${action.type}" belongs to the renderer`);
     }
-    throw new SkiaRichTextUnavailableError(action.type);
+    const unhandled: never = action;
+    throw new Error(`Rich text action is not handled: ${JSON.stringify(unhandled)}`);
+  }
+
+  /** The document as it lays out now, drawn at twice its size on white and
+   * cut into letter pages (`pdf-image-pages.ts`), as the browser renderer's
+   * raster export cuts its picture. One page is drawn and encoded per task,
+   * so a long document never holds the desktop for its whole length; the
+   * picture is leased, so an edit meanwhile does not change what prints. */
+  async #exportPdf(): Promise<Uint8Array> {
+    await this.#owner.flush();
+    this.#check();
+    const picture = this.#surface.documentPicture();
+    if (!picture) throw new Error("Rich PDF export requires a presented layout");
+    try {
+      return pdfFromImagePages(await this.#pdfPages(picture));
+    } finally {
+      picture.release();
+    }
+  }
+
+  async #pdfPages(
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
+  ): Promise<PdfImagePage[]> {
+    const scale = 2;
+    const width = Math.max(1, Math.ceil(picture.width * scale));
+    const height = Math.ceil(picture.height * scale);
+    const { kit } = this.services;
+    const pages: PdfImagePage[] = [];
+    for (const slice of pdfPageSlices(width, height)) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      this.#check();
+      const rows = Math.max(1, slice.height);
+      const surface = kit.MakeSurface(width, rows);
+      if (!surface) throw new Error("Rich PDF export could not make a raster surface");
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.WHITE);
+        canvas.scale(scale, scale);
+        canvas.translate(0, -slice.top / scale);
+        picture.draw(canvas, 0, 0, {
+          top: slice.top / scale,
+          bottom: (slice.top + rows) / scale,
+        });
+        surface.flush();
+        const image = surface.makeImageSnapshot();
+        try {
+          const jpeg = image.encodeToBytes(kit.ImageFormat.JPEG, 92);
+          if (!jpeg) throw new Error("Rich PDF page could not be encoded");
+          pages.push({ jpeg, width, height: rows });
+        } finally {
+          image.delete();
+        }
+      } finally {
+        surface.dispose();
+      }
+    }
+    return pages;
   }
 
   /** Tab in the document (`rich-tab-target.ts`): a list item indents, a

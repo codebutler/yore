@@ -55,3 +55,14 @@ test("rendered text of tables matches Chromium's innerText: tabs between cells, 
       "room out by their content.\t\n\nPara one\n\nPara two\n\n\n\tx\tLast\n\nAfter",
   );
 });
+
+test("embedded art reads as Chromium's innerText reads it", async () => {
+  const { isRichEmbed } = await import("./rich-text-embeds.ts");
+  const { PAGE_OBJECTS_FIXTURE, PAGE_EXPORT_FIXTURE } =
+    await import("../../../docs/repros/page-blocks-fixture.ts");
+  const read = (html: string) => richRenderedText(root(html), isRichEmbed);
+  // Chromium 153, browser Page: an image adds nothing (the spaces around it
+  // stay, it is an inline box), and each SVG `text` is a block of its text.
+  expect(read(PAGE_OBJECTS_FIXTURE)).toBe("Text \nHi\n after  end\n\nNext line");
+  expect(read(PAGE_EXPORT_FIXTURE).endsWith("a\tb\n\nArt  end")).toBe(true);
+});

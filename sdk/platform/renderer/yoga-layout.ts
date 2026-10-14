@@ -313,12 +313,16 @@ export class YogaLayoutBox {
         node.setPositionAuto(edge);
         continue;
       }
-      node.setPosition(
-        edge,
-        value
-          ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
-          : layout.inset?.[side],
-      );
+      // A percentage offset is Yoga's to resolve: against the containing
+      // block's padding box for an absolute box, as in CSS.
+      if (value?.unit === "percent") node.setPositionPercent(edge, value.value);
+      else
+        node.setPosition(
+          edge,
+          value
+            ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
+            : layout.inset?.[side],
+        );
     }
     for (const [value, edge] of [
       [layout.marginLeft, Edge.Left],

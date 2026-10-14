@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T13:22:53Z</updated>
+  <updated>2026-10-14T13:33:21Z</updated>
+  <entry>
+    <title>A Print Shrunk by an Invisible Box</title>
+    <id>2026-10-14-a-print-shrunk-by-an-invisible-box</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-a-print-shrunk-by-an-invisible-box.md"/>
+    <published>2026-10-14T13:33:21Z</published>
+    <updated>2026-10-14T13:33:21Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="print"/>
+    <category term="browser"/>
+    <category term="page"/>
+    <category term="rich-text"/>
+    <category term="debugging"/>
+    <summary>Browser Page printed everything at 0.933 times its size. The culprit was a layer nobody sees: the rich-text editor&#39;s keyboard receiver, which kept its on-screen pixel width when printed and pushed Chrome into shrink-to-fit.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1696" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-a-print-shrunk-by-an-invisible-box.md"/>
+  </entry>
   <entry>
     <title>Two Shifts in SkParagraph</title>
     <id>2026-10-14-two-shifts-in-skparagraph</id>

@@ -1,0 +1,23 @@
+shell/desktop/blueprint.ts
+  s_00cb52e9e27027::t_8c7747a886889b 150-153
+blog/2026-10-14-desktop-pictures.md
+  s_00cb52e9e27027::t_8c7747a886889b 30-31
+CLAUDE.md
+  s_00cb52e9e27027::t_8c7747a886889b 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adf7e9a2379501229067149babcf0a06027f7cf1",
+  "prompts": {},
+  "sessions": {
+    "s_00cb52e9e27027": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affd108-ed89-4a14-96c9-068ede9d2071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

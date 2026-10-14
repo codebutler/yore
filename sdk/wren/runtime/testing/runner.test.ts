@@ -980,6 +980,7 @@ Testie.test("Main") {|it|
     Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
     form.close()
     Expect.value(form.shown).toBe(false)
+    Expect.that { form.press("Escape") }.toAbortWith("press Escape: Clock has closed")
   }
 }
 `,
@@ -1157,6 +1158,37 @@ class Form1 is Form {
   );
   return wireByName(replaceForm(p, "f_1", doc));
 }
+
+test("driving a control on a hidden form, or after the program ended, fails naming it", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Unreachable") {|it|
+  it.should("refuse a hidden form") {
+    var f = TestRun.start()
+    f.click("hide")
+    f.click("hide")
+  }
+  it.should("refuse a press on a hidden form") {
+    var f = TestRun.start()
+    f.click("hide")
+    f.press("Enter")
+  }
+  it.should("refuse an ended program") {
+    var f = TestRun.start()
+    f.close()
+    f.click("hide")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a hidden form", "fail", "hide is hidden: Form1 is not shown"],
+    ["refuse a press on a hidden form", "fail", "press Enter: Form1 is not shown"],
+    ["refuse an ended program", "fail", "hide cannot be reached: Form1 has closed"],
+  ]);
+}, 20000);
 
 test("a timer's runtime error fails Fake.clock.advance as it fails form.advance", async () => {
   const results = await runWren(

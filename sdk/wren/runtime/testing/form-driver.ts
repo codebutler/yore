@@ -2,7 +2,8 @@
 // what a Wren test's TestForm does to one form (or one window code built,
 // `createWindowDriver`), as its user would. Controls
 // are found by name on THIS form (two forms may each have an `ok`); driving
-// a hidden or disabled one fails, naming it. Every action waits for what it
+// a hidden or disabled one, one on a form that is not shown, or anything
+// once the program has ended fails, naming it. Every action waits for what it
 // started to finish (`settled`) and fails with the program's own error when
 // a handler it ran aborted.
 //
@@ -79,9 +80,19 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
     if (id === null) throw new Error(`${formName} has no control "${name}"`);
     return id;
   };
-  /** A control the user can reach: on this form, shown and enabled. */
+  /** Why the user cannot act on this form now (`what` names the action),
+   *  or nothing: the program has ended, or the form is not shown. */
+  const unreachable = (what: string): string | null => {
+    if (host.hasEnded()) return `${what}: ${formName} has closed`;
+    if (!driver.isShown()) return `${what}: ${formName} is not shown`;
+    return null;
+  };
+  /** A control the user can reach: on this form, the program running and
+   *  the form shown, the control shown and enabled. */
   const reachable = (name: string): string => {
     const id = idOf(name);
+    if (host.hasEnded()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
+    if (!driver.isShown()) throw new Error(`${name} is hidden: ${formName} is not shown`);
     if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
     if (host.get(id, "enabled") === false) throw new Error(`${name} is disabled`);
     return id;
@@ -111,6 +122,8 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
       await act(`type into ${name}`, () => host.input(id, text));
     },
     async press(key, modifiers = {}) {
+      const refused = unreachable(`press ${key}`);
+      if (refused) throw new Error(refused);
       // The control a driver last touched, when it is on this form; else
       // the form itself ("Form" is this driver's form, not the first one).
       // (A control code made is recorded by id, which is not looked up by
@@ -189,6 +202,8 @@ function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
     drag: refuse,
     pointer: refuse,
     async press(name, modifiers = {}) {
+      if (!host.windowOpen(index))
+        throw new Error(`press ${name}: ${window.getTitle()} has closed`);
       // At its root: the window's own key handlers hear it (a focused
       // widget inside is the program's to reach through its own API). The
       // physical `code` is the key itself ("Escape", "a"), not a layout

@@ -1,0 +1,23 @@
+blog/2026-10-14-four-clients-one-room.md
+  s_f10a8197877d14::t_9e8c5d4fa5abe1 111-128,152
+vendor/wine-assembly/SOURCE.md
+  s_f10a8197877d14::t_a7365b46b77f94 12,267-271
+vendor/wine-assembly/fetch.sh
+  s_f10a8197877d14::t_afd317cc7935e6 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d4c3383a887d5486988917de16a1aeb481bd580",
+  "prompts": {},
+  "sessions": {
+    "s_f10a8197877d14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e7486c4-7155-4951-9ec9-698e977db2f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T06:36:40Z</updated>
+  <updated>2026-10-14T10:43:30Z</updated>
+  <entry>
+    <title>Dropping files on Page, and a link that won&#39;t run anything</title>
+    <id>2026-10-14-dropping-files-on-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-dropping-files-on-page.md"/>
+    <published>2026-10-14T10:43:30Z</published>
+    <updated>2026-10-14T10:43:30Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="drag-and-drop"/>
+    <category term="security"/>
+    <summary>Drag a file from Filer, the desktop or the host OS onto Page, in the browser or on the native desktop: an image becomes a picture in the document, any other file a link. A security review changed what the link does, and an SDL detail decided whether the drag happened at all.</summary>
+    <link rel="related" href="dc53e83d-f649-4c21-b0e0-a0753f5113aa" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-dropping-files-on-page.md"/>
+  </entry>
   <entry>
     <title>Saying a paste in Page&#39;s words, and drawing merged cells</title>
     <id>2026-10-14-saying-a-paste-in-pages-words</id>

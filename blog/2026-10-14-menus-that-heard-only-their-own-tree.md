@@ -6,10 +6,10 @@ session: https://claude.ai/code/session_511b6311-38d0-46b0-bd4f-766824b73fc3
 pr: https://github.com/codebutler/pc/pull/1706
 tags: [skia, renderer, input, menus, toolkit]
 summary: >
-  Under the Skia renderer, a menu stayed open no matter where you clicked.
-  The DOM renderer got "click outside to close" for free from the browser. Skia
-  had a copy of the same policy, scoped to the wrong thing. The fix moves the
-  policy out of both renderers.
+  Under the Skia renderer, a menu stayed open no matter where you clicked, and
+  window effects did nothing. The menu was a policy scoped to the wrong thing,
+  fixed by moving it out of both renderers. The effects were a binding
+  CanvasKit never had, fixed with a small patch to CanvasKit.
 ---
 
 Open the Start menu on `?renderer=skia`, click the empty desktop, and the menu
@@ -102,11 +102,46 @@ do-nothing default. The browser Skia host never passes an effects backend to
 
 It cannot simply pass one. The native backend draws with Skia's GPU mesh
 programs (`SkMeshSpecification`, `drawMesh`). The vendored CanvasKit 0.42 has
-`RuntimeEffect` and `drawVertices`, but no `SkMesh`. The choices are to patch
-CanvasKit to expose meshes, or to write a backend on `drawVertices`, which can
-carry the textured effects but not the particle dissolves. That is a vendor
-decision for a separate change. Meanwhile Settings already greys the effect
-toggles when no host is bound, so the gap is visible rather than silent.
+`RuntimeEffect` and `drawVertices`, but no `SkMesh`, and neither does Skia's
+`main`: nobody has written the JavaScript binding. A backend on `drawVertices`
+could carry the textured effects but not the particle dissolves, whose motion
+lives in vertex programs.
+
+The mesh code itself was already in the wasm's source tree, though. Native
+Skia and CanvasKit are built from the same commit, and CanvasKit is just a set
+of Embind bindings over it, which we already patch twice (line height, heap
+size). So the plan became a third patch, with a throwaway build first to see
+whether meshes even draw under WebGL.
+
+The build was cheaper than feared. A Skia checkout from an earlier CanvasKit
+build sat in a cache, and its output reproduced the vendored hashes exactly, so
+builds are deterministic and an incremental one is a valid artifact. An APFS
+clone of the 8.8 GB tree cost almost no disk, and only the bindings file had to
+recompile inside the pinned emsdk container. The first probe failed at load
+with `Cannot set properties of undefined (setting 'Make')`. CanvasKit's release
+build runs Closure Compiler, which renames any name not listed in `externs.js`,
+so the new `MeshSpecification` had been minified away. With the externs added,
+one textured quad drew correctly on Metal through ANGLE and on SwiftShader. It
+drew nothing on a CPU surface, because Skia's raster backend does not implement
+meshes, which is also why native requires a GPU surface.
+
+The binding is deliberately generic: `MeshSpecification.Make`,
+`MakeMeshVertexBuffer` and `Canvas.drawMesh`, with nothing about windows in it.
+On top of it sits `canvasKitEffectMeshBackend`, the browser's implementation of
+the same `SkiaEffectMeshBackend` contract native uses, with the same checks
+(child names, the 128-byte uniform budget, finite vertices), so a misbehaving
+program fails the same way on both hosts. The contract gained one thing: an
+optional `available()`. The browser falls back to a CPU surface when it cannot
+get WebGL, and there effects now report themselves unavailable instead of
+drawing nothing.
+
+![The genie minimize, mid-flight, in the browser's Skia renderer](./assets/menus-that-heard-only-their-own-tree/skia-genie-mid-flight.png)
+
+![Glyphs closing with the dust effect in the browser's Skia renderer](./assets/menus-that-heard-only-their-own-tree/skia-dust-close.png)
+
+One gap showed up in testing and predates all of this. A Wrench app such as
+Calc ends its program when it closes, before the effect captures the window, so
+it dissolves as an empty frame. Native apps keep their content.
 
 ## What to take from it
 
@@ -119,3 +154,6 @@ toggles when no host is bound, so the gap is visible rather than silent.
 - **Similar symptoms can have different causes.** "Doesn't work under Skia"
   was one missing policy and one missing binding. Only the first was the
   abstraction's fault.
+- **Probe before you patch a vendor.** A one-quad page with a pixel readback
+  on two GL backends settled in minutes whether the patch was worth writing,
+  and it caught the Closure renaming before any real code depended on it.

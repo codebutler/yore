@@ -1,0 +1,24 @@
+sdk/platform/renderer/widget-defaults.ts
+  s_3a0b4a77d4a2ec::t_fa7030357e35a9 904
+  s_3a0b4a77d4a2ec::t_a2da17df3f2b9f 616-634,903,905-906
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_aa57a05efb5ec0 4155-4160
+blog/2026-10-08-page-on-skia-exports.md
+  s_3a0b4a77d4a2ec::t_de83fbd1ca2576 126-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4b3eeb6af4522f8cf00f835152ec0aa49c9e24f",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+sdk/gui/internal/image-diff-model.test.ts
+  s_6a0096c796d23b::t_8b16dd7e56545a 8-9,125-152
+sdk/gui/internal/widgets/image-diff-view.test.ts
+  s_6a0096c796d23b::t_f14853c7ae8433 157-208,210-213,225,230-232,234-240,242-244,246,248-252,254-255
+  s_6a0096c796d23b::t_c3826c37f77c65 214-224
+  s_6a0096c796d23b::t_3397015efc592b 12-13,209,226-229,233,241,245,247,253
+apps/wrench/tests-view.ts
+  s_6a0096c796d23b::t_971805a32896ec 25,35,286-289,291-311,315-316,320-337
+  s_6a0096c796d23b::t_0d108dd506aaba 312-314
+sdk/gui/internal/widgets/image-diff-view.ts
+  s_6a0096c796d23b::t_f78140da4ec99c 17,28,96-101,193-194,199,203-209,381-383,405-408,413-416,420-447,458-459,471
+apps/wrench/tests-view.test.ts
+  s_6a0096c796d23b::t_0d108dd506aaba 115-167
+sdk/gui/internal/image-diff-model.ts
+  s_6a0096c796d23b::t_8b16dd7e56545a 204-206,211,216,221-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2103646849a72b33bca948e9b129dd7defbc44f4",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

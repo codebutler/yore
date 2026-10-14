@@ -34,6 +34,10 @@
 // TAKES is a record (a Map literal in Wren). A class's Wren module is its
 // own file's (module-path.ts), whether or not that file is tagged.
 //
+// Subscripts: `@wren-operator []` on a handle class's public instance method
+// of one required index makes it Wren's `object[index]` (MethodIR name `[]`,
+// tsName the method). Anywhere else the tag is an error.
+//
 // Caller context: a parameter, or a field of an options parameter, typed
 // `Window` (the semantic sdk/gui window; a `DialogParent` union counts),
 // `AbortSignal`, `Program` (sdk/system/program) or `UiEnvironment` never
@@ -290,6 +294,19 @@ export function readProgram(
     const { tags, errors } = readTags(rawTags(jsDocs(node)), site, where);
     problems.push(...errors);
     return tags;
+  }
+
+  /** `@wren-operator` on a declaration that cannot be a subscript (a
+   *  field, an accessor, a constructor, an interface's member, a module
+   *  function, a static): an error naming `what` it is, so nothing is
+   *  silently generated under its TypeScript name. Reads the raw tags, so
+   *  it holds wherever the declaration's tags are read (or not). */
+  function refuseOperator(node: ts.Node, where: string, what: string): boolean {
+    if (!rawTags(jsDocs(node)).some((t) => t.name === "wren-operator")) return false;
+    problems.push(
+      `${where}: @wren-operator [] is for a public instance method of a handle class, not ${what}.`,
+    );
+    return true;
   }
 
   /** Description (first paragraph, one line) and the rest (prose, then
@@ -1086,11 +1103,15 @@ export function readProgram(
 
   // ── Classes ────────────────────────────────────────────────────────────
 
+  /** Claim a generated class's bare name. The binding runtime registers
+   *  every generated class by that name (`Refs_.registerClass`,
+   *  `ClassModules_`), so a second module's class of the same name would
+   *  silently replace the first: refuse it. */
   function claimName(name: string, where: string) {
     const prior = classNames.get(name);
     if (prior && prior !== where)
       problems.push(
-        `${where}: the Wren class ${name} is also generated from ${prior}; rename one with @wren-name.`,
+        `${where}: the class ${name} is already generated from ${prior} — generated class names are global (the binding runtime registers classes by name); rename one with @wren-name.`,
       );
     classNames.set(name, where);
   }
@@ -1222,6 +1243,8 @@ export function readProgram(
     if (!ts.isClassDeclaration(decl)) {
       if (ir.kind === "value") {
         const where = `${ir.file}: ${ir.tsName}`;
+        for (const m of members)
+          refuseOperator(m, `${where}.${m.name?.getText() ?? ""}`, "a value's field");
         // A union of object types (`Length`, `ThemeColor`): one value whose
         // fields are every variant's, each optional unless all have it.
         if (type.isUnion()) {
@@ -1247,6 +1270,7 @@ export function readProgram(
         if (!isPublic(m)) continue;
         const tsName = m.name!.getText();
         const where = `${ir.file}: ${owner}.${tsName}`;
+        if (refuseOperator(m, where, "an interface's member")) continue;
         const tags = tagsOf(m, "member", where);
         if (tags.hidden) continue;
         if (ts.isMethodSignature(m)) {
@@ -1432,6 +1456,8 @@ export function readProgram(
       }
       ir.control = { ...ir.control, slots };
     };
+    /** The method `@wren-operator []` names, once one is read. */
+    let subscript: string | null = null;
     for (const { owner: declOwner, file: declFile, member: m } of sources) {
       const isStatic = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) !== 0;
       if (ts.isConstructorDeclaration(m)) {
@@ -1439,6 +1465,7 @@ export function readProgram(
         if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue;
         if (ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Abstract) continue;
         const where = `${ir.file}: ${owner} constructor`;
+        if (refuseOperator(m, where, "a constructor")) continue;
         const tags = tagsOf(m, "member", where);
         if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
         const fn = readFunction(m, "new", where, tags);
@@ -1451,6 +1478,9 @@ export function readProgram(
       const where = `${declFile}: ${declOwner}.${tsName}`;
       if (isDeferred(`${declOwner}.${tsName}`)) continue;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
+        // Accessors are read after the methods; refuse a subscript on
+        // either half here, where each half is seen.
+        if (refuseOperator(m, where, "an accessor")) continue;
         const a = accessors.get(`${isStatic ? "static " : ""}${tsName}`) ?? { isStatic };
         if (ts.isGetAccessorDeclaration(m)) a.get = m;
         else a.set = m;
@@ -1461,6 +1491,7 @@ export function readProgram(
       if (tags.hidden) continue;
       if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
       if (ts.isPropertyDeclaration(m)) {
+        if (refuseOperator(m, where, "a field")) continue;
         if (isStatic) {
           problems.push(
             `${where}: a static field cannot be generated; hide it or make it a function.`,
@@ -1489,6 +1520,25 @@ export function readProgram(
         continue;
       }
       if (ts.isMethodDeclaration(m)) {
+        // A subscript first: an ordinary instance method spelled `[]`,
+        // never a bind, an event, toString or a fluent property.
+        if (tags.operator) {
+          if (isStatic) refuseOperator(m, where, "a static method");
+          else if (ir.kind !== "handle")
+            refuseOperator(m, where, "a value class's method (a value crosses as its fields)");
+          else if (subscript)
+            problems.push(
+              `${where}: @wren-operator [] is already ${subscript}'s; a class has one subscript.`,
+            );
+          else {
+            const op = readSubscript(m, where, tags);
+            if (op) {
+              ir.methods.push(op);
+              subscript = `${declOwner}.${tsName}`;
+            }
+          }
+          continue;
+        }
         if (!isStatic && ir.kind === "handle" && /^bind[A-Z]/.test(tsName)) {
           const bound = readBind(m, tsName, where, tags);
           if (bound !== undefined) {
@@ -1885,6 +1935,34 @@ export function readProgram(
     };
   }
 
+  /** `@wren-operator []`: an instance method Wren calls as `object[index]`.
+   *  Its one parameter is a required index the script passes, and it
+   *  answers a value. The Wren name is `[]`; `tsName` stays the host's
+   *  call target (`"[]": (a) => o.lookup(a.name)`). */
+  function readSubscript(m: ts.MethodDeclaration, where: string, tags: Tags): MethodIR | null {
+    const fail = (why: string) => {
+      problems.push(`${where}: @wren-operator [] ${why}`);
+      return null;
+    };
+    if (m.type?.kind === ts.SyntaxKind.ThisType)
+      return fail("needs a result; a fluent method (one returning this) cannot be a subscript.");
+    if (m.parameters.length !== 1)
+      return fail(`takes exactly one index parameter, not ${m.parameters.length}.`);
+    const fn = readFunction(m, "[]", where, tags);
+    if (!fn) return null;
+    const p = fn.params[0]!;
+    if (p.rest) return fail(`takes one required index; the rest parameter ${p.tsName} is not one.`);
+    if (p.context)
+      return fail(
+        `takes an index the script passes; ${p.tsName} is supplied by the caller's context.`,
+      );
+    if (p.hidden) return fail(`takes an index the script passes; ${p.tsName} is @wren-hidden.`);
+    if (p.type.optional)
+      return fail(`takes one required index; ${p.tsName} is optional (or has a default).`);
+    if (fn.returns.k === "void") return fail("needs a result: a subscript answers a value.");
+    return fn;
+  }
+
   const classByName = (name: string) => [...classes.values()].find((c) => c.name === name);
 
   /** `bind<Stem>(value: ReadSignal<T>)`: the fluent method its body calls
@@ -2186,6 +2264,7 @@ export function readProgram(
         classFor(decl);
         continue;
       }
+      if (refuseOperator(tagNode, where, "a module function or constant")) continue;
       let fnDecl: ts.SignatureDeclaration | null = null;
       if (ts.isFunctionDeclaration(decl)) {
         const bodies = decls.filter((d) => ts.isFunctionDeclaration(d));

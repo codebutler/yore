@@ -13,10 +13,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 
 /** Browser Page's document after `runPaste` (Chromium 153). */
 export const BROWSER_PASTED =
-  '<p><table dir="ltr" style="font-size: 10pt; font-family: Arial"><tbody><tr>' +
+  '<table dir="ltr" style="font-size: 10pt; font-family: Arial"><tbody><tr>' +
   '<td colspan="2" style="font-weight: bold">Merged</td></tr><tr>' +
   '<td rowspan="2" style="background-color: #ffff00">Tall</td><td>B2</td></tr><tr><td>B3</td>' +
-  "</tr></tbody></table>Start</p>";
+  "</tr></tbody></table><p>Start</p>";
 
 gpu(
   "a spreadsheet pasted into Page is normalized and laid out on the Skia renderer",

@@ -3401,8 +3401,10 @@ class Input is TextControl {
   // Whether what is typed is hidden.
   isPassword() as Bool
 
-  // `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
-  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password") as Input
+  // `"color"` is deliberately absent — use the toolkit's `ColorPicker` — and
+  // so is `"search"`: a search box is a `SearchField`, whose clear button
+  // every renderer draws (a browser's own × drew only in the DOM).
+  type(value as "text" or "url" or "date" or "time" or "number" or "password") as Input
 
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds(opts as NumericBounds) as Input

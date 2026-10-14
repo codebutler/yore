@@ -3622,6 +3622,7 @@ half the letter spacing (a Flutter compatibility shift marked "must be
 removed" upstream), so native carets and glyphs sit 0.21px right of
 Chromium's. Removing it needs another reviewed SkParagraph patch flag and a
 CanvasKit/native rebuild; the native viewport test pins the shift until then.
+(Fixed in step 9: the shared patch drops the shift under the CSS policy.)
 
 ### Headings and collapsing block margins
 
@@ -4004,7 +4005,7 @@ link click, Enter in a list, Quote) render it at the same window geometry.
 within 0.5px, the 0.21px letter-spacing shift included — except the line
 holding sub/superscript.
 
-**Known gap (fixed by the Skia patch step):** SkParagraph adds a run's
+**Known gap (fixed in step 9, the shared patch):** SkParagraph adds a run's
 baseline shift to its line metrics twice (`Run::calculateMetrics` adds it to
 `fCorrectAscent/Descent`, and `Run::correctAscent()` adds it again), so a
 line with sub/superscript is taller than Chromium's (here 36.5px against
@@ -4115,9 +4116,17 @@ offset so it fails once the patch lands.
   the float bar at 88.28, 125 (browser) and 88.49, 125 (native, the 0.21px
   shift); floated right at 540, 16 in both; the Clipart after it at 83.95, 16
   in both. The floats fixture's probes match Chromium within 0.21px.
-- **Known gaps:** a caret on a line with a tall object is as tall as the line
-  box natively (SkParagraph's `Max` height) where Chromium's is the text's
-  own height.
+- **The caret is the text's height.** Chromium draws a caret as tall as the
+  text it sits in (15px at y 67.13 on the line with the 90px FancyText, 15px
+  at 139 on the next). Natively it was the line box everywhere (SkParagraph's
+  `Max` rect: 120px, and 21px on a plain line). The shaped paragraph's
+  `caret(offset, association, text)` now narrows it to the `Tight` rect of
+  the character it belongs to, or of its other neighbour when that one is
+  an object; an object beside no text gives the object's box. Only the
+  drawn and reported caret (`SkiaRichSurface.caret()`, the drop caret) asks
+  for it: navigation and selection of empty paragraphs keep the line box.
+  Native is 15.5px at 66.66 and 138.52 (fractional font metrics; Chromium
+  rounds); `page-blocks-gpu.test.ts` checks both lines within 0.6px.
 
 ## Exports, counts and the document window (step 3d)
 
@@ -4138,8 +4147,16 @@ offset so it fails once the patch lands.
   pages with the browser export's geometry (`pdf-image-pages.ts`: 36pt
   margins, page-wide slices), each page a native JPEG (`ys_image_jpeg`, new
   in the binding) written by a small PDF writer; one page is drawn per task.
-  The browser's own PDF is wrong (see box 6): html2canvas loses the
-  shadow-root styles (a sans face, no padding, doubled spacing).
+  The browser's PDF used to be wrong: html2canvas clones the whole
+  document and flattens a shadow root's children into the light DOM, so the
+  editor lost its shadow root's adopted sheets and picked up document rules
+  (a stray `p { font-family: Cairo }`). `pdf-raster.ts` now gives each
+  element of the drawn subtree its own computed style inline in the clone,
+  walking the original and the clone side by side without touching the
+  original. It also draws each loaded `<img>` into a canvas there, because
+  html2canvas loaded Clipart pictures and drew nothing. Browser and native
+  exports of `PAGE_EXPORT_FIXTURE` now match, apart from html2canvas's own
+  list markers (`runExportPdf` in `docs/repros/page-blocks.mjs`).
 - **Parity**: on `PAGE_EXPORT_FIXTURE`, Markdown, styled blocks and
   standalone HTML match browser Page byte for byte (light scheme;
   `docs/repros/page-exports.browser.json`, `runExports`).
@@ -4177,6 +4194,17 @@ offset so it fails once the patch lands.
   its basis (`scene-layout.ts`, `#hugsWidth`). A before/after sweep of 43
   native apps changed only the Selects and fields this fixes (Page, Wire,
   Screensaver, Groove's number fields) besides random data and carets.
+- **The Find field's ×** was Chromium's own clear button on a bare
+  `type="search"` field, so native had none. Page's Find field (and the
+  Clipart picker's search) is now the toolkit `SearchField`, framed like the
+  Replace field (`size`/`codeFont` on a SearchField now reach its text). Its
+  × is a toolkit Button on both renderers; `page-clipboard-gpu.test.ts`
+  clicks it and the count goes to 0/0. `Input.type("search")` is gone, so a
+  browser-only × cannot come back. The field now shows SearchField's
+  magnifier in both renderers. The toolbar Find button's "pressed state"
+  has nothing to match: hovered, held down and released, both renderers
+  paint it the same (browser 211,219,233; native 211,218,233), and neither
+  holds it down while the panel is open.
 - **Since #1651** apps register from installed files during boot, so a
   native journey awaits `desktop.ready` before `loadAppModule`, and Page's
   `https:` link click dispatches to Surf (whose engine surface Skia
@@ -4218,10 +4246,14 @@ offset so it fails once the patch lands.
   print through the renderer command (792×612; text at the 0.4in margin).
 - **Compared** with browser Page's print (`docs/repros/page-print.mjs` then
   `docs/repros/print-to-pdf.ts`, which honours `@page`): same margins (54pt),
-  same page count, same line breaks. Found: **browser Page prints 0.933×
-  small** (672/720 — Chrome shrinks it to fit as if it were 720px wide, the
-  window's width, though nothing measures wider than the page under print
-  emulation); native prints at the print CSS's 12pt. Not fixed yet (box 6).
+  same page count, same line breaks, same 12pt type. Browser Page used to
+  print 0.933× small (672/720): the rich-text editor's OS input receiver
+  layer (`rich-text-input.ts`) is absolutely placed with the viewport's
+  on-screen pixel width, so inside the printed subtree it overflowed the
+  page and Chrome shrank the whole print to fit. It now carries
+  `PRINT_HIDDEN_CLASS`, which both print sheets hide. Print emulation hid
+  it: the layer is re-measured on resize, so at an emulated 672px viewport
+  it was 672px wide too, and an absolute box adds no min-content width.
 - **Gaps:** the print view is laid out for the printer chosen when the panel
   opens; a later paper change in the panel keeps the first imageable area.
   The pages are 2x raster images (vector PDF needs Skia's PDF backend, which
@@ -4298,9 +4330,12 @@ set of rules.
   (`PAGE_PASTE_SHEETS`) through a real paste event in the browser
   (`runPaste`) and through the macOS pasteboard and Cmd+V natively
   (`scripts/native/page-paste-gpu.test.ts`) gives the same document, which
-  native lays out. Known: the shared range code puts a pasted table inside the
-  paragraph the caret is in (`<p><table>…</table>Start</p>`), the same in
-  both renderers and kept by a reload (the parser is in quirks mode).
+  native lays out. A pasted block (a table, a heading, a list) splits the
+  paragraph at the caret, as a browser's paste does: the halves either side
+  of it, an empty half dropped, inline text among pasted blocks made a
+  paragraph of its own, the caret at the start of the second half
+  (`replaceRichRange`'s `splitBlocks`, paste only; `session.test.ts`).
+  Before, it landed inside the paragraph (`<p><table>…</table>Start</p>`).
 
 ## File drops (step 6)
 
@@ -4338,11 +4373,15 @@ set of rules.
   `PAGE_DROP_RESULT` (`docs/repros/page-drop-fixture.ts`), and the link
   launches nothing.
 - **Gaps:** a large photo is embedded whole (up to 8 MB; bigger is linked)
-  and decoded on the page's thread when first drawn; a Filer window opened
-  natively with a file selected throws in its preview ("Paragraph emergency
-  word breaking is not implemented yet": Skia's paragraph has no
-  `break-all`/`wrapAnywhere`), so the native journey reveals into the open
-  window.
+  and decoded on the page's thread when first drawn. A Filer window opened
+  natively with a file selected used to throw in its preview ("Paragraph
+  emergency word breaking is not implemented yet"); since #1688 Skia breaks
+  long words, and the journey now opens one on a file with a 56-character
+  name and checks its preview, laid out as Chromium lays it out. That
+  journey found the file deselected in both renderers once the window
+  settled: Filer's find effect runs as a window opens and reverted an
+  already-unfiltered folder view (`setEntries(null)`), which cleared the
+  selection. Reverting what is already shown is now a no-op.
 
 ## Collaboration over native WebRTC (step 7)
 
@@ -4502,9 +4541,16 @@ whole desktop. Nothing is open for Eric.
 - **Step 7, collaboration** (#1690, merged): see
   "Collaboration over native WebRTC (step 7)". The library is built at
   `~/Library/Caches/Yore Native/rtc/lib/libyore-rtc.dylib`.
-- **Next steps, in order:** the SkParagraph patch
-  (box 5: one shared patch in `vendor/canvaskit/patches` for the 0.21px
-  letter-spacing shift and the doubled baseline shift, both builds); the box
+- **Step 9, the SkParagraph patch** (#1695): the
+  shared `css-line-height.patch` now also drops TextLine's half
+  letter-spacing line shift and counts a baseline shift once, both under the
+  CSS metric policy only (`vendor/canvaskit/CSS-LINE-HEIGHT-PATCH.md`).
+  CanvasKit was rebuilt with `build-source.sh` (the WASM's pinned hash
+  updated; loader and declarations unchanged) and native Skia with
+  `build-skia-dependencies.mjs --build`. Page's caret probes now match
+  Chromium within 0.5px, the sub/superscript line included (it was 9.5px
+  off), and the first caret sits at the content edge.
+- **Next steps, in order:** the box
   6 leftovers (tall-object caret, Find field × clear button and Find button
   pressed state, browser PDF export, browser Page printing 0.933× small,
   native Print of non-document widgets, a pasted table landing inside the
@@ -4532,7 +4578,7 @@ whole desktop. Nothing is open for Eric.
 | 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). File drops (step 6): Filer, desktop and OS files onto Page in both renderers — images as pictures, other files as links Filer shows. |
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Done (#1690). Step 7: native WebRTC (libdatachannel over Bun FFI behind Trystero's `rtcPolyfill`); a native Page hosts and joins YoreLink sessions with a browser Page over the real YoreNet, edits both ways (`page-share-gpu.test.ts`). |
-| 5 Accessibility + 0.21px | Step 8: the whole desktop's retained tree is exposed to macOS accessibility (roles, names, values, focus, text ranges of fields and Page's editor; AXPress and AXFocused route to shared behavior), verified through the NSAccessibility protocol in-process (`accessibility-gpu.test.ts`); a VoiceOver pass on hardware is Eric's to confirm. Left: the SkParagraph patch. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
+| 5 Accessibility + 0.21px | Step 9: the shared SkParagraph patch removes the 0.21px line shift and the doubled baseline shift in both builds. Step 8: the whole desktop's retained tree is exposed to macOS accessibility (roles, names, values, focus, text ranges of fields and Page's editor; AXPress and AXFocused route to shared behavior), verified through the NSAccessibility protocol in-process (`accessibility-gpu.test.ts`); a VoiceOver pass on hardware is Eric's to confirm. Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
 | 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Fixed: native desktop teardown ran the installed-apps provider's `killApp`, which disposed windows before Page's async `onQuit` flush reached the editor ("Skia rich-text editor is retired"); its session end now uses `retireApp`, which awaits onQuit. Found outside Page: 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
 | 8 Shipped | #1488, #1489, #1524, #1530, #1535, #1561, #1656, #1676, #1677, #1680, #1683, #1690 merged. |

@@ -649,3 +649,38 @@ test("sanitized-empty inline insertion preserves source, selection and history",
   expect(ignored.state.selection).toEqual(before.state.selection);
   expect(() => apply(owner, { type: "insert-inline", html: "x" }, true)).toThrow("read only");
 });
+
+test("a pasted table splits the paragraph at the caret instead of landing inside it", () => {
+  const table = "<table><tbody><tr><td>a</td><td>b</td></tr></tbody></table>";
+  const paste = (source: string, at: number, html: string) => {
+    const owner = new RichEditingSession(source, options);
+    apply(owner, { type: "select", selection: { anchor: at, focus: at } });
+    return apply(owner, { type: "paste", content: { type: "html", html } });
+  };
+  // In the middle: the paragraph's two halves around the table; the caret at
+  // the start of the second half.
+  const middle = paste("<p>Start here.</p>", 5, table);
+  expect(middle.document.current.html).toBe(`<p>Start</p>${table}<p> here.</p>`);
+  const caret = middle.state.selection.focus;
+  expect(middle.state.text.slice(caret)).toStartWith(" here.");
+  // At the start: no empty paragraph before the table.
+  expect(paste("<p>Start here.</p>", 0, table).document.current.html).toBe(
+    `${table}<p>Start here.</p>`,
+  );
+  // Inside an inline element: it splits too.
+  expect(paste("<p><b>Start here.</b></p>", 5, table).document.current.html).toBe(
+    `<p><b>Start</b></p>${table}<p><b> here.</b></p>`,
+  );
+  // Text around the pasted block becomes paragraphs of its own.
+  expect(paste("<p>Start here.</p>", 5, `one${table}two`).document.current.html).toBe(
+    `<p>Start</p><p>one</p>${table}<p>two</p><p> here.</p>`,
+  );
+  // Inline content still lands inline.
+  expect(paste("<p>Start here.</p>", 5, "<b>bold</b>").document.current.html).toBe(
+    "<p>Start<b>bold</b> here.</p>",
+  );
+  // A list item holds blocks: the table goes inside it.
+  expect(paste("<ul><li>Item</li></ul>", 2, table).document.current.html).toBe(
+    `<ul><li>It${table}em</li></ul>`,
+  );
+});

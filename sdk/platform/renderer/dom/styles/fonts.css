@@ -218,14 +218,7 @@
   src: url(../../../../../fonts/NotoSansSymbols2-Regular.ttf) format('truetype');
 }
 
-/* Monaspace Krypton — the system monospace face (code editors, Terminal,
-   consoles, data tables, InlineCode). Not a Google mirror: the upstream
-   githubnext/monaspace v1.400 variable webfont, provenance in
-   fonts/CORE-RENDERER-SOURCE.md. One file carries every weight (wght
-   200–800), the SemiWide/Wide widths (wdth 100–125) and the italic (a
-   slnt axis, 0 to -11deg — the release ships no separate italic file).
-   The family name is referenced through --font-mono (css/tokens.css) and
-   MONO_FONT_STACK (sdk/platform/font-assets.ts). */
+/* Monaspace Krypton remains a UI/display symbol fallback. */
 @font-face {
   font-family: 'Monaspace Krypton';
   font-style: oblique 0deg 11deg;
@@ -233,6 +226,39 @@
   font-stretch: 100% 125%;
   font-display: swap;
   src: url(../../../../../fonts/MonaspaceKryptonVar.woff2) format('woff2');
+}
+
+/* Iosevka Term Slab — system monospace for editors, Terminal, consoles,
+   tables and inline code. The Term spacing keeps symbols within terminal
+   cells; these four unmodified faces provide real bold and italics in DOM.
+   The CPU renderer registers Regular and synthesizes other styles. */
+@font-face {
+  font-family: 'Iosevka Term Slab';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../../../../fonts/IosevkaTermSlab-Regular.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Iosevka Term Slab';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../../../../fonts/IosevkaTermSlab-Bold.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Iosevka Term Slab';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../../../../fonts/IosevkaTermSlab-Italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Iosevka Term Slab';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../../../../fonts/IosevkaTermSlab-BoldItalic.woff2) format('woff2');
 }
 
 /* math */

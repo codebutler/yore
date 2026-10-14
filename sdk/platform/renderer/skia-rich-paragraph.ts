@@ -182,10 +182,11 @@ export class SkiaRichParagraph {
     return { ...box, left: box.left + segment.left, top: box.top + segment.top };
   }
 
-  caret(offset: number, affinity: -1 | 1 = 1) {
+  /** `text` narrows the caret from its line box to the text's own box. */
+  caret(offset: number, affinity: -1 | 1 = 1, text = false) {
     const at = this.offsets.toDisplay(offset, affinity);
     const segment = this.#segmentAt(at, affinity);
-    return this.#place(segment, segment.shape.caret(at - segment.start, affinity));
+    return this.#place(segment, segment.shape.caret(at - segment.start, affinity, text));
   }
 
   #segmentAtY(y: number): Segment {

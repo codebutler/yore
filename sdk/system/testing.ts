@@ -1,0 +1,949 @@
+// What a Wren test file uses to boot the project under test, drive its forms
+// and arrange the fake desktop around it. The classes only forward to the
+// running test (`currentTest()`, sdk/system/testing/internal/host.ts), which
+// the test runner installs: sdk/system may not import the runner, so the
+// contract is all this module knows. Wren's TestRun, TestForm, TestApp, Fake
+// and the Fake* classes are generated from it (sdk/wren/generated/system/testing/).
+
+/**
+ * Boots the project under test, drives its forms, and arranges the fake
+ * desktop around it — only inside a running test.
+ *
+ * `TestRun.start()` starts the project at its startup form and answers a
+ * `TestForm`: read a control with `form["name"]` and drive it with `click`,
+ * `type`, `press` and the rest; each driver waits until everything the
+ * event started has finished. `Fake` is the desktop the program talks to
+ * in a test: its files, dialogs, web, clock, clipboard, speakers and
+ * printer, which a test arranges before and reads after. Outside a running
+ * test every member aborts with `NO_TEST`.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun, Fake
+ * if (false) {
+ *   Fake.dialogs.answer("Save changes?", true)
+ *   var form = TestRun.start()
+ *   form.type("entry", "milk")
+ *   form.click("add")
+ *   System.print(form["list"].visible)
+ * }
+ * ```
+ *
+ * @wren-service
+ */
+
+import type { Widget } from "../gui/toolkit.ts";
+import type { JsonValue } from "../std/json-value.ts";
+import { YoreError } from "../std/errors.ts";
+import {
+  currentTest,
+  type FakeSet,
+  type FormDriver,
+  type TestingContext,
+} from "./testing/internal/host.ts";
+
+/** The modifier keys held down for a key press `TestForm.press` sends. */
+export interface DriverModifiers {
+  /** Shift is held. */
+  readonly shift?: boolean;
+  /** Ctrl is held. */
+  readonly ctrl?: boolean;
+  /** Alt (Option) is held. */
+  readonly alt?: boolean;
+  /** Meta (Command or the Windows key) is held. */
+  readonly meta?: boolean;
+}
+
+let makeTestForm: (driver: FormDriver) => TestForm;
+let makeTestApp: (driver: FormDriver) => TestApp;
+
+/**
+ * Starts the project under test and opens its forms.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var form = TestRun.start()
+ *   System.print(form.name)
+ * }
+ * ```
+ */
+export class TestRun {
+  private constructor() {}
+
+  /**
+   * Starts the project at its startup form and answers that form; in one test, the same form again.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   System.print(form.shown)
+   * }
+   * ```
+   */
+  static async start(): Promise<TestForm> {
+    return makeTestForm(await currentTest().start());
+  }
+
+  /**
+   * Starts the project with the form named `form` as its startup form and answers it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var settings = TestRun.open("Settings")
+   *   System.print(settings.name)
+   * }
+   * ```
+   */
+  static async open(form: string): Promise<TestForm> {
+    return makeTestForm(await currentTest().open(form));
+  }
+}
+
+/** Every driver's one TestForm, so one form is one Wren object. */
+const formOf = new WeakMap<FormDriver, TestForm>();
+/** Every driver's one TestApp. */
+const appOf = new WeakMap<FormDriver, TestApp>();
+
+/**
+ * One form of the running program, as a test reads and drives it.
+ *
+ * `form["name"]` is the named control's live widget. The drivers act as a
+ * user would and wait until everything the event started has finished.
+ * Clicking, typing into or otherwise driving a hidden or disabled control,
+ * or a control or key of a form that is not shown or of a program that has
+ * ended, fails the test, naming it.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var form = TestRun.start()
+ *   form.type("entry", "milk")
+ *   form.click("add")
+ *   System.print(form["entry"].text)
+ * }
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestForm {
+  static {
+    makeTestForm = (driver) => {
+      let form = formOf.get(driver);
+      if (!form) formOf.set(driver, (form = new TestForm(driver)));
+      return form;
+    };
+  }
+
+  private readonly driver: FormDriver;
+
+  private constructor(driver: FormDriver) {
+    this.driver = driver;
+  }
+
+  /**
+   * The form's name.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().name)
+   * ```
+   */
+  get name(): string {
+    return this.driver.name;
+  }
+
+  /**
+   * The running program, to open its other forms.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var about = TestRun.start().app.open("About")
+   *   System.print(about.shown)
+   * }
+   * ```
+   */
+  get app(): TestApp {
+    return makeTestApp(this.driver);
+  }
+
+  /**
+   * Whether the form is on screen.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.close()
+   *   System.print(form.shown)
+   * }
+   * ```
+   */
+  get shown(): boolean {
+    return this.driver.isShown();
+  }
+
+  /** Reads the named control as its live widget; aborts when the name is absent.
+   * @wren-operator []
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   System.print(form["entry"].visible)
+   * }
+   * ```
+   */
+  lookup(name: string): Widget {
+    return this.driver.lookup(name);
+  }
+
+  /**
+   * Clicks the named control.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().click("add")
+   * ```
+   */
+  click(name: string): Promise<void> {
+    return this.driver.click(name);
+  }
+
+  /**
+   * Double-clicks the named control.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().doubleClick("list")
+   * ```
+   */
+  doubleClick(name: string): Promise<void> {
+    return this.driver.doubleClick(name);
+  }
+
+  /**
+   * Sets the named control's text to text and raises its input event once, as pasting it would.
+   *
+   * It replaces what the control held (two calls leave the second text), and
+   * no key handlers run: drive those with `press`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().type("entry", "milk")
+   * ```
+   */
+  type(name: string, text: string): Promise<void> {
+    return this.driver.type(name, text);
+  }
+
+  /**
+   * Presses a key on the form, with the modifier keys given held down.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.press("Enter")
+   *   form.press("z", {"ctrl": true})
+   * }
+   * ```
+   */
+  press(key: string, modifiers?: DriverModifiers): Promise<void> {
+    return this.driver.press(key, modifiers);
+  }
+
+  /**
+   * Picks the item `value` in the named list or drop-down.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().select("size", "Large")
+   * ```
+   */
+  select(name: string, value: string): Promise<void> {
+    return this.driver.select(name, value);
+  }
+
+  /**
+   * Drags the control named `from` onto the control named `to`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().drag("card", "pile")
+   * ```
+   */
+  drag(from: string, to: string): Promise<void> {
+    return this.driver.drag(from, to);
+  }
+
+  /**
+   * Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.pointer("canvas", "down", 10, 10)
+   *   form.pointer("canvas", "move", 40, 30)
+   *   form.pointer("canvas", "up", 40, 30)
+   * }
+   * ```
+   */
+  pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void> {
+    return this.driver.pointer(name, phase, x, y);
+  }
+
+  /**
+   * Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().advance(1000)
+   * ```
+   */
+  advance(ms: number): Promise<void> {
+    return this.driver.advance(ms);
+  }
+
+  /**
+   * Closes the form, as its close button would.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().close()
+   * ```
+   */
+  close(): Promise<void> {
+    return this.driver.close();
+  }
+}
+
+/**
+ * The running program a form belongs to.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) System.print(TestRun.start().app.open("About").name)
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestApp {
+  static {
+    makeTestApp = (driver) => {
+      let app = appOf.get(driver);
+      if (!app) appOf.set(driver, (app = new TestApp(driver)));
+      return app;
+    };
+  }
+
+  private readonly driver: FormDriver;
+
+  private constructor(driver: FormDriver) {
+    this.driver = driver;
+  }
+
+  /**
+   * Shows the form named `form` in the running program and answers it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var about = TestRun.start().app.open("About")
+   *   System.print(about.shown)
+   * }
+   * ```
+   */
+  async open(form: string): Promise<TestForm> {
+    return makeTestForm(await this.driver.open(form));
+  }
+}
+
+/** One object per running test for each fake, so `Fake.files` is `Fake.files`. */
+function oneEach<T>(made: WeakMap<TestingContext, T>, make: (fakes: FakeSet) => T): T {
+  const cx = currentTest();
+  let found = made.get(cx);
+  if (!found) made.set(cx, (found = make(cx.fakes)));
+  return found;
+}
+
+let makeFakeFiles: (files: FakeSet["files"]) => FakeFiles;
+let makeFakeHttp: (http: FakeSet["http"]) => FakeHttp;
+let makeFakeDialogs: (dialogs: FakeSet["dialogs"]) => FakeDialogs;
+let makeFakeClock: (clock: FakeSet["clock"]) => FakeClock;
+let makeFakeClipboard: (clipboard: FakeSet["clipboard"]) => FakeClipboard;
+let makeFakeAudio: (audio: FakeSet["audio"]) => FakeAudio;
+let makeFakePrinter: (printer: FakeSet["printer"]) => FakePrinter;
+
+const filesOf = new WeakMap<TestingContext, FakeFiles>();
+const httpOf = new WeakMap<TestingContext, FakeHttp>();
+const dialogsOf = new WeakMap<TestingContext, FakeDialogs>();
+const clockOf = new WeakMap<TestingContext, FakeClock>();
+const clipboardOf = new WeakMap<TestingContext, FakeClipboard>();
+const audioOf = new WeakMap<TestingContext, FakeAudio>();
+const printerOf = new WeakMap<TestingContext, FakePrinter>();
+
+/**
+ * The fake desktop the program under test talks to: arrange it before, read it after.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.files.write("/Home/notes.txt", "hello")
+ * System.print(Fake.files.read("/Home/notes.txt")) //> hello
+ * ```
+ */
+export class Fake {
+  private constructor() {}
+
+  /**
+   * The test's files: what the program's Files calls read and write.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.files.write("/Home/a.txt", "milk")
+   * System.print(Fake.files.exists("/Home/a.txt")) //> true
+   * ```
+   */
+  static get files(): FakeFiles {
+    return oneEach(filesOf, (fakes) => makeFakeFiles(fakes.files));
+  }
+
+  /**
+   * The test's web: what the program's Http calls fetch.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.http.respond("https://example.com/", "hello")
+   * System.print(Fake.http.requests) //> []
+   * ```
+   */
+  static get http(): FakeHttp {
+    return oneEach(httpOf, (fakes) => makeFakeHttp(fakes.http));
+  }
+
+  /**
+   * The test's dialogs: the answers they give and the messages they showed.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.dialogs.answer("Save changes?", true)
+   * System.print(Fake.dialogs.shown) //> []
+   * ```
+   */
+  static get dialogs(): FakeDialogs {
+    return oneEach(dialogsOf, (fakes) => makeFakeDialogs(fakes.dialogs));
+  }
+
+  /**
+   * The test's clock: what the program's Date and timers run on.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clock.set(0)
+   * System.print(Fake.clock.now) //> 0
+   * ```
+   */
+  static get clock(): FakeClock {
+    return oneEach(clockOf, (fakes) => makeFakeClock(fakes.clock));
+  }
+
+  /**
+   * The test's clipboard.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clipboard.write("copied")
+   * System.print(Fake.clipboard.read()) //> copied
+   * ```
+   */
+  static get clipboard(): FakeClipboard {
+    return oneEach(clipboardOf, (fakes) => makeFakeClipboard(fakes.clipboard));
+  }
+
+  /**
+   * The test's speakers: the tones the program played.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.audio.played) //> []
+   * ```
+   */
+  static get audio(): FakeAudio {
+    return oneEach(audioOf, (fakes) => makeFakeAudio(fakes.audio));
+  }
+
+  /**
+   * The test's printer: what the program printed.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.printer.pages) //> 0
+   * ```
+   */
+  static get printer(): FakePrinter {
+    return oneEach(printerOf, (fakes) => makeFakePrinter(fakes.printer));
+  }
+}
+
+/**
+ * The files of a test: put files there before the program runs, read what it wrote after.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.files.write("/Home/list.txt", "eggs")
+ * System.print(Fake.files.list("/Home")) //> [/Home/list.txt]
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeFiles {
+  static {
+    makeFakeFiles = (files) => new FakeFiles(files);
+  }
+
+  private readonly files: FakeSet["files"];
+
+  private constructor(files: FakeSet["files"]) {
+    this.files = files;
+  }
+
+  /**
+   * Puts a file with this text at path.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.files.write("/Home/a.txt", "milk")
+   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * ```
+   */
+  write(path: string, text: string): void {
+    this.files.write(path, text);
+  }
+
+  /**
+   * The text of the file at path; aborts with NOT_FOUND when there is none.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.files.write("/Home/a.txt", "milk")
+   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * ```
+   */
+  read(path: string): string {
+    const text = this.files.read(path);
+    if (text === null) throw new YoreError(`There is no file at ${path}.`, "NOT_FOUND");
+    return text;
+  }
+
+  /**
+   * Whether there is a file or folder at path.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.files.exists("/Home/missing.txt")) //> false
+   * ```
+   */
+  exists(path: string): boolean {
+    return this.files.exists(path);
+  }
+
+  /**
+   * The paths directly inside folder, sorted.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.files.write("/Home/b.txt", "b")
+   * Fake.files.write("/Home/a.txt", "a")
+   * System.print(Fake.files.list("/Home")) //> [/Home/a.txt, /Home/b.txt]
+   * ```
+   */
+  list(folder: string): string[] {
+    return [...this.files.list(folder)];
+  }
+}
+
+/**
+ * The web of a test: what each URL answers, and which URLs the program asked for.
+ *
+ * In a test an unstubbed URL fails the test.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.http.respond("https://example.com/missing", 404, "Not found")
+ * System.print(Fake.http.requests.count) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeHttp {
+  static {
+    makeFakeHttp = (http) => new FakeHttp(http);
+  }
+
+  private readonly http: FakeSet["http"];
+
+  private constructor(http: FakeSet["http"]) {
+    this.http = http;
+  }
+
+  /**
+   * Makes url answer with body: `respond(url, body)` for a 200, `respond(url, status, body)` for another status.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.http.respond("https://example.com/", "hello")
+   * Fake.http.respond("https://example.com/gone", 404, "Not found")
+   * System.print(Fake.http.requests) //> []
+   * ```
+   */
+  respond(url: string, bodyOrStatus: string | number, body?: string): void {
+    if (typeof bodyOrStatus === "string") {
+      if (body !== undefined)
+        throw new YoreError(
+          "Fake.http.respond takes (url, body) or (url, status, body): the status comes before the body.",
+          "EINVAL",
+        );
+      this.http.respond(url, bodyOrStatus);
+      return;
+    }
+    if (body === undefined)
+      throw new YoreError(
+        "Fake.http.respond(url, status, body) needs the body after the status.",
+        "EINVAL",
+      );
+    this.http.respond(url, body, bodyOrStatus);
+  }
+
+  /**
+   * Every URL the program asked for, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.http.requests) //> []
+   * ```
+   */
+  get requests(): string[] {
+    return [...this.http.requests()];
+  }
+}
+
+/**
+ * The dialogs of a test: queue the answers they give, and read the messages they showed.
+ *
+ * Answers are taken in order by the dialogs that return a choice (confirm,
+ * prompt, show, the colour, font and file pickers): the next one takes the
+ * head of the queue when its message contains the answer's `match` ("" matches
+ * any), and a head that does not match the dialog shown fails the test. An
+ * alert returns nothing, so it only shows its message and never takes an
+ * answer. A dialog with no answer queued fails the test.
+ *
+ * The colour, font and file pickers show no message, so only an answer
+ * queued with match "" reaches them: queue `answer("", …)` for each one.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.dialogs.answer("Delete", false)
+ * Fake.dialogs.answer("Your name?", "Ada")
+ * System.print(Fake.dialogs.shown.count) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeDialogs {
+  static {
+    makeFakeDialogs = (dialogs) => new FakeDialogs(dialogs);
+  }
+
+  private readonly dialogs: FakeSet["dialogs"];
+
+  private constructor(dialogs: FakeSet["dialogs"]) {
+    this.dialogs = dialogs;
+  }
+
+  /**
+   * Queues choice as the answer to the next dialog whose message contains match.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.dialogs.answer("Save changes?", true)
+   * Fake.dialogs.answer("", "Ada")
+   * ```
+   */
+  answer(match: string, choice: string | boolean): void {
+    this.dialogs.answer(match, choice);
+  }
+
+  /**
+   * Every message a dialog showed, in order ("? message" for a prompt).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.dialogs.shown) //> []
+   * ```
+   */
+  get shown(): string[] {
+    return [...this.dialogs.shown()];
+  }
+}
+
+/**
+ * The clock of a test: the program's Date reads it and its timers run on it.
+ *
+ * It does not move by itself; `advance` moves it and fires the timers due.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.clock.set(1000)
+ * Fake.clock.advance(500)
+ * System.print(Fake.clock.now) //> 1500
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeClock {
+  static {
+    makeFakeClock = (clock) => new FakeClock(clock);
+  }
+
+  private readonly clock: FakeSet["clock"];
+
+  private constructor(clock: FakeSet["clock"]) {
+    this.clock = clock;
+  }
+
+  /**
+   * Sets the clock to an instant, in milliseconds since 1970 (a Date's `epoch`, as `Date.now().epoch`).
+   *
+   * The program's timers count their intervals from the new instant, so
+   * setting the date a year on does not fire a repeating timer for every
+   * interval of that year.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clock.set(60000)
+   * System.print(Fake.clock.now) //> 60000
+   * ```
+   */
+  set(epochMs: number): void {
+    this.clock.set(epochMs);
+  }
+
+  /**
+   * Moves the clock on by ms milliseconds; the timers due by then fire, in order.
+   *
+   * A timer's block that fails fails the test with its error, as
+   * `form.advance` does.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clock.set(0)
+   * Fake.clock.advance(250)
+   * System.print(Fake.clock.now) //> 250
+   * ```
+   */
+  advance(ms: number): Promise<void> {
+    return this.clock.advance(ms);
+  }
+
+  /**
+   * The instant the clock reads, in milliseconds since 1970.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clock.set(42)
+   * System.print(Fake.clock.now) //> 42
+   * ```
+   */
+  get now(): number {
+    return this.clock.now();
+  }
+}
+
+/**
+ * The clipboard of a test.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.clipboard.write("copied")
+ * System.print(Fake.clipboard.read()) //> copied
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeClipboard {
+  static {
+    makeFakeClipboard = (clipboard) => new FakeClipboard(clipboard);
+  }
+
+  private readonly clipboard: FakeSet["clipboard"];
+
+  private constructor(clipboard: FakeSet["clipboard"]) {
+    this.clipboard = clipboard;
+  }
+
+  /**
+   * The text on the clipboard.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.clipboard.read().count) //> 0
+   * ```
+   */
+  read(): string {
+    return this.clipboard.text;
+  }
+
+  /**
+   * Puts text on the clipboard.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.clipboard.write("milk")
+   * System.print(Fake.clipboard.read()) //> milk
+   * ```
+   */
+  write(text: string): void {
+    this.clipboard.text = text;
+  }
+}
+
+/**
+ * The speakers of a test: the tones the program played.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * System.print(Fake.audio.played.count) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeAudio {
+  static {
+    makeFakeAudio = (audio) => new FakeAudio(audio);
+  }
+
+  private readonly audio: FakeSet["audio"];
+
+  private constructor(audio: FakeSet["audio"]) {
+    this.audio = audio;
+  }
+
+  /**
+   * Every tone the program played, in order, as the options Audio.tone was given.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.audio.played) //> []
+   * ```
+   *
+   * @wren-type List(of Map)
+   */
+  get played(): Record<string, JsonValue>[] {
+    // A copy, as plain data: tone options are numbers, strings and a filter's.
+    return JSON.parse(JSON.stringify(this.audio.played())) as Record<string, JsonValue>[];
+  }
+}
+
+/**
+ * The printer of a test: what the program printed.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * System.print(Fake.printer.pages) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakePrinter {
+  static {
+    makeFakePrinter = (printer) => new FakePrinter(printer);
+  }
+
+  private readonly printer: FakeSet["printer"];
+
+  private constructor(printer: FakeSet["printer"]) {
+    this.printer = printer;
+  }
+
+  /**
+   * How many pages the program printed, every document's together.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.printer.pages) //> 0
+   * ```
+   *
+   * @wren-int
+   */
+  get pages(): number {
+    return this.printer.pages().reduce((n, doc) => n + doc.pages.length, 0);
+  }
+
+  /**
+   * Every line the program printed, in order, one per line.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.printer.text.count) //> 0
+   * ```
+   */
+  get text(): string {
+    return this.printer
+      .pages()
+      .flatMap((doc) => doc.pages.flatMap((page) => page.map((line) => line.text)))
+      .join("\n");
+  }
+}

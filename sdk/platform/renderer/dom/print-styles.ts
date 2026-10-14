@@ -45,6 +45,11 @@ export const PRINT_DOC_CLASS = "yore-printing";
 /** On a canvas snapshot printed in place of a retained widget. Hidden on
  *  screen; the print sheet reveals it. */
 export const PRINT_SNAPSHOT_CLASS = "yore-print-snapshot";
+/** On renderer machinery that is never document content — a text field's
+ *  OS input receiver, sized in pixels from the on-screen layout. Inside a
+ *  printed subtree it would keep its screen width, overflow the page and
+ *  make the browser shrink the whole print to fit. Hidden in print. */
+export const PRINT_HIDDEN_CLASS = "yore-print-hidden";
 /** The `<style>` id that keys the document sheet's one-time injection. */
 export const PRINT_STYLE_ID = "yore-print-subtree-style";
 
@@ -183,6 +188,7 @@ html.${doc} .${PRINT_SNAPSHOT_CLASS} {
   left: auto !important;
   top: auto !important;
 }
+html.${doc} .${PRINT_HIDDEN_CLASS} { display: none !important; }
 ${fragmentationCss(`html.${doc} .${target}`)}
 }`;
 }
@@ -203,6 +209,7 @@ export function printSubtreeShadowCss(): string {
 .${path}::before, .${path}::after { display: none !important; }
 .${target} {${TARGET_RELEASE}${COLOR_EXACT}}
 .${target} * {${COLOR_EXACT}}
+.${PRINT_HIDDEN_CLASS} { display: none !important; }
 ${fragmentationCss(`.${target}`)}
 }`;
 }

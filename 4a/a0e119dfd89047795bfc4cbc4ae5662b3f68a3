@@ -1,0 +1,41 @@
+scripts/check-dom-css-boundary.mjs
+  s_75d9b47c5db19c::t_cb7066a6ddec2f 132-133
+shell/system-defaults.ts
+  s_75d9b47c5db19c::t_35bddcb14f874a 30
+  s_75d9b47c5db19c::t_35be17766c5861 46,52,75-79,89,109-115,121,128,135,142,149
+sdk/system/web/internal/system-pages.ts
+  s_75d9b47c5db19c::t_6988e1492f732a 1-23
+sdk/system/apps/internal/native-file-volume.ts
+  s_75d9b47c5db19c::t_9b7b8ecaad7877 6,74,82
+web/welcome-to-yorenet.html
+  s_75d9b47c5db19c::t_2f6fb9863553a9 391
+  s_75d9b47c5db19c::t_adfa059e437cdc 34-35,333,335,354,358-359,363-364,368-369,373-374,378-379,383-384,388-389,393,437
+  s_75d9b47c5db19c::t_20add72ab1d070 82
+  s_75d9b47c5db19c::t_88ad9df50e82ad 1-30,32-33,36-75,78-81,83-123,125-192,197-332,334,336-351,353,355,357,360,362,365,367,370,372,375,377,380,382,385,387,390,394-436,438-453
+  s_75d9b47c5db19c::t_5a101968d2a66c 193-196,352,356,361,366,371,376,381,386
+  s_75d9b47c5db19c::t_eeacb2b7a03ed7 76-77
+  s_75d9b47c5db19c::t_19456ab0bae424 392
+  s_75d9b47c5db19c::t_ec8432ea779051 31,124
+shell/system-defaults.test.ts
+  s_75d9b47c5db19c::t_35bddcb14f874a 86-87,92-93,129-136
+  s_75d9b47c5db19c::t_77e1e782d7f97d 88-91
+  s_75d9b47c5db19c::t_c2e9b0f12d9a62 137
+docs/dom-css-boundary.md
+  s_75d9b47c5db19c::t_cb7066a6ddec2f 65,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4aa0e119dfd89047795bfc4cbc4ae5662b3f68a3",
+  "prompts": {},
+  "sessions": {
+    "s_75d9b47c5db19c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5f8d96e-d69e-4582-8e7f-2366d1f1c62e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,22 +1,24 @@
 // Production Page attachment, driven through the pinned agent-browser CLI.
 // Run prepare(), then `keyboard type 'Typed '`, then finish(). This is browser
 // automation evidence; it does not establish physical HID or OS IME acceptance.
+// prepare() and finish() are renderer-neutral; the native half types the same
+// text with SDL events (scripts/native/page-repros-gpu.test.ts).
 const path = "/Home/Documents/Shared production journey";
 const original = "<P>Original &amp; exact</P>";
 
 async function entry(id) {
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
   return getAllInstanceWindows("page")
     .map(win => getWindowInstance(win, pageWindowInstanceKey))
     .find(value => value?.id === id && !value.win.isClosed());
 }
 
 export async function prepare() {
-  const apps = await import("/sdk/system/apps.ts");
+  const apps = await import("../../sdk/system/apps.ts");
   await apps.quitApp("page");
-  const files = await import("/sdk/system/files.ts");
+  const files = await import("../../sdk/system/files.ts");
   const record = await files.write(path, { type: "page", creator: "page", body: original });
   await (await apps.loadAppModule("page")).openFile({ path });
   const page = await entry(record.id);
@@ -27,8 +29,8 @@ export async function prepare() {
 }
 
 export async function finish(id) {
-  const files = await import("/sdk/system/files.ts");
-  const apps = await import("/sdk/system/apps.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const apps = await import("../../sdk/system/apps.ts");
   const page = await entry(id);
   await page.driver.flushSave();
   const expected = "<p>Typed Original &amp; exact</p>";

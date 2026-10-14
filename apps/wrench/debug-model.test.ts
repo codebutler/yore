@@ -9,6 +9,8 @@ import {
   localsNodes,
   refOfKey,
   stackRows,
+  handleTestStop,
+  stopWhere,
 } from "./debug-model.ts";
 import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 
@@ -146,4 +148,68 @@ test("a runtime class reads as the program's", () => {
   expect(programClassName("Form1__Form_")).toBe("Form1");
   expect(programClassName("Detail__Swap3")).toBe("Detail");
   expect(programClassName("Contact")).toBe("Contact");
+});
+
+describe("Debug Test stops", () => {
+  const FAIL: RunPause = {
+    reason: "error",
+    message: "expect(received).toEqual(expected)\n\nExpected: 801\nReceived: 800",
+    unit: "t1",
+    line: 9,
+    frames: [
+      { index: 0, function: "toEqual(_)", unit: null, line: 40, library: true, variables: [] },
+      {
+        index: 1,
+        function: "test(_,_) block argument",
+        unit: "t1",
+        line: 9,
+        library: false,
+        variables: [],
+      },
+    ],
+    globals: [],
+  };
+  const testNames: Record<string, string> = { t1: "Test1" };
+  function actions(choice: "end" | "debug" | "continue", current = true) {
+    const log: string[] = [];
+    return {
+      log,
+      act: {
+        ask: async (message: string, where: string) => {
+          log.push(`ask:${message.split("\n").at(-1)}|${where}`);
+          return choice;
+        },
+        enterBreak: (p: RunPause) => log.push(`break:${p.line}`),
+        resume: () => log.push("resume"),
+        end: () => log.push("end"),
+        current: () => current,
+      },
+    };
+  }
+
+  test("a breakpoint enters break mode without asking", async () => {
+    const { log, act } = actions("end");
+    await handleTestStop({ ...FAIL, reason: "breakpoint" }, (u) => testNames[u]!, act);
+    expect(log).toEqual(["break:9"]);
+  });
+
+  test("a failing Expect asks the Run-time error sheet with its message first", async () => {
+    const where = "In Test1.test(_,_) block argument at line 9 of Test1.";
+    expect(stopWhere(FAIL, (u) => testNames[u]!)).toBe(where);
+    for (const [choice, then] of [
+      ["debug", "break:9"],
+      ["continue", "resume"],
+      ["end", "end"],
+    ] as const) {
+      const { log, act } = actions(choice);
+      await handleTestStop(FAIL, (u) => testNames[u]!, act);
+      expect(log).toEqual([`ask:Received: 800|${where}`, then]);
+    }
+  });
+
+  test("a sheet answered after the run ended does nothing", async () => {
+    const { log, act } = actions("debug", false);
+    await handleTestStop(FAIL, (u) => testNames[u]!, act);
+    expect(log).toHaveLength(1);
+  });
 });

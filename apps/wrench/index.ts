@@ -82,6 +82,7 @@ import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
 import { preludeForms, preludeSource } from "../../sdk/wren/runtime/prelude.ts";
 import {
+  askRuntimeError,
   startRun,
   type RunOutput,
   type RunDiagnostic,
@@ -90,7 +91,7 @@ import {
   type RunState,
   type WatchValue,
 } from "../../sdk/wren/runtime/runtime.ts";
-import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
+import { createBreakpointStore, handleTestStop, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -1944,6 +1945,8 @@ export function create() {
     const model = entry.tests;
     let begun = false;
     let stopped = false;
+    /** A Run-time error sheet still up when the run ends goes with it. */
+    const sheets = new AbortController();
     try {
       const [{ runTests, testPause }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
@@ -1987,10 +1990,30 @@ export function create() {
           ? {
               debug: {
                 breakpoints: entry.breakpoints.lines.get(),
+                // As a Run's stop: a breakpoint or step enters break mode; a
+                // failing Expect first shows the Run-time error sheet.
                 onPause: (p) => {
                   if (entry.testRun !== mine) return;
-                  entry.pause.set(testPause(p, p.file));
-                  refreshWatches(entry);
+                  const pause = testPause(p, p.file);
+                  void handleTestStop(pause, (unit) => testName(snapshot, unit) || unit, {
+                    ask: (message, where) =>
+                      askRuntimeError({
+                        title: projectTitle(snapshot, entry.path),
+                        message,
+                        where,
+                        parent: entry.win,
+                        signal: sheets.signal,
+                      }),
+                    enterBreak: (at) => {
+                      entry.pause.set(at);
+                      refreshWatches(entry);
+                    },
+                    resume: () => handle.debug?.resume("continue"),
+                    end: () => {
+                      if ("stop" in mine) mine.stop();
+                    },
+                    current: () => entry.testRun === mine && handle.debug?.paused() === p,
+                  });
                 },
               },
             }
@@ -2030,6 +2053,7 @@ export function create() {
       });
     } finally {
       // Never leave the panel saying "Running…".
+      sheets.abort();
       if (begun) model.finish({ passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 });
       if (entry.testRun === mine) {
         entry.testRun = null;

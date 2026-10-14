@@ -269,10 +269,12 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .foreground(foregroundColor(0.6))
     .bindVisible(computed(() => selected.get() !== null && !selected.get()!.result));
   const outputTitle = new Text("Output").style("section").divider();
+  // In a short panel the detail scrolls: the transcript keeps room for a
+  // few lines (it scrolls itself) instead of shrinking to nothing.
   const outputBox = new Box()
     .flexCol()
     .grow()
-    .minH(0)
+    .minH(120)
     .children([outputTitle, output])
     .bindVisible(computed(() => !!selected.get()?.result));
   const detailBody = new Box()
@@ -282,6 +284,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .grow()
     .minH(0)
     .minW(0)
+    .scrollY()
     .children([header, fileLine, notRun, failureBox, outputBox])
     .bindVisible(computed(() => selected.get() !== null));
   const detail = new Box()

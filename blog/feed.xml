@@ -41,6 +41,22 @@
     <content type="text/markdown" src="2026-10-14-printing-page-natively.md"/>
   </entry>
   <entry>
+    <title>The Network That Came With Your Computer</title>
+    <id>2026-10-14-welcome-to-yorenet</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-welcome-to-yorenet.md"/>
+    <published>2026-10-14T04:57:24Z</published>
+    <updated>2026-10-14T04:57:24Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="surf"/>
+    <category term="desktop"/>
+    <category term="web"/>
+    <category term="gecko"/>
+    <summary>A &quot;Welcome to YoreNet&quot; page on the default desktop. It sits where Windows 95 put The Microsoft Network, but it has nothing to sell you. Building it meant learning that Yore had nowhere for a system web page to live, that a seed version bump would have wiped every desktop, and that app links inside Surf pages have never worked.</summary>
+    <link rel="related" href="https://claude.ai/code/session_a5f8d96e-d69e-4582-8e7f-2366d1f1c62e" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-welcome-to-yorenet.md"/>
+  </entry>
+  <entry>
     <title>A tab torn off by a script</title>
     <id>2026-10-14-a-tab-torn-off-by-a-script</id>
     <link rel="alternate" type="text/markdown" href="2026-10-14-a-tab-torn-off-by-a-script.md"/>

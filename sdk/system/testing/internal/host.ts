@@ -3,7 +3,7 @@
 // (sdk/wren/runtime/testing/runner.ts), which sdk/system may not import, so
 // the Wren-facing classes only ever call `currentTest()`, and the runner
 // reaches them through `runInTest`: its own bindings of TestRun and Fake,
-// bound into the test VM alone (runner-bindings.ts), run each member inside
+// bound into the test VM alone (context-bindings.ts), run each member inside
 // the test's context. Nothing is installed page-wide, so every other VM on
 // the page — a script, a droplet, a running app — gets NO_TEST, also while a
 // run is active. `setTestingHost` is for TypeScript tests (and the Help

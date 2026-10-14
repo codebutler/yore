@@ -1,6 +1,7 @@
 // The generated system/testing bindings over a fake runner context: what a
-// Wren test sees of TestRun, TestForm and TestApp before the real runner
-// (runner.ts) installs itself.
+// Wren test sees of TestRun, TestForm and TestApp. The real runner
+// (runner.ts) installs nothing page-wide: it binds context-bound copies of
+// these bindings into the test VM alone (context-bindings.ts).
 
 import { afterEach, expect, test } from "bun:test";
 import { createTestVM, tick } from "../../test-vm.ts";

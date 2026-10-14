@@ -310,9 +310,6 @@ export function applyCodeEditorEdits(
   return chunks.join("");
 }
 
-/** A foldable region: `from` is the line that stays visible (a member's
- *  header), `to` its last line, both 1-BASED. A last line that ends in a
- *  closing bracket keeps that bracket visible (`foo() {…}`). */
 /** A ▶ in the run gutter beside a test, tinted by its last result. */
 export interface CodeEditorTestMark {
   /** The 1-based line the ▶ sits on. */
@@ -321,6 +318,9 @@ export interface CodeEditorTestMark {
   readonly status: "none" | "pass" | "fail" | "skip" | "new";
 }
 
+/** A foldable region: `from` is the line that stays visible (a member's
+ *  header), `to` its last line, both 1-BASED. A last line that ends in a
+ *  closing bracket keeps that bracket visible (`foo() {…}`). */
 export interface CodeEditorFoldRange {
   readonly from: number;
   readonly to: number;

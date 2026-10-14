@@ -1,10 +1,17 @@
 // Chirp — Nostr microblog (over the system Nostr service, sdk/system/nostr.ts). DOM-free lifecycle over the
-// sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive
-// domain model, chirp-window.ts is the small DOM driver for the media
-// <input> + @mention popover.
+// sdk/gui toolkit: view.ts builds the main pager window, compose-view.ts the
+// New Chirp / Re: / Quote: windows this module mounts, store.ts owns the
+// reactive domain model, chirp-window.ts holds the profile and settings
+// dialogs and the composer's file picker + @mention popover.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import {
+  mountToolkitWindow,
+  onWindowClose,
+  toolkitApp,
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -18,6 +25,7 @@ import {
 import { decodeNpubOrHex, parseNostrUri, watchDms } from "../../sdk/system/nostr.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
+import { buildComposeView, composeLabel, type ComposeRequest } from "./compose-view.ts";
 
 const APP_ID = "chirp";
 const TRAY_ID = "chirp";
@@ -64,6 +72,39 @@ export function create(context: AppFactoryContext) {
     cleanups.push(() => void dms.then((sub) => sub.cancel()));
   }
 
+  // Posting, replying and quoting each pop out a small window of their own,
+  // the way an IM opens one. They belong to the app, so quitting sweeps them.
+  let composeSeq = 0;
+  async function openCompose(request: ComposeRequest): Promise<void> {
+    const seq = ++composeSeq;
+    let winRef: Window | null = null;
+    const { win, value } = await mountToolkitWindow(
+      {
+        app: APP_ID,
+        title: "chirp:compose:" + seq,
+        label: composeLabel(store, request),
+        minimized: true,
+        isolated: true,
+        width: 360,
+        height: request.kind === "new" ? 250 : 290,
+        minWidth: 280,
+        minHeight: 200,
+      },
+      (window) =>
+        buildComposeView(window, {
+          store,
+          request,
+          onDone: () => {
+            if (winRef) void closeWindow(winRef);
+          },
+        }),
+    );
+    winRef = win;
+    onWindowClose(win, () => value?.dispose());
+    showWindowGroup(win);
+    setTimeout(() => value?.focus(), 80);
+  }
+
   const app = toolkitApp<ChirpViewHandle>(
     context,
     {
@@ -73,12 +114,15 @@ export function create(context: AppFactoryContext) {
       singleton: true,
       minimized: true,
       hideOnClose: true,
-      width: 460,
+      width: 410,
       height: 600,
-      minWidth: 360,
+      // The six tabs, Find and Me pinned at the end, fit from ~396px (measured
+      // with a one-digit Mentions badge); 400 leaves room for two digits.
+      // Narrower, the trailing tabs would fold into the strip's » menu.
+      minWidth: 400,
       minHeight: 420,
     },
-    (window) => buildChirpView(window, { store }),
+    (window) => buildChirpView(window, { store, compose: (request) => void openCompose(request) }),
     {
       async onShow(view) {
         ensureTray(() => {

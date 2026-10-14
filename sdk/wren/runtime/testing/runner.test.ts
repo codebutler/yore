@@ -995,3 +995,98 @@ Testie.test("Main") {|it| it.should("refuse") { TestRun.start() } }
   );
   expect(none[0]!.failure?.message).toContain("TestRun.start(): the program showed no window.");
 }, 20000);
+
+test("a closed program's timers stop at once: advance after close fires nothing", async () => {
+  const p = blankProject();
+  const doc = setCode(
+    p.forms[0]!.doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Closed") {|it|
+  it.should("tick while open") {
+    TestRun.start().advance(100)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(true)
+  }
+  it.should("not tick once closed") {
+    var f = TestRun.start()
+    f.close()
+    Fake.clock.advance(500)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(false)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["tick while open", "pass", undefined],
+    ["not tick once closed", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a code-built window hears press at its root; a form with a window open has not ended", async () => {
+  const p = blankProject();
+  const doc = setCode(
+    p.forms[0]!.doc,
+    `import "gui/form" for Form
+import "gui/toolkit" for Window, Box
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    Window.new().title("Side").setBodySize(100, 60).children([Box.new()])
+      .onKeyStroke {|e| Files.writeText("/Home/key.txt", "%(e.kind) %(e.key)") }
+      .show()
+  }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Mixed") {|it|
+  it.should("keep the program while its window is open") {
+    var f = TestRun.start()
+    f.close()
+    Expect.value(TestRun.start()).toBe(f)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const windowed = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/toolkit" for Window, Box
+import "system/files" for Files
+class Main {
+  static run() {
+    Window.new().title("Keys").setBodySize(100, 60).children([Box.new()])
+      .onKeyStroke {|e| Files.writeText("/Home/key.txt", "%(e.kind) %(e.key)") }
+      .show()
+  }
+}
+`,
+  );
+  const pressed = await runWren(
+    windowed,
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Keys") {|it|
+  it.should("hear the key") {
+    TestRun.start().press("Escape")
+    Expect.value(Fake.files.read("/Home/key.txt")).toEqual("up Escape")
+  }
+}
+`,
+  );
+  expect(pressed.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 20000);

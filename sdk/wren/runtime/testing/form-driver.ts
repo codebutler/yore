@@ -175,7 +175,9 @@ function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
       },
     });
   return {
-    name: window.getTitle(),
+    get name() {
+      return window.getTitle();
+    },
     lookup() {
       throw new Error(NO_NAMED_CONTROLS);
     },
@@ -188,7 +190,9 @@ function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
     pointer: refuse,
     async press(name, modifiers = {}) {
       // At its root: the window's own key handlers hear it (a focused
-      // widget inside is the program's to reach through its own API).
+      // widget inside is the program's to reach through its own API). The
+      // physical `code` is the key itself ("Escape", "a"), not a layout
+      // code ("KeyA"), and no keyCode is sent.
       await actOn(host, `press ${name}`, () => key("down", name, modifiers));
       await actOn(host, `press ${name}`, () => key("up", name, modifiers));
     },

@@ -336,6 +336,11 @@ export interface ProgramHostOptions extends TestRunOptions {
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
+  /** End the program, as runtime.ts does, once a step leaves it with no
+   *  form shown and no window open (`hasEnded`): its timers stop then, so a
+   *  closed program does nothing further. Off by default: a test of a
+   *  program that never shows a window still runs its timers. */
+  readonly endWhenClosed?: boolean;
   /** The program's lifetime: aborting it ends the host — one still booting
    *  tears down as soon as it can (a startup parked in a host call at
    *  once) and its start rejects; one already running is disposed. A
@@ -1156,6 +1161,11 @@ export async function startProgramHost(
     const shown = windows[index];
     return !!shown && !shown.closed && shown.window.isVisible();
   };
+  /** No form shown and no window code showed still open. */
+  const hasEnded = (): boolean => visible.size === 0 && !windows.some((_, i) => windowOpen(i));
+  /** Started: from here a step that closes the last form and window ends
+   *  the program (`endWhenClosed`). */
+  let booted = false;
   // Only this program's windows: the page's presenter (the desktop's, or an
   // earlier host's) keeps every other program's, and is put back when the
   // host goes. With none (a bun test) the host takes every window, as the
@@ -1408,6 +1418,9 @@ export async function startProgramHost(
       const done = await Promise.all(runs.splice(0));
       rc ||= done.find((r) => r !== 0) ?? 0;
     }
+    // What just settled closed the last form and window: the program has
+    // ended, and nothing it armed fires again (detach is idempotent).
+    if (opts.endWhenClosed && booted && hasEnded()) fakes.timers.detach(timerHost);
     return rc;
   }
 
@@ -1491,6 +1504,7 @@ export async function startProgramHost(
     // (none: a program with no forms).
     const startId = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]?.id;
     startupName = startId === undefined ? null : forms.get(startId)!.doc.form.name;
+    booted = true;
     if (signal?.aborted) throw stoppedError();
   } catch (e) {
     await teardown();
@@ -1581,9 +1595,7 @@ export async function startProgramHost(
       shown.window.setVisibility(false);
       return settled();
     },
-    hasEnded() {
-      return visible.size === 0 && !windows.some((_, i) => windowOpen(i));
-    },
+    hasEnded,
     dispose: teardown,
     messages,
     clipboard,

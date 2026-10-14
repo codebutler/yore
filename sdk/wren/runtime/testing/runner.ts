@@ -544,8 +544,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  VM sharing the file's fakes and answers the startup form's driver (the
    *  same one again later in the test, until the program has ended: then
    *  it boots a fresh one); `TestRun.open(name)` boots it with that form as
-   *  the startup, or shows that form on the program already running. One form is one driver (createFormDriver),
-   *  so one TestForm handle. */
+   *  the startup, or shows that form on the program already running. One
+   *  form is one driver (createFormDriver), so one TestForm handle. A
+   *  program ends when a step closes its last form and window: its timers
+   *  stop at once (`endWhenClosed`), its host goes at the next boot. */
   function testScope(fakes: Fakes, budgetMs: number): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
     // still booting too (its start rejects), so nothing it put in place —
@@ -561,6 +563,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(opts.file ? { file: opts.file } : {}),
         ...(opts.libraries ? { libraries: opts.libraries } : {}),
         ...(form !== undefined ? { startup: { form } } : {}),
+        endWhenClosed: true,
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
       }));
     /** The program gone (bounded: a teardown that hangs does not hold the run). */

@@ -1,0 +1,21 @@
+sdk/wren/language/signature-highlight.test.ts
+  s_6a0096c796d23b::t_916917dc8293d9 403-421
+sdk/wren/language/service.ts
+  s_6a0096c796d23b::t_4830be0e37e1e3 2304-2314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dde9814b6eb682ad4ef6888573b12d2531e8fc49",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

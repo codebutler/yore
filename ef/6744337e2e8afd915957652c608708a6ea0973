@@ -1,0 +1,21 @@
+apps/stickies/stickies-window.ts
+  s_0371c592f1e598::t_ff066b4dd2000c 197-198
+  s_0371c592f1e598::t_8a81c1ad0c3f89 215-221
+  s_0371c592f1e598::t_1510fac142c830 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef6744337e2e8afd915957652c608708a6ea0973",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

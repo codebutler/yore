@@ -1,0 +1,134 @@
+import { describe, expect, test } from "bun:test";
+import { addControl, setCode } from "../form-model.ts";
+import { blankProject, replaceForm } from "../project-model.ts";
+import { wireByName } from "../test-wiring.ts";
+import { startProgramHost } from "./program-host.ts";
+import { createFakes } from "./fakes.ts";
+import { Button } from "../../../gui/toolkit.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
+import {
+  setWindowPresenter,
+  windowPresenter,
+  type WindowShowRequest,
+} from "../../../gui/internal/window-presenter.ts";
+
+// `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
+// runtime's own tests do; Wrench itself wires events explicitly.
+function project() {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    id: "c_b",
+    name: "go",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "system/dialog" for Dialog
+import "std/time" for Date
+class Form1 is Form {
+  go_Click() { Dialog.alert("now %(Date.now().year)") }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+describe("startProgramHost", () => {
+  test("boots on a worker VM with a watchdog and shared fakes; close() unloads the form", async () => {
+    const fakes = createFakes();
+    fakes.clock.set(Date.UTC(2030, 5, 1));
+    const host = await startProgramHost(project(), {
+      fakes,
+      thread: "worker",
+      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+    });
+    expect(host.shown()).toEqual(["Form1"]);
+    expect(host.startupForm()).toBe("Form1");
+    const formId = host.formId("Form1");
+    expect(host.controlId("go", formId)).toBe("c_b");
+    expect(host.controlId("nope", formId)).toBeNull();
+    expect(host.widget("c_b")).toBeInstanceOf(Button);
+    expect(host.focusedControl()).toBeNull();
+    expect(await host.click("go")).toBe(0);
+    expect(fakes.dialogs.shown()).toEqual(["now 2030"]);
+    expect(host.focusedControl()).toBe("go");
+    // By id too: the control's name is what is recorded.
+    expect(await host.fire("c_b", "Click")).toBe(0);
+    expect(host.focusedControl()).toBe("go");
+    expect(await host.close()).toBe(0);
+    expect(host.shown()).toEqual([]);
+    expect(host.loaded()).toEqual([]);
+    expect(await host.showForm("Form1")).toBe(0);
+    expect(host.shown()).toEqual(["Form1"]);
+    expect(await host.settled()).toBe(0);
+    await host.dispose();
+  });
+
+  test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
+    const p = wireByName(
+      replaceForm(
+        blankProject(),
+        "f_1",
+        setCode(
+          blankProject().forms[0]!.doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  Form_Click() {
+    while (true) {}
+  }
+}
+`,
+        ),
+      ),
+    );
+    const host = await startProgramHost(p, {
+      thread: "worker",
+      watchdog: { budgetMs: 300, onNotResponding: (c) => c.end() },
+    });
+    expect(await host.fire("Form", "Click")).not.toBe(0);
+    await host.dispose();
+  }, 10000);
+
+  test("windows of other programs reach the page's presenter; dispose puts it back", async () => {
+    const seen: WindowShowRequest[] = [];
+    const page = {
+      present(_win: Window, request: WindowShowRequest) {
+        seen.push(request);
+      },
+    };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      const p = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+import "gui/toolkit" for Window
+class Form1 is Form {
+  Form_Click() { Window.new().title("Mine").show() }
+}
+`,
+          ),
+        ),
+      );
+      const host = await startProgramHost(p);
+      expect(windowPresenter()).not.toBe(page);
+      // Another program's window goes to the page.
+      new Window().title("Theirs").show(null, undefined, undefined, { app: "other" });
+      expect(seen.map((r) => r.title)).toEqual(["Theirs"]);
+      // The program's own is the host's.
+      expect(await host.fire("Form", "Click")).toBe(0);
+      expect(host.windows.map((w) => w.request.title)).toEqual(["Mine"]);
+      expect(seen.map((r) => r.title)).toEqual(["Theirs"]);
+      await host.dispose();
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
+  });
+});

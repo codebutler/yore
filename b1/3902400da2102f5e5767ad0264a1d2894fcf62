@@ -1,0 +1,29 @@
+sdk/platform/renderer/linear-gradient.ts
+  s_0371c592f1e598::t_3495187937c6eb 42-75
+  s_0371c592f1e598::t_7f58f2ac5ee1b6 1-41
+sdk/gui/internal/window-frame/application-window.ts
+  s_0371c592f1e598::t_427861d844588b 150-153,155-158,160,177
+  s_0371c592f1e598::t_f82d031409f508 14,154,159
+sdk/platform/renderer/skia-painter.ts
+  s_0371c592f1e598::t_6a8e6ce6d29e3a 9,837-865
+sdk/platform/renderer/skia-titlebar-stripes.test.ts
+  s_0371c592f1e598::t_93258249b65965 1,3-12,14-28,32-47,49-140,142-159,164-190
+  s_0371c592f1e598::t_e7bd78d8dc9c05 141,160-163
+  s_0371c592f1e598::t_d27d666765af2c 2,13,29-31,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b13902400da2102f5e5767ad0264a1d2894fcf62",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

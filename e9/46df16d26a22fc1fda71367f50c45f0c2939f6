@@ -1,0 +1,19 @@
+sdk/platform/drawing/recording-surface.test.ts
+  s_6a0096c796d23b::t_9670ac8bb1a27e 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e946df16d26a22fc1fda71367f50c45f0c2939f6",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,7 +4,11 @@ import type {
   KeySequenceRouteLease,
   RouteAwareKeyboardBroker,
 } from "../../platform/keyboard.ts";
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type {
+  PointerDownReport,
+  WidgetEventResponse,
+  WidgetId,
+} from "../../platform/renderer/types.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
 
 export interface KeyOperationReceipt {
@@ -38,6 +42,32 @@ export interface RootKeyRoute {
     journal: KeyOperationJournal,
   ) => KeyRoutingResult;
   readonly noFocusDefault: (input: KeyInput, response: WidgetEventResponse) => KeyRoutingResult;
+}
+
+/** One mounted root's part in outside-press delivery. */
+export interface OutsidePressRoute {
+  readonly alive: () => boolean;
+  /** This root's widgets that hear presses outside them and are off the path. */
+  readonly outsidePressCandidates: (targetWidgets: readonly WidgetId[]) => readonly WidgetId[];
+  readonly deliverOutsidePress: (id: WidgetId, report: PointerDownReport) => WidgetEventResponse;
+}
+
+/** Tell every candidate in `routes` about one press. Candidates are collected
+ *  before any handler runs: a popup a handler opens on this press is not
+ *  dismissed by it, and a root a handler disposes hears nothing more. */
+export function deliverOutsidePress(
+  routes: Iterable<OutsidePressRoute>,
+  report: PointerDownReport,
+): WidgetEventResponse {
+  const pending: Array<readonly [OutsidePressRoute, WidgetId]> = [];
+  for (const route of routes)
+    if (route.alive())
+      for (const id of route.outsidePressCandidates(report.targetWidgets))
+        pending.push([route, id]);
+  let response: WidgetEventResponse = { type: "ignored" };
+  for (const [route, id] of pending)
+    if (route.alive()) response = mergeResponse(response, route.deliverOutsidePress(id, report));
+  return response;
 }
 
 export interface KeyRoutingResult {
@@ -98,6 +128,8 @@ const aggregate = (primary: unknown, cleanup: readonly unknown[], message: strin
  * shortcut, then the focused renderer's closed legacy default. */
 export class InputRoutingScope {
   readonly focus = new FocusScope<RootKeyRoute>();
+  readonly #outsidePress = new Set<OutsidePressRoute>();
+  #lastPress: number | null = null;
   #lead: RootKeyRoute | null = null;
   #leadRevision = 0;
   readonly #routes = new Set<SequenceRoute>();
@@ -178,6 +210,22 @@ export class InputRoutingScope {
       }),
     );
     return () => this.#retireInvalid(staleRoutes);
+  }
+
+  /** Join outside-press delivery: presses any root reports reach this one. */
+  addOutsidePressRoute(route: OutsidePressRoute): void {
+    this.#outsidePress.add(route);
+  }
+
+  /** One physical pointer-down, from whichever root's renderer saw it. */
+  pointerDown(report: PointerDownReport): WidgetEventResponse {
+    if (report.press === this.#lastPress) return { type: "ignored" };
+    this.#lastPress = report.press;
+    return deliverOutsidePress(this.#outsidePress, report);
+  }
+
+  removeOutsidePressRoute(route: OutsidePressRoute): void {
+    this.#outsidePress.delete(route);
   }
 
   remove(root: RootKeyRoute): void {

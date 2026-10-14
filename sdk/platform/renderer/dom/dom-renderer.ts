@@ -107,6 +107,7 @@ import type {
   WebViewMessage,
   WebViewSandbox,
 } from "../types.ts";
+import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { fileDropActiveCss, paintRecipeCss } from "./recipe-css.ts";
@@ -3929,6 +3930,8 @@ function rect(element: HTMLElement): {
   };
 }
 
+const pointerPresses = new WeakMap<Event, number>();
+
 function respond(event: Event, response: WidgetEventResponse): void {
   if (response.type === "ignored") return;
   if (response.type === "prevent-default" || response.type === "consume") event.preventDefault();
@@ -4359,6 +4362,9 @@ function installEventRouting(
         });
     });
   });
+  // Every tree listens on the document, so one press is reported once per
+  // tree with the same number; shared policy hears it once and tells every
+  // root of the environment.
   const outsidePress = (nativeEvent: Event): void => {
     const pointer = nativeEvent as PointerEvent;
     const path = nativeEvent.composedPath();
@@ -4367,23 +4373,17 @@ function installEventRouting(
       const id = value instanceof Element ? realizedWidgetIds.get(value) : undefined;
       return id === undefined ? [] : [id];
     });
-    const candidates = [...tree.attachments.values()].filter(
-      (candidate) => candidate.interactions.outsidePress && !targetWidgets.includes(candidate.id),
+    let press = pointerPresses.get(nativeEvent);
+    if (press === undefined) pointerPresses.set(nativeEvent, (press = nextPointerPress()));
+    respond(
+      nativeEvent,
+      tree.inputs.pointerDown({
+        press,
+        clientX: pointer.clientX,
+        clientY: pointer.clientY,
+        targetWidgets,
+      }),
     );
-    for (const candidate of candidates) {
-      if (tree.stopped) return;
-      if (!tree.attachments.has(candidate.id)) continue;
-      respond(
-        nativeEvent,
-        tree.events({
-          type: "outside-press",
-          id: candidate.id,
-          clientX: pointer.clientX,
-          clientY: pointer.clientY,
-          targetWidgets,
-        }),
-      );
-    }
   };
   if (installGlobal) {
     document.addEventListener("pointerdown", outsidePress);

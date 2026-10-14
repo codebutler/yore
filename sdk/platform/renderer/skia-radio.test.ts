@@ -55,6 +55,7 @@ function fixture(multipleChecked = false, direct = false, scope?: SemanticGroupS
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),
     wheel: () => false,
     observePointerPress: () => {},
+    pointerDown: () => ({ type: "ignored" }),
     heldKeyOperations: () => [],
     button: () => ({
       handled: false,

@@ -39,6 +39,7 @@ import {
   type ButtonBehaviorState,
 } from "./internal/button-behavior.ts";
 import {
+  deliverOutsidePress,
   installInputRouting,
   inputRoutingScopeFor,
   InputRoutingScope,
@@ -46,6 +47,7 @@ import {
   type KeyOperationReceipt,
   routeTrace,
   type KeyRoutingResult,
+  type OutsidePressRoute,
   type RootKeyRoute,
 } from "./internal/input-routing-scope.ts";
 import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
@@ -113,6 +115,7 @@ import type {
   HostFocusRequestResult,
   HeldKeyOperationReceipt,
   ScrollMetrics,
+  PointerDownReport,
   WheelScrollReport,
 } from "../platform/renderer/types.ts";
 import type {
@@ -2161,7 +2164,7 @@ export class WidgetNode {
 // returns is collected with its node.
 const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
-class MountedRoot<TTarget, TTree> implements RootKeyRoute {
+class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   #childrenSources = new Map<WidgetId, WidgetNode>();
   readonly #editors = new Map<
@@ -2408,6 +2411,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       observePointerPress: (id) => {
         this.#pressAnchor = id;
       },
+      // Every root of the environment hears the press, not just the one the
+      // renderer delivered it to: a menu is its own root.
+      pointerDown: (report) =>
+        this.#inputScope
+          ? this.#inputScope.pointerDown(report)
+          : deliverOutsidePress([this], report),
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
@@ -2429,6 +2438,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#starting = false;
     }
     this.#started = true;
+    this.#inputScope?.addOutsidePressRoute(this);
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
       else this.#inputScope?.selectLead(this);
@@ -3447,6 +3457,32 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   }
 
   alive = (): boolean => this.#started && !this.#stopped;
+
+  outsidePressCandidates = (targetWidgets: readonly WidgetId[]): readonly WidgetId[] => {
+    if (!this.alive()) return [];
+    const ids: WidgetId[] = [];
+    const visit = (node: WidgetNode): void => {
+      if (
+        widgetKernel(node).state.interactions.outsidePress &&
+        !targetWidgets.includes(node.id) &&
+        this.#eligible(node)
+      )
+        ids.push(node.id);
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    return ids;
+  };
+
+  deliverOutsidePress = (id: WidgetId, report: PointerDownReport): WidgetEventResponse =>
+    this.#dispatch({
+      type: "outside-press",
+      id,
+      clientX: report.clientX,
+      clientY: report.clientY,
+      targetWidgets: report.targetWidgets,
+    });
+
   captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
 
   #heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[] {
@@ -5100,6 +5136,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     attempt(() => this.prepareRetirement());
     this.#stopped = true;
+    attempt(() => this.#inputScope?.removeOutsidePressRoute(this));
     attempt(() => this.#inputScope?.remove(this));
     this.#focusRequest = null;
     this.#focusRelease = null;

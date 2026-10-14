@@ -7,6 +7,7 @@
 import { batch, computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
   matchesFilter,
+  type SnapshotEntry,
   type TestFilter,
   type TestResult,
   type TestStatus,
@@ -48,6 +49,12 @@ export interface ExpectedTestFile {
   readonly outline: readonly TestMark[];
 }
 
+/** A snapshot waiting for review, and the row it is in. */
+export interface WaitingSnapshot {
+  readonly rowId: string;
+  readonly entry: SnapshotEntry;
+}
+
 export interface TestsModel {
   readonly phase: ReadSignal<TestRunPhase>;
   /** Declaration order (file, then outline order), narrowed by `filter`. */
@@ -74,6 +81,20 @@ export interface TestsModel {
    *  filtered begin keeps every other failure's mark (whatever `filter`
    *  shows). */
   readonly failureMarks: ReadSignal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>;
+  /** Every snapshot waiting for review (new or different), row by row
+   *  (whatever `filter` shows): what Accept All accepts. */
+  readonly waitingSnapshots: ReadSignal<readonly WaitingSnapshot[]>;
+  /** How many snapshots wait for review. */
+  readonly pendingSnapshots: ReadSignal<number>;
+  /** The user accepted row `rowId`'s snapshot `name` (index.ts has stored
+   *  the picture): it leaves the row, and once no different snapshot is
+   *  left the row passes (its failure, and so its mark, gone) — or stays
+   *  new while a new one is left. */
+  acceptSnapshot(rowId: string, name: string): void;
+  /** The user rejected row `rowId`'s snapshot `name`: its images leave the
+   *  row; the row's status is what the run said (a different one still
+   *  failed; a new one is still new until the next run). */
+  rejectSnapshot(rowId: string, name: string): void;
   /** The status of the test at `path` in `file`, or the worst of the tests
    *  under it for a suite or section (reactive: read it in a computed). */
   statusOf(file: string, path: readonly string[]): TestMarkStatus;
@@ -192,6 +213,37 @@ export function createTestsModel(): TestsModel {
 
   const failureMarks = computed(() => failureMarksOf(all.get()));
 
+  const waitingSnapshots = computed<readonly WaitingSnapshot[]>(() =>
+    all.get().flatMap((r) => (r.result?.snapshots ?? []).map((entry) => ({ rowId: r.id, entry }))),
+  );
+  const pendingSnapshots = computed(() => waitingSnapshots.get().length);
+
+  /** Row `id` with snapshot `name` taken out of its result, its status
+   *  from `status(row, left)`. */
+  const dropSnapshot = (
+    id: string,
+    name: string,
+    status: (row: TestRow, left: readonly SnapshotEntry[]) => TestRowStatus,
+  ) => {
+    const list = all.get();
+    const at = list.findIndex((r) => r.id === id);
+    const row = list[at];
+    const result = row?.result;
+    if (!row || !result?.snapshots?.some((x) => x.name === name)) return;
+    const left = result.snapshots.filter((x) => x.name !== name);
+    const next = status(row, left);
+    const { snapshots: _gone, failure, ...rest } = result;
+    const kept: TestResult = {
+      ...rest,
+      status: next === "pending" || next === "none" ? result.status : next,
+      ...(next === "fail" && failure ? { failure } : {}),
+      ...(left.length ? { snapshots: left } : {}),
+    };
+    const copy = [...list];
+    copy[at] = { ...row, status: next, result: kept };
+    all.set(copy);
+  };
+
   const row = (
     file: string,
     path: readonly string[],
@@ -220,6 +272,18 @@ export function createTestsModel(): TestsModel {
     selectedRow,
     failed,
     failureMarks,
+    waitingSnapshots,
+    pendingSnapshots,
+    acceptSnapshot(id, name) {
+      dropSnapshot(id, name, (row, left) => {
+        if (left.some((x) => x.status === "different")) return row.status;
+        if (left.some((x) => x.status === "new")) return "new-snapshot";
+        return row.status === "fail" || row.status === "new-snapshot" ? "pass" : row.status;
+      });
+    },
+    rejectSnapshot(id, name) {
+      dropSnapshot(id, name, (row) => row.status);
+    },
     statusOf(file, path) {
       let status: TestMarkStatus | null = null;
       for (const r of all.get()) {

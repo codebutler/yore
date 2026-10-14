@@ -22,6 +22,11 @@
 // fakes. The context, the program and the fakes' state last until the
 // test's last interpret — the failed_ that runs afterEach included.
 //
+// A picture snapshot (`Snapshot.of(…).matches(name)`) is drawn by the run's
+// one rasterizer and compared with `snapshots` (snapshots.ts): a new one is
+// written and its test reported `new-snapshot` unless it fails; a
+// different one fails its test. Both ride the result for review.
+//
 // With `debug`, each test VM carries the debugger (stop on errors on): a
 // breakpoint in the test file stops, as does a failing Expect, while the
 // project's code — library lines here — and the program VMs never stop. A
@@ -51,16 +56,22 @@ import {
 } from "../prelude.ts";
 import { projectSource, STARTUP_MAIN, type ProjectDoc } from "../project-model.ts";
 import { resolveLibraries } from "../libraries.ts";
-import type { FormDriver, TestingContext } from "../../../system/testing/internal/host.ts";
+import type {
+  FormDriver,
+  SnapshotComparison,
+  TestingContext,
+} from "../../../system/testing/internal/host.ts";
 import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
+import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   filtersFile,
   matchesFilter,
+  type SnapshotEntry,
   type SuitePlan,
   type TestFailure,
   type TestFilter,
@@ -111,6 +122,9 @@ export interface RunTestsOptions {
   /** Called at once when another run holds the lock: this one starts when
    *  that one ends (or is stopped). */
   readonly onWaiting?: () => void;
+  /** Where picture snapshots are kept (`Snapshot.of(…).matches(name)`):
+   *  absent, a snapshot fails its test. */
+  readonly snapshots?: SnapshotStore;
 }
 
 /** A Problems entry: a compile error, an unresolved library, a reporter
@@ -252,6 +266,8 @@ let runsPending = 0;
 /** One test's TestingContext and what it booted. */
 interface TestScope {
   readonly context: TestingContext;
+  /** The snapshots it took that were new or different, in order. */
+  readonly snapshots: readonly SnapshotEntry[];
   /** End the program it booted (or is booting); idempotent. */
   dispose(): Promise<void>;
 }
@@ -661,7 +677,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             if (outcome.kind === "stopped") return;
             const ms = Math.round(performance.now() - begun);
             if (outcome.kind === "done" && outcome.rc === 0) {
-              report({ file: file.id, path: t.path, status: "pass", ms, output: output.close() });
+              const isNew = scope.snapshots.some((x) => x.status === "new");
+              report({
+                file: file.id,
+                path: t.path,
+                status: isNew ? "new-snapshot" : "pass",
+                ms,
+                output: output.close(),
+                ...snapshotsOf(scope),
+              });
               continue;
             }
             if (outcome.kind !== "done") {
@@ -678,6 +702,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                 ms,
                 failure,
                 output: output.close(),
+                ...snapshotsOf(scope),
               });
               notRun =
                 outcome.kind === "timeout"
@@ -714,6 +739,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
               ms,
               failure,
               output: output.close(),
+              ...snapshotsOf(scope),
             });
           } finally {
             // After the test's last interpret (failed_ ran its afterEach).
@@ -789,8 +815,36 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       await ended(gone);
       return null;
     };
+    const snapshots: SnapshotEntry[] = [];
     const context: TestingContext = {
       fakes,
+      async snapshot(frame, name): Promise<SnapshotComparison> {
+        const store = opts.snapshots;
+        if (!store) throw new Error("Snapshots need a project to keep them in.");
+        checkSnapshotName(name);
+        const size = { width: frame.width, height: frame.height };
+        const image = await raster.rasterize(frame.commands, size, "light");
+        const found = await matchSnapshot(store, raster, name, image);
+        if (found.status !== "match")
+          snapshots.push({
+            name,
+            status: found.status,
+            expected: found.expected,
+            actual: found.actual,
+            diff: found.diff,
+            differing: found.differing,
+          });
+        return {
+          status: found.status,
+          differing: found.differing,
+          width: found.actual.width,
+          height: found.actual.height,
+          expected: found.expected && {
+            width: found.expected.width,
+            height: found.expected.height,
+          },
+        };
+      },
       async start(): Promise<FormDriver> {
         const host = (await running()) ?? (await boot());
         // A Main.run() startup has no startup form: the first form it
@@ -811,6 +865,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     };
     return {
       context,
+      snapshots,
       dispose() {
         lifetime.abort();
         // Ended either way: a running program is disposed by the abort, a
@@ -819,6 +874,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         return (disposing ??= booting ? ended(booting) : Promise.resolve());
       },
     };
+  }
+
+  /** A test's new and different snapshots, as its result carries them
+   *  (nothing when there are none). */
+  function snapshotsOf(scope: TestScope): { snapshots?: readonly SnapshotEntry[] } {
+    return scope.snapshots.length ? { snapshots: [...scope.snapshots] } : {};
   }
 
   /** The stack frames in the test file, innermost first, as a failure's

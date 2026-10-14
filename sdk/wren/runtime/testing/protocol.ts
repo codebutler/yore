@@ -41,6 +41,36 @@ export interface TestResult {
   /** Every line written while the test ran (its afterEach included), in
    *  order, verbatim: an empty System.print() is an empty line. */
   readonly output: readonly TestOutputLine[];
+  /** Every picture snapshot the test took that was new or differed from
+   *  its stored one, in the order taken (absent when none): what the Tests
+   *  panel reviews. A matching snapshot leaves nothing here. */
+  readonly snapshots?: readonly SnapshotEntry[];
+}
+
+/** An image a snapshot compares: its pixels (RGBA, 8 bits a channel, not
+ *  premultiplied, row after row) and the same image as PNG bytes. */
+export interface SnapshotImage {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: Uint8Array;
+  readonly png: Uint8Array;
+}
+
+/** One snapshot a test took that needs a look: a `new` one (written as the
+ *  stored picture; nothing to compare) or a `different` one (not written). */
+export interface SnapshotEntry {
+  /** The name the test gave (`matches("empty board")`). */
+  readonly name: string;
+  readonly status: "new" | "different";
+  /** The stored picture; null for a new snapshot. */
+  readonly expected: SnapshotImage | null;
+  /** The picture the test drew. */
+  readonly actual: SnapshotImage;
+  /** Red where the two differ; null for a new snapshot and when the sizes
+   *  differ. */
+  readonly diff: SnapshotImage | null;
+  /** How many pixels differ (0 for a new snapshot and when the sizes differ). */
+  readonly differing: number;
 }
 
 export interface TestFilter {

@@ -17,6 +17,9 @@ import { runTests, testPause } from "./runner.ts";
 import { createFakes } from "./fakes.ts";
 import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
+import type { SnapshotStore } from "./snapshots.ts";
+import { createRasterizer } from "../../../platform/drawing/raster.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
 
 function withScore() {
   const { project, id } = addModule(blankProject());
@@ -1117,12 +1120,17 @@ class Form1 is Form {
   return wireByName(replaceForm(p, "f_1", doc));
 }
 
-async function runWren(project: ProjectDoc, code: string): Promise<TestResult[]> {
+async function runWren(
+  project: ProjectDoc,
+  code: string,
+  extra: Partial<Parameters<typeof runTests>[0]> = {},
+): Promise<TestResult[]> {
   const results: TestResult[] = [];
   await runTests({
     project,
     files: [{ id: "t", name: "T", code }],
     onResult: (r) => results.push(r),
+    ...extra,
   }).done;
   return results;
 }
@@ -1196,7 +1204,7 @@ class Main {
   const shown = await runWren(
     windowed,
     String.raw`import "wren-testie/testie" for Testie, Expect
-import "system/testing" for TestRun
+import "system/testing" for TestRun, Snapshot
 Testie.test("Main") {|it|
   it.should("expose the window") {
     var form = TestRun.start()
@@ -1206,6 +1214,7 @@ Testie.test("Main") {|it|
     form.advance(100)
     Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
     Expect.that { form.paint("canvas1") }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
+    Expect.that { Snapshot.of(form).matches("clock") }.toAbortWith("A window built in code cannot be snapshotted; snapshot its Canvas.")
     form.close()
     Expect.value(form.shown).toBe(false)
     Expect.that { form.press("Escape") }.toAbortWith("press Escape: Clock has closed")
@@ -1594,4 +1603,118 @@ Testie.test("Paint") {|it|
     ["refuse a pixel outside the frame", "fail", "pixel(200, 0) is outside the 200×100 frame"],
     ["refuse a control that is not a Canvas", "fail", 'Form1 has no control "nope"'],
   ]);
+}, 30000);
+
+// Picture snapshots against an in-memory store: new on the first run, a
+// pass on the second, and a changed drawing fails with the different entry
+// (nothing written). The whole form includes its Shape.
+test("Snapshot.of(…).matches: new, then pass, then different; a form snapshot draws its Shape", async () => {
+  const map = new Map<string, Uint8Array>();
+  const snapshots: SnapshotStore = {
+    read: async (name) => map.get(name) ?? null,
+    write: async (name, png) => void map.set(name, png),
+  };
+  const game = (x: number) => {
+    const p = blankProject();
+    let doc = addControl(p.forms[0]!.doc, "Canvas", {
+      rect: { x: 0, y: 0, width: 200, height: 100 },
+      id: "c_1",
+    }).doc;
+    doc = addControl(doc, "Shape", {
+      rect: { x: 220, y: 10, width: 30, height: 30 },
+      id: "c_2",
+    }).doc;
+    return wireByName(
+      replaceForm(p, "f_1", setCode(doc, PAINT_GAME.replace("_x = 10", `_x = ${x}`))),
+    );
+  };
+  const tests = String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Snapshot
+Testie.test("Board") {|it|
+  it.should("look the same") {
+    Snapshot.of(TestRun.start().paint("canvas1")).matches("empty board")
+  }
+  it.should("show the whole form") {
+    Snapshot.of(TestRun.start()).matches("form")
+  }
+}
+`;
+  const first = await runWren(game(10), tests, { snapshots });
+  expect(first.map((r) => [r.status, r.snapshots?.map((x) => [x.name, x.status])])).toEqual([
+    ["new-snapshot", [["empty board", "new"]]],
+    ["new-snapshot", [["form", "new"]]],
+  ]);
+  expect([...map.keys()]).toEqual(["empty board", "form"]);
+  const board = first[0]!.snapshots![0]!;
+  expect([board.actual.width, board.actual.height]).toEqual([200, 100]);
+  expect(board.expected).toBeNull();
+  expect(map.get("empty board")).toEqual(board.actual.png);
+  // The form: its designed size, the window colour where nothing draws, and
+  // the Shape's outline at its place.
+  const form = first[1]!.snapshots![0]!.actual;
+  const px = (x: number, y: number) => [
+    ...form.rgba.subarray((y * form.width + x) * 4, (y * form.width + x) * 4 + 4),
+  ];
+  const window = [...themePalette("light").window.rgb, 255];
+  expect(px(form.width - 1, form.height - 1)).toEqual(window);
+  expect(px(220, 25)).not.toEqual(window);
+  expect(px(235, 25)).toEqual(window);
+  // The board's rectangle (accent) at 1 + 10, 2 + 20.
+  expect(px(13, 24)).toEqual([...themePalette("light").accent.rgb, 255]);
+
+  const second = await runWren(game(10), tests, { snapshots });
+  expect(second.map((r) => [r.status, r.snapshots])).toEqual([
+    ["pass", undefined],
+    ["pass", undefined],
+  ]);
+
+  const stored = new Map(map);
+  const third = await runWren(game(11), tests, { snapshots });
+  expect(third.map((r) => r.status)).toEqual(["fail", "fail"]);
+  const entry = third[0]!.snapshots![0]!;
+  expect(entry.status).toBe("different");
+  expect(entry.differing).toBeGreaterThan(0);
+  expect(entry.expected?.png).toEqual(stored.get("empty board")!);
+  expect(entry.diff).toMatchObject({ width: 200, height: 100 });
+  expect(third[0]!.failure?.message).toBe(
+    `Snapshot "empty board" differs (${entry.differing} pixels) — review it in the Tests panel.`,
+  );
+  expect(map).toEqual(stored);
+}, 60000);
+
+test("Snapshot needs a store and a file name; a size change says both sizes", async () => {
+  const p = blankProject();
+  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+    rect: { x: 0, y: 0, width: 200, height: 100 },
+    id: "c_1",
+  });
+  const project = wireByName(replaceForm(p, "f_1", setCode(placed.doc, PAINT_GAME)));
+  const code = String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun, Snapshot
+Testie.test("S") {|it|
+  it.should("keep it") { Snapshot.of(TestRun.start().paint("canvas1")).matches("board") }
+  it.should("name a file") { Snapshot.of(TestRun.start().paint("canvas1")).matches("a/b") }
+}
+`;
+  const none = await runWren(project, code);
+  expect(none.map((r) => r.failure?.message)).toEqual([
+    "Snapshots need a project to keep them in.",
+    "Snapshots need a project to keep them in.",
+  ]);
+  // A stored picture of another size.
+  const raster = createRasterizer();
+  const small = await raster.encodePng({ width: 2, height: 2, rgba: new Uint8Array(16) });
+  raster.dispose();
+  const map = new Map([["board", small]]);
+  const sized = await runWren(project, code, {
+    snapshots: {
+      read: async (name) => map.get(name) ?? null,
+      write: async (name, png) => void map.set(name, png),
+    },
+  });
+  expect(sized.map((r) => r.failure?.message)).toEqual([
+    'Snapshot "board" is 200×100, expected 2×2 — review it in the Tests panel.',
+    'Snapshot names are file names: "a/b" is not one.',
+  ]);
+  expect(sized[0]!.snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);

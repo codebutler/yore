@@ -85,6 +85,22 @@ export const membersTestFrame = (o: M.TestFrame): ClassImpl<typeof D.TestFrame> 
   };
 };
 export const wrapTestFrame = handleClass(D.TestFrame, M.TestFrame, membersTestFrame);
+export const membersSnapshotMatch = (o: M.SnapshotMatch): ClassImpl<typeof D.SnapshotMatch> => {
+  return {
+    props: {},
+    methods: {
+      matches: async (a, _c) => {
+        await o.matches(a.name);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapSnapshotMatch = handleClass(
+  D.SnapshotMatch,
+  M.SnapshotMatch,
+  membersSnapshotMatch,
+);
 export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
   return {
     props: {},
@@ -201,6 +217,19 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.TestForm, {}),
   constructorsOf(D.TestFrame, {}),
+  implement(D.Snapshot, {
+    statics: {
+      of: (a, _c) => {
+        const r = M.Snapshot.of(
+          wrapTestFrame.is(a.target)
+            ? wrapTestFrame.unwrap(a.target)
+            : wrapTestForm.unwrap(a.target),
+        );
+        return wrapSnapshotMatch.wrap(r);
+      },
+    },
+  }),
+  constructorsOf(D.SnapshotMatch, {}),
   constructorsOf(D.TestApp, {}),
   implement(D.Fake, {
     statics: {},

@@ -11,6 +11,7 @@
 // `paint` answers one frame of a Canvas: what its form's Paint handler drew,
 // and its pixels, drawn by the runner's one rasterizer on the first `pixel`
 // asked of that frame (once per frame, however many pixels are read).
+// `snapshot` answers the whole form as one such frame (`formSnapshot`).
 //
 // Not simulated: the toolkit's own key activation. `press` delivers KeyDown
 // and KeyUp to the focused control's (or the form's) handler route only, so
@@ -30,6 +31,9 @@ const windowDriversOf = new WeakMap<ProgramHost, Map<number, FormDriver>>();
 /** What a window code built answers for a control by name (spec deviation
  *  11a): its widgets are the program's own objects, not a form's. */
 const NO_NAMED_CONTROLS = "A window built in code has no named controls; use its widgets' own API.";
+/** What a window code built answers for a snapshot of itself: it has no
+ *  designed controls to compose; its Canvas has a frame of its own. */
+const NO_WINDOW_SNAPSHOT = "A window built in code cannot be snapshotted; snapshot its Canvas.";
 
 /** Drive form `formName` of the running program `host` (the same driver
  *  each time for one host and form). `raster` draws a painted frame's
@@ -198,6 +202,10 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       if (host.hasEnded()) throw new Error(`paint ${name}: ${formName} has closed`);
       return frameData(await host.paintSized(id), raster);
     },
+    async snapshot() {
+      if (host.hasEnded()) throw new Error(`snapshot: ${formName} has closed`);
+      return frameData(await host.formSnapshot(formName), raster);
+    },
     advance: (ms) => advanceOn(host, ms),
     async close() {
       await act(`close ${formName}`, () => host.close(formName));
@@ -249,6 +257,9 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     pointer: refuse,
     async paint() {
       throw new Error(NO_NAMED_CONTROLS);
+    },
+    async snapshot() {
+      throw new Error(NO_WINDOW_SNAPSHOT);
     },
     async press(name, modifiers = {}) {
       if (!host.windowOpen(index))

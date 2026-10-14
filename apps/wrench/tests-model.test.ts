@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
 import { createTestsModel, rowId, testMarks, testOutputPlan } from "./tests-model.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import type { SnapshotEntry, SnapshotImage } from "../../sdk/wren/runtime/testing/protocol.ts";
 
 const CODE = `import "wren-testie/testie" for Testie
 Testie.test("Score") {|it, skip|
@@ -155,6 +156,79 @@ describe("tests model", () => {
       // A full run clears them all.
       m.begin(FILES);
       expect(m.failureMarks.get().size).toBe(0);
+    });
+  });
+
+  test("snapshots: pending counted; Accept passes a row once no difference is left; Reject keeps its status", () => {
+    root(() => {
+      const m = createTestsModel();
+      m.begin(FILES);
+      const image = (n: number): SnapshotImage => ({
+        width: 1,
+        height: 1,
+        rgba: new Uint8Array([n, n, n, 255]),
+        png: new Uint8Array([n]),
+      });
+      const different = (name: string): SnapshotEntry => ({
+        name,
+        status: "different",
+        expected: image(1),
+        actual: image(2),
+        diff: image(3),
+        differing: 1,
+      });
+      const fresh = (name: string): SnapshotEntry => ({
+        name,
+        status: "new",
+        expected: null,
+        actual: image(4),
+        diff: null,
+        differing: 0,
+      });
+      m.result({
+        file: "t_1",
+        path: ["Score", "lines", "one"],
+        status: "new-snapshot",
+        ms: 3,
+        output: [],
+        snapshots: [fresh("a"), fresh("b")],
+      });
+      m.result({
+        file: "t_1",
+        path: ["Score", "lines", "four"],
+        status: "fail",
+        ms: 5,
+        output: [],
+        failure: { message: 'Snapshot "c" differs (1 pixel)', line: 3 },
+        snapshots: [fresh("n"), different("c")],
+      });
+      expect(m.pendingSnapshots.get()).toBe(4);
+      const one = rowId("t_1", ["Score", "lines", "one"]);
+      const four = rowId("t_1", ["Score", "lines", "four"]);
+      const row = (id: string) => m.rows.get().find((r) => r.id === id)!;
+      // A new one rejected: its images go, the row stays new.
+      m.rejectSnapshot(one, "a");
+      expect(row(one).status).toBe("new-snapshot");
+      expect(row(one).result?.snapshots?.map((x) => x.name)).toEqual(["b"]);
+      // The last new one accepted: the row passes.
+      m.acceptSnapshot(one, "b");
+      expect(row(one).status).toBe("pass");
+      expect(row(one).result?.snapshots).toBeUndefined();
+      // The different one accepted: the failure and its mark go; the row's
+      // new snapshot still waits, so it is new.
+      expect(m.failureMarks.get().get("t_1")).toHaveLength(1);
+      m.acceptSnapshot(four, "c");
+      expect(row(four).status).toBe("new-snapshot");
+      expect(row(four).result?.failure).toBeUndefined();
+      expect(m.failureMarks.get().size).toBe(0);
+      expect(m.pendingSnapshots.get()).toBe(1);
+      // A name the row does not have changes nothing.
+      const before = m.rows.get();
+      m.acceptSnapshot(four, "nope");
+      expect(m.rows.get()).toBe(before);
+      m.acceptSnapshot(four, "n");
+      expect(row(four).status).toBe("pass");
+      expect(m.pendingSnapshots.get()).toBe(0);
     });
   });
 });

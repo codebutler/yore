@@ -801,19 +801,30 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           ...t.of.filter((x) => x.k === "value" && marker.has(x)),
         ];
         let out = e;
-        for (const alt of order) {
+        // Two handle classes are both objects: each is told by its wrapper.
+        // When nothing but handles is allowed, the one tested last is the
+        // fallback (its unwrap refuses anything else).
+        const handles = t.of.filter((x) => x.k === "handle").length;
+        const onlyHandles = handles === t.of.length && handles > 1;
+        for (const [i, alt] of order.entries()) {
+          if (onlyHandles && i === 0 && alt.k === "handle") {
+            out = toTs(e, { ...alt, optional: false }, cx);
+            continue;
+          }
           if (!coded(alt, cx) && alt.k !== "record") continue;
           const own = marker.get(alt);
           const test =
-            alt.k === "list"
-              ? `Array.isArray(${e})`
-              : alt.k === "value" || alt.k === "record" || alt.k === "handle"
-                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
-                : alt.k === "string"
-                  ? `typeof ${e} === "string"`
-                  : alt.k === "int" || alt.k === "num"
-                    ? `typeof ${e} === "number"`
-                    : null;
+            alt.k === "handle" && handles > 1
+              ? `${wrapperName(alt.cls)}.is(${e})`
+              : alt.k === "list"
+                ? `Array.isArray(${e})`
+                : alt.k === "value" || alt.k === "record" || alt.k === "handle"
+                  ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
+                  : alt.k === "string"
+                    ? `typeof ${e} === "string"`
+                    : alt.k === "int" || alt.k === "num"
+                      ? `typeof ${e} === "number"`
+                      : null;
           if (test) out = `(${test} ? ${toTs(e, { ...alt, optional: false }, cx)} : ${out})`;
         }
         return out;

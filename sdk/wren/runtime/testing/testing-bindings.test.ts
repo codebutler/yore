@@ -37,6 +37,7 @@ test("TestForm.app crosses to Wren and opens another form", async () => {
   const start = driverNamed("Form1");
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    snapshot: () => Promise.reject(new Error("no snapshots here")),
     start: async () => start,
     open: (form) => start.open(form),
   };
@@ -83,6 +84,7 @@ test("testContextBindings: the VM's own test, NO_TEST when none, every static co
     ).toContain("only inside a running test");
     current = {
       fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+      snapshot: () => Promise.reject(new Error("no snapshots here")),
       start: async () => start,
       open: (form) => start.open(form),
     };
@@ -134,6 +136,7 @@ test("TestForm.paint crosses as a TestFrame whose queries are values", async () 
   const start = { ...driverNamed("Form1"), paint: async () => frame } as unknown as FormDriver;
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    snapshot: () => Promise.reject(new Error("no snapshots here")),
     start: async () => start,
     open: async () => start,
   };

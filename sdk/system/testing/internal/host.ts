@@ -44,6 +44,10 @@ export interface FormDriver {
   /** One frame of the named Canvas: its form's Paint handler run with a
    *  painter that records, at the canvas's own size. */
   paint(name: string): Promise<FrameData>;
+  /** The whole form as one frame, at the form's size: its window colour,
+   *  then each shown control's picture (a Canvas's Paint, a Shape's
+   *  figure) at its place, in the designed order. */
+  snapshot(): Promise<FrameData>;
   /** Move the program's clock on: its timers due by then fire, in order. */
   advance(ms: number): Promise<void>;
   close(): Promise<void>;
@@ -88,6 +92,23 @@ export interface TestingContext {
   /** Boot the project with `form` as its startup form and drive it. */
   open(form: string): Promise<FormDriver>;
   readonly fakes: FakeSet;
+  /** Compare `frame` (drawn at 1×, light theme) with the stored snapshot
+   *  `name`: none is stored → it is written (`new`). A new or different
+   *  snapshot is kept with the test's result for review. Throws when the
+   *  name is not a file name or there is nowhere to keep snapshots. */
+  snapshot(frame: FrameData, name: string): Promise<SnapshotComparison>;
+}
+
+/** What comparing one snapshot found (`TestingContext.snapshot`). */
+export interface SnapshotComparison {
+  readonly status: "match" | "new" | "different";
+  /** How many pixels differ (0 when the sizes differ). */
+  readonly differing: number;
+  /** The size of the picture drawn. */
+  readonly width: number;
+  readonly height: number;
+  /** The stored picture's size; null when none was stored. */
+  readonly expected: { readonly width: number; readonly height: number } | null;
 }
 
 let provider: (() => TestingContext | null) | null = null;

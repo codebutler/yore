@@ -41,6 +41,7 @@ import {
   type FakeSet,
   type FormDriver,
   type FrameData,
+  type SnapshotComparison,
   type TestingContext,
 } from "./testing/internal/host.ts";
 import { frameQueries, type FrameQueries } from "./testing/internal/frame.ts";
@@ -60,6 +61,11 @@ export interface DriverModifiers {
 let makeTestForm: (driver: FormDriver) => TestForm;
 let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
+let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
+
+/** Each TestForm's driver and each TestFrame's frame, for `Snapshot.of`. */
+const driverOfForm = new WeakMap<TestForm, FormDriver>();
+const frameOfTestFrame = new WeakMap<TestFrame, FrameData>();
 
 /**
  * Starts the project under test and opens its forms.
@@ -140,7 +146,10 @@ export class TestForm {
   static {
     makeTestForm = (driver) => {
       let form = formOf.get(driver);
-      if (!form) formOf.set(driver, (form = new TestForm(driver)));
+      if (!form) {
+        formOf.set(driver, (form = new TestForm(driver)));
+        driverOfForm.set(form, driver);
+      }
       return form;
     };
   }
@@ -447,7 +456,11 @@ export interface FrameSize {
  */
 export class TestFrame {
   static {
-    makeTestFrame = (frame) => new TestFrame(frame);
+    makeTestFrame = (frame) => {
+      const made = new TestFrame(frame);
+      frameOfTestFrame.set(made, frame);
+      return made;
+    };
   }
 
   private readonly frame: FrameData;
@@ -596,6 +609,107 @@ export class TestFrame {
   get size(): FrameSize {
     return { width: this.frame.width, height: this.frame.height };
   }
+}
+
+/**
+ * Picture snapshots: what a Canvas, or a whole form, draws, compared with a picture the project keeps.
+ *
+ * `Snapshot.of(frame).matches("name")` draws the frame at 1× in the light
+ * theme and compares it with the project's resource `snapshots/name.png`.
+ * When there is none yet it is written and the test is marked new; when the
+ * pictures differ the test fails and the Tests panel shows both for review
+ * (Accept keeps the new one). `Snapshot.of(form)` draws the whole form: its
+ * window colour, then each shown Canvas's Paint and each Shape at its place,
+ * in the designed order. Not drawn: controls a Row or Column lays out or a
+ * container holds in a pane (a SplitView's, a TabbedPane's), and the parts
+ * inside a UserControl.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun, Snapshot
+ * if (false) {
+ *   var form = TestRun.start()
+ *   Snapshot.of(form.paint("board")).matches("empty board")
+ *   Snapshot.of(form).matches("start screen")
+ * }
+ * ```
+ */
+export class Snapshot {
+  private constructor() {}
+
+  /**
+   * A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to compare with `matches`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun, Snapshot
+   * if (false) Snapshot.of(TestRun.start()).matches("start screen")
+   * ```
+   */
+  static of(target: TestFrame | TestForm): SnapshotMatch {
+    // Read now, while the call is the test's (`runInTest`): `matches` runs
+    // later, outside it.
+    const cx = currentTest();
+    if (target instanceof TestFrame) {
+      const frame = frameOfTestFrame.get(target)!;
+      return makeSnapshotMatch(cx, async () => frame);
+    }
+    const driver = driverOfForm.get(target)!;
+    return makeSnapshotMatch(cx, () => driver.snapshot());
+  }
+}
+
+/**
+ * A picture a test compares with a stored snapshot (`Snapshot.of`).
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun, Snapshot
+ * if (false) Snapshot.of(TestRun.start()).matches("start screen")
+ * ```
+ *
+ * @wren-handle
+ */
+export class SnapshotMatch {
+  static {
+    makeSnapshotMatch = (cx, picture) => new SnapshotMatch(cx, picture);
+  }
+
+  private readonly cx: TestingContext;
+  private readonly picture: () => Promise<FrameData>;
+
+  private constructor(cx: TestingContext, picture: () => Promise<FrameData>) {
+    this.cx = cx;
+    this.picture = picture;
+  }
+
+  /**
+   * Compares the picture with the project's snapshot `name`: none yet → it is stored and the test is marked new; different → the test fails, for review.
+   *
+   * `name` is a file name: no slash. The snapshot is the project's resource
+   * `snapshots/name.png`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun, Snapshot
+   * if (false) Snapshot.of(TestRun.start().paint("board")).matches("empty board")
+   * ```
+   */
+  async matches(name: string): Promise<void> {
+    const found = await this.cx.snapshot(await this.picture(), name);
+    if (found.status !== "different") return;
+    throw new Error(snapshotDifference(name, found));
+  }
+}
+
+/** Why a snapshot differs, as the failing test says it. */
+function snapshotDifference(name: string, found: SnapshotComparison): string {
+  const quoted = JSON.stringify(name);
+  const { expected } = found;
+  if (expected && (expected.width !== found.width || expected.height !== found.height))
+    return `Snapshot ${quoted} is ${found.width}×${found.height}, expected ${expected.width}×${expected.height} — review it in the Tests panel.`;
+  const pixels = `${found.differing} ${found.differing === 1 ? "pixel" : "pixels"}`;
+  return `Snapshot ${quoted} differs (${pixels}) — review it in the Tests panel.`;
 }
 
 /**

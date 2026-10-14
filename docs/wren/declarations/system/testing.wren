@@ -106,6 +106,22 @@ class TestFrame {
   pixel(x as Int, y as Int) as List(of Num)
 }
 
+// Picture snapshots: what a Canvas, or a whole form, draws, compared with a
+// picture the project keeps.
+class Snapshot {
+  // A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to
+  // compare with `matches`.
+  static of(target as TestForm or TestFrame) as SnapshotMatch
+}
+
+// A picture a test compares with a stored snapshot (`Snapshot.of`).
+class SnapshotMatch {
+  // Compares the picture with the project's snapshot `name`: none yet → it is
+  // stored and the test is marked new; different → the test fails, for
+  // review.
+  matches(name as String)
+}
+
 // The running program a form belongs to.
 class TestApp {
   // Shows the form named `form` in the running program and answers it.

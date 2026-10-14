@@ -7207,6 +7207,18 @@ One frame of a Canvas: what its Paint handler drew in a test.
 - `textAt(_,_)` → `system/testing.TestFrame.textAt` — `textAt(x as Num, y as Num) as String or Null`. The text drawn last over the point x, y, or null when none covers it.
 - `pixel(_,_)` → `system/testing.TestFrame.pixel` — `pixel(x as Int, y as Int) as List(of Num)`. The colour of the pixel at x, y as the frame is drawn in the light theme: [r, g, b, a], each 0 to 255.
 
+## Snapshot (value, import "system/testing")
+
+Picture snapshots: what a Canvas, or a whole form, draws, compared with a picture the project keeps.
+
+- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a whole form, to compare with `matches`.
+
+## SnapshotMatch (class, import "system/testing")
+
+A picture a test compares with a stored snapshot (`Snapshot.of`).
+
+- `matches(_)` → `system/testing.SnapshotMatch.matches` — `matches(name as String)`. Compares the picture with the project's snapshot `name`: none yet → it is stored and the test is marked new; different → the test fails, for review.
+
 ## TestApp (class, import "system/testing")
 
 The running program a form belongs to.

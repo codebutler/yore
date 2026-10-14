@@ -86,14 +86,28 @@ import {
   selfPlacingUserControl,
   type ProjectDoc,
 } from "../project-model.ts";
-import { controlById, slotOf, type ControlSpec, type FormDoc } from "../form-model.ts";
+import {
+  controlById,
+  flowOfControl,
+  outlineTree,
+  slotOf,
+  type ControlSpec,
+  type FormDoc,
+  type OutlineEntry,
+} from "../form-model.ts";
 import { Box, Canvas, type Widget } from "../../../gui/toolkit.ts";
 import { canvasPainting } from "../../../gui/internal/widgets/canvas.ts";
-import { registerSurface, type PictureCommand } from "../../../platform/drawing/surfaces.ts";
+import {
+  registerSurface,
+  replayPicture,
+  type PictureCommand,
+} from "../../../platform/drawing/surfaces.ts";
 import {
   RecordingSurface,
+  replayCommands,
   type PainterCommand,
 } from "../../../platform/drawing/recording-surface.ts";
+import { Drawn, drawnPicture } from "../../../gui/internal/widgets/drawn.ts";
 import type { DrawingSurfaceSize } from "../../../platform/drawing/thread.ts";
 import { fixedBacking } from "../../../gui/internal/widgets/canvas-painting.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
@@ -416,6 +430,14 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** `paint` (by name or id) at the canvas's own size, with that size:
    *  the frame's commands and the painter's width and height. */
   paintSized(name: string): Promise<PaintedFrame>;
+  /** Form `formName` as one frame at its designed size: its window colour,
+   *  then each shown control that draws — a Canvas with a Paint handler
+   *  (its frame, as `paintSized`) or a Shape (its figure at the control's
+   *  size) — clipped to its place, in the designed order (a container
+   *  before what it holds). Not drawn: controls a container lays out (a
+   *  Row, a Column) or holds in a slot (a SplitView's pane), whose places
+   *  are the layout's, and the parts inside a UserControl. */
+  formSnapshot(formName: string): Promise<PaintedFrame>;
   /** End the program: the VM, its timers, its window presenter. */
   dispose(): Promise<void>;
 }
@@ -1459,6 +1481,78 @@ export async function startProgramHost(
     if (rc !== 0) throw new Error(`${name}'s Paint failed: ${errorText()}`);
     return { commands, width, height };
   }
+  async function formSnapshot(formName: string): Promise<PaintedFrame> {
+    const formId = formOf(formName);
+    const doc = forms.get(formId)!.doc;
+    type Placed = {
+      readonly c: TestControl;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+    const placed: Placed[] = [];
+    // Offsets accumulate down the containers; a hidden control hides what
+    // it holds.
+    const walk = (entries: readonly OutlineEntry[], ox: number, oy: number): void => {
+      for (const { control: spec, children } of entries) {
+        const c = all.get(copyObjectId(formId, spec.id));
+        if (!c || c.formId !== formId || rowOfControl.has(c.spec.id)) continue;
+        if (c.instance.get("visible") === false) continue;
+        const w = c.instance.widget;
+        const x = ox + w.getLeft();
+        const y = oy + w.getTop();
+        placed.push({
+          c,
+          x,
+          y,
+          width: w.getWidth() || spec.width,
+          height: w.getHeight() || spec.height,
+        });
+        if (!flowOfControl(spec) && slotOf(spec, undefined) === null) walk(children, x, y);
+      }
+    };
+    walk(
+      outlineTree(doc.controls, (spec) => spec.parent ?? null),
+      0,
+      0,
+    );
+    // Each Canvas's Paint first (each settles what it ran), then what the
+    // others show once that has settled.
+    const frames = new Map<Placed, readonly PainterCommand[]>();
+    for (const at of placed) {
+      const w = at.c.instance.widget;
+      if (w instanceof Canvas && routeOf(formId, at.c.spec.id, "Paint"))
+        frames.set(at, (await paintFrame(at.c.spec.id)).commands);
+    }
+    const rc = await settled();
+    if (rc !== 0) throw new Error(`${formName} could not be drawn: ${errorText()}`);
+    const width = doc.form.width;
+    const height = doc.form.height;
+    const surface = new RecordingSurface({ images: "bytes" });
+    const b = surface.begin(1);
+    b.clear("window");
+    for (const at of placed) {
+      const frame = frames.get(at);
+      const w = at.c.instance.widget;
+      const picture =
+        frame === undefined
+          ? w instanceof Drawn
+            ? drawnPicture(w, at.width, at.height)
+            : w instanceof Canvas
+              ? canvasPainting(w).shownPicture()
+              : null
+          : null;
+      if (frame === undefined && !picture?.length) continue;
+      b.save();
+      b.translate(at.x, at.y);
+      b.clipRect(0, 0, at.width, at.height, false);
+      if (frame !== undefined) replayCommands(b, frame);
+      else replayPicture(b, picture!);
+      b.restore();
+    }
+    return { commands: surface.end(1), width, height };
+  }
   async function settled(): Promise<number> {
     let rc = 0;
     while (runs.length) {
@@ -1693,6 +1787,7 @@ export async function startProgramHost(
     },
     paint: async (name, size) => (await paintFrame(name, size)).commands,
     paintSized: (name) => paintFrame(name),
+    formSnapshot,
     async frame(nameOrId, elapsed, size) {
       const [c, name] = canvasControl(nameOrId);
       clockMs += elapsed * 1000;

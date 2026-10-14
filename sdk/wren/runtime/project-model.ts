@@ -573,7 +573,9 @@ export type ProjectResource =
   | { readonly name: string; readonly text: string; readonly base64?: never }
   | { readonly name: string; readonly base64: string; readonly text?: never };
 
-function resourceName(name: string): boolean {
+/** Whether `name` is a resource path a project may hold: relative, its
+ *  parts separated by "/", none empty, `.` or `..`, and no backslash. */
+export function isResourceName(name: string): boolean {
   const parts = name.split("/");
   return (
     !!name && !name.includes("\\") && parts.every((part) => !!part && part !== "." && part !== "..")
@@ -595,7 +597,7 @@ export function parseProjectResources(raw: unknown): ProjectResource[] {
     const at = `resources[${i}]`;
     if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
     const name = str(entry.name, `${at}.name`);
-    if (!resourceName(name))
+    if (!isResourceName(name))
       throw new FormParseError(`${at}.name is not a relative resource path.`);
     if (resourceNames.has(name)) throw new FormParseError(`Two resources are named "${name}".`);
     const hasText = entry.text !== undefined;
@@ -1259,10 +1261,14 @@ function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Project
   return changed ? { ...p, tests } : p;
 }
 
+/** The resources that hold a project's test snapshots start with this
+ *  (`snapshots/empty board.png`). */
+export const SNAPSHOT_PREFIX = "snapshots/";
+
 /** What a made app carries: the project without its tests and their
  *  snapshot resources (`snapshots/…`). */
 export function withoutTests(p: ProjectDoc): ProjectDoc {
-  const resources = p.resources?.filter((r) => !r.name.startsWith("snapshots/"));
+  const resources = p.resources?.filter((r) => !r.name.startsWith(SNAPSHOT_PREFIX));
   return { ...p, tests: [], ...(p.resources ? { resources } : {}) };
 }
 

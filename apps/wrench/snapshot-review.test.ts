@@ -1,0 +1,134 @@
+import { expect, test } from "bun:test";
+import { root } from "../../sdk/std/signal.ts";
+import { blankProject, projectResource } from "../../sdk/wren/runtime/project-model.ts";
+import type { SnapshotEntry, SnapshotImage } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import { createProjectStore } from "./project-store.ts";
+import { projectSnapshots, snapshotReview } from "./snapshot-review.ts";
+import { createTestsModel, rowId } from "./tests-model.ts";
+
+const CODE = `import "wren-testie/testie" for Testie
+Testie.test("Board") {|it|
+  it.should("one") {}
+  it.should("two") {}
+}
+`;
+
+const image = (n: number): SnapshotImage => ({
+  width: 1,
+  height: 1,
+  rgba: new Uint8Array([n, n, n, 255]),
+  png: new Uint8Array([n]),
+});
+
+test("the run's store is the project's snapshots/ resources, read live", async () => {
+  const store = createProjectStore(blankProject());
+  const snapshots = projectSnapshots(store);
+  expect(await snapshots.read("board")).toBeNull();
+  await snapshots.write("board", new Uint8Array([1, 2]));
+  expect(projectResource(store.snapshot(), "snapshots/board.png")).toEqual(new Uint8Array([1, 2]));
+  expect(await snapshots.read("board")).toEqual(new Uint8Array([1, 2]));
+  // Kept while the program runs; refused (the test fails with why) on a
+  // read-only peer.
+  store.running.set(true);
+  await snapshots.write("other", new Uint8Array([3]));
+  store.running.set(false);
+  store.readOnly.set(true);
+  await expect(snapshots.write("third", new Uint8Array([4]))).rejects.toThrow("read only");
+});
+
+test("Accept stores a different picture and passes the row; Reject of a new one removes it", () => {
+  root(() => {
+    const store = createProjectStore(blankProject());
+    const tests = createTestsModel();
+    const review = snapshotReview(store, tests);
+    // The run stored the new one and left the different one's old picture.
+    expect(store.addResource("snapshots/fresh.png", image(4).png)).toBeNull();
+    expect(store.addResource("snapshots/board.png", image(1).png)).toBeNull();
+    tests.begin([{ file: "t", name: "T", outline: testOutline(CODE) }]);
+    const fresh: SnapshotEntry = {
+      name: "fresh",
+      status: "new",
+      expected: null,
+      actual: image(4),
+      diff: null,
+      differing: 0,
+    };
+    const board: SnapshotEntry = {
+      name: "board",
+      status: "different",
+      expected: image(1),
+      actual: image(2),
+      diff: image(3),
+      differing: 1,
+    };
+    tests.result({
+      file: "t",
+      path: ["Board", "one"],
+      status: "new-snapshot",
+      ms: 1,
+      output: [],
+      snapshots: [fresh],
+    });
+    tests.result({
+      file: "t",
+      path: ["Board", "two"],
+      status: "fail",
+      ms: 1,
+      output: [],
+      failure: { message: 'Snapshot "board" differs (1 pixel)', line: 4 },
+      snapshots: [board],
+    });
+    const one = rowId("t", ["Board", "one"]);
+    const two = rowId("t", ["Board", "two"]);
+    const status = (id: string) => tests.rows.get().find((r) => r.id === id)!.status;
+    // A read-only peer cannot: nothing changes.
+    store.readOnly.set(true);
+    expect(review.accept(two, "board")).toContain("read only");
+    expect(status(two)).toBe("fail");
+    store.readOnly.set(false);
+    expect(review.accept(two, "board")).toBeNull();
+    expect(projectResource(store.snapshot(), "snapshots/board.png")).toEqual(image(2).png);
+    expect(status(two)).toBe("pass");
+    expect(review.reject(one, "fresh")).toBeNull();
+    expect(projectResource(store.snapshot(), "snapshots/fresh.png")).toBeNull();
+    expect(status(one)).toBe("new-snapshot");
+    expect(tests.pendingSnapshots.get()).toBe(0);
+  });
+});
+
+test("Accept All accepts every waiting snapshot, the filter notwithstanding", () => {
+  root(() => {
+    const store = createProjectStore(blankProject());
+    const tests = createTestsModel();
+    tests.begin([{ file: "t", name: "T", outline: testOutline(CODE) }]);
+    for (const [test, name] of [
+      ["one", "a"],
+      ["two", "b"],
+    ] as const)
+      tests.result({
+        file: "t",
+        path: ["Board", test],
+        status: "fail",
+        ms: 1,
+        output: [],
+        failure: { message: "differs", line: 3 },
+        snapshots: [
+          {
+            name,
+            status: "different",
+            expected: image(1),
+            actual: image(5),
+            diff: null,
+            differing: 0,
+          },
+        ],
+      });
+    tests.filter.set("one");
+    expect(snapshotReview(store, tests).acceptAll()).toEqual([]);
+    expect(tests.pendingSnapshots.get()).toBe(0);
+    // Removed since the run: stored afresh.
+    expect(projectResource(store.snapshot(), "snapshots/a.png")).toEqual(image(5).png);
+    expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(5).png);
+  });
+});

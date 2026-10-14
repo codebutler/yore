@@ -176,6 +176,7 @@ function fakeDesktop() {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     start: () => Promise.reject(new Error("no project in the examples")),
     open: () => Promise.reject(new Error("no project in the examples")),
+    snapshot: () => Promise.reject(new Error("no project in the examples")),
   };
   setTestingHost(() => exampleContext);
   // A window an example builds and shows goes nowhere: there is no desktop.

@@ -61,6 +61,8 @@ import {
   removeTest as removeTestFrom,
   renameTest as renameTestIn,
   serializeProject,
+  isResourceName,
+  SNAPSHOT_PREFIX,
   setModuleCode as withModuleCode,
   setTestCode as withTestCode,
   testById,
@@ -289,10 +291,16 @@ export interface ProjectStore {
     params?: readonly string[],
   ): Caret | null;
   setInfo(info: Partial<ProjectInfo>): void;
-  /** Replace an embedded resource's bytes and save them with the project. */
+  /** Replace an embedded resource's bytes and save them with the project.
+   *  Null, or why not. A test snapshot (`snapshots/…`) may change while the
+   *  program runs (tests run beside it; the program never reads them). */
   setResource(name: string, bytes: Uint8Array): string | null;
+  /** Add a resource: a plain file name, or a test snapshot's
+   *  `snapshots/<name>`. Null, or why not. */
   addResource(name: string, bytes: Uint8Array): string | null;
-  removeResource(name: string): void;
+  /** Remove a resource. Null, or why not (read only; the program is
+   *  running, unless it is a test snapshot). */
+  removeResource(name: string): string | null;
 
   /** True while a Run is live: forms and the project's shape are locked;
    *  code (forms' and modules') stays editable for Edit and Continue. */
@@ -925,16 +933,18 @@ export function createProjectStore(
     },
     addResource(name, bytes) {
       if (readOnlyFlag.get()) return READ_ONLY;
-      if (runningFlag.get()) return "The program is running. End it to add a resource.";
+      const snapshot = name.startsWith(SNAPSHOT_PREFIX);
+      if (runningFlag.get() && !snapshot)
+        return "The program is running. End it to add a resource.";
       const current = untrack(assemble);
       if ((current.resources ?? []).some((r) => r.name === name))
         return `A resource named ${name} already exists.`;
+      // A plain file name, or a snapshot one folder down (snapshots/x.png).
+      const parts = snapshot ? name.slice(SNAPSHOT_PREFIX.length) : name;
       if (
-        !name ||
-        /[\\/]/.test(name) ||
-        [...name].some((char) => char.charCodeAt(0) < 32) ||
-        name === "." ||
-        name === ".."
+        !isResourceName(name) ||
+        parts.includes("/") ||
+        [...name].some((char) => char.charCodeAt(0) < 32)
       )
         return "Choose a plain resource file name.";
       if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
@@ -948,14 +958,18 @@ export function createProjectStore(
       return null;
     },
     removeResource(name) {
-      if (readOnlyFlag.get() || runningFlag.get()) return;
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get() && !name.startsWith(SNAPSHOT_PREFIX))
+        return "The program is running. End it to remove a resource.";
       const current = untrack(assemble);
       editProject({ ...current, resources: current.resources?.filter((r) => r.name !== name) });
       closeResourceTab(name);
+      return null;
     },
     setResource(name, bytes) {
       if (readOnlyFlag.get()) return READ_ONLY;
-      if (runningFlag.get()) return "The program is running. End it to change a resource.";
+      if (runningFlag.get() && !name.startsWith(SNAPSHOT_PREFIX))
+        return "The program is running. End it to change a resource.";
       const current = untrack(assemble);
       const resources = current.resources ?? [];
       const previous = resources.find((resource) => resource.name === name);

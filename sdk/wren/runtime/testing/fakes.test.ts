@@ -36,6 +36,27 @@ describe("fakes", () => {
     expect(fired).toEqual(["e", "e", "a", "e", "e"]);
   });
 
+  test("advance is bounded by its ms even when 0 ms timers re-arm themselves", async () => {
+    const f = createFakes();
+    const start = f.clock.now();
+    attachTrivial(f);
+    let every = 0;
+    let afters = 0;
+    f.timers.make("every", 0, () => void every++);
+    const rearm = () => {
+      afters++;
+      f.timers.make("after", 0, rearm);
+    };
+    f.timers.make("after", 0, rearm);
+    const settled = f.clock.advance(100).then(() => "done");
+    const timeout = new Promise((r) => setTimeout(() => r("hung"), 2000));
+    expect(await Promise.race([settled, timeout])).toBe("done");
+    expect(f.clock.now() - start).toBe(100);
+    // A 0 ms timer never fires twice at one instant: at most once per ms.
+    expect(every).toBe(100);
+    expect(afters).toBe(100);
+  });
+
   test("a timer enabled again counts its interval from then, with no catch-up", async () => {
     const f = createFakes();
     const start = f.clock.now();

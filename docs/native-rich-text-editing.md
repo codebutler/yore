@@ -4152,10 +4152,12 @@ offset so it fails once the patch lands.
   native desktop now sets the shortcut platform as the browser shell does.
 - **Box 6, Skia form controls**: the Select recipe is realized natively
   (`SELECT_DEFAULTS`: its frame, the caret's right padding, hover and focus),
-  and so are text fields and areas, with the look the browser actually paints:
-  the base sheet's `input[type=text]`/`textarea` rule outranks the `input`
-  recipe's own declarations and frames bare fields too (`TEXT_FIELD_DEFAULTS`;
-  the recipe adds only a darker focus border). The caret also exposed a layout
+  and so are text fields and areas. #1666 (merged into 3d) made the recipe
+  sheet project `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS`, which
+  now outrank the layered base sheet (measured in Chromium: an `input`-recipe
+  field computes 16px, 8px side padding, 26px tall); a bare field has no
+  recipe rule, so the base sheet's `input[type=text]`/`textarea` rule frames
+  it, which Skia reproduces with `BARE_FIELD_DEFAULTS`. The caret also exposed a layout
   bug: Skia resolved an absolute box's percentage offset against the content
   box; Yoga now resolves it, against the padding box as CSS does. A native
   text field now takes its inset from its padding (the editor's own 6/4px

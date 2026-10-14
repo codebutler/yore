@@ -613,6 +613,25 @@ export const TEXT_AREA_DEFAULTS = {
   focused: { border: FIELD_BORDER, outline: FIELD_RING },
 } as const satisfies WidgetRecipeDefaults;
 
+/** A bare text field or area (`bare-input`) as the browser paints one: no
+ *  recipe rule, so the base sheet's form-control rule (`input[type=text]`,
+ *  `textarea`) frames it, rings it while focused and dims it disabled. A
+ *  caller that wants no frame (SearchField) clears it explicitly. */
+export const BARE_FIELD_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    padding: { top: 4, right: 6, bottom: 4, left: 6 },
+  },
+  paint: {
+    border: FIELD_BORDER,
+    background: { token: "input" },
+    foreground: { token: "foreground", opacity: 0.9 },
+    typography: { family: "ui", size: 14, letterSpacing: 0.03 },
+  },
+  focused: { outline: FIELD_RING },
+  disabled: { opacity: 0.55, cursor: "not-allowed" },
+} as const satisfies WidgetRecipeDefaults;
+
 /** A drop-down list's button (`Select`); the caret is its own child. */
 export const SELECT_DEFAULTS = {
   layout: {
@@ -881,7 +900,10 @@ export function resolveWidgetStyle(
   context: WidgetPaintContext = {},
   base?: { readonly layout?: LayoutState; readonly paint?: PaintState },
 ): { layout: LayoutState; paint: PaintState } {
-  const defaults = recipeDefaults(paint.recipe, context.multiline);
+  const defaults =
+    paint.recipe === "bare-input" && (context.kind === "text-field" || context.kind === "text-area")
+      ? BARE_FIELD_DEFAULTS
+      : recipeDefaults(paint.recipe, context.multiline);
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,

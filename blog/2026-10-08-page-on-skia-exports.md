@@ -123,6 +123,16 @@ padding twice because the editor inside added its own 6px inset on top of
 the field's. Now the fields take their padding from layout, centre a single
 line, and draw their placeholder.
 
+Main got there at the same time. #1666 landed typed `input` and `select`
+recipes of its own while this branch was in review, and the merge had 29
+conflicting hunks over the same few lines: both sides had replaced the
+editor's hard-coded 6px with a field inset, under different names. Main's
+recipes won, with this branch's placeholder and bare-field frame added on
+top, and one measurement settled which numbers were right. Before #1666 the
+base sheet's `input[type=text]` rule outranked the recipe; after it, the
+recipe sheet does, and a Chromium field computes 16px type in a 26px box.
+The look "the browser actually paints" had moved under the branch.
+
 The Select's chevron also sat in the wrong place. It is positioned with
 percentages, and the native layout ignored percentage offsets. Yoga has
 them (`setPositionPercent`), resolved against the padding box as in CSS;

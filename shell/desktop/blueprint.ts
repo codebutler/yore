@@ -147,7 +147,10 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     const { width, height } = environment.services.geometry.read();
     root.w(width).h(height);
     if (picture && failedPath !== picture.spec.path) {
-      picture.image.w(width).h(height);
+      // Re-asking for the file's URL keeps a /Home picture's object URL
+      // alive (the VFS revokes one left unasked for 5 minutes); for the same
+      // URL nothing reloads.
+      picture.image.w(width).h(height).file(picture.spec.path);
       for (const box of lines) box.dispose();
       lines = [];
       root.replaceChildren([picture.image]);

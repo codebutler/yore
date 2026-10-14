@@ -27,8 +27,8 @@ like, and into several spots where a "working" first pass was actually wrong.
 A desktop picture setting needs pictures to pick from, so the first real
 question was what the stock set should be. My first pitch was a tasteful
 public-domain art bundle: Hokusai's *Great Wave*, the Flammarion engraving, a
-Hiroshige print. The direction came back to make them era-appropriate, with
-the Space Shuttle and its contemporaries. That's a much better fit for a
+Hiroshige print. The brief shifted to photographs from the Shuttle years
+instead. That's a much better fit for a
 desktop that imagines a different timeline. In 1995 the default wallpaper on
 your new PC might well have been Columbia on the pad under xenon searchlights.
 

@@ -41,6 +41,23 @@
     <content type="text/markdown" src="2026-10-14-printing-page-natively.md"/>
   </entry>
   <entry>
+    <title>Chirp, as a Pager</title>
+    <id>2026-10-14-chirp-pager</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-chirp-pager.md"/>
+    <published>2026-10-14T05:27:52Z</published>
+    <updated>2026-10-14T05:27:52Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="chirp"/>
+    <category term="nostr"/>
+    <category term="design"/>
+    <category term="toolkit"/>
+    <category term="mockups"/>
+    <summary>Chirp&#39;s redesign took four rounds of HTML mockups before any code. The first took the AIM metaphor too literally. The second mixed up posting with switching views. The third put Find right beside the compose line. What shipped is a narrow pager window: a &quot;What&#39;s happening?&quot; line that opens its own compose window, icon tabs with Find pinned to the right, and a breadcrumb band for threads and profiles. Along the way the toolkit&#39;s tab strip learned about glyphs, and a name bug that had always been there surfaced.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1675" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-chirp-pager.md"/>
+  </entry>
+  <entry>
     <title>The Network That Came With Your Computer</title>
     <id>2026-10-14-welcome-to-yorenet</id>
     <link rel="alternate" type="text/markdown" href="2026-10-14-welcome-to-yorenet.md"/>

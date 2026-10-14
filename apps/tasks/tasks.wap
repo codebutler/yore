@@ -112,13 +112,33 @@ forms:
           text: ''
           iconName: minus
           look: tool
+      - id: c_clear
+        type: Button
+        name: clearButton
+        parent: c_toolbar
+        width: 88
+        height: 26
+        tabIndex: 4
+        handlers:
+          Click: clearClick
+        props:
+          text: Clear Done
+          look: tool
+      - id: c_toolbarspacer
+        type: Spacer
+        name: toolbarSpacer
+        parent: c_toolbar
+        width: 8
+        height: 26
+        props:
+          widthSizing: fill
       - id: c_filters
         type: Segmented
         name: filterTabs
-        parent: c_body
-        width: 420
-        height: 29
-        tabIndex: 4
+        parent: c_toolbar
+        width: 206
+        height: 26
+        tabIndex: 5
         handlers:
           Change: filterChanged
         props:
@@ -127,15 +147,14 @@ forms:
             Today
             Upcoming
             Done
-          variant: tabs
-          widthSizing: fill
+          variant: pill
       - id: c_tasklist
         type: ListView
         name: taskList
         parent: c_body
         width: 420
         height: 389
-        tabIndex: 5
+        tabIndex: 6
         handlers:
           Change: selectionChanged
           ItemDoubleClick: taskDoubleClick
@@ -148,7 +167,7 @@ forms:
         parent: c_body
         width: 420
         height: 26
-        tabIndex: 6
+        tabIndex: 7
         props:
           widthSizing: fill
       - id: c_status
@@ -157,7 +176,7 @@ forms:
         parent: c_footer
         width: 220
         height: 20
-        tabIndex: 7
+        tabIndex: 8
         props:
           text: No tasks
           widthSizing: fill
@@ -167,21 +186,9 @@ forms:
         parent: c_footer
         width: 72
         height: 20
-        tabIndex: 8
+        tabIndex: 9
         props:
           text: ''
-      - id: c_clear
-        type: Button
-        name: clearButton
-        parent: c_footer
-        width: 108
-        height: 20
-        tabIndex: 9
-        handlers:
-          Click: clearClick
-        props:
-          text: Clear Done
-          look: ghost
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/toolkit" for Button, Checkbox, PressSample
@@ -202,7 +209,7 @@ forms:
           removeButton.ariaLabel("Remove selected task")
           removeButton.tooltip("Remove selected task")
           this.background = Color.window
-          filterTabs.variant("tabs").value("All")
+          filterTabs.variant("pill").value("All")
           _store.start()
           _store.onChange { refresh_() }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})

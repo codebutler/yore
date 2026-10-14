@@ -1,0 +1,20 @@
+blog/2026-10-14-wrench-testing.md
+  s_6a0096c796d23b::t_f64a89f0a62da4 238
+  s_6a0096c796d23b::t_438fe09e91ef15 1-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf98922967f0f9c738126e5ff21df6ab4653a438",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

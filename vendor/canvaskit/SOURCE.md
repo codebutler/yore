@@ -16,7 +16,11 @@ Built from Skia tag `canvaskit/0.42.0`, commit `e2def78fa232884d4aedcf3ad92d4a0d
   Vertex buffers are CPU-backed copies; meshes draw on WebGL surfaces (verified
   on Metal through ANGLE and on SwiftShader) and draw nothing on a CPU surface,
   because Skia's raster backend does not implement meshes. Applies after
-  `css-line-height.patch`, which also edits `index.d.ts`.
+  `css-line-height.patch`, which also edits `index.d.ts`: regenerating either
+  patch means re-cutting `mesh.patch` against the new base and updating its
+  hash in `build-source.sh` and `write-source-manifest.mjs`. New JS names in
+  the binding must also be listed in `externs.js`, or the release build's
+  Closure pass renames them away.
 
 Refresh from a clean pinned source checkout with `vendor/canvaskit/build-source.sh <checkout>`.
 The script verifies source and DEPS emsdk commits, applies the recorded patches,

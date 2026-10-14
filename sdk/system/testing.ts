@@ -1,8 +1,9 @@
 // What a Wren test file uses to boot the project under test, drive its forms
 // and arrange the fake desktop around it. The classes only forward to the
 // running test (`currentTest()`, sdk/system/testing/internal/host.ts), which
-// the test runner installs: sdk/system may not import the runner, so the
-// contract is all this module knows. Wren's TestRun, TestForm, TestApp, Fake
+// the test runner supplies to its own test VM only: sdk/system may not import
+// the runner, so the contract is all this module knows. Every member reads
+// `currentTest()` before its first `await` (see `runInTest`). Wren's TestRun, TestForm, TestApp, Fake
 // and the Fake* classes are generated from it (sdk/wren/generated/system/testing/).
 
 /**

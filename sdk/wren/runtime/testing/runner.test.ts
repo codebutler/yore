@@ -13,7 +13,9 @@ import { addControl, setCode } from "../form-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
-import { runTests } from "./runner.ts";
+import { runTests, testPause } from "./runner.ts";
+import { createFakes } from "./fakes.ts";
+import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 
 function withScore() {
@@ -95,11 +97,88 @@ Testie.test("B") {|it| it.test("three") {} }
     expect(results.map((r) => r.path.join("/"))).toEqual(["A/two"]);
   });
 
+  test("several filters run every test any of them selects, across files", async () => {
+    const results: TestResult[] = [];
+    const code = (name: string) => `import "wren-testie/testie" for Testie
+Testie.test("${name}") {|it|
+  it.test("one") {}
+  it.test("two") {}
+}
+`;
+    await runTests({
+      project: withScore(),
+      files: [
+        { id: "t_1", name: "A", code: code("A") },
+        { id: "t_2", name: "B", code: code("B") },
+        { id: "t_3", name: "C", code: code("C") },
+      ],
+      filter: [
+        { file: "t_1", path: ["A", "two"] },
+        { file: "t_2", path: ["B", "one"] },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => `${r.file}:${r.path.join("/")}`)).toEqual(["t_1:A/two", "t_2:B/one"]);
+  });
+
   test("System.print in a test reaches onOutput", async () => {
     const { output } = await run(`import "wren-testie/testie" for Testie
 Testie.test("A") {|it| it.test("one") { System.print("hello") } }
 `);
     expect(output.join("")).toContain("hello\n");
+  });
+
+  test("each result carries what was printed while it ran", async () => {
+    const { results, output } = await run(`import "wren-testie/testie" for Testie
+System.print("top level")
+Testie.test("A") {|it|
+  it.test("one") {
+    System.print("a")
+    System.write("b")
+    System.print("c")
+    System.print()
+  }
+  it.test("two") { }
+}
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "a" },
+      { source: "test", text: "bc" },
+      { source: "test", text: "" },
+    ]);
+    expect(results[1]!.output).toEqual([]);
+    expect(output.join("")).toContain("top level");
+  });
+
+  test("a failed test's output includes its afterEach; a trailing partial line is kept", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie
+Testie.test("A") {|it|
+  it.afterEach { System.write("after") }
+  it.test("bad") {
+    System.print("before")
+    Fiber.abort("bad")
+  }
+}
+`);
+    expect(results[0]!.output).toEqual([
+      { source: "test", text: "before" },
+      { source: "test", text: "after" },
+    ]);
+  });
+
+  test("a failure carries the Wren stack in the test file, innermost first", async () => {
+    const { results } = await run(`import "wren-testie/testie" for Testie
+class Helper {
+  static boom() { null.count }
+}
+Testie.test("A") {|it|
+  it.test("bad") { Helper.boom() }
+}
+`);
+    const failure = results[0]!.failure!;
+    expect(failure.line).toBe(3);
+    expect(failure.stack?.map((f) => f.line)).toEqual([3, 6]);
+    expect(failure.stack?.[0]?.fn).toContain("boom");
   });
 
   test("beforeEach and afterEach run around each test; afterEach runs after a failure", async () => {
@@ -579,6 +658,91 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
     expect(results[1]!.failure!.message).toBe("Not run: the test VM stopped");
     expect(summary).toMatchObject({ passed: 1, failed: 2 });
   });
+
+  test("with debug, a breakpoint in the test file stops the test; resume finishes it", async () => {
+    const pauses: number[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "t_1",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+Testie.test("A") {|it|
+  it.test("one") {
+    var x = Score.clear(1)
+    Expect.value(x).toEqual(100)
+  }
+}
+`,
+        },
+      ],
+      onResult: () => {},
+      debug: {
+        breakpoints: new Map([["t_1", [5]]]),
+        onPause: (p) => {
+          pauses.push(p.line);
+          handle.debug!.resume("continue");
+        },
+      },
+    });
+    const summary = await handle.done;
+    expect(pauses).toEqual([5]);
+    expect(summary.passed).toBe(1);
+  }, 10000);
+
+  test("with debug, a failing Expect stops at the failure; a stop holds off the timeout", async () => {
+    const stops: { reason: string; unit: string | null; line: number; x: string | null }[] = [];
+    const results: TestResult[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: withScore(),
+      // Paused well past the backstop (budget + 1 s): the test still finishes.
+      timeoutMs: 50,
+      files: [
+        {
+          id: "t_1",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+Testie.test("A") {|it|
+  it.test("one") {
+    var x = Score.clear(1)
+    Expect.value(x).toEqual(101)
+  }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+      debug: {
+        breakpoints: new Map(),
+        onPause: (p) => {
+          const pause = testPause(p, p.file);
+          const frame = pause.frames.find((f) => !f.library);
+          stops.push({
+            reason: pause.reason,
+            unit: pause.unit,
+            line: pause.line,
+            x: frame?.variables.find((v) => v.name === "x")?.value ?? null,
+          });
+          expect(handle.debug!.paused()).not.toBeNull();
+          setTimeout(() => handle.debug!.resume("continue"), 1400);
+        },
+      },
+    });
+    await handle.done;
+    expect(stops).toEqual([{ reason: "error", unit: "t_1", line: 5, x: "100" }]);
+    expect(results.map((r) => [r.status, r.failure?.line])).toEqual([["fail", 5]]);
+    expect(results[0]!.failure!.message).toContain("Expected: 101");
+    expect(handle.debug!.paused()).toBeNull();
+  }, 15000);
+
+  test("without debug a run has no debugger", () => {
+    const handle = runTests({ project: withScore(), files: [], onResult: () => {} });
+    expect(handle.debug).toBeNull();
+    return handle.done;
+  });
 });
 
 const sample = (file: string) =>
@@ -760,17 +924,80 @@ Testie.test("A") {|it|
     expect(output.join("")).toBe("shown [hello]\nshown []\n");
   });
 
-  test("the testing host is installed only while a run holds the lock", async () => {
+  test("TestRun and Fake reach the test from its own VM only, never page-wide", async () => {
     const before = testingHost();
-    const outside = () => null;
-    setTestingHost(outside);
+    // A page-wide provider (another embedder's) whose fakes are told apart by
+    // its clock: the run must neither use it nor replace it.
+    const decoy = createFakes({ strictDialogs: false, strictHttp: false });
+    decoy.clock.set(12345);
+    const outside = () => ({
+      fakes: decoy,
+      start: () => Promise.reject(new Error("decoy")),
+      open: () => Promise.reject(new Error("decoy")),
+    });
+    setTestingHost(null);
+    const other: { rc: number; errors: string; providerDuring: unknown }[] = [];
     try {
-      const { results } = await run(`import "wren-testie/testie" for Testie
+      // While the test is parked in "probe", another VM on the page tries to
+      // reach the active test.
+      const { results, output } = await run(
+        `import "wren-testie/testie" for Testie, Expect
 import "system/testing" for Fake
-Testie.test("A") {|it| it.test("in") { Fake.clock.now } }
-`);
+Testie.test("A") {|it|
+  it.test("in") {
+    Fake.files.write("/Home/a.txt", "mine")
+    Host.call("probe", "")
+    System.print(Fake.files.read("/Home/a.txt"))
+  }
+}
+`,
+        {
+          methods: {
+            probe: async () => {
+              for (const source of [
+                `import "system/testing" for TestRun\nTestRun.start()`,
+                `import "system/testing" for Fake\nSystem.print(Fake.files.read("/Home/a.txt"))`,
+              ]) {
+                const vm = await createTestVM({ stdlib: true });
+                try {
+                  const rc = await vm.interpret(source);
+                  await tick();
+                  other.push({
+                    rc,
+                    errors:
+                      vm
+                        .errors()
+                        .map((e) => e.message)
+                        .join("\n") + vm.output(),
+                    providerDuring: testingHost(),
+                  });
+                } finally {
+                  vm.dispose();
+                }
+              }
+              return null;
+            },
+          },
+        },
+      );
       expect(results.map((r) => r.status)).toEqual(["pass"]);
+      expect(output.join("")).toBe("mine\n");
+      expect(other).toHaveLength(2);
+      for (const o of other) {
+        expect(o.rc).not.toBe(0);
+        expect(o.errors).toContain("TestRun and Fake work only inside a running test.");
+        expect(o.providerDuring).toBeNull();
+      }
+      // With a page-wide provider installed, the run still uses its own fakes.
+      setTestingHost(outside);
+      const second = await run(`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+Testie.test("A") {|it| it.test("in") { Expect.value(Fake.clock.now == 12345).toEqual(false) } }
+`);
+      expect(second.results.map((r) => r.status)).toEqual(["pass"]);
       expect(testingHost()).toBe(outside);
+      expect(decoy.clock.now()).toBe(12345);
+      setTestingHost(null);
       expect(() => currentTest()).toThrow("TestRun and Fake work only inside a running test.");
     } finally {
       setTestingHost(before);
@@ -1234,5 +1461,76 @@ Testie.test("Set") {|it|
   );
   expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
     ["fire once per interval from the new now", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a form test's result carries the program's output too", async () => {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    name: "go",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() { System.print("clicked") }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Go") {|it|
+  it.should("print from both") {
+    var f = TestRun.start()
+    System.print("before")
+    f.click("go")
+    System.print("after")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  expect(results[0]!.output).toEqual([
+    { source: "test", text: "before" },
+    { source: "program", text: "clicked" },
+    { source: "test", text: "after" },
+  ]);
+}, 20000);
+
+test("driving a control inside a hidden or disabled container fails naming both", async () => {
+  let doc = drivenProject().forms[0]!.doc;
+  const box = addControl(doc, "Box", {
+    rect: { x: 100, y: 10, width: 120, height: 80 },
+    name: "panel",
+  });
+  doc = addControl(box.doc, "Button", {
+    rect: { x: 4, y: 4, width: 60, height: 24 },
+    name: "inner",
+    parent: box.control.id,
+  }).doc;
+  const results = await runWren(
+    wireByName(replaceForm(drivenProject(), "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Containers") {|it|
+  it.should("refuse a control in a hidden container") {
+    var f = TestRun.start()
+    f["panel"].visible(false)
+    f.click("inner")
+  }
+  it.should("refuse a control in a disabled container") {
+    var f = TestRun.start()
+    f["panel"].enabled(false)
+    f.click("inner")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a control in a hidden container", "fail", "inner is hidden: panel is hidden"],
+    ["refuse a control in a disabled container", "fail", "inner is disabled: panel is disabled"],
   ]);
 }, 20000);

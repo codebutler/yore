@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { CodeEditor } from "./code-editor.ts";
 import { Box } from "./box.ts";
+import type { CodeEditorBounds } from "../../../platform/renderer/code-editor-contract.ts";
 
 test("CodeEditor retains document-shaped configuration only", () => {
   const editor = new CodeEditor().doc("System.print(1)").language("wren").readOnly(true);
@@ -197,6 +198,26 @@ test("CodeEditor reports gutter clicks without changing its breakpoints", () => 
   expect(toggled).toEqual([5]);
   expect(editor.snapshot()).toMatchObject({
     state: { content: { codeEditor: { breakpoints: [2] } } },
+  });
+});
+
+test("CodeEditor test marks are a closed retained value; a click reports the line and bounds", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { testMarks: null } } },
+  });
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor().testMarks([{ line: 3, status: "fail" }]);
+  expect(editor.snapshot()).toMatchObject({
+    state: { content: { codeEditor: { testMarks: [{ line: 3, status: "fail" }] } } },
+  });
+  const seen: [number, CodeEditorBounds][] = [];
+  editor.onTestMarkClick((line, bounds) => void seen.push([line, bounds]));
+  editor.mount(renderer, "wrench");
+  const bounds = { left: 0, top: 0, right: 16, bottom: 20 };
+  renderer.emit({ type: "code-editor-test-mark", id: editor.id, line: 3, bounds });
+  expect(seen).toEqual([[3, bounds]]);
+  expect(editor.testMarks(null).snapshot()).toMatchObject({
+    state: { content: { codeEditor: { testMarks: null } } },
   });
 });
 

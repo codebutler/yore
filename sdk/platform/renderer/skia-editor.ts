@@ -17,11 +17,22 @@ import { CaretBlink } from "./caret-blink.ts";
 import { EditorClicks } from "./click-sequence.ts";
 import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
-import type { SkiaApi, SkiaCanvas, InputColor } from "./skia-api.ts";
+import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
+import type { CodeEditorTestMark } from "./code-editor-contract.ts";
 import type { SkiaText } from "./skia-text.ts";
 
 const pendingEditorLayout = Symbol("Pending editor layout");
+
+/** A run mark's ▶ is tinted by the test's last result (the DOM editor's
+ *  TEST_MARK_COLORS, as theme colours). */
+const TEST_MARK_COLORS: Record<CodeEditorTestMark["status"], ThemeColor> = {
+  none: { token: "foreground", opacity: 0.5 },
+  pass: { token: "success", opacity: 1 },
+  fail: { token: "danger", opacity: 1 },
+  skip: { token: "foreground", opacity: 0.35 },
+  new: { token: "accent", opacity: 1 },
+};
 
 /** Projection only: the toolkit session supplied through execute owns text,
  * selection, composition and undo. This object owns viewport and shaping. */
@@ -137,6 +148,25 @@ export class SkiaEditorSurface {
       return this.pointer("move", point.x, point.y, false, false, false, true);
     },
   );
+  /** A filled right-pointing triangle centred in a 16px gutter cell. */
+  #drawPlay(canvas: SkiaCanvas, paint: SkiaPaint, left: number, top: number, height: number) {
+    const middle = top + height / 2;
+    const builder = new this.kit.PathBuilder();
+    builder
+      .moveTo(left + 5, middle - 5)
+      .lineTo(left + 12, middle)
+      .lineTo(left + 5, middle + 5)
+      .close();
+    const path = builder.detachAndDelete();
+    try {
+      paint.setAntiAlias(true);
+      canvas.drawPath(path, paint);
+    } finally {
+      paint.setAntiAlias(false);
+      path.delete();
+    }
+  }
+
   #stopDrag(): void {
     this.#dragging = false;
     this.#dragScroll.stop();
@@ -157,6 +187,8 @@ export class SkiaEditorSurface {
   folding = false;
   breakpoints = false;
   codeActions = false;
+  /** The run gutter's marks, or null for no run gutter. */
+  testMarks: readonly CodeEditorTestMark[] | null = null;
   password = false;
   readOnly = false;
   get #gutter(): number {
@@ -164,6 +196,7 @@ export class SkiaEditorSurface {
       (this.#presentation?.diagnostics.length ? 16 : 0) +
       (this.folding ? 14 : 0) +
       (this.breakpoints ? 16 : 0) +
+      (this.testMarks !== null ? 16 : 0) +
       (this.codeActions ? 16 : 0) +
       (this.lineNumbers ? String(this.#lineCount).length * 9 + 12 : 0)
     );
@@ -1296,6 +1329,7 @@ export class SkiaEditorSurface {
               6 -
               (this.folding ? 14 : 0) -
               (this.breakpoints ? 16 : 0) -
+              (this.testMarks !== null ? 16 : 0) -
               (this.codeActions ? 16 : 0),
             paint,
           );
@@ -1304,7 +1338,7 @@ export class SkiaEditorSurface {
       this.#foldTargets = [];
       this.#gutterTargets = [];
       this.#diagnosticTargets = [];
-      for (const { from: offset, to: markerOffset, position } of visible) {
+      for (const { number: line, from: offset, to: markerOffset, position } of visible) {
         const top = y + position.top;
         const markers = geometry.view.lineMarkers.filter(
           (marker) => marker.from >= offset && marker.from < markerOffset,
@@ -1353,9 +1387,15 @@ export class SkiaEditorSurface {
           );
         }
         const right = box.left + this.#gutter - (this.folding ? 14 : 0);
-        const control = (kind: "breakpoint" | "action", left: number, glyph: string) => {
-          paint.setColor(color);
+        const control = (
+          kind: "breakpoint" | "action" | "test",
+          left: number,
+          glyph: string,
+          tint: InputColor = color,
+        ) => {
+          paint.setColor(tint);
           if (glyph === "*") canvas.drawCircle(left + 8, top + position.height / 2, 3, paint);
+          else if (glyph === "play") this.#drawPlay(canvas, paint, left, top, position.height);
           else if (glyph) this.text.draw(canvas, glyph, this.style, left + 2, top, 14, paint);
           const bounds = {
             left,
@@ -1373,8 +1413,16 @@ export class SkiaEditorSurface {
         if (this.breakpoints)
           control(
             "breakpoint",
-            right - (this.codeActions ? 16 : 0) - 16,
+            right - (this.codeActions ? 16 : 0) - (this.testMarks !== null ? 16 : 0) - 16,
             execution ? ">" : markers.some((m) => m.kind === "breakpoint") ? "*" : "",
+          );
+        const testMark = this.testMarks?.find((mark) => mark.line === line);
+        if (testMark)
+          control(
+            "test",
+            right - (this.codeActions ? 16 : 0) - 16,
+            "play",
+            this.colorFor?.(TEST_MARK_COLORS[testMark.status]) ?? color,
           );
         if (markers.some((m) => m.kind === "action")) control("action", right - 16, "+");
       }

@@ -83,3 +83,34 @@ test("breakpoints follow inserted and deleted lines", () => {
   // Deleting the marked line drops the mark.
   expect(edit(doc, [2, 4], { from: 2, to: 4 })).toEqual([3]);
 });
+
+test("a test-mark gutter press is an intent only on a marked line", () => {
+  const codeState = new CodeEditor().doc("one\ntwo\nthree").testMarks([{ line: 2, status: "fail" }])
+    .state.content.codeEditor!;
+  const session = new TextEditingSession(codeState.document);
+  const constraints = { code: true, codeState };
+  const bounds = { left: 1, top: 2, right: 17, bottom: 22 };
+  expect(
+    session.apply(
+      { input: { type: "gutter", kind: "test", offset: 5, bounds } },
+      false,
+      constraints,
+    ).intent,
+  ).toEqual({ type: "test", line: 2, bounds });
+  expect(
+    session.apply(
+      { input: { type: "gutter", kind: "test", offset: 0, bounds } },
+      false,
+      constraints,
+    ).intent,
+  ).toBeNull();
+  // No column: nothing is a test press.
+  const plain = new CodeEditor().doc("one\ntwo").state.content.codeEditor!;
+  expect(
+    session.apply({ input: { type: "gutter", kind: "test", offset: 5, bounds } }, false, {
+      code: true,
+      codeState: plain,
+    }).intent,
+  ).toBeNull();
+  session.dispose();
+});

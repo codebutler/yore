@@ -439,6 +439,12 @@ export const IMPORTABLE_MODULES: Readonly<Record<string, readonly string[]>> = {
   "std/signal": ["Signal", "Computed"],
   "lib/store": ["Store", "Query", "StoreHistory"],
   "lib/share": ["Share"],
+  // The testie module first: moduleOfClass("Expect") answers the import a
+  // test file writes (`import "wren-testie/testie" for Testie, Expect`).
+  "wren-testie/testie": ["Testie", "Expect", "HostReporter"],
+  "wren-testie/src/expect": ["Expect", "DeepEqual", "ExpectError"],
+  "wren-testie/vendor/colors": ["Colors"],
+  "wren-testie/reporters/tap": ["TapReporter"],
 };
 
 /** The module that defines a class a program must import, or null for a
@@ -725,6 +731,18 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   { name: "Query", file: "sdk/lib/store.wren", module: "lib/store" },
   { name: "StoreHistory", file: "sdk/lib/store.wren", module: "lib/store" },
   { name: "Share", file: "sdk/lib/share.wren", module: "lib/share" },
+  { name: "Testie", file: "sdk/wren/stdlib/testie/testie.wren", module: "wren-testie/testie" },
+  { name: "Expect", file: "sdk/wren/stdlib/testie/expect.wren", module: "wren-testie/testie" },
+  {
+    name: "DeepEqual",
+    file: "sdk/wren/stdlib/testie/expect.wren",
+    module: "wren-testie/src/expect",
+  },
+  {
+    name: "TapReporter",
+    file: "sdk/wren/stdlib/testie/tap.wren",
+    module: "wren-testie/reporters/tap",
+  },
   { name: "Ensure", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "Error", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "ArgumentError", file: "sdk/wren/stdlib/ensure.wren", module: null },
@@ -847,7 +865,15 @@ export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
  *  class must be added to DESKTOP_CLASSES or here — the coverage test fails
  *  until it is. (The JSON engine's classes are `_`-suffixed plumbing, which
  *  the test already skips.) */
-export const DESKTOP_INTERNAL: ReadonlySet<string> = new Set<string>();
+export const DESKTOP_INTERNAL: ReadonlySet<string> = new Set<string>([
+  // wren-testie's plumbing, documented with the classes that use them
+  "Test",
+  "Skipper",
+  "HostReporter",
+  "PlainReporter",
+  "ExpectError",
+  "Colors",
+]);
 
 /** docs/wren/<dir>/<file>.md for a class name (`MapEntry` → `mapentry.md`). */
 export function classDocPath(dir: "core" | "desktop", name: string): string {

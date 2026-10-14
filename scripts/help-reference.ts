@@ -78,6 +78,13 @@ export const AREAS: readonly { id: string; label: string; blurb: string }[] = [
     label: "Wren",
     blurb: "The Wren runtime's own library and the tooling a program may import.",
   },
+  {
+    // Named for the library it reimplements, so `import "wren-testie/testie"`
+    // runs as written in wren-testie's own projects.
+    id: "wren-testie",
+    label: "Testing",
+    blurb: "Test suites and expectations, compatible with wren-testie.",
+  },
 ];
 
 /** The sdk/wren modules a program may import (scripts/check-public-imports.mjs's

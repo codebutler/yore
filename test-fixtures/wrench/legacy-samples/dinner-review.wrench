@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Dinner Review
   description: Ratings and scales inside slotted Cards from the Review Controls library.

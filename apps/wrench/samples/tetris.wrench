@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Tetris
   description: Seven-bag falling blocks with hold, ghost, next preview and classic line scoring.

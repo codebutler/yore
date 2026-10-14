@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Hello (Terminal)
   description: Greet a person in the terminal that launched this app.

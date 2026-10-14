@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Walls
   description: Grow walls, capture territory, and dodge bouncing balls.

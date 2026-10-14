@@ -441,6 +441,15 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
   });
 
+  test("Ctrl/⌘+; runs the tests", () => {
+    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true })).toEqual({ type: "run-tests" });
+    expect(wrenchKeyCommand({ ...base, key: ";", meta: true })).toEqual({ type: "run-tests" });
+    // Like ⌘/Ctrl+\, it works from a Code tab (a test file is where you are).
+    expect(wrenchKeyCommand({ ...base, key: ";", ctrl: true, inText: true })).toEqual({
+      type: "run-tests",
+    });
+  });
+
   test("VB6's debugging keys work even while typing", () => {
     const key = (k: string, mods: Partial<typeof base> = {}) =>
       wrenchKeyCommand({ ...base, inText: true, key: k, ...mods })?.type;

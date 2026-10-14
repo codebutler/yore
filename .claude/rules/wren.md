@@ -939,7 +939,11 @@ the JSON engine as `JSON_`) and library modules written in Wren
 (`sdk/std/json.wren` — the public `JSON` — and `folder-action.wren`, in
 `STDLIB_MODULE_FILES`, keyed by their path-derived module names). They
 are not bindings: they call generated classes through imports like any
-program.
+program. The one exception to the path rule is wren-testie
+(`sdk/wren/stdlib/testie/*.wren`): its modules keep upstream's names
+(`wren-testie/testie`, `wren-testie/src/expect`, …) so a wren-testie test
+file runs as written; the bootstrap's `TestieHost_` (`testing-host.wren`)
+is the runner's handle on the suites it registered.
 
 **Descriptors below the generator.** The DSL the generated files use lives
 in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:

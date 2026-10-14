@@ -3,6 +3,7 @@ title: "Four Clients, One Room"
 date: 2026-10-14T20:55:09Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1704
 tags: [buzz, irc, chat-proxy, wine, executor, linux-guest, verification]
 summary: >
   Buzz, mIRC, Wallops and XChat were each known to reach Buzz. Nobody had put
@@ -105,11 +106,14 @@ tab:
 
 **mIRC can type but can't send.** The bottom line in that first screenshot is
 mIRC's own message, never sent. Every Enter left it sitting in the edit box.
-The key did arrive. Wine's canvas `onKeyStroke` posts a `WM_KEYDOWN` for
-`VK_RETURN` and then a `WM_CHAR` 13, and consumes the event, which is why a
-document-level listener never saw it. mIRC did nothing with either message.
-That's a Wine engine gap, and it belongs in the
-`codebutler/wine-assembly` fork, so mIRC is receive-only for now.
+The key does reach Wine's shell: its canvas `onKeyStroke` posts a
+`WM_KEYDOWN` for `VK_RETURN` and then a `WM_CHAR` 13, and consumes the event,
+which is why a document-level listener never saw it. What happens to those
+messages inside the guest wasn't traced. The same synthetic Enter worked in
+Buzz and Wallops, so the input path is probably not the cause, but a real
+keypress in mIRC is the check that would settle it. Until then mIRC is
+receive-only, and the likely home for a fix is the `codebutler/wine-assembly`
+fork.
 
 **XChat dies once its main window opens.** It connected: Buzz's log shows a
 local guest named `root` signing on. Dismissing the "running IRC as root"

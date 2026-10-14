@@ -90,6 +90,9 @@ type RichTextEvent = Extract<
   }
 >;
 
+/** The most pixels a picture may decode to (50 megapixels: a large photo). */
+const MAX_PICTURE_PIXELS = 50_000_000;
+
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;
   readonly text: SkiaText;
@@ -387,6 +390,12 @@ export class SkiaRichText {
       const { kit } = this.services;
       const image = kit.MakeImageFromEncoded(bytes);
       if (!image) throw new Error("Native picture could not be decoded");
+      // A document's bytes are not trusted: a small file can claim a huge
+      // image. The header gives its size before any pixels are decoded.
+      if (image.width() * image.height() > MAX_PICTURE_PIXELS) {
+        image.delete();
+        throw new Error("Native picture is too large to draw");
+      }
       document = {
         width: image.width(),
         height: image.height(),

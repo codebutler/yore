@@ -4358,7 +4358,9 @@ whole desktop. Nothing is open for Eric.
   selected outline), `RichTextEmbedInfo.kind` has `"picture"`, and the Skia
   profile lays it out at its pixel size capped to the text column
   (`richPictureBox`) and draws it through the editor's decoded-image cache
-  (`objects.image`, `MakeImageFromEncoded`). **Left:** Page's
+  (`objects.image`, `MakeImageFromEncoded`; refused past 50 megapixels, read
+  from the header before decoding, so a crafted file cannot exhaust memory).
+  **Left:** Page's
   `surface.allowDrop().dropFilter("files").onDrop(...)` in `driver.ts`
   (image → `<img class="picture" src="data:…" alt="name">` at
   `offsetAt(e.x, e.y)`; other files → a link; `insertInline` at that

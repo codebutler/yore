@@ -1,0 +1,19 @@
+blog/2026-10-14-a-caret-as-tall-as-its-text.md
+  s_ebb24d71a69d08::t_9bbeb79ac27c6c 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4835456bc41597a90d67f6e2d8da63557260151c",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

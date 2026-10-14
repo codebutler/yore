@@ -515,6 +515,12 @@ export async function sendBridgeChat(
     await entry.actions.sendChat({ ...inner, sig });
     // Local Buzz room UI — wire has no self-echo for our shared peer.
     busEmit(TOPIC_PROXY_ROOM_CHAT, { slug: s, ...inner });
+    // Other guests on this desktop share the same peer too, so they never
+    // hear this line from the wire either (mIRC and XChat in one room).
+    for (const h of roomHandlers.get(s) || []) {
+      if (h.identity.signingPubkey === identity.signingPubkey) continue;
+      h.onChat?.(s, inner.fromPubkey, inner.screenName, text, !!style.action);
+    }
     return true;
   } catch (e) {
     warn("bridge: sendChat failed", String(e));

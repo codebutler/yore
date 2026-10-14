@@ -4468,7 +4468,7 @@ and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts, the
 document window natively, Skia form controls, hugging rows), #1676 (3e text
 drag and drop), #1677 (4 native Print), #1680 (5 foreign paste and merged
 cells), #1683 (6 file drops), #1690 (7 collaboration over native WebRTC).
-Step 8 (accessibility) is `feat/page-native-accessibility`. Work continues on branches from
+Step 8 (accessibility) is #1692, `feat/page-native-accessibility`. Work continues on branches from
 `origin/main`, one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
@@ -4495,7 +4495,7 @@ whole desktop. Nothing is open for Eric.
   `sdk/platform/native/`).
 - **Rulings recorded in the Goal (box 9)** include one change to the plan: a
   dropped file's `file:` link shows the file in Filer rather than opening it.
-- **Step 8, accessibility** (`feat/page-native-accessibility`): see
+- **Step 8, accessibility** (#1692, `feat/page-native-accessibility`): see
   "Native accessibility (step 8)". Its FFI library is built into
   `~/Library/Caches/Yore Native/pc-agent-ffi-a11y`
   (`pc-agent-build-ffi-a11y.mjs`).

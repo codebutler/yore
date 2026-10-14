@@ -3,6 +3,7 @@ title: "A Desktop VoiceOver Can Read"
 date: 2026-10-14T12:53:38Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
+pr: https://github.com/codebutler/pc/pull/1692
 tags: [native, accessibility, voiceover, skia, page]
 summary: >
   The native desktop draws everything into one Metal view, so to macOS it

@@ -22,7 +22,7 @@ const HOVER_ALPHA = 0.18;
 const PULSE_LIFE = 1000;
 const PULSE_SPEED = 0.3;
 // Port what painted: the old scene drew the label in its "mono" family
-// (Monaspace Krypton) but measured it in its "ui" family (VT323), so the
+// (the system monospace face) but measured it in its "ui" family (VT323), so the
 // characters sit on VT323's narrower advance and overlap a little.
 const FONT = new Font("code", 12);
 const MEASURE = new Font("", 12);

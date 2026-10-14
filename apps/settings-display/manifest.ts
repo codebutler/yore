@@ -8,13 +8,17 @@ export const manifest = {
   category: "setting", // lives in /System/Settings
   icon: "px-monitor",
   description:
-    "Accent color, desktop picture, window effects, snap-to-grid, and other appearance preferences.",
+    "Accent color, monospace font, desktop picture, window effects, and other appearance preferences.",
   keywords: [
     "appearance",
     "display",
     "accent",
     "color",
     "theme",
+    "font",
+    "monospace",
+    "terminal",
+    "code editor",
     "settings",
     "preferences",
     "effects",

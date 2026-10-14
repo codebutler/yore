@@ -69,6 +69,8 @@ import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
+import { createFakes } from "../../sdk/wren/runtime/testing/fakes.ts";
+import { setTestingHost } from "../../sdk/system/testing/internal/host.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -166,6 +168,7 @@ let releaseDesktopUi: (() => void) | null = null;
 let desktopUiHost: ReturnType<typeof recordingEnvironment> | null = null;
 
 afterAll(() => {
+  setTestingHost(null);
   releaseStorage?.();
   releasePresenter?.();
   releaseDesktopUi?.();
@@ -173,6 +176,15 @@ afterAll(() => {
 });
 
 function fakeDesktop() {
+  // `Fake.*` examples run inside a "test" of their own: fresh fakes each
+  // example, and no project to start (the TestRun examples sit under
+  // `if (false)`).
+  const exampleContext = {
+    fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    start: () => Promise.reject(new Error("no project in the examples")),
+    open: () => Promise.reject(new Error("no project in the examples")),
+  };
+  setTestingHost(() => exampleContext);
   // A window an example builds and shows goes nowhere: there is no desktop.
   releasePresenter?.();
   releasePresenter = setWindowPresenter({ present: () => {} });

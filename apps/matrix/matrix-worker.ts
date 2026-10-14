@@ -6,7 +6,7 @@
 // through.
 //
 // The glyphs are drawn here as strokes, not text: none of the faces a
-// painter worker can draw text in (VT323, Monaspace Krypton, Bitcount) has
+// painter worker can draw text in (VT323, the system monospace face, Bitcount) has
 // the halfwidth katakana, and the worker has no font fallback — the old
 // page canvas got them from the system's monospace font.
 

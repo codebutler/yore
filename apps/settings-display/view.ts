@@ -1,5 +1,5 @@
 // Appearance control panel — a property sheet of three tabs: Theme (the
-// system accent color), Desktop (the desktop picture) and Windows (window
+// system accent color and monospace font), Desktop (the desktop picture) and Windows (window
 // effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
 // their controls stay disabled with a short explanation. UI sounds,
@@ -24,6 +24,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Color } from "../../sdk/std/color.ts";
+import { monoFontId, MONO_FONT_OPTIONS, setSystemMonoFont } from "../../sdk/system/typography.ts";
 import {
   closeEffect,
   openEffect,
@@ -349,6 +350,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
+  const monoFont = signal<string>(monoFontId());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
@@ -356,6 +358,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     close.set(closeEffect());
     snap.set(snapEnabled());
     accent.set(accentId());
+    monoFont.set(monoFontId());
   }
 
   const unsupportedNote = new Text()
@@ -422,6 +425,31 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     })(),
   );
 
+  const typography = new Frame("Typography")
+    .gap(6)
+    .child(
+      new FormRow(
+        "Monospace",
+        new Select(MONO_FONT_OPTIONS)
+          .w(180)
+          .bindValue(monoFont)
+          .onChange((value) => {
+            const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
+            if (choice) void setSystemMonoFont(choice.value);
+          }),
+        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+      ),
+    )
+    .child(
+      new Text()
+        .size(14)
+        .opacity(0.65)
+        .lineHeight(1.3)
+        .text(
+          "Used in terminals, code editors, consoles, and code blocks. Changing it restarts the desktop.",
+        ),
+    );
+
   const effects = new Frame("Window effects")
     .gap(8)
     .children(canFx ? [] : [unsupportedNote])
@@ -451,7 +479,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
     .bindValue(tab)
     .onChange((value) => tab.set(value))
-    .pane("theme", page(theme))
+    .pane("theme", page(theme, typography))
     .pane("desktop", page(pictureSection(cx)))
     .pane("windows", page(effects, placement));
   // Every page shares the tallest one's height (Windows), so switching tabs

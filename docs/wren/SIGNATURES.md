@@ -7248,6 +7248,102 @@ A folder this desktop syncs.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 
+## TestRun (value, import "system/testing")
+
+Starts the project under test and opens its forms.
+
+- `static start()` → `system/testing.TestRun.start` — `start() as TestForm`. Starts the project at its startup form and answers that form; in one test, the same form again.
+- `static open(_)` → `system/testing.TestRun.open` — `open(form as String) as TestForm`. Starts the project with the form named `form` as its startup form and answers it.
+
+## TestForm (class, import "system/testing")
+
+One form of the running program, as a test reads and drives it.
+
+- `name` → `system/testing.TestForm.name` — `name as String (read-only)`. The form's name.
+- `app` → `system/testing.TestForm.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
+- `shown` → `system/testing.TestForm.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
+- `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads the named control as its live widget; aborts when the name is absent.
+- `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
+- `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
+- `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
+- `press(_)` → `system/testing.TestForm.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
+- `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
+- `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.
+- `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
+- `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
+- `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
+
+## TestApp (class, import "system/testing")
+
+The running program a form belongs to.
+
+- `open(_)` → `system/testing.TestApp.open` — `open(form as String) as TestForm`. Shows the form named `form` in the running program and answers it.
+
+## Fake (value, import "system/testing")
+
+The fake desktop the program under test talks to: arrange it before, read it after.
+
+- `static files` → `system/testing.Fake.files` — `files as FakeFiles (read-only)`. The test's files: what the program's Files calls read and write.
+- `static http` → `system/testing.Fake.http` — `http as FakeHttp (read-only)`. The test's web: what the program's Http calls fetch.
+- `static dialogs` → `system/testing.Fake.dialogs` — `dialogs as FakeDialogs (read-only)`. The test's dialogs: the answers they give and the messages they showed.
+- `static clock` → `system/testing.Fake.clock` — `clock as FakeClock (read-only)`. The test's clock: what the program's Date and timers run on.
+- `static clipboard` → `system/testing.Fake.clipboard` — `clipboard as FakeClipboard (read-only)`. The test's clipboard.
+- `static audio` → `system/testing.Fake.audio` — `audio as FakeAudio (read-only)`. The test's speakers: the tones the program played.
+- `static printer` → `system/testing.Fake.printer` — `printer as FakePrinter (read-only)`. The test's printer: what the program printed.
+
+## FakeFiles (class, import "system/testing")
+
+The files of a test: put files there before the program runs, read what it wrote after.
+
+- `write(_,_)` → `system/testing.FakeFiles.write` — `write(path as String, text as String)`. Puts a file with this text at path.
+- `read(_)` → `system/testing.FakeFiles.read` — `read(path as String) as String`. The text of the file at path; aborts with NOT_FOUND when there is none.
+- `exists(_)` → `system/testing.FakeFiles.exists` — `exists(path as String) as Bool`. Whether there is a file or folder at path.
+- `list(_)` → `system/testing.FakeFiles.list` — `list(folder as String) as List(of String)`. The paths directly inside folder, sorted.
+
+## FakeHttp (class, import "system/testing")
+
+The web of a test: what each URL answers, and which URLs the program asked for.
+
+- `requests` → `system/testing.FakeHttp.requests` — `requests as List(of String) (read-only)`. Every URL the program asked for, in order.
+- `respond(_,_)` → `system/testing.FakeHttp.respond` — `respond(url as String, bodyOrStatus as String or Num)`. Makes url answer with body: `respond(url, body)` for a 200, `respond(url, status, body)` for another status.
+- `respond(_,_,_)` → `system/testing.FakeHttp.respond` — `respond(url as String, bodyOrStatus as String or Num, body as String)`. Makes url answer with body: `respond(url, body)` for a 200, `respond(url, status, body)` for another status.
+
+## FakeDialogs (class, import "system/testing")
+
+The dialogs of a test: queue the answers they give, and read the messages they showed.
+
+- `shown` → `system/testing.FakeDialogs.shown` — `shown as List(of String) (read-only)`. Every message a dialog showed, in order ("? message" for a prompt).
+- `answer(_,_)` → `system/testing.FakeDialogs.answer` — `answer(match as String, choice as String or Bool)`. Queues choice as the answer to the next dialog whose message contains match.
+
+## FakeClock (class, import "system/testing")
+
+The clock of a test: the program's Date reads it and its timers run on it.
+
+- `now` → `system/testing.FakeClock.now` — `now as Num (read-only)`. The instant the clock reads, in milliseconds since 1970.
+- `set(_)` → `system/testing.FakeClock.set` — `set(epochMs as Num)`. Sets the clock to an instant, in milliseconds since 1970 (a Date's `epoch`, as `Date.now().epoch`).
+- `advance(_)` → `system/testing.FakeClock.advance` — `advance(ms as Num)`. Moves the clock on by ms milliseconds; the timers due by then fire, in order.
+
+## FakeClipboard (class, import "system/testing")
+
+The clipboard of a test.
+
+- `read()` → `system/testing.FakeClipboard.read` — `read() as String`. The text on the clipboard.
+- `write(_)` → `system/testing.FakeClipboard.write` — `write(text as String)`. Puts text on the clipboard.
+
+## FakeAudio (class, import "system/testing")
+
+The speakers of a test: the tones the program played.
+
+- `played` → `system/testing.FakeAudio.played` — `played as List(of Map(of String, Any)) (read-only)`. Every tone the program played, in order, as the options Audio.tone was given.
+
+## FakePrinter (class, import "system/testing")
+
+The printer of a test: what the program printed.
+
+- `pages` → `system/testing.FakePrinter.pages` — `pages as Int (read-only)`. How many pages the program printed, every document's together.
+- `text` → `system/testing.FakePrinter.text` — `text as String (read-only)`. Every line the program printed, in order, one per line.
+
 ## Tray (service, import "system/tray")
 
 Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.

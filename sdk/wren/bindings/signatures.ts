@@ -101,13 +101,19 @@ function methodSignatures(
 ): BindingSignature[] {
   if (m.internal) return [];
   const operator = OPERATOR.test(name);
+  // The subscript is Wren's `[_]`, written `[name]`, not a call of `[]`.
+  const subscript = name === "[]";
   return arities(m.params).map((names) => ({
-    signature: `${isStatic ? "static " : ""}${name}(${names.map(() => "_").join(",")})`,
-    display: `${name}(${names.join(", ")})`,
+    signature: subscript
+      ? `[${names.map(() => "_").join(",")}]`
+      : `${isStatic ? "static " : ""}${name}(${names.map(() => "_").join(",")})`,
+    display: subscript ? `[${names.join(", ")}]` : `${name}(${names.join(", ")})`,
     kind: operator ? "operator" : "method",
     isStatic,
     wire: m.where === "host" ? wire : null,
-    typed: `${name}${ofParams(m)}(${typedParams(m.params, names)})${returns(m.returns)}`,
+    typed: subscript
+      ? `[${typedParams(m.params, names)}]${returns(m.returns)}`
+      : `${name}${ofParams(m)}(${typedParams(m.params, names)})${returns(m.returns)}`,
     description: m.description,
     ...(m.docs ? { docs: m.docs } : {}),
   }));

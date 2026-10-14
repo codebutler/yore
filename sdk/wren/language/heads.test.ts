@@ -49,3 +49,15 @@ test("every other kind is unchanged by the option", () => {
   };
   expect(memberHead(setter, { constructorResult: true })).toBe("text=(value as String)");
 });
+
+test("a subscript uses the index type and declared result", () => {
+  const member: LangMember = {
+    name: "[]",
+    kind: "method",
+    isStatic: false,
+    display: "[name]",
+    params: [{ name: "name", type: cls("String") }],
+    returns: cls("Widget"),
+  };
+  expect(memberHead(member)).toBe("[name as String] as Widget");
+});

@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { blankProject, addModule, setModuleCode } from "../project-model.ts";
+import { readFileSync } from "node:fs";
+import {
+  blankProject,
+  addModule,
+  codeOnlyProject,
+  parseProject,
+  replaceForm,
+  setModuleCode,
+  type ProjectDoc,
+} from "../project-model.ts";
+import { addControl, setCode } from "../form-model.ts";
+import { wireByName } from "../test-wiring.ts";
+import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
+import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
 import { runTests } from "./runner.ts";
 import type { TestResult } from "./protocol.ts";
 
@@ -567,3 +580,659 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
     expect(summary).toMatchObject({ passed: 1, failed: 2 });
   });
 });
+
+const sample = (file: string) =>
+  parseProject(
+    readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
+  );
+
+describe("runTests drives the program", () => {
+  test("a Wren test drives the startup form and indexes its live controls", async () => {
+    const results: TestResult[] = [];
+    await runTests({
+      project: sample("tic-tac-toe.wrench"),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "gui/toolkit" for Text
+Testie.test("Tic-Tac-Toe") {|it|
+  it.should("let X win along the top row") {
+    var form = TestRun.start()
+    for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
+    var status = form["status"]
+    Expect.value(status is Text).toBe(true)
+    Expect.value(status.text).toEqual("X wins")
+    Expect.value(form["cell0"].text).toEqual("X")
+    Expect.value(form["status"]).toBe(status)
+    Expect.value(form.shown).toBe(true)
+  }
+  it.should("start fresh each test") {
+    var form = TestRun.start()
+    Expect.value(form["status"].text).toEqual("X to play")
+    Expect.value(TestRun.start()).toBe(form)
+  }
+  it.should("refuse a missing subscript, naming the form and control") {
+    var form = TestRun.start()
+    Expect.that { form["nope"] }.toAbortWith("Match has no control \"nope\"")
+  }
+  it.should("refuse a hidden control, naming it") {
+    var form = TestRun.start()
+    form["cell8"].visible(false)
+    Expect.that { form.click("cell8") }.toAbortWith("cell8 is hidden")
+  }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["let X win along the top row", "pass", undefined],
+      ["start fresh each test", "pass", undefined],
+      ["refuse a missing subscript, naming the form and control", "pass", undefined],
+      ["refuse a hidden control, naming it", "pass", undefined],
+    ]);
+  }, 20000);
+
+  test("TestRun.open boots with the named form; a missing form or project problem fails the test", async () => {
+    const results: TestResult[] = [];
+    await runTests({
+      project: sample("tic-tac-toe.wrench"),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Open") {|it|
+  it.test("named") {
+    var form = TestRun.open("Match")
+    Expect.value(form.name).toEqual("Match")
+    Expect.value(TestRun.start()).toBe(form)
+    Expect.value(form.app.open("Match")).toBe(form)
+  }
+  it.test("missing") { TestRun.open("Nope") }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+    }).done;
+    expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
+      ["named", "pass"],
+      ["missing", "fail"],
+    ]);
+    expect(results[1]!.failure!.message).toContain("no form Nope");
+  }, 20000);
+
+  test("stop() during TestRun.start() ends the booting program; the page presenter is back", async () => {
+    const page = { present() {} };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      let handle: ReturnType<typeof runTests> | null = null;
+      let installedAtStop: boolean | null = null;
+      const results: TestResult[] = [];
+      handle = runTests({
+        project: sample("tic-tac-toe.wrench"),
+        files: [
+          {
+            id: "t",
+            name: "T",
+            code: `import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Stop") {|it|
+  it.test("boots") {
+    Host.call("arm", "")
+    TestRun.start()
+    Host.call("park", "")
+  }
+}
+`,
+          },
+        ],
+        methods: {
+          // Stop as soon as the program's host has put its presenter in
+          // place: while it boots (or, on a fast host, once it runs and the
+          // test is parked).
+          arm: () => {
+            const poll = setInterval(() => {
+              if (windowPresenter() === page) return;
+              clearInterval(poll);
+              installedAtStop = true;
+              handle!.stop();
+            }, 1);
+            return null;
+          },
+          park: () => new Promise(() => {}),
+        },
+        onResult: (r) => results.push(r),
+      });
+      await handle.done;
+      expect(results).toEqual([]);
+      expect(installedAtStop).toBe(true);
+      // The next run's program boots and ends cleanly on the same page.
+      const { results: next } = await (async () => {
+        const out: TestResult[] = [];
+        await runTests({
+          project: sample("tic-tac-toe.wrench"),
+          files: [
+            {
+              id: "u",
+              name: "U",
+              code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Match") } }
+`,
+            },
+          ],
+          onResult: (r) => out.push(r),
+        }).done;
+        return { results: out };
+      })();
+      expect(next.map((r) => r.status)).toEqual(["pass"]);
+      // Give the stopped boot's teardown its turn, then check the page.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
+  }, 20000);
+
+  test("afterEach after a failure still sees the test's fakes; the next test starts clean", async () => {
+    const { results, output } = await run(`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for Fake
+import "system/dialog" for Dialog
+Testie.test("A") {|it|
+  it.afterEach { System.print("shown %(Fake.dialogs.shown)") }
+  it.test("bad") {
+    Dialog.alert("hello")
+    Fiber.abort("bad")
+  }
+  it.test("clean") { Expect.value(Fake.dialogs.shown).toEqual([]) }
+}
+`);
+    expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
+    expect(output.join("")).toBe("shown [hello]\nshown []\n");
+  });
+
+  test("the testing host is installed only while a run holds the lock", async () => {
+    const before = testingHost();
+    const outside = () => null;
+    setTestingHost(outside);
+    try {
+      const { results } = await run(`import "wren-testie/testie" for Testie
+import "system/testing" for Fake
+Testie.test("A") {|it| it.test("in") { Fake.clock.now } }
+`);
+      expect(results.map((r) => r.status)).toEqual(["pass"]);
+      expect(testingHost()).toBe(outside);
+      expect(() => currentTest()).toThrow("TestRun and Fake work only inside a running test.");
+    } finally {
+      setTestingHost(before);
+    }
+  });
+
+  test("a second run waits for the first, told by onWaiting", async () => {
+    const order: string[] = [];
+    let waited = 0;
+    const slow = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "a",
+          name: "A",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("A") {|it| it.test("slow") { Host.call("pause", "") } }
+`,
+        },
+      ],
+      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      onResult: (r) => order.push(`a:${r.status}`),
+    });
+    const second = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "b",
+          name: "B",
+          code: `import "wren-testie/testie" for Testie
+Testie.test("B") {|it| it.test("quick") {} }
+`,
+        },
+      ],
+      onWaiting: () => void waited++,
+      onResult: (r) => order.push(`b:${r.status}`),
+    });
+    expect(waited).toBe(1);
+    const [a, b] = await Promise.all([
+      slow.done.then((x) => (order.push("a:done"), x)),
+      second.done,
+    ]);
+    expect(order).toEqual(["a:pass", "a:done", "b:pass"]);
+    expect(a).toMatchObject({ passed: 1 });
+    expect(b).toMatchObject({ passed: 1 });
+  });
+
+  test("a run stopped while it waits ends at once and runs nothing", async () => {
+    const order: string[] = [];
+    const file = (id: string, body: string) => ({
+      id,
+      name: id,
+      code: `import "wren-testie/testie" for Testie
+Testie.test("${id}") {|it| it.test("t") { ${body} } }
+`,
+    });
+    const slow = runTests({
+      project: withScore(),
+      files: [file("a", `Host.call("pause", "")`)],
+      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      onResult: (r) => order.push(`a:${r.status}`),
+    });
+    const stopped = runTests({
+      project: withScore(),
+      files: [file("b", "")],
+      onResult: (r) => order.push(`b:${r.status}`),
+    });
+    const after = runTests({
+      project: withScore(),
+      files: [file("c", "")],
+      onResult: (r) => order.push(`c:${r.status}`),
+    });
+    stopped.stop();
+    expect(await stopped.done).toMatchObject({ passed: 0, failed: 0 });
+    order.push("b:done");
+    await Promise.all([slow.done, after.done]);
+    expect(order).toEqual(["b:done", "a:pass", "c:pass"]);
+  });
+});
+
+/** Form1 with four buttons and a label, each button reaching one desktop
+ *  service the fakes stand in for. */
+function servicesProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["save", 10],
+    ["fetch", 40],
+    ["stamp", 70],
+    ["ask", 100],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  doc = addControl(doc, "Text", {
+    rect: { x: 100, y: 10, width: 200, height: 24 },
+    name: "label",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "system/dialog" for Dialog
+import "system/files" for Files
+import "net/http" for Http
+import "std/time" for Date
+class Form1 is Form {
+  save_Click() {
+    if (Dialog.confirm("Save changes?")) Files.writeText("/Home/list.json", "[]")
+  }
+  fetch_Click() { label.text = Http.fetch("https://api/x").text() }
+  stamp_Click() { label.text = "%(Date.now().year)" }
+  ask_Click() {
+    Dialog.confirm("Really?")
+    Http.fetch("https://api/other")
+  }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+async function runWren(project: ProjectDoc, code: string): Promise<TestResult[]> {
+  const results: TestResult[] = [];
+  await runTests({
+    project,
+    files: [{ id: "t", name: "T", code }],
+    onResult: (r) => results.push(r),
+  }).done;
+  return results;
+}
+
+test("the fakes drive the program; TestRun.start after close boots a fresh one", async () => {
+  const results = await runWren(
+    servicesProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Fakes") {|it|
+  it.should("answer, store, respond and tell the time") {
+    Fake.dialogs.answer("Save", true)
+    var f = TestRun.start()
+    f.click("save")
+    Expect.value(Fake.dialogs.shown).toEqual(["Save changes?"])
+    Expect.value(Fake.files.read("/Home/list.json")).toEqual("[]")
+    f.close()
+    var g = TestRun.start()
+    Expect.value(g.shown).toBe(true)
+    Expect.value(g == f).toBe(false)
+    Fake.http.respond("https://api/x", "pong")
+    g.click("fetch")
+    Expect.value(g["label"].text).toEqual("pong")
+    Expect.value(Fake.http.requests).toEqual(["https://api/x"])
+    Fake.clock.set(10000000000)
+    g.click("stamp")
+    Expect.value(g["label"].text).toEqual("1970")
+  }
+  it.should("start the next test with fresh fakes") {
+    Expect.value(Fake.dialogs.shown).toEqual([])
+    Expect.value(Fake.files.exists("/Home/list.json")).toBe(false)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["answer, store, respond and tell the time", "pass", undefined],
+    ["start the next test with fresh fakes", "pass", undefined],
+  ]);
+}, 20000);
+
+test("an unanswered dialog and an unstubbed request fail the test, naming them", async () => {
+  const results = await runWren(
+    servicesProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun, Fake
+Testie.test("Refusals") {|it|
+  it.should("refuse the dialog") { TestRun.start().click("ask") }
+  it.should("refuse the request") {
+    Fake.dialogs.answer("Really?", true)
+    TestRun.start().click("ask")
+  }
+}
+`,
+  );
+  expect(results.map((r) => r.status)).toEqual(["fail", "fail"]);
+  expect(results[0]!.failure?.message).toContain('no answer was queued for the dialog "Really?"');
+  expect(results[1]!.failure?.message).toContain("no response was stubbed for https://api/other");
+}, 20000);
+
+test("a code-built window is a TestForm without named controls; no window refuses", async () => {
+  const windowed = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/toolkit" for Window, Box
+class Main {
+  static run() { Window.new().title("Clock").setBodySize(200, 80).children([Box.new()]).show() }
+}
+`,
+  );
+  const shown = await runWren(
+    windowed,
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Main") {|it|
+  it.should("expose the window") {
+    var form = TestRun.start()
+    Expect.value(form.shown).toBe(true)
+    Expect.value(form.name).toEqual("Clock")
+    form.press("Escape")
+    form.advance(100)
+    Expect.that { form["entry"] }.toAbortWith("A window built in code has no named controls; use its widgets' own API.")
+    form.close()
+    Expect.value(form.shown).toBe(false)
+    Expect.that { form.press("Escape") }.toAbortWith("press Escape: Clock has closed")
+  }
+}
+`,
+  );
+  expect(shown.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const silent = setModuleCode(codeOnlyProject(), "m_main", "class Main {\n  static run() {}\n}\n");
+  const none = await runWren(
+    silent,
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Main") {|it| it.should("refuse") { TestRun.start() } }
+`,
+  );
+  expect(none[0]!.failure?.message).toContain("TestRun.start(): the program showed no window.");
+}, 20000);
+
+test("a closed program's timers stop at once: advance after close fires nothing", async () => {
+  const p = blankProject();
+  const doc = setCode(
+    p.forms[0]!.doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Closed") {|it|
+  it.should("tick while open") {
+    TestRun.start().advance(100)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(true)
+  }
+  it.should("not tick once closed") {
+    var f = TestRun.start()
+    f.close()
+    Fake.clock.advance(500)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(false)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["tick while open", "pass", undefined],
+    ["not tick once closed", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a code-built window hears press at its root; a form with a window open has not ended", async () => {
+  const p = blankProject();
+  const doc = setCode(
+    p.forms[0]!.doc,
+    `import "gui/form" for Form
+import "gui/toolkit" for Window, Box
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    Window.new().title("Side").setBodySize(100, 60).children([Box.new()])
+      .onKeyStroke {|e| Files.writeText("/Home/key.txt", "%(e.kind) %(e.key)") }
+      .show()
+  }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Mixed") {|it|
+  it.should("keep the program while its window is open") {
+    var f = TestRun.start()
+    f.close()
+    Expect.value(TestRun.start()).toBe(f)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const windowed = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/toolkit" for Window, Box
+import "system/files" for Files
+class Main {
+  static run() {
+    Window.new().title("Keys").setBodySize(100, 60).children([Box.new()])
+      .onKeyStroke {|e| Files.writeText("/Home/key.txt", "%(e.kind) %(e.key)") }
+      .show()
+  }
+}
+`,
+  );
+  const pressed = await runWren(
+    windowed,
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Keys") {|it|
+  it.should("hear the key") {
+    TestRun.start().press("Escape")
+    Expect.value(Fake.files.read("/Home/key.txt")).toEqual("up Escape")
+  }
+}
+`,
+  );
+  expect(pressed.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 20000);
+
+test("a hidden form that is still loaded keeps its program and timers running", async () => {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    name: "hide",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+  hide_Click() { this.hide() }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Hidden") {|it|
+  it.should("keep running") {
+    var f = TestRun.start()
+    f.click("hide")
+    Expect.value(f.shown).toBe(false)
+    Fake.clock.advance(500)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(true)
+    Expect.value(TestRun.start()).toBe(f)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 20000);
+
+/** Form1 with a `hide` button that hides the form, a `boom` button whose
+ *  timer aborts, and a 100 ms `every` that counts into a file. */
+function drivenProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["hide", 10],
+    ["boom", 40],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    __ticks = 0
+    Timers.every(100) {
+      __ticks = __ticks + 1
+      Files.writeText("/Home/ticks.txt", "%(__ticks)")
+    }
+  }
+  hide_Click() { this.hide() }
+  boom_Click() { Timers.after(10) { Fiber.abort("kaboom") } }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("driving a control on a hidden form, or after the program ended, fails naming it", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Unreachable") {|it|
+  it.should("refuse a hidden form") {
+    var f = TestRun.start()
+    f.click("hide")
+    f.click("hide")
+  }
+  it.should("refuse a press on a hidden form") {
+    var f = TestRun.start()
+    f.click("hide")
+    f.press("Enter")
+  }
+  it.should("refuse an ended program") {
+    var f = TestRun.start()
+    f.close()
+    f.click("hide")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a hidden form", "fail", "hide is hidden: Form1 is not shown"],
+    ["refuse a press on a hidden form", "fail", "press Enter: Form1 is not shown"],
+    ["refuse an ended program", "fail", "hide cannot be reached: Form1 has closed"],
+  ]);
+}, 20000);
+
+test("a timer's runtime error fails Fake.clock.advance as it fails form.advance", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun, Fake
+Testie.test("Errors") {|it|
+  it.should("fail form.advance") {
+    var f = TestRun.start()
+    f.click("boom")
+    f.advance(50)
+  }
+  it.should("fail Fake.clock.advance") {
+    var f = TestRun.start()
+    f.click("boom")
+    Fake.clock.advance(50)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["fail form.advance", "fail", "advance 50 failed: kaboom"],
+    ["fail Fake.clock.advance", "fail", "advance 50 failed: kaboom"],
+  ]);
+}, 20000);
+
+test("Fake.clock.set far ahead re-bases the timers: no catching up", async () => {
+  const results = await runWren(
+    drivenProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Set") {|it|
+  it.should("fire once per interval from the new now") {
+    var f = TestRun.start()
+    Fake.clock.set(Fake.clock.now + 365 * 24 * 3600 * 1000)
+    f.advance(99)
+    Expect.value(Fake.files.exists("/Home/ticks.txt")).toBe(false)
+    f.advance(1)
+    Expect.value(Fake.files.read("/Home/ticks.txt")).toEqual("1")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["fire once per interval from the new now", "pass", undefined],
+  ]);
+}, 20000);

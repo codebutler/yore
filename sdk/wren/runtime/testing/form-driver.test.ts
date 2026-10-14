@@ -1,0 +1,57 @@
+// sdk/wren/runtime/testing/form-driver.test.ts — over two shipped samples:
+// Tic-Tac-Toe (a form of Text cells; with no YoreLink session it plays both
+// sides locally) and Reversi (a Canvas board; the computer answers through
+// Timers.after(350)).
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { parseProject } from "../project-model.ts";
+import { startProgramHost } from "./program-host.ts";
+import { createFakes } from "./fakes.ts";
+import { createFormDriver } from "./form-driver.ts";
+
+const sample = (file: string) =>
+  parseProject(
+    readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
+  );
+
+describe("FormDriver", () => {
+  test("clicks play a game; lookup() is the live widget; missing and hidden controls refuse", async () => {
+    const host = await startProgramHost(sample("tic-tac-toe.wrench"), { fakes: createFakes() });
+    const form = createFormDriver(host, "Match");
+    expect(host.get("status", "text")).toBe("X to play");
+    for (const cell of ["cell0", "cell3", "cell1", "cell4", "cell2"]) await form.click(cell);
+    expect(host.get("status", "text")).toBe("X wins");
+    expect(form.lookup("cell0").kind).toBe("text");
+    expect(form.lookup("cell0").getText()).toBe("X");
+    expect(form.lookup("cell0")).toBe(form.lookup("cell0"));
+    // One form, one driver: however it is reached.
+    expect(createFormDriver(host, "Match")).toBe(form);
+    expect(await form.open("Match")).toBe(form);
+    expect(form.isShown()).toBe(true);
+    expect(() => form.lookup("nope")).toThrow('Match has no control "nope"');
+    await expect(form.click("nope")).rejects.toThrow('Match has no control "nope"');
+    host.type("cell8", "visible", false);
+    await expect(form.click("cell8")).rejects.toThrow("cell8 is hidden");
+    await host.dispose();
+  });
+
+  test("pointer reaches a Canvas; advance runs the program's timers on the fake clock", async () => {
+    const host = await startProgramHost(sample("reversi.wrench"), { fakes: createFakes() });
+    const form = createFormDriver(host, "Reversi");
+    expect(host.get("scoreText", "text")).toBe("Black 2    White 2");
+    // Square (row 2, col 3): Black's opening move, flipping the white disc
+    // at (3, 3). The handler divides by `board.width.min(board.height) / 8`
+    // (40.5 in the headless layout, as samples.test.ts's Reversi test uses;
+    // 40 at the placed 320px) — (140, 100) is that square either way.
+    await form.pointer("board", "down", 140, 100);
+    expect(host.get("scoreText", "text")).toBe("Black 4    White 1");
+    expect(host.get("statusText", "text")).toBe("White thinking...");
+    await form.advance(349);
+    expect(host.get("statusText", "text")).toBe("White thinking...");
+    await form.advance(1);
+    expect(host.get("statusText", "text")).toBe("Black to move");
+    const [black, white] = String(host.get("scoreText", "text")).match(/\d+/g)!.map(Number);
+    expect(black! + white!).toBe(6);
+    await host.dispose();
+  });
+});

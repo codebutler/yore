@@ -1210,6 +1210,7 @@ function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Proje
 export function testCode(name: string): string {
   return [
     'import "wren-testie/testie" for Testie, Expect',
+    'import "system/testing" for TestRun, Fake',
     "",
     `Testie.test("${name}") {|it, skip|`,
     '  it.should("pass") {',

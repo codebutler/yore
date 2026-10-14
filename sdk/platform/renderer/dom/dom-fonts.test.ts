@@ -7,7 +7,7 @@ test("core DOM stacks preserve the ui hook and put symbols before generic fallba
   );
   expect(domFontFamily("ui", "'Preference UI',monospace")).toBe("'Preference UI',monospace");
   expect(domFontFamily("mono")).toBe(
-    "'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace",
+    "'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace",
   );
   expect(domFontFamily("code")).toBe(domFontFamily("mono"));
   expect(domFontFamily("display")).toBe(

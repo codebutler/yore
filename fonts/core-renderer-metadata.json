@@ -23,6 +23,18 @@
     }
   },
   {
+    "path": "fonts/IosevkaTermSlab-Regular.woff2",
+    "sha256": "1fa56b0fbc56d343db47bbffb3391eb12660a0959f8e26ed7ce215c48092ca3d",
+    "names": {
+      "0": "Copyright 2015-2026, Renzhi Li (aka. Belleve Invis, belleve@typeof.net).",
+      "1": "Iosevka Term Slab",
+      "5": "Version 34.9.0",
+      "13": "This font software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL. This font software is distributed on an 'AS IS' basis, without warranties or conditions of any kind, either express or implied. See the SIL Open Font license for the specific language, permissions and limitations governing your use of this font software.",
+      "14": "https://openfontlicense.org/",
+      "16": "Iosevka Term Slab"
+    }
+  },
+  {
     "path": "fonts/gf-02.woff2",
     "sha256": "b2d0d68bd20395b32515f7b1df336afb144dde0654313a1b52e6df4c8496e207",
     "names": {

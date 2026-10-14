@@ -1,3 +1,4 @@
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // amp-window.ts — Amp's DOM-free driver. The toolkit views (view.ts) build the
 // chrome as widgets (transport buttons, sliders, toggles, the display grid)
 // and hand this file retained widgets for the now-playing marquee, shared
@@ -14,7 +15,6 @@ import {
   foregroundColor as fg,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
@@ -132,7 +132,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       span.marquee(charCount * STEP_MS, charCount);
     };
     fontsReady().then(() =>
-      scheduleFrame(() => {
+      desktopEnvironment().services.scheduler.frame(() => {
         if (nowPlayingText !== span) return;
         if (span.lifecycle === "disposed" || host.lifecycle === "disposed") return;
         measure();
@@ -366,9 +366,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const tick = (): void => {
       vizDraw();
       cb.onVizFrame?.();
-      cancelVizFrame = scheduleFrame(tick);
+      cancelVizFrame = desktopEnvironment().services.scheduler.frame(tick);
     };
-    cancelVizFrame = scheduleFrame(tick);
+    cancelVizFrame = desktopEnvironment().services.scheduler.frame(tick);
   }
   function pauseViz(): void {
     cancelVizFrame?.();

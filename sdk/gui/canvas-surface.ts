@@ -1,30 +1,33 @@
 // canvas-surface.ts — a Canvas's surface modes besides painting, for
-// TypeScript programs: pixel blits, the pixel editor (Sketchbook), a borrowed
-// CanvasKit surface (Brush), the camera surface (Cam), handing the surface to
+// TypeScript programs: retained command pictures, pixel blits, persistent Painter artwork,
+// the camera surface (Cam), handing the surface to
 // a worker (an engine's, or a painter worker) and a live window mirror (the
 // taskbar). Each mode claims the canvas's rendering for itself.
 //
 // This module is not a Wren service, and toolkit.ts does not export it (as
 // sdk/gui/desktop.ts and document-history.ts): in Wren every Canvas is a
 // Painter canvas — the program's VM worker owns its surface and draws with
-// `onPaint` — so none of these modes could run there. (Retained scenes of
-// primitives were one more mode until G5 ported their last callers to
-// `onPaint`/Painter and deleted them.)
+// `onPaint`. Retained command pictures use the same drawing transport as
+// Painter, including the shared picture worker used by Shape.
 
 import type {
   CanvasCameraSurface,
-  CanvasKitSurfaceReceipt,
-  CanvasPixelEditor,
   CanvasPixels,
   CanvasWorkerTransfer,
 } from "../platform/renderer/canvas-values-contract.ts";
+import type { PictureCommand } from "../platform/drawing/surfaces.ts";
 import type { CameraFrame } from "../platform/renderer/camera-source-contract.ts";
 import type { WidgetId } from "./widget-kernel.ts";
-import { canvasModes, type Canvas, type CanvasBlitTarget } from "./internal/widgets/canvas.ts";
+import {
+  canvasModes,
+  canvasPainting,
+  type Canvas,
+  type CanvasBlitTarget,
+} from "./internal/widgets/canvas.ts";
 import type { PainterWorker } from "./internal/widgets/painter-worker.ts";
 import { cameraFrameOf, type CameraSource } from "./internal/widgets/camera-source.ts";
 
-export type { CanvasBlitTarget, CanvasKitSurfaceReceipt, PainterWorker };
+export type { CanvasBlitTarget, PainterWorker, PictureCommand };
 
 /**
  * The paint for a `Color` where a renderer value takes a `ThemeColor` (a
@@ -32,6 +35,15 @@ export type { CanvasBlitTarget, CanvasKitSurfaceReceipt, PainterWorker };
  * adaptive one its light/dark pair, so it repaints with the accent and mode.
  */
 export { colorPaint } from "./internal/widgets/widget.ts";
+
+/** Replaces the canvas's whole retained picture. Commands are drawn by the
+ * program's drawing thread, or the desktop's shared picture worker. DOM
+ * transfers its surface; other renderers replay the same commands natively.
+ * May be set before mount; resize and appearance changes replay the picture.
+ * Use Canvas.backing() first to keep a fixed coordinate space. */
+export function canvasPicture(canvas: Canvas, commands: readonly PictureCommand[]): void {
+  canvasPainting(canvas).picture(commands);
+}
 
 // ── Pixels ───────────────────────────────────────────────────────────────
 
@@ -51,34 +63,17 @@ export function blitCanvasPixels(
   canvasModes(canvas).blitPixels(data, x, y, dirty);
 }
 
-/** Claims the canvas for a renderer-owned pixel editor (Brush's strokes and fills). */
-export function canvasPixelEditor(canvas: Canvas): CanvasPixelEditor {
-  return canvasModes(canvas).pixelEditor();
+/** Claims persistent artwork storage drawn with Painter commands. */
+export function claimCanvasDrawing(canvas: Canvas): Canvas {
+  return canvasModes(canvas).claimDrawing();
 }
 
-/**
- * Claims the canvas for a real CanvasKit surface (Brush's strokes). Call it
- * before the canvas mounts, so the renderer creates the surface with the
- * canvas; await the canvas's `whenReady()` before borrowing it.
- */
-export function claimCanvasSkia(canvas: Canvas): Canvas {
-  return canvasModes(canvas).claimSkia();
-}
-
-/** Resolves once the renderer has realized the canvas's surface (a claimed
- *  CanvasKit surface is created asynchronously); borrow after it. */
+/** Resolves after the renderer has allocated the canvas storage. */
 export function canvasSurfaceReady(canvas: Canvas): Promise<void> {
   return canvasModes(canvas).whenReady();
 }
 
-/**
- * Borrows the host-owned CanvasKit surface for this mounted generation. The
- * host owns the surface; the caller deletes every Paint/Image/Path it makes,
- * and borrows again after every resize (`receipt.current()` turns false).
- */
-export function canvasSkiaSurface(canvas: Canvas): CanvasKitSurfaceReceipt {
-  return canvasModes(canvas).skiaSurface();
-}
+export { CanvasDrawing, canvasDrawing } from "./internal/canvas-drawing.ts";
 
 /** Claims the canvas for drawing and sampling camera frames (Cam). */
 export function canvasCameraSurface(canvas: Canvas): CanvasCameraSurface {

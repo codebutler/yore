@@ -3,6 +3,27 @@
 export type ServiceDatabaseName = "nostr" | "web";
 export type ServiceStoreName = "uploads" | "kv" | "kv-versions";
 
+export const STORES: Readonly<Record<ServiceDatabaseName, readonly ServiceStoreName[]>> = {
+  nostr: ["uploads"],
+  web: ["kv", "kv-versions"],
+};
+
+export function validateServiceStores(
+  database: ServiceDatabaseName,
+  stores: readonly ServiceStoreName[],
+): void {
+  if (!stores.length || stores.some((store) => !STORES[database]?.includes(store)))
+    throw new TypeError(`Invalid ${database} service store`);
+}
+
+export function validateServiceRow(store: ServiceStoreName, key: string, value: unknown): void {
+  if (
+    store === "uploads" &&
+    (typeof value !== "object" || value === null || (value as { id?: unknown }).id !== key)
+  )
+    throw new TypeError("Upload row id does not match its storage key");
+}
+
 export interface ServiceStorageTransaction {
   get(store: ServiceStoreName, key: string): Promise<unknown | null>;
   put(store: ServiceStoreName, key: string, value: unknown): Promise<void>;

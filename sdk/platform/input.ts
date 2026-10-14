@@ -1,4 +1,3 @@
-import { isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
 export { DESKTOP_BACKGROUND_CHROME, isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
 import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // Renderer-neutral browser input capabilities.
@@ -7,19 +6,52 @@ import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // objects, composed-path inspection, and the browser's global listeners stay
 // inside this capability host.
 
-import type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./renderer/pointer-stream-contract.ts";
 import type { KeyInputContext } from "./keyboard.ts";
 
 export type Dispose = () => void;
-export type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./renderer/pointer-stream-contract.ts";
+
+// The page-wide pointer observation below (`onGlobalPointerStream`) is this
+// browser host's own: a sample of the page's pointer events for the code that
+// watches the whole desktop (wallpapers, an engine's release outside its
+// canvas). Widgets take their pointers from `Widget.onPointer`; the public,
+// renderer-neutral desktop route is `sdk/system/screen.ts`'s `onPointer`.
+
+export interface PointerSample {
+  readonly pointerId: number;
+  readonly button: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly movementX: number;
+  readonly movementY: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly detail: number;
+  readonly pointerType: "mouse" | "touch" | "pen";
+  /** True when the pointer landed on desktop chrome rather than wallpaper. */
+  readonly overInteractiveChrome: boolean;
+  preventDefault(): void;
+  consume(): void;
+}
+
+export interface PointerStreamCtl {
+  capture(): void;
+}
+
+export interface PointerStreamOpts {
+  readonly capture?: boolean;
+  readonly phase?: "capture";
+  readonly family?: "mouse";
+  readonly onDown?: (sample: PointerSample, control: PointerStreamCtl) => void;
+  readonly onMove?: (sample: PointerSample) => void;
+  readonly onUp?: (sample: PointerSample) => void;
+  readonly onCancel?: (sample: PointerSample) => void;
+  /** Fires when the pointer leaves the browser document. */
+  readonly onLeave?: () => void;
+  readonly onClick?: (sample: PointerSample) => void;
+  readonly onContextMenu?: (sample: PointerSample) => void;
+}
 
 export interface KeySample {
   readonly kind: "down" | "up";
@@ -46,21 +78,29 @@ export interface KeySample {
   consume(): void;
 }
 
-/** Observations of actual host input, before focused-control routing. */
+/** One host observation, before focused-control routing. Hosts classify physical
+ * input; this module owns activity, saver, awareness and desktop policy. */
+export type RawInputSample =
+  | {
+      readonly type: "pointer";
+      readonly sample: DesktopPointerSample;
+      readonly movementX: number;
+      readonly movementY: number;
+    }
+  | { readonly type: "wheel" }
+  | { readonly type: "touch-start" }
+  | { readonly type: "key"; readonly sample: KeySample }
+  | { readonly type: "blur" }
+  | {
+      readonly type: "contextmenu";
+      readonly sample: DesktopRightClickSample;
+      readonly background: boolean;
+      consume(): void;
+    };
+
 export interface InputObservers {
-  onScreensaverPointerActivity?(handlers: ScreensaverPointerActivity): Dispose;
-  onContextMenuShield?(shouldBlock: () => boolean): Dispose;
-  onUserActivity(callback: () => void): Dispose;
-  onIdleResetActivity(callback: () => void): Dispose;
-  onAwarenessActivity(callback: () => void): Dispose;
-  onGlobalKeys(callback: (sample: KeySample) => void): Dispose;
-  onWindowBlur(callback: () => void): Dispose;
-  onGlobalPointerPosition(
-    callback: (position: { readonly x: number; readonly y: number }) => void,
-  ): Dispose;
+  onInput(callback: (sample: RawInputSample) => void): Dispose;
   isAppInputCaptured(): boolean;
-  onDesktopPointer?(callback: (sample: DesktopPointerSample) => void): Dispose;
-  onDesktopRightClick?(callback: (sample: DesktopRightClickSample) => void): Dispose;
 }
 
 /** One pointer press, release or move anywhere on the desktop. */
@@ -91,14 +131,56 @@ export interface DesktopRightClickSample {
   readonly meta: boolean;
 }
 let inputObservers: InputObservers | null = null;
+const shields = new Set<() => boolean>();
+const desktopRightClicks = new Set<(sample: DesktopRightClickSample) => void>();
+const desktopContextRequests = new Set<
+  (point: { readonly x: number; readonly y: number }) => void
+>();
+function requireObservers(): InputObservers {
+  if (!inputObservers) throw new Error("Input observers are not bound");
+  return inputObservers;
+}
+const observations = new Set<(sample: RawInputSample) => void>();
+function observe(callback: (sample: RawInputSample) => void): Dispose {
+  observations.add(callback);
+  return () => {
+    observations.delete(callback);
+  };
+}
+/** Shared shield applies only to context menus, never typing, scrolling or
+ * pointer releases. Hosts do not reinterpret this as an input takeover. */
+export function contextMenuShielded(): boolean {
+  return [...shields].some((block) => block());
+}
 export function bindInputObservers(host: InputObservers): Dispose {
   if (inputObservers) throw new Error("Input observers are already bound");
   inputObservers = host;
   let active = true;
+  let off: Dispose;
+  try {
+    off = host.onInput((input) => {
+      if (input.type === "contextmenu" && contextMenuShielded()) {
+        input.consume();
+        return;
+      }
+      if (input.type === "contextmenu" && input.background) {
+        const callbacks = desktopRightClicks.size ? desktopRightClicks : desktopContextRequests;
+        if (callbacks.size) input.consume();
+        for (const callback of Array.from(callbacks)) callback(input.sample);
+      }
+      for (const callback of Array.from(observations)) {
+        if (observations.has(callback)) callback(input);
+      }
+    });
+  } catch (error) {
+    inputObservers = null;
+    throw error;
+  }
   return () => {
     if (!active) return;
     active = false;
-    if (inputObservers === host) inputObservers = null;
+    inputObservers = null;
+    off();
   };
 }
 
@@ -205,16 +287,9 @@ const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
 
 /** Observe all key transitions, regardless of which app element has focus. */
 export function onGlobalKeys(fn: (sample: KeySample) => void): Dispose {
-  if (inputObservers) return inputObservers.onGlobalKeys(fn);
-  if (typeof window === "undefined") return () => {};
-  const down = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "down"));
-  const up = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "up"));
-  window.addEventListener("keydown", down, true);
-  window.addEventListener("keyup", up, true);
-  return () => {
-    window.removeEventListener("keydown", down, true);
-    window.removeEventListener("keyup", up, true);
-  };
+  return observe((input) => {
+    if (input.type === "key") fn(input.sample);
+  });
 }
 
 /** Observe pointer activity that is not owned by one app element. */
@@ -259,64 +334,56 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
 
 /** Fires when the browser window loses focus, allowing held input to reset. */
 export function onWindowBlur(fn: () => void): Dispose {
-  if (inputObservers) return inputObservers.onWindowBlur(fn);
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("blur", fn);
-  return () => window.removeEventListener("blur", fn);
+  return observe((input) => {
+    if (input.type === "blur") fn();
+  });
 }
 
 /** Observe the global pointer position with the browser's passive capture listeners. */
 export function onGlobalPointerPosition(
   handler: (position: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
-  if (inputObservers) return inputObservers.onGlobalPointerPosition(handler);
-  // No page (a headless test importing a module that tracks the pointer): nothing moves.
-  if (typeof window === "undefined") return () => {};
-  const track = (event: PointerEvent) => handler({ x: event.clientX, y: event.clientY });
-  const options: AddEventListenerOptions = { capture: true, passive: true };
-  window.addEventListener("pointermove", track, options);
-  window.addEventListener("pointerdown", track, options);
-  return () => {
-    window.removeEventListener("pointermove", track, options);
-    window.removeEventListener("pointerdown", track, options);
-  };
+  return observe((input) => {
+    if (input.type === "pointer" && input.sample.phase !== "up")
+      handler({ x: input.sample.x, y: input.sample.y });
+  });
 }
 
 /** Observe broad keyboard/pointer activity for session-idle policy. */
 export function onUserActivity(handler: () => void): Dispose {
-  if (inputObservers) return inputObservers.onUserActivity(handler);
-  if (typeof document === "undefined") return () => {};
-  const options: AddEventListenerOptions = { passive: true };
-  document.addEventListener("mousemove", handler, options);
-  document.addEventListener("keydown", handler, options);
-  return () => {
-    document.removeEventListener("mousemove", handler, options);
-    document.removeEventListener("keydown", handler, options);
-  };
+  return observe((input) => {
+    if (
+      (input.type === "pointer" && input.sample.phase === "move") ||
+      (input.type === "key" && input.sample.kind === "down")
+    )
+      handler();
+  });
 }
 
 /** Observe the full set of user actions that reset the shell idle timer. */
 export function onIdleResetActivity(handler: () => void): Dispose {
-  if (inputObservers) return inputObservers.onIdleResetActivity(handler);
-  if (typeof window === "undefined") return () => {};
-  const options: AddEventListenerOptions = { capture: true, passive: true };
-  const types = ["pointermove", "pointerdown", "wheel", "touchstart", "keydown"] as const;
-  for (const type of types) window.addEventListener(type, handler, options);
-  return () => {
-    for (const type of types) window.removeEventListener(type, handler, options);
-  };
+  return observe((input) => {
+    if (
+      (input.type === "pointer" && input.sample.phase !== "up") ||
+      input.type === "wheel" ||
+      input.type === "touch-start" ||
+      (input.type === "key" && input.sample.kind === "down")
+    )
+      handler();
+  });
 }
 
 /** Observe the shell's click, typing, scroll, and touch activity. */
 export function onAwarenessActivity(handler: () => void): Dispose {
-  if (inputObservers) return inputObservers.onAwarenessActivity(handler);
-  if (typeof document === "undefined") return () => {};
-  const options: AddEventListenerOptions = { passive: true };
-  const types = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
-  for (const type of types) document.addEventListener(type, handler, options);
-  return () => {
-    for (const type of types) document.removeEventListener(type, handler, options);
-  };
+  return observe((input) => {
+    if (
+      (input.type === "pointer" && input.sample.phase === "down") ||
+      input.type === "wheel" ||
+      input.type === "touch-start" ||
+      (input.type === "key" && input.sample.kind === "down")
+    )
+      handler();
+  });
 }
 
 export interface ScreensaverPointerActivity {
@@ -326,36 +393,24 @@ export interface ScreensaverPointerActivity {
 
 /** Capture the pointer activity that wakes the full-screen saver. */
 export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivity): Dispose {
-  if (inputObservers?.onScreensaverPointerActivity)
-    return inputObservers.onScreensaverPointerActivity(handlers);
-  if (typeof window === "undefined") return () => {};
-  const options: AddEventListenerOptions = { capture: true, passive: true };
-  const onMove = (event: PointerEvent) =>
-    handlers.onMove(event.movementX || 0, event.movementY || 0);
-  const onPress = () => handlers.onPress();
-  window.addEventListener("pointermove", onMove, options);
-  window.addEventListener("pointerdown", onPress, options);
-  window.addEventListener("wheel", onPress, options);
-  window.addEventListener("touchstart", onPress, options);
-  return () => {
-    window.removeEventListener("pointermove", onMove, options);
-    window.removeEventListener("pointerdown", onPress, options);
-    window.removeEventListener("wheel", onPress, options);
-    window.removeEventListener("touchstart", onPress, options);
-  };
+  return observe((input) => {
+    if (input.type === "pointer" && input.sample.phase === "move")
+      handlers.onMove(input.movementX, input.movementY);
+    else if (
+      (input.type === "pointer" && input.sample.phase === "down") ||
+      input.type === "wheel" ||
+      input.type === "touch-start"
+    )
+      handlers.onPress();
+  });
 }
 
 /** Suppress context menus while a full-screen takeover owns input. */
 export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
-  if (inputObservers?.onContextMenuShield) return inputObservers.onContextMenuShield(shouldBlock);
-  if (typeof window === "undefined") return () => {};
-  const guard = (event: Event) => {
-    if (!shouldBlock()) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+  shields.add(shouldBlock);
+  return () => {
+    shields.delete(shouldBlock);
   };
-  window.addEventListener("contextmenu", guard, true);
-  return () => window.removeEventListener("contextmenu", guard, true);
 }
 
 /** Observe the pointer anywhere on the desktop: what an interactive
@@ -363,37 +418,9 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
  *  capture listeners: nothing is taken from the windows, icons and taskbar
  *  beneath. */
 export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {
-  if (inputObservers?.onDesktopPointer) return inputObservers.onDesktopPointer(fn);
-  // No page (a headless test): nothing moves.
-  if (typeof window === "undefined") return () => {};
-  const options: AddEventListenerOptions = { capture: true, passive: true };
-  const listen = (type: string, phase: DesktopPointerSample["phase"]): Dispose => {
-    const listener = (event: Event) => {
-      const e = event as PointerEvent;
-      fn({
-        phase,
-        button: phase === "move" ? -1 : e.button,
-        buttons: e.buttons,
-        x: e.clientX,
-        y: e.clientY,
-        overChrome: overInteractiveChrome(e),
-        shift: e.shiftKey,
-        ctrl: e.ctrlKey,
-        alt: e.altKey,
-        meta: e.metaKey,
-      });
-    };
-    window.addEventListener(type, listener, options);
-    return () => window.removeEventListener(type, listener, options);
-  };
-  const disposers = [
-    listen("pointerdown", "down"),
-    listen("pointermove", "move"),
-    listen("pointerup", "up"),
-  ];
-  return () => {
-    for (const dispose of disposers) dispose();
-  };
+  return observe((input) => {
+    if (input.type === "pointer") fn(input.sample);
+  });
 }
 
 /** Take right clicks on the bare desktop: fn hears each, and the desktop's
@@ -401,34 +428,15 @@ export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Di
  *  desktop's own definition (`isDesktopBackgroundTarget`), so right clicks
  *  on windows, the taskbar, icons, menus, popups and dialogs are left alone. */
 export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => void): Dispose {
-  if (inputObservers?.onDesktopRightClick) return inputObservers.onDesktopRightClick(fn);
-  if (typeof document === "undefined") return () => {};
-  const listener = (event: MouseEvent): void => {
-    if (!isDesktopBackgroundTarget(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    fn({
-      x: event.clientX,
-      y: event.clientY,
-      shift: event.shiftKey,
-      ctrl: event.ctrlKey,
-      alt: event.altKey,
-      meta: event.metaKey,
-    });
+  desktopRightClicks.add(fn);
+  return () => {
+    desktopRightClicks.delete(fn);
   };
-  document.addEventListener("contextmenu", listener, true);
-  return () => document.removeEventListener("contextmenu", listener, true);
 }
 
 /** Whether a renderer-owned application surface currently owns keyboard input. */
 export function isAppInputCaptured(): boolean {
-  if (inputObservers) return inputObservers.isAppInputCaptured();
-  if (typeof document === "undefined") return false;
-  if (document.pointerLockElement) return true;
-  const host = document.activeElement;
-  if (!host) return false;
-  const deep = host.shadowRoot?.activeElement ?? host;
-  return deep.hasAttribute("data-capture-input");
+  return requireObservers().isAppInputCaptured();
 }
 
 /** Install the mobile long-press gesture that emits the platform context-menu action. */
@@ -494,14 +502,10 @@ export function installLongPressContextMenu(holdMs = 500, moveTolerancePx = 8): 
 export function onDesktopContextRequest(
   handler: (point: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
-  if (typeof document === "undefined") return () => {};
-  const listener = (event: MouseEvent): void => {
-    if (!isDesktopBackgroundTarget(event.target)) return;
-    event.preventDefault();
-    handler({ x: event.clientX, y: event.clientY });
+  desktopContextRequests.add(handler);
+  return () => {
+    desktopContextRequests.delete(handler);
   };
-  document.addEventListener("contextmenu", listener);
-  return () => document.removeEventListener("contextmenu", listener);
 }
 
 /** Whether the browser currently has a non-empty text selection. */

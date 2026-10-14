@@ -1,4 +1,13 @@
 #!/usr/bin/env bun
+import { networkInterfaces } from "node:os";
+import {
+  validateServiceStores,
+  validateServiceRow,
+} from "../../sdk/platform/service-storage-host.ts";
+import {
+  decodeNativePointer,
+  decodeNativeWheel,
+} from "../../sdk/platform/native/native-input-decoder.ts";
 import type { NativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
 import { notify } from "../../sdk/system/notify.ts";
 // Native host capabilities for the one shared shell boot. Application source
@@ -6,7 +15,7 @@ import { notify } from "../../sdk/system/notify.ts";
 import type { SessionAction } from "../../sdk/platform/session.ts";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
-import { Database } from "bun:sqlite";
+import { createRecordStore } from "./record-store.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
@@ -14,23 +23,29 @@ import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-de
 import {
   skiaControlBounds,
   skiaKeyboardIngress,
+  skiaDesktopBackgroundAt,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
-import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
-import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
+import type { RawInputSample } from "../../sdk/platform/input.ts";
+import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
-import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
+import {
+  type KeyValueStorage,
+  type StorageHost,
+  type StorageChange,
+} from "../../sdk/platform/storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
   ServiceStorageTransaction,
   ServiceStoreName,
 } from "../../sdk/platform/service-storage-host.ts";
-import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
+import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
+import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -109,152 +124,78 @@ export function createNativeDesktopLifetime(
   };
 }
 
-/** Preference reads occur for every painted color. Only actual host/storage
- * notifications perform I/O; painting reads the current immutable snapshot. */
-export function createNativePreferences(
-  storage: Pick<StorageHost, "local" | "onLocalChange">,
-  initial: Pick<NativeSkiaStatus, "dark" | "reducedMotion">,
-) {
-  const listeners = new Set<() => void>();
-  let disposed = false;
-  let dark = initial.dark;
-  let reducedMotion = initial.reducedMotion;
-  const readAccent = () => themeAccent(storage.local.getItem("yore.accent"));
-  let accent = readAccent();
-  const snapshot = () => themePreferences(dark, reducedMotion, accent);
-  let current = snapshot();
-  const publish = () => {
-    current = snapshot();
-    // New subscriptions created by a callback begin with the next change.
-    const callbacks = [...listeners];
-    for (const callback of callbacks) {
-      if (disposed) break;
-      if (listeners.has(callback)) callback();
-    }
-  };
-  const stop = storage.onLocalChange((key) => {
-    if (disposed || (key !== null && key !== "yore.accent")) return;
-    const next = readAccent();
-    if (next === accent) return;
-    accent = next;
-    publish();
-  });
-  return {
-    read() {
-      if (disposed) throw new Error("Native preferences disposed");
-      return current;
-    },
-    subscribe(callback: () => void) {
-      if (disposed) throw new Error("Native preferences disposed");
-      listeners.add(callback);
-      return () => {
-        listeners.delete(callback);
-      };
-    },
-    updateOs(next: Pick<NativeSkiaStatus, "dark" | "reducedMotion">) {
-      if (disposed) throw new Error("Native preferences disposed");
-      if (next.dark === dark && next.reducedMotion === reducedMotion) return;
-      dark = next.dark;
-      reducedMotion = next.reducedMotion;
-      publish();
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      listeners.clear();
-      stop();
-    },
-  };
-}
-
 export function createNativeStorage(directory: string): StorageHost & { dispose(): void } {
-  const database = new Database(resolve(directory, "yore-preferences.sqlite3"), { create: true });
-  try {
-    database.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-  const listeners = new Set<(key: string | null) => void>();
+  const records = createRecordStore<string>({
+    path: resolve(directory, "yore-preferences.sqlite3"),
+    table: "preferences",
+    valueType: "TEXT",
+    name: "Native storage",
+    encode: (value) => value,
+    decode: (value) => {
+      if (typeof value !== "string") throw new TypeError("Invalid preference value");
+      return value;
+    },
+  });
+  const listeners = new Set<(change: StorageChange) => void>();
   const sessionValues = new Map<string, string>();
   let disposed = false;
   function live() {
     if (disposed) throw new Error("Native storage disposed");
   }
   function changed(key: string | null) {
-    for (const listener of listeners) listener(key);
+    for (const listener of listeners) listener({ key, origin: "local" });
   }
-  const get = database.query<{ value: string }, [string]>(
-    "SELECT value FROM preferences WHERE key=?",
-  );
-  const set = database.query(
-    "INSERT INTO preferences(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-  );
-  const remove = database.query("DELETE FROM preferences WHERE key=?");
   const local: KeyValueStorage = {
-    get length() {
-      live();
-      return database
-        .query<{ count: number }, []>("SELECT COUNT(*) AS count FROM preferences")
-        .get()!.count;
-    },
-    key(index) {
-      live();
-      if (!Number.isInteger(index) || index < 0) return null;
-      return (
-        database
-          .query<{ key: string }, [number]>(
-            "SELECT key FROM preferences ORDER BY rowid LIMIT 1 OFFSET ?",
-          )
-          .get(index)?.key ?? null
+    entries(prefix = "") {
+      return records.transaction("readonly", (tx) =>
+        tx.entries([]).filter(([key]) => key.startsWith(prefix)),
       );
     },
-    getItem(key) {
-      live();
-      return get.get(String(key))?.value ?? null;
+    get(key) {
+      return records.transaction("readonly", (tx) => tx.get([], String(key)));
     },
-    setItem(key, value) {
-      live();
+    set(key, value) {
       key = String(key);
       value = String(value);
-      if (get.get(key)?.value === value) return;
-      set.run(key, value);
-      changed(key);
+      const mutated = records.transaction("readwrite", (tx) => {
+        if (tx.get([], key) === value) return false;
+        tx.put([], key, value);
+        return true;
+      });
+      if (mutated) changed(key);
     },
-    removeItem(key) {
-      live();
+    delete(key) {
       key = String(key);
-      if (!get.get(key)) return;
-      remove.run(key);
-      changed(key);
+      const mutated = records.transaction("readwrite", (tx) => {
+        if (tx.get([], key) === null) return false;
+        tx.delete([], key);
+        return true;
+      });
+      if (mutated) changed(key);
     },
     clear() {
-      live();
-      if (!local.length) return;
-      database.exec("DELETE FROM preferences");
-      changed(null);
+      const mutated = records.transaction("readwrite", (tx) => {
+        if (!tx.entries([]).length) return false;
+        tx.clear([]);
+        return true;
+      });
+      if (mutated) changed(null);
     },
   };
   const session: KeyValueStorage = {
-    get length() {
+    entries(prefix = "") {
       live();
-      return sessionValues.size;
+      return [...sessionValues].filter(([key]) => key.startsWith(prefix));
     },
-    key(index) {
-      live();
-      return [...sessionValues.keys()][index] ?? null;
-    },
-    getItem(key) {
+    get(key) {
       live();
       return sessionValues.get(String(key)) ?? null;
     },
-    setItem(key, value) {
+    set(key, value) {
       live();
       sessionValues.set(String(key), String(value));
     },
-    removeItem(key) {
+    delete(key) {
       live();
       sessionValues.delete(String(key));
     },
@@ -273,15 +214,12 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
         listeners.delete(listener);
       };
     },
-    async resetDatabases() {
-      throw new Error("Factory reset requires a stopped session; use the native desktop launcher");
-    },
     dispose() {
       if (disposed) return;
       disposed = true;
       listeners.clear();
       sessionValues.clear();
-      database.close();
+      records.dispose();
     },
   };
 }
@@ -292,39 +230,16 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
 export function createNativeServiceStorage(
   directory: string,
 ): ServiceStorageHost & { dispose(): Promise<void> } {
-  const database = new Database(resolve(directory, "yore-service-storage.sqlite3"), {
-    create: true,
+  const records = createRecordStore<unknown>({
+    path: resolve(directory, "yore-service-storage.sqlite3"),
+    table: "service_records",
+    scope: ["database_name", "store_name"],
+    valueType: "BLOB",
+    name: "Native service storage",
+    transactionName: "Service transaction",
+    encode: serialize,
+    decode: (value) => deserialize(value as Uint8Array),
   });
-  try {
-    database.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS service_records (database_name TEXT NOT NULL, store_name TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY(database_name, store_name, key))",
-    );
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-  const allowed: Record<ServiceDatabaseName, readonly ServiceStoreName[]> = {
-    nostr: ["uploads"],
-    web: ["kv", "kv-versions"],
-  };
-  const get = database.query<{ value: Uint8Array }, [string, string, string]>(
-    "SELECT value FROM service_records WHERE database_name=? AND store_name=? AND key=?",
-  );
-  const put = database.query(
-    "INSERT INTO service_records(database_name, store_name, key, value) VALUES(?,?,?,?) ON CONFLICT(database_name,store_name,key) DO UPDATE SET value=excluded.value",
-  );
-  const remove = database.query(
-    "DELETE FROM service_records WHERE database_name=? AND store_name=? AND key=?",
-  );
-  const clear = database.query(
-    "DELETE FROM service_records WHERE database_name=? AND store_name=?",
-  );
-  const entries = database.query<{ key: string; value: Uint8Array }, [string, string]>(
-    "SELECT key,value FROM service_records WHERE database_name=? AND store_name=? ORDER BY key",
-  );
-  let disposed = false;
-  let queue: Promise<unknown> = Promise.resolve();
-  let closing: Promise<void> | null = null;
   return {
     transaction<T>(
       name: ServiceDatabaseName,
@@ -332,69 +247,37 @@ export function createNativeServiceStorage(
       mode: "readonly" | "readwrite",
       operation: (transaction: ServiceStorageTransaction) => Promise<T>,
     ): Promise<T> {
-      if (disposed) return Promise.reject(new Error("Native service storage disposed"));
-      if (!stores.length || stores.some((store) => !allowed[name].includes(store)))
-        return Promise.reject(new TypeError(`Invalid ${name} service store`));
-      const work = queue.then(async () => {
-        database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
-        let admitting = true;
-        const access = (store: ServiceStoreName, write = false) => {
-          if (!admitting) throw new Error("Service transaction has ended");
+      try {
+        validateServiceStores(name, stores);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      return records.transactionAsync(mode, async (tx) => {
+        function scope(store: ServiceStoreName) {
           if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
-          if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
-        };
-        const api: ServiceStorageTransaction = {
+          return [name, store];
+        }
+        return operation({
           async get(store, key) {
-            access(store);
-            const row = get.get(name, store, key);
-            if (!row) return null;
-            const value = deserialize(row.value);
-            return value === undefined ? null : value;
+            return tx.get(scope(store), key) ?? null;
           },
           async put(store, key, value) {
-            access(store, true);
-            put.run(name, store, key, serialize(value));
+            validateServiceRow(store, key, value);
+            tx.put(scope(store), key, value);
           },
           async delete(store, key) {
-            access(store, true);
-            remove.run(name, store, key);
+            tx.delete(scope(store), key);
           },
           async clear(store) {
-            access(store, true);
-            clear.run(name, store);
+            tx.clear(scope(store));
           },
           async entries(store) {
-            access(store);
-            return entries.all(name, store).map((row) => [row.key, deserialize(row.value)]);
+            return tx.entries(scope(store));
           },
-        };
-        try {
-          const result = await operation(api);
-          admitting = false;
-          database.exec("COMMIT");
-          return result;
-        } catch (error) {
-          admitting = false;
-          try {
-            database.exec("ROLLBACK");
-          } catch (rollbackError) {
-            throw new AggregateError(
-              [error, rollbackError],
-              "Service transaction and rollback failed",
-            );
-          }
-          throw error;
-        }
+        });
       });
-      queue = work.catch(() => {});
-      return work;
     },
-    dispose(): Promise<void> {
-      if (closing) return closing;
-      disposed = true;
-      closing = queue.then(() => database.close());
-      return closing;
-    },
+    dispose: () => records.disposeAsync(),
   };
 }
 
@@ -416,36 +299,20 @@ export function checkoutAssets(repository: string) {
 /** Bun's structured serialization preserves nested identity preferences and byte
  * views. The format is explicit in each row; no JSON coercion of the secret key. */
 export function createNativeIdentity(directory: string): IdentityPersistence & { dispose(): void } {
-  const database = new Database(resolve(directory, "yore-identity.sqlite3"), { create: true });
-  try {
-    database.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, encoding TEXT NOT NULL, value BLOB NOT NULL)",
-    );
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-  const get = database.query<{ encoding: string; value: Uint8Array }, [string]>(
-    "SELECT encoding,value FROM records WHERE key=?",
-  );
-  const put = database.query(
-    "INSERT INTO records(key,encoding,value) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET encoding=excluded.encoding,value=excluded.value",
-  );
-  let disposed = false;
-  function live() {
-    if (disposed) throw new Error("Native identity persistence disposed");
-  }
+  const records = createRecordStore<unknown>({
+    path: resolve(directory, "yore-identity.sqlite3"),
+    table: "records",
+    valueType: "BLOB",
+    encoding: "bun-v8-serialize-v1",
+    name: "Native identity persistence",
+    encode: serialize,
+    decode: (value) => deserialize(value as Uint8Array),
+  });
   function read(key: string): unknown {
-    live();
-    const row = get.get(key);
-    if (!row) return null;
-    if (row.encoding !== "bun-v8-serialize-v1")
-      throw new Error("Unsupported native identity encoding");
-    return deserialize(row.value);
+    return records.transaction("readonly", (tx) => tx.get([], key));
   }
   function write(key: string, record: unknown): void {
-    live();
-    put.run(key, "bun-v8-serialize-v1", serialize(record));
+    records.transaction("readwrite", (tx) => tx.put([], key, record));
   }
   return {
     async getIdentity() {
@@ -460,11 +327,7 @@ export function createNativeIdentity(directory: string): IdentityPersistence & {
     async writeNeighborIdentity(record) {
       write("neighbors", record);
     },
-    dispose() {
-      if (disposed) return;
-      database.close();
-      disposed = true;
-    },
+    dispose: () => records.dispose(),
   };
 }
 
@@ -781,7 +644,7 @@ export async function startNativeDesktop(options: {
     await files.init();
     const vfs = applicationVfs(files);
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
-    let preferences!: ReturnType<typeof createNativePreferences>;
+    let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = JSON.parse(
       await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
     ) as { angle?: { cache?: string } };
@@ -798,8 +661,9 @@ export async function startNativeDesktop(options: {
       width: options.width,
       height: options.height,
       preferences: (window) => {
-        preferences = createNativePreferences(storage, window.poll());
+        preferences = createAppearancePreferences(storage, window.poll());
         cleanups.push(() => preferences.dispose());
+        cleanups.push(bindPreferences(preferences));
         return preferences;
       },
       links: {
@@ -874,19 +738,22 @@ export async function startNativeDesktop(options: {
         import("../../sdk/platform/input.ts"),
         import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
       ]);
-    const keyObservers = new Set<(sample: KeySample) => void>();
-    const blurObservers = new Set<() => void>();
-    const pointerObservers = new Set<(position: { x: number; y: number }) => void>();
+    const inputObservers = new Set<(input: RawInputSample) => void>();
+    const observeInput = (input: RawInputSample) => {
+      for (const callback of Array.from(inputObservers))
+        if (inputObservers.has(callback)) callback(input);
+    };
     const visibilityObservers = new Set<(hidden: boolean) => void>();
-    const activityObservers = new Set<() => void>();
-    const idleObservers = new Set<() => void>();
-    const awarenessObservers = new Set<() => void>();
-    const saverPointers = new Set<ScreensaverPointerActivity>();
-    const pointerShields = new Set<() => boolean>();
     let previousPointer: { x: number; y: number } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
+        onUnhandledRejection(callback) {
+          process.on("unhandledRejection", callback);
+          return () => {
+            process.off("unhandledRejection", callback);
+          };
+        },
         isPageHidden: () => hidden,
         onPageHide(callback) {
           suspendListeners.add(callback);
@@ -904,57 +771,30 @@ export async function startNativeDesktop(options: {
     );
     cleanups.push(
       bindInputObservers({
-        onScreensaverPointerActivity(handlers) {
-          saverPointers.add(handlers);
+        onInput(callback) {
+          inputObservers.add(callback);
           return () => {
-            saverPointers.delete(handlers);
-          };
-        },
-        onContextMenuShield(shouldBlock) {
-          pointerShields.add(shouldBlock);
-          return () => {
-            pointerShields.delete(shouldBlock);
-          };
-        },
-        onUserActivity(callback) {
-          activityObservers.add(callback);
-          return () => {
-            activityObservers.delete(callback);
-          };
-        },
-        onIdleResetActivity(callback) {
-          idleObservers.add(callback);
-          return () => {
-            idleObservers.delete(callback);
-          };
-        },
-        onAwarenessActivity(callback) {
-          awarenessObservers.add(callback);
-          return () => {
-            awarenessObservers.delete(callback);
-          };
-        },
-        onGlobalKeys(callback) {
-          keyObservers.add(callback);
-          return () => {
-            keyObservers.delete(callback);
-          };
-        },
-        onWindowBlur(callback) {
-          blurObservers.add(callback);
-          return () => {
-            blurObservers.delete(callback);
-          };
-        },
-        onGlobalPointerPosition(callback) {
-          pointerObservers.add(callback);
-          return () => {
-            pointerObservers.delete(callback);
+            inputObservers.delete(callback);
           };
         },
         // Native has no admitted pointer-lock/exclusive-input surface yet.
         isAppInputCaptured: () => false,
       }),
+    );
+    const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
+    cleanups.push(
+      bindNetworkHost(
+        createNativeNetwork(() =>
+          Object.values(networkInterfaces()).some((addresses) =>
+            addresses?.some((address) => !address.internal),
+          ),
+        ),
+      ),
+    );
+    const { bindFontsReady } = await import("../../sdk/platform/fonts.ts");
+    cleanups.push(
+      bindFontsReady(() => renderer.host.environment.services.fonts.ready(["ui", "mono"])),
     );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
@@ -964,6 +804,12 @@ export async function startNativeDesktop(options: {
         },
         async writeText(text) {
           return renderer.window.writeClipboardText(text);
+        },
+        async readImage() {
+          return renderer.window.readClipboardImage();
+        },
+        async writeImage(png) {
+          return renderer.window.writeClipboardImage(png);
         },
       }),
     );
@@ -998,6 +844,7 @@ export async function startNativeDesktop(options: {
       vfs,
       platform: {
         isApple: process.platform === "darwin",
+        portableLinkBase: "https://yore.computer/",
         faults: {
           // Listening replaces Bun's own report, so print the fault too.
           onFault(fn) {
@@ -1151,18 +998,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 13 && kind <= 16) {
-          if ([...pointerShields].some((block) => block())) {
-            externalDrop.cancel();
-            continue;
-          }
           externalDrop.event(kind, v[2], v[3], text);
           continue;
         }
-        if (kind === 2 || kind === 6) for (const callback of activityObservers) callback();
-        if (kind === 2 || kind === 3 || kind === 5 || kind === 6)
-          for (const callback of idleObservers) callback();
-        if (kind === 3 || kind === 5 || kind === 6)
-          for (const callback of awarenessObservers) callback();
         options.trace?.({
           kind: "input-received",
           time: performance.now(),
@@ -1183,7 +1021,7 @@ export async function startNativeDesktop(options: {
           renderer.window.textInput(null);
           renderer.accessibility.update(false);
           externalDrop.cancel();
-          for (const callback of blurObservers) callback();
+          observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
           continue;
@@ -1193,37 +1031,27 @@ export async function startNativeDesktop(options: {
           renderer.host.renderer.textInput({ type: "focus", focused: true });
           continue;
         }
-        if (kind >= 2 && kind <= 5) {
-          const shielded = [...pointerShields].some((block) => block());
-          const oldPointer = previousPointer;
-          if (kind !== 5) previousPointer = { x: v[2], y: v[3] };
-          const pointerObserversAtDispatch = [...saverPointers];
-          for (const observer of pointerObserversAtDispatch) {
-            if (!saverPointers.has(observer)) continue;
-            if (kind === 2)
-              observer.onMove(
-                oldPointer ? v[2] - oldPointer.x : 0,
-                oldPointer ? v[3] - oldPointer.y : 0,
-              );
-            else if (kind === 3 || kind === 5) observer.onPress();
-          }
-          if (shielded || [...pointerShields].some((block) => block())) {
-            if (buttons) {
-              router.recoverGeometry(() => {});
-              renderer.window.capture(false);
-            }
-            buttons = 0;
-            continue;
-          }
-        }
         if (kind >= 2 && kind <= 4) {
-          if (kind === 2 || kind === 3)
-            for (const callback of pointerObservers) callback({ x: v[2], y: v[3] });
           const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
           const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
           if (kind === 2) buttons = (v[5] & 1) | ((v[5] & 2) << 1) | ((v[5] & 4) >> 1);
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
+          const at = { x: v[2], y: v[3] };
+          observeInput({
+            type: "pointer",
+            movementX: previousPointer ? at.x - previousPointer.x : 0,
+            movementY: previousPointer ? at.y - previousPointer.y : 0,
+            sample: {
+              phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
+              ...at,
+              button: kind === 2 ? -1 : button,
+              buttons,
+              overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
+              ...nativeShortcutModifiers(v[8]),
+            },
+          });
+          previousPointer = at;
           let capture: "confirmed" | "refused" | undefined;
           if (kind === 3) {
             try {
@@ -1233,23 +1061,58 @@ export async function startNativeDesktop(options: {
               capture = "refused";
             }
           }
+          const mods = nativeShortcutModifiers(v[8]);
+          const modifierBits =
+            Number(mods.shift) |
+            (Number(mods.alt) << 1) |
+            (Number(mods.ctrl) << 2) |
+            (Number(mods.meta) << 3);
+          const pointer = decodeNativePointer({
+            kind: 3,
+            phase: kind === 2 ? 1 : kind === 3 ? 2 : 3,
+            x: v[2],
+            y: v[3],
+            pointerId: 1n,
+            button: kind === 2 ? 0xffff : button,
+            buttons,
+            modifiers: modifierBits,
+            pointerType: 1,
+            primary: true,
+            pressure: buttons ? 0.5 : 0,
+            capture: capture === "confirmed" ? 2 : capture === "refused" ? 3 : 1,
+            deltaX: 0,
+            deltaY: 0,
+            sampleCount: 1,
+          });
           router.pointer(
-            {
-              type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-              x: v[2],
-              y: v[3],
-              button,
-              buttons,
-              modifiers: nativeShortcutModifiers(v[8]),
-              pointerType: "mouse",
-              streamCapture: capture,
-            },
+            { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
             admission,
           );
+          if (kind === 3 && button === 2)
+            observeInput({
+              type: "contextmenu",
+              sample: { x: v[2], y: v[3], ...mods },
+              background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]),
+              // There is no additional OS context-menu default after observation.
+              consume() {},
+            });
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
+          observeInput({ type: "wheel" });
           router.wheel(
-            { x: v[2], y: v[3], deltaX: -v[10], deltaY: -v[11], unit: "line", lineStep: 16 },
+            decodeNativeWheel(
+              {
+                kind: 4,
+                x: v[2],
+                y: v[3],
+                deltaX: -v[10],
+                deltaY: -v[11],
+                unit: 2,
+                modifiers: 0,
+                sampleCount: 1,
+              },
+              16,
+            ),
             admission,
           );
         } else if (kind === 6 || kind === 7) {
@@ -1278,10 +1141,9 @@ export async function startNativeDesktop(options: {
               stopped = true;
             },
           };
-          for (const callback of keyObservers) callback(sample);
+          observeInput({ type: "key", sample });
           if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
         } else if (kind === 8 || kind === 9) {
-          if ([...pointerShields].some((block) => block())) continue;
           if (!inputFocused) continue;
           const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
           renderer.host.renderer.textInput(

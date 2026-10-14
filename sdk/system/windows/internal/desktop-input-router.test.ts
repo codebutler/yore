@@ -214,6 +214,10 @@ function fakeWindow(frameId: WidgetId, app: string) {
     frame: () => ({ left: 0, top: 0, width: 100, height: 100 }),
     authoredGeometry: () => ({ left: null, top: null, width: null, height: null, zIndex }),
     frameState: () => state,
+    captureFrameTransition: () => {
+      const accepted = revision;
+      return { state, current: () => accepted === revision };
+    },
     applyFrameState: (patch: Partial<FrameState>) => {
       state = { ...state, ...patch };
       const accepted = ++revision;
@@ -975,5 +979,80 @@ test("opening a modal cancels a held shell pointer and blocked windows never cli
     expect(parent.root.pointers).toHaveLength(1);
   } finally {
     host.dispose();
+  }
+});
+
+test("native-control targets share activation, desktop deactivation and modal admission", () => {
+  const scheduler = new ManualUiScheduler();
+  const system = new DesktopWindowSystem(scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const win = fakeWindow(501 as WidgetId, "editor").window;
+  const modal = fakeWindow(502 as WidgetId, "dialog").window;
+  system.register(win);
+  system.register(modal);
+  let target: { windowId: WidgetId | null; background: boolean } = {
+    windowId: 501 as WidgetId,
+    background: false,
+  };
+  let cancelled = 0;
+  const router = new DesktopInputRouter(
+    {
+      target: () => target,
+      cancelSession: () => {
+        cancelled++;
+      },
+    },
+    system,
+    DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
+  );
+  const press: DesktopPointerSample = { type: "down", x: 10, y: 10, button: 0 };
+  try {
+    expect(router.pointer(press, admitted)).toBe(true);
+    expect(win.frameState().active).toBe(true);
+    router.blur();
+    expect(cancelled).toBe(1);
+    expect(win.frameState().active).toBe(true);
+    target = { windowId: null, background: false };
+    router.pointer(press, admitted);
+    expect(win.frameState().active).toBe(true);
+    target = { windowId: null, background: true };
+    router.pointer(press, admitted);
+    expect(win.frameState().active).toBe(false);
+    const dismiss = system.presentTransient(modal, null);
+    expect(router.pointer(press, admitted)).toBe(false);
+    target = { windowId: 501 as WidgetId, background: false };
+    expect(router.pointer(press, admitted)).toBe(false);
+    expect(router.wheel({ x: 10, y: 10, deltaX: 0, deltaY: 1 }, admitted)).toBe(false);
+    target = { windowId: 502 as WidgetId, background: false };
+    expect(router.pointer(press, admitted)).toBe(true);
+    dismiss();
+  } finally {
+    router.dispose();
+    system.dispose();
+  }
+});
+
+test("secondary shielding does not skip pointer routing or background deactivation", async () => {
+  const { onContextMenuShield } = await import("../../../platform/input.ts");
+  const f = fixture();
+  const win = f.add(900, "editor", rect(0, 0, 100, 100));
+  const off = onContextMenuShield(() => true);
+  try {
+    f.router.pointer({ type: "down", x: 10, y: 10, button: 2, buttons: 2 }, admitted);
+    expect(win.window.frameState().active).toBe(true);
+    expect(win.root.pointers[0]?.suppressContextMenu).toBe(true);
+    f.router.pointer({ type: "up", x: 10, y: 10, button: 2, buttons: 0 }, admitted);
+    f.router.pointer(
+      { type: "down", x: 200, y: 200, button: 2, buttons: 2, background: true },
+      admitted,
+    );
+    expect(win.window.frameState().active).toBe(false);
+  } finally {
+    off();
+    f.dispose();
   }
 });

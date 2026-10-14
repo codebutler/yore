@@ -47,6 +47,7 @@ function isThenable(
 }
 
 export class Readline {
+  readonly #inputDecoder = new TextDecoder();
   _write: (bytes: Uint8Array) => void;
   _prompt: string | (() => string);
   _ps2: string;
@@ -145,7 +146,11 @@ export class Readline {
 
   /** Feed raw input bytes from the terminal. */
   feed(bytes: Uint8Array<ArrayBufferLike>) {
-    for (const b of bytes) this._byte(b);
+    // Terminal input is UTF-8, and a write can end inside a code point.
+    // Decode before editing; treating each byte as a character corrupts IME
+    // commits and paste before the command ever reaches the shell.
+    for (const char of this.#inputDecoder.decode(bytes, { stream: true }))
+      this._input(char.codePointAt(0)!);
   }
 
   // ── internals ──────────────────────────────────────────────────────────
@@ -191,7 +196,7 @@ export class Readline {
     }
   }
 
-  _byte(b: number) {
+  _input(b: number) {
     if (this._esc !== "") return this._escByte(b); // mid escape-sequence
     // In reverse-search, route everything (incl. ESC, which cancels) to the
     // search handler before the escape decoder can swallow it.
@@ -237,7 +242,7 @@ export class Readline {
       case 0x09: // Tab
         return this._tab();
       default:
-        if (b >= 0x20) return this._insert(String.fromCharCode(b));
+        if (b >= 0x20) return this._insert(String.fromCodePoint(b));
     }
   }
 
@@ -472,7 +477,7 @@ export class Readline {
       return this._repaintSearch();
     }
     if (b >= 0x20) {
-      search.query += String.fromCharCode(b);
+      search.query += String.fromCodePoint(b);
       this._searchFind(this._history.length - 1);
       return this._repaintSearch();
     }

@@ -69,7 +69,12 @@ export type EditingInput =
   | { readonly type: "remote"; readonly edits: CollaborationEdits }
   | { readonly type: "focus"; readonly focused: boolean }
   | { readonly type: "command"; readonly action: CodeEditorAction }
-  | { readonly type: "text"; readonly text: string; readonly label?: string }
+  | {
+      readonly type: "text";
+      readonly text: string;
+      readonly label?: string;
+      readonly source?: "paste";
+    }
   | {
       readonly type: "reconcile";
       readonly base: string;
@@ -120,6 +125,10 @@ export type EditingInput =
     }
   | { readonly type: "copy" }
   | { readonly type: "cut" };
+
+export type EditingClipboardRequest =
+  | { readonly action: "copy" | "cut"; readonly text: string }
+  | { readonly action: "paste" };
 
 export interface EditingRequest {
   readonly session?: EditingSessionId;
@@ -178,6 +187,11 @@ export interface EditingPresentation {
   readonly selectionChanged: boolean;
   readonly userEdit: boolean;
   readonly result: CodeEditorResult | null;
+  /** A clipboard chord the session recognized in this key input, for the
+   *  projection to carry out with its host's clipboard
+   *  (`fulfilEditingClipboard`). Copy and cut carry the selected text; a cut
+   *  removes it only once the host took it. Absent for anything else. */
+  readonly clipboard?: EditingClipboardRequest | null;
   /** Last accepted whole-document replacement; stable across typing and remote edits. */
   readonly replacementIdentity: EditingReplacementRequest["request"] | null;
   readonly replacementAcknowledgment: EditingReplacementAck | null;

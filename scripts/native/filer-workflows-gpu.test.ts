@@ -17,8 +17,8 @@ gpu(
       await import("../../sdk/system/files/internal/file-transfer.ts");
     const profile = await mkdtemp(join(tmpdir(), "yore-filer-gpu-"));
     const storage = createNativeStorage(profile);
-    storage.local.setItem("yore.saver.disabled", "1");
-    storage.local.setItem("yore.welcome.disabled", "1");
+    storage.local.set("yore.saver.disabled", "1");
+    storage.local.set("yore.welcome.disabled", "1");
     storage.dispose();
     const desktop = await startNativeDesktop({
       library: library!,

@@ -1,5 +1,6 @@
 import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
+import { ownsPointer } from "./internal/pointer-ownership.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -25,7 +26,6 @@ import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract
 import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
   PreparedWindowFrameProjection,
-  WindowFrameKeyHandler,
   WindowFrameProjectionInput,
   WindowFrameProjectionState,
 } from "../platform/renderer/window-frame-contract.ts";
@@ -180,7 +180,6 @@ export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "text-field",
   "text-area",
-  "select",
   "slider",
   "rich-text-editor",
   "code-editor",
@@ -219,6 +218,24 @@ export type WidgetEventPhase = "capture" | "bubble";
 export type WidgetEventHandler<E extends WidgetEvent = WidgetEvent> = (
   event: E,
 ) => WidgetEventResponse | void;
+
+/** A key pressed while a window leads input, before its content hears it. */
+export interface WindowKeyInfo {
+  readonly key: string;
+  /** The physical key (`KeyF`), for a chord whose `key` a modifier changes
+   *  (⌥⇧F types "Ï" on a Mac). */
+  readonly code?: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly inText: boolean;
+  readonly inLocalControl?: boolean;
+}
+
+/** Answers a window key: `consume` takes it from the content, `prevent-default`
+ *  leaves it to the content but stops the platform's own default for it. */
+export type WindowKeyHandler = (key: WindowKeyInfo) => WidgetEventResponse | void;
 
 type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
 
@@ -464,11 +481,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
-  if (type === "slide-text-edit") return "slideTextEdit";
-  if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
-  if (type === "slide-play-link") return "slidePlayLink";
-  if (type === "slide-play-navigation") return "slidePlayNavigation";
-  if (type === "slide-play-stop") return "slidePlayStop";
   if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
   if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
   if (type === "media-loaded") return "mediaLoaded";
@@ -573,7 +585,9 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  protected constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {
+    if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
+  }
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
   protected get environment(): UiEnvironment | null {
@@ -1257,41 +1271,6 @@ export class WidgetNode {
     return this.#on("file-drop", handler, phase);
   }
 
-  protected onSlideTextEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-text-edit", handler, phase);
-  }
-
-  protected onSlidePaintLayerChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-paint-layer-change", handler, phase);
-  }
-
-  protected onSlidePlayLinkEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-link" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-link", handler, phase);
-  }
-
-  protected onSlidePlayNavigationEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-navigation" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-navigation", handler, phase);
-  }
-
-  protected onSlidePlayStopEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-stop" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-play-stop", handler, phase);
-  }
-
   protected onVectorCanvasPointerEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-pointer" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1323,7 +1302,17 @@ export class WidgetNode {
     if (!live(this)) return this;
     this.#fileDropRevision++;
     this.#fileDropTarget = target;
-    return this.interactions({ fileDropTarget: target ? true : undefined });
+    return this.interactions({
+      fileDropTarget: target ? true : undefined,
+      fileDropActive: undefined,
+    });
+  }
+
+  /** Whether an accepted file drag is over this target: retained so every
+   *  renderer shows the same highlight from one decision. */
+  #setFileDropActive(active: boolean): void {
+    if ((this.state.interactions.fileDropActive === true) === active) return;
+    this.interactions({ fileDropActive: active ? true : undefined });
   }
 
   protected updateControlFromRenderer(changes: Partial<ControlState>): void {
@@ -1578,6 +1567,19 @@ export class WidgetNode {
   /** Applies pending changes to the screen now instead of at the next frame. */
   flush(): void {
     this._root?.flush();
+  }
+
+  #windowKeyHandler: WindowKeyHandler | null = null;
+
+  /** The handler that hears this window root's keys before its content. */
+  protected setWindowKeyHandler(handler: WindowKeyHandler | null): this {
+    this.#windowKeyHandler = handler;
+    return this;
+  }
+
+  /** @internal The mounted root's route to its window key handler. */
+  _windowKeyHandler(): WindowKeyHandler | null {
+    return this.#windowKeyHandler;
   }
 
   /** @internal Synchronous semantic window/group selection for the shared
@@ -1918,6 +1920,15 @@ export class WidgetNode {
     this._detachedRoot = null;
   }
 
+  /** A retained composition may derive its layout from descendant values.
+   * Runs for detached trees as well as mounted ones; no renderer measurement. */
+  protected descendantChanged(
+    node: WidgetNode,
+    area: "layout" | "paint" | "content" | "children",
+  ): void {
+    this.parent?.descendantChanged(node, area);
+  }
+
   #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
     if (this.lifecycle === "disposed") {
       // Hosted trees drop leftover paints after disconnect. Headless mounts
@@ -1940,6 +1951,8 @@ export class WidgetNode {
       );
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     this._root?.checkEligibilityChanged(this, area, changes);
+    if (area === "layout" || area === "paint" || area === "content")
+      this.descendantChanged(this, area);
     return this;
   }
 
@@ -2085,6 +2098,7 @@ export class WidgetNode {
           if (!isCurrent() || this.#fileDropTarget !== target) return response;
           if (accepted && event.point) target.onOver?.(event.paths, event.point, event.itemId);
           if (!isCurrent() || this.#fileDropTarget !== target) return response;
+          this.#setFileDropActive(accepted);
           response = strongerEventResponse(response, {
             type: "file-drop-over",
             accepted,
@@ -2098,9 +2112,11 @@ export class WidgetNode {
           response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-leave") {
+        this.#setFileDropActive(false);
         this.#fileDropTarget?.onLeave?.();
       } else if (event.type === "file-drop") {
         const target = this.#fileDropTarget;
+        this.#setFileDropActive(false);
         if (target) {
           const result =
             event.drop.type === "internal"
@@ -2122,6 +2138,7 @@ export class WidgetNode {
       return;
     }
     this._root?.queueChildren(this);
+    this.descendantChanged(this, "children");
     this.#queueTooltipSemantics();
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
@@ -2161,7 +2178,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   #inputScope: InputRoutingScope | null = null;
-  #keyHandler: WindowFrameKeyHandler | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -2239,8 +2255,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         !this.renderer.projectButtonPressed
       )
         throw new Error("Shared Button execution requires projectButtonPressed");
-      if (inputConfig.legacyKeyDefault === "renderer" && !this.renderer.keyDefault)
-        throw new Error("Renderer key defaults require keyDefault");
+      if (inputConfig.editingExecutor === "shared" && !this.renderer.keyDefault)
+        throw new Error("Shared editing execution requires keyDefault");
       const check = inputConfig.checkExecutor;
       if (
         (check.checkbox.key === "native-peer" || check.radio.key === "native-peer") &&
@@ -3383,14 +3399,6 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   command(command: RenderCommand): RenderResult {
     this.flush();
     if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
-    if (
-      this.#inputScope &&
-      command.type === "window-frame" &&
-      command.command.type === "set-key-handler"
-    ) {
-      this.#keyHandler = command.command.handler;
-      return { type: "none" };
-    }
     if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
       if (command.type === "blur") {
         const current = this.#inputScope.focus.current();
@@ -3808,26 +3816,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   shortcut = (input: KeyInput): WidgetEventResponse => {
     if (!this.#windowRootInputAvailable()) return { type: "ignored" };
-    if (!this.#keyHandler || input.kind !== "down") return { type: "ignored" };
-    let prevented = false;
-    const handled = this.#keyHandler({
-      key: input.key,
-      code: input.code,
-      ctrl: input.ctrl,
-      meta: input.meta,
-      alt: input.alt,
-      shift: input.shift,
-      inText: input.inText,
-      inLocalControl: input.inLocalControl,
-      preventDefault: () => {
-        prevented = true;
-      },
-    });
-    return handled
-      ? { type: "consume" }
-      : prevented
-        ? { type: "prevent-default" }
-        : { type: "ignored" };
+    const handler = this.node._windowKeyHandler();
+    if (!handler || input.kind !== "down") return { type: "ignored" };
+    return (
+      handler({
+        key: input.key,
+        code: input.code,
+        ctrl: input.ctrl,
+        meta: input.meta,
+        alt: input.alt,
+        shift: input.shift,
+        inText: input.inText,
+        inLocalControl: input.inLocalControl,
+      }) ?? { type: "ignored" }
+    );
   };
 
   /** Set by Escape while a control that declares `tabKey: "input"` holds
@@ -5128,20 +5130,17 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "slider",
   "text-field",
   "text-area",
-  "select",
   "link",
   "web-view",
 ]);
 
-/** Whether a widget declares itself a Tab stop: by its kind (a media player
- *  only while it shows its own controls), by focusable or tab-index
+/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
  *  semantics, or as a capability with a private focusable peer. The caller
  *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
 function declaresTabStop(node: WidgetNode): boolean {
-  const { semantics, control, content } = widgetKernel(node).state;
+  const { semantics, control } = widgetKernel(node).state;
   return (
     NATURAL_TAB_STOP_KINDS.has(node.kind) ||
-    (node.kind === "media-player" && content.mediaControls === true) ||
     semantics.focusable === true ||
     semantics.tabIndex !== undefined ||
     control.focusStop === true
@@ -5258,7 +5257,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
         },
       },
       sliderExecutor: { pointer: "shared", key: "shared" },
-      legacyKeyDefault: "renderer",
+      editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     },
   ) {}

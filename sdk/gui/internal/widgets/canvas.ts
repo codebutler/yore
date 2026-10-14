@@ -1,8 +1,9 @@
 // Canvas widget (#950). A program paints it (onPaint/Painter, in a worker);
-// its other surface modes — pixel blits, the pixel editor,
+// its other surface modes — pixel blits, persistent Painter artwork,
 // the camera surface, a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
+import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
 import type {
   CanvasSurfaceAction,
   CanvasWorkerContext,
@@ -16,12 +17,9 @@ import {
   validateCanvasSurfaceState,
 } from "../../../platform/renderer/canvas-surface-contract.ts";
 import type {
-  CanvasImage,
-  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasWorkerTransfer,
   CanvasCameraSurface,
-  CanvasPixelEditor,
 } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
@@ -45,17 +43,15 @@ export interface CanvasBlitTarget {
     dirty?: readonly [number, number, number, number],
     dest?: { readonly width: number; readonly height: number },
   ): void;
-  blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "blit" | "pixel" | "skia" | "worker" | "mirror" | "camera";
+type CanvasMode = "unset" | "blit" | "drawing" | "worker" | "mirror" | "camera";
 
 /** The renderer profile a mode is realized as: claimed lazily, once. */
 const PROFILE_OF: Record<CanvasMode, CanvasSurfaceProfile> = {
   unset: "unclaimed",
   blit: "blit",
-  pixel: "pixel",
-  skia: "skia",
+  drawing: "drawing",
   worker: "worker",
   mirror: "mirror",
   camera: "camera",
@@ -69,6 +65,8 @@ let paintingOf: (canvas: Canvas) => CanvasPainting;
  *  reach them through sdk/gui/canvas-surface.ts (TypeScript only — in Wren
  *  every canvas is a Painter canvas). */
 export interface CanvasModes {
+  beginDrawing(width: number, height: number): DrawingTarget;
+  drawingPicture(value: DrawingPicture): void;
   painterWorker(url: URL | string): PainterWorker;
   transferToWorker(
     width: number,
@@ -84,9 +82,9 @@ export interface CanvasModes {
     y: number,
     dirty?: readonly [number, number, number, number],
   ): void;
-  pixelEditor(): CanvasPixelEditor;
-  claimSkia(): Canvas;
-  skiaSurface(): CanvasKitSurfaceReceipt;
+  claimDrawing(): Canvas;
+  drawingAction(action: CanvasSurfaceAction): RenderResult;
+  size(): { width: number; height: number };
   whenReady(): Promise<void>;
   cameraSurface(): CanvasCameraSurface;
   mirrorWindow(
@@ -156,7 +154,6 @@ export class Canvas extends Widget {
   #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
   #camera: CanvasCameraSurface | null = null;
-  #pixel: CanvasPixelEditor | null = null;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
   #painting: CanvasPainting | null = null;
 
@@ -169,15 +166,20 @@ export class Canvas extends Widget {
     );
     modesOf = (canvas) => ({
       painterWorker: (url) => canvas.#painterWorker(url),
+      beginDrawing: (width, height) => canvas.#beginDrawing(width, height),
+      drawingPicture: (value) => {
+        if (canvas.lifecycle === "mounted")
+          canvas.#expectNone(canvas.#write({ type: "drawing-picture", value }));
+      },
       transferToWorker: (width, height, context) =>
         canvas.#transferToWorker(width, height, context),
       workerFrameCommitted: () => canvas.#workerFrameCommitted(),
       onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
       blitTarget: () => canvas.#blitTarget(),
       blitPixels: (data, x, y, dirty) => canvas.#blitPixels(data, x, y, dirty),
-      pixelEditor: () => canvas.#pixelEditor(),
-      claimSkia: () => canvas.#claim("skia"),
-      skiaSurface: () => canvas.#skiaSurface(),
+      claimDrawing: () => canvas.#claim("drawing"),
+      drawingAction: (action) => canvas.#write(action),
+      size: () => ({ width: canvas.#width, height: canvas.#height }),
       whenReady: () => canvas.whenReady(),
       cameraSurface: () => canvas.#cameraSurface(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
@@ -268,12 +270,7 @@ export class Canvas extends Widget {
     if (this.#fixed && this.#width === nextWidth && this.#height === nextHeight) return this;
 
     const previous = { width: this.#width, height: this.#height, fixed: this.#fixed };
-    const resizeType =
-      this.#mode === "blit" || this.#mode === "skia"
-        ? "set-backing"
-        : this.#mode === "pixel"
-          ? "pixel-resize"
-          : null;
+    const resizeType = this.#mode === "blit" || this.#mode === "drawing" ? "set-backing" : null;
     const resize =
       this.lifecycle !== "mounted" || !resizeType
         ? null
@@ -348,6 +345,23 @@ export class Canvas extends Widget {
     return this.#commitSurface();
   }
 
+  #beginDrawing(width: number, height: number): DrawingTarget {
+    if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
+    if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
+    this.#claim("worker");
+    this.backing(width, height);
+    this.#workerTransfer = "transferring";
+    try {
+      const result = this.#write({ type: "begin-drawing", width, height });
+      if (result.type !== "canvas-drawing") throw new Error("renderer returned no drawing target");
+      this.#workerTransfer = "transferred";
+      return result.target;
+    } catch (error) {
+      this.#workerTransfer = "terminal-failure";
+      throw error;
+    }
+  }
+
   #transferToWorker(
     width: number,
     height: number,
@@ -406,9 +420,6 @@ export class Canvas extends Widget {
           }),
         );
       },
-      blitImage: (image, x, y) => {
-        this.#expectNone(this.#write({ type: "blit-image", image, x, y }));
-      },
     });
   }
 
@@ -420,71 +431,6 @@ export class Canvas extends Widget {
     dirty?: readonly [number, number, number, number],
   ): void {
     (this.#blit ??= this.#blitTarget()).blitPixels(data, x, y, dirty);
-  }
-
-  /** Claim a renderer-owned pixel editor for semantic brush operations. */
-  #pixelEditor(): CanvasPixelEditor {
-    this.#claim("pixel");
-    const width = () => this.#width;
-    const height = () => this.#height;
-    this.#pixel ??= {
-      get width() {
-        return width();
-      },
-      get height() {
-        return height();
-      },
-      resize: (w, h) => this.backing(w, h),
-      clear: () => this.#expectNone(this.#write({ type: "pixel-clear" })),
-      fill: (color) => this.#expectNone(this.#write({ type: "pixel-fill", color })),
-      stampLine: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(this.#write({ type: "pixel-stamp-line", x0, y0, x1, y1, color, size })),
-      strokeRect: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(this.#write({ type: "pixel-stroke-rect", x0, y0, x1, y1, color, size })),
-      strokeEllipse: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(
-          this.#write({ type: "pixel-stroke-ellipse", x0, y0, x1, y1, color, size }),
-        ),
-      floodFill: (x, y, color) =>
-        this.#expectNone(this.#write({ type: "pixel-flood-fill", x, y, color })),
-      pickColor: (x, y) => {
-        const result = this.#write({ type: "pixel-pick-color", x, y });
-        if (result.type !== "canvas-color") throw new Error("renderer returned no pixel color");
-        return result.color;
-      },
-      readPixels: () => {
-        const result = this.#write({ type: "pixel-read" });
-        if (result.type !== "canvas-pixels") throw new Error("renderer returned no pixel data");
-        return result.pixels;
-      },
-      writePixels: (pixels) =>
-        this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 })),
-      overlayPixels: (pixels) => this.#expectNone(this.#write({ type: "pixel-overlay", pixels })),
-      blitImage: (image, x, y) =>
-        this.#expectNone(this.#write({ type: "blit-image", image, x, y })),
-      snapshot: () => {
-        const result = this.#write({ type: "pixel-snapshot" });
-        if (result.type !== "canvas-image") throw new Error("renderer returned no pixel image");
-        return result.image;
-      },
-    };
-    return this.#pixel;
-  }
-
-  /**
-   * Borrow the host-owned real CanvasKit surface for this mounted generation.
-   * The host retains surface ownership; the caller must delete its own native
-   * Paint/Image/Path values and reacquire after every successful resize.
-   * Claim the mode before mount (`claimSkia`) so the renderer creates the
-   * CanvasKit surface with the canvas, and await `whenReady()` before
-   * borrowing.
-   */
-  #skiaSurface(): CanvasKitSurfaceReceipt {
-    this.#claim("skia");
-    const result = this.#write({ type: "borrow-skia-surface" });
-    if (result.type !== "canvas-skia-surface")
-      throw new Error("renderer returned no CanvasKit surface");
-    return result.receipt;
   }
 
   #cameraSurface(): CanvasCameraSurface {
@@ -501,12 +447,12 @@ export class Canvas extends Widget {
       resize: (width, height) => {
         this.backing(width, height);
       },
-      sample: (frame, width, height) => {
-        const result = this.#write({ type: "camera-sample", frame, width, height });
+      sample: (frame, width, height, mirror) => {
+        const result = this.#write({ type: "camera-sample", frame, width, height, mirror });
         if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
         return result.pixels;
       },
-      show: (frame, width, height, mirror = true) => {
+      show: (frame, width, height, mirror) => {
         this.#write({ type: "camera-frame", frame, width, height, mirror });
       },
       overlay: (color, composite = "source-over", scanlines) => {
@@ -515,13 +461,13 @@ export class Canvas extends Widget {
       writePixels: (pixels) => {
         this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 }));
       },
-      snapshot: () => {
-        const result = this.#write({ type: "camera-snapshot" });
-        if (result.type !== "canvas-image") throw new Error("renderer returned no camera image");
-        return result.image;
+      readPixels: () => {
+        const result = this.#write({ type: "camera-pixels" });
+        if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
+        return result.pixels;
       },
-      applyMask: (mask) => {
-        this.#expectNone(this.#write({ type: "camera-mask", mask }));
+      applyMask: (mask, mirror, background) => {
+        this.#expectNone(this.#write({ type: "camera-mask", mask, mirror, background }));
       },
       textGrid: (grid) => {
         // The surface takes the grid's size, as the renderer will.

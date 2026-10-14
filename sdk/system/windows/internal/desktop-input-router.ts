@@ -1,6 +1,8 @@
+import { contextMenuShielded } from "../../../platform/input.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
+  DesktopNativeInput,
   DesktopKeyboardIngress,
   DesktopKeySample,
   DesktopInputRootReceipt,
@@ -118,7 +120,8 @@ function throwFailures(failures: unknown[], message: string): void {
 /** Shared semantic pointer/wheel/key routing for one desktop composition.
  * Transport admission is supplied per event and never becomes stream state. */
 export class DesktopInputRouter {
-  readonly #roots: DesktopInputRoots;
+  readonly #roots: DesktopInputRoots | null;
+  readonly #native: DesktopNativeInput | null;
   readonly #windows: DesktopWindowSystem;
   readonly #keyboard: DesktopKeyboardIngress;
   readonly #pointerRoutes = new Map<number, PointerRoute>();
@@ -132,20 +135,29 @@ export class DesktopInputRouter {
   #disposed = false;
 
   constructor(
-    roots: DesktopInputRoots,
+    roots: DesktopInputRoots | DesktopNativeInput,
     windows: DesktopWindowSystem,
     keyboard: DesktopKeyboardIngress,
   ) {
-    this.#roots = roots;
+    this.#roots = "snapshot" in roots ? roots : null;
+    this.#native = "target" in roots ? roots : null;
     this.#windows = windows;
     this.#keyboard = keyboard;
-    this.#releaseRetirement = roots.onRootRetiring((root) => this.#retireRoot(root));
+    this.#releaseRetirement =
+      this.#roots?.onRootRetiring((root) => this.#retireRoot(root)) ?? (() => {});
   }
 
   pointer(sample: DesktopPointerSample, admission: DesktopInputAdmission): boolean {
     this.#assertLive();
     validatePointer(sample);
+    if (sample.type === "down" && sample.button === 2 && contextMenuShielded())
+      sample = { ...sample, suppressContextMenu: true };
     if (this.#blocked || !admission.current()) return false;
+    if (this.#native) {
+      const target = this.#native.target();
+      return this.#admitNativeTarget(target, sample.type === "down", admission);
+    }
+    if (sample.type === "down" && sample.background) this.#deactivateBackground();
     const id = pointerId(sample);
     if (sample.type === "cancel") {
       this.cancelPointer(id);
@@ -168,6 +180,7 @@ export class DesktopInputRouter {
     this.#assertLive();
     validateWheel(sample);
     if (this.#blocked || !admission.current()) return false;
+    if (this.#native) return this.#admitNativeTarget(this.#native.target(), false, admission);
     const hit = this.#hit(sample.x, sample.y, admission);
     if (hit.status !== "hit" || !this.#targetCurrent(hit.target) || !admission.current())
       return false;
@@ -217,7 +230,7 @@ export class DesktopInputRouter {
     const failures: unknown[] = [];
     for (const root of roots)
       try {
-        this.#roots.cancelPointer(root, id);
+        this.#roots!.cancelPointer(root, id);
       } catch (error) {
         failures.push(error);
       }
@@ -248,7 +261,8 @@ export class DesktopInputRouter {
     }
     let snapshot: ReturnType<DesktopInputRoots["snapshot"]> | null = null;
     try {
-      snapshot = this.#roots.snapshot();
+      snapshot = this.#roots?.snapshot() ?? null;
+      this.#native?.cancelSession();
     } catch (error) {
       failures.push(error);
     }
@@ -260,7 +274,7 @@ export class DesktopInputRouter {
       if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
     if (snapshot)
       try {
-        this.#roots.cancelSession(snapshot.roots);
+        this.#roots!.cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -335,7 +349,8 @@ export class DesktopInputRouter {
     }
     let snapshot: ReturnType<DesktopInputRoots["snapshot"]> | null = null;
     try {
-      snapshot = this.#roots.snapshot();
+      snapshot = this.#roots?.snapshot() ?? null;
+      this.#native?.cancelSession();
     } catch (error) {
       failures.push(error);
     }
@@ -344,7 +359,7 @@ export class DesktopInputRouter {
     this.#pointerOperations.clear();
     if (snapshot)
       try {
-        this.#roots.cancelSession(snapshot.roots);
+        this.#roots!.cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -355,6 +370,39 @@ export class DesktopInputRouter {
         failures.push(error);
       }
     throwFailures(failures, "Desktop input router disposal failed");
+  }
+
+  /** Losing the host ends physical sequences while preserving the selected
+   * window, just as moving focus to browser chrome does. */
+  blur(): void {
+    this.recoverGeometry(() => {});
+  }
+
+  #deactivateBackground(): void {
+    if (!this.#windows.modalityState().modalOpen) this.#windows.deactivateDesktop();
+  }
+
+  #admitNativeTarget(
+    target: ReturnType<DesktopNativeInput["target"]>,
+    press: boolean,
+    admission: DesktopInputAdmission,
+  ): boolean {
+    if (!admission.current()) return false;
+    const win =
+      target.windowId === null
+        ? null
+        : this.#windows
+            .windows()
+            .find((semanticWindow) => windowSystem(semanticWindow).frameId() === target.windowId);
+    if (target.windowId !== null && !win) return false;
+    if (win) {
+      if (!this.#windows.acceptsWindowInput(win)) return false;
+      if (press && !this.#windows.bringToFront(win)?.current()) return false;
+      return admission.current() && this.#windows.acceptsWindowInput(win);
+    }
+    if (this.#windows.modalityState().modalOpen) return false;
+    if (press && target.background) this.#deactivateBackground();
+    return admission.current();
   }
 
   #beginPointer(
@@ -433,7 +481,7 @@ export class DesktopInputRouter {
     if (!admission.current()) return false;
     if (!this.#targetCurrent(route.target)) {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
-      this.#roots.cancelPointer(route.target.root, id);
+      this.#roots!.cancelPointer(route.target.root, id);
       return false;
     }
     if (terminal) this.#pointerRoutes.delete(id);
@@ -460,7 +508,7 @@ export class DesktopInputRouter {
     if (previous && (!target || previous.target.root !== target.root)) {
       if (this.#hoverRoutes.get(id) === previous) this.#hoverRoutes.delete(id);
       if (this.#targetCurrent(previous.target)) previous.target.root.pointerLeave(id);
-      else this.#roots.cancelPointer(previous.target.root, id);
+      else this.#roots!.cancelPointer(previous.target.root, id);
       if (this.#hoverRoutes.has(id) || !admission.current() || this.#blocked || !ownsOperation())
         return false;
     }
@@ -487,7 +535,7 @@ export class DesktopInputRouter {
     for (let attempt = 0; attempt < MAX_HIT_RESTARTS; attempt++) {
       if (this.#disposed || this.#blocked || !admission.current() || !ownsOperation())
         return { status: "stale" };
-      const snapshot = this.#roots.snapshot();
+      const snapshot = this.#roots!.snapshot();
       const semanticWindows = new Map(
         this.#windows
           .windows()
@@ -579,7 +627,7 @@ export class DesktopInputRouter {
     const failures: unknown[] = [];
     for (const id of ids)
       try {
-        this.#roots.cancelPointer(root, id);
+        this.#roots!.cancelPointer(root, id);
       } catch (error) {
         failures.push(error);
       }

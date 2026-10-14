@@ -1,3 +1,4 @@
+import { wordAround } from "./word-boundary.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaCanvas as Canvas,
@@ -1408,8 +1409,8 @@ export class SkiaParagraphText {
   }
 
   /** The word under (x, y), relative to the paragraph's top-left, laid out
-   *  at width as draw lays it out; "" off every glyph. Letters, apostrophes
-   *  and hyphens, like the DOM's word lookup. */
+   *  at width as draw lays it out; "" off every glyph. The word itself is
+   *  the shared `wordAround`, as in the DOM's word lookup. */
   wordAt(
     value: string,
     style: ParagraphTypography,
@@ -1466,12 +1467,7 @@ export class SkiaParagraphText {
           if (!rect) continue;
           const [l, t, r, b] = rect.rect;
           if (px < l || px > r || y < t || y > b) continue;
-          const isWordChar = (c: string | undefined) => !!c && /[A-Za-z'-]/.test(c);
-          let start = index,
-            end = index;
-          while (start > 0 && isWordChar(content[start - 1])) start--;
-          while (end < content.length && isWordChar(content[end])) end++;
-          word = content.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+          word = wordAround(content, index);
           break;
         }
       },

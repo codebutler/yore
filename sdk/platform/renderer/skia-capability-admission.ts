@@ -1,23 +1,17 @@
-import type { PaintRecipe, RenderPatch, RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
+import type { PaintRecipe, RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
 import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
-  | "assistant-character"
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
   | "media-player"
   | "web-view"
   | "engine-surface"
-  | "terminal-surface"
   | "flash-console"
-  | "wasm4-console"
-  | "slide"
-  | "slide-object"
-  | "slide-paint-layer";
+  | "wasm4-console";
 
 export type SkiaRequiredCapability =
-  | "assistant-character-surface"
   | "canvas-surface"
   | "rich-text-surface"
   | "code-editor-surface"
@@ -27,11 +21,9 @@ export type SkiaRequiredCapability =
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
-  | "wasm4-surface"
-  | "slide-surface";
+  | "wasm4-surface";
 
 export type SkiaCapabilityOwner =
-  | "native-renderer:assistant-character"
   | "native-renderer:canvas"
   | "native-editor:rich-text"
   | "native-editor:code"
@@ -41,8 +33,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
-  | "native-runtime:wasm4"
-  | "native-editor:slide";
+  | "native-runtime:wasm4";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -73,10 +64,6 @@ const CAMERA_REQUIREMENT: UnsupportedDomainRequirement = {
 };
 
 const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
-  "assistant-character": {
-    required: "assistant-character-surface",
-    owner: "native-renderer:assistant-character",
-  },
   canvas: { required: "canvas-surface", owner: "native-renderer:canvas" },
   "rich-text-editor": {
     required: "rich-text-surface",
@@ -86,14 +73,8 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
-  "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
   "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
-  slide: { required: "slide-surface", owner: "native-editor:slide" },
-  // Slide's author view: Skia admitted these and never painted them, so the
-  // card's objects were invisible with no error (renderer-boundary audit A2).
-  "slide-object": { required: "slide-surface", owner: "native-editor:slide" },
-  "slide-paint-layer": { required: "slide-surface", owner: "native-editor:slide" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -131,7 +112,8 @@ export function admitSkiaSnapshots(
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
-          (canvas.profile !== "skia" ||
+          canvas.profile !== "blit" &&
+          (canvas.profile !== "drawing" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||
             !Number.isInteger(canvas.height) ||
@@ -151,10 +133,12 @@ export function admitSkiaSnapshots(
     const editor = snapshot.state.content.codeEditor;
     const supportedEditor =
       (snapshot.kind === "code-editor" && !!editor) ||
-      // The native document profile is a word processor's. Its layout admits
-      // each presented document itself and refuses what it cannot draw.
+      // The native document profiles (a word processor's page, a card's text
+      // box). Their layout admits each presented document itself and refuses
+      // what it cannot draw.
       (snapshot.kind === "rich-text-editor" &&
-        snapshot.state.content.richTextProfile === "word-processor");
+        (snapshot.state.content.richTextProfile === "word-processor" ||
+          snapshot.state.content.richTextProfile === "text-box"));
     const requirement =
       snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement) {
@@ -206,33 +190,33 @@ export function requireSkiaSnapshots(
 }
 
 // ---------------------------------------------------------------------------
-// Degraded capabilities: admitted, drawn, but missing part of their meaning.
+// Paint recipes, and degraded capabilities.
 //
-// Admission above refuses what Skia cannot draw at all. The cases below Skia
-// does draw, only incompletely: a recipe whose look exists only as DOM CSS
-// paints as a plain box. Link activation is shared policy.
-// Refusing them would refuse whole windows (admission is per window, and the
-// native desktop's own chrome and first-boot sticky use these recipes), so
-// each is reported once, by name, instead of passing silently
-// (renderer-boundary audit C1, C2).
+// Every paint recipe is realized in Skia or only restates structure Skia's
+// layout already does: there is no third disposition, so a new recipe
+// cannot be admitted as a plain box. Declaring it here is required by the
+// type, and `skia-degradation.test.ts` holds each declaration to what style
+// resolution actually draws and to the DOM stylesheet (a recipe the DOM
+// styles is `realized`).
+//
+// What Skia does draw only incompletely is reported once, by name, instead
+// of passing silently: today, a VectorCanvas text the shaper refused.
 
 /** What Skia does with a paint recipe.
  *
  * - `realized`: Skia draws the recipe's look (its typed defaults in
  *   `widget-defaults.ts`, or the progress bar's own painter).
- * - `structural`: the recipe's DOM CSS only restates what Skia's layout and
- *   paint already do: border-box sizing (scene-layout's default; content-box
- *   only when asked), an inherited foreground, absolute children placed in
- *   their parent. Nothing is lost.
- * - `unrealized`: the look lives only in DOM CSS; Skia draws a plain box.
+ * - `structural`: the recipe only names a structure Skia's layout and paint
+ *   already give it (border-box sizing, an inherited foreground, absolute
+ *   children placed in their parent); no stylesheet styles it.
  */
-export type SkiaRecipeDisposition = "realized" | "structural" | "unrealized";
+export type SkiaRecipeDisposition = "realized" | "structural";
 
 export const SKIA_RECIPE_DISPOSITION = {
   plain: "structural",
-  link: "structural", // color: inherit
-  window: "structural", // box-sizing: border-box
-  "list-row": "structural", // box-sizing: border-box
+  link: "realized", // typed defaults: color: inherit
+  window: "realized", // typed defaults: box-sizing: border-box
+  "list-row": "realized", // typed defaults: box-sizing: border-box
   "scroll-region": "structural", // positioned as layout state (Widget)
   "bare-input": "structural", // no rules
   "desktop-icon": "structural", // no rules; the shell styles it with modifiers
@@ -260,24 +244,22 @@ export const SKIA_RECIPE_DISPOSITION = {
   "status-bar": "realized",
   progress: "realized",
   "progress-chunky": "realized",
-  input: "unrealized",
-  select: "unrealized",
-  listbox: "unrealized",
-  "taskbar-start": "unrealized",
-  throbber: "unrealized",
-  "paper-window": "unrealized",
-  "ruled-note": "unrealized",
-  "empty-state": "unrealized",
-  "icon-grid": "unrealized",
-  "icon-grid-tile": "unrealized",
+  input: "realized",
+  select: "realized",
+  listbox: "realized",
+  "taskbar-start": "realized",
+  throbber: "realized",
+  "paper-window": "realized",
+  "ruled-note": "realized",
+  "empty-state": "realized",
+  "icon-grid": "realized",
+  "icon-grid-tile": "realized",
 } as const satisfies Record<PaintRecipe, SkiaRecipeDisposition>;
 
 /** The part of a widget's meaning Skia does not realize. */
 export type SkiaMissingCapability =
-  /** The recipe's look: the widget paints as a plain box. */
-  | "recipe-paint"
   /** A VectorCanvas text shape the shaper refused: it is left out. */
-  | "vector-text";
+  "vector-text";
 
 export type SkiaDiagnosisPhase = SkiaAdmissionPhase | "patch" | "paint";
 
@@ -287,82 +269,15 @@ export interface SkiaDegradation {
   readonly phase: SkiaDiagnosisPhase;
   readonly widget: { readonly id: WidgetId; readonly kind: WidgetKind };
   readonly missing: SkiaMissingCapability;
-  /** The unrealized recipe, for `recipe-paint`. */
-  readonly recipe?: PaintRecipe;
-}
-
-function degradation(
-  phase: SkiaDiagnosisPhase,
-  id: WidgetId,
-  kind: WidgetKind,
-  missing: SkiaMissingCapability,
-  recipe?: PaintRecipe,
-): SkiaDegradation {
-  return {
-    type: "degraded-renderer-capability",
-    renderer: "skia",
-    phase,
-    widget: { id, kind },
-    missing,
-    ...(recipe === undefined ? {} : { recipe }),
-  };
-}
-
-function recipeGap(
-  phase: SkiaDiagnosisPhase,
-  id: WidgetId,
-  kind: WidgetKind,
-  recipe: PaintRecipe | undefined,
-): SkiaDegradation | null {
-  return recipe !== undefined && SKIA_RECIPE_DISPOSITION[recipe] === "unrealized"
-    ? degradation(phase, id, kind, "recipe-paint", recipe)
-    : null;
-}
-
-/** Pure, deterministic DFS: every degraded capability in the snapshots, in order. */
-export function diagnoseSkiaSnapshots(
-  snapshots: readonly RenderSnapshot[],
-  phase: SkiaAdmissionPhase,
-): SkiaDegradation[] {
-  const found: SkiaDegradation[] = [];
-  const visit = (snapshot: RenderSnapshot): void => {
-    const { id, kind, state } = snapshot;
-    const recipe = recipeGap(phase, id, kind, state.paint.recipe);
-    if (recipe) found.push(recipe);
-    for (const child of snapshot.children) visit(child);
-  };
-  for (const snapshot of snapshots) visit(snapshot);
-  return found;
-}
-
-/** The degraded capabilities a batch of patches introduces on existing
- *  widgets. Inserted subtrees are `diagnoseSkiaSnapshots`'s. */
-export function diagnoseSkiaPatches(
-  patches: readonly RenderPatch[],
-  kindOf: (id: WidgetId) => WidgetKind | undefined,
-): SkiaDegradation[] {
-  const found: SkiaDegradation[] = [];
-  for (const patch of patches) {
-    if (patch.type === "children") continue;
-    const kind = kindOf(patch.id);
-    if (kind === undefined) continue;
-    if (patch.type === "paint") {
-      const recipe = recipeGap("patch", patch.id, kind, patch.changes.recipe);
-      if (recipe) found.push(recipe);
-    }
-  }
-  return found;
 }
 
 const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
-  "recipe-paint": "Skia has no paint for this recipe and draws a plain box",
   "vector-text": "Skia could not lay out one of its text shapes and leaves it out",
 };
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
-  const what = value.missing === "recipe-paint" ? `paint recipe "${value.recipe}"` : "text";
   return (
-    `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses ${what}: ` +
+    `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses text: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
@@ -374,7 +289,13 @@ export function skiaPaintDegradation(
   kind: WidgetKind,
   missing: SkiaMissingCapability,
 ): SkiaDegradation {
-  return degradation("paint", id, kind, missing);
+  return {
+    type: "degraded-renderer-capability",
+    renderer: "skia",
+    phase: "paint",
+    widget: { id, kind },
+    missing,
+  };
 }
 
 export type SkiaDegradationSink = (value: SkiaDegradation) => void;
@@ -382,8 +303,8 @@ export type SkiaDegradationSink = (value: SkiaDegradation) => void;
 export const consoleSkiaDegradationSink: SkiaDegradationSink = (value) =>
   console.warn(formatSkiaDegradation(value));
 
-/** Reports each recipe gap once, naming the first
- *  widget that showed it, so a gap is loud without flooding the log. */
+/** Reports each gap once, naming the first widget that showed it, so a gap
+ *  is loud without flooding the log. */
 export class SkiaDegradationReporter {
   readonly #seen = new Set<string>();
 
@@ -391,9 +312,8 @@ export class SkiaDegradationReporter {
 
   report(values: readonly SkiaDegradation[]): void {
     for (const value of values) {
-      const key = `${value.missing}:${value.recipe ?? ""}`;
-      if (this.#seen.has(key)) continue;
-      this.#seen.add(key);
+      if (this.#seen.has(value.missing)) continue;
+      this.#seen.add(value.missing);
       this.sink(value);
     }
   }

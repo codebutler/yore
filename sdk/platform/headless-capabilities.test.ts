@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { fontsReady } from "./fonts.ts";
-import { scheduleFrame, scheduleIdle } from "./scheduling.ts";
+import { scheduleIdle } from "./scheduling.ts";
 import { hasOpenModalLayer } from "./shell-state.ts";
 
 test("browser-only platform capabilities degrade safely without browser globals", async () => {
@@ -18,11 +18,9 @@ test("browser-only platform capabilities degrade safely without browser globals"
   Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
 
   try {
-    await expect(fontsReady()).resolves.toBeUndefined();
+    await expect(fontsReady()).rejects.toThrow("Font host is not bound");
     expect(hasOpenModalLayer()).toBe(false);
 
-    const frameTime = await new Promise<number>((resolve) => scheduleFrame(resolve));
-    expect(Number.isFinite(frameTime)).toBe(true);
     await new Promise<void>((resolve) => scheduleIdle(resolve));
   } finally {
     if (windowDescriptor) Object.defineProperty(globalThis, "window", windowDescriptor);

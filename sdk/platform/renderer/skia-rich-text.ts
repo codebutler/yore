@@ -27,6 +27,7 @@ import {
 import { richRangeText, richRenderedText } from "./rich-rendered-text.ts";
 import { richReplacementRanges } from "./rich-text-replacements.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
+import type { RichTextProfileLook } from "./rich-text-profiles.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
@@ -34,7 +35,7 @@ import { CaretBlink } from "./caret-blink.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
 import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
-import { EditorClicks } from "./editor-clicks.ts";
+import { EditorClicks } from "./click-sequence.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import type { RichEditingInput } from "./rich-editing-contract.ts";
 import { richEditorKeyCommand, richEditorNavigation } from "./rich-editor-key.ts";
@@ -79,6 +80,8 @@ export interface SkiaRichTextServices {
   /** Where the viewport's coordinates start on the desktop: object boxes are
    *  reported where the editor's own box (`read-host-rect`) is. */
   origin?(): { readonly left: number; readonly top: number };
+  /** The editor's page look (its profile's type and padding). */
+  readonly look: RichTextProfileLook;
   /** Attach this projection to the widget's mounted shared owner. */
   attach(prepare: PrepareRichEditingHost): RichEditingHost;
   emit(event: RichTextEvent): WidgetEventResponse;
@@ -211,6 +214,7 @@ export class SkiaRichText {
                 return new TextDecoder().decode(await services.readAsset(path, signal));
               },
             },
+            services.look,
           );
           this.#layoutThemes.set(layout, theme);
           return layout;

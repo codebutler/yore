@@ -14,15 +14,12 @@ import {
 test("installed Wrap files move to Wap without losing edits, identity or shortcuts", async () => {
   const values = new Map<string, string>();
   const store = (): KeyValueStorage => ({
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
       values.set(key, value);
     },
-    removeItem: (key) => {
+    delete: (key) => {
       values.delete(key);
     },
     clear: () => values.clear(),
@@ -31,7 +28,6 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
     local: store(),
     session: store(),
     onLocalChange: () => () => {},
-    resetDatabases: async () => {},
   });
   const rootDirectory = await mkdtemp(join(tmpdir(), "yore-wap-migrate-"));
   const vfs = createNativeVfs({ rootDirectory, catalog: {} });

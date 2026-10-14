@@ -3,6 +3,7 @@ import {
   bindInputObservers,
   onGlobalPointerPosition,
   type KeySample,
+  type RawInputSample,
 } from "../sdk/platform/input.ts";
 import {
   bindLifecycleHost,
@@ -14,14 +15,9 @@ import { on } from "../sdk/system/bus.ts";
 import { installMetaTracker, TOPIC_META_TAP } from "./meta-tracker.ts";
 
 function observers(failVisibility = false) {
-  const keys = new Set<(sample: KeySample) => void>();
-  const blur = new Set<() => void>();
+  const raw = new Set<(sample: RawInputSample) => void>();
   const visibility = new Set<(hidden: boolean) => void>();
-  const pointer = new Set<(value: { x: number; y: number }) => void>();
   const suspend = new Set<() => void>();
-  const userActivity = new Set<() => void>();
-  const idleActivity = new Set<() => void>();
-  const awarenessActivity = new Set<() => void>();
   let hidden = false;
   const subscribe = <T>(set: Set<T>, callback: T) => {
     set.add(callback);
@@ -29,17 +25,15 @@ function observers(failVisibility = false) {
       set.delete(callback);
     };
   };
+  const emit = (sample: RawInputSample) => {
+    for (const fn of raw) fn(sample);
+  };
   const input = {
-    onUserActivity: (fn: () => void) => subscribe(userActivity, fn),
-    onIdleResetActivity: (fn: () => void) => subscribe(idleActivity, fn),
-    onAwarenessActivity: (fn: () => void) => subscribe(awarenessActivity, fn),
-    onGlobalKeys: (fn: (sample: KeySample) => void) => subscribe(keys, fn),
-    onWindowBlur: (fn: () => void) => subscribe(blur, fn),
-    onGlobalPointerPosition: (fn: (value: { x: number; y: number }) => void) =>
-      subscribe(pointer, fn),
+    onInput: (fn: (sample: RawInputSample) => void) => subscribe(raw, fn),
     isAppInputCaptured: () => false,
   };
   const lifecycle = {
+    onUnhandledRejection: () => () => {},
     isPageHidden: () => hidden,
     onPageHide: (fn: () => void) => subscribe(suspend, fn),
     onVisibilityChange: (fn: (value: boolean) => void) => {
@@ -50,10 +44,26 @@ function observers(failVisibility = false) {
   return {
     input,
     lifecycle,
-    keys,
-    blur,
+    raw,
+    blur: () => emit({ type: "blur" }),
     visibility,
-    pointer,
+    pointer: (value: { x: number; y: number }) =>
+      emit({
+        type: "pointer",
+        movementX: 0,
+        movementY: 0,
+        sample: {
+          ...value,
+          phase: "move",
+          button: -1,
+          buttons: 0,
+          overChrome: false,
+          shift: false,
+          alt: false,
+          ctrl: false,
+          meta: false,
+        },
+      }),
     suspend,
     hide(value: boolean) {
       hidden = value;
@@ -76,7 +86,7 @@ function observers(failVisibility = false) {
         preventDefault() {},
         consume() {},
       };
-      for (const fn of keys) fn(sample);
+      emit({ type: "key", sample });
     },
   };
 }
@@ -88,8 +98,8 @@ test("meta tracker rolls back prior acquisitions when visibility registration fa
   const lifecycle = bindLifecycleHost(host.lifecycle);
   try {
     expect(() => installMetaTracker()).toThrow("visibility subscription failed");
-    expect(host.keys.size).toBe(0);
-    expect(host.blur.size).toBe(0);
+    host.key("down");
+    host.key("up");
   } finally {
     lifecycle();
     input();
@@ -127,7 +137,7 @@ test("real host observations retain Meta tap, hidden/chord cancellation and pend
     stop();
     await pause(100);
     expect(taps).toBe(1);
-    expect(host.keys.size + host.blur.size + host.visibility.size).toBe(0);
+    expect(host.visibility.size).toBe(0);
   } finally {
     stop();
     stopTap();
@@ -147,7 +157,7 @@ test("host observer bindings preserve values and exact replacement lifetime", ()
     onPageHide(() => values.push("suspend")),
   ];
   try {
-    for (const fn of host.pointer) fn({ x: 12, y: 34 });
+    host.pointer({ x: 12, y: 34 });
     host.hide(true);
     for (const fn of host.suspend) fn();
     expect(isPageHidden()).toBe(true);
@@ -171,5 +181,5 @@ test("host observer bindings preserve values and exact replacement lifetime", ()
     lifecycle();
     input();
   }
-  expect(host.pointer.size + host.visibility.size + host.suspend.size).toBe(0);
+  expect(host.raw.size + host.visibility.size + host.suspend.size).toBe(0);
 });

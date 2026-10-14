@@ -1,3 +1,7 @@
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Color } from "../../std/color.ts";
+import { recordingEnvironment } from "../../gui/test-environment.ts";
+import { UiEnvironment } from "../ui-environment.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -82,6 +86,99 @@ test("nested transforms share paint and pointer coordinates while measurements r
     expect(hit(75, 15)).toBe(false);
   } finally {
     mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("shared keyframes paint motion, group opacity and saturation on real CanvasKit", () => {
+  const clockHost = recordingEnvironment(80, false);
+  const root = new Box().w(80).h(80).relative();
+  const moving = new Box()
+    .absolute()
+    .left(10)
+    .top(10)
+    .w(10)
+    .h(10)
+    .transformOrigin(0, 0)
+    .child(new Box().w(10).h(10).background(Color.hex("#ff0000")));
+  root.child(moving);
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const environment = new UiEnvironment(clockHost.environment.services, (widget, owner) =>
+    widget.mount(
+      renderer,
+      {
+        kit,
+        surface,
+        text,
+        palette: themePalette("light"),
+        scale: 1,
+        environment: {
+          typography: { family: "ui", size: 14 },
+          metrics: {
+            viewportWidth: 80,
+            viewportHeight: 80,
+            containingWidth: 80,
+            containingHeight: 80,
+            fontSize: 14,
+            characterWidth: 7,
+            safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+          },
+        },
+      },
+      owner,
+    ),
+  );
+  const mounted = environment.mount(root);
+  const pixel = (x: number, y: number) => {
+    mounted.flush();
+    renderer.draw(renderer.tree(root.id));
+    const image = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    expect(pixel(15, 15)).toEqual([255, 0, 0, 255]);
+    moving.keyframes({
+      durationMs: 1000,
+      easing: "linear",
+      frames: [
+        { offset: 0 },
+        {
+          offset: 0.5,
+          translateX: 20,
+          translateY: 10,
+          scaleX: 2,
+          scaleY: 2,
+          rotateDegrees: 90,
+          opacity: 0.5,
+          saturation: 0,
+        },
+        { offset: 1 },
+      ],
+    });
+    clockHost.scheduler.advance(500);
+    // Half-opacity desaturated red (54) composites over the light window (242,246,250).
+    expect(pixel(20, 30)).toEqual([148, 150, 152, 255]);
+    clockHost.scheduler.advance(500);
+    expect(pixel(15, 15)).toEqual([255, 0, 0, 255]);
+    expect(clockHost.scheduler.pending).toBe(0);
+  } finally {
+    environment.dispose();
+    clockHost.environment.dispose();
     text.dispose();
     surface.dispose();
   }

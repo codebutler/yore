@@ -1,3 +1,4 @@
+import { networkHost } from "./network-host.ts";
 // system-info.ts — performance, network, and device-info access via navigator/performance.
 // These APIs are declared standalone in the es2022+webworker lib (unlike localStorage/window),
 // but we collect the navigator/performance reads here for isolation and consistency.
@@ -12,19 +13,6 @@ interface PerformanceMemory {
 // PerfEnabledNavigator — navigator.deviceMemory (non-standard, not in every browser).
 interface PerfEnabledNavigator {
   deviceMemory?: number;
-}
-
-// NetworkAwareNavigator — navigator.connection (non-standard but widely supported).
-interface ConnectionInfo {
-  effectiveType?: string;
-  downlink?: number;
-  rtt?: number;
-  addEventListener?: (type: string, fn: () => void) => void;
-  removeEventListener?: (type: string, fn: () => void) => void;
-}
-
-interface NetworkAwareNavigator {
-  connection?: ConnectionInfo;
 }
 
 interface ClientHintNavigator {
@@ -51,46 +39,11 @@ export function deviceMemory(): number | null {
   return (navigator as unknown as PerfEnabledNavigator).deviceMemory ?? null;
 }
 
-export function networkStatus(): {
-  online: boolean;
-  effectiveType: string | null;
-  downlink: number | null;
-  rtt: number | null;
-} {
-  const conn = (navigator as unknown as NetworkAwareNavigator).connection;
-  return {
-    online: navigator.onLine,
-    effectiveType: conn?.effectiveType ?? null,
-    downlink: conn?.downlink ?? null,
-    rtt: conn?.rtt ?? null,
-  };
+export function networkStatus() {
+  return networkHost().read();
 }
-
 export function onNetworkChange(fn: () => void): () => void {
-  const conn = (navigator as unknown as NetworkAwareNavigator).connection;
-  if (!conn) {
-    // No connection API, only listen to window online/offline
-    const handleOnline = () => fn();
-    const handleOffline = () => fn();
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }
-  // Listen to both window events and connection.change
-  const handleOnline = () => fn();
-  const handleOffline = () => fn();
-  const handleChange = () => fn();
-  window.addEventListener("online", handleOnline);
-  window.addEventListener("offline", handleOffline);
-  conn.addEventListener?.("change", handleChange);
-  return () => {
-    window.removeEventListener("online", handleOnline);
-    window.removeEventListener("offline", handleOffline);
-    conn.removeEventListener?.("change", handleChange);
-  };
+  return networkHost().subscribe(fn);
 }
 
 /** Whether the browser identifies itself as a mobile device, including

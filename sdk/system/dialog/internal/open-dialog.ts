@@ -77,7 +77,7 @@ export function loadToolkit() {
 }
 
 function firstSemanticField(root: WidgetNode): WidgetNode | null {
-  if (root.kind === "text-field" || root.kind === "text-area" || root.kind === "select") {
+  if (root.kind === "text-field" || root.kind === "text-area") {
     return root;
   }
   for (const child of root.childNodes) {

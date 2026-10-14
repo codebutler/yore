@@ -1,4 +1,6 @@
+import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
+import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type {
   PrepareRichEditingHost,
@@ -53,7 +55,7 @@ import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
-import type { WebViewMessage } from "./web-view-contract.ts";
+import type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -72,18 +74,6 @@ import type {
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import type {
-  SlideObjectViewState,
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-  SlideAction,
-  SlidePlayLink,
-  SlidePlayNavigation,
-  SlidePlayStop,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
-} from "./slide-contract.ts";
-import type {
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasDoubleClick,
@@ -93,18 +83,13 @@ import type {
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
 import type {
-  CanvasImage,
-  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 export type {
   CanvasCameraSurface,
-  CanvasImage,
-  CanvasKitSurfaceReceipt,
   CanvasPixels,
-  CanvasPixelEditor,
   CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
@@ -202,27 +187,6 @@ export type {
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
-  SlideObjectViewState,
-  SlidePaintLayerState,
-  SlidePaintLayerChange,
-  SlideAction,
-  SlideBackground,
-  SlideCard,
-  SlideDocument,
-  SlideLayer,
-  SlideMode,
-  SlideObject,
-  SlidePaintChange,
-  SlidePaintTool,
-  SlidePlayLink,
-  SlidePlayNavigation,
-  SlidePlayStop,
-  SlideResult,
-  SlideState,
-  SlideTextEdit,
-  SlideTextRun,
-} from "./slide-contract.ts";
-export type {
   VectorCanvasAction,
   VectorCanvasBounds,
   VectorCanvasColorStop,
@@ -243,12 +207,7 @@ export type {
   VectorCanvasTransform,
 } from "./vector-canvas-contract.ts";
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
-export type { WebViewMessage } from "./web-view-contract.ts";
-export type {
-  PointerSample,
-  PointerStreamCtl,
-  PointerStreamOpts,
-} from "./pointer-stream-contract.ts";
+export type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
 export type {
   WindowDragMove,
   WindowDragStart,
@@ -263,8 +222,6 @@ export type {
   WindowFrameGeometry,
   WindowFrameIdentity,
   WindowFrameIntent,
-  WindowFrameKeyHandler,
-  WindowFrameKeyInfo,
   WindowFrameLength,
   WindowFrameOptions,
   WindowFramePositionClamp,
@@ -288,7 +245,6 @@ export type TextStyle =
   | "code"
   | "codeBlock"
   | "caption"
-  | "legend"
   | "section"
   | "heading1"
   | "heading2"
@@ -301,11 +257,6 @@ export type WidgetKind =
   | "application-window"
   | "window-body"
   | "surface"
-  | "screensaver-backdrop"
-  | "preview-stamp"
-  | "desktop-icon-label"
-  | "selection-marquee"
-  | "assistant-character"
   | "window-close"
   | "window-minimize"
   | "window-maximize"
@@ -320,40 +271,22 @@ export type WidgetKind =
   | "grid"
   | "stack"
   | "scroll-view"
-  | "split-view"
   | "text"
   | "icon"
-  | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
   | "badge"
-  | "fieldset"
   | "button"
   | "text-field"
   | "text-area"
   | "checkbox"
   | "radio"
   | "slider"
-  | "select"
-  | "option"
-  | "option-group"
   | "progress"
   | "list"
   | "tree"
-  | "data-table"
-  | "table-head"
-  | "table-body"
-  | "table-row"
-  | "table-header-cell"
-  | "table-cell"
-  | "menu"
-  | "dialog"
-  | "slide-object"
-  | "slide-paint-layer"
-  | "slide"
   | "popover"
-  | "tooltip"
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
@@ -420,7 +353,7 @@ export interface LayoutState {
    *  the room left, and the container's height includes its floats. Its
    *  children's margins are not collapsed by every renderer: give each gap
    *  one margin. */
-  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack";
   readonly inline?: boolean;
   /** In a `flow` container: sit against this side, out of the flow, with
    *  the following text wrapping beside it. */
@@ -479,9 +412,6 @@ export interface LayoutState {
    *  screen). A printed document's second and later pages. */
   readonly pageBreakBefore?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
-  readonly tableLayout?: "auto" | "fixed";
-  readonly borderCollapse?: boolean;
-  readonly tableColumnSpan?: number;
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
@@ -541,7 +471,23 @@ export type ThemeColor =
       /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
-  | { readonly token: "window" | "button" | "input" | "inherit" }
+  /** A theme surface: the window, a button, a field, the taskbar's Start
+   *  button wash (`start`), or the parent's colour (`inherit`). Inside a
+   *  paper window (a sticky note) `paper`, `ink` and `paperLine` are its
+   *  sheet, its text and its ruled lines (`WindowFramePaperPalette`);
+   *  elsewhere the paper and its lines are clear and the ink is the
+   *  foreground. */
+  | {
+      readonly token:
+        | "window"
+        | "button"
+        | "input"
+        | "start"
+        | "paper"
+        | "ink"
+        | "paperLine"
+        | "inherit";
+    }
   | {
       /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
@@ -565,13 +511,12 @@ export interface AdaptiveColor {
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
 /** `unclaimed` is a canvas whose mode is not chosen yet (the toolkit Canvas
- * claims lazily); a renderer lets it take one profile, once. `pixel` is the
- * renderer-owned pixel editor (Sketchbook, Wren's `Canvas.pixelEditor`). */
+ * claims lazily); a renderer lets it take one profile, once. `drawing` holds
+ * persistent artwork painted with closed Painter commands. */
 export type CanvasSurfaceProfile =
   | "unclaimed"
   | "blit"
-  | "pixel"
-  | "skia"
+  | "drawing"
   | "worker"
   | "mirror"
   | "camera";
@@ -603,6 +548,8 @@ export interface CanvasSurfaceState {
 export type CanvasWorkerContext = "offscreen" | "webgl";
 
 export type CanvasSurfaceAction =
+  | { readonly type: "begin-drawing"; readonly width: number; readonly height: number }
+  | { readonly type: "drawing-picture"; readonly value: DrawingPicture }
   | {
       readonly type: "set-backing";
       readonly width: number;
@@ -627,12 +574,6 @@ export type CanvasSurfaceAction =
     }
   | { readonly type: "stop-mirror" }
   | {
-      readonly type: "blit-image";
-      readonly image: CanvasImage;
-      readonly x: number;
-      readonly y: number;
-    }
-  | {
       readonly type: "blit-pixels";
       readonly data: CanvasPixels;
       readonly x: number;
@@ -643,6 +584,7 @@ export type CanvasSurfaceAction =
     }
   | {
       readonly type: "camera-sample";
+      readonly mirror: boolean;
       readonly frame: DrawableFrame;
       readonly width: number;
       readonly height: number;
@@ -661,57 +603,24 @@ export type CanvasSurfaceAction =
       readonly scanlines?: { readonly step: number; readonly height: number };
     }
   | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
-  | { readonly type: "camera-snapshot" }
-  | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | { readonly type: "camera-pixels" }
   | {
-      readonly type: "pixel-resize";
+      readonly type: "camera-mask";
+      readonly mask: DrawableFrame;
+      readonly mirror: boolean;
+      readonly background: ThemeColor;
+    }
+  | { readonly type: "draw"; readonly commands: readonly PainterCommand[] }
+  | {
+      readonly type: "read-pixels";
+      readonly x: number;
+      readonly y: number;
       readonly width: number;
       readonly height: number;
     }
-  | { readonly type: "pixel-clear" }
-  | { readonly type: "pixel-fill"; readonly color: string }
-  | {
-      readonly type: "pixel-stamp-line";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-rect";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-ellipse";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-flood-fill";
-      readonly x: number;
-      readonly y: number;
-      readonly color: string;
-    }
-  | {
-      readonly type: "pixel-pick-color";
-      readonly x: number;
-      readonly y: number;
-    }
-  | { readonly type: "pixel-read" }
-  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
-  | { readonly type: "pixel-snapshot" }
-  | { readonly type: "borrow-skia-surface" }
+  | { readonly type: "write-pixels"; readonly pixels: CanvasPixels }
+  | { readonly type: "encode-png" }
+  | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -770,8 +679,9 @@ export interface TransformState {
   readonly scaleY?: number;
   readonly rotateDegrees?: number;
   readonly rotateYDegrees?: number;
-  readonly originX?: "left" | "center" | "right";
-  readonly originY?: "top" | "center" | "bottom";
+  /** Named edge/center, or a fraction of the border box dimension. */
+  readonly originX?: "left" | "center" | "right" | number;
+  readonly originY?: "top" | "center" | "bottom" | number;
 }
 
 export type MotionProperty =
@@ -823,6 +733,22 @@ export type AnimationState =
       readonly durationMs: number;
       readonly from: ThemeColor;
       readonly to: ThemeColor;
+    }
+  /** A steady turn about the box's centre, one revolution per `durationMs`:
+   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
+   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
+   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "z";
+    }
+  | {
+      readonly kind: "spin";
+      readonly durationMs: number;
+      readonly axis: "y";
+      readonly perspective: number;
+      readonly tiltXDegrees: number;
     };
 
 export interface PaintRefinementState {
@@ -933,9 +859,31 @@ export type PaintRecipe =
   | "icon-grid-tile"
   | "desktop-icon";
 
+/** A line along a box edge. Endpoint outsets allow adjacent segments to
+ * meet without repainting their shared junction. Omitted: a square cap. */
+export interface EdgeStrokeState extends BorderState {
+  readonly startOutset?: number;
+  readonly endOutset?: number;
+}
+
 export interface PaintState {
+  /** Strokes along a box's edges, above its children and independent of layout. */
+  readonly edgeStrokes?: {
+    readonly top?: EdgeStrokeState;
+    readonly right?: EdgeStrokeState;
+    readonly bottom?: EdgeStrokeState;
+    readonly left?: EdgeStrokeState;
+  };
+  /** A frame whose top edge passes through a child title, leaving that
+   * child's bounds open. The stroke is paint only; it consumes no layout. */
+  readonly titledFrame?: {
+    readonly title: WidgetId;
+    readonly border: BorderState & { readonly pattern: "solid" };
+  };
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** Insets of the background/gradient paint bounds; do not affect layout or content. */
+  readonly backgroundInset?: Insets;
   readonly linearGradient?: LinearGradientState;
   readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;
@@ -962,6 +910,7 @@ export interface PaintState {
   readonly opacity?: number;
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
+  readonly saturation?: number;
   readonly backdropBlur?: number;
   /** Paint this subtree as the desktop would in `light` or `dark` mode —
    *  theme tokens and light/dark pairs resolve for that mode, in the user's
@@ -969,6 +918,15 @@ export interface PaintState {
    *  preview). Absent: the desktop's own mode. */
   readonly colorScheme?: "light" | "dark";
   readonly texture?: "checkerboard";
+  /** Ruled lines behind the text, as on a note pad: one line per line of
+   *  text (the period is the resolved line height), each the last pixel row
+   *  of its line box, the first line box starting `offset` px below the
+   *  padding box's top. The lines scroll with the content. */
+  readonly ruledLines?: { readonly color: ThemeColor; readonly offset: number };
+  /** A faint square grid behind the content, `spacing` px apart from the
+   *  padding box's top-left corner: a 1px line along the left and top edge of
+   *  every cell. The grid stays put when the content scrolls. */
+  readonly gridLines?: { readonly color: ThemeColor; readonly spacing: number };
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
    *  icon-only menu button gets its corner caret from `hasPopup` instead;
@@ -1000,8 +958,11 @@ export interface PaintState {
         readonly fallback: "default" | "pointer";
       };
   readonly pointerEvents?: "auto" | "none";
-  readonly touchAction?: "auto" | "none" | "manipulation";
-  readonly userSelect?: "auto" | "none" | "text";
+  /** A finger's drags on the widget are the widget's own: the platform
+   *  neither scrolls nor zooms under it. */
+  readonly ownsTouch?: boolean;
+  /** Whether the user may select the widget's text (absent: as its parent). */
+  readonly selectableText?: boolean;
   readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
   readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
   readonly willChange?: "transform";
@@ -1103,24 +1064,25 @@ export interface ContentState {
    *  heading…; the renderer realizes the matching element at creation. */
   readonly textStyle?: TextStyle;
   readonly icon?: string;
-  readonly trailingIcon?: string;
   /** Destination of a semantic Link; activation goes through UiEnvironment.links. */
   readonly linkHref?: string;
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly imageFit?: "contain" | "cover" | "fill";
-  readonly imageLoading?: "lazy" | "eager";
+  /** Load the picture only once it is near the view. */
+  readonly imageDeferred?: boolean;
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
-  readonly mediaControls?: boolean;
+  readonly mediaVolume?: number;
+  readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
   readonly cameraSource?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
-  readonly webSandbox?: string;
-  readonly webReferrerPolicy?: "no-referrer";
+  /** What the page may do; absent, the page is not sandboxed. */
+  readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;
   /** A rich-text editor's HTML given before it was mounted (a form's Load
    *  sets it before the window shows): the renderer loads it on attach. */
@@ -1130,11 +1092,7 @@ export interface ContentState {
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
-  readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPage?: PdfPageState;
-  readonly slide?: SlideState;
-  readonly slideObject?: SlideObjectViewState;
-  readonly slidePaintLayer?: SlidePaintLayerState;
   readonly vectorCanvas?: VectorCanvasScene;
 }
 
@@ -1143,6 +1101,10 @@ export interface SurfaceState {
   readonly shadow: boolean;
   /** Optional finite compatibility marker stamped by the renderer. */
   readonly marker?: "context-menu" | "desktop";
+  /** Where the surface sits: on the desktop, beneath every window
+   *  (`desktop`), instead of over them. Placement only: input and
+   *  isolation are unchanged. */
+  readonly layer?: "desktop";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }
@@ -1164,13 +1126,6 @@ export interface GlyphState {
   readonly isSyncing: boolean;
 }
 
-export interface AssistantCharacterState {
-  readonly asleep: boolean;
-  readonly gesture: string | null;
-  readonly gestureRevision: number;
-  readonly waveform: readonly number[] | null;
-}
-
 /** A span of selected text: from start up to (not including) end, and which way it was made. */
 export interface TextSelection {
   /** Where it starts, a character offset. */
@@ -1189,15 +1144,7 @@ export interface ControlState {
    *  only thing that could let it back in. Deleting it makes the compiler the
    *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
    *  routes a type cannot see. */
-  readonly inputType?:
-    | "text"
-    | "search"
-    | "url"
-    | "date"
-    | "time"
-    | "number"
-    | "range"
-    | "password";
+  readonly inputType?: "text" | "search" | "url" | "date" | "time" | "number" | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;
@@ -1265,6 +1212,10 @@ export interface SemanticsState {
     | "group"
     | "grid"
     | "gridcell"
+    | "table"
+    | "rowgroup"
+    | "cell"
+    | "columnheader"
     | "list"
     | "listbox"
     | "listitem"
@@ -1298,6 +1249,8 @@ export interface SemanticsState {
   readonly valueNow?: number;
   readonly valueMin?: number;
   readonly valueMax?: number;
+  /** Human-readable alternative to a control's numeric value. */
+  readonly valueText?: string;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;
@@ -1344,6 +1297,9 @@ export interface InteractionState {
   readonly drop?: boolean;
   readonly fileDragSource?: boolean;
   readonly fileDropTarget?: boolean;
+  /** A file drag this drop target accepts is over it (shared policy: the
+   *  toolkit decides acceptance; renderers only show it). */
+  readonly fileDropActive?: boolean;
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
@@ -1405,11 +1361,6 @@ export interface InteractionState {
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
-  readonly slideTextEdit?: boolean;
-  readonly slidePaintLayerChange?: boolean;
-  readonly slidePlayLink?: boolean;
-  readonly slidePlayNavigation?: boolean;
-  readonly slidePlayStop?: boolean;
   readonly vectorCanvasPointer?: boolean;
   readonly vectorCanvasDoubleClick?: boolean;
 }
@@ -1613,11 +1564,6 @@ export type RenderCommand =
       readonly action: CanvasSurfaceAction;
     }
   | {
-      readonly type: "slide";
-      readonly id: WidgetId;
-      readonly action: SlideAction;
-    }
-  | {
       readonly type: "vector-canvas";
       readonly id: WidgetId;
       readonly action: VectorCanvasAction;
@@ -1646,6 +1592,7 @@ export interface ScrollMetrics {
 }
 
 export type RenderResult =
+  | { readonly type: "canvas-drawing"; readonly target: DrawingTarget }
   | { readonly type: "none" }
   /** Whether a scroll command changed an offset. False means no scroll event will follow. */
   | { readonly type: "scrolled"; readonly moved: boolean }
@@ -1668,16 +1615,14 @@ export type RenderResult =
       readonly transfer: CanvasWorkerTransfer;
     }
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "canvas-color"; readonly color: string }
-  | { readonly type: "canvas-image"; readonly image: CanvasImage }
-  | { readonly type: "canvas-skia-surface"; readonly receipt: CanvasKitSurfaceReceipt }
+  | { readonly type: "canvas-bytes"; readonly bytes: Uint8Array }
+  | { readonly type: "canvas-size"; readonly width: number; readonly height: number }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
-  | { readonly type: "slide"; readonly result: SlideResult };
+  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
@@ -2107,31 +2052,6 @@ export type WidgetEvent =
       readonly id: WidgetId;
     }
   | {
-      readonly type: "slide-text-edit";
-      readonly id: WidgetId;
-      readonly edit: SlideTextEdit;
-    }
-  | {
-      readonly type: "slide-paint-layer-change";
-      readonly id: WidgetId;
-      readonly change: SlidePaintLayerChange;
-    }
-  | {
-      readonly type: "slide-play-link";
-      readonly id: WidgetId;
-      readonly link: SlidePlayLink;
-    }
-  | {
-      readonly type: "slide-play-navigation";
-      readonly id: WidgetId;
-      readonly navigation: SlidePlayNavigation;
-    }
-  | {
-      readonly type: "slide-play-stop";
-      readonly id: WidgetId;
-      readonly stop: SlidePlayStop;
-    }
-  | {
       readonly type: "vector-canvas-pointer";
       readonly id: WidgetId;
       readonly sample: VectorCanvasPointerSample;
@@ -2327,7 +2247,14 @@ export interface RendererInputConfig {
   };
   readonly checkExecutor: CheckExecutorConfig;
   readonly sliderExecutor: SliderExecutionContract;
-  readonly legacyKeyDefault: "renderer" | "native-peer";
+  /** Who executes a focused text control's editing keys — clipboard chords
+   *  included. `"shared"` runs the toolkit's editing session
+   *  (`sdk/gui/internal/text-editing.ts`), reached through the renderer's
+   *  `keyDefault`, which hands the key to its projection of that session.
+   *  `"native-peer"` leaves text fields to the platform's own controls and
+   *  their clipboard events; what that delegation must match is
+   *  `TEXT_FIELD_DELEGATION` (`sdk/gui/internal/text-field-delegation.ts`). */
+  readonly editingExecutor: "shared" | "native-peer";
   /** Who scrolls for a wheel turn, a scrolling key, and focus moving to a
    *  control out of view. `"shared"` runs the toolkit's scroll policy
    *  (`sdk/gui/internal/scroll-policy.ts`), which asks for `scroll-metrics`

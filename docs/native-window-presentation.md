@@ -12,7 +12,9 @@ remain in one transaction. Document policy keys configuration and title actions
 by semantic `Window`, including dirty tracking and draft-close authorization.
 
 `transient-window-presentation.ts` owns admission, parent retirement, dismissal
-and visibility. `DesktopWindowSystem` selects modal/sheet input leads; the input
+and visibility, and is the one modal/sheet policy for every host (#1503):
+placement, the parent's move out of the way and back, the backdrop's rect and
+z, Escape on a screen modal, and focus returning to its previous owner. `DesktopWindowSystem` selects modal/sheet input leads; the input
 router rejects blocked windows without clicking through and invalidates held
 routes when presentation ownership changes. Sheets track their parent's geometry
 and visibility, while a screen modal restricts the desktop. Group topology,
@@ -21,9 +23,14 @@ is read from semantic appearance, including changes made by guest window owners.
 DOM and Skia use the same drag threshold and elastic grid/clamp geometry; native
 frame gestures retire on cancellation, hide and failure.
 
-The DOM root adapter supplies host destinations and existing genie/dim effects.
-The retained peer supplies dim surfaces and geometry using the same modal/sheet
-layout functions. Neither chooses application features. Browser platform/vendor
+A host realizes a transient through the closed `WindowPresentationPeer`
+(`sdk/platform/renderer/transient-presentation-contract.ts`): it shows the
+backdrop at the rect it is given and animates the arrival and departure,
+stepping the shared `SheetMotion` from its own clock or playing the shared
+slide. The DOM root adapter supplies host destinations, the backdrop fade,
+`inert` (its form of the window system's block) and the sheet genie. The
+retained peer supplies a Surface backdrop and the registered window effects.
+Neither decides geometry, z, keys or focus, nor chooses application features. Browser platform/vendor
 adapters and vendored sources were not moved or edited.
 
 Normal dialog completion awaits the host effect before resolving. Forced window

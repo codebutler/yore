@@ -28,7 +28,7 @@ import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import type { Box, PointerSample } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
@@ -40,7 +40,7 @@ import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
 import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import { onGlobalKeys, type KeySample, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type {
   Backend,
@@ -53,7 +53,6 @@ import type {
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../../sdk/gui/pointer-stream.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -665,7 +664,7 @@ export const v86Backend: Backend = {
       // Esc releases it). Absolute/seamless mode needs no capture — buttons
       // flow straight through. Shift+click forces relative capture even when
       // the guest has enabled vmmouse (recovery after a broken Tools install).
-      if (seamless() && p.shift && !isLocked()) {
+      if (seamless() && p.modifiers.shift && !isLocked()) {
         forceRelative = true;
         cv.cursor("default");
         dbg("mousedown → forceRelative + requestPointerLock");
@@ -717,13 +716,14 @@ export const v86Backend: Backend = {
     // and keydown/keyup (SDL-style broad capture, gated by isActive()
     // inside the handler — see the module header). Document-scoped:
     // pointerlockchange (`pl.onChange`).
-    pointerStream(cv, {
-      capture: true,
-      onMove,
-      onDown,
-      onUp,
-      onContextMenu: (pointer) => pointer.preventDefault(),
+    cv.onPointer((p) => {
+      if (p.phase === "down") {
+        cv.capturePointer(p.pointerId);
+        onDown(p);
+      } else if (p.phase === "move") onMove(p);
+      else if (p.phase === "up") onUp(p);
     })
+      .onRightClick(() => ({ type: "prevent-default" }))
       .onWheel((wheel) => {
         if (!seamless() && !isLocked()) return;
         onWheel(wheel.deltaY);

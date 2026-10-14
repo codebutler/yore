@@ -1,0 +1,37 @@
+// Every recipe whose look is a typed value (widget-defaults.ts), at fixed
+// places on one 280×140 board, for comparing the DOM and Skia renderings.
+// The browser check and the Skia test mount the same fixture.
+
+import { Box } from "../widgets/box.ts";
+import { Icon } from "../widgets/icon.ts";
+import { Input } from "../widgets/input.ts";
+import { Select } from "../widgets/select.ts";
+import { Text } from "../widgets/text.ts";
+import { TextArea } from "../widgets/text-area.ts";
+import { Throbber } from "../widgets/throbber.ts";
+import { windowColor, type Widget } from "../widgets/widget.ts";
+
+export const PAINT_RECIPES_SIZE = { width: 280, height: 140 } as const;
+
+const at = <W extends Widget>(widget: W, left: number, top: number): W =>
+  widget.absolute().left(left).top(top);
+
+export function paintRecipesFixture(): Box {
+  const listbox = at(new Box("listbox"), 10, 90).w(120);
+  for (const row of ["One", "Two"]) listbox.child(new Text(row).padX(6));
+  return new Box()
+    .w(PAINT_RECIPES_SIZE.width)
+    .h(PAINT_RECIPES_SIZE.height)
+    .relative()
+    .background(windowColor())
+    .children([
+      at(new Select([{ value: "a", label: "Alpha" }]).w(120), 10, 10),
+      at(new Input().value("Field").w(120), 10, 44),
+      at(new TextArea().w(120).h(40), 140, 44),
+      listbox,
+      at(new Box("taskbar-start").w(60).h(28).padX(8).text("Start"), 140, 10),
+      at(new Throbber(), 210, 14),
+      at(new Icon("folder", { box: 28, icon: 24, isAlias: true }), 140, 100),
+      at(new Icon("folder", { box: 28, icon: 24, isShared: true }), 180, 100),
+    ]);
+}

@@ -11,13 +11,13 @@ export const WindowContextSample = defineValue("WindowContextSample", {
   docs: "",
   typeParams: [{ name: "T", bound: "Window" }],
   fields: {
-    clientX: t.num,
-    clientY: t.num,
+    x: t.num,
+    y: t.num,
     source: t.typeParam("T", t.optional(t.handle(classRef("Window")))),
   },
   fieldDocs: {
-    clientX: "The pointer's x on the page.",
-    clientY: "The pointer's y on the page.",
+    x: "Where the pointer was, in pixels from the left of the page.",
+    y: "Where the pointer was, in pixels from the top of the page.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
   props: {

@@ -14,6 +14,7 @@ import {
   Input,
   Select,
   Slide,
+  Slider,
   CodeEditor,
   signal,
   computed,
@@ -73,7 +74,7 @@ import {
   UNDO_MAX,
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
-import { decodeImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 
@@ -150,7 +151,8 @@ export interface SlideDriver {
   startPlay(): void;
   startPresentation(): void;
   stopPresentation(): void;
-  exportPdf(): Promise<Uint8Array>;
+  /** Print the stack, one card to a page. */
+  print(): void;
   applyCollab(): Promise<void>;
 }
 
@@ -548,7 +550,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         sync();
         return;
       }
-      applyRuns(object, { ...edit, layer });
+      applyRuns(object, edit);
       changed("Edit Text");
     });
     entry.view.root.onKey((event) => {
@@ -559,6 +561,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (command.type === "undo" || command.type === "redo") {
         const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
         if (!done) return;
+        event.preventDefault();
+        event.consume();
+        return;
+      }
+      if (command.type === "print") {
+        print();
         event.preventDefault();
         event.consume();
         return;
@@ -834,12 +842,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     const strokeRow = new Box().mB(8);
     strokeRow.child(new Text("Stroke").style("caption").flexCol().mB(2));
     const strokeColor = new ColorPicker(Color.parse(object.stroke ?? "") ?? Color.hex("#000000"));
-    const strokeWidth = new Input({ bare: true })
-      .type("range")
-      .value(String(object.strokeWidth ?? 2))
-      .numericBounds({ min: 1, max: 20 })
-      .mL(8)
-      .lineAlign("middle");
+    const strokeWidth = new Slider(object.strokeWidth ?? 2, 1, 20).mL(8).lineAlign("middle");
     strokeRow.child(strokeColor).child(strokeWidth);
     body.child(strokeRow);
 
@@ -879,7 +882,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     object.shape = typeSelect.getValue();
     // Colour text: a theme colour or a light/dark pair stays live on the card.
     object.stroke = strokeColor.getValue().toString();
-    object.strokeWidth = Number(strokeWidth.getValue()) || 1;
+    object.strokeWidth = strokeWidth.getValue() || 1;
     object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue().toString() : "none";
     changed("Edit Shape");
   }
@@ -1193,6 +1196,15 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     });
   }
 
+  // Paper is Slide's PDF: the print dialog's "Save as PDF" writes one.
+  function print(): void {
+    endTextEdit();
+    endPainting();
+    if (!entry.stack) return;
+    const name = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "";
+    host.printCards(mapSlideDocument(entry.stack), name ? { title: name } : {});
+  }
+
   function stopPresentation(): void {
     if (!presentationActive) return;
     presentationActive = false;
@@ -1300,10 +1312,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     startPlay,
     startPresentation,
     stopPresentation,
-    exportPdf: async () => {
-      if (!entry.stack) return new Uint8Array();
-      return host.exportPdf(mapSlideDocument(entry.stack));
-    },
+    print,
     applyCollab: async () => {
       endTextEdit();
       endPainting();
@@ -1323,7 +1332,7 @@ function relTarget(direction: string, index: number, length: number): number {
 
 async function imageDimensions(src: string): Promise<{ w: number; h: number }> {
   try {
-    const image = await decodeImage(src);
+    const image = await measureImage(src);
     const size = { w: image.width, h: image.height };
     return size.w > 0 && size.h > 0 ? size : { w: 200, h: 150 };
   } catch {

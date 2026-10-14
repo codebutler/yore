@@ -199,17 +199,14 @@ export interface StickyWindowHandlers {
 // focus/minimize/etc. change) instead of a per-window MutationObserver.
 // Returns an unwire function.
 export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHandlers): () => void {
-  // The platform window's context-menu operation is the vocabulary for a single
-  // contextmenu-with-coordinates read (see atlas) — it delivers a
-  // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
-  // and registers exactly the one `contextmenu` listener the pre-port file
-  // had (unlike `pointerStream`, which also wires pointerdown/move/up/cancel).
-  // The window's events last as long as the window; unwiring stops hearing them.
+  // The window's frame right-click: where it landed, and `preventDefault()`
+  // to keep the desktop's own menu away. The window's events last as long as
+  // the window; unwiring stops hearing them.
   let wired = true;
   winEl.onContextMenu((p) => {
     if (!wired || !handlers.canOpenMenu()) return;
     p.preventDefault();
-    handlers.onContextMenu(p.clientX, p.clientY);
+    handlers.onContextMenu(p.x, p.y);
   });
 
   winEl.onGeometryChange(() => {

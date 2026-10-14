@@ -24,7 +24,7 @@ const PRESETS = [
 ];
 
 import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 
 export function createGame(host: ToyHost) {
@@ -253,13 +253,13 @@ export function createGame(host: ToyHost) {
     return placed > 0;
   }
 
-  function pointerToLocal(e: { clientX: number; clientY: number }) {
+  function pointerToLocal(e: { x: number; y: number }) {
     const r = host.surface.clientRect();
     // Map CSS pixels within the canvas's on-screen rect to sim-grid
     // coordinates (canvas backing buffer is cols × rows pixels).
     return {
-      x: ((e.clientX - r.left) / r.width) * host.getWidth(),
-      y: ((e.clientY - r.top) / r.height) * host.getHeight(),
+      x: ((e.x - r.left) / r.width) * host.getWidth(),
+      y: ((e.y - r.top) / r.height) * host.getHeight(),
     };
   }
 
@@ -288,14 +288,11 @@ export function createGame(host: ToyHost) {
   });
 
   // Wallpaper host wires click at document capture-phase (the canvas is
-  // pointer-events:none); consume() suppresses the desktop's own click when we
-  // seeded a cell.
-  host.addPointer({
-    onClick(e: PointerSample) {
-      if (e.button !== 0) return;
-      const p = pointerToLocal(e);
-      if (seedAt(p.x, p.y)) e.consume();
-    },
+  // pointer-events:none); returning true suppresses the desktop's own click
+  // when we seeded a cell.
+  host.onClick((e) => {
+    const p = pointerToLocal(e);
+    return seedAt(p.x, p.y);
   });
 
   host.onResize(() => {

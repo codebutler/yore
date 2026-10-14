@@ -13,6 +13,24 @@ export function editorPrimaryModifier(
       : modifiers.meta || modifiers.ctrl;
 }
 
+export type EditorClipboardAction = "copy" | "cut" | "paste";
+
+/** The clipboard chord a key press is, if any: the platform's primary
+ *  modifier (Cmd on a Mac, Ctrl elsewhere) with C, X or V, Shift allowed
+ *  (Ctrl+Shift+V pastes too), Alt not (Ctrl+Alt is AltGr on Windows). The
+ *  one recognizer every text editor shares — the editing session for keys it
+ *  executes, and hosts that leave the chord to the browser's own clipboard
+ *  event. */
+export function editorClipboardChord(
+  key: string,
+  modifiers: EventModifiers,
+  platform?: EditorKeyboardPlatform,
+): EditorClipboardAction | null {
+  if (!editorPrimaryModifier(modifiers, platform) || modifiers.alt) return null;
+  const lower = key.toLowerCase();
+  return lower === "c" ? "copy" : lower === "x" ? "cut" : lower === "v" ? "paste" : null;
+}
+
 /** Shared interpretation of platform text-navigation aliases. Hosts use the
  * resulting key only to obtain geometry; the session executes the operation. */
 export function editorKey(

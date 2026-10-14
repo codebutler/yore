@@ -24,7 +24,7 @@ class CameraVideo extends Widget {
 
   constructor() {
     super("media-player");
-    this.content({ mediaType: "video", mediaControls: false, cameraSource: true });
+    this.content({ mediaType: "video", cameraSource: true });
     this.onCameraStartResultEvent((event) => {
       const request = this.#requests.get(event.requestId);
       if (!request) return;

@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { bindStorageHost, type KeyValueStorage, type StorageHost } from "./storage-host.ts";
+import {
+  bindStorageHost,
+  type KeyValueStorage,
+  type StorageChange,
+  type StorageHost,
+} from "./storage-host.ts";
 import {
   readLocalStorageResult,
   readLocalStoragePrefix,
@@ -12,22 +17,19 @@ import { getItem, setItem } from "./local-storage.ts";
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
   return {
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
       values.set(key, value);
     },
-    removeItem: (key) => {
+    delete: (key) => {
       values.delete(key);
     },
     clear: () => values.clear(),
   };
 }
 function fixture() {
-  const listeners = new Set<(key: string | null) => void>();
+  const listeners = new Set<(change: StorageChange) => void>();
   const host: StorageHost = {
     local: store(),
     session: store(),
@@ -37,7 +39,6 @@ function fixture() {
         listeners.delete(listener);
       };
     },
-    resetDatabases: async () => {},
   };
   return { host, listeners };
 }
@@ -56,8 +57,8 @@ test("existing preference and raw storage APIs share the explicitly owned host s
     let changes = 0;
     const stop = onLocalStorageKeyChange("yore.a", () => changes++);
     for (const listener of listeners) {
-      listener("yore.b");
-      listener("yore.a");
+      listener({ key: "yore.b", origin: "external" });
+      listener({ key: "yore.a", origin: "external" });
     }
     expect(changes).toBe(1);
     stop();

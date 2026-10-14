@@ -902,8 +902,7 @@ Reference shows the reason on the Wren page. An entry that matches nothing
 is a generation error, and `not-generated.test.ts` pins both lists, so adding
 an entry is a review question. The module form of `TS_ONLY` is a public
 module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
-`sdk/gui/environment.ts`, `sdk/gui/pointer-stream.ts`): what a Wren program
-gets another way.
+`sdk/gui/environment.ts`): what a Wren program gets another way.
 
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`

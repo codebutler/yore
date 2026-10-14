@@ -1,9 +1,11 @@
+import { networkHost } from "./network-host.ts";
 // Browser lifecycle signals exposed as value-level capabilities.
 
 export type Dispose = () => void;
 
 /** Lifecycle state supplied by the host that owns the desktop window. */
 export interface LifecycleHost {
+  onUnhandledRejection(callback: (reason: unknown) => void): Dispose;
   isPageHidden(): boolean;
   onPageHide(callback: () => void): Dispose;
   onVisibilityChange(callback: (hidden: boolean) => void): Dispose;
@@ -30,35 +32,30 @@ export interface BrowserFault {
   readonly rethrownAt: string;
 }
 
-/** Whether the current browser page is hidden from the user. */
+function host(): LifecycleHost {
+  if (!lifecycleHost) throw new Error("Lifecycle host is not bound");
+  return lifecycleHost;
+}
 export function isPageHidden(): boolean {
-  if (lifecycleHost) return lifecycleHost.isPageHidden();
-  return typeof document !== "undefined" && document.hidden;
+  return host().isPageHidden();
 }
-
 export function onPageHide(fn: () => void): Dispose {
-  if (lifecycleHost) return lifecycleHost.onPageHide(fn);
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
+  return host().onPageHide(fn);
 }
-
 export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
-  if (lifecycleHost) return lifecycleHost.onVisibilityChange(fn);
-  const handler = () => fn(document.hidden);
-  document.addEventListener("visibilitychange", handler);
-  return () => document.removeEventListener("visibilitychange", handler);
+  return host().onVisibilityChange(fn);
 }
-
 export function onBrowserOffline(fn: () => void): Dispose {
-  window.addEventListener("offline", fn);
-  return () => window.removeEventListener("offline", fn);
+  const network = networkHost();
+  let online = network.read().online;
+  return network.subscribe(() => {
+    const next = network.read().online;
+    if (online && !next) fn();
+    online = next;
+  });
 }
-
-/** Observe unhandled promise failures without exposing the browser event. */
 export function onUnhandledRejection(fn: (reason: unknown) => void): Dispose {
-  const handler = (event: PromiseRejectionEvent) => fn(event.reason);
-  window.addEventListener("unhandledrejection", handler);
-  return () => window.removeEventListener("unhandledrejection", handler);
+  return host().onUnhandledRejection(fn);
 }
 
 /** The fields of an uncaught-error event that a fault is built from. */
@@ -147,11 +144,7 @@ export function errorFromRejection(reason: unknown): Error {
 
 /** Observe unhandled promise failures normalized to Error. */
 export function onUnhandledError(fn: (error: Error) => void): Dispose {
-  const handler = (event: PromiseRejectionEvent): void => {
-    fn(errorFromRejection(event.reason));
-  };
-  window.addEventListener("unhandledrejection", handler);
-  return () => window.removeEventListener("unhandledrejection", handler);
+  return onUnhandledRejection((reason) => fn(errorFromRejection(reason)));
 }
 
 export function pageOrigin(): string {

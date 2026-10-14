@@ -4,7 +4,6 @@ import { FRAME_RESIZE_GRIP } from "./frame-grip.ts";
 import { WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 import { expect, test } from "bun:test";
 import {
-  WINDOW_DRAG_BLOCK_SELECTOR,
   WINDOW_DRAG_START_DISTANCE,
   WINDOW_FRAME_CSS,
   shouldDispatchDocumentTitleClick,
@@ -92,7 +91,6 @@ test("window frame bind paints the body edge and resize grip inline", async () =
 });
 
 test("document titles can distinguish clicks from native frame drags", () => {
-  expect(WINDOW_DRAG_BLOCK_SELECTOR).not.toContain("[data-document-title]");
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE - 1, 0)).toBe(false);
   expect(windowDragStarted(WINDOW_DRAG_START_DISTANCE, 0)).toBe(true);
   expect(windowDragStarted(3, 3)).toBe(true);

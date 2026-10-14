@@ -17,7 +17,6 @@ import { openRunDialog } from "../run-dialog.ts";
 import { isNarrowViewport } from "./responsive.ts";
 import { notifyMenuItemHover } from "../../sdk/gui/internal/menu-engine.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
-import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
 import type { StartMenuDependencies, createStartMenu } from "./start-menu-instance.ts";
 export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
@@ -47,7 +46,7 @@ export const startMenuDependencies = {
   isNarrowViewport,
   onItemHover: notifyMenuItemHover,
   controlBounds,
-  scheduleFrame,
+  scheduleFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   onStartMenuCloseRequest,
 } satisfies Omit<
   StartMenuDependencies,

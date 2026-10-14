@@ -40,7 +40,7 @@ test("DOM Canvas publishes accepted Skia backing before surfacing old cleanup fa
   };
   const host = new DomCanvasSurface(
     element as never,
-    { profile: "skia", width: 4, height: 3, fixed: true, pixelated: true },
+    { profile: "drawing", width: 4, height: 3, fixed: true, pixelated: true },
     undefined,
     undefined,
     undefined,
@@ -52,10 +52,8 @@ test("DOM Canvas publishes accepted Skia backing before surfacing old cleanup fa
     CanvasBackingCommittedError,
   );
   expect([element.width, element.height]).toEqual([8, 6]);
-  const result = host.command({ type: "borrow-skia-surface" });
-  expect(result.type).toBe("canvas-skia-surface");
-  if (result.type !== "canvas-skia-surface") throw new Error("missing Skia receipt");
-  expect(result.receipt.current()).toBe(true);
-  expect(result.receipt.surface).toBe(nextSurface as never);
+  // Reapplying the committed dimensions must not allocate a third surface.
+  expect(() => host.command({ type: "set-backing", width: 8, height: 6 })).not.toThrow();
+  expect(surfaces).toHaveLength(0);
   host.dispose();
 });

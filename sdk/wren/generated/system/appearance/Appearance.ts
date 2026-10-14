@@ -19,7 +19,10 @@ export const Appearance = defineService("Appearance", {
     desktopPicture: prop(
       t.optional(t.value(DesktopPicture)),
       "The picture covering the desktop, or null when the desktop shows its blueprint grid.",
-      { readOnly: true, docs: "Desktop toys draw over it, and a see-through toy shows it." },
+      {
+        readOnly: true,
+        docs: "Its `dark` picture, when it has one, shows instead while the desktop is in\ndark mode. Desktop toys draw over it, and a see-through toy shows it.",
+      },
     ),
   },
   methods: {
@@ -108,15 +111,27 @@ export const Appearance = defineService("Appearance", {
       t.bool,
       "Turns snapping windows to the grid on or off (remembered).",
     ),
+    clearDarkDesktopPicture: method(
+      {},
+      t.void,
+      "Shows the same desktop picture in dark mode as in light mode.",
+    ),
     clearDesktopPicture: method(
       {},
       t.void,
-      "Takes the picture off the desktop, back to the blueprint grid.",
+      "Takes the picture off the desktop (in both modes), back to the blueprint grid.",
+    ),
+    setDarkDesktopPicture: method(
+      { path: t.string },
+      t.void,
+      "Shows the picture file at `path` on the desktop while the desktop is in dark mode.",
+      { docs: "With no picture set yet, it becomes the picture for both modes." },
     ),
     setDesktopPicture: method(
       { path: t.string, fit: t.optional(t.enum(["fill", "fit", "stretch"])) },
       t.void,
       "Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).",
+      { docs: "A dark-mode picture already set stays." },
     ),
     setDesktopPictureFit: method(
       { fit: t.enum(["fill", "fit", "stretch"]) },

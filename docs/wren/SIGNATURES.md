@@ -6018,7 +6018,9 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
 - `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() as Bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
-- `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop, back to the blueprint grid.
+- `static clearDarkDesktopPicture()` → `system/appearance.Appearance.clearDarkDesktopPicture` — `clearDarkDesktopPicture()`. Shows the same desktop picture in dark mode as in light mode.
+- `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop (in both modes), back to the blueprint grid.
+- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
 - `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
 - `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
 - `static setDesktopPictureFit(_)` → `system/appearance.Appearance.setDesktopPictureFit` — `setDesktopPictureFit(fit as "fill" or "fit" or "stretch")`. Changes how the desktop picture fits the screen (nothing when there is none).
@@ -6049,9 +6051,10 @@ Where the pointer is on the desktop, in pixels from its top left.
 
 ## DesktopPicture (value, import "system/appearance")
 
-A picture covering the desktop.
+A picture covering the desktop, with an optional other picture for dark mode.
 
-- `path` — `path as String`. The picture file's path.
+- `path` — `path as String`. The picture file's path (in light mode, and in dark mode when `dark` is absent).
+- `dark` — `dark as String or Null`. The picture file shown in dark mode instead, when there is one.
 - `fit` — `fit as "fill" or "fit" or "stretch"`. How it fits the screen.
 
 ## DesktopPictureChangeEvent (value, import "system/appearance")

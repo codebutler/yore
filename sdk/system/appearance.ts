@@ -59,7 +59,9 @@ export { accentId, setAccent } from "./appearance/internal/accent-prefs.ts";
 export type { AccentId } from "./appearance/internal/accent-prefs.ts";
 export { snapEnabled, setSnapEnabled } from "./windows/internal/window-snap-prefs.ts";
 export {
+  clearDarkDesktopPicture,
   clearDesktopPicture,
+  setDarkDesktopPicture,
   setDesktopPicture,
   setDesktopPictureFit,
 } from "./appearance/internal/desktop-picture.ts";
@@ -68,7 +70,8 @@ export type { DesktopPicture, DesktopPictureFit } from "./appearance/internal/de
 /**
  * The picture covering the desktop, or null when the desktop shows its blueprint grid.
  *
- * Desktop toys draw over it, and a see-through toy shows it.
+ * Its `dark` picture, when it has one, shows instead while the desktop is in
+ * dark mode. Desktop toys draw over it, and a see-through toy shows it.
  */
 export const desktopPicture = desktopPictureProp;
 

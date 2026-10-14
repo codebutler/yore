@@ -38,8 +38,14 @@ export const bindings: readonly ServiceBinding[] = [
     setAccent: (a, _c) => M.setAccent(a.id),
     snapEnabled: (_a, _c) => M.snapEnabled(),
     setSnapEnabled: (a, _c) => M.setSnapEnabled(a.on),
+    clearDarkDesktopPicture: (_a, _c) => {
+      M.clearDarkDesktopPicture();
+    },
     clearDesktopPicture: (_a, _c) => {
       M.clearDesktopPicture();
+    },
+    setDarkDesktopPicture: (a, _c) => {
+      M.setDarkDesktopPicture(a.path);
     },
     setDesktopPicture: (a, _c) => {
       M.setDesktopPicture(a.path, opt(a.fit));

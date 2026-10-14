@@ -7,8 +7,12 @@ import { t } from "../../../bindings/types.ts";
 export const DesktopPicture = defineValue("DesktopPicture", {
   module: "system/appearance",
   wire: "system/appearance.DesktopPicture",
-  description: "A picture covering the desktop.",
+  description: "A picture covering the desktop, with an optional other picture for dark mode.",
   docs: "",
-  fields: { path: t.string, fit: t.enum(["fill", "fit", "stretch"]) },
-  fieldDocs: { path: "The picture file's path.", fit: "How it fits the screen." },
+  fields: { path: t.string, dark: t.optional(t.string), fit: t.enum(["fill", "fit", "stretch"]) },
+  fieldDocs: {
+    path: "The picture file's path (in light mode, and in dark mode when `dark` is absent).",
+    dark: "The picture file shown in dark mode instead, when there is one.",
+    fit: "How it fits the screen.",
+  },
 });

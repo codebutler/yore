@@ -44,6 +44,8 @@ import {
   setDesktopPicture,
   setDesktopPictureFit,
   clearDesktopPicture,
+  setDarkDesktopPicture,
+  clearDarkDesktopPicture,
   type DesktopPicture,
   type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
@@ -77,35 +79,85 @@ const FIT_OPTIONS: ReadonlyArray<{ value: DesktopPictureFit; label: string }> = 
 ];
 
 const NO_PICTURE = "";
+// The dropdown entry that opens the file picker (a value no path can be).
+const OTHER_PICTURE = "other:";
 const IMAGE_FIT = { fill: "cover", fit: "contain", stretch: "fill" } as const;
 
 function fileName(path: string): string {
   return (path.split("/").pop() || path).replace(/\.[^.]+$/, "");
 }
 
-// The desktop picture: a preview, the shipped pictures (and the user's own,
-// when one is set) in a dropdown, Choose… for any picture file, and the fit.
+// The desktop picture: previews, the shipped pictures (and the user's own,
+// when one is set) in a dropdown whose Other… picks any picture file, an
+// optional other picture for dark mode, and the fit.
 function pictureSection(cx: ViewCx): Frame {
   const current = signal<DesktopPicture | null>(desktopPicture.get());
   onCleanup(desktopPicture.on((next) => current.set(next)));
   const choices = desktopPictures();
+  const hasDark = computed(() => !!current.get()?.dark);
 
-  const entries = computed(() => {
-    const path = current.get()?.path;
-    const list = [
-      { value: NO_PICTURE, label: "None (blueprint)" },
-      ...choices.map((c) => ({ value: c.path, label: c.label })),
-    ];
-    if (path && !choices.some((c) => c.path === path))
-      list.push({ value: path, label: fileName(path) });
-    return list;
-  });
-  const pictureSelect = new Select()
-    .w(200)
-    .ariaLabel("Desktop picture")
-    .bindEntries(entries)
-    .bindValue(computed(() => current.get()?.path ?? NO_PICTURE))
-    .onChange((path) => (path ? setDesktopPicture(path) : clearDesktopPicture()));
+  // A dropdown of pictures, showing `selected`; `pick` sets the chosen file.
+  function pictureSelect(
+    label: string,
+    selected: () => string | null,
+    allowNone: boolean,
+    pick: (path: string | null) => void,
+  ): Select {
+    const value = computed(() => selected() ?? NO_PICTURE);
+    const entries = computed(() => {
+      const path = selected();
+      const list = [
+        ...(allowNone ? [{ value: NO_PICTURE, label: "None (blueprint)" }] : []),
+        ...choices.map((c) => ({ value: c.path, label: c.label })),
+      ];
+      if (path && !choices.some((c) => c.path === path))
+        list.push({ value: path, label: fileName(path) });
+      list.push({ value: OTHER_PICTURE, label: "Other…" });
+      return list;
+    });
+    const select: Select = new Select()
+      .w(200)
+      .ariaLabel(label)
+      .bindEntries(entries)
+      .bindValue(value)
+      .onChange((chosen) => {
+        if (chosen !== OTHER_PICTURE) return pick(chosen || null);
+        // Other… is a command, not a choice: the dropdown goes back to the
+        // picture in use, and a picked file replaces it.
+        select.value(value.get());
+        void openFileDialog({
+          title: `Choose a ${label}`,
+          folder: "/Home/Documents",
+          fileAccept: "image/*",
+          okLabel: "Choose",
+          parent: cx.window,
+        }).then((path) => path && pick(path));
+      });
+    return select;
+  }
+
+  const lightSelect = pictureSelect(
+    "Desktop Picture",
+    () => current.get()?.path ?? null,
+    true,
+    (path) => (path ? setDesktopPicture(path) : clearDesktopPicture()),
+  );
+  const darkSelect = pictureSelect(
+    "Dark Mode Picture",
+    () => current.get()?.dark ?? null,
+    false,
+    (path) => path && setDarkDesktopPicture(path),
+  );
+
+  // Turning it on starts dark mode on the same picture, ready to change.
+  const darkBox = new Checkbox("Different picture in dark mode")
+    .bindEnabled(computed(() => current.get() !== null))
+    .bindChecked(hasDark)
+    .onChange((on) => {
+      const picture = current.get();
+      if (on && picture) setDarkDesktopPicture(picture.path);
+      else clearDarkDesktopPicture();
+    });
 
   const fitSelect = new Select(FIT_OPTIONS)
     .w(126)
@@ -117,40 +169,35 @@ function pictureSection(cx: ViewCx): Frame {
       setDesktopPictureFit(fit);
     });
 
-  const choose = new Button("Choose…").onClick(() => {
-    void openFileDialog({
-      title: "Choose a Desktop Picture",
-      folder: "/Home/Documents",
-      fileAccept: "image/*",
-      okLabel: "Choose",
-      parent: cx.window,
-    }).then((path) => {
-      if (path) setDesktopPicture(path);
-    });
-  });
-
-  const preview = new Image()
-    .alt("")
-    .w(128)
-    .h(80)
-    .flexNone()
-    .background(Color.button)
-    .border(fg(0.35))
-    .bindFit(computed(() => IMAGE_FIT[current.get()?.fit ?? "fill"]));
-  // The preview loads the picture file itself (on each change of picture);
-  // no picture is the bare button colour the blueprint draws on. A file that
-  // is gone leaves the desktop on its blueprint, and says so here.
+  // A preview loads its picture file itself (on each change of picture); no
+  // picture is the bare button colour the blueprint draws on. A file that is
+  // gone leaves the desktop on its blueprint, and the credit line says so.
+  const fit = computed(() => IMAGE_FIT[current.get()?.fit ?? "fill"]);
+  const preview = () =>
+    new Image()
+      .alt("")
+      .w(128)
+      .h(80)
+      .flexNone()
+      .background(Color.button)
+      .border(fg(0.35))
+      .bindFit(fit);
+  const lightPreview = preview();
+  const darkPreview = preview();
+  const caption = (text: string) =>
+    new Text(text).size(12).opacity(0.65).textAlign("center").bindVisible(hasDark);
   const missing = signal(false);
   let checked = 0;
   onCleanup(
     desktopPicture.on((next) => {
-      preview.file(next?.path ?? null);
+      lightPreview.file(next?.path ?? null);
+      darkPreview.file(next?.dark ?? null);
       const at = ++checked;
       missing.set(false);
-      if (next)
-        void stat(next.path)
-          .catch(() => null)
-          .then((entry) => at === checked && missing.set(!entry));
+      const paths = [next?.path, next?.dark].filter((p): p is string => !!p);
+      void Promise.all(paths.map((p) => stat(p).catch(() => null))).then(
+        (entries) => at === checked && missing.set(entries.some((e) => !e)),
+      );
     }),
   );
 
@@ -158,12 +205,16 @@ function pictureSection(cx: ViewCx): Frame {
     .size(13)
     .opacity(0.65)
     .lineHeight(1.3)
+    .preWrap()
     .bindText(
       computed(() => {
-        const path = current.get()?.path;
-        if (path && missing.get())
-          return "The picture file is missing, so the desktop shows its blueprint.";
-        return choices.find((c) => c.path === path)?.credit ?? "";
+        const picture = current.get();
+        if (!picture) return "";
+        if (missing.get()) return "A picture file is missing, so the desktop shows its blueprint.";
+        const credits = [picture.path, picture.dark]
+          .map((p) => choices.find((c) => c.path === p)?.credit)
+          .filter((c): c is string => !!c);
+        return [...new Set(credits)].join("\n");
       }),
     );
 
@@ -177,13 +228,23 @@ function pictureSection(cx: ViewCx): Frame {
     .gap(6)
     .grow()
     .minW(0)
-    .child(row("Picture", pictureSelect))
-    .child(row("Fit", fitSelect))
-    .child(new Box().flexRow().padL(58).child(choose));
+    .child(row("Picture", lightSelect))
+    .child(new Box().padL(58).child(darkBox))
+    .child(row("Dark", darkSelect).bindVisible(hasDark))
+    .child(row("Fit", fitSelect));
+  const previews = new Box()
+    .flexCol()
+    .gap(2)
+    .flexNone()
+    .child(lightPreview)
+    .child(caption("Light"))
+    .child(
+      new Box().flexCol().gap(2).bindVisible(hasDark).child(darkPreview).child(caption("Dark")),
+    );
 
   return new Frame("Desktop picture")
     .gap(6)
-    .child(new Box().flexRow().items("start").gap(10).child(preview).child(controls))
+    .child(new Box().flexRow().items("start").gap(10).child(previews).child(controls))
     .child(credit);
 }
 

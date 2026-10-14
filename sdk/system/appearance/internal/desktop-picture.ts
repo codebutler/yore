@@ -1,5 +1,6 @@
 // The desktop picture preference: which picture file covers the desktop
-// background, and how it fits the screen. Stored as JSON under
+// background, an optional other one for dark mode, and how it fits the
+// screen. Stored as JSON under
 // "yore.desktop.picture"; no picture (the default) is the shell's
 // blueprint grid. The shell's background (shell/desktop/blueprint.ts)
 // draws it and follows the bus property below.
@@ -14,12 +15,23 @@ import {
 /** How a desktop picture fits the screen: "fill" crops it to cover the desktop, "fit" shows all of it, "stretch" distorts it to the desktop's shape. */
 export type DesktopPictureFit = "fill" | "fit" | "stretch";
 
-/** A picture covering the desktop. */
+/** A picture covering the desktop, with an optional other picture for dark mode. */
 export interface DesktopPicture {
-  /** The picture file's path. */
+  /** The picture file's path (in light mode, and in dark mode when `dark` is absent). */
   readonly path: string;
+  /** The picture file shown in dark mode instead, when there is one. */
+  readonly dark?: string;
   /** How it fits the screen. */
   readonly fit: DesktopPictureFit;
+}
+
+/** The picture file a desktop picture shows in a colour scheme. */
+export function pictureFor(picture: DesktopPicture, scheme: "light" | "dark"): string {
+  return scheme === "dark" && picture.dark ? picture.dark : picture.path;
+}
+
+function samePicture(a: DesktopPicture | null, b: DesktopPicture | null): boolean {
+  return a?.path === b?.path && a?.dark === b?.dark && a?.fit === b?.fit;
 }
 
 export const DESKTOP_PICTURE_KEY = "yore.desktop.picture";
@@ -42,9 +54,10 @@ export function parseDesktopPicture(raw: string | null): DesktopPicture | null {
     return null;
   }
   if (!value || typeof value !== "object") return null;
-  const { path, fit } = value as { path?: unknown; fit?: unknown };
+  const { path, dark, fit } = value as { path?: unknown; dark?: unknown; fit?: unknown };
   if (typeof path !== "string" || !path.startsWith("/")) return null;
-  return { path, fit: parseFit(fit) };
+  const picture = { path, fit: parseFit(fit) };
+  return typeof dark === "string" && dark.startsWith("/") ? { ...picture, dark } : picture;
 }
 
 /** The picture covering the desktop, or null for the blueprint. */
@@ -63,18 +76,40 @@ export function restoreDesktopPicture(): DesktopPicture | null {
 function store(picture: DesktopPicture | null): void {
   if (picture) writeLocalStorage(DESKTOP_PICTURE_KEY, JSON.stringify(picture));
   else removeLocalStorage(DESKTOP_PICTURE_KEY);
-  const current = desktopPictureProp.get();
-  if (current?.path === picture?.path && current?.fit === picture?.fit) return;
+  if (samePicture(desktopPictureProp.get(), picture)) return;
   desktopPictureProp.set(picture);
 }
 
-/** Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was). */
+/**
+ * Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+ *
+ * A dark-mode picture already set stays.
+ */
 export function setDesktopPicture(path: string, fit?: DesktopPictureFit): void {
   if (!path) return store(null);
-  store({ path, fit: parseFit(fit ?? desktopPictureProp.get()?.fit) });
+  const current = desktopPictureProp.get();
+  const picture = { path, fit: parseFit(fit ?? current?.fit) };
+  store(current?.dark ? { ...picture, dark: current.dark } : picture);
 }
 
-/** Takes the picture off the desktop, back to the blueprint grid. */
+/**
+ * Shows the picture file at `path` on the desktop while the desktop is in dark mode.
+ *
+ * With no picture set yet, it becomes the picture for both modes.
+ */
+export function setDarkDesktopPicture(path: string): void {
+  const current = desktopPictureProp.get();
+  if (!current) return setDesktopPicture(path);
+  store({ path: current.path, dark: path, fit: current.fit });
+}
+
+/** Shows the same desktop picture in dark mode as in light mode. */
+export function clearDarkDesktopPicture(): void {
+  const current = desktopPictureProp.get();
+  if (current) store({ path: current.path, fit: current.fit });
+}
+
+/** Takes the picture off the desktop (in both modes), back to the blueprint grid. */
 export function clearDesktopPicture(): void {
   store(null);
 }
@@ -82,5 +117,5 @@ export function clearDesktopPicture(): void {
 /** Changes how the desktop picture fits the screen (nothing when there is none). */
 export function setDesktopPictureFit(fit: DesktopPictureFit): void {
   const current = desktopPictureProp.get();
-  if (current) store({ path: current.path, fit: parseFit(fit) });
+  if (current) store({ ...current, fit: parseFit(fit) });
 }

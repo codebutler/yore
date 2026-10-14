@@ -76,8 +76,16 @@ class Appearance {
   // Turns snapping windows to the grid on or off (remembered).
   static setSnapEnabled(on as Bool) as Bool
 
-  // Takes the picture off the desktop, back to the blueprint grid.
+  // Shows the same desktop picture in dark mode as in light mode.
+  static clearDarkDesktopPicture()
+
+  // Takes the picture off the desktop (in both modes), back to the blueprint
+  // grid.
   static clearDesktopPicture()
+
+  // Shows the picture file at `path` on the desktop while the desktop is in
+  // dark mode.
+  static setDarkDesktopPicture(path as String)
 
   // Covers the desktop with the picture file at `path`, fitted as `fit` (else
   // as the last picture was).
@@ -129,10 +137,15 @@ class CursorPosition {
   y as Num
 }
 
-// A picture covering the desktop.
+// A picture covering the desktop, with an optional other picture for dark
+// mode.
 class DesktopPicture {
-  // The picture file's path.
+  // The picture file's path (in light mode, and in dark mode when `dark` is
+  // absent).
   path as String
+
+  // The picture file shown in dark mode instead, when there is one.
+  dark as String or Null
 
   // How it fits the screen.
   fit as "fill" or "fit" or "stretch"

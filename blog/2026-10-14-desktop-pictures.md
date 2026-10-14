@@ -7,8 +7,8 @@ tags: [desktop, appearance, wallpaper, wren-bindings, shell]
 summary: >
   Yore's desktop could run live Toys but couldn't show a plain picture. This
   adds desktop pictures — a fit mode, any image file from Home, and six NASA
-  photographs from 1981–1997 in /System/Pictures — and the Win95 trick that
-  keeps icon names readable over a photo.
+  photographs from 1981–1997 in /System/Pictures, an optional dark-mode
+  picture — and the Win95 trick that keeps icon names readable over a photo.
 ---
 
 Yore has had "wallpapers" for a long time, and none of them were pictures.
@@ -127,6 +127,29 @@ background is an ordinary toolkit `Image` in the shared shell, so there was
 nothing renderer-specific to write.
 
 ![The Skia renderer drawing the Challenger photo and the backed icon labels](assets/2026-10-14-desktop-pictures/skia.webp)
+
+## A picture for each mode
+
+The follow-up request was a different picture for dark mode. The desktop
+already had a pattern for that: a theme colour can be a `{ light, dark }`
+pair, and the colour picker offers a "Different in dark mode" checkbox. A
+desktop picture now works the same way. `DesktopPicture` gains an optional
+`dark` path, and `setDarkDesktopPicture` / `clearDarkDesktopPicture` sit
+beside the light-mode calls. The background already repainted on every
+colour-scheme change for the grid lines, so it now also asks
+`pictureFor(spec, scheme)` which file to show, and swaps it the moment the
+system flips.
+
+![The same desktop in light mode showing Columbia on the pad and in dark mode showing Neptune, with the Appearance panel's Light and Dark previews](assets/2026-10-14-desktop-pictures/light-dark.webp)
+
+The panel had to change to make room. A second row with its own Choose…
+button didn't fit the fixed-width window. So **Choose…** became **Other…**,
+the last entry of each picture dropdown, the way classic Mac OS pop-up menus
+did it. Other… is a command, not a choice, so the dropdown snaps back to the
+picture in use before the file picker opens. Cancelling then leaves it
+showing that picture instead of the word "Other…". The two credit lines
+first ran together into one, because a `\n` inside a `Text` collapses like
+any HTML whitespace. `.preWrap()` fixed it.
 
 ## Lessons
 

@@ -15,9 +15,13 @@ picture, window effects, and window placement.
   The list also has the pictures that ship with the system, in
   `/System/Pictures`: NASA photographs from Columbia's first launch to
   Sojourner on Mars. A picture you chose yourself is listed too.
-- **Choose…** — pick any picture file (PNG, JPEG, WebP, GIF…) from your
-  files. A picture in your Home folder follows the file when it's renamed or
-  moved; if the file is deleted, the desktop goes back to its blueprint.
+- **Other…** (at the end of the list) — pick any picture file (PNG, JPEG,
+  WebP, GIF…) from your files. A picture in your Home folder follows the file
+  when it's renamed or moved; if the file is deleted, the desktop goes back
+  to its blueprint.
+- **Different picture in dark mode** — show another picture while the
+  desktop is in dark mode (it follows your system's light/dark setting and
+  swaps the moment that changes). Pick it from the **Dark** list.
 - **Fit** — **Fill screen** crops the picture to cover the desktop, **Fit to
   screen** shows all of it, and **Stretch** distorts it to the desktop's shape.
 

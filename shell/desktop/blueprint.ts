@@ -16,8 +16,9 @@
 // A desktop picture (Settings ▸ Appearance, `Appearance.desktopPicture`)
 // replaces the lines: one Image the size of the desktop, fitted as the user
 // chose, over the same button colour (which shows in a "fit" picture's
-// margins). A picture that cannot load falls back to the lines, and so does
-// one whose file is deleted; a renamed or moved /Home picture is followed.
+// margins). A picture with a dark-mode file swaps to it when the colour
+// scheme does. A picture that cannot load falls back to the lines, and so
+// does one whose file is deleted; a renamed or moved /Home picture is followed.
 // Desktop toys mount above this layer, so a see-through toy shows the picture.
 //
 // The root keeps the id "grid": e2e scripts hide `#grid` to isolate a window.
@@ -25,7 +26,9 @@
 import { Box, Color, Image } from "../../sdk/gui/toolkit.ts";
 import {
   desktopPictureProp,
+  pictureFor,
   restoreDesktopPicture,
+  setDarkDesktopPicture,
   setDesktopPicture,
   type DesktopPicture,
   type DesktopPictureFit,
@@ -65,95 +68,104 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     .clip()
     .background(Color.button);
   let lines: Box[] = [];
-  let picture: { spec: DesktopPicture; image: Image } | null = null;
-  // The path that failed to load (or whose file is gone): the lines show
+  let spec: DesktopPicture | null = null;
+  // The picture file on screen now: the light or the dark one.
+  let shown: { path: string; image: Image } | null = null;
+  // Files that failed to load (or are gone): the lines show in their place
   // until the user picks another picture.
-  let failedPath: string | null = null;
-  let unfollow: () => void = () => {};
+  const failed = new Set<string>();
+  // One rename/delete watch per /Home file the picture names.
+  const follows = new Map<string, () => void>();
 
-  function showPicture(spec: DesktopPicture | null) {
-    if (spec?.path === picture?.spec.path && spec?.fit === picture?.spec.fit) return;
-    const samePath = !!spec && spec.path === picture?.spec.path;
+  const scheme = () =>
+    environment.services.preferences.read().colorScheme === "dark" ? "dark" : "light";
+
+  // Brings the shown picture in line with the setting and the colour scheme.
+  function update() {
+    const path = spec ? pictureFor(spec, scheme()) : null;
     // Disposed once it has left the root (after the paint below).
     let retired: Image | null = null;
-    if (picture && !samePath) {
-      retired = picture.image;
-      picture = null;
+    if (shown && shown.path !== path) {
+      retired = shown.image;
+      shown = null;
     }
-    if (!samePath) {
-      unfollow();
-      unfollow = () => {};
-      failedPath = null;
+    if (path && !shown) {
+      const image = new Image()
+        .alt("")
+        .absolute()
+        .left(0)
+        .top(0)
+        .onError(() => {
+          if (disposed || shown?.image !== image) return;
+          console.warn("[desktop-picture] could not load", path);
+          failed.add(path);
+          paint();
+        })
+        .file(path);
+      shown = { path, image };
     }
-    if (spec) {
-      if (picture) {
-        picture.image.fit(IMAGE_FIT[spec.fit]);
-        picture.spec = spec;
-      } else {
-        const path = spec.path;
-        const image = new Image()
-          .alt("")
-          .absolute()
-          .left(0)
-          .top(0)
-          .fit(IMAGE_FIT[spec.fit])
-          .onError(() => {
-            if (disposed || picture?.image !== image) return;
-            console.warn("[desktop-picture] could not load", path);
-            failedPath = path;
-            paint();
-          })
-          .file(path);
-        picture = { spec, image };
-        follow(path);
-      }
-    }
+    if (shown && spec) shown.image.fit(IMAGE_FIT[spec.fit]);
+    syncFollows();
     paint();
     retired?.dispose();
   }
 
+  function syncFollows() {
+    const wanted = new Set(
+      [spec?.path, spec?.dark].filter((p): p is string => !!p && p.startsWith("/Home/")),
+    );
+    for (const [path, stop] of follows)
+      if (!wanted.has(path)) {
+        stop();
+        follows.delete(path);
+      }
+    for (const path of failed) if (path !== spec?.path && path !== spec?.dark) failed.delete(path);
+    for (const path of wanted) if (!follows.has(path)) follows.set(path, follow(path));
+  }
+
   // A /Home picture moves with its file (renamed, moved, put in the Trash);
   // a deleted one leaves the lines. /System pictures never move.
-  function follow(path: string) {
-    if (!path.startsWith("/Home/")) return;
+  function follow(path: string): () => void {
     let active = true;
     let stop: () => void = () => {};
-    unfollow = () => {
-      active = false;
-      stop();
-    };
     void import("../../sdk/system/files.ts").then(async (files) => {
       const { followById } = await import("../../sdk/system/files/follow.ts");
       const entry = await files.stat(path).catch(() => null);
       if (!active) return;
       if (!entry?.id) {
-        failedPath = path;
+        failed.add(path);
         paint();
         return;
       }
       stop = followById(files, entry.id, {
         onPath: (next) => {
-          if (next && picture?.spec.path === path) setDesktopPicture(next, picture.spec.fit);
+          if (!next || !spec) return;
+          if (spec.path === path) setDesktopPicture(next, spec.fit);
+          if (spec?.dark === path) setDarkDesktopPicture(next);
         },
         onGone: () => {
-          failedPath = path;
+          failed.add(path);
           paint();
         },
       });
     });
+    return () => {
+      active = false;
+      stop();
+    };
   }
 
   function paint() {
     const { width, height } = environment.services.geometry.read();
     root.w(width).h(height);
-    if (picture && failedPath !== picture.spec.path) {
+    if (shown && !failed.has(shown.path)) {
       // Re-asking for the file's URL keeps a /Home picture's object URL
       // alive (the VFS revokes one left unasked for 5 minutes); for the same
       // URL nothing reloads.
-      picture.image.w(width).h(height).file(picture.spec.path);
+      shown.image.w(width).h(height).file(shown.path);
       for (const box of lines) box.dispose();
       lines = [];
-      root.replaceChildren([picture.image]);
+      root.replaceChildren([shown.image]);
       return;
     }
     const dark = environment.services.preferences.read().colorScheme === "dark";
@@ -173,7 +185,8 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    unfollow();
+    for (const stop of follows.values()) stop();
+    follows.clear();
     const failures: unknown[] = [];
     for (const cleanup of cleanups.reverse()) {
       try {
@@ -185,18 +198,25 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     if (failures.length) throw new AggregateError(failures, "Desktop background disposal failed");
   };
   try {
-    showPicture(restoreDesktopPicture());
-    paint();
-    cleanups.push(desktopPictureProp.on((next) => !disposed && showPicture(next)));
+    spec = restoreDesktopPicture();
+    update();
+    cleanups.push(
+      desktopPictureProp.on((next) => {
+        if (disposed) return;
+        spec = next;
+        update();
+      }),
+    );
     // Cleanups run in reverse: the picture goes after the mount (and the
     // root with it), since a failed picture is not the root's child.
     cleanups.push(() => {
-      picture?.image.dispose();
-      picture = null;
+      shown?.image.dispose();
+      shown = null;
     });
     const mount = environment.mount(root);
     cleanups.push(() => mount.dispose());
-    cleanups.push(environment.services.preferences.subscribe(() => !disposed && paint()));
+    // A colour-scheme change repaints the lines and may swap the picture.
+    cleanups.push(environment.services.preferences.subscribe(() => !disposed && update()));
     cleanups.push(environment.services.geometry.subscribe(() => !disposed && paint()));
     return { dispose };
   } catch (error) {

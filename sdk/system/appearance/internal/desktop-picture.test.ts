@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseDesktopPicture, parseFit } from "./desktop-picture.ts";
+import { parseDesktopPicture, parseFit, pictureFor } from "./desktop-picture.ts";
 import { BUNDLED_PICTURES, bundledPictureEntries } from "./bundled-pictures.ts";
 import { statSync } from "node:fs";
 
@@ -36,4 +36,23 @@ test("/System/Pictures lists each bundled picture as an image file", () => {
   const entries = bundledPictureEntries();
   expect(entries.map((e) => e.path)).toContain("/System/Pictures/Neptune.webp");
   for (const entry of entries) expect(entry).toMatchObject({ type: "file", mime: "image/webp" });
+});
+
+test("a stored dark-mode picture parses alongside the light one", () => {
+  expect(
+    parseDesktopPicture(
+      '{"path":"/System/Pictures/Neptune.webp","dark":"/Home/night.png","fit":"fit"}',
+    ),
+  ).toEqual({ path: "/System/Pictures/Neptune.webp", dark: "/Home/night.png", fit: "fit" });
+  expect(parseDesktopPicture('{"path":"/a.png","dark":42}')).toEqual({
+    path: "/a.png",
+    fit: "fill",
+  });
+});
+
+test("dark mode shows the dark picture when there is one, else the same picture", () => {
+  const both = { path: "/day.png", dark: "/night.png", fit: "fill" } as const;
+  expect(pictureFor(both, "light")).toBe("/day.png");
+  expect(pictureFor(both, "dark")).toBe("/night.png");
+  expect(pictureFor({ path: "/day.png", fit: "fill" }, "dark")).toBe("/day.png");
 });

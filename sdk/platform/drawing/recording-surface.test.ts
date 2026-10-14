@@ -50,7 +50,7 @@ test("replaying a frame with every op makes the same calls in order", () => {
   a.restore();
   a.restore();
   const recorded = first.end(1);
-  expect(new Set(recorded.map((c) => c.op)).size).toBe(23);
+  expect(new Set(recorded.map((c) => c.op)).size).toBe(24);
   const second = new RecordingSurface({ images: "bytes" });
   replayCommands(second.begin(1), recorded);
   expect(second.end(1)).toEqual(recorded);

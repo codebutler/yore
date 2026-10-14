@@ -1330,6 +1330,412 @@ right-click.
 - **End** works in break mode too, and "not responding" never appears while
   the program is stopped.
 
+## Testing
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Snapshot
+
+Testie.test("Reversi") {|it|
+  it.should("open with two discs each, drawn as circles") {
+    var form = TestRun.start()
+    Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
+    var frame = form.paint("board")
+    Expect.value(frame.circles.where {|c| c.radius > 10 }.count).toEqual(4)
+  }
+  it.should("flip a disc, then let White answer after its pause") {
+    var form = TestRun.start()
+    form.pointer("board", "down", 140, 100)
+    Expect.value(form["scoreText"].text).toEqual("Black 4    White 1")
+    Expect.value(form["statusText"].text).toEqual("White thinking...")
+    form.advance(350)
+    Expect.value(form["statusText"].text).toEqual("Black to move")
+  }
+  it.should("draw the opening board") {
+    Snapshot.of(TestRun.start().paint("board")).matches("opening")
+  }
+}
+```
+
+## Testing
+
+A project can carry its own tests. **Add Test** in the titlebar menu adds a
+test file — listed under **Tests** in the Project Explorer, with a Code tab
+like a module's — that starts with one passing test:
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+
+Testie.test("Test1") {|it, skip|
+  it.should("pass") {
+    Expect.value(1 + 1).toEqual(2)
+  }
+}
+```
+
+The project's forms, modules and records are compiled in beside every test
+file, so a test uses a module's class (`Contacts.add(…)`) without importing
+it. A test file is never part of the program: Start, Make App and the
+program's own code never see it.
+
+### Writing tests
+
+Tests are written with **testie**, the Wren test library Wrench runs (the
+same one Scribe can run):
+
+- **A suite** is `Testie.test("name") {|it| … }`. Inside it,
+  `it.should("…") { … }`, `it.test("…") { … }` and `it.must("…") { … }`
+  each declare one test (three spellings of the same thing). Group tests
+  with `it.describe("…") { … }` or `it.context("…") { … }`; the Tests panel
+  shows a test's name as its path (`Shopping list › adding › keep items in
+  order`).
+- **Skipping.** `it.skip("…") { … }` declares a test that does not run. The
+  suite's block may take a second parameter, the skipper: change
+  `it.should` to `skip.should` (or `skip.test`, `skip.must`) to park a test
+  without rewriting it.
+- **`it.beforeEach { … }`** runs before every test and
+  **`it.afterEach { … }`** after every one, passed or failed. An `afterEach`
+  that fails fails its test.
+- **Expect.** `Expect.value(actual)` (also `Expect.that(actual)`, or
+  `it.expect(actual)`) checks a value: `toEqual(v)` / `toBe(v)` (lists and
+  maps compare item by item), `toNotEqual(v)` / `toNotBe(v)`,
+  `toBeGreaterThan(v)`, `toBeGreaterThanOrEqual(v)`, `toBeLessThan(v)`,
+  `toBeLessThanOrEqual(v)`, `toIncludeSameItemsAs(list)` (any order),
+  `toBeNull()` and `toBeDefined()`. For a block, `toAbortWith(message)`
+  expects it to abort with exactly that message and `toNotAbort()` expects it
+  not to. The first check that fails ends the test; the Tests panel shows its
+  message with the expected and received values.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+
+Testie.test("Shopping list") {|it, skip|
+  var items = []
+  it.beforeEach { items.clear() }
+
+  it.describe("adding") {
+    it.should("keep items in order") {
+      items.add("milk")
+      items.add("eggs")
+      Expect.value(items).toEqual(["milk", "eggs"])
+    }
+    it.test("count them") {
+      items.add("milk")
+      Expect.value(items.count).toBeGreaterThan(0)
+    }
+  }
+  it.context("mistakes") {
+    it.must("refuse an item that is not there") {
+      Expect.value(Fn.new { items[3] }).toAbortWith("Subscript out of bounds.")
+    }
+  }
+  skip.should("sort them") {
+    Expect.value(items).toIncludeSameItemsAs([])
+  }
+}
+```
+
+- **Time limits.** Each test may run for 5 seconds; then it fails with
+  "Timed out after 5000 ms" and the file's next test runs. Give a suite more
+  (or less) with an options map: `Testie.test("Import", {"timeout": 20000})
+  {|it| … }`. A test that is stuck waiting for something that never answers
+  stops its file: its later tests show "Not run: an earlier test in this file
+  timed out".
+- **A reporter of your own.** Under Wrench, results go straight to the
+  Tests panel and the suite prints nothing. Pass `{"reporter": SomeClass}`
+  to hear each result yourself: the class is made with
+  `new(suiteName)` and is called `start(count)`, `section(name)`,
+  `success(name)`, `fail(name, failure)`, `skip(name)` and `done()`, in
+  order. `failure.error` is the message, and under Wrench `failure.line` is
+  the line of the test file it failed on. What a reporter prints shows in
+  Output.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+
+class Tally {
+  construct new(suite) {
+    _passed = 0
+    _failed = 0
+  }
+  start(count) {}
+  section(name) {}
+  success(name) { _passed = _passed + 1 }
+  fail(name, failure) {
+    _failed = _failed + 1
+    System.print("%(name): %(failure.error)")
+  }
+  skip(name) {}
+  done() { System.print("%(_passed) passed, %(_failed) failed") }
+}
+
+Testie.test("Arithmetic", {"reporter": Tally, "timeout": 2000}) {|it|
+  it.should("add") { Expect.value(1 + 1).toEqual(2) }
+}
+```
+
+### Testing forms
+
+`system/testing` starts the project inside a test and drives its forms the
+way a user would. Each test gets a fresh program: nothing one test did is
+left for the next.
+
+- **`TestRun.start()`** starts the project at its startup form, runs its
+  Load handler, and answers that form as a **TestForm**. Calling it again in
+  the same test answers the same form. **`TestRun.open("Settings")`** starts
+  the project with another form as the startup form, and
+  `form.app.open("About")` shows another form of the running program.
+- **`form["name"]`** is the named control — the live widget, so read any of
+  its properties (`form["status"].text`, `form["add"].enabled`). It is
+  declared as a `Widget`; to get an Input's own members completed, check it
+  first: `if (entry is Input) …`. A name the form does not have fails the
+  test. `form.name` is the form's name and `form.shown` whether it is on
+  screen.
+- **Drivers** act as the user would, then wait until everything the event
+  started — handlers, the timers they fired, the dialogs they asked — has
+  finished:
+  - `click(name)` and `doubleClick(name)`.
+  - `type(name, text)` replaces the control's text, as pasting would, and
+    raises its input event once. No key handlers run.
+  - `press(key)` or `press(key, {"ctrl": true})` (also `"shift"`, `"alt"`,
+    `"meta"`) sends KeyDown and KeyUp to the control a driver last touched,
+    or to the form when there is none. It runs the program's key handlers
+    only: Enter on a focused Button does not click it — use `click`.
+  - `select(name, value)` picks an item in a list or drop-down.
+  - `drag(from, to)` drags one control onto another.
+  - `pointer(name, "down" | "move" | "up", x, y)` sends one pointer event
+    at a point inside the control (a Canvas, say).
+  - `advance(ms)` moves the program's clock on; the timers due fire in
+    order.
+  - `close()` closes the form, as its close box would.
+
+  Driving a hidden or disabled control, a form that is not shown, or a
+  program that has ended fails the test, naming what was refused. A handler
+  that fails fails the test with its own error.
+- **What a Canvas draws.** `form.paint("board")` runs the Canvas's Paint
+  handler once, at its size, and answers the frame it drew: `rects`,
+  `circles`, `texts`, `lines` (each with its coordinates and colour),
+  `paths` (how many), `commands` (every Painter call), `size`,
+  `textAt(x, y)` (the text drawn over a point) and `pixel(x, y)`
+  (`[r, g, b, a]` as the light theme paints it). The form need not be
+  shown.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "gui/toolkit" for Input
+
+Testie.test("Shopping") {|it|
+  it.should("add what was typed, and empty the field") {
+    var form = TestRun.start()
+    form.type("entry", "milk")
+    form.click("add")
+    Expect.value(form["status"].text).toEqual("1 item")
+    var entry = form["entry"]
+    if (entry is Input) Expect.value(entry.value).toEqual("")
+  }
+  it.should("add on Enter as well") {
+    var form = TestRun.start()
+    form.type("entry", "eggs")
+    form.press("Enter")
+    Expect.value(form["status"].text).toEqual("1 item")
+  }
+  it.should("draw a bar per item") {
+    var form = TestRun.start()
+    form.type("entry", "milk")
+    form.click("add")
+    var frame = form.paint("chart")
+    Expect.value(frame.rects.count).toEqual(1)
+    Expect.value(frame.textAt(4, 12)).toEqual("milk")
+  }
+}
+```
+
+### Fakes
+
+In a test the program talks to a fake desktop, made fresh for every test.
+`Fake` arranges it before the program runs and reads it afterwards:
+
+- **`Fake.files`** — the program's files. `write(path, text)` puts one
+  there; `read(path)`, `exists(path)` and `list(folder)` read what the
+  program wrote. It starts empty.
+- **`Fake.http`** — the web. `respond(url, body)` (a 200) or
+  `respond(url, status, body)` stubs a URL; `requests` lists every URL the
+  program asked for. A URL with no answer fails the test.
+- **`Fake.dialogs`** — `answer(match, choice)` queues the answer for the next
+  dialog whose message contains `match` (`""` matches any); answers are
+  taken in order, and `shown` lists every message a dialog showed (`"? …"`
+  for a prompt). A dialog with no answer queued, or one the next answer does
+  not match, fails the test. An alert only shows its message: it takes no
+  answer. The colour, font and file pickers show no message, so queue
+  `answer("", …)` for each.
+- **`Fake.clock`** — the program's `Date` and its timers. It reads
+  10:08:30 on 23 September 2003 and does not move by itself: `advance(ms)`
+  moves it (as `form.advance` does), `set(epochMs)` sets another instant,
+  and `now` reads it.
+- **`Fake.clipboard`** — `read()` and `write(text)`.
+- **`Fake.audio`** — `played` lists every tone the program played.
+- **`Fake.printer`** — `pages` counts what the program printed and `text`
+  is every line of it.
+- **Random numbers are not faked.** `Random.new()` seeds itself from the
+  real clock. For a test to repeat, let the program take a `Random` and give
+  it one with a seed: the same seed makes the same numbers every run.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+
+Testie.test("Weather") {|it|
+  it.should("fetch the saved city's forecast") {
+    Fake.files.write("/Home/Documents/city.txt", "Lisbon")
+    Fake.http.respond("https://example.com/forecast/Lisbon", "Sunny")
+    var form = TestRun.start()
+    form.click("refresh")
+    Expect.value(form["forecast"].text).toEqual("Lisbon: Sunny")
+    Expect.value(Fake.http.requests).toEqual(["https://example.com/forecast/Lisbon"])
+  }
+  it.should("ask before forgetting the city") {
+    Fake.dialogs.answer("Forget", true)
+    var form = TestRun.start()
+    form.click("forget")
+    Expect.value(Fake.dialogs.shown).toEqual(["Forget Lisbon?"])
+    Expect.value(Fake.files.exists("/Home/Documents/city.txt")).toEqual(false)
+  }
+}
+```
+
+```wren
+import "random" for Random
+import "wren-testie/testie" for Testie, Expect
+
+// In the project: the dice take the Random they roll with.
+class Dice {
+  construct new(random) { _random = random }
+  roll() { _random.int(1, 7) }
+}
+
+Testie.test("Dice") {|it|
+  it.should("roll the same with the same seed") {
+    var first = Dice.new(Random.new(42))
+    var second = Dice.new(Random.new(42))
+    Expect.value(first.roll()).toEqual(second.roll())
+  }
+}
+```
+
+### Snapshots
+
+A snapshot test compares a picture with one the project keeps:
+
+- **`Snapshot.of(form.paint("board")).matches("opening")`** draws the
+  Canvas's frame at 1×, in the light theme, and compares it with the
+  project's snapshot `opening`. The first time there is none: the picture is
+  stored and the test shows **New snapshot**. After that, a picture that
+  differs fails the test and waits for review.
+- **`Snapshot.of(form)`** is not a screenshot. It draws the form's
+  BackColor (or the window colour), then each shown Canvas's Paint and each
+  Shape in its place, and nothing else. Labels, buttons, text fields, lists
+  and every other ordinary control are not drawn; nor are controls a Row or
+  Column lays out or a container holds in a pane, the parts inside a
+  UserControl, or controls the program makes while it runs. A form with no
+  Canvas or Shape to draw is refused, so a snapshot never passes on a blank
+  picture: snapshot the Canvas instead, and check other controls by reading
+  them (`form["label1"].text`).
+- **Where they live.** A snapshot is the project resource
+  `snapshots/<name>.png` (the name is a file name: no `/`), saved with the
+  project and listed in the Project Explorer's own **Snapshots** folder.
+  Make App leaves them out of the app.
+- **Review.** Select a test with a new or different snapshot in the Tests
+  panel and its picture shows under the test's details, in five views:
+  **Side by side** (the stored picture, the new one and their difference),
+  **Difference** (the changed pixels over the stored picture), **Onion skin**
+  (one over the other, with an Opacity slider), **Swipe** (a Divider between
+  them) and **Zoom** (both pictures magnified, with the pixel under the
+  pointer read out from each). **Previous Change** and **Next Change** step
+  through the changed areas. **Accept** keeps the new picture as the
+  snapshot (for a new one the button says **Keep**); **Reject** throws it
+  away — a rejected new snapshot is removed and the test fails. **Accept All
+  Snapshots** on the panel's toolbar accepts every one the latest run left.
+  When a run ends with nothing selected, the first test with a snapshot to
+  review is selected for you.
+
+### Running tests
+
+- **Run Tests** in the titlebar menu (`Ctrl/⌘-;`) runs every test file;
+  **Run Tests in File** runs the one whose Code tab is in front.
+- A test file's Code tab has a **▶** in the gutter beside each suite,
+  section and test, coloured by its last result. Click it for **Run** or
+  **Debug** of just that part.
+- **The Tests panel** comes to the front when a run starts. Its table lists
+  every test with its status, name, file and time — failures first;
+  sort by any column. Select a test to see beside it its failure (the
+  message, expected and received values, the Wren stack and **Go to line**),
+  its snapshots, and its own **Output**: what the test printed, then the
+  program's lines, marked `program:`. Double-click a row to go to its failure
+  (or the test); right-click it for **Run**, **Debug** and **Go to Test**.
+  The toolbar has **Run All Tests**, **Rerun Failed** (just the tests that
+  failed last), **Stop** and a filter field; the status bar sums the run up.
+  A failure also marks its line in the test file.
+- **The panel's ⋯ menu** has **Run tests on save**: then every Save Now
+  (`Ctrl/⌘-S`) runs the tests quietly — the panels stay where they are, and
+  Output gets the results after a separator line. Wrench remembers the
+  choice for each project. **Show Details** hides or shows the detail pane.
+- **Output** logs each run: a line per result and a summary. A run clears
+  Output first, unless a program is running, when a separator marks where
+  the tests begin.
+- **One run at a time.** Tests run while the program runs, but only one test
+  run goes at once on the desktop: a run started in another Wrench window
+  waits ("Waiting for another test run…") until the first ends.
+
+### Debugging tests
+
+**Debug** (on a ▶'s menu or a Tests row's) runs that test under the
+debugger. A breakpoint in the test file stops there, in break mode as in
+Debugging: Locals, Call Stack and Watches show it, and the steps work.
+A failing check stops too, asking End, Debug or Continue first. The forms'
+and modules' own code runs without the debugger, so breakpoints there do not
+stop a test — step over the driver call that runs them and read the result.
+The time limit waits while the test is stopped, and **End** ends it.
+
+A window debugs one thing at a time: Debug is not available while the
+program runs, and Start is not available while a test is being debugged.
+End the one first.
+
+### A tested sample: Reversi
+
+The Reversi sample ships with its tests. Its test file reads the score,
+counts the discs the board drew, clicks a square, lets White's 350 ms pause
+pass, and compares the opening board with its snapshot `opening`, kept in
+the project as `snapshots/opening.png`:
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Snapshot
+
+Testie.test("Reversi") {|it|
+  it.should("open with two discs each, drawn as circles") {
+    var form = TestRun.start()
+    Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
+    var frame = form.paint("board")
+    Expect.value(frame.circles.where {|c| c.radius > 10 }.count).toEqual(4)
+  }
+  it.should("flip a disc, then let White answer after its pause") {
+    var form = TestRun.start()
+    form.pointer("board", "down", 140, 100)
+    Expect.value(form["scoreText"].text).toEqual("Black 4    White 1")
+    Expect.value(form["statusText"].text).toEqual("White thinking...")
+    form.advance(350)
+    Expect.value(form["statusText"].text).toEqual("Black to move")
+  }
+  it.should("draw the opening board") {
+    Snapshot.of(TestRun.start().paint("board")).matches("opening")
+  }
+}
+```
+
+Open the sample, press `Ctrl/⌘-;`, and all three pass.
+
 ## Data binding
 
 A property can follow a value instead of holding one. Select a control,

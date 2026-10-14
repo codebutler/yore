@@ -1,0 +1,47 @@
+sdk/system/apps/internal/app-runtime.ts
+  s_ebb24d71a69d08::t_efbd366153878c 991-1016,1848
+sdk/system/apps.ts
+  s_ebb24d71a69d08::t_efbd366153878c 86-88
+sdk/system/apps/internal/app-runtime.test.ts
+  s_ebb24d71a69d08::t_efbd366153878c 290-327
+blog/2026-10-14-the-last-save-before-shutdown.md
+  s_ebb24d71a69d08::t_efbd366153878c 1-67
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_efbd366153878c 4518-4524,4531,4544
+scripts/native/page-journey.ts
+  s_ebb24d71a69d08::t_efbd366153878c 41-46,50,209
+scripts/native/page-shutdown-save-gpu.test.ts
+  s_ebb24d71a69d08::t_efbd366153878c 1-51
+apps/tasks/tasks.wap
+  s_ebb24d71a69d08::t_efbd366153878c 1
+blog/feed.xml
+  s_ebb24d71a69d08::t_efbd366153878c 8-24
+shell/installed-apps.ts
+  s_ebb24d71a69d08::t_efbd366153878c 6,181-192
+apps/help/sdk-index.json
+  s_34ff2086af06b9::t_79d79d4d7486f5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78c3a391e18ac82d7ca847eabe921d44b3af551c",
+  "prompts": {},
+  "sessions": {
+    "s_34ff2086af06b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1306e-34d6-7a73-b3cf-352ba89c5720",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

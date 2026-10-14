@@ -24,6 +24,9 @@ export interface RichTextProfileLook {
     readonly bottom: number;
     readonly left: number;
   };
+  /** How the profile prints, when it prints differently: its body type, and
+   *  no padding (the page's margins take its place). */
+  readonly print?: { readonly size: number; readonly lineHeight: number };
 }
 
 export const RICH_TEXT_PROFILE_LOOKS: Readonly<Record<RichTextProfile, RichTextProfileLook>> = {
@@ -35,6 +38,8 @@ export const RICH_TEXT_PROFILE_LOOKS: Readonly<Record<RichTextProfile, RichTextP
     size: 14,
     lineHeight: 1.5,
     padding: { top: 16, right: 20, bottom: 16, left: 20 },
+    // A 12pt body on paper.
+    print: { size: 16, lineHeight: 1.5 },
   },
   // A text box on a card (Slide): the desktop's UI type, edited where it sits.
   "text-box": {

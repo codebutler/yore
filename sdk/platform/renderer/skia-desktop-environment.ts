@@ -69,6 +69,8 @@ export type SkiaDesktopFrameInstallation =
 
 interface SkiaDesktopEnvironmentCommonOptions {
   readonly editingHost?: SkiaTarget["editingHost"];
+  /** The host's system print dialog (`SkiaTarget.printDocument`). */
+  readonly printDocument?: SkiaTarget["printDocument"];
   /** GPU surfaces a worker Canvas can draw into (native WebGL). */
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly kit: CanvasKit;
@@ -525,6 +527,7 @@ export async function createSkiaDesktopEnvironment(
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,
+    printDocument: options.printDocument,
     workerSurfaces: options.workerSurfaces,
     kit: options.kit,
     get surface() {

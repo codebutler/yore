@@ -4176,10 +4176,51 @@ offset so it fails once the patch lands.
   native journey awaits `desktop.ready` before `loadAppModule`, and Page's
   `https:` link click dispatches to Surf (whose engine surface Skia
   refuses); the blocks journey records Surf's `openUrl` instead.
-- **Print is not available natively**: the native desktop has no print host
-  (`printWidget`), so Page's Print… throws "Skia print requires a
-  presentation host". Where a native Print should go — the macOS print
-  dialog, a PDF, or a Yore printer — is Eric's call.
+- **Print was not available natively** in 3d; step 4 adds it (below).
+
+## Native Print (step 4)
+
+- **The seam.** `Widget.print()` sends the renderer's `print` command. The
+  browser keeps `window.print` (DOM) or its canvas snapshot (`printWidget`,
+  canvas mode). A host with a system print dialog binds
+  `SkiaTarget.printDocument(pdf, options)`: the renderer hands it the PDF
+  being made and returns a `print-task`; the host awaits the PDF, shows its
+  panel and reports a failure of either with a notification (a cancelled
+  panel is not one). The native desktop binds it in `scripts/native/desktop.ts`.
+- **What prints.** The renderer finds the document the widget is or holds
+  (one rich-text editor) and asks it for `export-pdf` with the print's page
+  setup. A widget that is not a document is refused by name ("Native print
+  of a widget that is not a document is not implemented"): Tasks' and
+  Wrench's Print do not work natively yet.
+- **As the browser prints it.** The document is laid out again at the page's
+  printable width in CSS px (`pdfPrintableWidth`: 7in = 672px with normal
+  margins), in the profile's printed type (`RichTextProfileLook.print`: 16px
+  = 12pt, 1.5, no padding — the DOM print rule now reads the same value) and
+  in ink on paper (`printPalette()`, the same values `printPaletteCss`
+  writes; a colour the document chose prints as chosen). Margins are the
+  print sheet's `@page` ones (0.75in, 0.4in, none) and orientation turns the
+  letter page. Pages break between lines and objects, never through one
+  (`SkiaRichDocument.unbreakable`, `pdfPageSlices`); the export keeps the
+  browser export's plain cuts.
+- **The macOS side** (`sdk/platform/native/skia/print.{h,mm}`,
+  `ys_host_print_pdf`/`ys_host_print_status`): the PDF's pages go through a
+  print view that draws each page 1:1 on the paper, offset by the printer's
+  imageable area (PDFKit's own print operation scales and moves it), shown as
+  a sheet on the desktop window. `printDestination` (a harness option) saves
+  the job to a file with no panel; `scripts/native/page-print-gpu.test.ts`
+  prints Page's fixture through the titlebar menu that way and checks three
+  letter pages, as browser Page prints it, then a landscape, narrow-margin
+  print through the renderer command (792×612; text at the 0.4in margin).
+- **Compared** with browser Page's print (`docs/repros/page-print.mjs` then
+  `docs/repros/print-to-pdf.ts`, which honours `@page`): same margins (54pt),
+  same page count, same line breaks. Found: **browser Page prints 0.933×
+  small** (672/720 — Chrome shrinks it to fit as if it were 720px wide, the
+  window's width, though nothing measures wider than the page under print
+  emulation); native prints at the print CSS's 12pt. Not fixed yet (box 6).
+- **Gaps:** the print view is laid out for the printer chosen when the panel
+  opens; a later paper change in the panel keeps the first imageable area.
+  The pages are 2x raster images (vector PDF needs Skia's PDF backend, which
+  the native build leaves out: `skia_enable_pdf = false`).
 
 ## Text drag and drop (step 3e)
 
@@ -4210,11 +4251,10 @@ set of rules.
 - **Not done:** a release outside the text drops at the nearest caret
   position; text cannot be dragged out of the editor to another widget or
   app.
-- **Files** (decision for Eric): Page has no command that inserts a picture
-  from a file, so a dropped image file has nowhere to go yet (a data URL in
-  the document, or a reference to the VFS path, are different products), and
-  the native desktop has no file drag from Filer to any window (the DOM
-  renderer's file drops are HTML5 drag and drop).
+- **Files** (decided, Goal box 9): a generic drop contract on both
+  renderers lets any window accept dragged VFS files (Filer → window,
+  native included); Page turns a dropped image into an inline image object
+  and any other file into a link. Not built yet.
 
 ## Goal progress and how to resume
 
@@ -4237,29 +4277,22 @@ collaboration → vendored libdatachannel over Bun FFI behind Trystero's
 whole desktop. Nothing is open for Eric.
 
 **Exact state at hand-off (2026-10-14):**
-- **#1656** (3d) merged. It merged main's #1666 field/Select recipes (kept:
-  Chromium measures them) plus 3d's placeholder and `BARE_FIELD_DEFAULTS`,
-  and its PDF export leases the presented layout
-  (`SkiaRichPresentation.lease`) so every page yields and an edit cannot
-  restart it. Verified with a 73-app native before/after sweep (only
-  Selects and fields changed).
-- **#1676** (3e, `feat/page-skia-drag`, auto-merge on): rebased onto main
-  with `rebase --onto origin/main d03ee98d5`; native drag/editing/clipboard
-  journeys and the browser repro pass.
-- **Print** (`feat/page-native-print`, worktree `../page-native-print`, not
-  pushed): `sdk/platform/native/skia/print.{h,mm}` (`YorePrintPeer`: PDFKit
-  print operation as a sheet on the desktop window, or saved to a
-  destination file for tests), `ys_host_print_pdf`/`ys_host_print_status`
-  in `metal.mm`, `printPdf`/`printStatus` in `ffi.ts`, PDFKit linked. Still
-  to do: `PdfPageSetup` in `pdf-image-pages.ts` and `export-pdf`'s `page`,
-  the renderer's `print` command returning a `print-task` through a host
-  `printDocument(pdf, options)` seam (non-document widgets refused by name),
-  the binding in `scripts/native/desktop.ts` (notify on failure;
-  `printDestination` harness option), `page-print-gpu.test.ts`.
-- **Next steps, in order:** finish Print (box 9), foreign paste normalization and
+- **#1656** (3d) merged; its PDF export leases the presented layout
+  (`SkiaRichPresentation.lease`). A 73-app native before/after sweep showed
+  only the intended Select/field changes; the sweep is now
+  `scripts/native/app-sweep.ts` (one desktop process per app; diff two runs
+  with `scripts/visual/png-diff.mjs`).
+- **#1676** (3e, text drag and drop) merged.
+- **#1677** (step 4, native Print) open, auto-merge on.
+- **Step 4, native Print** (`feat/page-native-print`): see "Native Print
+  (step 4)". The FFI library for it is built into
+  `~/Library/Caches/Yore Native/pc-agent-ffi-print` by
+  `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
+- **Next steps, in order:** foreign paste normalization and
   colspan/rowspan (box 9), collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
-  field × clear button and Find button pressed state, browser PDF export).
+  field × clear button and Find button pressed state, browser PDF export,
+  browser Page printing 0.933× small, native Print of non-document widgets).
 - **Found outside Page, not fixed:** Tasks hangs the native desktop on
   main (the process spins a core and ignores SIGTERM after `show()`);
   Settings ▸ Packages BSODs natively ("caches is not defined"); native desktop teardown kills apps
@@ -4272,9 +4305,9 @@ whole desktop. Nothing is open for Eric.
 
 | Box | State |
 |---|---|
-| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly — whether paste should normalize foreign HTML into Page's vocabulary is Eric's call. |
-| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a decision for Eric (see "Text drag and drop"). |
-| 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Left: **Print** — no native print host; the destination is Eric's call. |
+| 1 Nothing refused | 3a done: lists, quote, code, rule, alignment, margins, links, u/s/sub/sup, highlight (see "Blocks and inline marks"). 3b: tables (no colspan/rowspan/nested tables yet — refused by name; tables pasted from spreadsheets commonly carry `colspan`, so that is the likeliest next refusal a user meets). 3c: FancyText and Clipart, inline and floated (see "Embedded objects and floats"). Box 1 is done for Page's own vocabulary. Pasted HTML outside Page's vocabulary (arbitrary CSS, `class`, other tags) is still refused visibly; decided (box 9): normalize it in shared code and admit colspan/rowspan — next step. |
+| 2 Full native editing | 2a/2b done; link open done (3a); Tab in lists and tables done in both renderers (3b). Embed insert/select/delete and object layout done (3c; browser Page has no object resize). Text drag and drop done in both renderers (3e). Left: file drops — a generic drop contract (Eric's ruling, box 9). |
+| 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Not started (`receive-html` works; share/join untested natively). |
 | 5 Accessibility + 0.21px | Not started. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
 | 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Found outside Page: native desktop teardown runs the provider stop's `killApp`, which disposes windows before Page's async `onQuit` flush reaches the editor ("Skia rich-text editor is retired"); 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |

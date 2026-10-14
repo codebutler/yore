@@ -1,23 +1,68 @@
 // A PDF of JPEG page images, laid out as the browser renderer's raster export
 // lays them out (`dom/pdf-raster.ts`): US letter, 36pt margins, a tall picture
-// cut into page-high slices at the page's width. Pure: the caller rasterizes
-// and encodes; this writes the file.
+// cut into page-high slices at the page's width. A print chooses another
+// orientation or margin (`PdfPageSetup`). Pure: the caller rasterizes and
+// encodes; this writes the file.
 
-const PAGE = { width: 612, height: 792 };
-const MARGIN = 36;
+/** A print's page: `Widget.print`'s orientation and margin. */
+export interface PdfPageSetup {
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
+const LETTER = { width: 612, height: 792 };
+/** The export's margin, and a print's, in points: the DOM print sheet's
+ *  `@page` margins (0.75in, 0.4in, none; `dom/print-styles.ts`). */
+const EXPORT_MARGIN = 36;
+const PRINT_MARGINS = { normal: 54, narrow: 28.8, none: 0 } as const;
+
+function pageGeometry(setup?: PdfPageSetup) {
+  const landscape = setup?.orientation === "landscape";
+  return {
+    width: landscape ? LETTER.height : LETTER.width,
+    height: landscape ? LETTER.width : LETTER.height,
+    margin: setup ? PRINT_MARGINS[setup.margin ?? "normal"] : EXPORT_MARGIN,
+  };
+}
 
 /** Where a picture `width` × `height` pixels tall is cut: each slice's top
  *  and height in pixels, one per page. */
 export function pdfPageSlices(
   width: number,
   height: number,
+  setup?: PdfPageSetup,
+  unbreakable: readonly { readonly top: number; readonly bottom: number }[] = [],
 ): readonly { readonly top: number; readonly height: number }[] {
-  const ratio = (PAGE.width - MARGIN * 2) / Math.max(1, width);
-  const sliceMax = Math.max(1, Math.floor((PAGE.height - MARGIN * 2) / ratio));
+  const page = pageGeometry(setup);
+  const ratio = (page.width - page.margin * 2) / Math.max(1, width);
+  const sliceMax = Math.max(1, Math.floor((page.height - page.margin * 2) / ratio));
   const slices: { top: number; height: number }[] = [];
-  for (let top = 0; top < height; top += sliceMax)
-    slices.push({ top, height: Math.min(sliceMax, height - top) });
+  for (let top = 0; top < height; ) {
+    let bottom = Math.min(height, top + sliceMax);
+    // End the page above a span it would cut (a line, an object), unless the
+    // span starts on this page's top: one taller than a page is cut anyway.
+    // Rows are whole pixels: a span that crosses the row by under a pixel
+    // (the line above one moved to) is not cut.
+    for (let moved = true; moved && bottom < height; ) {
+      moved = false;
+      for (const span of unbreakable)
+        if (span.top < bottom && span.bottom - bottom > 1 && span.top > top) {
+          bottom = Math.floor(span.top);
+          moved = true;
+        }
+    }
+    if (bottom <= top) bottom = Math.min(height, top + sliceMax);
+    slices.push({ top, height: bottom - top });
+    top = bottom;
+  }
   return slices.length ? slices : [{ top: 0, height: 0 }];
+}
+
+/** The width a print's page leaves for its content, in CSS px (96 to the
+ *  inch): the width a browser lays a printed document out at. */
+export function pdfPrintableWidth(setup: PdfPageSetup): number {
+  const page = pageGeometry(setup);
+  return ((page.width - page.margin * 2) * 96) / 72;
 }
 
 /** One page: a JPEG slice `width` × `height` pixels. */
@@ -28,7 +73,12 @@ export interface PdfImagePage {
 }
 
 /** The PDF: each slice at the top margin, as wide as the page's margins allow. */
-export function pdfFromImagePages(pages: readonly PdfImagePage[]): Uint8Array {
+export function pdfFromImagePages(
+  pages: readonly PdfImagePage[],
+  setup?: PdfPageSetup,
+): Uint8Array {
+  const PAGE = pageGeometry(setup);
+  const MARGIN = PAGE.margin;
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];

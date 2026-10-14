@@ -444,6 +444,22 @@ export class SkiaRichDocument {
     if (this.#disposed) throw this.#retired;
   }
 
+  /** The spans a page must not end inside, in document coordinates: every
+   *  line box and every embedded object (a printed page breaks between
+   *  lines, as a browser's does). */
+  unbreakable(): readonly { readonly top: number; readonly bottom: number }[] {
+    this.#check();
+    const spans: { top: number; bottom: number }[] = [];
+    for (const block of this.blocks)
+      for (let index = 0; index < block.paragraph.lineCount; index++) {
+        const line = block.paragraph.lineBox(index);
+        spans.push({ top: block.top + line.top, bottom: block.top + line.bottom });
+      }
+    for (const object of this.objects)
+      spans.push({ top: object.top, bottom: object.top + object.height });
+    return spans.sort((a, b) => a.top - b.top);
+  }
+
   #block(position: RichParagraphPosition): Block {
     this.#check();
     const block = Number.isInteger(position.block) ? this.blocks[position.block] : undefined;

@@ -1,6 +1,7 @@
 #include "../macos-helper/native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
+#import "print.h"
 #import "text-accessibility.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
@@ -39,6 +40,7 @@ struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
   YoreFileDragPeer *fileDrag = nil;
+  YorePrintPeer *print = nil;
   YoreTextAccessibilityPeer *textAccessibility = nil;
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
@@ -198,6 +200,8 @@ struct MetalHost : Host {
       textAccessibility = nil;
       [fileDrag detach];
       fileDrag = nil;
+      [print detach];
+      print = nil;
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
@@ -262,6 +266,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
           SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(nativeWindow, "native window unavailable");
       host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
+      host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
       MetalHost *owner = host.get();
       host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
         Event event;
@@ -374,6 +379,7 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
       auto host = get<MetalHost>(h);
       require(!host->active, "host has active frame");
       require(![host->fileDrag pending], "host has pending file export");
+      require(![host->print pending], "host has a print in progress");
       require(host.use_count() == 2, "host has live GPU resources");
       handles.erase(h);
       return 1;
@@ -668,6 +674,38 @@ YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
     NSString *failure = [host->fileDrag failure];
     require(failure == nil, failure ? failure.UTF8String : "file export failed");
     return 0;
+  });
+}
+
+// Print a finished PDF: the macOS print panel as a sheet on the desktop's
+// window, or, with a destination path, the job saved to that file with no
+// panel (tests). 1 once started; poll ys_host_print_status.
+YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
+                                  const uint8_t *title, size_t titleBytes,
+                                  const uint8_t *destination, size_t destinationBytes,
+                                  int landscape) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(pdf && count > 0, "missing print document");
+      NSString *name = [[NSString alloc] initWithBytes:title length:titleBytes encoding:NSUTF8StringEncoding];
+      NSString *path = [[NSString alloc] initWithBytes:destination length:destinationBytes encoding:NSUTF8StringEncoding];
+      require(name != nil && path != nil, "invalid print title or destination");
+      NSData *data = [NSData dataWithBytes:pdf length:count];
+      BOOL started = [host->print printPdf:data title:name landscape:landscape != 0 destination:path];
+      require(started, [host->print failure].UTF8String ?: "print failed");
+      return 1;
+    }
+  });
+}
+// 2 while the panel is showing, 1 once printed, 0 when the user cancelled.
+YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if ([host->print pending]) return 2;
+    NSString *failure = [host->print failure];
+    require(failure == nil, failure ? failure.UTF8String : "print failed");
+    return [host->print completed] ? 1 : 0;
   });
 }
 

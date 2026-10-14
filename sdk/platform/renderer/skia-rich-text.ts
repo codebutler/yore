@@ -1332,8 +1332,8 @@ export class SkiaRichText {
           }
         : look,
     );
-    this.#check();
     try {
+      this.#check();
       const picture = {
         width: layout.width,
         height: layout.height,

@@ -125,6 +125,9 @@ import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 
+/** Theme colours as they print (ink on paper). */
+const PRINT_PALETTE = printPalette();
+
 function validateSkiaWindowPaperScope(snapshot: RenderSnapshot, rootId: WidgetId): void {
   if (snapshot.state.content.windowPaper !== undefined && snapshot.id !== rootId)
     throw new Error("Skia window paper appearance is supported only on the tree root");
@@ -634,7 +637,7 @@ export class SkiaTree {
           emit: (event) => this.events(event),
           color: (value) => this.painter.themeColor(value),
           printColor: (value) => {
-            const palette = printPalette();
+            const palette = PRINT_PALETTE;
             const color = resolveThemeColor(value, palette, palette.foreground, "light");
             return this.target.kit.Color(...color.rgb, color.opacity);
           },

@@ -4209,7 +4209,8 @@ offset so it fails once the patch lands.
   a sheet on the desktop window. `printDestination` (a harness option) saves
   the job to a file with no panel; `scripts/native/page-print-gpu.test.ts`
   prints Page's fixture through the titlebar menu that way and checks three
-  letter pages, as browser Page prints it.
+  letter pages, as browser Page prints it, then a landscape, narrow-margin
+  print through the renderer command (792×612; text at the 0.4in margin).
 - **Compared** with browser Page's print (`docs/repros/page-print.mjs` then
   `docs/repros/print-to-pdf.ts`, which honours `@page`): same margins (54pt),
   same page count, same line breaks. Found: **browser Page prints 0.933×
@@ -4244,7 +4245,9 @@ whole desktop. Nothing is open for Eric.
 **Exact state at hand-off (2026-10-14):**
 - **#1656** (3d) merged; its PDF export leases the presented layout
   (`SkiaRichPresentation.lease`). A 73-app native before/after sweep showed
-  only the intended Select/field changes.
+  only the intended Select/field changes; the sweep is now
+  `scripts/native/app-sweep.ts` (one desktop process per app; diff two runs
+  with `scripts/visual/png-diff.mjs`).
 - **#1676** (3e, text drag and drop, `feat/page-skia-drag`): open,
   auto-merge on.
 - **Step 4, native Print** (`feat/page-native-print`): see "Native Print

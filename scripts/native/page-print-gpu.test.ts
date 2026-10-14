@@ -66,6 +66,22 @@ gpu(
       expect(printed.pages).toBe(PAGE_PRINT_BROWSER_PAGES);
       expect(Math.round(printed.width)).toBe(612);
       expect(Math.round(printed.height)).toBe(792);
+
+      // Landscape, narrow margins: the widget's print options reach the paper.
+      await rm(destination);
+      const { tree, id } = j.editor();
+      const task = j.desktop.renderer.host.renderer.command(tree, {
+        type: "print",
+        id,
+        options: { orientation: "landscape", margin: "narrow" },
+      });
+      if (task.type !== "print-task") throw new Error("Native print returned no task");
+      await task.value;
+      if (shots) await Bun.write(join(shots, "page-print-landscape.pdf"), Bun.file(destination));
+      const landscape = await pdfPages(destination);
+      expect(Math.round(landscape.width)).toBe(792);
+      expect(Math.round(landscape.height)).toBe(612);
+      expect(landscape.pages).toBeGreaterThan(0);
     } finally {
       await j.dispose();
       await rm(directory, { recursive: true });

@@ -172,4 +172,90 @@ class Form1 is Form {
       if (before) setWindowPresenter(before);
     }
   });
+
+  test("hosts that end out of order never leave an ended host's presenter installed", async () => {
+    const page = { present() {} };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      const first = await startProgramHost(project());
+      const second = await startProgramHost(project());
+      // The first ends while the second (which saved the first's) still runs.
+      await first.dispose();
+      expect(windowPresenter()).not.toBe(page);
+      await second.dispose();
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
+  });
+
+  test("an abort ends a host whose startup is parked, and one already running", async () => {
+    const page = { present() {} };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      const fakes = createFakes({ apps: () => new Promise(() => {}) });
+      const parked = wireByName(
+        replaceForm(
+          blankProject(),
+          "f_1",
+          setCode(
+            blankProject().forms[0]!.doc,
+            `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/scripting/apps" for Apps
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(10) { System.print("late") }
+    Apps.tell("never", "answers", null)
+  }
+}
+`,
+          ),
+        ),
+      );
+      const lifetime = new AbortController();
+      // On a worker, as the runner boots it: disposing a main-thread VM
+      // parked in a host call does not free the page's main-thread Wren.
+      const booting = startProgramHost(parked, {
+        fakes,
+        signal: lifetime.signal,
+        thread: "worker",
+      });
+      let settled = false;
+      void booting.catch(() => {}).finally(() => (settled = true));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // Still parked in the Load's host call.
+      expect(settled).toBe(false);
+      expect(windowPresenter()).not.toBe(page);
+      lifetime.abort();
+      await expect(booting).rejects.toThrow("the program was ended before it started");
+      expect(windowPresenter()).toBe(page);
+      // Its timer and its timer host went with it: a timer made now is no form's.
+      expect(fakes.timers.list()).toEqual([]);
+      fakes.timers.make("after", 10, null);
+      expect(fakes.timers.list()[0]!.formId).toBeNull();
+
+      // Aborted before it starts: nothing is put in place.
+      const early = new AbortController();
+      early.abort();
+      await expect(startProgramHost(project(), { signal: early.signal })).rejects.toThrow(
+        "the program was ended before it started",
+      );
+      expect(windowPresenter()).toBe(page);
+
+      // Running: the abort disposes it.
+      const running = new AbortController();
+      const host = await startProgramHost(project(), { signal: running.signal });
+      expect(host.shown()).toEqual(["Form1"]);
+      running.abort();
+      await host.dispose();
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
+  }, 10000);
 });

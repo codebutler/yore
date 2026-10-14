@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { blankProject, addModule, parseProject, setModuleCode } from "../project-model.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
+import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
 import { runTests } from "./runner.ts";
 import type { TestResult } from "./protocol.ts";
 
@@ -655,6 +656,81 @@ Testie.test("Open") {|it|
       ["missing", "fail"],
     ]);
     expect(results[1]!.failure!.message).toContain("no form Nope");
+  }, 20000);
+
+  test("stop() during TestRun.start() ends the booting program; the page presenter is back", async () => {
+    const page = { present() {} };
+    const before = windowPresenter();
+    const undo = setWindowPresenter(page);
+    try {
+      let handle: ReturnType<typeof runTests> | null = null;
+      let installedAtStop: boolean | null = null;
+      const results: TestResult[] = [];
+      handle = runTests({
+        project: sample("tic-tac-toe.wrench"),
+        files: [
+          {
+            id: "t",
+            name: "T",
+            code: `import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Stop") {|it|
+  it.test("boots") {
+    Host.call("arm", "")
+    TestRun.start()
+    Host.call("park", "")
+  }
+}
+`,
+          },
+        ],
+        methods: {
+          // Stop as soon as the program's host has put its presenter in
+          // place: while it boots (or, on a fast host, once it runs and the
+          // test is parked).
+          arm: () => {
+            const poll = setInterval(() => {
+              if (windowPresenter() === page) return;
+              clearInterval(poll);
+              installedAtStop = true;
+              handle!.stop();
+            }, 1);
+            return null;
+          },
+          park: () => new Promise(() => {}),
+        },
+        onResult: (r) => results.push(r),
+      });
+      await handle.done;
+      expect(results).toEqual([]);
+      expect(installedAtStop).toBe(true);
+      // The next run's program boots and ends cleanly on the same page.
+      const { results: next } = await (async () => {
+        const out: TestResult[] = [];
+        await runTests({
+          project: sample("tic-tac-toe.wrench"),
+          files: [
+            {
+              id: "u",
+              name: "U",
+              code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Match") } }
+`,
+            },
+          ],
+          onResult: (r) => out.push(r),
+        }).done;
+        return { results: out };
+      })();
+      expect(next.map((r) => r.status)).toEqual(["pass"]);
+      // Give the stopped boot's teardown its turn, then check the page.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(windowPresenter()).toBe(page);
+    } finally {
+      undo();
+      if (before) setWindowPresenter(before);
+    }
   }, 20000);
 
   test("afterEach after a failure still sees the test's fakes; the next test starts clean", async () => {

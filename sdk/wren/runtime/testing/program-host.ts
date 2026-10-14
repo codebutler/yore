@@ -124,6 +124,16 @@ let nextRecordingSurface = 1_000_000;
  *  windows it shows are told from other programs'. */
 let nextHost = 0;
 
+/** Each ended host's presenter → the presenter it had saved. Hosts may end
+ *  in any order (a boot that outlives its test ends after the next test's
+ *  host started), so a presenter saved by a live host may have ended since:
+ *  restoring or forwarding goes through to the first one still live. */
+const endedPresenters = new WeakMap<WindowPresenter, WindowPresenter | null>();
+function livePresenter(p: WindowPresenter | null): WindowPresenter | null {
+  while (p && endedPresenters.has(p)) p = endedPresenters.get(p)!;
+  return p;
+}
+
 export interface TestRunOptions {
   /** Input and arguments for a terminal project under the in-memory runner. */
   readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
@@ -326,6 +336,13 @@ export interface ProgramHostOptions extends TestRunOptions {
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
+  /** The program's lifetime: aborting it ends the host — one still booting
+   *  tears down as soon as it can (a startup parked in a host call at
+   *  once) and its start rejects; one already running is disposed. A
+   *  main-thread VM parked in a host call keeps the page's main-thread Wren
+   *  busy even after it is disposed: give a worker `thread` where a boot may
+   *  be abandoned (the test runner does). */
+  readonly signal?: AbortSignal;
 }
 
 /** The host's VM, its output and errors captured. */
@@ -410,6 +427,10 @@ export async function startProgramHost(
   );
   if (resolved.problems.length)
     throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
+  const signal = opts.signal;
+  const stoppedError = () => new Error("the program was ended before it started");
+  // Ended before anything is in place: nothing to undo.
+  if (signal?.aborted) throw stoppedError();
   const libraryUnits = libraryControlsOf(resolved);
   const types = projectControls(p, libraryUnits);
   const all = new Map<string, TestControl>();
@@ -1118,13 +1139,14 @@ export async function startProgramHost(
   // earlier host's) keeps every other program's, and is put back when the
   // host goes. With none (a bun test) the host takes every window, as the
   // only desktop there is.
-  const pagePresenter = windowPresenter();
+  const pagePresenter = livePresenter(windowPresenter());
   let ended = false;
   const presenter: WindowPresenter = {
     present(window, request) {
-      if (ended || (pagePresenter && request.program?.app !== programApp)) {
-        if (!pagePresenter) throw new Error("there is no desktop to show the window on");
-        pagePresenter.present(window, request);
+      const page = livePresenter(pagePresenter);
+      if (ended || (page && request.program?.app !== programApp)) {
+        if (!page) throw new Error("there is no desktop to show the window on");
+        page.present(window, request);
         return;
       }
       const renderer = new RecordingRenderer();
@@ -1136,20 +1158,31 @@ export async function startProgramHost(
     },
     titleMenu(window, menu) {
       if (windows.some((w) => w.window === window)) return;
-      pagePresenter?.titleMenu?.(window, menu);
+      livePresenter(pagePresenter)?.titleMenu?.(window, menu);
     },
   };
   const unsetPresenter = setWindowPresenter(presenter);
-  /** Undo everything the host put in place: its timers, its presenter, its VM. */
-  async function teardown(): Promise<void> {
-    ended = true;
-    fakes.timers.detach(timerHost);
-    if (windowPresenter() === presenter) {
-      if (pagePresenter) setWindowPresenter(pagePresenter);
-      else unsetPresenter();
-    }
-    await vm.dispose();
-  }
+  /** Undo everything the host put in place: its timers, its presenter, its
+   *  VM. Once, however often it is asked (dispose, an abort, a failed boot). */
+  let tearingDown: Promise<void> | null = null;
+  const teardown = (): Promise<void> =>
+    (tearingDown ??= (async () => {
+      ended = true;
+      fakes.timers.detach(timerHost);
+      // Never reinstate an ended host's presenter: go through to a live one.
+      endedPresenters.set(presenter, pagePresenter);
+      if (windowPresenter() === presenter) {
+        const page = livePresenter(pagePresenter);
+        if (page) setWindowPresenter(page);
+        else unsetPresenter();
+      }
+      await vm.dispose();
+    })());
+  // Aborted while booting, a startup interpret parked in a host call never
+  // comes back: disposing the VM ends it (its interpret rejects).
+  const onAbort = () => void teardown().catch(() => {});
+  signal?.addEventListener("abort", onAbort, { once: true });
+  if (signal?.aborted) onAbort();
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
   let nextSerial: number | undefined;
@@ -1373,12 +1406,24 @@ export async function startProgramHost(
       },
     })),
   };
+  /** A boot step, or the abort: a step parked in a host call need not come
+   *  back for an aborted start to end (whatever thread the VM is on). */
+  const untilEnded = <T>(step: Promise<T>): Promise<T> =>
+    signal
+      ? Promise.race([
+          step,
+          new Promise<never>((_, reject) => {
+            if (signal.aborted) reject(stoppedError());
+            else signal.addEventListener("abort", () => reject(stoppedError()), { once: true });
+          }),
+        ])
+      : step;
   // A project that fails to compile, boot or start leaves nothing behind.
   let startupName: string | null;
   try {
     const source = projectSource(runnable);
     prefixLines = source.prefixLines;
-    const compiled = await vm.interpret(source.source);
+    const compiled = await untilEnded(vm.interpret(source.source));
     if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
     const boot: BootForm[] = p.forms.map((f) => {
       const cls = findClass(outline(f.doc.code), f.doc.form.name);
@@ -1394,9 +1439,11 @@ export async function startProgramHost(
     });
     if (
       (verbs.size || exportMethods.size) &&
-      (await vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
-        library: true,
-      })) !== 0
+      (await untilEnded(
+        vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
+          library: true,
+        }),
+      )) !== 0
     )
       throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
     const partBoot = p.userControls.map((u) => ({
@@ -1406,24 +1453,27 @@ export async function startProgramHost(
         (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
       ),
     }));
-    if ((await vm.interpret(bootSource(boot, partBoot), { library: true })) !== 0)
+    if ((await untilEnded(vm.interpret(bootSource(boot, partBoot), { library: true }))) !== 0)
       throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
-    const started = await vm.interpret(
-      startSource(startFormId === null ? "main" : { form: startFormId }),
-      { library: true, ...(stepInto ? { debug: true, stepInto: true } : {}) },
+    const started = await untilEnded(
+      vm.interpret(startSource(startFormId === null ? "main" : { form: startFormId }), {
+        library: true,
+        ...(stepInto ? { debug: true, stepInto: true } : {}),
+      }),
     );
     if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
     // What the startup queued (a UserControl's Changed raised in a Load) runs
     // after it, as runtime.ts's queue delivers it.
-    const queued = await settled();
+    const queued = await untilEnded(settled());
     if (queued !== 0) throw new Error(`a startup event failed: ${JSON.stringify(vm.errors())}`);
     // The form it started with, before anything else is shown or closed
     // (none: a program with no forms).
     const startId = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]?.id;
     startupName = startId === undefined ? null : forms.get(startId)!.doc.form.name;
+    if (signal?.aborted) throw stoppedError();
   } catch (e) {
     await teardown();
-    throw e;
+    throw signal?.aborted ? stoppedError() : e;
   }
 
   // `Form` with no form named is the startup form (a one-form sample's).

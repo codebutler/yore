@@ -547,24 +547,34 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  program already running. One form is one driver (createFormDriver),
    *  so one TestForm handle. */
   function testScope(fakes: Fakes, budgetMs: number): TestScope {
+    // The program's lifetime is the test's: ending the scope ends a program
+    // still booting too (its start rejects), so nothing it put in place —
+    // its VM, its timer host, its window presenter — outlives the test.
+    const lifetime = new AbortController();
     let booting: Promise<ProgramHost> | null = null;
-    let program: ProgramHost | null = null;
-    let ended = false;
     let disposing: Promise<void> | null = null;
     const boot = (form?: string): Promise<ProgramHost> =>
       (booting ??= startProgramHost(opts.project, {
         fakes,
         thread: "worker",
+        signal: lifetime.signal,
         ...(opts.file ? { file: opts.file } : {}),
         ...(opts.libraries ? { libraries: opts.libraries } : {}),
         ...(form !== undefined ? { startup: { form } } : {}),
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
-      }).then((host) => {
-        program = host;
-        // The test ended (timed out, stopped) while it booted.
-        if (ended) void host.dispose().catch(() => {});
-        return host;
       }));
+    /** The program gone (bounded: a teardown that hangs does not hold the run). */
+    const ended = async (program: Promise<ProgramHost>): Promise<void> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        program.then(
+          (host) => host.dispose(),
+          () => {},
+        ),
+        new Promise<void>((resolve) => (timer = setTimeout(resolve, END_ACK_FLOOR_MS))),
+      ]);
+      clearTimeout(timer);
+    };
     const context: TestingContext = {
       fakes,
       async start(): Promise<FormDriver> {
@@ -578,11 +588,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     };
     return {
       context,
-      // A boot still in flight is not waited for (it may never finish): it
-      // ends itself when it does.
       dispose() {
-        ended = true;
-        return (disposing ??= program ? program.dispose().catch(() => {}) : Promise.resolve());
+        lifetime.abort();
+        // Ended either way: a running program is disposed by the abort, a
+        // booting one tears down at its next step. Waited for (bounded), so
+        // the next test starts on a clean desktop.
+        return (disposing ??= booting ? ended(booting) : Promise.resolve());
       },
     };
   }

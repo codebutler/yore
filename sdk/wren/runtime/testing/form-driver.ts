@@ -46,7 +46,11 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
    *  is the program's own runtime error, named by what the test did. */
   async function act(what: string, step: () => Promise<number>): Promise<void> {
     const before = host.vm.errors().length;
-    const rc = (await step()) || (await host.settled());
+    // Settled either way: what a failing handler queued lands before the
+    // failure reaches the test (and its afterEach).
+    const stepped = await step();
+    const queued = await host.settled();
+    const rc = stepped || queued;
     if (rc === 0) return;
     const added = host.vm.errors().slice(before);
     const runtime = added.filter((e) => e.type === 1);

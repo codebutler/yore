@@ -546,7 +546,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  it boots a fresh one); `TestRun.open(name)` boots it with that form as
    *  the startup, or shows that form on the program already running. One
    *  form is one driver (createFormDriver), so one TestForm handle. A
-   *  program ends when a step closes its last form and window: its timers
+   *  program ends when a step leaves no form loaded and no window open: its timers
    *  stop at once (`endWhenClosed`), its host goes at the next boot. */
   function testScope(fakes: Fakes, budgetMs: number): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
@@ -579,7 +579,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       clearTimeout(timer);
     };
     /** The program running now: null when none was booted, or the one
-     *  booted has ended (its user closed every form and window), which is
+     *  booted has ended (no form left loaded, no window open), which is
      *  disposed so the next boot starts a fresh one. */
     const running = async (): Promise<ProgramHost | null> => {
       if (booting === null) return null;

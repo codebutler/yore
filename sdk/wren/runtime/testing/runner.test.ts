@@ -1090,3 +1090,39 @@ Testie.test("Keys") {|it|
   );
   expect(pressed.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
 }, 20000);
+
+test("a hidden form that is still loaded keeps its program and timers running", async () => {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    name: "hide",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+  hide_Click() { this.hide() }
+}
+`,
+  );
+  const results = await runWren(
+    wireByName(replaceForm(p, "f_1", doc)),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Hidden") {|it|
+  it.should("keep running") {
+    var f = TestRun.start()
+    f.click("hide")
+    Expect.value(f.shown).toBe(false)
+    Fake.clock.advance(500)
+    Expect.value(Fake.files.exists("/Home/tick.txt")).toBe(true)
+    Expect.value(TestRun.start()).toBe(f)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 20000);

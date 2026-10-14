@@ -337,7 +337,7 @@ export interface ProgramHostOptions extends TestRunOptions {
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
   /** End the program, as runtime.ts does, once a step leaves it with no
-   *  form shown and no window open (`hasEnded`): its timers stop then, so a
+   *  form loaded and no window open (`hasEnded`): its timers stop then, so a
    *  closed program does nothing further. Off by default: a test of a
    *  program that never shows a window still runs its timers. */
   readonly endWhenClosed?: boolean;
@@ -403,8 +403,9 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
    *  and stays closed (the program's own close request does not run); then
    *  settle what is queued. */
   closeWindow(index: number): Promise<number>;
-  /** Whether the program has ended for its user: no form shown and no
-   *  window code showed still open. */
+  /** Whether the program has ended (runtime.ts's rule): no form left
+   *  loaded and no window code showed still open. A hidden form that is
+   *  still loaded keeps it running. */
   hasEnded(): boolean;
   /** End the program: the VM, its timers, its window presenter. */
   dispose(): Promise<void>;
@@ -1161,9 +1162,10 @@ export async function startProgramHost(
     const shown = windows[index];
     return !!shown && !shown.closed && shown.window.isVisible();
   };
-  /** No form shown and no window code showed still open. */
-  const hasEnded = (): boolean => visible.size === 0 && !windows.some((_, i) => windowOpen(i));
-  /** Started: from here a step that closes the last form and window ends
+  /** No form left loaded and no window code showed still open. */
+  const hasEnded = (): boolean => loaded.size === 0 && !windows.some((_, i) => windowOpen(i));
+  /** Started: from here a step that unloads the last form and closes the
+   *  last window ends
    *  the program (`endWhenClosed`). */
   let booted = false;
   // Only this program's windows: the page's presenter (the desktop's, or an
@@ -1418,7 +1420,7 @@ export async function startProgramHost(
       const done = await Promise.all(runs.splice(0));
       rc ||= done.find((r) => r !== 0) ?? 0;
     }
-    // What just settled closed the last form and window: the program has
+    // What just settled unloaded the last form and closed the last window: the program has
     // ended, and nothing it armed fires again (detach is idempotent).
     if (opts.endWhenClosed && booted && hasEnded()) fakes.timers.detach(timerHost);
     return rc;

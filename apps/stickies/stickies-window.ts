@@ -15,7 +15,7 @@
 // app layer.
 
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
@@ -194,9 +194,8 @@ export interface StickyWindowHandlers {
 // Wires the per-window DOM listeners dom-host.js used to drive via
 // MutationObserver: geometry changes come from the platform window handle's
 // `onGeometryChange` (announced by the frame at the end of a drag/resize —
-// sdk/gui/window-surface.ts), and the active-class flip is detected by
-// diffing on the shared TOPIC_WINDOWS_CHANGED bus topic (fired on every
-// focus/minimize/etc. change) instead of a per-window MutationObserver.
+// sdk/gui/window-surface.ts), and the active flip from the window's own
+// `onActiveChange` instead of a per-window MutationObserver.
 // Returns an unwire function.
 export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHandlers): () => void {
   // The window's frame right-click: where it landed, and `preventDefault()`
@@ -213,17 +212,17 @@ export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHand
     if (wired) handlers.onGeomChange();
   });
 
-  let wasActive = winEl.isActive();
-  const offWindowsChanged = busOn(TOPIC_WINDOWS_CHANGED, () => {
-    const isActive = winEl.isActive();
-    if (isActive === wasActive) return;
-    wasActive = isActive;
-    handlers.onActiveChange(isActive);
+  // The window's own active flip. TOPIC_WINDOWS_CHANGED is emitted when the
+  // window LIST changes (a window registered or went), not on activation:
+  // diffing on it caught the flip only when another registration happened to
+  // follow, which it did under the DOM renderer and never under Skia — there
+  // the sticky stayed at its resting rect, 14px short (TITLEBAR_H).
+  winEl.onActiveChange((isActive) => {
+    if (wired) handlers.onActiveChange(isActive);
   });
 
   return () => {
     wired = false;
-    offWindowsChanged();
   };
 }
 

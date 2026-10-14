@@ -1,0 +1,47 @@
+shell/desktop/blueprint.ts
+  s_00cb52e9e27027::t_83f4a2bfd74f82 19-21,29,31,71-74,76-78,80-85,88-90,92-105,107-108,113-125,128,136,142-144,147,152-155,161,165,168,188-189,201-209,213-214,218-219
+apps/settings-display/help.md
+  s_00cb52e9e27027::t_02f690160b13b8 18-24
+sdk/system/appearance/internal/desktop-picture.ts
+  s_00cb52e9e27027::t_41117f0aa44f1c 2-3,18,20,22-23,28-36,57,59-60,79,83-87,90-109,112,120
+blog/2026-10-14-desktop-pictures.md
+  s_00cb52e9e27027::t_1942e298e1a8ed 10-11
+  s_00cb52e9e27027::t_02f690160b13b8 131-153
+sdk/wren/generated/system/appearance/host.ts
+  s_00cb52e9e27027::t_0f450765a808df 41-43,47-49
+CLAUDE.md
+  s_00cb52e9e27027::t_02f690160b13b8 96
+apps/settings-display/view.ts
+  s_00cb52e9e27027::t_3a927c15e4358b 47-48,82-83,90-92,97,99-160,172-176,185-188,193-194,197-200,211-217,231-240,247
+  s_00cb52e9e27027::t_3668fde07c6afb 208
+  s_00cb52e9e27027::t_0f450765a808df 177-184,241-243
+docs/wren/declarations/system/appearance.wren
+  s_00cb52e9e27027::t_0f450765a808df 79-83,86-89,140-141,143-144,147-148
+  s_00cb52e9e27027::t_bdf2f7e439f3cc 149
+sdk/system/appearance/internal/desktop-picture.test.ts
+  s_00cb52e9e27027::t_0f450765a808df 2,40-58
+docs/wren/SIGNATURES.md
+  s_00cb52e9e27027::t_0f450765a808df 6021-6023,6054,6056-6057
+sdk/system/appearance.ts
+  s_00cb52e9e27027::t_41117f0aa44f1c 62,64,73-74
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_00cb52e9e27027::t_0f450765a808df 22-25,114-118,122-128,134
+sdk/wren/generated/system/appearance/DesktopPicture.ts
+  s_00cb52e9e27027::t_0f450765a808df 10,12-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "262559503abf6ef53e5cd5fa1116b116b645a4c8",
+  "prompts": {},
+  "sessions": {
+    "s_00cb52e9e27027": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affd108-ed89-4a14-96c9-068ede9d2071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

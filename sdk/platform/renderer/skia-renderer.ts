@@ -2313,6 +2313,23 @@ export class SkiaWidgetRenderer
       if (id !== null) tree.inputs.observeFocus({ id, focused: true });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
         return "rejected";
+    } else if (id !== null && tree.inputs.editingFocused?.(id) === false) {
+      // The tree kept this widget focused while another root held the
+      // desktop's focus (a dialog, another window): focusing it again takes
+      // the desktop's focus back, and its text input with it.
+      tree.editingHost?.textInput(
+        tree.isEditor(id)
+          ? tree.editorCaret(id)
+          : tree.isRichText(id)
+            ? tree.richCaret(id)
+            : tree.isTerminal(id)
+              ? tree.editorFrame(id, tree.terminal(id).caret)
+              : null,
+        tree.isEditor(id) || tree.isRichText(id) || tree.isTerminal(id),
+      );
+      tree.inputs.observeFocus({ id, focused: true });
+      if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
+        return "rejected";
     }
     return "confirmed";
   }

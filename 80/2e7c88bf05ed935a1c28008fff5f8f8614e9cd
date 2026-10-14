@@ -1,0 +1,41 @@
+sdk/platform/renderer/widget-defaults.test.ts
+  s_6e14a536df9991::t_ef2d3faaab79eb 219-222,228-229,235-236,242,249-256
+docs/wren/declarations/gui/bars.wren
+  s_6e14a536df9991::t_fcbf01e0e41085 27,146,150,176,179
+sdk/gui/internal/widgets/segmented.ts
+  s_6e14a536df9991::t_9eb7ec691d30c3 253
+  s_6e14a536df9991::t_3d4a2ee0d45359 3,20,23,48,249-251
+apps/tasks/tasks.wap
+  s_6e14a536df9991::t_a1515d13639c10 140,150,212
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_6e14a536df9991::t_fcbf01e0e41085 35-37,48,71,78
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_6e14a536df9991::t_606ea019e90933 402-404,406
+sdk/gui/internal/widgets/segmented.test.ts
+  s_6e14a536df9991::t_9eefed1270cba7 33-43
+sdk/platform/renderer/widget-defaults.ts
+  s_6e14a536df9991::t_b49f7a07f76cd0 289-300,314,328-329
+docs/wren/SIGNATURES.md
+  s_6e14a536df9991::t_fcbf01e0e41085 55-56,63-64
+sdk/platform/renderer/scene-layout.test.ts
+  s_6e14a536df9991::t_df6724e992d19b 166,169-170,175-176
+sdk/wren/generated/designer/Segmented.ts
+  s_6e14a536df9991::t_fcbf01e0e41085 208-210
+  s_6e14a536df9991::t_8122c843117b8d 207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "802e7c88bf05ed935a1c28008fff5f8f8614e9cd",
+  "prompts": {},
+  "sessions": {
+    "s_6e14a536df9991": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a130c6-346c-7111-a56a-4cc3c786401f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

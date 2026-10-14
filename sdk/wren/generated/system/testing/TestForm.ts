@@ -9,7 +9,7 @@ export const TestForm = defineClass("TestForm", {
   module: "system/testing",
   wire: "system/testing.TestForm",
   description: "One form of the running program, as a test reads and drives it.",
-  docs: '`form["name"]` is the named control\'s live widget. The drivers act as a\nuser would and wait until everything the event started has finished.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.type("entry", "milk")\n  form.click("add")\n  System.print(form["entry"].text)\n}\n```',
+  docs: '`form["name"]` is the named control\'s live widget. The drivers act as a\nuser would and wait until everything the event started has finished.\nClicking, typing into or otherwise driving a hidden or disabled control,\nor a control or key of a form that is not shown or of a program that has\nended, fails the test, naming it.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.type("entry", "milk")\n  form.click("add")\n  System.print(form["entry"].text)\n}\n```',
   props: {
     name: prop(t.string, "The form's name.", {
       readOnly: true,
@@ -42,9 +42,9 @@ export const TestForm = defineClass("TestForm", {
     type: method(
       { name: t.string, text: t.string },
       t.void,
-      "Types text into the named control, as keys pressed one after another.",
+      "Sets the named control's text to text and raises its input event once, as pasting it would.",
       {
-        docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().type("entry", "milk")\n```',
+        docs: 'It replaces what the control held (two calls leave the second text), and\nno key handlers run: drive those with `press`.\n\n```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().type("entry", "milk")\n```',
       },
     ),
     press: method(

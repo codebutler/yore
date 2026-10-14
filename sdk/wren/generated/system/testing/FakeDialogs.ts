@@ -9,7 +9,7 @@ export const FakeDialogs = defineClass("FakeDialogs", {
   wire: "system/testing.FakeDialogs",
   description:
     "The dialogs of a test: queue the answers they give, and read the messages they showed.",
-  docs: 'Answers are taken in order by the dialogs that return a choice (confirm,\nprompt, show, the colour, font and file pickers): the next one takes the\nhead of the queue when its message contains the answer\'s `match` ("" matches\nany), and a head that does not match the dialog shown fails the test. An\nalert returns nothing, so it only shows its message and never takes an\nanswer. A dialog with no answer queued fails the test.\n\n```wren\nimport "system/testing" for Fake\nFake.dialogs.answer("Delete", false)\nFake.dialogs.answer("Your name?", "Ada")\nSystem.print(Fake.dialogs.shown.count) //> 0\n```',
+  docs: 'Answers are taken in order by the dialogs that return a choice (confirm,\nprompt, show, the colour, font and file pickers): the next one takes the\nhead of the queue when its message contains the answer\'s `match` ("" matches\nany), and a head that does not match the dialog shown fails the test. An\nalert returns nothing, so it only shows its message and never takes an\nanswer. A dialog with no answer queued fails the test.\n\nThe colour, font and file pickers show no message, so only an answer\nqueued with match "" reaches them: queue `answer("", …)` for each one.\n\n```wren\nimport "system/testing" for Fake\nFake.dialogs.answer("Delete", false)\nFake.dialogs.answer("Your name?", "Ada")\nSystem.print(Fake.dialogs.shown.count) //> 0\n```',
   props: {
     shown: prop(
       t.list(t.string),

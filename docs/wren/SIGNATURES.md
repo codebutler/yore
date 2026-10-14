@@ -7172,7 +7172,7 @@ One form of the running program, as a test reads and drives it.
 - `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads the named control as its live widget; aborts when the name is absent.
 - `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
 - `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
-- `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Types text into the named control, as keys pressed one after another.
+- `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
 - `press(_)` → `system/testing.TestForm.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
 - `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
 - `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.

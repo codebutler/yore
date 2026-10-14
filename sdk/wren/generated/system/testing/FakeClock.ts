@@ -29,7 +29,7 @@ export const FakeClock = defineClass("FakeClock", {
       t.void,
       "Moves the clock on by ms milliseconds; the timers due by then fire, in order.",
       {
-        docs: '```wren\nimport "system/testing" for Fake\nFake.clock.set(0)\nFake.clock.advance(250)\nSystem.print(Fake.clock.now) //> 250\n```',
+        docs: 'A timer\'s block that fails fails the test with its error, as\n`form.advance` does.\n\n```wren\nimport "system/testing" for Fake\nFake.clock.set(0)\nFake.clock.advance(250)\nSystem.print(Fake.clock.now) //> 250\n```',
       },
     ),
   },

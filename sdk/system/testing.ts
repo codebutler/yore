@@ -115,6 +115,9 @@ const appOf = new WeakMap<FormDriver, TestApp>();
  *
  * `form["name"]` is the named control's live widget. The drivers act as a
  * user would and wait until everything the event started has finished.
+ * Clicking, typing into or otherwise driving a hidden or disabled control,
+ * or a control or key of a form that is not shown or of a program that has
+ * ended, fails the test, naming it.
  *
  * @example
  * ```wren
@@ -232,7 +235,10 @@ export class TestForm {
   }
 
   /**
-   * Types text into the named control, as keys pressed one after another.
+   * Sets the named control's text to text and raises its input event once, as pasting it would.
+   *
+   * It replaces what the control held (two calls leave the second text), and
+   * no key handlers run: drive those with `press`.
    *
    * @example
    * ```wren
@@ -669,6 +675,9 @@ export class FakeHttp {
  * alert returns nothing, so it only shows its message and never takes an
  * answer. A dialog with no answer queued fails the test.
  *
+ * The colour, font and file pickers show no message, so only an answer
+ * queued with match "" reaches them: queue `answer("", …)` for each one.
+ *
  * @example
  * ```wren
  * import "system/testing" for Fake
@@ -764,6 +773,9 @@ export class FakeClock {
 
   /**
    * Moves the clock on by ms milliseconds; the timers due by then fire, in order.
+   *
+   * A timer's block that fails fails the test with its error, as
+   * `form.advance` does.
    *
    * @example
    * ```wren

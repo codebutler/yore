@@ -42,7 +42,8 @@ class TestForm {
   // Double-clicks the named control.
   doubleClick(name as String)
 
-  // Types text into the named control, as keys pressed one after another.
+  // Sets the named control's text to text and raises its input event once, as
+  // pasting it would.
   type(name as String, text as String)
 
   // Presses a key on the form, with the modifier keys given held down.

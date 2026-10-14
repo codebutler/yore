@@ -1,0 +1,71 @@
+docs/repros/page-drop-fixture.ts
+  s_ebb24d71a69d08::t_ef4d46cd8beedd 1-11
+docs/repros/page-file-drop-browser.ts
+  s_3a0b4a77d4a2ec::t_286f206aa1a984 102-103,110,112,114-118
+  s_ebb24d71a69d08::t_53ee9889c882f5 104-109,111
+  s_ebb24d71a69d08::t_ef4d46cd8beedd 9,89
+  s_ebb24d71a69d08::t_ae6f477fd1e29f 1-8,10-49,51-54,57-69,71-88,90-101,113,119
+  s_ebb24d71a69d08::t_c080195880d911 50,55-56,70
+shell/file-manager/external-drop.ts
+  s_ebb24d71a69d08::t_fed6d4b004a650 25-26,283-286,290-294,296-301
+  s_3a0b4a77d4a2ec::t_6f2f6ed9cbd294 295
+blog/2026-10-14-dropping-files-on-page.md
+  s_3a0b4a77d4a2ec::t_be09d65a90c9bb 1-83
+scripts/native/page-file-drop-gpu.test.ts
+  s_ebb24d71a69d08::t_44578d66cb797b 46,48
+  s_3a0b4a77d4a2ec::t_2a03d959e794e9 83,85-89,91-93
+  s_3a0b4a77d4a2ec::t_286f206aa1a984 8-45,47,49-77,79-80,90
+  s_3a0b4a77d4a2ec::t_6830fde689f216 84
+  s_3a0b4a77d4a2ec::t_49254821733128 78
+  s_3a0b4a77d4a2ec::t_b4a13b7f759411 1-7,81-82,94-99
+sdk/gui/internal/rich-text/session.test.ts
+  s_3a0b4a77d4a2ec::t_9f5b501a9e5cc4 630-642
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_ebb24d71a69d08::t_28399598d389bb 738-778
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_0d9daf3043a55b 63-67,4305-4346,4381-4382,4403
+sdk/gui/internal/drag-drop.ts
+  s_ebb24d71a69d08::t_093f86877d8a42 12-13,38,131-133,139-148
+docs/repros/page-editing.mjs
+  s_ebb24d71a69d08::t_ef4d46cd8beedd 67-70,73
+  s_ebb24d71a69d08::t_ae6f477fd1e29f 59-66,71-72,74-75,78-94
+  s_ebb24d71a69d08::t_e665f956fbb514 76-77
+sdk/gui/internal/external-file-host.ts
+  s_ebb24d71a69d08::t_093f86877d8a42 1-30
+sdk/gui/internal/rich-text/document.ts
+  s_ebb24d71a69d08::t_fb93bea2971258 2,393-398
+apps/filer/filer-window.ts
+  s_3a0b4a77d4a2ec::t_91a4abbd47abdd 116-117,129,383,392,548
+apps/filer/index.ts
+  s_3a0b4a77d4a2ec::t_1d95a46af54925 42-44,50,56-57
+apps/filer/manifest.ts
+  s_3a0b4a77d4a2ec::t_217bb239887e17 13-14
+scripts/native/page-journey.ts
+  s_3a0b4a77d4a2ec::t_7c3c30b0e1d540 71-72,77-79
+sdk/platform/renderer/skia-renderer.ts
+  s_3a0b4a77d4a2ec::t_1c6ac750c593e1 2462-2470
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e534c798dd3e33b7d9796a5fa58f9b3ac2304b67",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

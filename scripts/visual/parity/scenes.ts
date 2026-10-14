@@ -74,6 +74,15 @@ const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 const REFUSAL_CODE = "ERR_SKIA_CAPABILITY_UNSUPPORTED";
 const REFUSAL_TITLE = "Can't show this window";
 
+/** The RNG seed a scene starts from: the same on every renderer, different
+ * between scenes (a shared seed repeats `randomUUID`s across scenes, and the
+ * stores that persist between them reject the duplicate ids). */
+export function sceneSeed(name: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const apps = () => import("../../../sdk/system/apps.ts");

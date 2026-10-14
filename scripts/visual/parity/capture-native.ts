@@ -7,6 +7,11 @@
 // screenshot per scene and crops each window out of it. With no reload between
 // scenes, cleanupScene() closes everything a scene opened.
 //
+// One process hosts one desktop, and an app can take the desktop down. So the
+// script supervises: each child process runs scenes until it finishes or its
+// desktop dies; the scene it died in is recorded as a crash and a fresh child
+// resumes after it.
+//
 //   bun scripts/visual/parity/capture-native.ts --out DIR [--scenes all|a,b] \
 //     [--library PATH]
 //
@@ -14,7 +19,7 @@
 // Skia cache once per docs/native-desktop-manual.md; the FFI library itself is
 // recompiled here whenever this checkout's native inputs changed.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -87,135 +92,213 @@ function pinDeterminism() {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const reseed = pinDeterminism();
 const out = resolve(args.out);
 mkdirSync(out, { recursive: true });
-if (process.platform !== "darwin" || process.arch !== "arm64")
-  throw new Error("The native capture needs macOS arm64 (Metal)");
-// The launcher's own build step: a library compiled from another checkout
-// fails to bind (missing symbols) or, worse, draws an older renderer.
-const library =
-  args.library ||
-  (
-    await (
-      await import("../../native/prepare-native-desktop-library.mjs")
-    ).prepareNativeDesktopLibrary(
-      (
-        await import("../../native/native-desktop-manual-launch.mjs")
-      ).parseNativeDesktopManualArguments([], homedir()),
-      resolve(import.meta.dir, "../../.."),
-    )
-  ).library.path;
-
-const { createNativeStorage, startNativeDesktop } = await import("../../native/desktop.ts");
-const { cropPng, deviceRect, dominantShare, readPng, writePng } = await import("./images.mjs");
-
-const profile = mkdtempSync(join(tmpdir(), "yore-parity-native-"));
-const storage = createNativeStorage(profile);
-storage.local.set("yore.welcome.disabled", "1");
-storage.local.set("yore.saver.disabled", "1");
-storage.local.set("yore.boot.mobileWarningDismissed", "1");
-storage.dispose();
-
-const desktop = await startNativeDesktop({
-  library,
-  profile,
-  bootUser: args.user || "Eric",
-  width: WIDTH,
-  height: HEIGHT,
-  osPreferences: { dark: false, reducedMotion: true },
-});
-const manifest: {
+const manifestPath = join(out, "manifest.json");
+const currentPath = join(out, ".current-scene");
+type Manifest = {
   schemaVersion: number;
   renderer: string;
   backend: string;
   viewport: { width: number; height: number };
   scale: number | null;
-  scenes: Record<string, unknown>;
-} = {
-  schemaVersion: 1,
-  renderer: "native-skia",
-  backend: "metal",
-  viewport: { width: WIDTH, height: HEIGHT },
-  scale: null,
-  scenes: {},
+  scenes: Record<string, Record<string, unknown>>;
 };
-const writeManifest = () =>
-  writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+const readManifest = (): Manifest =>
+  existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, "utf8"))
+    : {
+        schemaVersion: 1,
+        renderer: "native-skia",
+        backend: "metal",
+        viewport: { width: WIDTH, height: HEIGHT },
+        scale: null,
+        scenes: {},
+      };
+const writeManifest = (manifest: Manifest) =>
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 
-const errors: string[] = [];
-const onError = (error: unknown) =>
-  errors.push(error instanceof Error ? error.stack || error.message : String(error));
-process.on("unhandledRejection", onError);
+if (args.child) await child();
+else await supervise();
 
-try {
-  await desktop.ready;
-  await Bun.sleep(1000);
-  const identity = await import("../../../sdk/system/neighbors/identity.ts");
-  await identity.setHostname("VISUAL-PC");
-  const probe = await import("./scenes.ts");
-  const catalog = await probe.sceneCatalog();
-  const wanted =
-    !args.scenes || args.scenes === "all"
-      ? null
-      : new Set(args.scenes.split(",").map((s) => s.trim()));
-  const scenes = catalog.filter((scene) => !wanted || wanted.has(scene.name));
-
-  for (const [index, scene] of scenes.entries()) {
-    process.stdout.write(`[native-skia] ${index + 1}/${scenes.length} ${scene.name} … `);
-    errors.length = 0;
-    reseed(1);
-    let record: Record<string, unknown>;
-    try {
-      const result = await Promise.race([
-        probe.runScene(scene.name),
-        Bun.sleep(90_000).then(() => {
-          throw new Error("scene timed out after 90s");
-        }),
-      ]);
-      const desktopFile = `${scene.name}__desktop.png`;
-      const bytes = desktop.renderer.screenshot();
-      writeFileSync(join(out, desktopFile), bytes);
-      const image = readPng(Buffer.from(bytes));
-      const scale = image.width / WIDTH;
-      manifest.scale ??= scale;
-      if (scale !== manifest.scale) throw new Error(`capture scale changed: ${scale}`);
-      const windows = result.windows.map((win) => {
-        const rect = deviceRect(win.frame, scale, image);
-        const crop = cropPng(image, rect);
-        const file = `${win.key}.png`;
-        writeFileSync(join(out, file), writePng(crop));
-        return { ...win, file, deviceRect: rect, suspect: dominantShare(crop) > 0.97 };
-      });
-      record = { ...result, windows, desktop: desktopFile, pageErrors: [...errors] };
-    } catch (error) {
-      record = {
-        name: scene.name,
-        mode: scene.mode,
+async function supervise() {
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw new Error("The native capture needs macOS arm64 (Metal)");
+  // The launcher's own build step: a library compiled from another checkout
+  // fails to bind (missing symbols) or, worse, draws an older renderer.
+  const library =
+    args.library ||
+    (
+      await (
+        await import("../../native/prepare-native-desktop-library.mjs")
+      ).prepareNativeDesktopLibrary(
+        (
+          await import("../../native/native-desktop-manual-launch.mjs")
+        ).parseNativeDesktopManualArguments([], homedir()),
+        resolve(import.meta.dir, "../../.."),
+      )
+    ).library.path;
+  rmSync(manifestPath, { force: true });
+  rmSync(currentPath, { force: true });
+  let after = "";
+  for (let restarts = 0; restarts < 40; restarts++) {
+    const command = [process.execPath, import.meta.path, "--child", "1", "--out", out];
+    command.push("--library", library, "--scenes", args.scenes || "all");
+    if (args.user) command.push("--user", args.user);
+    if (after) command.push("--after", after);
+    const proc = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
+    const exit = await proc.exited;
+    if (exit === 0) {
+      rmSync(currentPath, { force: true });
+      return;
+    }
+    if (!existsSync(currentPath))
+      throw new Error(`the native desktop failed before its first scene (exit ${exit})`);
+    const crashed = readFileSync(currentPath, "utf8").trim();
+    rmSync(currentPath, { force: true });
+    const manifest = readManifest();
+    const record = manifest.scenes[crashed];
+    if (!record || record.status === "ok")
+      manifest.scenes[crashed] = {
+        ...(record ?? { name: crashed, windows: [], volatile: false }),
         status: "error",
         windows: [],
-        volatile: Boolean(scene.volatile),
-        error: error instanceof Error ? error.message : String(error),
+        error: `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
       };
-    }
-    try {
-      const { stragglers } = await probe.cleanupScene(scene.name);
-      if (stragglers.length) record.stragglers = stragglers;
-    } catch (error) {
-      record.cleanupError = error instanceof Error ? error.message : String(error);
-    }
-    manifest.scenes[scene.name] = record;
-    console.log(
-      record.status === "ok"
-        ? `${(record.windows as unknown[]).length} window(s)`
-        : `${record.status}${record.error ? `: ${String(record.error).split("\n")[0]}` : ""}`,
-    );
-    writeManifest();
+    writeManifest(manifest);
+    console.log(`[native-skia] desktop died in ${crashed}; restarting after it`);
+    after = crashed;
   }
-} finally {
-  writeManifest();
-  await desktop.dispose();
-  await desktop.closed;
-  rmSync(profile, { recursive: true, force: true });
+  throw new Error("the native desktop died too many times; giving up");
 }
-process.exit(0);
+
+async function child() {
+  const reseed = pinDeterminism();
+  const { createNativeStorage, startNativeDesktop } = await import("../../native/desktop.ts");
+  const { cropPng, deviceRect, dominantShare, readPng, writePng } = await import("./images.mjs");
+
+  const profile = mkdtempSync(join(tmpdir(), "yore-parity-native-"));
+  const storage = createNativeStorage(profile);
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.local.set("yore.boot.mobileWarningDismissed", "1");
+  storage.dispose();
+
+  const desktop = await startNativeDesktop({
+    library: args.library!,
+    profile,
+    bootUser: args.user || "Eric",
+    width: WIDTH,
+    height: HEIGHT,
+    osPreferences: { dark: false, reducedMotion: true },
+  });
+  let alive = true;
+  void desktop.closed.then(
+    () => (alive = false),
+    () => (alive = false),
+  );
+  const manifest = readManifest();
+  const errors: string[] = [];
+  const onError = (error: unknown) =>
+    errors.push(error instanceof Error ? error.stack || error.message : String(error));
+  process.on("unhandledRejection", onError);
+  let died = false;
+
+  try {
+    await desktop.ready;
+    await Bun.sleep(1000);
+    const identity = await import("../../../sdk/system/neighbors/identity.ts");
+    await identity.setHostname("VISUAL-PC");
+    const probe = await import("./scenes.ts");
+    const catalog = await probe.sceneCatalog();
+    const wanted =
+      !args.scenes || args.scenes === "all"
+        ? null
+        : new Set(args.scenes.split(",").map((s) => s.trim()));
+    const all = catalog.filter((scene) => !wanted || wanted.has(scene.name));
+    const scenes = args.after ? all.slice(all.findIndex((s) => s.name === args.after) + 1) : all;
+    const offset = all.length - scenes.length;
+
+    for (const [index, scene] of scenes.entries()) {
+      process.stdout.write(`[native-skia] ${offset + index + 1}/${all.length} ${scene.name} … `);
+      writeFileSync(currentPath, scene.name);
+      errors.length = 0;
+      reseed(probe.sceneSeed(scene.name));
+      let record: Record<string, unknown>;
+      try {
+        const result = await Promise.race([
+          probe.runScene(scene.name),
+          Bun.sleep(90_000).then(() => {
+            throw new Error("scene timed out after 90s");
+          }),
+        ]);
+        const desktopFile = `${scene.name}__desktop.png`;
+        const bytes = desktop.renderer.screenshot();
+        writeFileSync(join(out, desktopFile), bytes);
+        const image = readPng(Buffer.from(bytes));
+        const scale = image.width / WIDTH;
+        manifest.scale ??= scale;
+        if (scale !== manifest.scale) throw new Error(`capture scale changed: ${scale}`);
+        const windows = result.windows.map((win) => {
+          const rect = deviceRect(win.frame, scale, image);
+          const crop = cropPng(image, rect);
+          const file = `${win.key}.png`;
+          writeFileSync(join(out, file), writePng(crop));
+          return { ...win, file, deviceRect: rect, suspect: dominantShare(crop) > 0.97 };
+        });
+        record = { ...result, windows, desktop: desktopFile, pageErrors: [...errors] };
+      } catch (error) {
+        record = {
+          name: scene.name,
+          mode: scene.mode,
+          status: "error",
+          windows: [],
+          volatile: Boolean(scene.volatile),
+          error: error instanceof Error ? error.message : String(error),
+          pageErrors: [...errors],
+        };
+      }
+      if (alive) {
+        try {
+          const { stragglers } = await probe.cleanupScene(scene.name);
+          if (stragglers.length) record.stragglers = stragglers;
+        } catch (error) {
+          record.cleanupError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      // A desktop that tore itself down answers every later scene with
+      // nonsense ("unknown scene", "window system is not initialized").
+      // Record the crash against this scene and let the supervisor restart.
+      let registryUp = false;
+      try {
+        registryUp = alive && (await probe.sceneCatalog()).length > 0;
+      } catch {}
+      if (!registryUp) {
+        died = true;
+        record = {
+          ...record,
+          status: "error",
+          windows: [],
+          error: `the native desktop died during this scene${errors.length ? `: ${errors[0]!.split("\n")[0]}` : ""}`,
+        };
+      }
+      manifest.scenes[scene.name] = record;
+      writeManifest(manifest);
+      console.log(
+        record.status === "ok"
+          ? `${(record.windows as unknown[]).length} window(s)`
+          : `${record.status}${record.error ? `: ${String(record.error).split("\n")[0]}` : ""}`,
+      );
+      if (died) break;
+      rmSync(currentPath, { force: true });
+    }
+  } finally {
+    writeManifest(manifest);
+    try {
+      await desktop.dispose();
+      await desktop.closed;
+    } catch {}
+    rmSync(profile, { recursive: true, force: true });
+  }
+  process.exit(died ? 3 : 0);
+}

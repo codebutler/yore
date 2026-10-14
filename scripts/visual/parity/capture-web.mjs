@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 
 import { initScript } from "../init-script.mjs";
 import { cropPng, deviceRect, dominantShare, readPng, writePng } from "./images.mjs";
+import { sceneSeed } from "./scenes.ts";
 
 const WIDTH = 1280;
 const HEIGHT = 800;
@@ -171,7 +172,7 @@ async function main() {
       try {
         if (index > 0) await boot();
         runner.evaluate(
-          `(()=>{globalThis.__pcVisualPageErrors?.splice(0);globalThis.__pcVisualReseed?.(1);return true})()`,
+          `(()=>{globalThis.__pcVisualPageErrors?.splice(0);globalThis.__pcVisualReseed?.(${sceneSeed(scene.name)});return true})()`,
         );
         const result = runner.evaluate(
           `(async()=>(await import(${JSON.stringify(PROBE)})).runScene(${JSON.stringify(scene.name)}))()`,

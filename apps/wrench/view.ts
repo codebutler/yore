@@ -311,6 +311,13 @@ export interface WrenchViewOpts {
   onTestsOnSave: (on: boolean) => void;
   /** The Tests panel's Stop: end the running test run. */
   onStopTests: () => void;
+  /** The Tests panel's review: keep the picture test row `rowId` drew as
+   *  snapshot `name` (Accept, or a new one's Keep). */
+  onAcceptSnapshot: (rowId: string, name: string) => void;
+  /** The Tests panel's review: throw that picture away (Reject). */
+  onRejectSnapshot: (rowId: string, name: string) => void;
+  /** The Tests panel's Accept All: every snapshot waiting for review. */
+  onAcceptAllSnapshots: () => void;
   /** This window's test results (the Tests panel and the ▶ marks). */
   tests: TestsModel;
   /** The Wren library (core, desktop, app classes) the language service
@@ -3665,6 +3672,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onGoTo: (file, line) => showCodeAt(file, line),
     openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
     onTestsOnSave: (on) => opts.onTestsOnSave(on),
+    onAcceptSnapshot: (row, name) => opts.onAcceptSnapshot(row.id, name),
+    onRejectSnapshot: (row, name) => opts.onRejectSnapshot(row.id, name),
+    onAcceptAllSnapshots: () => opts.onAcceptAllSnapshots(),
     runTestsKey: keyHint("run-tests"),
   });
   let problemsTimer: ReturnType<typeof setTimeout> | null = null;

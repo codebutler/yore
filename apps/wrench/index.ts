@@ -994,6 +994,9 @@ export function create() {
         );
         entry.tests.testsOnSave.set(on);
       },
+      onAcceptSnapshot: (rowId, name) => void entryOf()?.snapshots.accept(rowId, name),
+      onRejectSnapshot: (rowId, name) => void entryOf()?.snapshots.reject(rowId, name),
+      onAcceptAllSnapshots: () => void entryOf()?.snapshots.acceptAll(),
       onStopTests: () => {
         const entry = entryOf();
         if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();

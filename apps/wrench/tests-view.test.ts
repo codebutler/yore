@@ -1,0 +1,114 @@
+import { afterEach, expect, test } from "bun:test";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { root } from "../../sdk/std/signal.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
+import { Button } from "../../sdk/gui/toolkit.ts";
+import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import type { SnapshotEntry, SnapshotImage } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import { createTestsModel, rowId } from "./tests-model.ts";
+import { createTestsView } from "./tests-view.ts";
+
+let release = () => {};
+afterEach(() => release());
+
+const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+const bounds = { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 };
+const press = (id: WidgetId): Extract<WidgetEvent, { type: "press" }> => ({
+  type: "press",
+  id,
+  button: 0,
+  clientX: 4,
+  clientY: 4,
+  clickCount: 1,
+  bounds,
+  modifiers,
+});
+
+const CODE = `import "wren-testie/testie" for Testie
+Testie.test("Board") {|it, skip|
+  it.should("open") {}
+}
+`;
+
+const image = (n: number): SnapshotImage => ({
+  width: 2,
+  height: 2,
+  rgba: new Uint8Array(16).fill(n),
+  png: new Uint8Array([n]),
+});
+
+function all(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(all)];
+}
+
+function hidden(node: WidgetNode): boolean {
+  for (let n: WidgetNode | null = node; n; n = n.parent) if (n.state.layout.hidden) return true;
+  return false;
+}
+
+test("a row's snapshots are reviewed in the detail pane; Accept, Reject and Accept All reach the window", () => {
+  release = bindTestStorage(new Map());
+  const { model, view, calls, dispose } = root((dispose) => {
+    const model = createTestsModel();
+    model.begin([{ file: "t_1", name: "BoardTest", outline: testOutline(CODE) }]);
+    const calls: string[] = [];
+    const view = createTestsView({
+      model,
+      onRunAll() {},
+      onRerunFailed() {},
+      onStop() {},
+      onRunRow() {},
+      onDebugRow() {},
+      onGoTo() {},
+      openMenu() {},
+      onTestsOnSave() {},
+      runTestsKey: null,
+      onAcceptSnapshot: (row, name) => calls.push(`accept:${row.id}:${name}`),
+      onRejectSnapshot: (row, name) => calls.push(`reject:${row.id}:${name}`),
+      onAcceptAllSnapshots: () => calls.push("accept-all"),
+    });
+    return { model, view, calls, dispose };
+  });
+  // Effects run as each change lands (outside the root that built the view).
+  const renderer = new RecordingRenderer();
+  view.root.mount(renderer, "root");
+  const acceptAll = () =>
+    all(view.root).find(
+      (n) => n instanceof Button && n.state.semantics.label === "Accept All Snapshots",
+    )!;
+  expect(hidden(acceptAll())).toBe(true);
+
+  const different: SnapshotEntry = {
+    name: "opening",
+    status: "different",
+    expected: image(1),
+    actual: image(2),
+    diff: image(255),
+    differing: 4,
+  };
+  model.result({
+    file: "t_1",
+    path: ["Board", "open"],
+    status: "fail",
+    ms: 2,
+    output: [],
+    failure: { message: "differs", line: 3 },
+    snapshots: [different],
+  });
+  const id = rowId("t_1", ["Board", "open"]);
+  model.selected.set(id);
+  expect(hidden(acceptAll())).toBe(false);
+
+  const views = all(view.root).filter((n): n is ImageDiffView => n instanceof ImageDiffView);
+  expect(views).toHaveLength(1);
+  expect(views[0].getModes()).toContain("onion");
+  const button = (text: string) =>
+    all(views[0]).find((n) => n instanceof Button && n.getText() === text)!;
+  renderer.emit(press(button("Accept").id));
+  renderer.emit(press(button("Reject").id));
+  renderer.emit(press(acceptAll().id));
+  expect(calls).toEqual([`accept:${id}:opening`, `reject:${id}:opening`, "accept-all"]);
+  dispose();
+});

@@ -29,6 +29,7 @@ import {
   type DataTableRow,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
 import type { Color } from "../../sdk/std/color.ts";
 import type { TestRow, TestRowStatus, TestsModel } from "./tests-model.ts";
 
@@ -49,6 +50,12 @@ export interface TestsViewOptions {
   onTestsOnSave(on: boolean): void;
   /** Run Tests' key, as the platform spells it ("Ctrl+;"), or null. */
   runTestsKey: string | null;
+  /** Keep the picture a test drew as its snapshot `name` (a new one's Keep). */
+  onAcceptSnapshot(row: TestRow, name: string): void;
+  /** Throw away the picture a test drew for snapshot `name`. */
+  onRejectSnapshot(row: TestRow, name: string): void;
+  /** Accept every snapshot the run left for review. */
+  onAcceptAllSnapshots(): void;
 }
 
 export interface TestsView {
@@ -143,6 +150,9 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
       computed(() => !busy.get() && model.failed.get().length > 0),
     ),
     tool("stop", "Stop", () => opts.onStop()).bindEnabled(busy),
+    tool("check", "Accept All Snapshots", () => opts.onAcceptAllSnapshots()).bindVisible(
+      computed(() => model.pendingSnapshots.get() > 0),
+    ),
     new Spacer(),
     search,
   ]);
@@ -270,6 +280,39 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .gap(4)
     .children([message, stack, new Box().flexRow().child(goToLine)])
     .bindVisible(computed(() => failure.get() !== null));
+  // Each picture snapshot the test left for review: the stored picture
+  // against the one it drew (a new one alone), with Accept and Reject.
+  const snapshotsBox = new Box().flexCol().gap(10);
+  let reviewed: TestRow | null = null;
+  snapshotsBox.own(
+    effect(() => {
+      const row = selected.get();
+      if (row === reviewed) return;
+      reviewed = row;
+      const old = snapshotsBox.childNodes.slice();
+      const entries = row?.result?.snapshots ?? [];
+      snapshotsBox.replaceChildren(
+        entries.map((entry) =>
+          new Box()
+            .flexCol()
+            .gap(4)
+            .children([
+              new Text(
+                `Snapshot "${entry.name}" — ${entry.status === "new" ? "new" : "different"}`,
+              ).style("section"),
+              new ImageDiffView()
+                .value(entry)
+                .acceptLabel(entry.status === "new" ? "Keep" : "Accept")
+                .onAccept(() => row && opts.onAcceptSnapshot(row, entry.name))
+                .onReject(() => row && opts.onRejectSnapshot(row, entry.name))
+                .h(420)
+                .flexNone(),
+            ]),
+        ),
+      );
+      for (const child of old) child.dispose();
+    }),
+  );
   const notRun = new Text("Not run yet.")
     .foreground(foregroundColor(0.6))
     .bindVisible(computed(() => selected.get() !== null && !selected.get()!.result));
@@ -290,7 +333,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .minH(0)
     .minW(0)
     .scrollY()
-    .children([header, fileLine, notRun, failureBox, outputBox])
+    .children([header, fileLine, notRun, failureBox, snapshotsBox, outputBox])
     .bindVisible(computed(() => selected.get() !== null));
   const detail = new Box()
     .flexCol()

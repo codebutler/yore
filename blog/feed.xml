@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T12:53:38Z</updated>
+  <updated>2026-10-14T13:06:00Z</updated>
+  <entry>
+    <title>The Last Save Before Shutdown</title>
+    <id>2026-10-14-the-last-save-before-shutdown</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-the-last-save-before-shutdown.md"/>
+    <published>2026-10-14T13:06:00Z</published>
+    <updated>2026-10-14T13:06:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="apps"/>
+    <category term="lifecycle"/>
+    <category term="page"/>
+    <summary>Close the native desktop within 400 ms of typing in Page, and the typing was gone. The app runtime&#39;s own shutdown waits for every app to finish quitting, but something forceful got there first: the provider that registers installed apps killed them all as its session ended.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1693" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-the-last-save-before-shutdown.md"/>
+  </entry>
   <entry>
     <title>A Desktop VoiceOver Can Read</title>
     <id>2026-10-14-a-desktop-voiceover-can-read</id>

@@ -4507,18 +4507,20 @@ whole desktop. Nothing is open for Eric.
   letter-spacing shift and the doubled baseline shift, both builds); the box
   6 leftovers (tall-object caret, Find field × clear button and Find button
   pressed state, browser PDF export, browser Page printing 0.933× small,
-  native Print of non-document widgets, native shutdown closing Page's
-  editor before its last save, Skia paragraph `break-all`/`wrapAnywhere`
-  which a native Filer preview of a selected file needs).
+  native Print of non-document widgets, a pasted table landing inside the
+  current paragraph). Fixed since: native shutdown closing Page's editor
+  before its last save (#1693: the installed-apps
+  provider's session end now `retireApp`s each app — its onQuit awaited —
+  instead of `killApp`, `page-shutdown-save-gpu.test.ts`); Skia paragraph
+  long-word breaking landed in #1688 (check the native Filer preview of a
+  selected file against it).
 - **CI note (2026-10-14):** main's CI for #1677 hung in `bun run test`
   after `desktop-runtime-context.test.ts` for 1h40m (no `timeout-minutes`,
   so the default 6 hours) and blocked the single lima runner; it was
   cancelled and re-run. The PR's own run of the same tests took 3 minutes.
 - **Found outside Page, not fixed:** Tasks hangs the native desktop on
   main (the process spins a core and ignores SIGTERM after `show()`);
-  Settings ▸ Packages BSODs natively ("caches is not defined"); native desktop teardown kills apps
-  before Page's async `onQuit` flush reaches the editor ("Skia rich-text
-  editor is retired"); `scripts/native/text-editing.test.ts` "Metal editor
+  Settings ▸ Packages BSODs natively ("caches is not defined"); `scripts/native/text-editing.test.ts` "Metal editor
   realizes shared selection…" fails on main; `native-desktop-catalog-child`
   tests fail on main ("Unknown app: calc", #1651 fallout); 20Q fails
   natively with "Cannot resolve auto to an absolute layout length"; plain
@@ -4531,7 +4533,7 @@ whole desktop. Nothing is open for Eric.
 | 3 Commands/exports | 3d: Markdown, HTML (plain and standalone), PDF, styled blocks, counts, document-window menu, versions/revert, drafts, rename-follow and close prompt all work natively (`page-blocks-gpu.test.ts` exports journey, `page-document-gpu.test.ts`); nothing is refused by name any more. Print works natively for documents (step 4, macOS print panel). Left: Print of non-document widgets natively (refused by name). |
 | 4 Collaboration | Done (#1690). Step 7: native WebRTC (libdatachannel over Bun FFI behind Trystero's `rtcPolyfill`); a native Page hosts and joins YoreLink sessions with a browser Page over the real YoreNet, edits both ways (`page-share-gpu.test.ts`). |
 | 5 Accessibility + 0.21px | Step 8: the whole desktop's retained tree is exposed to macOS accessibility (roles, names, values, focus, text ranges of fields and Page's editor; AXPress and AXFocused route to shared behavior), verified through the NSAccessibility protocol in-process (`accessibility-gpu.test.ts`); a VoiceOver pass on hardware is Eric's to confirm. Left: the SkParagraph patch. The Skia patch step should carry both SkParagraph fixes: the 0.21px half-letter-spacing shift and the doubled baseline shift (3a's known gap). Skia patches live in `vendor/canvaskit/patches/css-line-height.patch`, shared by native Skia and CanvasKit (`build-skia-dependencies.mjs` checks they match); there is no codebutler/skia fork. |
-| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Found outside Page: native desktop teardown runs the provider stop's `killApp`, which disposes windows before Page's async `onQuit` flush reaches the editor ("Skia rich-text editor is retired"); 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
+| 6 Known bugs | Counts fixed in 3d (both renderers count from the presented tree). Browser PDF export loses Page's styles (html2canvas and the shadow root) — found in 3d, not fixed. Select and text-field frames and Select labels realized natively in 3d. Left: native caret beside a tall object spans the line box; the native Find field has no × clear button and the toolbar Find button no pressed state. Fixed in 3d: typing in Page's Find field toasted "Could not apply the editor operation" (also on main) — each keystroke selects a match with offsets from the presented state, and a selection still in flight had already moved the revision; `selectText` now queues the select and refuses it only if the text changed. Fixed: native desktop teardown ran the installed-apps provider's `killApp`, which disposed windows before Page's async `onQuit` flush reached the editor ("Skia rich-text editor is retired"); its session end now uses `retireApp`, which awaits onQuit. Found outside Page: 20Q fails natively with "Cannot resolve auto to an absolute layout length". Fixed in 3a: Quote paragraph style threw in both renderers; native caret query crashed the pump during a window resize. |
 | 7 Verification | Editing (`page-editing-gpu.test.ts`, `docs/repros/page-editing-browser.ts`), clipboard/find (`page-clipboard-gpu.test.ts`), document window (`page-document-gpu.test.ts`), exports (`page-blocks-gpu.test.ts` vs `page-exports.browser.json`), blocks, tables + Tab, objects + floats (`page-blocks-gpu.test.ts`, `docs/repros/page-blocks.mjs` `run`/`runTables`/`runFloats`/`runObjects`, light + dark). |
 | 8 Shipped | #1488, #1489, #1524, #1530, #1535, #1561, #1656, #1676, #1677, #1680, #1683, #1690 merged. |
 

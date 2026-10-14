@@ -710,6 +710,23 @@
     <content type="text/markdown" src="2026-10-08-workers-send-pictures.md"/>
   </entry>
   <entry>
+    <title>Fourteen words: Page&#39;s exports on the Skia renderer, and two browser bugs they found</title>
+    <id>2026-10-08-page-on-skia-exports</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-08-page-on-skia-exports.md"/>
+    <published>2026-10-08T03:05:00Z</published>
+    <updated>2026-10-08T03:05:00Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <category term="export"/>
+    <category term="pdf"/>
+    <summary>Native Page now exports Markdown, HTML and PDF, counts words, and runs its whole document window (versions, rename, drafts, close prompts). Matching the browser byte for byte turned up two browser bugs: a word count that ignored every paragraph break, and a PDF export that never drew the page it was given.</summary>
+    <link rel="related" href="d75a36a0-a38f-4763-a88b-66ad39f0db3f" title="Session"/>
+    <content type="text/markdown" src="2026-10-08-page-on-skia-exports.md"/>
+  </entry>
+  <entry>
     <title>One scroll policy, measured not remembered</title>
     <id>2026-10-08-one-scroll-policy</id>
     <link rel="alternate" type="text/markdown" href="2026-10-08-one-scroll-policy.md"/>

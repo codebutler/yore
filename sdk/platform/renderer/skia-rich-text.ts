@@ -25,6 +25,7 @@ import { readRichDocument } from "./rich-text-blocks-read.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type { RichSelectionFragment, RichWorkerSnapshot } from "./rich-editing-contract.ts";
+import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
 import type {
   RichTextAction,
   RichTextEmbedInfo,
@@ -468,6 +469,32 @@ export class SkiaRichText {
       from: Math.min(anchor, focus),
       to: Math.max(anchor, focus),
       direction: anchor === focus ? "none" : anchor < focus ? "forward" : "backward",
+    };
+  }
+
+  /** What a screen reader is told: the offset text (blocks on their own
+   *  lines), the selection in it, and whether it is being composed or is
+   *  read only. Null before the first presentation. */
+  accessibility(): {
+    readonly session: EditingSessionId;
+    readonly revision: number;
+    readonly text: string;
+    readonly anchor: number;
+    readonly focus: number;
+    readonly composing: boolean;
+    readonly readOnly: boolean;
+  } | null {
+    if (this.#disposed) return null;
+    const snapshot = this.#owner.presented;
+    if (!snapshot) return null;
+    return {
+      session: this.#owner.session,
+      revision: snapshot.state.revision,
+      text: snapshot.state.text,
+      anchor: snapshot.state.selection.anchor,
+      focus: snapshot.state.selection.focus,
+      composing: this.composing,
+      readOnly: !this.#editable,
     };
   }
 

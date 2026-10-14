@@ -3,6 +3,7 @@
 #import "file-drag.h"
 #import "print.h"
 #import "text-accessibility.h"
+#import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -42,6 +43,7 @@ struct MetalHost : Host {
   YoreFileDragPeer *fileDrag = nil;
   YorePrintPeer *print = nil;
   YoreTextAccessibilityPeer *textAccessibility = nil;
+  YoreAccessibilityTree *accessibilityTree = nil;
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
@@ -196,6 +198,8 @@ struct MetalHost : Host {
   }
   ~MetalHost() {
     @autoreleasepool {
+      [accessibilityTree detach];
+      accessibilityTree = nil;
       [textAccessibility detach];
       textAccessibility = nil;
       [fileDrag detach];
@@ -279,6 +283,14 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
           NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
           event.text.assign(static_cast<const char *>(data.bytes), data.length);
         }
+        owner->events.push_back(std::move(event));
+      }];
+      host->accessibilityTree = [[YoreAccessibilityTree alloc] initWithView:nativeWindow.contentView text:host->textAccessibility action:^(int kind, uint64_t root, uint64_t widget) {
+        // 20: press, 21: focus — the shared renderer decides what they do.
+        Event event;
+        event.values[0] = 20 + kind;
+        event.values[1] = root;
+        event.values[2] = widget;
         owner->events.push_back(std::move(event));
       }];
       host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
@@ -744,6 +756,64 @@ YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexce
         *range = NSMakeRange(start, end - start);
         return YES;
       }];
+      return 1;
+    }
+  });
+}
+namespace {
+bool validAccessibleNode(id node, int depth) {
+  if (depth > 256 || ![node isKindOfClass:NSDictionary.class]) return false;
+  NSDictionary *n = node;
+  if (![n[@"id"] isKindOfClass:NSNumber.class] || ![n[@"role"] isKindOfClass:NSString.class] ||
+      ![n[@"name"] isKindOfClass:NSString.class] || ![n[@"children"] isKindOfClass:NSArray.class])
+    return false;
+  double identity = [n[@"id"] doubleValue];
+  if (!(identity >= 0 && identity <= 9007199254740991.0 && floor(identity) == identity)) return false;
+  for (NSString *key in @[ @"value", @"description" ])
+    if (n[key] && ![n[key] isKindOfClass:NSString.class]) return false;
+  for (id child in n[@"children"])
+    if (!validAccessibleNode(child, depth + 1)) return false;
+  return true;
+}
+}  // namespace
+
+/** Measures an accessible element's frame on demand: `query(root, widget,
+ *  out)` writes [left, top, width, height] and returns 1; null removes it. */
+YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!query) { [host->accessibilityTree setFrame:nil]; return 1; }
+      YoreAccessibleFrame callback = query;
+      [host->accessibilityTree setFrame:^BOOL(uint64_t root, uint64_t widget, NSRect *frame) {
+        double rect[4] = {};
+        if (callback(root, widget, rect) != 1) return NO;
+        for (double value : rect) if (!std::isfinite(value)) return NO;
+        if (rect[2] < 0 || rect[3] < 0) return NO;
+        *frame = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
+        return YES;
+      }];
+      return 1;
+    }
+  });
+}
+/** The desktop's accessibility tree (accessibility-tree.h): a JSON array of
+ *  `{ root, nodes }`; an empty buffer clears it. */
+YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!count) { [host->accessibilityTree clear]; return 1; }
+      require(json, "missing accessibility tree");
+      id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:count] options:0 error:nil];
+      require([parsed isKindOfClass:NSArray.class], "invalid accessibility tree");
+      for (id root in (NSArray *)parsed) {
+        require([root isKindOfClass:NSDictionary.class] && [root[@"root"] isKindOfClass:NSNumber.class] &&
+                    [root[@"nodes"] isKindOfClass:NSArray.class],
+                "invalid accessibility root");
+        for (id node in root[@"nodes"]) require(validAccessibleNode(node, 0), "invalid accessibility node");
+      }
+      [host->accessibilityTree applyRoots:parsed];
       return 1;
     }
   });

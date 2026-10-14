@@ -1,0 +1,20 @@
+web/welcome-to-yorenet.html
+  s_75d9b47c5db19c::t_f1fe3795889969 333
+  s_75d9b47c5db19c::t_8b2dfdfb1d6b46 332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c0a60484e4c2a1ce6ce1264214adf94ecd59ab5",
+  "prompts": {},
+  "sessions": {
+    "s_75d9b47c5db19c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5f8d96e-d69e-4582-8e7f-2366d1f1c62e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

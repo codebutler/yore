@@ -1,0 +1,24 @@
+sdk/wren/gen/emit-ts.ts
+  s_6a0096c796d23b::t_6346144a3e4a66 73-75,119-188,206,359-363,370,495,1363-1373
+sdk/wren/gen/gen.test.ts
+  s_6a0096c796d23b::t_817d8a6825fb71 1043-1095,1117-1121,1132
+  s_6a0096c796d23b::t_a4096b13f6b069 1096-1116,1122-1131
+sdk/system/testing.test.ts
+  s_6a0096c796d23b::t_a4096b13f6b069 1,10-11,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "589f86ca8a9dffd905b431d0894db678fc0ba2cb",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -544,6 +544,12 @@ export class SceneLayout {
           }
           resolved.layout = { ...resolved.layout, minWidth: { unit: "px", value: minimum } };
         }
+        if (
+          parentStyle &&
+          resolved.layout.shrink !== 0 &&
+          keepsBlockSize(parentStyle.layout, resolved.layout)
+        )
+          resolved.layout = { ...resolved.layout, shrink: 0 };
         const item = {
           id,
           layout: resolved.layout,
@@ -1110,6 +1116,38 @@ export class SceneLayout {
     this.#output.clear();
     this.#disposed = true;
   }
+}
+
+/**
+ * Whether an in-flow box keeps its own block size however little room its
+ * parent has — CSS's rule, which Yoga does not have: Yoga lays every box
+ * out as a flex item and shrinks any item whose `shrink` is not 0.
+ *
+ * - A child of a block or `flow` box is no flex item (the DOM lowers them to
+ *   `display: block` / `flow-root`): it is as tall as its content and the
+ *   overflow spills or scrolls. Help's article — a column of blocks in a
+ *   block `scrollY()` pane — had every block squeezed under a pixel tall.
+ * - An item of a column has `min-height: auto`: it never shrinks below its
+ *   content unless it is a scroll container or says how small it may get
+ *   (`minH(0)`, which is why scroll panes carry it). For an item whose height
+ *   and basis are its content's, that minimum is its basis, so it cannot
+ *   shrink at all. An item with a set height or basis keeps Yoga's shrink: its
+ *   CSS minimum is its content, which Yoga cannot express, so it may still
+ *   shrink further than the DOM's.
+ */
+function keepsBlockSize(parent: LayoutState, child: LayoutState): boolean {
+  if (child.position === "absolute" || child.position === "fixed") return false;
+  const mode = parent.mode;
+  if (mode === undefined || mode === "block" || mode === "flow") return true;
+  if (mode !== "column") return false;
+  const auto = (value: LayoutState["height"]) => value === undefined || value.unit === "auto";
+  return (
+    (child.overflowX ?? "visible") === "visible" &&
+    (child.overflowY ?? "visible") === "visible" &&
+    auto(child.minHeight) &&
+    auto(child.height) &&
+    auto(child.basis)
+  );
 }
 
 /** Where a `flow` container's walk has got to within one layout pass. */

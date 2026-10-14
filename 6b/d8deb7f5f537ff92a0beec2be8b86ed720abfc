@@ -1,0 +1,27 @@
+sdk/gui/internal/widgets/image-diff-view.ts
+  s_6a0096c796d23b::t_84094a834a19c6 54-55,112-119,386-389,395-397,404
+  s_6a0096c796d23b::t_c53d7fd5dbb0e1 37,172-174,398-403
+sdk/gui/internal/image-diff-model.test.ts
+  s_6a0096c796d23b::t_c53d7fd5dbb0e1 86-90
+sdk/gui/internal/widgets/image-diff-view.test.ts
+  s_6a0096c796d23b::t_c53d7fd5dbb0e1 130-131,138
+sdk/gui/internal/image-diff-model.ts
+  s_6a0096c796d23b::t_c53d7fd5dbb0e1 58
+  s_6a0096c796d23b::t_84094a834a19c6 52-55,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6bd8deb7f5f537ff92a0beec2be8b86ed720abfc",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+sdk/wren/runtime/test-painter.test.ts
+  s_6a0096c796d23b::t_6a94500b51a961 12-27,144-151
+  s_6a0096c796d23b::t_1988788a90dda0 152
+sdk/wren/vm-worker.ts
+  s_6a0096c796d23b::t_9dab72b50fcf22 6,54-59
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_fda3fc7541140e 1251-1252
+  s_6a0096c796d23b::t_9dab72b50fcf22 102,1264-1267,1443-1444,1452-1457,1462-1467
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba99744575a6033731cbd9a7dd3e77680fb8725e",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

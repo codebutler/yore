@@ -22,13 +22,27 @@
 // fakes. The context, the program and the fakes' state last until the
 // test's last interpret — the failed_ that runs afterEach included.
 //
+// With `debug`, each test VM carries the debugger (stop on errors on): a
+// breakpoint in the test file stops, as does a failing Expect, while the
+// project's code — library lines here — and the program VMs never stop. A
+// stopped test holds both time limits (the worker client holds the
+// watchdog's clock; the page backstop is cleared until resume).
+//
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
 // Nothing the program wrote (a failure message) is ever spliced into Wren
 // source: TestieHost_.failed_(s, t) reads the failure back through
 // "testing.failure", so a `%(` in a message is never interpolated.
 import { createVM } from "../../index.ts";
 import type { ServiceBinding } from "../../bindings/define.ts";
-import type { VMOptions, WrenVM } from "../../types.ts";
+import type {
+  WrenDebugAction,
+  WrenDebugPause,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenValueRef,
+  WrenVM,
+} from "../../types.ts";
+import type { RunFrame, RunPause } from "../runtime.ts";
 import {
   preludeForms,
   preludeSource,
@@ -85,9 +99,14 @@ export interface RunTestsOptions {
   /** Bound into every test VM after the fakes' own (so they win). */
   readonly bindings?: readonly ServiceBinding[];
   readonly methods?: Record<string, (arg: string) => unknown>;
-  /** Called with each test VM and the file it runs, after it is made (PR 3's debugger hooks it). */
+  /** Called with each test VM and the file it runs, after it is made. */
   readonly onVM?: (vm: WrenVM, file: TestFile) => void;
-  readonly vm?: Pick<VMOptions, "debug">;
+  /** Debug the run: each test VM carries the debugger. A breakpoint in a
+   *  test file stops there (the project's own code runs as library lines,
+   *  so its breakpoints do not), and so does an error nothing catches — a
+   *  failing Expect stops at its line before the test fails. While stopped
+   *  the time limits wait. Resume through `TestRunHandle.debug`. */
+  readonly debug?: TestDebugOptions;
   /** Called at once when another run holds the lock: this one starts when
    *  that one ends (or is stopped). */
   readonly onWaiting?: () => void;
@@ -104,9 +123,61 @@ export interface TestProblem {
   readonly message: string;
 }
 
+export interface TestDebugOptions {
+  /** Breakpoint lines per test file id (other ids are ignored). */
+  readonly breakpoints: ReadonlyMap<string, readonly number[]>;
+  /** A test stopped: where, in the test file's own lines, and which file. */
+  onPause(pause: WrenDebugPause & { readonly file: string }): void;
+}
+
+/** The debugger of a debugged run. Every call is a no-op when no test VM
+ *  is stopped (or, for setBreakpoints, the breakpoints the next file gets). */
+export interface TestRunDebug {
+  /** Continue or step. Only while stopped. */
+  resume(action: WrenDebugAction): void;
+  /** Stop the running test at its next line of the test file. False when
+   *  no test is running or one is already stopped. */
+  breakNow(): boolean;
+  /** Replace the breakpoints, per test file id. */
+  setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
+  /** Evaluate in a stopped frame (its index in the pause's frames). */
+  evaluate(source: string, frame: number, expression?: boolean): Promise<WrenEvaluation>;
+  children(ref: WrenValueRef): Promise<readonly WrenDebugVariable[]>;
+  /** The stop, while a test is stopped. */
+  paused(): (WrenDebugPause & { readonly file: string }) | null;
+}
+
 export interface TestRunHandle {
   readonly done: Promise<TestSummary>;
   stop(): void;
+  /** The debugger, for a run made with `debug`; null otherwise. */
+  readonly debug: TestRunDebug | null;
+}
+
+/** A test VM's stop as an IDE's break mode shows a Run's (RunPause): the
+ *  test file is the VM's user source, so its frames are that file's lines;
+ *  everything else — the stdlib, the project compiled as library lines,
+ *  wren-testie — is library code. */
+export function testPause(p: WrenDebugPause, file: string): RunPause {
+  const frames = p.frames.map(
+    (f, index): RunFrame => ({
+      index,
+      function: f.function,
+      unit: f.library ? null : file,
+      line: f.line,
+      library: f.library,
+      variables: f.variables,
+    }),
+  );
+  const own = frames.find((f) => !f.library);
+  return {
+    reason: p.reason,
+    ...(p.message !== undefined ? { message: p.message } : {}),
+    unit: own ? file : null,
+    line: own?.line ?? p.line,
+    frames,
+    globals: p.globals,
+  };
 }
 
 /** One `onError` record: 0 compile, 1 runtime message, 2 stack frame. */
@@ -194,6 +265,17 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let capturing: TestOutput | null = null;
   /** Ends the running interpret of the current file's VM (stop()). */
   let interruptCurrent: (() => void) | null = null;
+  // The debugger (opts.debug): the current file's VM and its stop. While a
+  // test is stopped, the page's backstop timer waits (the watchdog's clock
+  // is held by the worker client): `holdBackstop` clears it, `rearmBackstop`
+  // starts it again on resume.
+  const breakpoints = new Map(opts.debug?.breakpoints ?? []);
+  let debugVM: { vm: WrenVM; file: string } | null = null;
+  let stoppedAt: (WrenDebugPause & { readonly file: string }) | null = null;
+  let holdBackstop: (() => void) | null = null;
+  let rearmBackstop: (() => void) | null = null;
+  /** Whether an interpret is running on the current file's VM. */
+  let interpreting = false;
   const summary = { passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 };
   const started = performance.now();
   // Nothing reaches the caller after stop(): it may have closed its view.
@@ -362,6 +444,18 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         if (!stopped) opts.onOutput?.(text);
       },
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
+      ...(opts.debug
+        ? {
+            debug: {
+              stopOnErrors: true,
+              onPause: (pause: WrenDebugPause) => {
+                holdBackstop?.();
+                stoppedAt = { ...pause, file: file.id };
+                if (!stopped) opts.debug?.onPause(stoppedAt);
+              },
+            },
+          }
+        : {}),
       watchdog: {
         budgetMs,
         timers: {
@@ -373,8 +467,11 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           control.end();
         },
       },
-      ...opts.vm,
     });
+    if (opts.debug) {
+      vm.debugger?.setBreakpoints(breakpoints.get(file.id) ?? []);
+      debugVM = { vm, file: file.id };
+    }
     opts.onVM?.(vm, file);
     let wake: ((outcome: Outcome) => void) | null = null;
     interruptCurrent = () => wake?.({ kind: "stopped" });
@@ -385,31 +482,45 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     async function guarded(source: string, library: boolean): Promise<Outcome> {
       if (stopped) return { kind: "stopped" };
       let timer: ReturnType<typeof setTimeout> | undefined;
+      const options = {
+        ...(library ? { library: true } : {}),
+        ...(opts.debug ? { debug: true } : {}),
+      };
+      interpreting = true;
       const outcome = await Promise.race<Outcome>([
-        vm.interpret(source, library ? { library: true } : undefined).then(
+        vm.interpret(source, options).then(
           (rc): Outcome => ({ kind: "done", rc }),
           (error: unknown): Outcome => ({ kind: "dead", message: errorText(error) }),
         ),
         new Promise<Outcome>((resolve) => {
-          timer = setTimeout(
-            () => {
-              // The watchdog judged the VM computing and sent End: give the
-              // End time to land rather than racing it.
-              if (timedOut)
-                timer = setTimeout(
-                  () => resolve({ kind: "timeout" }),
-                  Math.max(END_ACK_FLOOR_MS, budgetMs),
-                );
-              else resolve({ kind: "timeout" });
-            },
-            budgetMs + Math.max(BACKSTOP_GRACE_FLOOR_MS, budgetMs),
-          );
+          const arm = () => {
+            clearTimeout(timer);
+            timer = setTimeout(
+              () => {
+                // The watchdog judged the VM computing and sent End: give the
+                // End time to land rather than racing it.
+                if (timedOut)
+                  timer = setTimeout(
+                    () => resolve({ kind: "timeout" }),
+                    Math.max(END_ACK_FLOOR_MS, budgetMs),
+                  );
+                else resolve({ kind: "timeout" });
+              },
+              budgetMs + Math.max(BACKSTOP_GRACE_FLOOR_MS, budgetMs),
+            );
+          };
+          arm();
+          holdBackstop = () => clearTimeout(timer);
+          rearmBackstop = arm;
         }),
         new Promise<Outcome>((resolve) => {
           wake = resolve;
         }),
       ]);
       clearTimeout(timer);
+      interpreting = false;
+      holdBackstop = rearmBackstop = null;
+      stoppedAt = null;
       wake = null;
       if (outcome.kind === "timeout" || outcome.kind === "stopped") vm.dispose().catch(() => {});
       return outcome;
@@ -612,6 +723,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         if (ran && notRun === null) await reporterCall(`TestieHost_.finish_(${s})`);
       }
     } finally {
+      if (debugVM?.vm === vm) debugVM = null;
+      stoppedAt = null;
       // Not awaited: the next file need not wait for this thread to exit.
       vm.dispose().catch(() => {});
     }
@@ -720,8 +833,41 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     return compile ? compile.line : null;
   }
 
+  const debug: TestRunDebug | null = opts.debug
+    ? {
+        resume(action) {
+          if (!stoppedAt || !debugVM) return;
+          stoppedAt = null;
+          debugVM.vm.debugger?.resume(action);
+          rearmBackstop?.();
+        },
+        breakNow() {
+          if (!debugVM || !interpreting || stoppedAt) return false;
+          debugVM.vm.debugger?.pause();
+          return true;
+        },
+        setBreakpoints(byUnit) {
+          breakpoints.clear();
+          for (const [unit, lines] of byUnit) breakpoints.set(unit, lines);
+          if (debugVM) debugVM.vm.debugger?.setBreakpoints(breakpoints.get(debugVM.file) ?? []);
+        },
+        evaluate(source, frame, expression) {
+          const d = stoppedAt ? debugVM?.vm.debugger : undefined;
+          return d
+            ? d.evaluate(source, { frame, ...(expression !== undefined ? { expression } : {}) })
+            : Promise.resolve({ ok: false, kind: "runtime", message: "No test is stopped." });
+        },
+        children(ref) {
+          const d = stoppedAt ? debugVM?.vm.debugger : undefined;
+          return d ? d.children(ref) : Promise.resolve([]);
+        },
+        paused: () => stoppedAt,
+      }
+    : null;
+
   return {
     done,
+    debug,
     // Ends the run now: the current VM is disposed, the test it was running
     // is not reported (it neither passed nor failed), and nothing after it
     // runs — no further test, no finish_, no further file.

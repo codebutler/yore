@@ -88,6 +88,7 @@ import {
   type RunHandle,
   type RunPause,
   type RunState,
+  type WatchValue,
 } from "../../sdk/wren/runtime/runtime.ts";
 import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
@@ -104,7 +105,7 @@ import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./v
 import { memoryClipboard, wrenchShortcut } from "./store.ts";
 import { formatShortcut } from "../../sdk/gui/view.ts";
 import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
-import type { TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
+import type { TestRunDebug, TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
 import { createTestsModel, type TestsModel } from "./tests-model.ts";
@@ -870,7 +871,24 @@ export function create() {
     dragKey: string,
     layoutKey?: string,
   ): WrenchViewOpts {
-    const runDebug = () => entryOf()?.run?.debug ?? null;
+    // A test stopped under Debug Test first, else the Run's debugger.
+    const runDebug = (): Pick<
+      TestRunDebug,
+      "resume" | "evaluate" | "children" | "setBreakpoints"
+    > | null => {
+      const entry = entryOf();
+      return testDebug(entry) ?? entry?.run?.debug ?? null;
+    };
+    const notForTests = (command: string): boolean => {
+      const entry = entryOf();
+      if (!entry || !testDebug(entry)) return false;
+      entry.view.output({
+        kind: "info",
+        text: `// ${command} is not available while debugging a test.`,
+      });
+      entry.view.dock.show("output");
+      return true;
+    };
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       dragKey,
@@ -919,6 +937,10 @@ export function create() {
         const entry = entryOf();
         if (entry) void runProjectTests(entry, filter);
       },
+      onDebugTest: (filter) => {
+        const entry = entryOf();
+        if (entry) void debugProjectTest(entry, filter);
+      },
       onStopTests: () => {
         const entry = entryOf();
         if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();
@@ -930,6 +952,12 @@ export function create() {
         resume: (action) => runDebug()?.resume(action),
         breakNow: () => {
           const entry = entryOf();
+          const tests = testDebug(entry);
+          if (tests) {
+            if (!tests.breakNow())
+              entry!.view.output({ kind: "info", text: "// Break: no test is running." });
+            return;
+          }
           if (!entry?.run) return;
           if (!entry.run.debug.breakNow())
             entry.view.output({
@@ -938,6 +966,7 @@ export function create() {
             });
         },
         runToCursor: (unit, line) => {
+          if (notForTests("Run To Cursor")) return;
           const entry = entryOf();
           if (entry?.run && !entry.run.debug.runToCursor(unit, line))
             entry.view.output({
@@ -946,6 +975,7 @@ export function create() {
             });
         },
         setNextStatement: (unit, line) => {
+          if (notForTests("Set Next Statement")) return;
           const entry = entryOf();
           const debug = entry?.run?.debug;
           if (!entry || !debug) return;
@@ -1868,6 +1898,20 @@ export function create() {
     return tab?.kind === "code" && testById(entry.store.snapshot(), tab.unit) ? tab.unit : null;
   }
 
+  /** The debugger of a Debug Test run, while one runs in this window. */
+  function testDebug(entry: WrenchEntry | null | undefined): TestRunDebug | null {
+    const run = entry?.testRun;
+    return run && "debug" in run ? run.debug : null;
+  }
+
+  /** Debug Test: the tests the filter selects, under the debugger in the
+   *  test worker. The window's breakpoints (a test file's F9 marks) stop;
+   *  so does a failure. Break mode shows in Locals, Call Stack and Watches
+   *  as a Run's does; the project's own code runs without the debugger. */
+  function debugProjectTest(entry: WrenchEntry, filter: TestFilter): Promise<void> {
+    return runProjectTests(entry, filter, { debug: true });
+  }
+
   function stopTests(entry: WrenchEntry): void {
     if (entry.testRun && "stop" in entry.testRun) entry.testRun.stop();
     entry.testRun = null;
@@ -1876,6 +1920,7 @@ export function create() {
   async function runProjectTests(
     entry: WrenchEntry,
     filter?: TestFilter | readonly TestFilter[],
+    how: { debug?: boolean } = {},
   ): Promise<void> {
     if (entry.testRun) return;
     const snapshot = entry.store.snapshot();
@@ -1900,7 +1945,7 @@ export function create() {
     let begun = false;
     let stopped = false;
     try {
-      const [{ runTests }, libraries] = await Promise.all([
+      const [{ runTests, testPause }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
         // The libraries as Make App reads them; the runner reports any that
         // do not resolve.
@@ -1938,11 +1983,33 @@ export function create() {
         onOutput: (text) => show(testStdoutLine(text)),
         onProblem: (p) => show(testProblemLine(snapshot, p)),
         onWaiting: () => model.waiting(),
+        ...(how.debug
+          ? {
+              debug: {
+                breakpoints: entry.breakpoints.lines.get(),
+                onPause: (p) => {
+                  if (entry.testRun !== mine) return;
+                  entry.pause.set(testPause(p, p.file));
+                  refreshWatches(entry);
+                },
+              },
+            }
+          : {}),
       });
+      // Continue and the steps leave break mode: the panels clear until the
+      // next stop.
+      const debug: TestRunDebug | null = handle.debug && {
+        ...handle.debug,
+        resume(action) {
+          entry.pause.set(null);
+          handle.debug!.resume(action);
+        },
+      };
       // The panel's Stop ends the run but keeps it this window's, so its
       // summary (what ran before Stop) still lands.
       entry.testRun = mine = {
         done: handle.done,
+        debug,
         stop() {
           stopped = true;
           handle.stop();
@@ -1964,7 +2031,11 @@ export function create() {
     } finally {
       // Never leave the panel saying "Running…".
       if (begun) model.finish({ passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 });
-      if (entry.testRun === mine) entry.testRun = null;
+      if (entry.testRun === mine) {
+        entry.testRun = null;
+        // Break mode ends with the run (a Run's own pause is not ours).
+        if (how.debug && !entry.run) entry.pause.set(null);
+      }
     }
   }
 
@@ -2147,6 +2218,8 @@ export function create() {
    *  a time; a pass requested while one runs is folded into the next. */
   const watching = new WeakMap<WrenchEntry, "busy" | "again">();
   function refreshWatches(entry: WrenchEntry): void {
+    const tests = testDebug(entry);
+    if (tests) return void refreshTestWatches(entry, tests);
     const run = entry.run;
     const exprs = entry.view.watchExpressions();
     if (!run || !exprs.length) return;
@@ -2161,6 +2234,26 @@ export function create() {
       watching.delete(entry);
       if (again) refreshWatches(entry);
     });
+  }
+
+  /** Watches while a test is stopped under Debug Test: each expression in
+   *  the selected frame. */
+  async function refreshTestWatches(entry: WrenchEntry, tests: TestRunDebug): Promise<void> {
+    const exprs = entry.view.watchExpressions();
+    if (!exprs.length || !tests.paused()) return;
+    const frame = entry.view.selectedFrame();
+    const values: WatchValue[] = [];
+    for (const expr of exprs) {
+      const r = await tests.evaluate(expr, frame).catch(() => null);
+      values.push(
+        !r
+          ? { value: "", type: null }
+          : r.ok
+            ? { value: r.value.value, type: r.value.type }
+            : { value: `<${r.message}>`, type: null },
+      );
+    }
+    if (testDebug(entry) === tests) entry.view.setWatchValues(values);
   }
 
   // ── Edit and Continue ──────────────────────────────────────────────────

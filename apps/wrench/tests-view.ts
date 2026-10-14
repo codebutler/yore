@@ -38,6 +38,8 @@ export interface TestsViewOptions {
   onStop(): void;
   /** Run one row's test (a file-level row: its whole file). */
   onRunRow(row: TestRow): void;
+  /** Run it under the debugger: its breakpoints stop, and so does a failure. */
+  onDebugRow(row: TestRow): void;
   /** Show a test file's Code tab at a line. */
   onGoTo(file: string, line: number): void;
   /** Open a menu at a viewport point (a right-click's). */
@@ -93,6 +95,24 @@ export function testOutputEntries(row: TestRow): ConsoleEntry[] {
       ? { kind: "info" as const, text: `program: ${line.text}` }
       : { kind: "stdout" as const, text: line.text },
   );
+}
+
+/** The commands for one test — a Tests row's right-click menu, a ▶'s menu:
+ *  Run, Debug, and Go to Test when there is a line to go to. */
+export function testCommandItems(cmds: {
+  run(): void;
+  debug(): void;
+  goTo?: (() => void) | null;
+}): Menu[] {
+  const items = [
+    new Menu("Run").icon("play").onClick(() => cmds.run()),
+    new Menu("Debug").icon("bug").onClick(() => cmds.debug()),
+  ];
+  if (cmds.goTo !== undefined) {
+    const goTo = cmds.goTo;
+    items.push(new Menu("Go to Test").enabled(goTo !== null).onClick(() => goTo?.()));
+  }
+  return items;
 }
 
 export function createTestsView(opts: TestsViewOptions): TestsView {
@@ -175,12 +195,13 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
       opts.openMenu(
         x,
         y,
-        new Menu().replaceItems([
-          new Menu("Run").icon("play").onClick(() => opts.onRunRow(row)),
-          new Menu("Go to Test").enabled(line !== null).onClick(() => {
-            if (line !== null) opts.onGoTo(row.file, line);
+        new Menu().replaceItems(
+          testCommandItems({
+            run: () => opts.onRunRow(row),
+            debug: () => opts.onDebugRow(row),
+            goTo: line !== null ? () => opts.onGoTo(row.file, line) : null,
           }),
-        ]),
+        ),
       );
     })
     .grow()

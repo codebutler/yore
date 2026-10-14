@@ -146,7 +146,7 @@ import {
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import { testMarks, type TestsModel } from "./tests-model.ts";
-import { createTestsView } from "./tests-view.ts";
+import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import { editDataTable, tableForRecord } from "./data-table-editor.ts";
@@ -303,6 +303,10 @@ export interface WrenchViewOpts {
    *  (or any of a list of filters) selects; results go to the Tests panel
    *  and Output. */
   onRunTests: (filter?: TestFilter | readonly TestFilter[]) => void;
+  /** Debug Test: the tests the filter selects, under the debugger (a ▶'s
+   *  or a Tests row's Debug). Breakpoints in the test file stop; a failure
+   *  stops at its line. */
+  onDebugTest: (filter: TestFilter) => void;
   /** The Tests panel's Stop: end the running test run. */
   onStopTests: () => void;
   /** This window's test results (the Tests panel and the ▶ marks). */
@@ -591,6 +595,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("print", () => opts.onPrint());
   // In break mode Start is Continue (VB6's F5).
   const paused = computed(() => opts.pause.get() !== null);
+  // A program runs, or a test is stopped under Debug Test: the debugger's
+  // toolbar buttons show.
+  const debugging = computed(() => running.get() || paused.get());
   const hasRunTargets = computed(() => project.project.get().project.app.entries.length > 0);
   const runTarget = signal("");
   const runTargetEntries = computed(() => [
@@ -607,11 +614,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   const startSelected = (mode?: "step-into") => opts.onRun(mode, runTarget.get() || null);
   cx.action("run", () => {
-    if (!hasRunTargets.get()) return;
+    // A stopped test (Debug Test) continues even in a project with no run
+    // target.
     if (paused.get()) {
       opts.debug.resume("continue");
       return;
     }
+    if (!hasRunTargets.get()) return;
     if (opts.runState.get() === "running") return;
     startSelected();
   });
@@ -3468,6 +3477,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       addProcedure: () => null,
       // The outline is read from the code as it is now, so the ▶ marks
       // follow edits; each takes the last result of what it runs.
+      debug: codeDebug(id),
       testMarks: computed(() =>
         testMarks(testOutline(project.testCode(id).get()), (path) => opts.tests.statusOf(id, path)),
       ),
@@ -3480,11 +3490,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         openContextMenu(
           bounds.left,
           bounds.bottom,
-          new Menu().replaceItems([
-            new Menu("Run")
-              .icon("play")
-              .onClick(() => opts.onRunTests({ file: id, path: mark.path })),
-          ]),
+          new Menu().replaceItems(
+            testCommandItems({
+              run: () => opts.onRunTests({ file: id, path: mark.path }),
+              debug: () => opts.onDebugTest({ file: id, path: mark.path }),
+            }),
+          ),
           environment(),
         );
       },
@@ -3648,6 +3659,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
     onStop: () => opts.onStopTests(),
     onRunRow: (row) => opts.onRunTests({ file: row.file, path: row.path }),
+    onDebugRow: (row) => opts.onDebugTest({ file: row.file, path: row.path }),
     onGoTo: (file, line) => showCodeAt(file, line),
     openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
     runTestsKey: keyHint("run-tests"),
@@ -4963,7 +4975,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Start is Continue in break mode (VB6's F5).
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
-        .bindEnabled(computed(() => hasRunTargets.get() && !(running.get() && !paused.get()))),
+        .bindEnabled(computed(() => paused.get() || (hasRunTargets.get() && !running.get()))),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
       commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
       new Select()
@@ -4982,19 +4994,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .ariaLabel("Project Preferences")
         .onClick(() => project.openPreferences()),
       runState,
-      // The debugger's buttons exist only while a program runs.
-      new ToolbarSeparator().bindVisible(running),
+      // The debugger's buttons exist only while a program runs, or a test is
+      // stopped under Debug Test.
+      new ToolbarSeparator().bindVisible(debugging),
       commandButton("pause", "Break", "debug-break")
-        .bindVisible(running)
+        .bindVisible(debugging)
         .bindEnabled(computed(() => !paused.get())),
       commandButton("arrow-bar-down", "Step Into", "debug-step-into")
-        .bindVisible(running)
+        .bindVisible(debugging)
         .bindEnabled(computed(() => paused.get())),
       commandButton("forward", "Step Over", "debug-step-over")
-        .bindVisible(running)
+        .bindVisible(debugging)
         .bindEnabled(computed(() => paused.get())),
       commandButton("arrow-bar-up", "Step Out", "debug-step-out")
-        .bindVisible(running)
+        .bindVisible(debugging)
         .bindEnabled(computed(() => paused.get())),
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
       new ToolbarSeparator(),

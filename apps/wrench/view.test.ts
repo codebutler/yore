@@ -13,7 +13,7 @@ import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { createTestsModel, rowId } from "./tests-model.ts";
-import { testOutputEntries, testRowName } from "./tests-view.ts";
+import { testOutputEntries, testRowName, testCommandItems } from "./tests-view.ts";
 
 let releaseStorage = () => {};
 afterEach(() => releaseStorage());
@@ -77,6 +77,8 @@ function setup() {
     onRestart: () => calls.push("restart"),
     onRunTests: () => calls.push("run-tests"),
     onStopTests: () => calls.push("stop-tests"),
+    onDebugTest: (filter) =>
+      calls.push(`debug-test:${filter.file}:${(filter.path ?? []).join("/")}`),
     tests,
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
@@ -1029,6 +1031,24 @@ test("the Tests panel lists results and shows the selected failure's detail", ()
   expect(all).toContain("at fn(_) block (line 7)");
   expect(all).toContain("Go to line 7");
   s.view.dispose();
+});
+
+test("a test's commands: Run, Debug, and Go to Test when it has a line", () => {
+  const calls: string[] = [];
+  const items = testCommandItems({
+    run: () => calls.push("run"),
+    debug: () => calls.push("debug"),
+    goTo: () => calls.push("go"),
+  });
+  expect(items.map((item) => item.getText())).toEqual(["Run", "Debug", "Go to Test"]);
+  for (const item of items) item.click();
+  expect(calls).toEqual(["run", "debug", "go"]);
+  // A ▶'s menu has no Go to Test (it is on that line already).
+  expect(
+    testCommandItems({ run: () => {}, debug: () => {} }).map((item) => item.getText()),
+  ).toEqual(["Run", "Debug"]);
+  const noLine = testCommandItems({ run: () => {}, debug: () => {}, goTo: null });
+  expect(noLine[2]!.isEnabled()).toBe(false);
 });
 
 test("a test row's output: its own lines as printed, the program's marked", () => {

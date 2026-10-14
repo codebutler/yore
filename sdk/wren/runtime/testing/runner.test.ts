@@ -13,7 +13,7 @@ import { addControl, setCode } from "../form-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
-import { runTests } from "./runner.ts";
+import { runTests, testPause } from "./runner.ts";
 import { createFakes } from "./fakes.ts";
 import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
@@ -657,6 +657,91 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
     expect(results[0]!.failure!.message).toBe("The test VM stopped: wren: VM disposed");
     expect(results[1]!.failure!.message).toBe("Not run: the test VM stopped");
     expect(summary).toMatchObject({ passed: 1, failed: 2 });
+  });
+
+  test("with debug, a breakpoint in the test file stops the test; resume finishes it", async () => {
+    const pauses: number[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: withScore(),
+      files: [
+        {
+          id: "t_1",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+Testie.test("A") {|it|
+  it.test("one") {
+    var x = Score.clear(1)
+    Expect.value(x).toEqual(100)
+  }
+}
+`,
+        },
+      ],
+      onResult: () => {},
+      debug: {
+        breakpoints: new Map([["t_1", [5]]]),
+        onPause: (p) => {
+          pauses.push(p.line);
+          handle.debug!.resume("continue");
+        },
+      },
+    });
+    const summary = await handle.done;
+    expect(pauses).toEqual([5]);
+    expect(summary.passed).toBe(1);
+  }, 10000);
+
+  test("with debug, a failing Expect stops at the failure; a stop holds off the timeout", async () => {
+    const stops: { reason: string; unit: string | null; line: number; x: string | null }[] = [];
+    const results: TestResult[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: withScore(),
+      // Paused well past the backstop (budget + 1 s): the test still finishes.
+      timeoutMs: 50,
+      files: [
+        {
+          id: "t_1",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie, Expect
+Testie.test("A") {|it|
+  it.test("one") {
+    var x = Score.clear(1)
+    Expect.value(x).toEqual(101)
+  }
+}
+`,
+        },
+      ],
+      onResult: (r) => results.push(r),
+      debug: {
+        breakpoints: new Map(),
+        onPause: (p) => {
+          const pause = testPause(p, p.file);
+          const frame = pause.frames.find((f) => !f.library);
+          stops.push({
+            reason: pause.reason,
+            unit: pause.unit,
+            line: pause.line,
+            x: frame?.variables.find((v) => v.name === "x")?.value ?? null,
+          });
+          expect(handle.debug!.paused()).not.toBeNull();
+          setTimeout(() => handle.debug!.resume("continue"), 1400);
+        },
+      },
+    });
+    await handle.done;
+    expect(stops).toEqual([{ reason: "error", unit: "t_1", line: 5, x: "100" }]);
+    expect(results.map((r) => [r.status, r.failure?.line])).toEqual([["fail", 5]]);
+    expect(results[0]!.failure!.message).toContain("Expected: 101");
+    expect(handle.debug!.paused()).toBeNull();
+  }, 15000);
+
+  test("without debug a run has no debugger", () => {
+    const handle = runTests({ project: withScore(), files: [], onResult: () => {} });
+    expect(handle.debug).toBeNull();
+    return handle.done;
   });
 });
 

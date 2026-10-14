@@ -1,0 +1,76 @@
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_00cb52e9e27027::t_6bfcfbafb1d705 111-115,117,119
+  s_00cb52e9e27027::t_2eac55df1c38a9 4,8-10,15-16,18-24,26-30,116,118,120-131
+sdk/system/appearance/internal/bundled-pictures.ts
+  s_00cb52e9e27027::t_4b951af9ea02f7 1-5,8-66,68-75,77-78
+  s_00cb52e9e27027::t_0385858fe05d95 6-7,67,76
+sdk/wren/generated/system/appearance/index.ts
+  s_00cb52e9e27027::t_2eac55df1c38a9 6,9-18,20,24-31
+sdk/system/apps/internal/native-file-volume.ts
+  s_00cb52e9e27027::t_fd4c59ed170a7c 7,74
+  s_00cb52e9e27027::t_a363fec902ab0a 82
+sdk/wren/generated/system/appearance/DesktopPictureChoice.ts
+  s_00cb52e9e27027::t_2eac55df1c38a9 1-18
+sdk/wren/generated/system/appearance/host.ts
+  s_00cb52e9e27027::t_6bfcfbafb1d705 41-43,45
+  s_00cb52e9e27027::t_2eac55df1c38a9 5,12-15,44,46-72
+shell/desktop/surface.ts
+  s_00cb52e9e27027::t_61a0aee57b8b71 347
+  s_00cb52e9e27027::t_c4b15ddd9721cf 5,10,75-85
+shell/desktop/blueprint.ts
+  s_00cb52e9e27027::t_145f54857476f4 77-78,80,112,190-193
+  s_00cb52e9e27027::t_fa4645d499e6e8 188-189
+  s_00cb52e9e27027::t_1eec442b571b9e 16-22,25-32,49-55,68-76,79,81-111,113-144,148-155,173,185,187
+sdk/system/appearance.ts
+  s_00cb52e9e27027::t_355c3d8f9094a8 3,9,44-45,61,63-92
+  s_00cb52e9e27027::t_6bfcfbafb1d705 62
+apps/settings-display/view.ts
+  s_00cb52e9e27027::t_5927ad402a350a 1-2,7,21,42-48,50,73-98,101-138,156-163,166-169,175-179,183-189,389
+  s_00cb52e9e27027::t_f7ec0ca8c4bf07 139-140,170-174,180-182
+  s_00cb52e9e27027::t_e929adc78c92c6 164-165
+  s_00cb52e9e27027::t_48f53a68d79ed9 99-100
+  s_00cb52e9e27027::t_b1231aa5f1724e 51,141-155
+docs/wren/SIGNATURES.md
+  s_00cb52e9e27027::t_2eac55df1c38a9 6001,6003-6004,6024-6033,6050-6062
+  s_00cb52e9e27027::t_6bfcfbafb1d705 6021-6023
+  s_00cb52e9e27027::t_be9e5a5aef216c 6063
+apps/settings-display/manifest.ts
+  s_00cb52e9e27027::t_e929adc78c92c6 10-11,33-35
+blog/2026-10-14-desktop-pictures.md
+  s_00cb52e9e27027::t_3d78e3d669c7b8 1-143
+docs/wren/declarations/system/appearance.wren
+  s_00cb52e9e27027::t_2eac55df1c38a9 6-7,9-15,78,81,84-85,88-107,131-148
+  s_00cb52e9e27027::t_6bfcfbafb1d705 79-80,82-83,86-87
+sdk/system/appearance/internal/desktop-picture.ts
+  s_00cb52e9e27027::t_48f53a68d79ed9 8-12
+  s_00cb52e9e27027::t_db8d889706f120 1-7,13-70,73-74,80-86
+  s_00cb52e9e27027::t_6bfcfbafb1d705 71-72,75-79
+sdk/wren/generated/system/appearance/DesktopPicture.ts
+  s_00cb52e9e27027::t_2eac55df1c38a9 1-14
+sdk/wren/generated/system/appearance/DesktopPictureChangeEvent.ts
+  s_00cb52e9e27027::t_2eac55df1c38a9 1-18
+img/wallpapers/SOURCES.md
+  s_00cb52e9e27027::t_48f53a68d79ed9 1-15
+apps/settings-display/help.md
+  s_00cb52e9e27027::t_e929adc78c92c6 3-4,12-26
+  s_00cb52e9e27027::t_6df8179fb755a0 27
+sdk/system/appearance/internal/desktop-picture.test.ts
+  s_00cb52e9e27027::t_ef71ca967a08fc 1-18,28-39
+  s_00cb52e9e27027::t_48f53a68d79ed9 19-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "658d09be3214fe4a035c35bfa8b93663c0007553",
+  "prompts": {},
+  "sessions": {
+    "s_00cb52e9e27027": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affd108-ed89-4a14-96c9-068ede9d2071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4410,7 +4410,7 @@ context menu, find), #1530 (3a blocks and inline marks), #1535 (3b tables
 and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts, the
 document window natively, Skia form controls, hugging rows), #1676 (3e text
 drag and drop), #1677 (4 native Print), #1680 (5 foreign paste and merged
-cells), #1683 (6 file drops). Step 7 (collaboration) is
+cells), #1683 (6 file drops). Step 7 (collaboration) is #1690,
 `feat/page-native-collab`. Work continues on branches from
 `origin/main`, one PR per step.
 
@@ -4438,7 +4438,7 @@ whole desktop. Nothing is open for Eric.
   `sdk/platform/native/`).
 - **Rulings recorded in the Goal (box 9)** include one change to the plan: a
   dropped file's `file:` link shows the file in Filer rather than opening it.
-- **Step 7, collaboration** (`feat/page-native-collab`): see
+- **Step 7, collaboration** (#1690, `feat/page-native-collab`): see
   "Collaboration over native WebRTC (step 7)". The library is built at
   `~/Library/Caches/Yore Native/rtc/lib/libyore-rtc.dylib`.
 - **Next steps, in order:** accessibility (box 5: an NSAccessibility bridge for the retained tree —

@@ -4329,11 +4329,10 @@ whole desktop. Nothing is open for Eric.
   (step 4)". The FFI library for it is built into
   `~/Library/Caches/Yore Native/pc-agent-ffi-print` by
   `pc-agent-build-ffi-print.mjs` (same caches as `pc-agent-ffi`).
-- **Step 5, foreign paste + merged cells:** this branch
-  (`feat/page-paste-normalize`), see "Foreign paste and merged cells".
-- **Step 6, file drops** (`feat/page-file-drop`, stacked on
-  `feat/page-paste-normalize`; after #1680 merges, `rebase --onto
-  origin/main <paste tip>`). Findings: the generic drop contract already
+- **Step 5, foreign paste + merged cells:** #1680 merged, see "Foreign
+  paste and merged cells".
+- **Step 6, file drops** (`feat/page-file-drop`, rebased onto main after
+  #1680; pushed, no PR yet). Findings: the generic drop contract already
   exists and Skia implements it — `Widget.allowDrop()` + `dropFilter`
   (`"files"`) + `onDrop(e.paths)` (`sdk/gui/internal/drag-drop.ts` →
   `widgetKernel(...).fileDropTarget`), fed by Filer's and the desktop's file
@@ -4380,6 +4379,10 @@ whole desktop. Nothing is open for Eric.
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export,
   browser Page printing 0.933× small, native Print of non-document widgets).
+- **CI note (2026-10-14):** main's CI for #1677 hung in `bun run test`
+  after `desktop-runtime-context.test.ts` for 1h40m (no `timeout-minutes`,
+  so the default 6 hours) and blocked the single lima runner; it was
+  cancelled and re-run. The PR's own run of the same tests took 3 minutes.
 - **Found outside Page, not fixed:** Tasks hangs the native desktop on
   main (the process spins a core and ignores SIGTERM after `show()`);
   Settings ▸ Packages BSODs natively ("caches is not defined"); native desktop teardown kills apps

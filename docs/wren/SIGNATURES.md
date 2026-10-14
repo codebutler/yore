@@ -6809,6 +6809,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
+- `static app()` → `system/program.Program.app` — `app() as String or Null`. The app id when this program is running as an installed app, or null for a project running inside Wrench or a standalone script.
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
 - `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.
 - `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.

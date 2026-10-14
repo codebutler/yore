@@ -423,6 +423,7 @@ modules:
     code: |
       import "system/files" for Files
       import "system/scripting/bus" for Bus
+      import "system/program" for Program
       import "std/json" for JSON
       import "std/time" for Date
 
@@ -582,7 +583,9 @@ modules:
         }
 
         changed_(kind, id, task) {
-          Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
+          if (Program.app() == "tasks") {
+            Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
+          }
           if (_onChange != null) _onChange.call()
         }
       }

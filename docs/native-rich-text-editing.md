@@ -41,6 +41,16 @@ measured text-layout tolerance.
    screenshots for every block type in light and dark.
 8. **Shipped:** each step is its own PR with CI green, review threads resolved,
    blog post per CLAUDE.md, merged to main.
+9. **Eric's rulings (2026-10-13), done as steps:**
+   - **Native Print opens the macOS print dialog.** Render the print document
+     to PDF (reuse the export path) and hand it to the macOS print panel
+     through a host print seam that the native host binds; the browser host
+     keeps `window.print`. No app-specific code.
+   - **Foreign paste is normalized, not refused.** Map pasted HTML into
+     Page's vocabulary in shared code for both renderers (keep bold, italic,
+     underline, links, lists, headings, tables and the colours Page
+     supports; drop unknown styles, classes and tags), and admit tables with
+     colspan/rowspan (the spreadsheet case).
 
 Physical keyboard/mouse/IME verification on real hardware is the one item
 that may be listed as "for Eric to confirm" — everything else is proven with
@@ -4163,10 +4173,44 @@ counts, the document window natively, Skia form controls, hugging rows) is
 `feat/page-skia-exports`. Work continues on branches from main (or stacked
 on the open step), one PR per step.
 
-**Open decisions for Eric:** where native Print goes (macOS print dialog,
-a PDF, or a Yore printer); how the SkParagraph patch lands (a codebutler/skia
+**Decided (goal box 9):** native Print → macOS print dialog via a host print
+seam; foreign paste → normalize in shared code, admit colspan/rowspan.
+**Still open for Eric:** how the SkParagraph patch lands (a codebutler/skia
 fork, a native-only patch file — recommended — or the shared patch plus a
-CanvasKit rebuild); whether paste normalizes foreign HTML.
+CanvasKit rebuild); native file drag (Filer → window) and what a dropped
+image file becomes in Page; native WebRTC for collaboration (box 4); a native
+accessibility bridge (box 5).
+
+**Exact state at hand-off (2026-10-13):**
+- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): CI green and every
+  review thread answered and resolved, but GitHub reports it **DIRTY**:
+  `origin/main` moved (#1666 "realize the last DOM-only recipes") and
+  conflicts in 6 files, 29 hunks: `skia-editor.ts` (22),
+  `skia-painter.ts` (2), `widget-defaults.ts` (2), `dom/rich-text.ts`,
+  `skia-capability-admission.ts`, `yoga-layout.ts`. #1666 overlaps 3d's
+  Select/text-field defaults and editor insets; resolve by keeping main's
+  recipe realization and re-applying 3d's behaviour (Select labels via the
+  hugging-row fix in `scene-layout.ts`, field insets/centerLine/placeholder
+  in `skia-editor.ts`, `#clampScroll` using the editor's own insets), then
+  rerun the native Page journeys (`scripts/native/page*.test.ts`, 16 tests)
+  and the targeted unit tests listed in this file. Merge with
+  `git -c rerere.enabled=false merge origin/main`.
+- **3e** (`feat/page-skia-drag`, pushed, stacked on 3d, **no PR yet**): text
+  drag and drop in both renderers plus Escape-cancel, with blog post
+  `blog/2026-10-13-page-text-drag-and-drop.md`. Open its PR against `main`
+  only after #1656 merges (merge main into it first; deleting a merged base
+  closes stacked PRs).
+- **Next steps, in order:** Print (box 9), foreign paste normalization and
+  colspan/rowspan (box 9), collaboration (box 4), accessibility and the
+  SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
+  field × clear button and Find button pressed state, browser PDF export).
+- **Found outside Page, not fixed:** native desktop teardown kills apps
+  before Page's async `onQuit` flush reaches the editor ("Skia rich-text
+  editor is retired"); `scripts/native/text-editing.test.ts` "Metal editor
+  realizes shared selection…" fails on main; `native-desktop-catalog-child`
+  tests fail on main ("Unknown app: calc", #1651 fallout); 20Q fails
+  natively with "Cannot resolve auto to an absolute layout length"; plain
+  Cut leaves an empty `<b></b>` behind.
 
 | Box | State |
 |---|---|

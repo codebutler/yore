@@ -1,0 +1,175 @@
+sdk/wren/generated/system/testing/index.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-47
+.claude/rules/wren.md
+  s_00cb52e9e27027::t_949b88b9ec1cb3 694-698,940
+docs/wren/declarations/system/testing.wren
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-183
+sdk/wren/generated/system/testing/FakeFiles.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-42
+sdk/wren/generated/system/testing/FakePrinter.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-22
+sdk/system/testing.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-949
+sdk/system/testing.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-72
+sdk/wren/generated/system/testing/TestApp.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-23
+sdk/wren/runtime/testing/program-host.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-261
+sdk/wren/language/library.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 296-297,350-352
+sdk/wren/gen/tags.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 87-91,126,129-143,164,268-276,315-328
+fonts/CORE-RENDERER-SOURCE.md
+  s_00cb52e9e27027::t_949b88b9ec1cb3 12-13,55-71
+sdk/system/testing/internal/host.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-90
+sdk/wren/gen/program.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 37-40,299-311,1106-1109,1114,1246-1247,1273,1459-1460,1468,1481-1483,1494,1523-1541,1938-1965,2267
+apps/settings-display/view.ts
+  s_00cb52e9e27027::t_61a6cce51cbdf9 2,482
+  s_00cb52e9e27027::t_949b88b9ec1cb3 27,353,361,428-452
+scripts/native/native-desktop-package-record.test.mjs
+  s_00cb52e9e27027::t_949b88b9ec1cb3 24-27,58-60,86
+sdk/wren/generated/system/testing/host.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-215
+sdk/wren/runtime/project-model.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 671
+sdk/wren/generated/system/testing/FakeAudio.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-22
+blog/2026-10-12-one-monospace-choice-for-the-desktop.md
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-55
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-55
+sdk/platform/font-assets.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-2,11-16,105-106,114-116,119-121,280-287,290
+sdk/wren/bindings/emit-wren.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 532-535
+sdk/wren/generated/index.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 64,128
+apps/hud-grid/hud-worker.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 17
+sdk/gui/property-font.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 59
+sdk/wren/generated/system/testing/Fake.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-64
+sdk/wren/runtime/testing/fakes.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-613
+apps/settings-display/manifest.ts
+  s_00cb52e9e27027::t_61a6cce51cbdf9 11
+  s_00cb52e9e27027::t_949b88b9ec1cb3 18-21
+sdk/wren/generated/system/testing/FakeClipboard.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-20
+sdk/wren/language/service.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 513-530,532-534,536,1928-1936,2187-2190,2196,2211,2219-2220,2231-2240,2304-2314
+sdk/wren/runtime/testing/program-host.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-1913
+sdk/wren/bindings/signatures.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 104-105,107-110,114-116
+sdk/wren/generated/system/testing/FakeDialogs.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-33
+fonts/core-renderer-metadata.json
+  s_00cb52e9e27027::t_949b88b9ec1cb3 26-36
+  s_00cb52e9e27027::t_b67c47967a53dc 25
+apps/help/wren-examples.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 72-73,171,179-187
+apps/matrix/matrix-worker.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 9
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 665,678
+sdk/platform/mono-font-options.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-10
+sdk/wren/generated/host.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 58,114
+sdk/wren/gen/gen.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 19-28,87-111,595-981,1043-1132
+sdk/wren/gen/emit-ts.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 73-75,119-188,206,359-363,370,495,1363-1373
+shell/bootstrap-mono-font.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-4
+sdk/platform/renderer/dom/dom-fonts.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 10
+sdk/platform/renderer/dom/boot-theme.js
+  s_00cb52e9e27027::t_949b88b9ec1cb3 6-10
+sdk/wren/generated/system/testing/TestRun.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-33
+shell/main.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 8
+sdk/wren/runtime/testing/runner.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 2-15,583-1238
+sdk/std/font/families.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 6-7,11
+sdk/system/typography.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-16
+apps/settings-display/help.md
+  s_00cb52e9e27027::t_61a6cce51cbdf9 4,13-19
+apps/crosshair/crosshair-worker.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 25
+sdk/wren/generated/system/testing/TestForm.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-107
+docs/superpowers/plans/2026-10-07-wrench-testing.md
+  s_00cb52e9e27027::t_949b88b9ec1cb3 2670-2672,2675,2680-2681,2684-2693,2696-2702,2710,2712,2714-2740,2744,2753-2754,2756,2759,2761-2769,2771,2774-2775,2779-2780,2783,2786,2788-2801,2807-2811,2884,2888,2891-2898,2900-2912,2914-2917,2919,2921,3086,3105-3106,3109-3187,3191-3192,3304
+sdk/wren/generated/system/testing/FakeClock.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-36
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-57
+sdk/wren/runtime/project-model.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1213
+sdk/wren/bindings/lint.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 112-113,187-195
+fonts/licenses/Iosevka-OFL.txt
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-110
+docs/wren/SIGNATURES.md
+  s_00cb52e9e27027::t_949b88b9ec1cb3 7251-7346
+sdk/wren/language/signature-highlight.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 337-464
+blog/feed.xml
+  s_00cb52e9e27027::t_949b88b9ec1cb3 412-424
+  s_00cb52e9e27027::t_e310e44f79d963 411
+sdk/platform/renderer/dom/styles/fonts.css
+  s_00cb52e9e27027::t_949b88b9ec1cb3 221,231-262
+  s_00cb52e9e27027::t_8c243a004a2fe0 263
+sdk/platform/font-assets.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 7,15,47-48,92,123-134
+  s_00cb52e9e27027::t_5b0f8c7e90e688 135
+sdk/gui/property-font.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 12,35
+sdk/platform/mono-font-prefs.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-16
+sdk/wren/language/heads.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 52-63
+sdk/wren/runtime/testing/runner.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 14-22,36,38-46,81,87-89,145-156,159-162,180-185,187-210,263,296-298,321,473-520,522-531,543-624,640,642
+sdk/wren/runtime/test-run.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1,12,14-26,28
+sdk/wren/generated/system/testing/FakeHttp.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-28
+sdk/platform/renderer/dom/styles/tokens.css
+  s_00cb52e9e27027::t_949b88b9ec1cb3 8,39-41
+  s_00cb52e9e27027::t_8fffd18606f51e 42
+sdk/wren/runtime/testing/form-driver.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-223
+sdk/wren/runtime/testing/fakes.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 1-151
+sdk/wren/declarations.test.ts
+  s_00cb52e9e27027::t_949b88b9ec1cb3 19-20,133-147
+  s_00cb52e9e27027::t_31fa76f4d13e46 148
+apps/help/sdk-index.json
+  s_00cb52e9e27027::t_a07c74f8849d7f 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53aa45145e3c7bd97fff038bb8e4ea881be715e1",
+  "prompts": {},
+  "sessions": {
+    "s_00cb52e9e27027": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affd108-ed89-4a14-96c9-068ede9d2071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

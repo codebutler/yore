@@ -83,6 +83,11 @@ test("imageModes offers every mode for a difference, side and zoom for a new sna
     "side",
     "zoom",
   ]);
+  // No diff to show: only the pictures themselves.
+  expect(imageModes({ expected: a, actual: a, diff: null, differing: 0 })).toEqual([
+    "side",
+    "zoom",
+  ]);
   // Sizes differ: nothing lines up to blend, so only the pictures themselves.
   expect(imageModes({ expected: a, actual: image(3, 2), diff: null, differing: 0 })).toEqual([
     "side",

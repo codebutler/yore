@@ -34,7 +34,7 @@ import {
 } from "../image-diff-model.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
-import { Canvas } from "./canvas.ts";
+import { Canvas, canvasModes } from "./canvas.ts";
 import { resolveColorHex } from "./color-picker-panel.ts";
 import { Segmented } from "./segmented.ts";
 import { Select } from "./select.ts";
@@ -51,6 +51,8 @@ const MODE_LABELS: Record<ImageDiffMode, string> = {
   zoom: "Zoom",
 };
 
+/** The modes with a control of their own (opacity, divider, zoom). */
+const HAS_CONTROLS: ReadonlySet<ImageDiffMode> = new Set(["onion", "swipe", "zoom"]);
 /** The zoom a review opens at. */
 const DEFAULT_ZOOM = 4;
 /** The tint for changed pixels before the view has an environment to
@@ -107,13 +109,14 @@ export class ImageDiffView extends Box {
         return `${n} ${n === 1 ? "pixel differs" : "pixels differ"}`;
       }),
     );
-    const mismatch = new Text("").foreground(foregroundColor(0.7)).bindText(
-      computed(() => {
-        const value = this.#value.get();
-        return value ? (sizeMismatch(value) ?? "") : "";
-      }),
-    );
-    mismatch.bindVisible(computed(() => mismatch.getText() !== ""));
+    const mismatchText = computed(() => {
+      const value = this.#value.get();
+      return value ? (sizeMismatch(value) ?? "") : "";
+    });
+    const mismatch = new Text("")
+      .foreground(foregroundColor(0.7))
+      .bindText(mismatchText)
+      .bindVisible(computed(() => mismatchText.get() !== ""));
     const modes = new Box().flexRow();
     this.own(
       effect(() => {
@@ -166,7 +169,9 @@ export class ImageDiffView extends Box {
         untrack(() => this.#replace(controls, this.#controlsFor(mode)));
       }),
     );
-    controls.bindVisible(computed(() => this.#shown.get() !== "side" && !!this.#value.get()));
+    controls.bindVisible(
+      computed(() => HAS_CONTROLS.has(this.#shown.get()) && !!this.#value.get()),
+    );
 
     // ── The stage ─────────────────────────────────────────────────────────
     this.#stage = new Box().flexRow().gap(12).items("start").scroll().minH(0).minW(0).grow();
@@ -378,15 +383,25 @@ export class ImageDiffView extends Box {
     this.#schedulePaint();
   }
 
-  /** Writes every picture once the stage is on screen (and again whenever
-   *  a slider moves). */
+  /** Writes every picture once the stage is on screen and each canvas's
+   *  storage is ready (a drawing surface allocates asynchronously), and
+   *  again whenever a slider moves. A picture the stage has since dropped is
+   *  skipped. */
   #schedulePaint(): void {
     if (this.#paintQueued) return;
     this.#paintQueued = true;
     this.afterMount(() => {
       this.#paintQueued = false;
-      for (const { canvas, pixels } of this.#pictures)
-        if (canvas.lifecycle === "mounted") canvasDrawing(canvas).writePixels(pixels());
+      for (const picture of this.#pictures) {
+        const { canvas } = picture;
+        if (canvas.lifecycle !== "mounted") continue;
+        void canvasModes(canvas)
+          .whenReady()
+          .then(() => {
+            if (canvas.lifecycle === "mounted" && this.#pictures.includes(picture))
+              canvasDrawing(canvas).writePixels(picture.pixels());
+          });
+      }
     });
   }
 

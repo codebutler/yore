@@ -49,12 +49,13 @@ export const DIFFERENCE_FADE = 0.35;
 const ALL_MODES: readonly ImageDiffMode[] = ["side", "difference", "onion", "swipe", "zoom"];
 const SINGLE_MODES: readonly ImageDiffMode[] = ["side", "zoom"];
 
-/** The modes a value offers: all five when the two pictures line up; Side by
- *  side and Zoom alone for a new snapshot or pictures of different sizes
- *  (nothing to blend or compare pixel for pixel). */
+/** The modes a value offers: all five when the two pictures line up and
+ *  there is a diff; Side by side and Zoom alone for a new snapshot or
+ *  pictures of different sizes (nothing to blend or compare pixel for
+ *  pixel). */
 export function imageModes(value: ImageDiffValue): readonly ImageDiffMode[] {
-  const { expected, actual } = value;
-  return expected && expected.width === actual.width && expected.height === actual.height
+  const { expected, actual, diff } = value;
+  return expected && diff && expected.width === actual.width && expected.height === actual.height
     ? ALL_MODES
     : SINGLE_MODES;
 }

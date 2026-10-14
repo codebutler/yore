@@ -127,15 +127,15 @@ test("a change of size says both sizes and offers no blending", () => {
     diff: null,
     differing: 0,
   });
-  expect(find(Text).map((t) => t.getText())).toContain("Expected 4×4, actual 4×3");
+  const label = find(Text).find((t) => t.getText() === "Expected 4×4, actual 4×3");
+  expect(label?.state.layout.hidden).toBeFalsy();
   expect(view.getModes()).toEqual(["side", "zoom"]);
   expect(find(Canvas)).toHaveLength(2);
 });
 
 test("every picture is written once the view is on screen", async () => {
   const { renderer } = setup(different());
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
   const writes = renderer.commands.filter(
     (c) => c.type === "canvas-surface" && c.action.type === "write-pixels",
   );

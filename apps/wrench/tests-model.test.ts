@@ -281,7 +281,7 @@ describe("tests model", () => {
     });
   });
 
-  test("the summary is recounted after a review; a run's end selects its first snapshot to review", () => {
+  test("the summary is recounted after a review; a run's end selects its first snapshot to review only when nothing is selected", () => {
     root(() => {
       const m = createTestsModel();
       m.begin(FILES);
@@ -308,8 +308,7 @@ describe("tests model", () => {
         ],
       });
       m.result({ file: "t_1", path: ["Score", "later"], status: "skip", ms: 0, output: [] });
-      // A row with nothing to review is selected: the run's snapshot row replaces it.
-      m.selected.set(one);
+      // Nothing is selected: the run's snapshot row is.
       m.finish({ passed: 1, failed: 1, skipped: 1, newSnapshots: 0, ms: 7 });
       expect(m.selected.get()).toBe(four);
       expect(m.summary.get()).toBe("1 passed, 1 failed, 1 skipped (7 ms)");
@@ -343,6 +342,30 @@ describe("tests model", () => {
       expect(m.summary.get()).toBe("0 passed, 0 failed, 2 new (3 ms)");
       m.rejectSnapshot(one, "a");
       expect(m.summary.get()).toBe("0 passed, 1 failed, 1 new (3 ms)");
+      // A row the user picked with nothing to review (a failure they are
+      // reading) is not moved by a run that leaves a snapshot elsewhere.
+      m.begin(FILES);
+      m.result({
+        file: "t_1",
+        path: ["Score", "lines", "one"],
+        status: "fail",
+        ms: 1,
+        output: [],
+        failure: { message: "boom", line: 2 },
+      });
+      m.result({
+        file: "t_1",
+        path: ["Score", "lines", "four"],
+        status: "new-snapshot",
+        ms: 1,
+        output: [],
+        snapshots: [
+          { name: "d", status: "new", expected: null, actual: image, diff: null, differing: 0 },
+        ],
+      });
+      m.selected.set(one);
+      m.finish({ passed: 0, failed: 1, skipped: 0, newSnapshots: 1, ms: 3 });
+      expect(m.selected.get()).toBe(one);
     });
   });
 

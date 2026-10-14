@@ -112,9 +112,9 @@ export interface TestsModel {
   /** The run waits for another to finish. */
   waiting(): void;
   result(r: TestResult): void;
-  /** A run's results are all in. When no row is selected, or the selected
-   *  one has nothing to review, the first of the run's rows with a snapshot
-   *  to review is selected, so its review shows. */
+  /** A run's results are all in. When no row is selected (or the selected
+   *  row is gone), the first of the run's rows with a snapshot to review is
+   *  selected, so its review shows. A row the user selected is never moved. */
   finish(summary: TestSummary): void;
   reset(): void;
 }
@@ -414,8 +414,10 @@ export function createTestsModel(): TestsModel {
         all.set(all.get().map((r) => (r.status === "pending" ? { ...r, status: "none" } : r)));
         done.set(s);
         phase.set("done");
-        const picked = selectedRow.get();
-        if (!picked?.result?.snapshots?.length) {
+        // Only an empty selection is filled: a row the user picked (one
+        // whose failure they are reading, say) stays picked, even when a
+        // quiet run from Save Now leaves a snapshot on another row.
+        if (selectedRow.get() === null) {
           const first = runSnapshots.get()[0];
           if (first) selected.set(first.rowId);
         }

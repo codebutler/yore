@@ -1,0 +1,22 @@
+scripts/visual/parity/capture-native.ts
+  s_0371c592f1e598::t_0aad3f83494df6 117-119,165-170,172-198,201-205,208-215,217-232,234-236,245,271,377-382,391
+  s_0371c592f1e598::t_96c10926086d43 7,9-13,16
+scripts/visual/parity/README.md
+  s_0371c592f1e598::t_96c10926086d43 70-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7ba44790c8271e5fbb45af5fb1119a5fd1d44b7",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

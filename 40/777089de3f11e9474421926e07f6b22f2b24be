@@ -1,0 +1,27 @@
+docs/native-rich-text-editing.md
+  s_3a0b4a77d4a2ec::t_0f245ec0c42dd7 4212-4213,4248-4250
+scripts/native/app-sweep.ts
+  s_3a0b4a77d4a2ec::t_d5fa330c7f745f 1-72
+scripts/native/page-print-gpu.test.ts
+  s_3a0b4a77d4a2ec::t_210c9ba276fda7 69-84
+sdk/platform/renderer/skia-renderer.ts
+  s_3a0b4a77d4a2ec::t_b9305765bb3b2c 128-130,640
+sdk/platform/renderer/skia-rich-text.ts
+  s_3a0b4a77d4a2ec::t_0ef23eaec50c20 1336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40777089de3f11e9474421926e07f6b22f2b24be",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

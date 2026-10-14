@@ -4223,9 +4223,9 @@ file alone. Box numbers are the Goal's.
 
 **Merged / open PRs:** #1488 (mount), #1489 (2a native input), #1524 (2b
 clipboard, context menu, find), #1530 (3a blocks and inline marks), #1535 (3b
-tables and Tab), #1561 (3c embeds and floats) — merged. 3d (exports,
-counts, the document window natively, Skia form controls, hugging rows) is
-`feat/page-skia-exports`. Work continues on branches from main (or stacked
+tables and Tab), #1561 (3c embeds and floats), #1656 (3d exports, counts,
+the document window natively, Skia form controls, hugging rows) — merged.
+3e (text drag and drop) is #1676, `feat/page-skia-drag`. Work continues on branches from main (or stacked
 on the open step), one PR per step.
 
 **Decided (goal box 9):** native Print → macOS print dialog via a host print
@@ -4237,22 +4237,26 @@ collaboration → vendored libdatachannel over Bun FFI behind Trystero's
 whole desktop. Nothing is open for Eric.
 
 **Exact state at hand-off (2026-10-14):**
-- **#1656** (3d, `feat/page-skia-exports`, auto-merge on): `origin/main`
-  (#1666's typed field/Select recipes) merged in. Resolution: main's
-  `INPUT_DEFAULTS`/`TEXT_AREA_DEFAULTS`/`SELECT_DEFAULTS` and the editor's
-  `inset` kept (Chromium measures main's values), plus 3d's placeholder and
-  `BARE_FIELD_DEFAULTS` (a bare field's base-sheet frame). Verified: lint,
-  format, typecheck, 140 targeted unit tests, the 8 native Page GPU tests
-  (5 files), and a 73-app native before/after sweep against main (one
-  desktop process per app, `timeout -s KILL`): only Selects and fields
-  changed (Page, Groove, Usage, Wire, …) besides random data, the clock
-  and opening-animation frames.
-- **3e** (`feat/page-skia-drag`, pushed, stacked on 3d, **no PR yet**): text
-  drag and drop in both renderers plus Escape-cancel, with blog post
-  `blog/2026-10-13-page-text-drag-and-drop.md`. Open its PR against `main`
-  only after #1656 merges (merge main into it first; deleting a merged base
-  closes stacked PRs).
-- **Next steps, in order:** Print (box 9), foreign paste normalization and
+- **#1656** (3d) merged. It merged main's #1666 field/Select recipes (kept:
+  Chromium measures them) plus 3d's placeholder and `BARE_FIELD_DEFAULTS`,
+  and its PDF export leases the presented layout
+  (`SkiaRichPresentation.lease`) so every page yields and an edit cannot
+  restart it. Verified with a 73-app native before/after sweep (only
+  Selects and fields changed).
+- **#1676** (3e, `feat/page-skia-drag`, auto-merge on): rebased onto main
+  with `rebase --onto origin/main d03ee98d5`; native drag/editing/clipboard
+  journeys and the browser repro pass.
+- **Print** (`feat/page-native-print`, worktree `../page-native-print`, not
+  pushed): `sdk/platform/native/skia/print.{h,mm}` (`YorePrintPeer`: PDFKit
+  print operation as a sheet on the desktop window, or saved to a
+  destination file for tests), `ys_host_print_pdf`/`ys_host_print_status`
+  in `metal.mm`, `printPdf`/`printStatus` in `ffi.ts`, PDFKit linked. Still
+  to do: `PdfPageSetup` in `pdf-image-pages.ts` and `export-pdf`'s `page`,
+  the renderer's `print` command returning a `print-task` through a host
+  `printDocument(pdf, options)` seam (non-document widgets refused by name),
+  the binding in `scripts/native/desktop.ts` (notify on failure;
+  `printDestination` harness option), `page-print-gpu.test.ts`.
+- **Next steps, in order:** finish Print (box 9), foreign paste normalization and
   colspan/rowspan (box 9), collaboration (box 4), accessibility and the
   SkParagraph patch (box 5), the box 6 leftovers (tall-object caret, Find
   field × clear button and Find button pressed state, browser PDF export).

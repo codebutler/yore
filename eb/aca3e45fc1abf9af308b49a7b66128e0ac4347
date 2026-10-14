@@ -1,0 +1,30 @@
+blog/2026-10-14-a-print-shrunk-by-an-invisible-box.md
+  s_ebb24d71a69d08::t_1b7b09b3446e26 1-103
+sdk/platform/renderer/dom/print-styles.test.ts
+  s_ebb24d71a69d08::t_014a06b68305d9 4,92-94,98
+  s_ebb24d71a69d08::t_e44dd1bc24b4c7 95-97
+  s_ebb24d71a69d08::t_b5a4672438023a 99-100
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_ebb24d71a69d08::t_d804fa361b15e9 5,104-106
+sdk/platform/renderer/dom/print-styles.ts
+  s_ebb24d71a69d08::t_d804fa361b15e9 48-52,191,212
+docs/native-rich-text-editing.md
+  s_ebb24d71a69d08::t_6a58e562ea5812 4221-4225
+  s_ebb24d71a69d08::t_995625dc221afc 4226-4228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ebaca3e45fc1abf9af308b49a7b66128e0ac4347",
+  "prompts": {},
+  "sessions": {
+    "s_ebb24d71a69d08": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3eab2a32-a9f6-4769-8153-2268548eaa3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

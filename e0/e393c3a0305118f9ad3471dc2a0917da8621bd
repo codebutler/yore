@@ -1,0 +1,23 @@
+scripts/visual/parity/capture-web.mjs
+  s_0371c592f1e598::t_99c6c62bea98b5 18,175
+scripts/visual/parity/scenes.ts
+  s_0371c592f1e598::t_99c6c62bea98b5 77-85
+scripts/visual/parity/capture-native.ts
+  s_0371c592f1e598::t_99c6c62bea98b5 10-14,22,97-99,105,107-119,121-122,124-163,166,168-293,295-296,298-301,303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e0e393c3a0305118f9ad3471dc2a0917da8621bd",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

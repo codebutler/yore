@@ -9,6 +9,7 @@
 // it (`ready`), so a Paint always finds its surface.
 
 import type * as Surfaces from "./canvaskit-surface.ts";
+import { registerSurface, unregisterSurface } from "./surfaces.ts";
 import type { SurfaceRequest, DrawingPicture } from "./thread.ts";
 
 export interface SurfaceHostEvents {
@@ -32,11 +33,21 @@ export interface SurfaceHost {
 export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
   let surfaces: Promise<typeof Surfaces> | null = null;
   let chain: Promise<unknown> = Promise.resolve();
+  // Surfaces whose attach failed: their painters are told why, not that the
+  // canvas "is not drawn here".
+  const unattached = new Set<number>();
   return {
     handle(data) {
       surfaces ??= import("./canvaskit-surface.ts");
       const m = surfaces;
       const step = chain.then(async () => {
+        if (unattached.has(data.surface)) {
+          if (data.op === "detach") {
+            unattached.delete(data.surface);
+            unregisterSurface(data.surface);
+          }
+          return;
+        }
         const s = await m;
         if (data.op === "attach")
           await s.attachSurface(
@@ -59,9 +70,18 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
             events.pictureDrawn(data.surface);
         } else s.detachSurface(data.surface);
       });
-      chain = step.catch((error: unknown) =>
-        events.failed(error instanceof Error ? error.message : String(error)),
-      );
+      chain = step.catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (data.op === "attach") {
+          unattached.add(data.surface);
+          registerSurface(data.surface, {
+            begin() {
+              throw new Error(`Painter: this canvas's surface failed to attach: ${message}`);
+            },
+          });
+        }
+        events.failed(message);
+      });
     },
     ready: () => chain,
     async flush() {

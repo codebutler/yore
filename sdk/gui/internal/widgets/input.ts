@@ -61,8 +61,10 @@ export class Input extends TextControl {
     return this.state.control.inputType === "password";
   }
 
-  /** `"color"` is deliberately absent — use the toolkit's `ColorPicker`. */
-  type(value: "text" | "search" | "url" | "date" | "time" | "number" | "password"): this {
+  /** `"color"` is deliberately absent — use the toolkit's `ColorPicker` —
+   * and so is `"search"`: a search box is a `SearchField`, whose clear
+   * button every renderer draws (a browser's own × drew only in the DOM). */
+  type(value: "text" | "url" | "date" | "time" | "number" | "password"): this {
     return this.control({ inputType: value });
   }
 

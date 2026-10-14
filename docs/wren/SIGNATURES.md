@@ -3665,7 +3665,7 @@ A one-line text field.
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
 - `password(_)` → `gui/toolkit.Input.password` — `password(value as Bool)`. Hides what is typed (or, given false, shows it again).
 - `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() as Bool`. Whether what is typed is hidden.
-- `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
+- `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "url" or "date" or "time" or "number" or "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker` — and so is `"search"`: a search box is a `SearchField`, whose clear button every renderer draws (a browser's own × drew only in the DOM).
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 

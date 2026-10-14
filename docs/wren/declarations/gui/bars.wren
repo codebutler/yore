@@ -20,11 +20,14 @@ record SegmentedOption {
   value as String
   label as String
   icon as String or Null
+  iconOnly as Bool or Null
+  end as Bool or Null
   trailing as WidgetNode or Null
 }
 
 record SegmentedOptions {
   variant as "tabs" or "pill" or "strip" or "subtle" or "icons" or Null
+  compact as Bool or Null
 }
 
 record StatusToggleLook {

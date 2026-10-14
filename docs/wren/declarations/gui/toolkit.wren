@@ -197,6 +197,9 @@ record SurfaceOptions {
 record TabOption {
   value as String
   label as String
+  icon as String or Null
+  iconOnly as Bool or Null
+  end as Bool or Null
   trailing as WidgetNode or Null
 }
 

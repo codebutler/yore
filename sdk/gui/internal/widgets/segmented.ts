@@ -26,6 +26,8 @@ export type SegmentedVariant = "tabs" | "pill" | "strip" | "subtle" | "icons";
 export interface SegmentedOptions {
   /** The look (see `SegmentedVariant`); "tabs" by default. */
   readonly variant?: SegmentedVariant;
+  /** Narrower strip tabs, for a strip in a small window ("strip"/"subtle"). */
+  readonly compact?: boolean;
 }
 
 /** One segment: the value it selects, its label, and (for some looks) a
@@ -35,8 +37,15 @@ export interface SegmentedOption<T extends string> {
   readonly value: T;
   /** The segment's text (an icon segment's tooltip and name). */
   readonly label: string;
-  /** The segment's glyph: what an "icons" segment shows. */
+  /** The segment's glyph: what an "icons" segment shows, and a strip tab's
+   *  glyph before its label ("strip"/"subtle"). */
   readonly icon?: string;
+  /** A strip tab that shows only its glyph; the label is its tooltip and
+   *  name ("strip"/"subtle"). */
+  readonly iconOnly?: boolean;
+  /** A strip tab that sits at the strip's far end, apart from the tabs before
+   *  it, such as a Find tab ("strip"/"subtle"). */
+  readonly end?: boolean;
   /** A widget after a tab's label, such as a count badge ("strip"/"subtle"). */
   readonly trailing?: WidgetNode;
 }
@@ -122,6 +131,7 @@ export class Segmented<T extends string = string> extends Box {
   #options: readonly SegmentedOption<T>[] = [];
   #buttons: Button[] = [];
   #strip: TabStripFill<T> | null = null;
+  #compact = false;
 
   /** Makes the control over `options` (for "icons", List and Icons when none
    *  are given), the first selected. */
@@ -129,6 +139,7 @@ export class Segmented<T extends string = string> extends Box {
     const variant = opts.variant ?? "tabs";
     super(recipeOf(variant));
     this.#variant = variant;
+    this.#compact = opts.compact ?? false;
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
     this.#current = signal<T>((given[0]?.value ?? "") as T);
@@ -179,8 +190,13 @@ export class Segmented<T extends string = string> extends Box {
     const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
       this.semantics({ role: "tablist" });
-      this.#strip = fillTabStrip(this, options, this.#current, variant, (value) =>
-        this.#report(value),
+      this.#strip = fillTabStrip(
+        this,
+        options,
+        this.#current,
+        variant,
+        (value) => this.#report(value),
+        this.#compact,
       );
       this.#options = options;
       this.#none.set(options.length === 0);

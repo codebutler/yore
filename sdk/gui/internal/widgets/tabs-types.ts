@@ -2,12 +2,19 @@
 
 import type { WidgetNode } from "../../widget-kernel.ts";
 
-/** One tab: the value it selects, its label, and a widget after the label (a badge). */
+/** One tab: the value it selects, its label, an optional glyph before the
+ *  label, and a widget after the label (a badge). */
 export interface TabOption<T extends string> {
   /** What selecting the tab makes the strip's value. */
   readonly value: T;
-  /** The tab's text. */
+  /** The tab's text (an icon-only tab's tooltip and accessible name). */
   readonly label: string;
+  /** A glyph before the label. */
+  readonly icon?: string;
+  /** Show only the glyph; the label becomes the tooltip and the name. */
+  readonly iconOnly?: boolean;
+  /** Sit at the strip's far end, apart from the tabs before it (a Find tab). */
+  readonly end?: boolean;
   /** A widget after the label, such as a count badge. */
   readonly trailing?: WidgetNode;
 }

@@ -1,0 +1,39 @@
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_4278be0f3a8e9a 3-10,78-79,81-82,87,92-116,119-120
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_43d599aec766d1 4-6
+sdk/wren/runtime/testing/context-bindings.ts
+  s_6a0096c796d23b::t_a21e5aec3caa30 11
+  s_6a0096c796d23b::t_5cd3008c0a72a9 1-10,12-47
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_72b4d723a42c09 833
+  s_6a0096c796d23b::t_a21e5aec3caa30 805-809
+  s_6a0096c796d23b::t_a340bf0870373a 17-18,765,767-777,779-782,784-804,810-820,822-832,834-835,837-838
+sdk/system/testing.test.ts
+  s_6a0096c796d23b::t_14b01341b61058 5,74-84
+  s_6a0096c796d23b::t_711e1f8a8180cf 85
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_14b01341b61058 8-9,11,59-75,82-96
+  s_6a0096c796d23b::t_a21e5aec3caa30 76-81
+  s_6a0096c796d23b::t_2e57b1dbee602d 97-100
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_de2861fcaf035e 40-41,159,316-322
+  s_6a0096c796d23b::t_43d599aec766d1 15-18
+  s_6a0096c796d23b::t_97e68afd60730a 323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "434d8041f9dbdfefd6929985ca7a6b70f1fc6fe7",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

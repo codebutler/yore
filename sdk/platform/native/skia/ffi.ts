@@ -270,6 +270,8 @@ const symbols = {
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_tree: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_frames: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_input_active: { args: ["u32"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
@@ -440,6 +442,19 @@ export interface NativeSkiaWindow {
   ): void;
   textInputActive(): boolean;
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
+  /** Publishes the desktop's accessibility tree (accessibility-tree.h), as
+   *  the JSON the native bridge validates; "" clears it. */
+  accessibilityTree(json: string): void;
+  /** Answers the bridge's frame requests: where `widget` of `root` is, in
+   *  the window's top-left coordinates, or null; null stops answering. */
+  accessibilityTreeFrames(
+    frame:
+      | ((
+          root: number,
+          widget: number,
+        ) => { left: number; top: number; width: number; height: number } | null)
+      | null,
+  ): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   /** The clipboard's HTML, or null when it holds none. */
@@ -1501,6 +1516,7 @@ export function createNativeSkia(
     let h = allocated(s.ys_host_create(width, height, failureStage));
     let latest: NativeSkiaStatus;
     let geometryCallback: { ptr: number | null; close(): void } | null = null;
+    let frameCallback: { ptr: number | null; close(): void } | null = null;
     const geometryFailures: unknown[] = [];
     function checkGeometryFailure() {
       if (!geometryFailures.length) return;
@@ -1657,6 +1673,44 @@ export function createNativeSkia(
         assertWindow();
         return status(s.ys_host_text_input_active(h)) !== 0;
       },
+      accessibilityTree(json) {
+        assertWindow();
+        const bytes = encoder.encode(json);
+        status(s.ys_host_accessibility_tree(h, bytes, bytes));
+        checkGeometryFailure();
+      },
+      accessibilityTreeFrames(frame) {
+        assertWindow();
+        const next = frame
+          ? new RuntimeCallback(
+              (root: number, widget: number, pointer: number) => {
+                try {
+                  const rect = frame(root, widget);
+                  if (!rect) return 0;
+                  const values = [rect.left, rect.top, rect.width, rect.height];
+                  if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
+                    throw new Error("Invalid accessible frame");
+                  new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+                  return 1;
+                } catch (error) {
+                  // Exceptions cannot unwind through AppKit; surface it on the
+                  // next host boundary.
+                  geometryFailures.push(error);
+                  return -1;
+                }
+              },
+              { args: ["f64", "f64", "ptr"], returns: "i32" },
+            )
+          : null;
+        try {
+          status(s.ys_host_accessibility_frames(h, next?.ptr ?? null));
+        } catch (error) {
+          next?.close();
+          throw error;
+        }
+        frameCallback?.close();
+        frameCallback = next;
+      },
       textAccessibility(snapshot) {
         assertWindow();
         const bytes = encoder.encode(snapshot ? JSON.stringify(snapshot) : "");
@@ -1792,6 +1846,8 @@ export function createNativeSkia(
         workerImport = null;
         geometryCallback?.close();
         geometryCallback = null;
+        frameCallback?.close();
+        frameCallback = null;
         checkGeometryFailure();
       },
     };

@@ -1310,6 +1310,19 @@ export class SkiaTree {
 }
 
 const modifiers: EventModifiers = { shift: false, ctrl: false, alt: false, meta: false };
+/** Kinds an assistive technology may focus without a declared focusability. */
+const ASSISTIVE_FOCUSABLE_KINDS: ReadonlySet<WidgetKind> = new Set([
+  "button",
+  "link",
+  "checkbox",
+  "radio",
+  "slider",
+  "text-field",
+  "text-area",
+  "rich-text-editor",
+  "code-editor",
+  "terminal-surface",
+]);
 const strongerRoutingResponse = (
   current: WidgetEventResponse,
   next: WidgetEventResponse,
@@ -5441,9 +5454,107 @@ export class SkiaWidgetRenderer
   }
 
   /** Focused text service only; this does not claim a complete accessibility tree. */
+  /**
+   * An assistive technology's action on an accessible element
+   * (accessible-tree.ts, published by a native accessibility bridge): press
+   * it, or move the focus to it. A press reaches the same shared behavior a
+   * pointer or a key would (a Button's or a check's assistive activation, a
+   * press event otherwise); nothing is decided here. A stale or ineligible
+   * target is ignored, as a click on a gone widget is.
+   */
+  assistiveAction(rootId: WidgetId, id: WidgetId, action: "press" | "focus"): void {
+    const tree = this.#trees.get(rootId);
+    if (!tree || tree.stopped || !tree.scene.has(id)) return;
+    tree.flush();
+    if (!this.#eligible(tree, id)) return;
+    const node = tree.scene.get(id);
+    if (action === "focus") {
+      const focusable =
+        node.state.semantics.focusable === true ||
+        ((node.state.semantics.tabIndex ?? 0) >= 0 && ASSISTIVE_FOCUSABLE_KINDS.has(node.kind));
+      if (focusable) this.#focus(tree, id, true);
+      return;
+    }
+    const bounds = tree.visualRect(id);
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    if (node.kind === "button") {
+      tree.inputs.button({
+        type: "button-native-activation",
+        id,
+        operation: tree.inputs.beginButtonOperation(id, "native-observation"),
+        cause: "assistive",
+        sample: {
+          button: 0,
+          clientX: x,
+          clientY: y,
+          clickCount: 1,
+          pointerType: "mouse",
+          bounds,
+          modifiers,
+        },
+      });
+    } else if (node.kind === "checkbox" || node.kind === "radio") {
+      tree.inputs.check({
+        type: "check-programmatic-activation",
+        id,
+        operation: tree.inputs.beginCheckOperation(id, "assistive"),
+      });
+    } else this.#press(tree, id, x, y, modifiers);
+  }
+
+  /** The focused rich-text editor as the text bridge describes a field: its
+   *  offset text (each block a line), the selection, read only or not. */
+  #richAccessibility() {
+    const rich = this.#focusedRichText();
+    const state = rich?.port.accessibility();
+    if (!rich || !state) return null;
+    // The offset space ends with the last block's boundary, which no caret
+    // follows: a screen reader is given the text without it.
+    const text = state.text.endsWith("\n") ? state.text.slice(0, -1) : state.text;
+    const clamp = (offset: number) => Math.min(offset, text.length);
+    const selection = Object.freeze({ anchor: clamp(state.anchor), focus: clamp(state.focus) });
+    const snapshot = Object.freeze({
+      session: state.session,
+      field: "document" as const,
+      revision: state.revision,
+      label: rich.tree.scene.get(rich.id).state.semantics.label ?? "",
+      text,
+      protected: false,
+      readOnly: state.readOnly,
+      composing: state.composing,
+      selection,
+      selections: Object.freeze([selection]),
+      primarySelection: 0,
+      selectedText: text.slice(
+        Math.min(selection.anchor, selection.focus),
+        Math.max(selection.anchor, selection.focus),
+      ),
+    });
+    const lines: [number, number][] = [];
+    let start = 0;
+    for (let index = text.indexOf("\n"); index >= 0; index = text.indexOf("\n", start)) {
+      lines.push([start, index + 1]);
+      start = index + 1;
+    }
+    lines.push([start, text.length]);
+    const caret = rich.tree.richCaret(rich.id);
+    return { rich, snapshot, lines, caret };
+  }
+
   editingAccessibility() {
     const target = this.#focusedEditor();
-    if (!target) return null;
+    if (!target) {
+      const rich = this.#richAccessibility();
+      if (!rich) return null;
+      return Object.freeze({
+        ...rich.snapshot,
+        lines: rich.lines,
+        multiline: true,
+        bounds: Object.freeze({ ...rich.rich.tree.visualRect(rich.rich.id) }),
+        caret: rich.caret ? Object.freeze({ ...rich.caret }) : null,
+      });
+    }
     const { tree, id, editor } = target;
     const snapshot = editingAccessibility(editor.apply({ type: "read" }), {
       label: tree.scene.get(id).state.semantics.label ?? "",
@@ -5470,7 +5581,25 @@ export class SkiaWidgetRenderer
     const input = editingAccessibilityInput(expected, current, action);
     if (!input) return false;
     const target = this.#focusedEditor();
-    if (!target) return false;
+    if (!target) {
+      // The rich-text editor: a selection through its own selection command,
+      // text through the same input path typing takes.
+      const rich = this.#focusedRichText();
+      if (!rich) return false;
+      if (input.type === "select" || input.type === "select-ranges") {
+        const range = input.type === "select" ? input : input.ranges[input.primary];
+        rich.port.command({
+          type: "set-selection",
+          selection: { from: range.anchor, to: range.focus },
+        });
+        return true;
+      }
+      if (input.type === "text") {
+        rich.port.textInput(input);
+        return true;
+      }
+      return false;
+    }
     let handled = false;
     const pending = target.editor.dispatchInput(() => {
       const live = this.#focusedEditor();

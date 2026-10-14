@@ -3,6 +3,8 @@ import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-
 import type { KeyInput } from "../keyboard.ts";
 import type { UiKeyboard } from "../ui-keyboard.ts";
 import type { SkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
+import { accessibleTree, type AccessibleNode } from "./accessible-tree.ts";
+import type { WidgetId } from "./types.ts";
 
 // Host-independent reads of a Skia desktop's retained trees, shared by every
 // host that draws the desktop with Skia (the native window, the browser's
@@ -31,6 +33,77 @@ export function skiaControlBounds(host: SkiaDesktopEnvironment, id: string): Con
     if (snapshot.current()) return null;
   }
   throw new Error("Skia control geometry did not settle");
+}
+
+/** One window or desktop surface, as a screen reader is told about it. */
+export interface SkiaAccessibleRoot {
+  readonly rootId: number;
+  readonly role: "window" | "surface";
+  readonly nodes: readonly AccessibleNode[];
+}
+
+/** The whole desktop's accessibility tree, topmost root first: every visible
+ *  root's retained scene through the shared accessible-tree derivation, with
+ *  the desktop's focused widget marked. Frames are measured only when asked
+ *  (`frames`): projecting every widget costs far more than the tree, so a
+ *  host that polls the tree asks for one frame at a time instead
+ *  (`skiaAccessibleFrame`). */
+export function skiaAccessibleDesktop(
+  host: SkiaDesktopEnvironment,
+  options: { readonly frames?: boolean } = {},
+): readonly SkiaAccessibleRoot[] {
+  const roots: SkiaAccessibleRoot[] = [];
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (!root.current()) continue;
+    const tree = host.renderer.tree(root.rootId);
+    if (!tree.visible || tree.stopped) continue;
+    const focus =
+      tree.focus !== null && tree.inputs.editingFocused?.(tree.focus) === true ? tree.focus : null;
+    const nodes = accessibleTree({
+      rootId: tree.scene.rootId,
+      get: (id) => (tree.scene.has(id) ? tree.scene.get(id) : null),
+      ...(options.frames ? { frame: (id: WidgetId) => tree.visualRect(id) } : {}),
+      focus,
+    });
+    if (nodes.length) roots.push({ rootId: root.rootId, role: root.role, nodes });
+  }
+  return roots;
+}
+
+/** A root and widget a host names by number (a native accessibility
+ *  element's identity), resolved only while that root is live and visible
+ *  and still holds the widget. */
+function accessibleTarget(host: SkiaDesktopEnvironment, root: number, widget: number) {
+  const receipt = host.inputRoots.snapshot().roots.find((candidate) => candidate.rootId === root);
+  if (!receipt?.current()) return null;
+  const tree = host.renderer.tree(receipt.rootId);
+  // A number from the host is this tree's widget only if the scene holds it.
+  const id = widget as WidgetId;
+  if (!tree.visible || tree.stopped || !tree.scene.has(id)) return null;
+  return { tree, rootId: receipt.rootId, id };
+}
+
+/** Where a widget of a root is drawn, in desktop coordinates, or null when
+ *  that root or widget is gone or hidden. */
+export function skiaAccessibleFrame(
+  host: SkiaDesktopEnvironment,
+  root: number,
+  widget: number,
+): { left: number; top: number; width: number; height: number } | null {
+  const target = accessibleTarget(host, root, widget);
+  return target ? target.tree.visualRect(target.id) : null;
+}
+
+/** An assistive technology's press or focus on a widget a host names by
+ *  number; ignored when the widget is gone. */
+export function skiaAccessibleAction(
+  host: SkiaDesktopEnvironment,
+  root: number,
+  widget: number,
+  action: "press" | "focus",
+): void {
+  const target = accessibleTarget(host, root, widget);
+  if (target) host.renderer.assistiveAction(target.rootId, target.id, action);
 }
 
 /** The key event a host is delivering, so a consumed key can stop the

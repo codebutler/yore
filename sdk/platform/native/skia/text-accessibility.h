@@ -22,4 +22,10 @@
 - (void)setGeometry:(BOOL (^)(uint64_t token, uint64_t revision, NSRange range, NSRect *frame))geometry;
 - (void)setHit:(BOOL (^)(uint64_t token, uint64_t revision, NSPoint point, NSRange *range))hit;
 - (void)detach;
+/** The focused field's element, or nil. */
+- (NSAccessibilityElement *)element;
+/** Once set, the peer stops adding its element to the view itself: the
+ *  desktop's tree (accessibility-tree.h) places it where the field sits, and
+ *  `placement` is called whenever the element is replaced or removed. */
+- (void)setPlacement:(void (^)(void))placement;
 @end

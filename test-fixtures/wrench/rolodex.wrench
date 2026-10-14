@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Rolodex
   description: Master/detail over a tray Store of Contact records, with validation and undo in the window's History.

@@ -1,3 +1,12 @@
+/** What one VM write shows as an Output line: the text less its final
+ *  newline, or null when nothing is left. Wren's `System.print(x)` writes `x`
+ *  and its newline separately, so the bare `"\n"` write is dropped rather
+ *  than shown as a blank line. Shared by IDE runs and test runs. */
+export function outputLine(text: string): string | null {
+  const trimmed = text.replace(/\n$/, "");
+  return trimmed || null;
+}
+
 /** A line reader over a terminal's byte stream. Shared by made apps and IDE runs. */
 export function terminalIO(
   args: readonly string[],

@@ -777,6 +777,7 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
   expect(labels(rows)).toEqual([
     "Form",
     "Module",
+    "Test",
     "UserControl",
     "Record",
     "Resource…",

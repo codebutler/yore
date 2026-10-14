@@ -602,6 +602,8 @@ export type WrenchKeyCommand =
   | { type: "bring-front" }
   /** ⌘/Ctrl+\: split the tab in front into a new group to its right. */
   | { type: "split-right" }
+  /** ⌘/Ctrl+;: Run ▸ Run Tests. */
+  | { type: "run-tests" }
   | { type: "send-back" }
   | { type: "print" }
   | { type: "go-to-definition" }
@@ -698,6 +700,7 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   duplicate: "mod+d",
   "bring-front": "mod+j",
   "split-right": "mod+\\",
+  "run-tests": "mod+;",
   "send-back": "mod+k",
   delete: "delete",
 };
@@ -779,6 +782,10 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   // a Code tab included.
   if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === "\\")
     return { type: "split-right" };
+  // ⌘/Ctrl+; runs the project's tests, from anywhere — a test file's Code
+  // tab included.
+  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key === ";")
+    return { type: "run-tests" };
   if (event.inText || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

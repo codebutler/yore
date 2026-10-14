@@ -1,4 +1,4 @@
-version: 11
+version: 12
 project:
   name: Hashtag Wall
   description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it."

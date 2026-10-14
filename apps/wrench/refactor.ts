@@ -94,10 +94,12 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     formulaOf(unit) ??
     project.storeOf(unit)?.doc.get().code ??
     project.modules.get().find((m) => m.id === unit)?.code ??
+    project.tests.get().find((t) => t.id === unit)?.code ??
     "";
   function writeCode(unit: string, code: string): void {
     const store = project.storeOf(unit);
     if (store) store.setCode(code);
+    else if (project.tests.get().some((t) => t.id === unit)) project.setTestCode(unit, code);
     else project.setModuleCode(unit, code);
   }
 

@@ -4338,11 +4338,15 @@ set of rules.
   `PAGE_DROP_RESULT` (`docs/repros/page-drop-fixture.ts`), and the link
   launches nothing.
 - **Gaps:** a large photo is embedded whole (up to 8 MB; bigger is linked)
-  and decoded on the page's thread when first drawn; a Filer window opened
-  natively with a file selected throws in its preview ("Paragraph emergency
-  word breaking is not implemented yet": Skia's paragraph has no
-  `break-all`/`wrapAnywhere`), so the native journey reveals into the open
-  window.
+  and decoded on the page's thread when first drawn. A Filer window opened
+  natively with a file selected used to throw in its preview ("Paragraph
+  emergency word breaking is not implemented yet"); since #1688 Skia breaks
+  long words, and the journey now opens one on a file with a 56-character
+  name and checks its preview, laid out as Chromium lays it out. That
+  journey found the file deselected in both renderers once the window
+  settled: Filer's find effect runs as a window opens and reverted an
+  already-unfiltered folder view (`setEntries(null)`), which cleared the
+  selection. Reverting what is already shown is now a no-op.
 
 ## Collaboration over native WebRTC (step 7)
 

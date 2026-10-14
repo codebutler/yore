@@ -82,14 +82,32 @@ gpu(
 
       // A file: link shows its file in Filer (its folder's window, here the
       // open Drop window) and never runs what it names: a link may be
-      // anyone's. (A new window with the file selected is the browser
-      // journey's: natively, Filer's preview of a selected file needs the
-      // break-all text Skia does not lay out yet.)
+      // anyone's.
       const { dispatchUrl } = await import("../../sdk/system/urls.ts");
       const filers = appWindows("filer").length;
       expect(await dispatchUrl("file:///Home/Documents/Drop/notes.txt")).toBe(true);
       await settle();
       expect(appWindows("filer").length).toBe(filers);
+      expect(appWindows("text").length + appWindows("stickies").length).toBe(0);
+
+      // A file in a folder with no window opens a new Filer window with the
+      // file selected, its preview breaking the long name anywhere
+      // (`break-all`, which Skia lays out since #1688).
+      const long = "a-very-long-file-name-without-any-spaces-to-break-at.txt";
+      await files.mkdir("/Home/Documents/Elsewhere");
+      await files.write(`/Home/Documents/Elsewhere/${long}`, { type: "note", body: "hello" });
+      expect(await dispatchUrl(`file:///Home/Documents/Elsewhere/${long}`)).toBe(true);
+      await until("the new Filer window", () => appWindows("filer").length === filers + 1);
+      await until("the preview's name", () => {
+        const name = find((content) => content.text === long);
+        return !!name?.rect && name.rect.height > 20; // wrapped onto lines
+      });
+      // It stays selected once the window has settled (Filer's find used to
+      // clear it as the window opened, in both renderers).
+      await Bun.sleep(800);
+      const name = find((content) => content.text === long);
+      expect(name?.rect?.height ?? 0).toBeGreaterThan(20);
+      await capture(shots, "page-dropped-reveal");
       expect(appWindows("text").length + appWindows("stickies").length).toBe(0);
     } finally {
       await j.dispose();

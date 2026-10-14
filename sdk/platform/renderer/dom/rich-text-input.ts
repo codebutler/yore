@@ -2,6 +2,7 @@ import { preparePastedText } from "../../clipboard.ts";
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { hostsEnabled } from "./compositor.ts";
+import { PRINT_HIDDEN_CLASS } from "./print-styles.ts";
 import {
   richEditorKeyCommand,
   richEditorNavigation,
@@ -100,6 +101,9 @@ export class RichTextInputReceiver {
     });
     const layer = host.ownerDocument.createElement("div");
     this.#layer = layer;
+    // The layer mirrors the viewport's on-screen pixel box (`presentCaret`),
+    // so a printed editor would keep its screen width and shrink the page.
+    layer.classList.add(PRINT_HIDDEN_CLASS);
     // Chromium's drawElementImage host replays trusted keydown events on a
     // focused textarea inside a nested layoutsubtree canvas, without sending
     // beforeinput. Keep the OS receiver outside that canvas while the rich

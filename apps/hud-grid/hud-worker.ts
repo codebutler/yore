@@ -14,7 +14,7 @@ import { bracketPaths, edgeTicks, insideAny, makeDrift, stepDrift, type Drift } 
 
 const CELL = 10; // the desktop's blueprint grid
 const DRIFT_COUNT = 12;
-// The old scene's "mono" family was the core mono stack (Monaspace Krypton).
+// The old scene's "mono" family was the core mono stack.
 const FONT = new Font("code", 12);
 
 const line = (a: number) => new Paint().color(Color.accent).alpha(a).stroke(1);

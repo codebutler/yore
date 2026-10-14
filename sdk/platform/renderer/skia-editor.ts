@@ -151,8 +151,10 @@ export class SkiaEditorSurface {
       .close();
     const path = builder.detachAndDelete();
     try {
+      paint.setAntiAlias(true);
       canvas.drawPath(path, paint);
     } finally {
+      paint.setAntiAlias(false);
       path.delete();
     }
   }

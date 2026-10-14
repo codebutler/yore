@@ -527,6 +527,9 @@ export const CodeEditor = defineClass("CodeEditor", {
     TestMarkClick: event(
       { e: t.value(CodeEditorTestMarkClickEvent) },
       "A test's ▶ was clicked: its 1-based line and where it is drawn.",
+      {
+        docs: '```wren\nimport "gui/content" for CodeEditor\nvar code = CodeEditor.new().testMarks([{"line": 1, "status": "none"}])\ncode.onTestMarkClick {|e| System.print("run the test on line %(e.line)") }\n```',
+      },
     ),
     DataTipLink: event(
       { e: t.value(CodeEditorSelection) },

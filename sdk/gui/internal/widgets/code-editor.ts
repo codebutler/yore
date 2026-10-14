@@ -654,7 +654,15 @@ export class CodeEditor extends Widget {
     return this.onCodeEditorCodeActionEvent((event) => handler(event.line, event.bounds));
   }
 
-  /** A test's ▶ was clicked: its 1-based line and where it is drawn. */
+  /** A test's ▶ was clicked: its 1-based line and where it is drawn.
+   *
+   * @example
+   * ```wren
+   * import "gui/content" for CodeEditor
+   * var code = CodeEditor.new().testMarks([{"line": 1, "status": "none"}])
+   * code.onTestMarkClick {|e| System.print("run the test on line %(e.line)") }
+   * ```
+   */
   onTestMarkClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
     return this.onCodeEditorTestMarkEvent((event) => handler(event.line, event.bounds));
   }

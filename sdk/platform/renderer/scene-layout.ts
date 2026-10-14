@@ -654,6 +654,17 @@ export class SceneLayout {
             },
             intrinsicMinimum,
           );
+        } else if (node.kind === "text-field" && !node.children.length) {
+          // A one-line field's content is one line of its own type, as a
+          // native <input> is: with no height of its own (a bare field, or
+          // `h(auto)`) it is that line plus its padding and border, not just
+          // the padding. Its value, placeholder and caret are the editing
+          // session's, never content text, so nothing else measures it.
+          const style = textFieldLineStyle(paint.typography!, resolved.paint.typography);
+          measureLeaf(id, box, ["text-field", style], () => ({
+            width: 0,
+            height: environment.measureText("0", style).height,
+          }));
         } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
           // Was measured, no longer is (its text or image went away). Removing
           // the function does not dirty the node, so invalidate first or it
@@ -1113,6 +1124,20 @@ interface FlowCursor {
   readonly padTop: number;
   readonly padRight: number;
   readonly padLeft: number;
+}
+
+/** The type a one-line field's line is measured in: the field's resolved
+ *  type, with only the line height the field (or its recipe) declares. A
+ *  form control does not inherit its container's leading (the browser's
+ *  `font` shorthand on form controls resets it to `normal`), so a field in a
+ *  loosely led column is still one normal line tall. */
+export function textFieldLineStyle(
+  resolved: TypographyState,
+  own: TypographyState | undefined,
+): TypographyState {
+  const { lineHeight: _inherited, ...type } = resolved;
+  const lineHeight = own?.lineHeight;
+  return lineHeight === undefined || lineHeight === "normal" ? type : { ...type, lineHeight };
 }
 
 function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {

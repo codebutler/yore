@@ -11,13 +11,14 @@ export type ParamType = (typeof PARAM_TYPES)[number];
 export interface AppParam {
   readonly name: string;
   readonly type: ParamType;
+  readonly optional?: boolean;
 }
 
 const PARAM_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 /** Parameters as Project Properties shows them: `text: string, n: int`. */
 export function formatParams(params: readonly AppParam[]): string {
-  return params.map((p) => `${p.name}: ${p.type}`).join(", ");
+  return params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${p.type}`).join(", ");
 }
 
 /** Parameters as typed (`text: string, n: int`; a bare name is `any`), or
@@ -28,13 +29,15 @@ export function parseParams(text: string): AppParam[] | string {
     .split(",")
     .map((p) => p.trim())
     .filter(Boolean)) {
-    const [name = "", type = "any", extra] = part.split(":").map((p) => p.trim());
+    const [rawName = "", type = "any", extra] = part.split(":").map((p) => p.trim());
+    const optional = rawName.endsWith("?");
+    const name = optional ? rawName.slice(0, -1) : rawName;
     if (extra !== undefined || !PARAM_NAME_RE.test(name))
       return `"${part}" is not name: type (a lowercase name, then one of ${PARAM_TYPES.join(", ")}).`;
     if (!(PARAM_TYPES as readonly string[]).includes(type))
       return `"${type}" is not a type: use ${PARAM_TYPES.join(", ")}.`;
     if (out.some((p) => p.name === name)) return `"${name}" is named twice.`;
-    out.push({ name, type: type as ParamType });
+    out.push({ name, type: type as ParamType, ...(optional ? { optional: true } : {}) });
   }
   return out;
 }

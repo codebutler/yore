@@ -120,16 +120,48 @@ export type InputFlexibleColorArray = Float32Array | Uint32Array | Float32Array[
 
 export interface SkiaApi {
   PaintStyle: { Stroke: SkiaEnum; Fill: SkiaEnum };
-  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum; Decal: SkiaEnum };
+  TileMode: { Mirror: SkiaEnum; Repeat: SkiaEnum; Clamp: SkiaEnum; Decal: SkiaEnum };
   FilterMode: { Linear: SkiaEnum; Nearest: SkiaEnum };
   MipmapMode: { None: SkiaEnum };
-  BlendMode: { SrcIn: SkiaEnum };
+  BlendMode: {
+    Clear: SkiaEnum;
+    Src: SkiaEnum;
+    Dst: SkiaEnum;
+    SrcOver: SkiaEnum;
+    DstOver: SkiaEnum;
+    SrcIn: SkiaEnum;
+    DstIn: SkiaEnum;
+    SrcOut: SkiaEnum;
+    DstOut: SkiaEnum;
+    SrcATop: SkiaEnum;
+    DstATop: SkiaEnum;
+    Xor: SkiaEnum;
+    Plus: SkiaEnum;
+    Modulate: SkiaEnum;
+    Screen: SkiaEnum;
+    Overlay: SkiaEnum;
+    Darken: SkiaEnum;
+    Lighten: SkiaEnum;
+    ColorDodge: SkiaEnum;
+    ColorBurn: SkiaEnum;
+    HardLight: SkiaEnum;
+    SoftLight: SkiaEnum;
+    Difference: SkiaEnum;
+    Exclusion: SkiaEnum;
+    Multiply: SkiaEnum;
+    Hue: SkiaEnum;
+    Saturation: SkiaEnum;
+    Color: SkiaEnum;
+    Luminosity: SkiaEnum;
+  };
+  PointMode: { Points: SkiaEnum; Lines: SkiaEnum; Polygon: SkiaEnum };
+  PathOp: { Difference: SkiaEnum; Intersect: SkiaEnum; Union: SkiaEnum; XOR: SkiaEnum };
   ClipOp: { Intersect: SkiaEnum; Difference: SkiaEnum };
   BlurStyle: { Normal: SkiaEnum };
   ColorType: { RGBA_8888: SkiaEnum };
   AlphaType: { Unpremul: SkiaEnum; Premul: SkiaEnum };
   ColorSpace: { SRGB: SkiaColorSpace };
-  ImageFormat: { PNG: SkiaEnum };
+  ImageFormat: { PNG: SkiaEnum; JPEG: SkiaEnum };
   StrokeCap: { Square: SkiaEnum; Round: SkiaEnum; Butt: SkiaEnum };
   StrokeJoin: { Miter: SkiaEnum; Round: SkiaEnum; Bevel: SkiaEnum };
   FillType: { EvenOdd: SkiaEnum; Winding: SkiaEnum };
@@ -191,6 +223,12 @@ export interface SkiaApi {
 }
 
 export interface SkiaCanvas {
+  quickReject(rect: InputRect): boolean;
+  drawPaint(paint: SkiaPaint): void;
+  drawArc(oval: InputRect, start: number, sweep: number, center: boolean, paint: SkiaPaint): void;
+  drawPoints(mode: SkiaEnum, xy: Float32Array, paint: SkiaPaint): void;
+  restoreToCount(count: number): void;
+  skew(sx: number, sy: number): void;
   /** Compatible scene backing: GPU frames create GPU surfaces, never raster fallbacks. */
   makeSurface(info: SkiaImageInfo): SkiaSurface | null;
   clear(color: InputColor): void;
@@ -256,6 +294,7 @@ export interface SkiaSurface {
 }
 
 export interface SkiaPaint {
+  setBlendMode(mode: SkiaEnum): void;
   getColor(): Color;
   setAlphaf(alpha: number): void;
   setAntiAlias(aa: boolean): void;
@@ -279,6 +318,14 @@ export interface SkiaPath {
 }
 
 export interface SkiaPathBuilder {
+  conicTo(x1: number, y1: number, x: number, y: number, weight: number): SkiaPathBuilder;
+  arcToTangent(x1: number, y1: number, x: number, y: number, radius: number): SkiaPathBuilder;
+  addRect(rect: InputRect): SkiaPathBuilder;
+  addOval(rect: InputRect): SkiaPathBuilder;
+  addCircle(x: number, y: number, radius: number): SkiaPathBuilder;
+  addRRect(rect: InputRRect): SkiaPathBuilder;
+  addArc(rect: InputRect, start: number, sweep: number): SkiaPathBuilder;
+  detach(): SkiaPath;
   quadTo(x1: number, y1: number, x2: number, y2: number): SkiaPathBuilder;
   cubicTo(
     cx1: number,
@@ -400,6 +447,7 @@ export interface SkiaTypefaceFontProvider {
 }
 
 export interface SkiaPathConstructorAndFactory {
+  MakeFromOp(a: SkiaPath, b: SkiaPath, op: SkiaEnum): SkiaPath | null;
   MakeFromSVGString(str: string): SkiaPath | null;
 }
 
@@ -411,6 +459,14 @@ export interface SkiaColorFilterFactory {
 }
 
 export interface SkiaImageFilterFactory {
+  MakeDropShadowOnly(
+    dx: number,
+    dy: number,
+    sigmaX: number,
+    sigmaY: number,
+    color: Color,
+    input: SkiaImageFilter | null,
+  ): SkiaImageFilter;
   MakeBlur(
     sigmaX: number,
     sigmaY: number,
@@ -432,10 +488,20 @@ export interface SkiaMaskFilterFactory {
 }
 
 export interface SkiaPathEffectFactory {
+  MakeCorner(radius: number): SkiaPathEffect | null;
   MakeDash(intervals: number[], phase?: number): SkiaPathEffect;
 }
 
 export interface SkiaShaderFactory {
+  MakeTwoPointConicalGradient(
+    start: InputPoint,
+    startRadius: number,
+    end: InputPoint,
+    endRadius: number,
+    colors: InputFlexibleColorArray,
+    pos: number[] | null,
+    mode: TileMode,
+  ): SkiaShader;
   MakeSweepGradient(
     cx: number,
     cy: number,

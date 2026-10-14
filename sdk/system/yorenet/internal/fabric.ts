@@ -32,6 +32,7 @@ import type { JsonValue } from "../../../std/json-value.ts";
 import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
+import { networkHost } from "../../../platform/network-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
@@ -283,19 +284,24 @@ const TURN_SERVERS = [
 
 // Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
 // into config.turnConfig unless the caller already set one — apps that
-// want their own TURN setup win.
+// want their own TURN setup win — and the host's WebRTC class as its
+// rtcPolyfill (the browser's own; libdatachannel's on the native host), so
+// every host connects peers the same way.
 type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
 
-function withTurnConfig(args: JoinRoomArgs): JoinRoomArgs {
+function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
   const [config, ...rest] = args;
-  if (
-    config &&
-    typeof config === "object" &&
-    (config as { turnConfig?: unknown }).turnConfig == null
-  ) {
-    return [{ ...config, turnConfig: TURN_SERVERS }, ...rest] as JoinRoomArgs;
-  }
-  return args;
+  if (!config || typeof config !== "object") return args;
+  const given = config as { turnConfig?: unknown; rtcPolyfill?: unknown };
+  const rtcPolyfill = given.rtcPolyfill ?? networkHost().peerConnection() ?? undefined;
+  return [
+    {
+      ...config,
+      ...(given.turnConfig == null ? { turnConfig: TURN_SERVERS } : {}),
+      ...(rtcPolyfill ? { rtcPolyfill } : {}),
+    },
+    ...rest,
+  ] as JoinRoomArgs;
 }
 
 function instrumentedJoinRoom(...args: JoinRoomArgs) {
@@ -305,7 +311,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const mod = trysteroMod;
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
   discoveryDebug("room-join", { appId: (args[0] as { appId?: string })?.appId, roomId });
-  const nativeRoom = mod.joinRoom(...withTurnConfig(args));
+  const nativeRoom = mod.joinRoom(...withHostConfig(args));
   const room = new Proxy(nativeRoom, {
     get(target, key) {
       if (key === "makeAction") return instrumentedMakeAction;
@@ -704,7 +710,7 @@ async function probeWebrtc(opts: {
       (result.candidates || []).length,
       "candidates",
     );
-    if (result.ok || result.reason === "rtcpc-unavailable" || i === attempts - 1) return result;
+    if (result.ok || result.unavailable || i === attempts - 1) return result;
     if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400));
   }
   return { ok: false, reason: "no-attempts", candidates: [] };
@@ -733,7 +739,7 @@ async function probeRelays(
   let probeRoom;
   discoveryDebug("relay-probe-start", { slug });
   try {
-    probeRoom = trysteroModule.joinRoom({ appId: "yore-net-probe" }, slug);
+    probeRoom = trysteroModule.joinRoom(...withHostConfig([{ appId: "yore-net-probe" }, slug]));
   } catch (e) {
     console.warn("[network] relay probe joinRoom threw:", e);
     return false;
@@ -816,7 +822,7 @@ async function runConnect() {
   });
   if (cancelRequested) return cancelledConnect();
   if (!webrtc.ok) {
-    if (webrtc.reason === "rtcpc-unavailable")
+    if (webrtc.unavailable)
       return failConnect("webrtc-unavailable", "YoreNet is not supported by this host yet.");
     return failConnect(
       "webrtc-blocked",

@@ -30,6 +30,17 @@ test("variant() rebuilds the look over the same segments and value", () => {
   expect(seg.state.paint.recipe).toBe("segmented-pill-bar");
 });
 
+test("pill-xs keeps the pill outline with smaller item typography", () => {
+  const seg = twin("tabs").variant("pill-xs");
+  expect(seg.state.paint.recipe).toBe("segmented-pill-bar");
+  expect(seg.childNodes).toHaveLength(2);
+  for (const child of seg.childNodes) {
+    const item = child as Widget;
+    expect(item.state.paint.recipe).toBe("segmented-pill-item");
+    expect(item.state.paint.typography).toMatchObject({ size: 11, lineHeight: 1 });
+  }
+});
+
 test("each look switched to matches the same look made directly", () => {
   for (const variant of ["tabs", "strip", "icons"] as const) {
     for (const from of ["tabs", "strip", "icons"] as const) {

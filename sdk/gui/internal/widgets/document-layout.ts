@@ -122,30 +122,56 @@ export interface DocumentAdoptRequest {
   readonly from: Window | null;
 }
 
-/** Tear-off: open a window whose DocumentLayout shares this one's key, and
- *  move `tab` into it. `rect` is the new window's frame, in desktop pixels. */
-export interface DocumentWindowRequest {
+/** A tab torn off into a window of its own (dropped outside every window,
+ *  Move to New Window, or a stored window reopening): the program opens a
+ *  window holding a DocumentLayout with this one's key and moves `tab`'s
+ *  record into it; the tab's live pane follows on its own. `rect` is the new
+ *  window's frame, in desktop pixels. */
+export interface DocumentTearOffRequest {
+  /** The window the tab is leaving. */
   readonly owner: Window;
+  /** The tab's id. */
   readonly tab: string;
-  readonly rect: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  };
+  /** Where the new window goes. */
+  readonly rect: DocumentWindowRect;
   /** Reopening a stored window: move every one of `tabs` in (`tab` is the
    *  first), then `arrange(value)` the new window's layout. */
-  readonly restore?: {
-    readonly value: DocumentLayoutValue;
-    readonly tabs: readonly string[];
-  };
+  readonly restore?: DocumentTearOffRestore;
 }
 
-/** Opens torn-off windows. `sdk/gui` cannot mount a window, so the app (or
- *  `editorWindowHost` in sdk/system/windows/toolkit-app.ts) supplies one. */
-export interface DocumentWindowHost {
-  open(request: DocumentWindowRequest): Promise<void>;
+/** A window's frame, in desktop pixels. */
+export interface DocumentWindowRect {
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top edge. */
+  readonly y: number;
+  /** Its width. */
+  readonly width: number;
+  /** Its height. */
+  readonly height: number;
 }
+
+/** A stored window reopening: the tabs it held and how they sat. */
+export interface DocumentTearOffRestore {
+  /** How the window's tabs were arranged. */
+  readonly value: DocumentLayoutValue;
+  /** Every tab it held, the request's `tab` first. */
+  readonly tabs: readonly string[];
+}
+
+/** A tab's right-click menu is opening: add the program's own rows to
+ *  `menu`, after the layout's. The menu is live, so rows added a moment
+ *  later still show. */
+export interface DocumentTabMenuRequest {
+  /** The tab's id. */
+  readonly tab: string;
+  /** The menu that is opening. */
+  readonly menu: Menu;
+}
+
+/** How long `restore()` waits for its reopened windows to take their tabs:
+ *  a tab no window has taken by then lands in this layout's grid. */
+const RESTORE_WAIT_MS = 10_000;
 
 /** Where a new or reopened window may land: the desktop's work area (the
  *  screen less the taskbar), or the viewport on a host with no desktop. */
@@ -172,6 +198,17 @@ export interface DocumentPlacement {
   /** Leave that group's shown tab alone. */
   readonly background?: boolean;
 }
+
+/** Keyed layouts that are not mounted yet (a window a program is still
+ *  opening) and list a tab whose pane another layout holds. The holder hands
+ *  the pane over when it lets the tab go, so the pane moves alive even though
+ *  the new layout has no environment, and so no drag coordinator, yet. Keyed
+ *  by drag key and tab id; a taker answers whether it took the pane. */
+const awaitingPane = new Map<string, (pane: PaneEntry) => boolean>();
+const awaitSlot = (key: string, tab: string) => `${key}\u0000${tab}`;
+/** Every mounted keyed layout, whatever its environment: an unmounted one
+ *  waits for a pane only when one of these holds it. */
+const mountedPeers = new Set<LayoutPeer>();
 
 interface PaneEntry {
   /** The permanent home of the tab's pane; this is what moves. */
@@ -250,7 +287,6 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   readonly #value = signal<DocumentLayoutValue>(documentLayout());
   readonly #tabs = signal<readonly T[]>([]);
   #active: Signal<string | null> | null = null;
-  #factory: ((tab: T) => Widget) | null = null;
   #onPaneNeeded: ((id: string) => void) | null = null;
   readonly #panes = new Map<string, PaneEntry>();
   /** Tabs `onPaneNeeded` has been asked about. */
@@ -263,7 +299,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   #onClose: ((id: string) => void) | null = null;
   #onEmpty: (() => void) | null = null;
   readonly #onActivate: ((id: string) => void)[] = [];
-  #tabMenuItems: ((id: string) => readonly Menu[]) | null = null;
+  #onTabMenu: ((request: DocumentTabMenuRequest) => void) | null = null;
   #drag: DragState | null = null;
   #overlay: DragOverlay | null = null;
   #groupList!: ReadSignal<readonly DocumentLayoutGroup[]>;
@@ -271,13 +307,17 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  them (the app adds before it removes); render leaves them alone. */
   readonly #released = new Set<string>();
   readonly #peer: LayoutPeer | null;
-  #windowHost: DocumentWindowHost | null = null;
+  #onTearOff: ((request: DocumentTearOffRequest) => void) | null = null;
   #onAdopt: ((request: DocumentAdoptRequest) => void) | null = null;
   readonly #stored: StoredDocumentLayout | null;
   /** True while `restore()` waits for its windows to reopen: no writes. */
   #restoring = false;
   /** Tabs waiting for a restored window: kept out of this grid meanwhile. */
   readonly #held = new Set<string>();
+  /** This layout's entries in `awaitingPane` (while it is not mounted). */
+  readonly #awaiting = new Map<string, (pane: PaneEntry) => boolean>();
+  /** Ends a restore early, once every held tab has left this layout. */
+  #restoreTaken: (() => void) | null = null;
   /** Where tabs not here yet should land (`placeNext`), by tab id. */
   readonly #placements = new Map<string, { after: string | null; background: boolean }>();
   #writeQueued = false;
@@ -330,7 +370,20 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       let unregister: (() => void) | null = null;
       const offs: (() => void)[] = [];
       this.afterMount(() => {
-        unregister ??= this.#coordinator().register(peer);
+        if (!unregister) {
+          const off = this.#coordinator().register(peer);
+          mountedPeers.add(peer);
+          unregister = () => {
+            off();
+            mountedPeers.delete(peer);
+          };
+        }
+        // Mounted now: claim through the coordinator like any layout, and ask
+        // for the panes of tabs no other layout handed over.
+        const awaited = this.#awaiting.size > 0;
+        this.#stopAwaiting();
+        this.#claimMissing();
+        if (awaited) this.#render();
         // A window moved or resized: the persisting layout stores its frame.
         const win = this.#ownerWindow();
         win?.onGeometryChange(() => {
@@ -345,9 +398,51 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       });
     }
     this.own(() => {
+      this.#stopAwaiting();
       for (const entry of this.#panes.values()) this.#disposePane(entry);
       this.#panes.clear();
     });
+  }
+
+  /** Wait for the pane of `id`, which this unmounted layout lists, from the
+   *  layout that holds it now. */
+  #awaitPane(key: string, id: string): void {
+    const slot = awaitSlot(key, id);
+    const take = (pane: PaneEntry): boolean => {
+      this.#awaiting.delete(slot);
+      const listed = untrack(() => this.#tabs.get()).some((tab) => tab.id === id);
+      const placeholder = this.#panes.get(id);
+      if (this.lifecycle === "disposed" || placeholder?.content || !listed) return false;
+      dbg("claim", key, id, "awaited by a layout not mounted yet");
+      // The empty host the render made while it waited gives way.
+      if (placeholder) this.#disposePane(placeholder);
+      this.#panes.set(id, pane);
+      this.#render();
+      return true;
+    };
+    this.#awaiting.set(slot, take);
+    awaitingPane.set(slot, take);
+  }
+
+  #stopAwaiting(): void {
+    for (const [slot, take] of this.#awaiting)
+      if (awaitingPane.get(slot) === take) awaitingPane.delete(slot);
+    this.#awaiting.clear();
+  }
+
+  /** Claim the panes of listed tabs this layout does not have yet. */
+  #claimMissing(): void {
+    const peer = this.#peer;
+    if (!peer) return;
+    let claimed = false;
+    for (const tab of untrack(() => this.#tabs.get())) {
+      if (this.#panes.has(tab.id)) continue;
+      const handoff = this.#coordinator().claim(peer.key, tab.id, peer);
+      if (!handoff) continue;
+      this.#panes.set(tab.id, { ...handoff });
+      claimed = true;
+    }
+    if (claimed) this.#render();
   }
 
   /** The drag key this layout was made with. */
@@ -401,17 +496,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this;
   }
 
-  /** Build a tab's pane. Called once per tab id, on its first showing.
-   *
-   *  @wren-hidden a callback that returns a widget cannot be answered by a worker VM; Wren uses onPaneNeeded and paneContent */
-  pane(factory: (tab: T) => Widget): this {
-    this.#factory = factory;
-    this.#render();
-    return this;
-  }
-
   /** The tab `id` is shown for the first time and has no pane yet: answer
-   *  with `paneContent(id, widget)`. Not called for a tab `pane` builds. */
+   *  with `paneContent(id, widget)`. Asked once per tab; the pane is kept
+   *  while the tab is hidden or moves, even to another window. */
   onPaneNeeded(handler: (id: string) => void): this {
     this.#onPaneNeeded = handler;
     this.#render();
@@ -486,20 +573,59 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this;
   }
 
-  /** Enables tear-off (a tab dropped outside every window) and Move to New
-   *  Window.
+  /**
+   * A tab is torn off into a window of its own (dropped outside every
+   * window, Move to New Window, or a stored window reopening): open a
+   * window whose DocumentLayout has this one's key and move the tab's record
+   * into it — list it there, then drop it here — and its live pane follows,
+   * even before that window has shown. Without a handler there is no
+   * tear-off and no Move to New Window.
    *
-   *  @wren-hidden an asynchronous host object a script cannot implement; tear-off stays TypeScript-only */
-  windowHost(host: DocumentWindowHost | null): this {
-    this.#windowHost = host;
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Text, Window
+   * import "gui/tools" for DocumentLayout
+   * var docs = [{"id": "a", "title": "Notes"}, {"id": "b", "title": "Todo"}]
+   * var makeLayout = Fn.new {
+   *   var layout = DocumentLayout.new({"key": "notes"})
+   *   layout.onPaneNeeded {|e| layout.paneContent(e.id, Text.new(e.id)) }
+   *   return layout
+   * }
+   * var main = makeLayout.call()
+   * main.tabs(docs)
+   * main.onTearOff {|e|
+   *   // A window of the program's own, with a layout of the same key. List
+   *   // the tab there first, then drop it here: its live pane moves over.
+   *   var other = makeLayout.call()
+   *   other.tabs(docs.where {|d| d["id"] == e.tab }.toList)
+   *   main.tabs(docs.where {|d| d["id"] != e.tab }.toList)
+   *   Window.new().title("Notes").children([other.grow()]).show()
+   * }
+   * ```
+   *
+   * @wren-design
+   */
+  onTearOff(handler: (request: DocumentTearOffRequest) => void): this {
+    this.#onTearOff = handler;
     return this;
   }
 
-  /** Rows the app adds to a tab's right-click menu, after the layout's own.
+  /**
+   * A tab's right-click menu is opening: add the program's rows to the
+   * request's `menu` (after the layout's own Split, Move and Close).
    *
-   *  @wren-hidden a callback that returns menu rows cannot be answered by a worker VM */
-  tabMenuItems(fn: (id: string) => readonly Menu[]): this {
-    this.#tabMenuItems = fn;
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu
+   * import "gui/tools" for DocumentLayout
+   * var layout = DocumentLayout.new()
+   * layout.tabs([{"id": "a", "title": "One"}])
+   * layout.onTabMenu {|e| e.menu.add(Menu.new("Rename %(e.tab)…")) }
+   * System.print(layout.tabMenu("a").items()[-1].text) //> Rename a…
+   * ```
+   */
+  onTabMenu(handler: (request: DocumentTabMenuRequest) => void): this {
+    this.#onTabMenu = handler;
     return this;
   }
 
@@ -529,14 +655,15 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   }
 
   /** Place the reopened tabs as stored, and reopen the stored editor windows
-   *  through the window host once mounted. Resolves when every window has
-   *  opened; a tab whose window did not take it lands in this grid. */
+   *  once mounted (an `onTearOff` request each). Resolves when every one of
+   *  their tabs has left this layout for its window, or after ten seconds; a
+   *  tab no window took by then lands in this grid. */
   restore(): Promise<void> {
     const stored = this.#stored;
     if (!stored) return Promise.resolve();
     const present = untrack(() => this.#tabs.get()).map((tab) => tab.id);
-    const host = this.#windowHost;
-    const windows = host ? stored.windows : [];
+    const tearOff = this.#onTearOff;
+    const windows = tearOff ? stored.windows : [];
     for (const win of windows) for (const tab of tabsIn(win.value)) this.#held.add(tab);
     this.#restoring = true;
     this.#apply(() =>
@@ -554,6 +681,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         if (settled) return;
         settled = true;
         this.#restoring = false;
+        this.#restoreTaken = null;
         this.#held.clear();
         if (!gone && this.lifecycle !== "disposed") {
           this.#syncTabs(untrack(() => this.#tabs.get()));
@@ -572,20 +700,31 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       this.afterMount(() => {
         const owner = this.#ownerWindow();
         const now = new Set(untrack(() => this.#tabs.get()).map((tab) => tab.id));
-        const opens: Promise<void>[] = [];
+        // Only tabs that are here and have a window to go to wait for one.
+        for (const id of this.#held) if (!now.has(id)) this.#held.delete(id);
+        const requests: DocumentTearOffRequest[] = [];
         for (const win of windows) {
           const tabs = tabsIn(win.value).filter((id) => now.has(id));
-          if (!owner || !host || !tabs.length) continue;
-          opens.push(
-            host.open({
-              owner,
-              tab: tabs[0]!,
-              rect: fitWindowRect(win.rect, workArea()),
-              restore: { value: win.value, tabs },
-            }),
-          );
+          if (!owner || !tearOff || !tabs.length) {
+            for (const id of tabs) this.#held.delete(id);
+            continue;
+          }
+          requests.push({
+            owner,
+            tab: tabs[0]!,
+            rect: fitWindowRect(win.rect, workArea()),
+            restore: { value: win.value, tabs },
+          });
         }
-        void Promise.allSettled(opens).then(finish);
+        // Settled when every held tab has left for its window, or at the
+        // deadline (a window that never took its tabs leaves them here).
+        this.#restoreTaken = () => {
+          if (this.#held.size === 0) finish();
+        };
+        const cancel = this.environment?.services.scheduler.delay(RESTORE_WAIT_MS, finish);
+        if (cancel) this.own(cancel);
+        for (const request of requests) tearOff!(request);
+        this.#restoreTaken();
       });
     });
   }
@@ -622,9 +761,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   /** Open a new window (through the window host) and move the tab into it. */
   moveTabToNewWindow(id: string): this {
     const owner = this.#ownerWindow();
-    if (!this.#windowHost || !owner || !tabsIn(this.value()).includes(id)) return this;
+    const tearOff = this.#onTearOff;
+    if (!tearOff || !owner || !tabsIn(this.value()).includes(id)) return this;
     const bounds = this.lifecycle === "mounted" ? this.measure() : null;
-    void this.#windowHost.open({
+    tearOff({
       owner,
       tab: id,
       rect: fitWindowRect(
@@ -722,6 +862,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       // With a key the tab may be moving to another window: park its pane for
       // a microtask, where the layout it arrives in can claim it alive.
       if (peer) {
+        const take = awaitingPane.get(awaitSlot(peer.key, id));
+        if (take) {
+          awaitingPane.delete(awaitSlot(peer.key, id));
+          entry.host.parent?.remove(entry.host);
+          if (take(entry)) continue;
+        }
         this.#stashPane(entry);
         this.#coordinator().park(peer.key, id, entry);
       } else this.#disposePane(entry);
@@ -735,6 +881,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         if (present.has(tab.id) || this.#panes.has(tab.id)) continue;
         const handoff = this.#coordinator().claim(peer.key, tab.id, peer);
         if (handoff) this.#panes.set(tab.id, { ...handoff });
+        else if (
+          this.lifecycle !== "mounted" &&
+          [...mountedPeers].some((p) => p !== peer && p.key === peer.key && p.holds(tab.id))
+        )
+          this.#awaitPane(peer.key, tab.id);
         const target = this.#coordinator().takeArrival(peer.key, tab.id, peer);
         if (target && findGroup(next, target.group)) next = insertTab(next, tab.id, target);
       }
@@ -762,6 +913,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       tabs.map((tab) => tab.id).filter((id) => !this.#held.has(id)),
     );
     if (next !== before) this.#value.set(next);
+    if (this.#restoreTaken) {
+      for (const id of this.#held) if (!ids.has(id)) this.#held.delete(id);
+      this.#restoreTaken();
+    }
     // Records may change while ids do not (a rename): frames re-read them.
     this.#render();
     this.#writeActive();
@@ -976,28 +1131,19 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   }
 
   #ensureContent(entry: PaneEntry, tab: T | undefined): void {
-    const factory = this.#factory;
     if (entry.content || !tab) return;
-    if (!factory) {
-      const ask = this.#onPaneNeeded;
-      if (!ask || this.#asked.has(tab.id)) return;
-      this.#asked.add(tab.id);
-      // What the handler builds belongs to the pane, not to this render.
-      untrack(() =>
-        root((dispose) => {
-          entry.dispose = dispose;
-          ask(tab.id);
-        }),
-      );
-      return;
-    }
-    // Built once and kept for the tab's life, so it gets its own reactive
-    // scope: built under the render, its effects would die with it.
+    // Another layout still holds this tab's live pane: wait for it.
+    const peer = this.#peer;
+    if (peer && this.#awaiting.has(awaitSlot(peer.key, tab.id))) return;
+    const ask = this.#onPaneNeeded;
+    if (!ask || this.#asked.has(tab.id)) return;
+    this.#asked.add(tab.id);
+    // What the handler builds belongs to the pane, not to this render: it
+    // is kept for the tab's life, so it gets a reactive scope of its own.
     untrack(() =>
       root((dispose) => {
         entry.dispose = dispose;
-        entry.content = factory(tab).absolute().inset(0);
-        entry.host.child(entry.content);
+        ask(tab.id);
       }),
     );
   }
@@ -1051,12 +1197,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       if (group.id !== own.id)
         move.add(new Menu(group.label).onClick(() => this.moveTabToGroup(tab, group.id)));
     menu.add(move);
-    if (this.#windowHost && this.#ownerWindow())
+    if (this.#onTearOff && this.#ownerWindow())
       menu.add(new Menu("Move to New Window").onClick(() => this.moveTabToNewWindow(tab)));
-    const extra = this.#tabMenuItems?.(tab) ?? [];
-    if (extra.length) {
+    const onTabMenu = this.#onTabMenu;
+    if (onTabMenu) {
       menu.add(new Menu().separator());
-      for (const item of extra) menu.add(item);
+      onTabMenu({ tab, menu });
     }
     return menu;
   }
@@ -1112,8 +1258,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       } else if (tearOff) {
         dbg("drop", "tear-off");
         const owner = this.#ownerWindow();
-        if (owner && this.#windowHost)
-          void this.#windowHost.open({
+        const tearOff = this.#onTearOff;
+        if (owner && tearOff)
+          tearOff({
             owner,
             tab,
             rect: fitWindowRect(
@@ -1203,7 +1350,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       const region = regionAt(drag.rects, x, y);
       target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
       targetPeer = target ? self : null;
-    } else if (this.#windowHost && this.#ownerWindow() && front !== ownFrame) {
+    } else if (this.#onTearOff && this.#ownerWindow() && front !== ownFrame) {
       tearOff = true;
     }
     const key = JSON.stringify([target, tearOff, targetPeer === self]);

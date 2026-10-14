@@ -6,7 +6,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("IconGridLabel carries the editable-name semantic kind", () => {
   expect(new IconGridLabel("Home").snapshot()).toMatchObject({
-    kind: "icon-grid-label",
+    kind: "box",
     state: { content: { text: "Home" } },
   });
 });

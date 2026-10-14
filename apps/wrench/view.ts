@@ -200,7 +200,7 @@ import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-m
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import { MAIN_WINDOW, parseTabId, type ProjectStore, type ProjectTab } from "./project-store.ts";
-import { editorWindowHost } from "../../sdk/system/windows/toolkit-app.ts";
+import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
 import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
@@ -4071,10 +4071,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     computed<readonly DocumentLayoutTab[]>(() => project.tabsIn(win).get().map(tabRecord));
   // A tab's pane: built the first time it shows, in whichever window, and
   // moved — never rebuilt — when the tab moves to another window.
-  const buildPane = (tab: DocumentLayoutTab): Widget =>
+  const buildPane = (id: string): Widget =>
     untrack(() =>
       reactiveRoot((dispose) => {
-        const info = parseTabId(tab.id)!;
+        const info = parseTabId(id)!;
         const form = project.storeOf(info.unit);
         const pane: Widget =
           info.kind === "preferences"
@@ -4114,7 +4114,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // are the project's, and come back here when it closes.
   let editorSeq = 0;
   const editorKeys = new Map<Window, string>();
-  const editorWindows = editorWindowHost<DocumentLayoutTab>({
+  const editorWindows = editorWindowTearOff<DocumentLayoutTab>({
     label: opts.projectTitle,
     build: (editor) => {
       const key = `editor${++editorSeq}`;
@@ -4144,14 +4144,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .minH(0)
       .bindTabs(tabListFor(win))
       .bindActiveTab(project.activeIn(win))
-      .pane(buildPane)
       .onClose((id) => {
         project.closeTab(id);
         forgetTabRecord(id);
       })
       .onAdopt((request) => project.moveTabToWindow(request.tab, win))
-      .windowHost(editorWindows)
+      .onTearOff(editorWindows)
       .onActivate(() => project.focusWindow(win));
+    layout.onPaneNeeded((id) => layout.paneContent(id, buildPane(id)));
     layouts.set(win, layout);
     return layout;
   }

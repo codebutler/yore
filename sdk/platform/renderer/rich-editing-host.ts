@@ -65,6 +65,12 @@ export interface RichEditingHost {
     ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
   ): Promise<void>;
   selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot>;
+  /** Select offsets measured in `text`, ordered after preceding input; fails
+   * only when that text has changed since. */
+  selectText(
+    text: string,
+    selection: { readonly anchor: number; readonly focus: number },
+  ): Promise<RichWorkerSnapshot>;
   /** Rebuild host geometry after resize/theme changes, ordered with editing.
    * Preserves document revision, selection and history. */
   refreshPresentation(): Promise<RichWorkerSnapshot>;

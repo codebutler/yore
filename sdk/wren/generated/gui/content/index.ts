@@ -7,6 +7,7 @@ import { Console } from "./Console.ts";
 import { MarkdownView } from "./MarkdownView.ts";
 import { RichTextEditor } from "./RichTextEditor.ts";
 import { WebView } from "./WebView.ts";
+import { MediaControls } from "./MediaControls.ts";
 import { MediaPlayer } from "./MediaPlayer.ts";
 import { AudioPlayer } from "./AudioPlayer.ts";
 import { VideoPlayer } from "./VideoPlayer.ts";
@@ -74,6 +75,7 @@ export {
   MarkdownView,
   RichTextEditor,
   WebView,
+  MediaControls,
   MediaPlayer,
   AudioPlayer,
   VideoPlayer,
@@ -137,7 +139,7 @@ export {
   SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -147,6 +149,7 @@ export const MODULE = {
     MarkdownView,
     RichTextEditor,
     WebView,
+    MediaControls,
     MediaPlayer,
     AudioPlayer,
     VideoPlayer,

@@ -12,8 +12,8 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
   const files = await import("../../sdk/system/files.ts");
   const profile = process.argv[2]!;
   const storage = createNativeStorage(profile);
-  storage.local.setItem("yore.welcome.disabled", "1");
-  storage.local.setItem("yore.saver.disabled", "1");
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   const received: number[] = [];
   const desktop = await startNativeDesktop({

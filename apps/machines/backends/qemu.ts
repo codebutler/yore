@@ -37,7 +37,7 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { audioDebugOn, mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import type { Box, PointerSample } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
@@ -45,7 +45,7 @@ import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts"
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import { onGlobalKeys, type KeySample, type PointerSample } from "../../../sdk/platform/input.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import { readSystemClipboard, writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
 import type {
@@ -58,7 +58,6 @@ import type {
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../../sdk/gui/pointer-stream.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -772,13 +771,14 @@ export const qemuBackend: Backend = {
       if (!locked) releaseHeldKeys();
     };
 
-    pointerStream(cv, {
-      capture: true,
-      onMove,
-      onDown,
-      onUp,
-      onContextMenu: (pointer) => pointer.preventDefault(),
+    cv.onPointer((p) => {
+      if (p.phase === "down") {
+        cv.capturePointer(p.pointerId);
+        onDown(p);
+      } else if (p.phase === "move") onMove(p);
+      else if (p.phase === "up") onUp(p);
     })
+      .onRightClick(() => ({ type: "prevent-default" }))
       .onWheel((wheel) => {
         if (absPointer ? !focused : !isLocked()) return;
         onWheel(wheel.deltaY);

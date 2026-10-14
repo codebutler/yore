@@ -213,13 +213,14 @@ today. Epic #1491 tracks the fixes.
    (`required`, `owner`).
    *Example:* Skia admitted Slide's `slide-object` and `slide-paint-layer`
    and never painted them, so the author view opened with invisible objects
-   (A2). Admission now refuses them (#1493). Paint recipes whose look exists
-   only as DOM CSS are listed `unrealized` in `SKIA_RECIPE_DISPOSITION`.
-   They are reported once rather than refused only because the native
-   desktop's own taskbar, file manager and first-boot sticky use them. When
-   a recipe gets typed defaults (C1, C2) it becomes `realized`. A new
-   recipe or kind is either realized or refused; it never joins the
-   diagnostic list.
+   (A2). Admission refused them (#1493); #1513 then deleted both kinds and
+   composed Slide from widgets Skia already paints. A paint recipe is
+   `realized` (typed defaults both renderers resolve, DOM CSS generated
+   from them by `recipe-css.ts`) or `structural` in
+   `SKIA_RECIPE_DISPOSITION`; there is no third value, and a recipe any DOM
+   stylesheet styles must be `realized` (`skia-degradation.test.ts`). A new
+   recipe whose look the generator cannot lower fails at load, not on
+   screen (#1508). A new kind is either realized or refused.
 
 3. **An unbound host seam fails loudly. It never falls back to the
    browser.** A seam a host has not bound throws or reports an explicit

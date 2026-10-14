@@ -52,16 +52,16 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `static new()` (Wren) — `new()`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `static new(_)` (Wren) — `new(options as List(of SegmentedOption))`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
-- `variant` (Wren) — `variant as "tabs" or "pill" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
-- `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `variant` (Wren) — `variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
-- `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
-- `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"`. The look (`variant`).
+- `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
@@ -244,7 +244,7 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
 
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
-- `static new(_)` (Wren) — `new(profile as "word-processor")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
+- `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
@@ -269,6 +269,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
 - `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
 - `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String, at as RichTextRange) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
+- `offsetAt(_,_)` → `gui/content.RichTextEditor.offsetAt` — `offsetAt(x as Num, y as Num) as Num or Null`. The text position at a point in the editor, in pixels from its left and top edges (a drop's place, as `onDrop` reports it), or null when the point is not over its text.
 - `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at as Num) as RichTextLinkInfo or Null`. The link at a text position, or null.
 - `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
 - `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
@@ -289,6 +290,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId as String)`. Selects an embed (null: none).
 - `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String`. Float an embed left or right, or put it inline, then await presentation.
 - `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable as Bool)`. Whether the text can be edited.
+- `isEditable()` → `gui/content.RichTextEditor.isEditable` — `isEditable() as Bool`. Whether the text can be edited (setEditable's value).
 - `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() as Rect`. Where the editor's page is on screen.
 - `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() as Bytes`. The content as a PDF file's bytes.
 - `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn as Fn(RichTextInputSample))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.
@@ -301,29 +303,45 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 ## WebView (class is Widget, import "gui/content")
 
-A web page in a box: an address or an HTML document, sandboxed. Links and form submissions come back as events instead of navigating the desktop.
+A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.
 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the address.
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows an HTML document given as text (instead of an address).
-- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(value as String)`. What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default.
-- `referrerPolicy(_)` → `gui/content.WebView.referrerPolicy` — `referrerPolicy(value as "no-referrer")`. Sends no referrer with the page's requests.
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
 - `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
+## MediaControls (class is Box, import "gui/content")
+
+Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playback; disposing the controls releases only their subscriptions. Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The volume slider keeps its own standard slider keyboard behavior.
+
+- `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
+- `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
+- `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+
 ## MediaPlayer (class is Widget, import "gui/content")
 
 What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
 
+- `source` (Wren) — `source as String or Null`. Plays from this address (null: nothing loaded).
+- `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
+- `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
+- `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
+- `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
+- `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
 - `source(_)` → `gui/content.MediaPlayer.source` — `source(value as String)`. Plays from this address (null: nothing loaded).
+- `getSource()` → `gui/content.MediaPlayer.getSource` — `getSource() as String or Null`. Current source address; reactive when read inside an effect.
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
-- `controls()` → `gui/content.MediaPlayer.controls` — `controls()`. Shows the player's own controls (play, the seek bar, volume).
-- `controls(_)` → `gui/content.MediaPlayer.controls` — `controls(value as Bool)`. Shows the player's own controls (play, the seek bar, volume).
+- `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
+- `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.
+- `muted(_)` → `gui/content.MediaPlayer.muted` — `muted(value as Bool)`. Silence playback without changing its volume.
+- `isMuted()` → `gui/content.MediaPlayer.isMuted` — `isMuted() as Bool`. Whether playback is muted; reactive when read inside an effect.
 - `load(_)` → `gui/content.MediaPlayer.load` — `load(url as String)`. Loads an address (the same as `source`), finishing once it is set.
 - `play()` → `gui/content.MediaPlayer.play` — `play()`. Starts playing; finishes when playback has started, or fails with why it could not (the player is not on screen, the media will not play).
 - `pause()` → `gui/content.MediaPlayer.pause` — `pause()`. Pauses playback.
@@ -337,13 +355,13 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 
 ## AudioPlayer (class is MediaPlayer, import "gui/content")
 
-Plays a sound file, with the player's own controls.
+Plays a sound file, with playback controls supplied separately by `MediaControls`.
 
 - `static new()` (Wren) — `new()`. A player with nothing loaded.
 
 ## VideoPlayer (class is MediaPlayer, import "gui/content")
 
-Plays a video, scaled to fit its box, with the player's own controls.
+Plays a video, scaled to fit its box, with playback controls supplied separately by `MediaControls`.
 
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
@@ -390,7 +408,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 
 ## Slide (class is Widget, import "gui/content")
 
-A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode("present")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and exports it as a PDF. Authoring a stack is Slide's own designer, not this player.
+A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode("present")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and prints it. Authoring a stack is Slide's own designer, not this player.
 
 - `static new()` (Wren) — `new()`. A player showing `document` (an empty 640×400 stack when none).
 - `static new(_)` (Wren) — `new(document as SlideDocument)`. A player showing `document` (an empty 640×400 stack when none).
@@ -406,13 +424,14 @@ A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (
 - `getActiveCard()` → `gui/content.Slide.getActiveCard` — `getActiveCard() as Num`. The card it shows (0 is the first).
 - `mode(_)` → `gui/content.Slide.mode` — `mode(mode as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
 - `getMode()` → `gui/content.Slide.getMode` — `getMode() as "author" or "present"`. Whether it plays the stack or shows a card still.
-- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
-- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).
+- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).
 - `navigatePresentation(_)` → `gui/content.Slide.navigatePresentation` — `navigatePresentation(card as Num)`. Moves the presentation to a card (0 is the first).
 - `stopPresentation()` → `gui/content.Slide.stopPresentation` — `stopPresentation()`. Ends the presentation.
-- `exportPdf(_)` → `gui/content.Slide.exportPdf` — `exportPdf(document as SlideDocument) as Bytes`. A stack as a PDF file's bytes, one page per card.
+- `printCards(_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.
+- `printCards(_,_)` → `gui/content.Slide.printCards` — `printCards(document as SlideDocument, options as PrintOptions)`. Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.
 - `onPlayLink(_)` → `gui/content.Slide.onPlayLink` — `onPlayLink(fn as Fn(SlidePlayLink))`. A button with a link was pressed while the stack plays or presents: which object (its id and layer). The program decides where it goes.
-- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (arrows or a click).
+- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (the arrow keys, Space, Home or End).
 - `onPlayStop(_)` → `gui/content.Slide.onPlayStop` — `onPlayStop(fn as Fn(SlidePlayStopEvent))`. The presentation or play asked to end (Escape).
 
 ## RichTextFailure (class, import "gui/content")
@@ -528,7 +547,7 @@ A link in the text: its range, address and text.
 An embed in the text: its id, what it is, its position and where it is on screen.
 
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 
@@ -566,7 +585,7 @@ A click on an embed: which one, and whether it was a double click.
 
 - `double` — `double as Bool`. Whether it was a double click.
 - `id` — `id as String`. The embed's id.
-- `kind` — `kind as "fancytext" or "clipart"`. What it is: a `fancytext` or `clipart`.
+- `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
@@ -2812,7 +2831,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget.
-- `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
+- `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
 - `ariaHidden()` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden()`. Hides the widget from screen readers (it still shows).
 - `ariaHidden(_)` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden(value as Bool)`. Hides the widget from screen readers (it still shows).
 - `dialogNote()` → `gui/toolkit.Widget.dialogNote` — `dialogNote()`. Secondary explainer text under a dialog's primary message.
@@ -2882,7 +2901,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
 - `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
 - `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
-- `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default).
+- `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).
 - `minW(_)` → `gui/toolkit.Widget.minW` — `minW(value as String or Num or Length)`. Sets the smallest width the widget may have.
 - `minH(_)` → `gui/toolkit.Widget.minH` — `minH(value as String or Num or Length)`. Sets the smallest height the widget may have.
 - `maxW(_)` → `gui/toolkit.Widget.maxW` — `maxW(value as String or Num or Length)`. Sets the largest width the widget may have.
@@ -3075,7 +3094,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `cursorImage(_,_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num, fallback as "default" or "pointer")`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `noPointer()` → `gui/toolkit.Widget.noPointer` — `noPointer()`. Lets presses pass through the widget to what is under it.
 - `pointerEvents(_)` → `gui/toolkit.Widget.pointerEvents` — `pointerEvents(value as "auto" or "none")`. Whether the widget takes presses ("auto") or lets them through ("none").
-- `touchAction(_)` → `gui/toolkit.Widget.touchAction` — `touchAction(value as "auto" or "none" or "manipulation")`. What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).
+- `ownsTouch()` → `gui/toolkit.Widget.ownsTouch` — `ownsTouch()`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
+- `ownsTouch(_)` → `gui/toolkit.Widget.ownsTouch` — `ownsTouch(value as Bool)`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
 - `noSelect()` → `gui/toolkit.Widget.noSelect` — `noSelect()`. Stops the user selecting the widget's text.
 - `reorderable()` → `gui/toolkit.Widget.reorderable` — `reorderable()`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
 - `reorderable(_)` → `gui/toolkit.Widget.reorderable` — `reorderable(options as ReorderableOptions)`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
@@ -3415,7 +3435,6 @@ A table of rows and cells: `head()` and `body()` give its two sections, `row()` 
 - `head()` → `gui/toolkit.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
 - `body()` → `gui/toolkit.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
 - `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
-- `borderCollapse()` → `gui/toolkit.Table.borderCollapse` — `borderCollapse()`. Shares one border between neighbouring cells.
 
 ## TableBody (class is Widget, import "gui/toolkit")
 
@@ -3633,13 +3652,13 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `borderColor=(_)` (Wren) — `borderColor=(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
-- `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
-- `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `borderColor()` → `gui/toolkit.Text.borderColor` — `borderColor()`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `borderColor(_)` → `gui/toolkit.Text.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `getBorderColor()` → `gui/toolkit.Text.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
-- `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
-- `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
+- `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
 - `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
 - `chip()` → `gui/toolkit.Text.chip` — `chip()`. Draws the text in a small tinted, bordered box (inline code as a chip).
 - `divider()` → `gui/toolkit.Text.divider` — `divider()`. Adds a hairline under the text (a section caption's rule).
@@ -3657,7 +3676,7 @@ A one-line text field.
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
 - `password(_)` → `gui/toolkit.Input.password` — `password(value as Bool)`. Hides what is typed (or, given false, shows it again).
 - `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() as Bool`. Whether what is typed is hidden.
-- `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "search" or "url" or "date" or "time" or "number" or "range" or "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
+- `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
@@ -3746,7 +3765,7 @@ A box on the screen by its edges, in desktop pixels: where a menu or popover han
 
 A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
 
-- `token` — `token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "inherit" or Null`. The theme colour's name ("accent", "foreground", "window"…).
+- `token` — `token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "paper" or "ink" or "paperLine" or "inherit" or Null`. The theme colour's name ("accent", "foreground", "window"…).
 - `opacity` — `opacity as Num or Null`. How opaque, from 0 to 1.
 - `mix` — `mix as List(of ThemeColor) or Null`. The two colours a mix blends.
 - `ratio` — `ratio as Num or Null`. Fraction contributed by the first color, from 0 through 1.
@@ -4055,8 +4074,8 @@ A window frame's place and size on the desktop, in pixels.
 
 A right-click on the window's frame (`Window.onContextMenu`): where, on the page.
 
-- `clientX` — `clientX as Num`. The pointer's x on the page.
-- `clientY` — `clientY as Num`. The pointer's y on the page.
+- `x` — `x as Num`. Where the pointer was, in pixels from the left of the page.
+- `y` — `y as Num`. Where the pointer was, in pixels from the top of the page.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
@@ -4668,7 +4687,7 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
 - `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
 - `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
-- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.
+- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows once mounted (an `onTearOff` request each). Resolves when every one of their tabs has left this layout for its window, or after ten seconds; a tab no window took by then lands in this grid.
 - `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
 - `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
 - `placeNext(_,_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String, options as DocumentPlacement)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
@@ -4679,11 +4698,13 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `moveTabToNeighbour(_,_)` → `gui/tools.DocumentLayout.moveTabToNeighbour` — `moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down")`. Move a tab into the group beside its own (a new one when there is none).
 - `focusGroup(_)` → `gui/tools.DocumentLayout.focusGroup` — `focusGroup(direction as "left" or "right" or "up" or "down")`. Give the focus to the group beside the focused one.
 - `tabMenu(_)` → `gui/tools.DocumentLayout.tabMenu` — `tabMenu(tab as String) as Menu`. A tab's right-click menu.
-- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `onClose(_)` → `gui/tools.DocumentLayout.onClose` — `onClose(fn as Fn(DocumentLayoutCloseEvent))`. A close REQUEST — the layout never removes a tab itself.
 - `onEmpty(_)` → `gui/tools.DocumentLayout.onEmpty` — `onEmpty(fn as Fn(DocumentLayoutEmptyEvent))`. The last tab left the layout.
 - `onActivate(_)` → `gui/tools.DocumentLayout.onActivate` — `onActivate(fn as Fn(DocumentLayoutActivateEvent))`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
 - `onAdopt(_)` → `gui/tools.DocumentLayout.onAdopt` — `onAdopt(fn as Fn(DocumentAdoptRequest))`. A tab from another window's layout (same key) was dropped here.
+- `onTearOff(_)` → `gui/tools.DocumentLayout.onTearOff` — `onTearOff(fn as Fn(DocumentTearOffRequest))`. A tab is torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): open a window whose DocumentLayout has this one's key and move the tab's record into it — list it there, then drop it here — and its live pane follows, even before that window has shown. Without a handler there is no tear-off and no Move to New Window.
+- `onTabMenu(_)` → `gui/tools.DocumentLayout.onTabMenu` — `onTabMenu(fn as Fn(DocumentTabMenuRequest))`. A tab's right-click menu is opening: add the program's rows to the request's `menu` (after the layout's own Split, Move and Close).
 - `onPress(_)` → `gui/tools.DocumentLayout.onPress` — `onPress(fn as Fn(DocumentLayoutPressEvent))`. A press landed anywhere in the layout — a strip, a pane, a divider — even one a pane consumes (capture phase). An app whose panels follow "the window you are working in" listens here.
 
 ## PropertyFormulaRequest (value, import "gui/tools")
@@ -4822,6 +4843,23 @@ A tab dropped here from another layout with the same key: the app moves its reco
 - `tab` — `tab as String`. The dropped tab's id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DocumentTearOffRequest (value, import "gui/tools")
+
+A tab torn off into a window of its own (dropped outside every window, Move to New Window, or a stored window reopening): the program opens a window holding a DocumentLayout with this one's key and moves `tab`'s record into it; the tab's live pane follows on its own. `rect` is the new window's frame, in desktop pixels.
+
+- `tab` — `tab as String`. The tab's id.
+- `rect` — `rect as DocumentWindowRect`. Where the new window goes.
+- `restore` — `restore as DocumentTearOffRestore or Null`. Reopening a stored window: move every one of `tabs` in (`tab` is the first), then `arrange(value)` the new window's layout.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabMenuRequest (value, import "gui/tools")
+
+A tab's right-click menu is opening: add the program's own rows to `menu`, after the layout's. The menu is live, so rows added a moment later still show.
+
+- `tab` — `tab as String`. The tab's id.
+- `menu` — `menu as Menu`. The menu that is opening.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentLayoutValue (value, import "gui/tools")
 
 Where every tab sits: a tree of groups, and the group with the focus.
@@ -4850,6 +4888,22 @@ One node of a document arrangement: a split or a group.
 - `id` — `id as String or Null`. The group's id, stable while it exists.
 - `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
 - `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
+
+## DocumentWindowRect (value, import "gui/tools")
+
+A window's frame, in desktop pixels.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+
+## DocumentTearOffRestore (value, import "gui/tools")
+
+A stored window reopening: the tabs it held and how they sat.
+
+- `value` — `value as DocumentLayoutValue`. How the window's tabs were arranged.
+- `tabs` — `tabs as List(of String)`. Every tab it held, the request's `tab` first.
 
 ## PropertyGridRowContextEvent (value, import "gui/tools")
 
@@ -4987,7 +5041,7 @@ What a DocumentTabs's Activate event carries.
 
 What a DocumentLayout's PaneNeeded event carries.
 
-- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Asked once per tab; the pane is kept while the tab is hidden or moves, even to another window.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutCloseEvent (value, import "gui/tools")
@@ -6097,6 +6151,12 @@ What a Synth's SongEnded event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Awareness (service, import "system/awareness-publish")
+
+Publish app activity to the desktop's local awareness snapshot.
+
+- `static setTasksDueToday(_)` → `system/awareness-publish.Awareness.setTasksDueToday` — `setTasksDueToday(count as Num)`. The number of unfinished tasks due today or earlier.
+
 ## Clipboard (service, import "system/clipboard")
 
 Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
@@ -6816,6 +6876,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
+- `static app()` → `system/program.Program.app` — `app() as String or Null`. The app id when this program is running as an installed app, or null for a project running inside Wrench or a standalone script.
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
 - `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.
 - `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.

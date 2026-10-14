@@ -9,6 +9,10 @@ import {
   readTimeLabel,
   sanitizeLinkUrl,
   isAllowedClipartSrc,
+  dropLabel,
+  dropMarkup,
+  pictureMimeOf,
+  PICTURE_MAX_BYTES,
 } from "./page-model.ts";
 
 test("pathLabel", () => {
@@ -75,4 +79,39 @@ test("history step names from editor input events and toolbar commands", () => {
   expect(pageFormatLabel("justifyCenter")).toBe("Align Center");
   expect(pageFormatLabel("formatBlock")).toBe("Paragraph style");
   expect(pageFormatLabel("undo")).toBe("Format");
+});
+
+test("a dropped image is a picture, anything else a link", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  expect(pictureMimeOf(png)).toBe("image/png");
+  expect(pictureMimeOf(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+  expect(pictureMimeOf(new TextEncoder().encode("GIF89a"))).toBe("image/gif");
+  expect(pictureMimeOf(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");
+  expect(pictureMimeOf(new TextEncoder().encode("<svg/>"))).toBeNull();
+
+  const picture = dropMarkup({ path: "/Home/Desktop/a <b>.png", bytes: png });
+  expect(picture.kind).toBe("picture");
+  expect(picture.markup).toBe(
+    `<img src="data:image/png;base64,${btoa(String.fromCharCode(...png))}" alt="a &lt;b&gt;.png"` +
+      ' class="picture">',
+  );
+  // A name that says image is not trusted; the bytes say what it is.
+  expect(dropMarkup({ path: "/Home/fake.png", bytes: new TextEncoder().encode("hi") })).toEqual({
+    kind: "link",
+    markup: '<a href="file:///Home/fake.png">fake.png</a>',
+  });
+  expect(dropMarkup({ path: "/Home/Documents/My Notes & Co.txt", bytes: null })).toEqual({
+    kind: "link",
+    markup: '<a href="file:///Home/Documents/My%20Notes%20%26%20Co.txt">My Notes &amp; Co.txt</a>',
+  });
+  const huge = new Uint8Array(PICTURE_MAX_BYTES + 1);
+  huge.set(png);
+  expect(dropMarkup({ path: "/Home/big.png", bytes: huge }).kind).toBe("link");
+});
+
+test("a drop's step name", () => {
+  expect(dropLabel(["picture"])).toBe("Drop Picture");
+  expect(dropLabel(["link"])).toBe("Drop File");
+  expect(dropLabel(["picture", "picture"])).toBe("Drop Pictures");
+  expect(dropLabel(["picture", "link"])).toBe("Drop Files");
 });

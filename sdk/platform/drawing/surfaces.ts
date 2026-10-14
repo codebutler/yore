@@ -200,7 +200,9 @@ export interface DrawingBackend {
   drawCircle(x: number, y: number, radius: number, paint: PaintSpec): void;
   drawLine(x0: number, y0: number, x1: number, y1: number, paint: PaintSpec): void;
   drawPoints(mode: "points" | "lines" | "polygon", xy: readonly number[], paint: PaintSpec): void;
-  drawPath(path: PathSpec, paint: PaintSpec): void;
+  /** resourceKey identifies immutable producer-owned data across cloned frames.
+   * Omit it for direct drawing, where object identity is preserved. */
+  drawPath(path: PathSpec, paint: PaintSpec, resourceKey?: string): void;
   /** A rounded box filled, then its border stroked inside its edge. */
   drawQuad(
     x: number,
@@ -212,7 +214,7 @@ export interface DrawingBackend {
     border: { readonly width: number; readonly paint: PaintSpec } | null,
   ): void;
   /** Draws an encoded image (its bytes: the same object each time for the
-   *  same Bitmap, so it is decoded once) at x, y, or stretched into width ×
+   *  same Bitmap, or its stable resourceKey after transport) at x, y, or stretched into width ×
    *  height; a paint with antialias off samples nearest pixels. */
   drawImage(
     image: Uint8Array,
@@ -221,6 +223,7 @@ export interface DrawingBackend {
     width: number | null,
     height: number | null,
     paint: PaintSpec | null,
+    resourceKey?: string,
   ): void;
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void;
   measureText(text: string, font: FontSpec | null): number;
@@ -237,7 +240,7 @@ export interface DrawingBackend {
   concat(a: number, b: number, c: number, d: number, e: number, f: number): void;
   clipRect(x: number, y: number, width: number, height: number, subtract: boolean): void;
   clipRRect(x: number, y: number, w: number, h: number, radii: CornerRadii): void;
-  clipPath(path: PathSpec, subtract: boolean): void;
+  clipPath(path: PathSpec, subtract: boolean, resourceKey?: string): void;
 }
 
 /** A surface as a thread's registry holds it. */
@@ -271,7 +274,15 @@ export function drawingBackend(surface: number, frame: number): DrawingBackend {
 
 /** One step of a retained picture a page hands a thread to draw whole (a
  *  Shape's figure): the backend's own calls, as values. */
+export type DrawingOperation = Exclude<keyof DrawingBackend, "measureText" | "textAscent">;
+
+/** Every pixel-producing backend operation, as a structured-cloneable value. */
+export type DrawingCommand = {
+  [K in DrawingOperation]: { readonly op: K; readonly args: Parameters<DrawingBackend[K]> };
+}[DrawingOperation];
+
 export type PictureCommand =
+  | DrawingCommand
   | {
       readonly op: "line";
       readonly x0: number;
@@ -326,6 +337,79 @@ export type PictureCommand =
 export function replayPicture(backend: DrawingBackend, picture: readonly PictureCommand[]): void {
   for (const c of picture) {
     switch (c.op) {
+      case "clear":
+        backend.clear(...c.args);
+        break;
+      case "drawPaint":
+        backend.drawPaint(...c.args);
+        break;
+      case "drawRect":
+        backend.drawRect(...c.args);
+        break;
+      case "drawRRect":
+        backend.drawRRect(...c.args);
+        break;
+      case "drawOval":
+        backend.drawOval(...c.args);
+        break;
+      case "drawArc":
+        backend.drawArc(...c.args);
+        break;
+      case "drawCircle":
+        backend.drawCircle(...c.args);
+        break;
+      case "drawLine":
+        backend.drawLine(...c.args);
+        break;
+      case "drawPoints":
+        backend.drawPoints(...c.args);
+        break;
+      case "drawPath":
+        backend.drawPath(...c.args);
+        break;
+      case "drawQuad":
+        backend.drawQuad(...c.args);
+        break;
+      case "drawImage":
+        backend.drawImage(...c.args);
+        break;
+      case "drawText":
+        backend.drawText(...c.args);
+        break;
+      case "save":
+        backend.save(...c.args);
+        break;
+      case "saveLayer":
+        backend.saveLayer(...c.args);
+        break;
+      case "restore":
+        backend.restore(...c.args);
+        break;
+      case "translate":
+        backend.translate(...c.args);
+        break;
+      case "rotate":
+        backend.rotate(...c.args);
+        break;
+      case "scale":
+        backend.scale(...c.args);
+        break;
+      case "skew":
+        backend.skew(...c.args);
+        break;
+      case "concat":
+        backend.concat(...c.args);
+        break;
+      case "clipRect":
+        backend.clipRect(...c.args);
+        break;
+      case "clipRRect":
+        backend.clipRRect(...c.args);
+        break;
+      case "clipPath":
+        backend.clipPath(...c.args);
+        break;
+
       case "line":
         backend.drawLine(c.x0, c.y0, c.x1, c.y1, c.paint);
         break;

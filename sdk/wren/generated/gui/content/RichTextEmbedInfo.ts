@@ -12,7 +12,7 @@ export const RichTextEmbedInfo = defineValue("RichTextEmbedInfo", {
   docs: "",
   fields: {
     id: t.string,
-    kind: t.enum(["fancytext", "clipart"]),
+    kind: t.enum(["fancytext", "clipart", "picture"]),
     from: t.num,
     rect: t.value(Rect),
   },

@@ -1,87 +1,128 @@
 import { test, expect } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
+import { Color } from "../../../std/color.ts";
 import { SlideObjectView } from "./slide-object-view.ts";
 import { SlidePaintLayer } from "./slide-paint-layer.ts";
+import type { SlideObject } from "../slide-document.ts";
 
-test("SlideObjectView copies rich content and retains its own kind", () => {
-  const object = {
-    id: "a",
-    kind: "text" as const,
-    x: 1,
-    y: 2,
-    width: 30,
-    height: 40,
-    text: "Hello",
-    runs: [{ text: "Hello", bold: true }],
-  };
-  const view = new SlideObjectView(object);
-  object.runs[0].text = "changed";
+const base = { x: 0, y: 0, width: 80, height: 30 };
+
+function kindsOf(object: SlideObject): string[] {
+  return new SlideObjectView(object).snapshot().children.map((child) => child.kind);
+}
+
+test("each Slide object is an ordinary toolkit widget, not a renderer kind", () => {
+  expect(kindsOf({ ...base, id: "t", kind: "text", text: "Hi" })).toEqual(["box"]);
+  expect(kindsOf({ ...base, id: "b", kind: "button", label: "Go" })).toEqual(["button"]);
+  expect(
+    kindsOf({ ...base, id: "i", kind: "image", src: "data:image/png;base64,AA==", alt: "" }),
+  ).toEqual(["image"]);
+  expect(
+    kindsOf({
+      ...base,
+      id: "s",
+      kind: "shape",
+      shape: "rect",
+      stroke: "accent",
+      strokeWidth: 2,
+      fill: "none",
+    }),
+  ).toEqual(["vector-canvas"]);
+});
+
+test("a text object shows a styled paragraph per line", () => {
+  const view = new SlideObjectView({
+    ...base,
+    id: "t",
+    kind: "text",
+    text: "Hello\n\nworld",
+    runs: [{ text: "Hello", bold: true }, { text: "\n\nworld" }],
+  });
+  const [box] = view.snapshot().children;
+  expect(box.children.map((line) => line.state.content.text)).toEqual(["Hello", "\u00a0", "world"]);
+  expect(box.children[0].state.content.styledText).toBeDefined();
+});
+
+test("a shape keeps a theme colour live in its vector scene", () => {
+  const [canvas] = new SlideObjectView({
+    ...base,
+    id: "s",
+    kind: "shape",
+    shape: "ellipse",
+    stroke: "accent",
+    strokeWidth: 4,
+    fill: "#336699",
+  }).snapshot().children;
+  const [node] = canvas.state.content.vectorCanvas?.content ?? [];
+  expect(node).toMatchObject({ kind: "ellipse", cx: 40, cy: 15, radiusX: 38, radiusY: 13 });
+  expect(node && "stroke" in node && node.stroke?.color.isTheme).toBe(true);
+});
+
+test("only a text object edits; leaving the edit reports it and shows the text again", () => {
+  const text = { ...base, id: "t", kind: "text" as const, text: "Hi" };
+  const editing = signal(false);
+  const edits: string[] = [];
+  const view = new SlideObjectView(text).bindEditing(editing).onTextEdit((edit) => {
+    edits.push(`${edit.id}:${edit.text}`);
+  });
   const renderer = new RecordingRenderer();
   const mounted = view.mount(renderer, "test");
-  expect(renderer.mounts[0].root.kind).toBe("slide-object");
-  expect(view.state.content.slideObject?.object).toMatchObject({
-    runs: [{ text: "Hello", bold: true }],
+  editing.set(true);
+  const editor = view.snapshot().children[0];
+  expect(editor.kind).toBe("rich-text-editor");
+  expect(editor.state.content.richTextProfile).toBe("text-box");
+  editing.set(false);
+  // The editor never became ready under the recording renderer: the edit
+  // still arrives, with the text unchanged, before the setter returns.
+  expect(edits).toEqual(["t:Hi"]);
+  expect(view.snapshot().children.map((child) => child.kind)).toEqual(["box"]);
+  editing.set(true);
+  mounted.dispose();
+  expect(edits).toEqual(["t:Hi", "t:Hi"]);
+
+  const button = new SlideObjectView({ ...base, id: "b", kind: "button", label: "Go" }).editing(
+    true,
+  );
+  expect(button.snapshot().children.map((child) => child.kind)).toEqual(["button"]);
+});
+
+test("a button object reports presses", () => {
+  const presses: string[] = [];
+  const view = new SlideObjectView({ ...base, id: "b", kind: "button", label: "Go" }).onPress(() =>
+    presses.push("b"),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = view.mount(renderer, "test");
+  const bounds = { left: 0, top: 0, right: 80, bottom: 30, width: 80, height: 30 };
+  renderer.emit({
+    type: "press",
+    id: view.snapshot().children[0].id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers: { shift: false, ctrl: false, alt: false, meta: false },
   });
+  expect(presses).toEqual(["b"]);
   mounted.dispose();
 });
 
-test("SlidePaintLayer exposes layer-free immutable changes", () => {
-  const view = new SlidePaintLayer({
+test("a paint layer is a pixel canvas with persistent artwork at the layer's size", () => {
+  const layer = new SlidePaintLayer({
     width: 640,
     height: 400,
     active: true,
     tool: "eraser",
-    color: { rgb: [0, 0, 0], opacity: 1 },
+    color: Color.hex("#000000"),
     size: 4,
   });
-  const seen: string[] = [];
-  view.onPaintChange((change) => {
-    expect(Object.isFrozen(change)).toBe(true);
-    seen.push(change.paint);
+  const [canvas] = layer.snapshot().children;
+  expect(canvas.kind).toBe("canvas");
+  expect(canvas.state.content.canvasSurface).toMatchObject({
+    width: 640,
+    height: 400,
+    fixed: true,
   });
-  const renderer = new RecordingRenderer();
-  const mounted = view.mount(renderer, "test");
-  renderer.emit({
-    type: "slide-paint-layer-change",
-    id: view.id,
-    change: { paint: "data:image/png;base64,AA==" },
-  });
-  expect(seen).toEqual(["data:image/png;base64,AA=="]);
-  expect(view.state.content.slidePaintLayer?.paint).toBeUndefined();
-  mounted.dispose();
-});
-
-test("SlideObjectView editing is state; only text objects enter it; edits arrive as values", () => {
-  const text = { id: "t", kind: "text" as const, x: 0, y: 0, width: 80, height: 30, text: "Hi" };
-  const editing = signal(false);
-  const edits: string[] = [];
-  const view = new SlideObjectView(text).bindEditing(editing).onTextEdit((edit) => {
-    edits.push(edit.text);
-  });
-  const renderer = new RecordingRenderer();
-  const mounted = view.mount(renderer, "test");
-  expect(view.state.content.slideObject?.editing).toBeUndefined();
-  editing.set(true);
-  expect(view.state.content.slideObject?.editing).toBe(true);
-  renderer.emit({
-    type: "slide-text-edit",
-    id: view.id,
-    edit: { layer: "card", id: "t", text: "Hello", runs: [{ text: "Hello" }] },
-  });
-  expect(edits).toEqual(["Hello"]);
-  editing.set(false);
-  expect(view.state.content.slideObject?.editing).toBeUndefined();
-  mounted.dispose();
-
-  const button = new SlideObjectView({
-    id: "b",
-    kind: "button",
-    x: 0,
-    y: 0,
-    width: 80,
-    height: 30,
-    label: "Go",
-  }).editing(true);
-  expect(button.state.content.slideObject?.editing).toBeUndefined();
 });

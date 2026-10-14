@@ -14,7 +14,7 @@ export const RichTextEmbedClick = defineValue("RichTextEmbedClick", {
   fields: {
     double: t.bool,
     id: t.string,
-    kind: t.enum(["fancytext", "clipart"]),
+    kind: t.enum(["fancytext", "clipart", "picture"]),
     from: t.num,
     rect: t.value(Rect),
     source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),

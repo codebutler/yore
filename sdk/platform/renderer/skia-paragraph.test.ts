@@ -12,7 +12,7 @@ import type {
   ParagraphBuilder,
   TypefaceFontProvider,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { SkiaParagraphText } from "./skia-paragraph.ts";
+import { SkiaParagraphText, type ParagraphRangeState } from "./skia-paragraph.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { SkiaRichDocument } from "./skia-rich-document.ts";
@@ -650,7 +650,10 @@ test("plain preformatted code preserves spaces and hard lines without wrapping",
     expect(metrics.minContentWidth).toBe(metrics.maxContentWidth);
     expect(metrics.lines).toBe(1);
     expect(text.measure("alpha\n", style).lines).toBe(2);
-    expect(() => text.measure("alpha\tbeta", style)).toThrow("tab-stop");
+    // Leading spaces stay too (a code block's indentation).
+    expect(text.measure("  gamma", style).width).toBe(56);
+    // A tab reaches the next stop, eight spaces (64px) from the line start.
+    expect(text.measure("alpha\tbeta", style).width).toBe(96);
   } finally {
     text.dispose();
     fonts.dispose();
@@ -668,9 +671,114 @@ test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines
     );
     expect(text.measure("alpha\n", style).lines).toBe(2);
     expect(text.measure("alpha beta", style, 48).lines).toBe(2);
-    expect(() => text.measure("alpha\tbeta", style)).toThrow("tab-stop");
+    expect(text.measure("alpha\tbeta", style).width).toBe(96);
     expect(text.resourceCount).toBe(0);
   } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("emergency breaking splits a word wider than the box at its edge", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(120, 200)!;
+  try {
+    // 16 characters, 8px each: 128px of one word in a 32px box.
+    const word = "abcdefghijklmnop";
+    for (const breaking of [
+      { wrapAnywhere: true },
+      { wordBreak: "break-all" },
+      { wordBreak: "break-word" },
+    ] as const) {
+      const style = { family: "ui", size: 20, lineHeight: 1, ...breaking } as const;
+      const metrics = text.measure(word, style, 32);
+      expect(metrics.lines).toBe(4);
+      expect(metrics.width).toBe(32);
+      expect(metrics.height).toBe(80);
+      // Like overflow-wrap: anywhere, the breaks count toward min-content.
+      expect(metrics.minContentWidth).toBe(8);
+      expect(metrics.maxContentWidth).toBe(128);
+      expect(text.draw(surface.getCanvas(), word, style, 0, 0, 32, kit.BLACK)).toEqual(metrics);
+      // A word that fits still wraps at the space, and nowrap still holds.
+      expect(text.measure("alpha beta", style, 48).width).toBe(40);
+      expect(text.measure(word, { ...style, nowrap: true }, 32).lines).toBe(1);
+    }
+    // Wrapping inside a word applies within pre-wrap's preserved lines too.
+    const log = text.measure("abcdefgh\nab", { size: 20, preWrap: true, wrapAnywhere: true }, 32);
+    expect(log.lines).toBe(3);
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("pre-line keeps line breaks, collapses spaces and drops them at the breaks", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1, preLine: true } as const;
+  try {
+    const metrics = text.measure("  alpha   beta  \n   gamma\r\n\ndelta ", style);
+    expect(metrics.lines).toBe(4);
+    // "alpha beta": one space between, none before or after.
+    expect(metrics.width).toBe(80);
+    expect(text.measure("alpha\tbeta", style).width).toBe(80);
+    // It wraps at the box edge, unlike pre.
+    expect(text.measure("alpha beta\ngamma", style, 48).lines).toBe(3);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("styled preformatted text keeps spaces, breaks and tab stops across its ranges", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(300, 200)!;
+  const styled = (value: string, ranges: ParagraphRangeState[]) => ({
+    state: { text: value, ranges, links: [] },
+  });
+  const bold = (start: number, end: number): ParagraphRangeState => ({
+    start,
+    end,
+    format: { weight: "bold" },
+  });
+  try {
+    const pre = { family: "ui", size: 20, lineHeight: 1, pre: true } as const;
+    const value = "a  b\n  c";
+    const metrics = text.measure(value, pre, undefined, styled(value, [bold(3, 4)]));
+    expect(metrics.lines).toBe(2);
+    expect(metrics.width).toBe(32);
+    // pre-wrap wraps a styled line at the edge but keeps its hard break.
+    const wrap = { ...pre, pre: false, preWrap: true } as const;
+    const long = "alpha beta gamma\nx";
+    expect(text.measure(long, wrap, 48, styled(long, [bold(6, 10)])).lines).toBe(4);
+    // pre-line collapses inside and across ranges.
+    const line = { ...pre, pre: false, preLine: true } as const;
+    const loose = "  a   b \n c";
+    const collapsed = text.measure(loose, line, undefined, styled(loose, [bold(3, 6)]));
+    expect(collapsed).toMatchObject({ lines: 2, width: 24 });
+    // A tab is a box reaching to its stop; an icon after it lands there.
+    const tabbed = "a\t￼";
+    const icons: number[] = [];
+    text.draw(
+      surface.getCanvas(),
+      tabbed,
+      pre,
+      10,
+      0,
+      300,
+      kit.BLACK,
+      styled(tabbed, [{ start: 2, end: 3, format: {}, icon: "warning" }]),
+      { color: () => kit.BLACK, icon: (_name, rect) => icons.push(rect.left) },
+    );
+    expect(icons).toEqual([74]);
+    // Stops restart on every line; a tab already at a stop goes a whole one.
+    const columns = text.measure("a\tb\nabcdefgh\tc", pre);
+    expect(columns).toMatchObject({ lines: 2, width: 136 });
+    expect(text.measure("abcdefg\tx", pre).width).toBe(72);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.delete();
     text.dispose();
     fonts.dispose();
   }

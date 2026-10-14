@@ -16,6 +16,32 @@ const metrics: LayoutMetrics = {
 const px = (value: number) => ({ unit: "px", value }) as const;
 
 describe("retained Yoga layout", () => {
+  test("absolute controls can reset the opposing inset to auto", () => {
+    const root = new YogaLayoutBox();
+    const child = new YogaLayoutBox();
+    try {
+      root.update({ width: px(420), height: px(280) }, {}, metrics);
+      child.update(
+        {
+          position: "absolute",
+          left: px(10),
+          top: px(20),
+          right: { unit: "auto" },
+          bottom: { unit: "auto" },
+          width: px(100),
+          height: px(80),
+        },
+        {},
+        metrics,
+      );
+      root.children([child]);
+      root.calculate();
+      expect(child.bounds()).toMatchObject({ left: 10, top: 20, width: 100, height: 80 });
+    } finally {
+      root.dispose();
+    }
+  });
+
   test("fill follows DOM percentage sizing along both flex axes", () => {
     for (const mode of ["row", "column"] as const) {
       const root = new YogaLayoutBox(),

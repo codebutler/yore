@@ -97,7 +97,7 @@ Choose the domain widget matching the document:
 - Page: `RichTextEditor`;
 - Sheet: `Sheet`;
 - Slide: `DesignSurface` over `SlideObjectView` + `SlidePaintLayer` on an `Artboard` for authoring;
-  `Slide` for Play / Present / PDF;
+  `Slide` for Play / Present / Print (all toolkit compositions — no slide renderer kind);
 - Brush: closed `Canvas` pixel/scene operations;
 - Burst: `VectorCanvas`.
 

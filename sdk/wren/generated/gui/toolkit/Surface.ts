@@ -17,7 +17,11 @@ export const Surface = defineClass("Surface", {
       {
         options: t.optional(
           t.record(
-            { shadow: t.optional(t.bool), marker: t.optional(t.enum(["context-menu", "desktop"])) },
+            {
+              shadow: t.optional(t.bool),
+              marker: t.optional(t.enum(["context-menu", "desktop"])),
+              layer: t.optional(t.literals(t.string, ["desktop"])),
+            },
             "SurfaceOptions",
           ),
         ),

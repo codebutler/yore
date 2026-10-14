@@ -30,6 +30,10 @@ class Program {
   // The folder the program lives in ("" when it has none).
   static path() as String
 
+  // The app id when this program is running as an installed app, or null for
+  // a project running inside Wrench or a standalone script.
+  static app() as String or Null
+
   // Ends the program at once. A Wrench program's forms close without their
   // Unload handlers (VB's End); a script stops where it is.
   static end()

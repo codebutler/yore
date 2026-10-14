@@ -1,7 +1,7 @@
 version: 12
 project:
   name: Flashcards
-  description: A document app for decks of question cards, played by a Slide in the window or full screen, shared card by card, saved as PDF.
+  description: A document app for decks of question cards, played by a Slide in the window or full screen, shared card by card, printed one card to a page.
   defaultTarget: flashcards
   icon: card
   app:
@@ -139,18 +139,16 @@ forms:
         props:
           text: ""
     menus:
-      - id: mn_pdf
-        name: savePdf
-        text: "Save as PDF…"
-        handler: savePdfClick
+      - id: mn_print
+        name: printCards
+        text: "Print…"
+        handler: printCardsClick
     code: |
       import "gui/document" for DocumentChange
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for PressSample, TextControlInputEvent, Input, MenuClickEvent, Button
       import "gui/lists" for ListViewChangeEvent, ListView
       import "gui/content" for Slide, SlidePlayLink, SlidePlayNavigation, SlidePlayStopEvent
-      import "system/dialog" for Dialog
-      import "system/files" for Files
 
       // Flashcards: a document app for decks. The document's value is one entry
       // per card ("c3": its question, answer and place), so a shared deck crosses
@@ -258,11 +256,8 @@ forms:
           player.stopPresentation()
         }
 
-        savePdfClick(e as MenuClickEvent) {
-          var name = document.name.replace(".cards", "") + ".pdf"
-          var path = Dialog.saveFile({"folder": "/Home/Documents", "name": name, "title": "Save as PDF"})
-          if (path == null) return
-          Files.writeBlob(path, player.exportPdf(Deck.stack(document.value)))
+        printCardsClick(e as MenuClickEvent) {
+          player.printCards(Deck.stack(document.value))
         }
       }
 modules:

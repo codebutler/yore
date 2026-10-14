@@ -31,7 +31,7 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 export function desktopIconSurface(environment: UiEnvironment, options: DesktopIconSurfaceOptions) {
-  const root = new Surface({ shadow: false, marker: "desktop" })
+  const root = new Surface({ shadow: false, marker: "desktop", layer: "desktop" })
     .controlId("yore-desktop")
     .fixed()
     .inset(0)

@@ -65,5 +65,225 @@
       "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
       "14": "https://scripts.sil.org/OFL"
     }
+  },
+  {
+    "path": "fonts/gf-06.woff2",
+    "sha256": "b7753f30f8bd4925cf48a2ffe936c52ff1f16fe441f8c0245acf046296ac590f",
+    "names": {
+      "0": "Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)",
+      "1": "Comic Neue",
+      "5": "Version 2.003",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-07.woff2",
+    "sha256": "13e9f12e3a0239dcf740e1c7ff37be1cce9b87ead0ad9bce838da1202ac9f91c",
+    "names": {
+      "0": "Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)",
+      "1": "Comic Neue",
+      "5": "Version 2.003",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-15.woff2",
+    "sha256": "5eb09b5ac0e28b67c2f041c8ba6d244604ca0c0980d65912ab2d47fed84ddc31",
+    "names": {
+      "0": "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)",
+      "1": "Instrument Serif",
+      "5": "Version 1.000; ttfautohint (v1.8.4.7-5d5b);gftools[0.9.27]",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-14.woff2",
+    "sha256": "290e6267dd833bf5f899eba4c29ad0a9b09dbe53f6075b18af38057159e1ff20",
+    "names": {
+      "0": "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)",
+      "1": "Instrument Serif",
+      "5": "Version 1.000; ttfautohint (v1.8.4.7-5d5b);gftools[0.9.27]",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-25.woff2",
+    "sha256": "ea10afedaacd1ee90f9fb35dee2c0f096cdaeea25c1aa37843e1d9fc6edc2b17",
+    "names": {
+      "0": "Copyright 2021 The Workbench Project Authors (https://github.com/jenskutilek/homecomputer-fonts)",
+      "1": "Workbench",
+      "5": "Version 2.001",
+      "13": null,
+      "14": "https://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-05.woff2",
+    "sha256": "82c13cbd1352d76e97c3d335caa912ae68fecdc3949a43cf8d149eb892384c1b",
+    "names": {
+      "0": "Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)",
+      "1": "Cairo",
+      "5": "Version 3.130;gftools[0.9.24]",
+      "13": null,
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-04.woff2",
+    "sha256": "da6ada83c3a87c2f0211325dc0a123702e1d4a940958b3e943ac4f37b31d5371",
+    "names": {
+      "0": "Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)",
+      "1": "Cairo",
+      "5": "Version 3.130;gftools[0.9.24]",
+      "13": null,
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/gf-03.woff2",
+    "sha256": "748022f50c427456ad66031e855349be3448ee1f05a5f1eb59574ebe0c686749",
+    "names": {
+      "0": "Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)",
+      "1": "Cairo",
+      "5": "Version 3.130;gftools[0.9.24]",
+      "13": null,
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSerif-Regular.ttf",
+    "sha256": "eab2ab50aede4b588231fb88325f6213cc3de9732f5ea1cdf5cf1320187905a9",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Serif",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSerif-Bold.ttf",
+    "sha256": "cb268f2aba012bcf8eaebce71cf494ea0c70377d5f647f1843b6d7b8c972f85a",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Serif",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSerif-Italic.ttf",
+    "sha256": "7ff206ea16b4b670e994ff4f2cec5117af9c7a463021203dacc9f3382ee63451",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Serif",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSerif-BoldItalic.ttf",
+    "sha256": "581b1e896db076dfe82377a28c71d59d18426f5070a966805370b08e43753893",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Serif",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSans-Regular.ttf",
+    "sha256": "88285b035e7c0424d0dff4d5861d67013866fdd73c41a89e92eada8d72a20042",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation. \nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Sans",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSans-Bold.ttf",
+    "sha256": "73c84e92eb8e62a655704e32b674411ea691636cb64122d42d39f8a52823f253",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Sans",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSans-Italic.ttf",
+    "sha256": "d6c28903b87bd89bfde52531e6e115ffa1927ae1fad8eb9fb4c29e787c1161e8",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Sans",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationSans-BoldItalic.ttf",
+    "sha256": "4e40b378a7f0ae604d03a04e5ba82cf06af9e9be9c7076cb3311eb0127f2fcd7",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Sans",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationMono-Regular.ttf",
+    "sha256": "d7343a4c29424b95a3b0c2eeb8f0c93f2f8e8f53c343770f27c30d4fd372e9c7",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Mono",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationMono-Bold.ttf",
+    "sha256": "b1342eb3319519ed3a9c8e5fd2f434572905773ef2df41f1274b737d385b7110",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Mono",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationMono-Italic.ttf",
+    "sha256": "7fb459c1a1005354e5224cad4a82bc99ad17c19d58f7a8a16d371e7ea8b0d705",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Mono",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
+  },
+  {
+    "path": "fonts/LiberationMono-BoldItalic.ttf",
+    "sha256": "a375703d0e2e24e92a21ccf6a94ba86d09ec64813b7a6d605849ac22009f6264",
+    "names": {
+      "0": "Digitized data copyright (c) 2010 Google Corporation.\nCopyright (c) 2012 Red Hat, Inc.",
+      "1": "Liberation Mono",
+      "5": "Version 2.1.5",
+      "13": "Licensed under the SIL Open Font License, Version 1.1",
+      "14": "http://scripts.sil.org/OFL"
+    }
   }
 ]

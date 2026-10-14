@@ -860,6 +860,16 @@ export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.D
           fire({ e: { tab: p0.tab } });
         });
       },
+      TearOff: (fire) => {
+        o.onTearOff((p0) => {
+          fire({ e: { tab: p0.tab, rect: p0.rect, restore: nul(p0.restore) } });
+        });
+      },
+      TabMenu: (fire) => {
+        o.onTabMenu((p0) => {
+          fire({ e: { tab: p0.tab, menu: wrapMenu.wrap(p0.menu) } });
+        });
+      },
       Press: (fire) => {
         o.onPress(() => {
           fire({ e: {} });

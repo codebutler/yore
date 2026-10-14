@@ -1,3 +1,4 @@
+import { browserInputContext } from "./bootstrap-input.ts";
 // Canvas mode (`?renderer=skia`): the browser desktop drawn by the Skia
 // renderer into one CanvasKit canvas, composed like the native host
 // (scripts/native/desktop.ts) — the Skia environment, the display reads
@@ -31,6 +32,16 @@ export async function bootstrapCanvasUi() {
     const desktop = await bootstrapCanvasDesktop();
     cleanups.push(() => desktop.dispose());
     const { host } = desktop;
+    browserInputContext.background = (x, y) => desktop.backgroundAt(x, y);
+    browserInputContext.key = (sample) => ({
+      ...sample,
+      inText: host.renderer.editingTarget() !== null,
+      inMultilineText: host.renderer.editingTarget()?.multiline ?? false,
+    });
+    cleanups.push(() => {
+      delete browserInputContext.background;
+      delete browserInputContext.key;
+    });
     cleanups.push(
       bindDisplayHost({
         onWindowResize: (callback) => host.environment.services.geometry.subscribe(callback),
@@ -60,11 +71,15 @@ export async function bootstrapCanvasUi() {
     const admission = { current: () => active };
     cleanups.push(
       desktop.attach({
-        pointer: (sample) => router.pointer(sample, admission),
+        pointer: (sample) =>
+          router.pointer(
+            { ...sample, background: desktop.backgroundAt(sample.x, sample.y) },
+            admission,
+          ),
         wheel: (sample) => router.wheel(sample, admission),
         key: (sample) => router.key(sample, admission),
         cancelPointer: (id) => router.cancelPointer(id),
-        blur: () => router.recoverGeometry(() => {}),
+        blur: () => router.blur(),
         resize: (publish) => router.recoverGeometry(publish),
       }),
     );

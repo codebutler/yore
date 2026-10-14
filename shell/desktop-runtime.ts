@@ -1,3 +1,4 @@
+import { bindPortableLinkBase } from "../sdk/platform/portable-link-base.ts";
 import { shellViewport } from "../sdk/platform/viewport.ts";
 import { installWindowStack } from "../sdk/platform/window-stack.ts";
 import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
@@ -51,6 +52,8 @@ import { installCrashScreen, type FaultHost } from "./bsod.ts";
 export interface DesktopHostPlatform {
   /** Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac). */
   readonly isApple: boolean;
+  /** Web deployment opened by a portable link copied from this desktop. */
+  readonly portableLinkBase: string;
   /** Uncaught faults the crash screen reports, and how it starts over. */
   readonly faults: FaultHost;
   /** The internal URL the desktop was opened with (an invite link), taken
@@ -123,6 +126,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     setShortcutPlatform(options.platform.isApple ? "mac" : "other");
     cleanup.unshift(() => setShortcutPlatform("other"));
     // A clicked link in styled text opens through the URL registry.
+    cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),

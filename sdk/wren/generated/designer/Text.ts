@@ -148,7 +148,7 @@ export const TextDesign: DesignerControl = {
       key: "style",
       label: "Style",
       description:
-        'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
+        'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
       kind: "enum",
       options: [
         {
@@ -174,10 +174,6 @@ export const TextDesign: DesignerControl = {
         {
           value: "caption",
           label: "Caption",
-        },
-        {
-          value: "legend",
-          label: "Legend",
         },
         {
           value: "section",

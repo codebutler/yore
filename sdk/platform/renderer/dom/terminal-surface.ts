@@ -1,3 +1,4 @@
+import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import { heldMouseButton } from "../../terminal/term-protocol.ts";
 // DOM realization of the shared worker-owned VT grid. No VT parser lives here.
 import {
@@ -192,7 +193,8 @@ export class TerminalSurface {
     this.#input.addEventListener(
       "paste",
       (event) => {
-        const text = event.clipboardData?.getData("text/plain");
+        const raw = event.clipboardData?.getData("text/plain");
+        const text = raw === undefined ? undefined : preparePastedText(raw);
         if (text !== undefined) {
           event.preventDefault();
           this.#session.send({ type: "text", text, paste: true });
@@ -205,7 +207,7 @@ export class TerminalSurface {
       (event) => {
         const text = this.#session.grid?.selection?.text;
         if (text) {
-          event.clipboardData?.setData("text/plain", text);
+          event.clipboardData?.setData("text/plain", prepareCopiedText(text));
           event.preventDefault();
         }
       },

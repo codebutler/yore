@@ -43,6 +43,8 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "file-drag.mm",
     "text-accessibility.h",
     "text-accessibility.mm",
+    "accessibility-tree.h",
+    "accessibility-tree.mm",
     "../macos-helper/native-input-sdl.cc",
     "../macos-helper/native-input-sdl.h",
     "../macos-helper/native-input-codec.h",
@@ -98,7 +100,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "fonts.mm"),
     join(native, "metal.mm"),
     join(native, "file-drag.mm"),
+    join(native, "print.mm"),
     join(native, "text-accessibility.mm"),
+    join(native, "accessibility-tree.mm"),
     join(native, "../macos-helper/native-input-sdl.cc"),
     ...archives.map((entry) => join(cache, entry.path)),
     "-L" + join(sdl, "lib"),
@@ -120,6 +124,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "CoreGraphics",
     "CoreText",
     "ImageIO",
+    "PDFKit",
   ])
     args.push("-framework", framework);
   args.push("-Wl,-install_name," + library, "-o", temporaryLibrary);

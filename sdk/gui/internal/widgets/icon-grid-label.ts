@@ -43,7 +43,7 @@ export class IconGridLabel extends Widget {
 
   /** A label showing `text`. */
   constructor(text = "") {
-    super("icon-grid-label");
+    super("box");
     if (text) this.text(text);
   }
 

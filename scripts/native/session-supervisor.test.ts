@@ -19,8 +19,8 @@ test("repeated logout/restart retains SQLite preferences; reset begins empty and
         const storage = createNativeStorage(profile);
         const identity = createNativeIdentity(profile);
         try {
-          if (index === 0) storage.local.setItem("persist", "same bytes");
-          expect(storage.local.getItem("persist")).toBe(index < 3 ? "same bytes" : null);
+          if (index === 0) storage.local.set("persist", "same bytes");
+          expect(storage.local.get("persist")).toBe(index < 3 ? "same bytes" : null);
         } finally {
           identity.dispose();
           storage.dispose();

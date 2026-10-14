@@ -3,7 +3,7 @@
 import { MediaPlayer } from "./media-player.ts";
 
 /**
- * Plays a sound file, with the player's own controls.
+ * Plays a sound file, with playback controls supplied separately by `MediaControls`.
  *
  * @example
  * ```wren

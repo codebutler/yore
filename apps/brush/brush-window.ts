@@ -2,7 +2,8 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
-import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
+import type { PointerSample } from "../../sdk/gui/toolkit.ts";
 import {
   Artboard,
   Box,
@@ -19,7 +20,6 @@ import {
   claimCanvasDrawing,
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
-import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
@@ -185,7 +185,7 @@ export function createBrushDriver(
     claimCanvasDrawing(
       new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated(),
     );
-  const base = mkCanvas().cursor("crosshair").touchAction("none");
+  const base = mkCanvas().cursor("crosshair").ownsTouch();
   const preview = mkCanvas().pointerEvents("none");
   // Peer cursors: shapes + name tags, not pixels — a VectorCanvas, not a
   // bitmap one, so share.ts never needs a drawing thread to paint them.
@@ -656,7 +656,7 @@ export function createBrushDriver(
       return;
     drawingPointer = null;
     entry.drawing = false;
-    // (pointer capture is auto-released by the stream on up/cancel)
+    // (pointer capture is released with the pointer on up/cancel)
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
       pushUndo();
       applyStroke(
@@ -808,16 +808,15 @@ export function createBrushDriver(
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  pointerStream(base, {
-    onDown(p, ctl) {
+  base.onPointer((p) => {
+    if (p.phase === "down") {
       entry.win.activate();
-      onPointerDown(p, () => ctl.capture());
-    },
-    onMove: onPointerMove,
-    onUp: onPointerUp,
-    onCancel: onPointerCancel,
-    onContextMenu: (p) => p.preventDefault(),
+      onPointerDown(p, () => base.capturePointer(p.pointerId));
+    } else if (p.phase === "move") onPointerMove(p);
+    else if (p.phase === "up") onPointerUp(p);
+    else if (p.phase === "cancel") onPointerCancel(p);
   });
+  base.onRightClick(() => ({ type: "prevent-default" }));
   // The semantic Window already owns the active-window key route. Adapt its
   // narrower key value to Brush's shared history sample without crossing back
   // to a native event or an opaque DOM handle.

@@ -115,6 +115,7 @@ record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
+  layer as "desktop" or Null
 }
 
 record PopoverOptions {
@@ -126,12 +127,6 @@ record PopoverOptions {
   matchWidth as Bool or Null
   band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
   trigger as Widget or Null
-}
-
-record PrintOptions {
-  title as String or Null
-  orientation as "portrait" or "landscape" or Null
-  margin as "normal" or "narrow" or "none" or Null
 }
 
 record QuickOpenItem {
@@ -196,11 +191,15 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
+  layer as "desktop" or Null
 }
 
 record TabOption {
   value as String
   label as String
+  icon as String or Null
+  iconOnly as Bool or Null
+  end as Bool or Null
   trailing as WidgetNode or Null
 }
 
@@ -726,7 +725,7 @@ class Widget is WidgetNode {
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
   // list.
-  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
+  role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden() as Widget
@@ -984,8 +983,8 @@ class Widget is WidgetNode {
   sendToBack() as Widget
 
   // How the widget lays out its children: "block", "flex", "inline-flex",
-  // "grid", "contents", "none" (hidden) or "" (its default).
-  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents") as Widget
+  // "grid", "none" (hidden) or "" (its default).
+  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid") as Widget
 
   // Sets the smallest width the widget may have.
   minW(value as String or Num or Length) as Widget
@@ -1658,10 +1657,13 @@ class Widget is WidgetNode {
   // Whether the widget takes presses ("auto") or lets them through ("none").
   pointerEvents(value as "auto" or "none") as Widget
 
-  // What a finger on the widget does by itself: "auto" (scroll and zoom),
-  // "none" (nothing: the widget handles it) or "manipulation" (scroll, no
-  // zoom).
-  touchAction(value as "auto" or "none" or "manipulation") as Widget
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch() as Widget
+
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch(value as Bool) as Widget
 
   // Stops the user selecting the widget's text.
   noSelect() as Widget
@@ -2645,9 +2647,6 @@ class Table is Widget {
 
   // Sizes columns by the first row alone (fast, predictable widths).
   fixedLayout() as Table
-
-  // Shares one border between neighbouring cells.
-  borderCollapse() as Table
 }
 
 // The body rows of a table: made by its table (`Table.body()`).
@@ -3326,18 +3325,18 @@ class Text is Widget {
   borderColor=(value as Color)
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
 
   // The colour of a one-pixel frame around the text (null: no frame). Stored
   // as a designer property so a form can show its frame without running its
@@ -3353,14 +3352,14 @@ class Text is Widget {
   getBorderColor() as Color or Null
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
-  // "caption", "legend", "section" or "heading1" to "heading6". The style's
-  // own typography applies unless the caller has set that property; set the
-  // style before the widget is shown, since a block/inline style decides how
-  // it is placed in its line.
-  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
+  // "caption", "section" or "heading1" to "heading6". The style's own
+  // typography applies unless the caller has set that property; set the style
+  // before the widget is shown, since a block/inline style decides how it is
+  // placed in its line.
+  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
 
   // The text's style.
-  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
 
   // Makes the text name a control: its access key (`&Name:`) moves the focus
   // to that control.
@@ -3403,7 +3402,7 @@ class Input is TextControl {
   isPassword() as Bool
 
   // `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
-  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "range" or "password") as Input
+  type(value as "text" or "search" or "url" or "date" or "time" or "number" or "password") as Input
 
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds(opts as NumericBounds) as Input
@@ -3618,7 +3617,7 @@ class ScreenBounds {
 // opacity), a mix of two, a light/dark pair, or a fixed RGB.
 class ThemeColor {
   // The theme colour's name ("accent", "foreground", "window"…).
-  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "inherit" or Null
+  token as "accent" or "background" or "foreground" or "warning" or "success" or "danger" or "share" or "window" or "button" or "input" or "start" or "paper" or "ink" or "paperLine" or "inherit" or Null
 
   // How opaque, from 0 to 1.
   opacity as Num or Null
@@ -4310,11 +4309,11 @@ class WindowFrameRect(of T as Window) {
 // A right-click on the window's frame (`Window.onContextMenu`): where, on the
 // page.
 class WindowContextSample(of T as Window) {
-  // The pointer's x on the page.
-  clientX as Num
+  // Where the pointer was, in pixels from the left of the page.
+  x as Num
 
-  // The pointer's y on the page.
-  clientY as Num
+  // Where the pointer was, in pixels from the top of the page.
+  y as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

@@ -2,7 +2,9 @@
 
 import type { ReadSignal, Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
+import { autoLength } from "./widget.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
 
 const STRIP_RECIPE = {
@@ -29,16 +31,24 @@ export class Tab<T extends string> extends Box {
     current: Signal<T>,
     variant: TabsVariant,
     onActivate?: (value: T) => void,
+    compact = false,
   ) {
     super();
     this.paint({ recipe: TAB_RECIPE[variant] });
+    // A compact strip fits more tabs in a narrow window (a pager-sized one).
+    if (compact) this.padX(7).gap(4);
     const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
+    if (option.icon) this.child(new Icon(option.icon).w(16).h(16));
     // A connected tab shrinks when the strip runs out of room, so its label
     // needs a box of its own to ellipsize in (text-overflow does not apply to
-    // the tab's own flex container).
-    if (variant === "connected" || variant === "connected-bottom")
+    // the tab's own flex container). So does a label after a glyph, which is
+    // a child like the glyph.
+    if (option.iconOnly) this.tooltip(option.label).ariaLabel(option.label);
+    else if (variant === "connected" || variant === "connected-bottom")
       this.child(new Text(option.label).style("inline").ellipsis().minW(0));
+    else if (option.icon) this.child(new Text(option.label).style("inline"));
     else this.text(option.label);
+    if (option.end) this.mL(autoLength());
     this.semantics({ role: "tab", focusable: true })
       .bindSelected(selected)
       .onClick(() => {

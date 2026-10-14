@@ -1,0 +1,22 @@
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_6a0096c796d23b::t_92a617953eb3b4 10,87-95
+sdk/wren/runtime/testing/form-driver.ts
+  s_6a0096c796d23b::t_92a617953eb3b4 70
+  s_6a0096c796d23b::t_0b58389c7e7bcd 78-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ee40af19e25ce2f5bee894455bcec36f5e533f0",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

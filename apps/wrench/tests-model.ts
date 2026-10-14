@@ -87,9 +87,11 @@ export interface TestsModel {
   /** How many snapshots wait for review. */
   readonly pendingSnapshots: ReadSignal<number>;
   /** The user accepted row `rowId`'s snapshot `name` (index.ts has stored
-   *  the picture): it leaves the row, and once no different snapshot is
-   *  left the row passes (its failure, and so its mark, gone) — or stays
-   *  new while a new one is left. */
+   *  the picture): it leaves the row. A failed row passes (its failure, and
+   *  so its mark, gone — or new while a new snapshot is left) only when the
+   *  accepted one was a difference and no other difference is left: a test
+   *  that failed for another reason stays failed. A new row with no new
+   *  snapshot left passes. */
   acceptSnapshot(rowId: string, name: string): void;
   /** The user rejected row `rowId`'s snapshot `name`: its images leave the
    *  row; the row's status is what the run said (a different one still
@@ -223,15 +225,16 @@ export function createTestsModel(): TestsModel {
   const dropSnapshot = (
     id: string,
     name: string,
-    status: (row: TestRow, left: readonly SnapshotEntry[]) => TestRowStatus,
+    status: (row: TestRow, dropped: SnapshotEntry, left: readonly SnapshotEntry[]) => TestRowStatus,
   ) => {
     const list = all.get();
     const at = list.findIndex((r) => r.id === id);
     const row = list[at];
     const result = row?.result;
-    if (!row || !result?.snapshots?.some((x) => x.name === name)) return;
+    const dropped = result?.snapshots?.find((x) => x.name === name);
+    if (!row || !result?.snapshots || !dropped) return;
     const left = result.snapshots.filter((x) => x.name !== name);
-    const next = status(row, left);
+    const next = status(row, dropped, left);
     const { snapshots: _gone, failure, ...rest } = result;
     const kept: TestResult = {
       ...rest,
@@ -275,10 +278,18 @@ export function createTestsModel(): TestsModel {
     waitingSnapshots,
     pendingSnapshots,
     acceptSnapshot(id, name) {
-      dropSnapshot(id, name, (row, left) => {
-        if (left.some((x) => x.status === "different")) return row.status;
-        if (left.some((x) => x.status === "new")) return "new-snapshot";
-        return row.status === "fail" || row.status === "new-snapshot" ? "pass" : row.status;
+      dropSnapshot(id, name, (row, dropped, left) => {
+        const stillNew = left.some((x) => x.status === "new");
+        // A failed test failed BECAUSE of a difference (matches aborts at
+        // it): accepting that difference, with no other left, passes it.
+        // Accepting a new snapshot never clears a failure it did not cause.
+        if (row.status === "fail") {
+          if (dropped.status !== "different" || left.some((x) => x.status === "different"))
+            return "fail";
+          return stillNew ? "new-snapshot" : "pass";
+        }
+        if (row.status === "new-snapshot" && !stillNew) return "pass";
+        return row.status;
       });
     },
     rejectSnapshot(id, name) {

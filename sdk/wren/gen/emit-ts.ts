@@ -800,11 +800,23 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           ...t.of.filter((x) => !(x.k === "value" && marker.has(x))),
           ...t.of.filter((x) => x.k === "value" && marker.has(x)),
         ];
-        let out = e;
         // Two handle classes are both objects: each is told by its wrapper.
-        // When nothing but handles is allowed, the one tested last is the
+        // The chain is built inside out, so a later alternative is tested
+        // first: the handles go shallowest first, so a subclass is tested
+        // before a class it extends (whose `is` would also take it). When
+        // nothing but handles is allowed, the one tested last is the
         // fallback (its unwrap refuses anything else).
-        const handles = t.of.filter((x) => x.k === "handle").length;
+        const depth = (x: TypeIR): number => {
+          let n = 0;
+          for (let c = x.k === "handle" ? cx.classes.get(x.cls)?.extends : null; c; n++)
+            c = cx.classes.get(c)?.extends ?? null;
+          return n;
+        };
+        const byDepth = order.filter((x) => x.k === "handle").sort((a, b) => depth(a) - depth(b));
+        for (let i = 0, h = 0; i < order.length; i++)
+          if (order[i]!.k === "handle") order[i] = byDepth[h++]!;
+        let out = e;
+        const handles = byDepth.length;
         const onlyHandles = handles === t.of.length && handles > 1;
         for (const [i, alt] of order.entries()) {
           if (onlyHandles && i === 0 && alt.k === "handle") {

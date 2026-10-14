@@ -1265,6 +1265,25 @@ function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): Project
  *  (`snapshots/empty board.png`). */
 export const SNAPSHOT_PREFIX = "snapshots/";
 
+/** `name`, when it can be a file name (no slash, no backslash, not `.` or
+ *  `..`, no control character, not empty); throws otherwise. */
+export function checkSnapshotName(name: string): string {
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    /[\\/]/.test(name) ||
+    [...name].some((char) => char.charCodeAt(0) < 32)
+  )
+    throw new Error(`Snapshot names are file names: ${JSON.stringify(name)} is not one.`);
+  return name;
+}
+
+/** The project resource that holds snapshot `name`'s picture. */
+export function snapshotResourceName(name: string): string {
+  return `${SNAPSHOT_PREFIX}${checkSnapshotName(name)}.png`;
+}
+
 /** What a made app carries: the project without its tests and their
  *  snapshot resources (`snapshots/…`). */
 export function withoutTests(p: ProjectDoc): ProjectDoc {

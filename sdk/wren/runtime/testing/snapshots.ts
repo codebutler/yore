@@ -6,7 +6,7 @@
 // the three images (stored, drawn, and where they differ) for review.
 
 import { diffImages, type RasterImage, type Rasterizer } from "../../../platform/drawing/raster.ts";
-import { SNAPSHOT_PREFIX } from "../project-model.ts";
+import { SNAPSHOT_PREFIX, checkSnapshotName, snapshotResourceName } from "../project-model.ts";
 import type { SnapshotImage } from "./protocol.ts";
 
 /** Where a run keeps its snapshots' pictures, by snapshot name. */
@@ -18,27 +18,9 @@ export interface SnapshotStore {
   write(name: string, png: Uint8Array): Promise<void>;
 }
 
-/** The project resources that hold snapshots start with this. */
-export { SNAPSHOT_PREFIX };
-
-/** `name`, when it can be a file name (no slash, no backslash, not `.` or
- *  `..`, no control character, not empty); throws otherwise. */
-export function checkSnapshotName(name: string): string {
-  if (
-    !name ||
-    name === "." ||
-    name === ".." ||
-    /[\\/]/.test(name) ||
-    [...name].some((char) => char.charCodeAt(0) < 32)
-  )
-    throw new Error(`Snapshot names are file names: ${JSON.stringify(name)} is not one.`);
-  return name;
-}
-
-/** The project resource that holds snapshot `name`'s picture. */
-export function snapshotResourceName(name: string): string {
-  return `${SNAPSHOT_PREFIX}${checkSnapshotName(name)}.png`;
-}
+// The names live with the project's resources (project-model.ts), so the
+// IDE reads and writes them without loading the rasterizer.
+export { SNAPSHOT_PREFIX, checkSnapshotName, snapshotResourceName };
 
 /** What comparing one snapshot found. */
 export interface SnapshotOutcome {

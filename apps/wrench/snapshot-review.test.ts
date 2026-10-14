@@ -124,9 +124,25 @@ test("Accept All accepts every waiting snapshot, the filter notwithstanding", ()
           },
         ],
       });
+    // A third test failed an Expect after storing a new snapshot.
+    tests.result({
+      file: "t",
+      path: ["Board", "three"],
+      status: "fail",
+      ms: 1,
+      output: [],
+      failure: { message: "Expected 1 to be 2", line: 5 },
+      snapshots: [
+        { name: "c", status: "new", expected: null, actual: image(6), diff: null, differing: 0 },
+      ],
+    });
     tests.filter.set("one");
     expect(snapshotReview(store, tests).acceptAll()).toEqual([]);
     expect(tests.pendingSnapshots.get()).toBe(0);
+    tests.filter.set("");
+    const status = (t: string) =>
+      tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))!.status;
+    expect([status("one"), status("two"), status("three")]).toEqual(["pass", "pass", "fail"]);
     // Removed since the run: stored afresh.
     expect(projectResource(store.snapshot(), "snapshots/a.png")).toEqual(image(5).png);
     expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(5).png);

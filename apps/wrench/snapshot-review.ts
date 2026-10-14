@@ -6,11 +6,8 @@
 // the test drew, Reject throws it away — over the store and the Tests
 // model. Headless: no widgets.
 
-import { projectResource } from "../../sdk/wren/runtime/project-model.ts";
-import {
-  snapshotResourceName,
-  type SnapshotStore,
-} from "../../sdk/wren/runtime/testing/snapshots.ts";
+import { projectResource, snapshotResourceName } from "../../sdk/wren/runtime/project-model.ts";
+import type { SnapshotStore } from "../../sdk/wren/runtime/testing/snapshots.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { TestsModel } from "./tests-model.ts";
 

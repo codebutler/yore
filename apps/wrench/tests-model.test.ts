@@ -231,6 +231,33 @@ describe("tests model", () => {
       expect(m.pendingSnapshots.get()).toBe(0);
     });
   });
+
+  test("accepting a new snapshot never passes a test that failed for another reason", () => {
+    root(() => {
+      const m = createTestsModel();
+      m.begin(FILES);
+      const image = { width: 1, height: 1, rgba: new Uint8Array(4), png: new Uint8Array(1) };
+      m.result({
+        file: "t_1",
+        path: ["Score", "lines", "one"],
+        status: "fail",
+        ms: 3,
+        output: [],
+        failure: { message: "Expected 1 to be 2", line: 3 },
+        snapshots: [
+          { name: "a", status: "new", expected: null, actual: image, diff: null, differing: 0 },
+        ],
+      });
+      const one = rowId("t_1", ["Score", "lines", "one"]);
+      m.acceptSnapshot(one, "a");
+      const row = m.rows.get().find((r) => r.id === one)!;
+      expect(row.status).toBe("fail");
+      expect(row.result?.failure?.message).toBe("Expected 1 to be 2");
+      expect(row.result?.snapshots).toBeUndefined();
+      expect(m.failureMarks.get().get("t_1")).toHaveLength(1);
+      expect(m.pendingSnapshots.get()).toBe(0);
+    });
+  });
 });
 
 describe("how a run starts in Output", () => {

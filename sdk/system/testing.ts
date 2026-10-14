@@ -621,8 +621,8 @@ export class TestFrame {
  * (Accept keeps the new one). `Snapshot.of(form)` draws the whole form: its
  * window colour, then each shown Canvas's Paint and each Shape at its place,
  * in the designed order. Not drawn: controls a Row or Column lays out or a
- * container holds in a pane (a SplitView's, a TabbedPane's), and the parts
- * inside a UserControl.
+ * container holds in a pane (a SplitView's, a TabbedPane's), the parts
+ * inside a UserControl, and controls the program creates while it runs.
  *
  * @example
  * ```wren

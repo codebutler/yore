@@ -14,6 +14,7 @@ import { notify } from "../../sdk/system/notify.ts";
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
+import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -559,8 +560,11 @@ export async function createNativeRenderer(options: {
     });
     const accessibility = createNativeTextAccessibility(host.renderer, window);
     cleanups.push(() => accessibility.dispose());
+    const accessibilityTree = createNativeAccessibilityTree(host, window);
+    cleanups.push(() => accessibilityTree.dispose());
     return {
       accessibility,
+      accessibilityTree,
       host,
       window,
       workerSurfaces,
@@ -1031,8 +1035,13 @@ export async function startNativeDesktop(options: {
       const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
       renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
       renderer.accessibility.update(inputFocused);
+      renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind === 20 || kind === 21) {
+          renderer.accessibilityTree.event(kind, v[1], v[2]);
+          continue;
+        }
         if (kind === 17 || kind === 18 || kind === 19) {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;

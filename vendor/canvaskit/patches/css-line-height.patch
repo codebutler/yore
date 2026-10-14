@@ -325,7 +325,7 @@ index 4b02a47..3ff2888 100644
  }
  
 diff --git a/modules/skparagraph/src/Run.cpp b/modules/skparagraph/src/Run.cpp
-index 3b62307..b4507ca 100644
+index 3b62307..df89bbf 100644
 --- a/modules/skparagraph/src/Run.cpp
 +++ b/modules/skparagraph/src/Run.cpp
 @@ -21,7 +21,8 @@ Run::Run(ParagraphImpl* owner,
@@ -397,6 +397,23 @@ index 3b62307..b4507ca 100644
          const auto extraLeading = (runHeight - fontIntrinsicHeight) / 2;
          fCorrectAscent -= extraLeading;
          fCorrectDescent += extraLeading;
+@@ -79,9 +102,13 @@ void Run::calculateMetrics() {
+         fCorrectAscent *= multiplier;
+         fCorrectDescent *= multiplier;
+     }
+-    // If we shift the baseline we need to make sure the shifted text fits the line
+-    fCorrectAscent += fBaselineShift;
+-    fCorrectDescent += fBaselineShift;
++    // If we shift the baseline we need to make sure the shifted text fits the line.
++    // correctAscent()/correctDescent() already add the shift; under the CSS
++    // metric policy it is counted once, as CSS raises the line box once.
++    if (!cssMetrics) {
++        fCorrectAscent += fBaselineShift;
++        fCorrectDescent += fBaselineShift;
++    }
+ }
+ 
+ SkShaper::RunHandler::Buffer Run::newRunBuffer() {
 diff --git a/modules/skparagraph/src/Run.h b/modules/skparagraph/src/Run.h
 index b56e7a6..63db0ba 100644
 --- a/modules/skparagraph/src/Run.h
@@ -505,10 +522,23 @@ index b56e7a6..63db0ba 100644
      friend class ParagraphImpl;
      friend class TextWrapper;
 diff --git a/modules/skparagraph/src/TextLine.cpp b/modules/skparagraph/src/TextLine.cpp
-index b9c2466..139f644 100644
+index b9c2466..b7d2f53 100644
 --- a/modules/skparagraph/src/TextLine.cpp
 +++ b/modules/skparagraph/src/TextLine.cpp
-@@ -655,12 +655,16 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+@@ -176,7 +176,11 @@ TextLine::TextLine(ParagraphImpl* owner,
+     }
+ 
+     // TODO: This is the fix for flutter. Must be removed...
+-    for (auto cluster = &start; cluster <= &end; ++cluster) {
++    // A paragraph under the CSS metric policy places each line where CSS does:
++    // letter spacing follows each character and does not shift the line.
++    const auto& strut = fOwner->paragraphStyle().getStrutStyle();
++    const bool cssMetrics = strut.getCSSMetrics() || strut.getCSSLineHeight() >= 0;
++    for (auto cluster = &start; !cssMetrics && cluster <= &end; ++cluster) {
+         if (!cluster->run().isPlaceholder() && !cluster->run().isCursiveScript()) {
+             fShift += cluster->getHalfLetterSpacing();
+             break;
+@@ -655,12 +659,16 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
  
      class ShapeHandler final : public SkShaper::RunHandler {
      public:
@@ -526,7 +556,7 @@ index b9c2466..139f644 100644
              , fLineHeight(lineHeight)
              , fUseHalfLeading(useHalfLeading)
              , fBaselineShift(baselineShift)
-@@ -677,7 +681,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+@@ -677,7 +685,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
  
          Buffer runBuffer(const RunInfo& info) override {
              SkASSERT(!fRun);
@@ -536,7 +566,7 @@ index b9c2466..139f644 100644
              return fRun->newRunBuffer();
          }
  
-@@ -692,6 +697,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+@@ -692,6 +701,8 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
          void commitLine() override {}
  
          std::unique_ptr<Run> fRun;
@@ -545,7 +575,7 @@ index b9c2466..139f644 100644
          SkScalar fLineHeight;
          bool fUseHalfLeading;
          SkScalar fBaselineShift;
-@@ -713,7 +720,9 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
+@@ -713,7 +724,9 @@ std::unique_ptr<Run> TextLine::shapeEllipsis(const SkString& ellipsis,
      }
  
      auto shaped = [&](sk_sp<SkTypeface> typeface, sk_sp<SkFontMgr> fallback) -> std::unique_ptr<Run> {

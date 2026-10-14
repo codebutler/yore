@@ -1,0 +1,25 @@
+sdk/platform/drawing/surface-host.worker.fixture.ts
+  s_0371c592f1e598::t_1d31c0b1652785 1-54
+sdk/platform/drawing/surface-host.test.ts
+  s_0371c592f1e598::t_bdea2e64cc075a 1-38
+sdk/platform/drawing/surface-host.ts
+  s_0371c592f1e598::t_0c3bde9c32d54f 12,36-38,44-50,73-84
+sdk/platform/drawing/canvaskit-surface.ts
+  s_0371c592f1e598::t_0c3bde9c32d54f 74-80,83,86-90,92-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26c0fad8d5bd6ecb4d3f744ef66fa0ab025d7096",
+  "prompts": {},
+  "sessions": {
+    "s_0371c592f1e598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44843704-25a4-4195-b4a8-6ad97530b2d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

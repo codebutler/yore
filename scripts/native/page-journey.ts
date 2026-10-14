@@ -38,11 +38,16 @@ export const SHIFT = 0x0001,
 export async function startPageJourney(
   library: string,
   name: string,
-  options: { readonly printDestination?: string } = {},
+  options: {
+    readonly printDestination?: string;
+    /** Boot on this profile (a second desktop on a first's files); the
+     *  journey then leaves it in place when it is disposed. */
+    readonly profile?: string;
+  } = {},
 ) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
-  const profile = await mkdtemp(join(tmpdir(), `yore-${name}-`));
+  const profile = options.profile ?? (await mkdtemp(join(tmpdir(), `yore-${name}-`)));
   const storage = createNativeStorage(profile);
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
@@ -201,7 +206,7 @@ export async function startPageJourney(
       await desktop.closed;
     } finally {
       sdl.close();
-      await rm(profile, { recursive: true });
+      if (!options.profile) await rm(profile, { recursive: true });
       retained.length = 0;
     }
   };

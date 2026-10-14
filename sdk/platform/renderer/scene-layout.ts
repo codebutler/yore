@@ -26,6 +26,7 @@ import {
   type WidgetPaintContext,
 } from "./widget-defaults.ts";
 import type {
+  Length,
   LayoutState,
   PaintState,
   Rect,
@@ -483,6 +484,7 @@ export class SceneLayout {
           text,
           paint,
         );
+        resolved.layout = blockAxisMinimum(resolved.layout, parentStyle?.layout.mode, node.parent);
         const lead =
           node.kind === "checkbox" || node.kind === "radio"
             ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
@@ -1083,4 +1085,41 @@ function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
     height: { unit: "px" as const, value: height },
     margin,
   };
+}
+
+/** CSS's automatic minimum in the block axis, which Yoga does not have.
+ *  A flex item whose overflow is visible never shrinks below its content
+ *  (`min-height: auto`), and a block box's children do not shrink at all, so
+ *  a column too short for them overflows (and scrolls, when it is a scroll
+ *  container) in the DOM. Yoga lays block, flow and column containers out
+ *  as flex columns with no such minimum, and squeezed the children instead
+ *  (Wrench's Tests detail pane under Skia: headers shrunk to dots, a
+ *  caption painted over the picture below it).
+ *
+ *  In the block axis an item's minimum content size is its content height,
+ *  so a child sized by its content (no height, no basis) is held at it
+ *  exactly by not shrinking. `minH(0)` is the escape, as in the DOM, and so
+ *  are a height or basis of the child's own (`grow()`'s zero basis among
+ *  them); a scroll container shrinks too. Rows are left alone: a box's
+ *  minimum content width is far below its width (the row text minimum
+ *  above covers labels). */
+function blockAxisMinimum(
+  layout: LayoutState,
+  parentMode: LayoutState["mode"] | undefined,
+  parent: WidgetId | null,
+): LayoutState {
+  if (parent === null) return layout;
+  if (
+    parentMode !== undefined &&
+    parentMode !== "column" &&
+    parentMode !== "block" &&
+    parentMode !== "flow"
+  )
+    return layout;
+  if (layout.position === "absolute" || layout.position === "fixed") return layout;
+  if ((layout.overflowY ?? "visible") !== "visible") return layout;
+  const auto = (value: Length | undefined) => value === undefined || value.unit === "auto";
+  if (!auto(layout.minHeight) || !auto(layout.height) || !auto(layout.basis)) return layout;
+  if (layout.aspectRatio !== undefined || layout.shrink === 0) return layout;
+  return { ...layout, shrink: 0 };
 }

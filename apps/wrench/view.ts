@@ -144,6 +144,9 @@ import {
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import { testMarks, type TestsModel } from "./tests-model.ts";
+import { createTestsView } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import { editDataTable, tableForRecord } from "./data-table-editor.ts";
@@ -296,9 +299,14 @@ export interface WrenchViewOpts {
   onRunEntry: (id: string | null) => void;
   onEnd: () => void;
   onRestart: () => void;
-  /** Run ▸ Run Tests (⌘/Ctrl+;): every test file, or the ones the filter
-   *  selects; results go to Output. */
-  onRunTests: (filter?: TestFilter) => void;
+  /** Run ▸ Run Tests (⌘/Ctrl+;): every test file, or the tests the filter
+   *  (or any of a list of filters) selects; results go to the Tests panel
+   *  and Output. */
+  onRunTests: (filter?: TestFilter | readonly TestFilter[]) => void;
+  /** The Tests panel's Stop: end the running test run. */
+  onStopTests: () => void;
+  /** This window's test results (the Tests panel and the ▶ marks). */
+  tests: TestsModel;
   /** The Wren library (core, desktop, app classes) the language service
    *  reads; null until it has loaded. */
   library: ReadSignal<WrenLibrary | null>;
@@ -417,6 +425,7 @@ const WRENCH_DEFAULT_LAYOUT = [
   "references",
   "bindings",
   "problems",
+  "tests",
   "output",
   "immediate",
   "watches",
@@ -442,6 +451,7 @@ const WRENCH_DEFAULT_LAYOUT = [
               "references",
               "bindings",
               "problems",
+              "tests",
             ]),
           ],
           // A center split: the center flexes (1) and the bottom group is px.
@@ -3456,6 +3466,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       setCode: (code) => project.setTestCode(id, code),
       ensureHandler: () => null,
       addProcedure: () => null,
+      // The outline is read from the code as it is now, so the ▶ marks
+      // follow edits; each takes the last result of what it runs.
+      testMarks: computed(() =>
+        testMarks(testOutline(project.testCode(id).get()), (path) => opts.tests.statusOf(id, path)),
+      ),
+      onTestMark: (line, bounds) => {
+        // The most specific suite, section or test on that line.
+        const mark = testOutline(project.testCode(id).get())
+          .filter((m) => m.line === line)
+          .sort((a, b) => b.path.length - a.path.length)[0];
+        if (!mark) return;
+        openContextMenu(
+          bounds.left,
+          bounds.bottom,
+          new Menu().replaceItems([
+            new Menu("Run")
+              .icon("play")
+              .onClick(() => opts.onRunTests({ file: id, path: mark.path })),
+          ]),
+          environment(),
+        );
+      },
     };
   }
   // The project's Wren language service: hover docs, completion and Go to
@@ -3605,6 +3637,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     reveal: revealProblem,
   });
   const problemList = signal<readonly Problem[]>([]);
+  // ── Tests: the last run's results, one row per test; a row's own output
+  // beside the table (tests-view.ts). ─────────────────────────────────────
+  const testsView = createTestsView({
+    model: opts.tests,
+    onRunAll: () => opts.onRunTests(),
+    onRerunFailed: () => {
+      const failed = opts.tests.failed.get();
+      if (failed.length) opts.onRunTests(failed);
+    },
+    onStop: () => opts.onStopTests(),
+    onRunRow: (row) => opts.onRunTests({ file: row.file, path: row.path }),
+    onGoTo: (file, line) => showCodeAt(file, line),
+    openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
+    runTestsKey: keyHint("run-tests"),
+  });
   let problemsTimer: ReturnType<typeof setTimeout> | null = null;
   function recomputeProblems(): void {
     const compiled = unitDiagnostics.get();
@@ -4824,6 +4871,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       icon: "warning-diamond",
       minWidth: 200,
       content: problemsView.root,
+    })
+    .panel({
+      id: "tests",
+      title: "Tests",
+      icon: "check-double",
+      minWidth: 320,
+      content: testsView.root,
     })
     .panel({
       id: "history",

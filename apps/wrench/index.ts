@@ -107,6 +107,8 @@ import { createProjectStore, parseTabId, type ProjectStore } from "./project-sto
 import type { TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
+import { createTestsModel, type TestsModel } from "./tests-model.ts";
+import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
@@ -180,6 +182,13 @@ interface WrenchEntry {
   pause: Signal<RunPause | null>;
   /** Run ▸ Run Tests, while one runs (only one at a time per window). */
   testRun: TestRunHandle | TestRunStarting | null;
+  /** The Tests panel's rows and the ▶ marks' results. */
+  tests: TestsModel;
+  /** The last test run's failures as marks in each test file, shown with
+   *  the live checks' (cleared when the next run begins). */
+  testDiagnostics: Map<string, CodeEditorDiagnostic[]>;
+  /** Show the live checks' marks and the test failures' together. */
+  showMarks(): void;
 }
 
 /** Marks on the project's one text → each form's or module's own lines. */
@@ -196,6 +205,16 @@ function marksByUnit(
     out.set(at.unit.id, mine);
   }
   return out;
+}
+
+/** Each unit's marks with the test failures' added (test files are not in
+ *  the project's one text, so these are their only marks). */
+function withTestMarks(
+  byUnit: Map<string, CodeEditorDiagnostic[]>,
+  tests: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>,
+): Map<string, CodeEditorDiagnostic[]> {
+  for (const [unit, list] of tests) byUnit.set(unit, [...(byUnit.get(unit) ?? []), ...list]);
+  return byUnit;
 }
 
 /** A Run's per-file marks → lines of the project's one text. */
@@ -667,6 +686,7 @@ export function create() {
     const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
     const breakpoints = cached?.breakpoints ?? createBreakpointStore();
     const pause = cached?.pause ?? signal<RunPause | null>(null);
+    const tests = cached?.tests ?? createTestsModel();
     loadLibrary();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -696,6 +716,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            tests,
             false,
             "wrench:" + id,
             "wrench.layout." + id,
@@ -719,6 +740,7 @@ export function create() {
         units: () => entryRef?.units ?? [],
         breakpoints,
         pause,
+        tests,
       });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
@@ -774,8 +796,14 @@ export function create() {
     units: () => readonly SourceUnit[];
     breakpoints: BreakpointStore;
     pause: Signal<RunPause | null>;
+    tests: TestsModel;
   }): WrenchEntry {
     const { store, view } = init;
+    /** The live checks' last marks, on the project's one text. */
+    let live: readonly CodeEditorDiagnostic[] = [];
+    const testDiagnostics = new Map<string, CodeEditorDiagnostic[]>();
+    const showMarks = () =>
+      view.setDiagnostics(withTestMarks(marksByUnit(init.units(), live), testDiagnostics));
     return {
       win: init.win,
       view,
@@ -795,6 +823,9 @@ export function create() {
       isPeer: init.isPeer,
       shareInfo: null,
       testRun: null,
+      tests: init.tests,
+      testDiagnostics,
+      showMarks,
       breakpoints: init.breakpoints,
       pause: init.pause,
       diagnostics: createLiveDiagnostics({
@@ -808,7 +839,10 @@ export function create() {
           const parts = preludeForms(snapshot.userControls);
           return `${await loadStdlib()}\n${preludeSource(forms, parts, snapshot.records)}`;
         }),
-        publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
+        publish: (list) => {
+          live = list;
+          showMarks();
+        },
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
       }),
     };
@@ -830,6 +864,7 @@ export function create() {
     appliedCode: Signal<ReadonlyMap<string, string> | null>,
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
+    tests: TestsModel,
     isPeer: boolean,
     dragKey: string,
     layoutKey?: string,
@@ -883,6 +918,11 @@ export function create() {
         const entry = entryOf();
         if (entry) void runProjectTests(entry, filter);
       },
+      onStopTests: () => {
+        const entry = entryOf();
+        if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();
+      },
+      tests,
       breakpoints,
       pause,
       debug: {
@@ -1693,6 +1733,7 @@ export function create() {
     // Breakpoints are this peer's own (session state, never synced).
     const breakpoints = createBreakpointStore();
     const pause = signal<RunPause | null>(null);
+    const tests = createTestsModel();
     let winRef: WinHandle | null = null;
     let entryRef: WrenchEntry | null = null;
     const { win, value: view } = await mountToolkitWindow(
@@ -1720,6 +1761,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            tests,
             true,
             // One key per session: tab ids are per project, so two peer
             // windows sharing a key would take each other's panes.
@@ -1742,6 +1784,7 @@ export function create() {
       units: () => entryRef?.units ?? [],
       breakpoints,
       pause,
+      tests,
     });
     setWindowInstance(win, wrenchWindowInstanceKey, entry);
     entryRef = entry;
@@ -1829,17 +1872,22 @@ export function create() {
     entry.testRun = null;
   }
 
-  async function runProjectTests(entry: WrenchEntry, filter?: TestFilter): Promise<void> {
+  async function runProjectTests(
+    entry: WrenchEntry,
+    filter?: TestFilter | readonly TestFilter[],
+  ): Promise<void> {
     if (entry.testRun) return;
     const snapshot = entry.store.snapshot();
-    entry.view.dock.show("output").activatePanel("output");
     if (!snapshot.tests.length) {
+      entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
         kind: "info",
         text: "// No tests. Add one with Add Test in the titlebar menu.",
       });
       return;
     }
+    entry.view.dock.show("tests").activatePanel("tests");
+    const filters = filter === undefined ? undefined : Array.isArray(filter) ? filter : [filter];
     let mine: TestRunHandle | TestRunStarting = { starting: true };
     entry.testRun = mine;
     /** Writes to Output only while this run is still the window's: a closed
@@ -1847,6 +1895,9 @@ export function create() {
     const show = (line: RunOutput | null) => {
       if (line && entry.testRun === mine) entry.view.output(line);
     };
+    const model = entry.tests;
+    let begun = false;
+    let stopped = false;
     try {
       const [{ runTests }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
@@ -1857,26 +1908,57 @@ export function create() {
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
       entry.view.clearOutput();
+      const only =
+        filters?.length === 1 && !filters[0]!.path ? testName(snapshot, filters[0]!.file) : null;
       show({
         kind: "info",
-        text: `// Running tests${filter ? ` in ${testName(snapshot, filter.file)}` : ""}…`,
+        text: `// Running ${filters && !only ? "the selected tests" : `tests${only ? ` in ${only}` : ""}`}…`,
       });
+      // The rows come from each file's outline now; with filters only theirs
+      // go pending. The last run's failure marks go with it.
+      model.begin(
+        snapshot.tests.map((t) => ({ file: t.id, name: t.name, outline: testOutline(t.code) })),
+        filters,
+      );
+      begun = true;
+      entry.testDiagnostics.clear();
+      entry.showMarks();
       const handle = runTests({
         project: snapshot,
         files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
-        filter,
+        filter: filters,
         file: entry.path,
         libraries: new Map(Object.entries(libraries.texts)),
-        onResult: (r) => show(testResultLine(snapshot, r)),
+        onResult: (r) => {
+          model.result(r);
+          if (r.failure?.line) {
+            const marks = entry.testDiagnostics.get(r.file) ?? [];
+            marks.push({ line: r.failure.line, message: r.failure.message, severity: "error" });
+            entry.testDiagnostics.set(r.file, marks);
+            entry.showMarks();
+          }
+          show(testResultLine(snapshot, r));
+        },
         onOutput: (text) => show(testStdoutLine(text)),
         onProblem: (p) => show(testProblemLine(snapshot, p)),
+        onWaiting: () => model.waiting(),
       });
-      entry.testRun = mine = handle;
+      // The panel's Stop ends the run but keeps it this window's, so its
+      // summary (what ran before Stop) still lands.
+      entry.testRun = mine = {
+        done: handle.done,
+        stop() {
+          stopped = true;
+          handle.stop();
+        },
+      };
       const summary = await handle.done;
+      model.finish(summary);
+      begun = false;
       // A stopped run (the window closed) sums nothing up: show() drops it.
       show({
         kind: summary.failed ? "error" : "info",
-        text: `// ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
+        text: `// ${stopped ? "Stopped. " : ""}${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
       });
     } catch (error) {
       show({
@@ -1884,6 +1966,8 @@ export function create() {
         text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
       });
     } finally {
+      // Never leave the panel saying "Running…".
+      if (begun) model.finish({ passed: 0, failed: 0, skipped: 0, newSnapshots: 0, ms: 0 });
       if (entry.testRun === mine) entry.testRun = null;
     }
   }

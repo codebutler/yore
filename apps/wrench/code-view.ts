@@ -63,7 +63,11 @@ import type {
   ReferencesResult,
   RenamePlan,
 } from "../../sdk/wren/language/types.ts";
-import type { CodeEditorTextEdit } from "../../sdk/gui/toolkit.ts";
+import type {
+  CodeEditorBounds,
+  CodeEditorTestMark,
+  CodeEditorTextEdit,
+} from "../../sdk/gui/toolkit.ts";
 import { bookmarkCommands, foldCommands } from "../../sdk/gui/code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
@@ -107,6 +111,11 @@ export interface CodeSource {
   addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
   /** The debugger's side of this file. */
   readonly debug?: CodeDebug;
+  /** A test file's ▶ marks: one per suite, section and test line, coloured
+   *  by its last result (absent: no run gutter). */
+  readonly testMarks?: ReadSignal<readonly CodeEditorTestMark[]>;
+  /** A ▶ was clicked: its line and where it is drawn. */
+  onTestMark?(line: number, bounds: CodeEditorBounds): void;
 }
 
 /** The debugger's view of one file, in the file's own lines. */
@@ -457,6 +466,13 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.onBreakpointsMoved((lines) => debug.set(lines));
   } else {
     editor.breakpoints(null);
+  }
+
+  // ── Tests: a ▶ per test line in a test file ──────────────────────────────
+  const testMarks = store.testMarks;
+  if (testMarks) {
+    effect(() => void editor.testMarks(testMarks.get()));
+    editor.onTestMarkClick((line, bounds) => store.onTestMark?.(line, bounds));
   }
 
   // ── Hover, completion, Go to Definition (wren/language/editor.ts) ──────

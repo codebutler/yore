@@ -142,7 +142,9 @@ export function createTerminalDriver(
   // is activated, hides it while another tab is active (the shell keeps
   // running), moves it — alive — when the tab moves to another group or
   // window, and disposes it when the id leaves every Terminal window.
-  tabs.pane((tab) => heavy.get(tab.id)?.screen ?? new Box().absolute().inset(0));
+  tabs.onPaneNeeded((id) =>
+    tabs.paneContent(id, heavy.get(id)?.screen ?? new Box().absolute().inset(0)),
+  );
 
   function killHeavy(rec: TabHeavy): void {
     if (rec.closed) return;

@@ -78,14 +78,12 @@ export class TerminalSurface extends Widget {
     this.focusStop();
   }
 
-  /** @wren-hidden The designer sets this before the surface mounts. */
-  override designMode(value: boolean): this {
-    super.designMode(value);
+  /** In a designer the surface is inert, and its cursor does not blink. */
+  protected override designModeChanged(value: boolean): void {
     this.content({
       terminalSurface: value ? { ...this.#options, cursorBlink: false } : this.#options,
     });
     this.inert(value);
-    return this;
   }
 
   #command(action: TerminalSurfaceAction): RenderResult | undefined {

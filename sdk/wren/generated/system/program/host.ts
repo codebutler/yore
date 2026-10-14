@@ -2,6 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
+import { nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/program.ts";
 import * as D from "./index.ts";
 
@@ -11,6 +12,10 @@ export const bindings: readonly ServiceBinding[] = [
     statics: {
       title: (_a, c) => M.title(c.program),
       path: (_a, c) => M.path(c.program),
+      app: (_a, c) => {
+        const r = M.app(c.program);
+        return nul(r);
+      },
       end: (_a, c) => {
         M.end(c.program);
       },

@@ -35,7 +35,7 @@ export const Segmented = defineClass("Segmented", {
         opts: t.optional(
           t.record(
             {
-              variant: t.optional(t.enum(["tabs", "pill", "strip", "subtle", "icons"])),
+              variant: t.optional(t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"])),
               compact: t.optional(t.bool),
             },
             "SegmentedOptions",
@@ -48,7 +48,7 @@ export const Segmented = defineClass("Segmented", {
   },
   props: {
     variant: prop(
-      t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
+      t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
       'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
       { wren: { get: "return this.getVariant()", set: "this.variant(value)" } },
     ),
@@ -71,14 +71,14 @@ export const Segmented = defineClass("Segmented", {
   },
   methods: {
     variant: method(
-      { value: t.enum(["tabs", "pill", "strip", "subtle", "icons"]) },
+      { value: t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]) },
       t.void,
       'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
       { fluent: true, nowait: true },
     ),
     getVariant: method(
       {},
-      t.enum(["tabs", "pill", "strip", "subtle", "icons"]),
+      t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
       "The look (`variant`).",
     ),
     segmentLabels: method(

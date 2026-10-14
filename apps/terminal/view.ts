@@ -18,7 +18,7 @@ import {
 import {
   DocumentLayout,
   type DocumentAdoptRequest,
-  type DocumentWindowHost,
+  type DocumentTearOffRequest,
 } from "../../sdk/gui/document-layout.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
@@ -37,7 +37,7 @@ export interface TerminalViewOpts {
    *  record (and live session) into this window. The layout places it. */
   onAdoptTab(request: DocumentAdoptRequest): void;
   /** Opens a new Terminal window for a tab torn off onto the desktop. */
-  windowHost: DocumentWindowHost;
+  windowHost: (request: DocumentTearOffRequest) => void;
   /** "+" left-click — open the new-tab provider menu at these bounds. */
   onNewTab(bounds: MenuBounds): void;
   /** "+" right-click — open the persisted defaults menu at these bounds. */
@@ -80,7 +80,7 @@ export function buildTerminalView(
     .bindActiveTab(store.activeId)
     .onClose((id) => opts.onCloseTab(id))
     .onAdopt((request) => opts.onAdoptTab(request))
-    .windowHost(opts.windowHost)
+    .onTearOff(opts.windowHost)
     .trailing(newBtn);
 
   const root = window;

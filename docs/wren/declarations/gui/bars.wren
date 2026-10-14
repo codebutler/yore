@@ -26,7 +26,7 @@ record SegmentedOption {
 }
 
 record SegmentedOptions {
-  variant as "tabs" or "pill" or "strip" or "subtle" or "icons" or Null
+  variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons" or Null
   compact as Bool or Null
 }
 
@@ -146,11 +146,11 @@ class Segmented is Box {
 
   // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
   // value stay; an "icons" control with no segments gets List and Icons.
-  variant as "tabs" or "pill" or "strip" or "subtle" or "icons"
+  variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"
 
   // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
   // value stay; an "icons" control with no segments gets List and Icons.
-  variant=(value as "tabs" or "pill" or "strip" or "subtle" or "icons")
+  variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")
 
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
@@ -176,10 +176,10 @@ class Segmented is Box {
 
   // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
   // value stay; an "icons" control with no segments gets List and Icons.
-  variant(value as "tabs" or "pill" or "strip" or "subtle" or "icons") as Segmented
+  variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons") as Segmented
 
   // The look (`variant`).
-  getVariant() as "tabs" or "pill" or "strip" or "subtle" or "icons"
+  getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"
 
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the

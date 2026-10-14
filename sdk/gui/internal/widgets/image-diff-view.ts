@@ -14,7 +14,7 @@
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
-import { mountedEnvironmentOf } from "../../environment.ts";
+import { mountedEnvironmentOf, type UiEnvironment } from "../../environment.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { canvasDrawing } from "../canvas-drawing.ts";
 import {
@@ -25,6 +25,7 @@ import {
   composeSwipe,
   imageModes,
   imagePixels,
+  outlineRegion,
   pixelAt,
   sizeMismatch,
   type DiffImage,
@@ -92,6 +93,12 @@ export class ImageDiffView extends Box {
   });
   #pictures: Picture[] = [];
   #paintQueued = false;
+  #cancelPaint: (() => void) | null = null;
+  /** The environment whose accent and light/dark the pictures follow. */
+  #themeEnvironment: UiEnvironment | null = null;
+  #unwatchTheme: (() => void) | null = null;
+  /** The stage's laid-out size (its last resize), for centring a change. */
+  #stageSize = { width: 0, height: 0 };
   readonly #stage: Box;
 
   /** Makes an empty review; give it a value. */
@@ -183,14 +190,23 @@ export class ImageDiffView extends Box {
         untrack(() => this.#build(value, mode, zoom));
       }),
     );
-    // The blended pictures follow their slider.
+    // The blended pictures follow their slider, and every picture outlines
+    // the change Previous / Next Change selected.
     this.own(
       effect(() => {
         this.#opacity.get();
         this.#swipe.get();
+        this.#region.get();
         untrack(() => this.#schedulePaint());
       }),
     );
+    this.#stage.onResize(({ id, width, height }) => {
+      if (id === this.#stage.id) this.#stageSize = { width, height };
+    });
+    this.own(() => {
+      this.#cancelPaint?.();
+      this.#unwatchTheme?.();
+    });
 
     const footer = new Text("")
       .style("code")
@@ -362,7 +378,9 @@ export class ImageDiffView extends Box {
       } else if (mode === "onion" && expected) {
         next.push(...blended(() => composeOnion(expected, actual, this.#opacity.get() / 100)));
       } else if (mode === "swipe" && expected) {
-        next.push(...blended(() => composeSwipe(expected, actual, this.#swipe.get() / 100)));
+        next.push(
+          ...blended(() => composeSwipe(expected, actual, this.#swipe.get() / 100, this.#tint())),
+        );
       } else if (mode === "zoom") {
         const zoomed = (caption: string, image: DiffImage) => {
           const canvas = this.#canvas(image, zoom, () => imagePixels(image));
@@ -384,25 +402,47 @@ export class ImageDiffView extends Box {
   }
 
   /** Writes every picture once the stage is on screen and each canvas's
-   *  storage is ready (a drawing surface allocates asynchronously), and
-   *  again whenever a slider moves. A picture the stage has since dropped is
-   *  skipped. */
+   *  storage is ready (a drawing surface allocates asynchronously): at most
+   *  once a display frame, however often a slider moves, and again when the
+   *  accent or light/dark changes (the tint is resolved into the pixels). A
+   *  picture the stage has since dropped is skipped. */
   #schedulePaint(): void {
     if (this.#paintQueued) return;
     this.#paintQueued = true;
     this.afterMount(() => {
-      this.#paintQueued = false;
-      for (const picture of this.#pictures) {
-        const { canvas } = picture;
-        if (canvas.lifecycle !== "mounted") continue;
-        void canvasModes(canvas)
-          .whenReady()
-          .then(() => {
-            if (canvas.lifecycle === "mounted" && this.#pictures.includes(picture))
-              canvasDrawing(canvas).writePixels(picture.pixels());
-          });
-      }
+      const environment = mountedEnvironmentOf(this);
+      this.#watchTheme(environment);
+      if (!environment) return this.#paint();
+      this.#cancelPaint = environment.services.scheduler.frame(() => this.#paint());
     });
+  }
+
+  #paint(): void {
+    this.#paintQueued = false;
+    this.#cancelPaint = null;
+    const line = this.#tint();
+    const region = untrack(() => this.#regions.get()[this.#region.get()] ?? null);
+    for (const picture of this.#pictures) {
+      const { canvas } = picture;
+      if (canvas.lifecycle !== "mounted") continue;
+      void canvasModes(canvas)
+        .whenReady()
+        .then(() => {
+          if (canvas.lifecycle !== "mounted" || !this.#pictures.includes(picture)) return;
+          const pixels = picture.pixels();
+          canvasDrawing(canvas).writePixels(region ? outlineRegion(pixels, region, line) : pixels);
+        });
+    }
+  }
+
+  /** Repaints when the environment's accent or light/dark changes. */
+  #watchTheme(environment: UiEnvironment | null): void {
+    if (environment === this.#themeEnvironment) return;
+    this.#unwatchTheme?.();
+    this.#unwatchTheme = null;
+    this.#themeEnvironment = environment;
+    if (environment)
+      this.#unwatchTheme = environment.services.preferences.subscribe(() => this.#schedulePaint());
   }
 
   /** The accent as RGB, resolved where the view is shown (so it is the
@@ -415,7 +455,8 @@ export class ImageDiffView extends Box {
     return Number.isNaN(n) ? FALLBACK_TINT : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
-  /** Selects the next (or previous) changed area and scrolls to it. */
+  /** Selects the next (or previous) changed area — outlined in every
+   *  picture — and scrolls to it. */
   #step(by: number): void {
     const regions = untrack(() => this.#regions.get());
     if (!regions.length) return;
@@ -427,12 +468,7 @@ export class ImageDiffView extends Box {
     const zoomed = untrack(() => this.#shown.get()) === "zoom";
     const scale = zoomed ? untrack(() => this.#zoom.get()) : 1;
     if (this.lifecycle !== "mounted") return;
-    let view: { width: number; height: number };
-    try {
-      view = this.#stage.measureLayout();
-    } catch {
-      return; // Not laid out (a renderer that measures nothing): nothing to scroll.
-    }
+    const view = this.#stageSize;
     // Zoom centres the area; the other modes bring its top-left in.
     const left = zoomed
       ? (region.x + region.width / 2) * scale - view.width / 2

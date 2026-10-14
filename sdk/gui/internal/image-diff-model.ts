@@ -201,20 +201,52 @@ export function composeOnion(
 }
 
 /** Swipe's picture: the expected picture left of the divider at `position`
- *  (0–1 of the width), the actual one from it rightwards. Same-sized
- *  pictures. */
+ *  (0–1 of the width), the actual one from it rightwards, and the divider —
+ *  one column of `line` (an RGB triple) at the split, so the cut shows even
+ *  where the pictures agree. Same-sized pictures. */
 export function composeSwipe(
   expected: DiffImage,
   actual: DiffImage,
   position: number,
+  line: readonly [number, number, number],
 ): CanvasPixels {
   const out = blank(expected);
   const split = Math.round(Math.min(1, Math.max(0, position)) * expected.width);
   const rowBytes = expected.width * 4;
+  const column = Math.min(split, expected.width - 1);
   for (let y = 0; y < expected.height; y++) {
     const row = y * rowBytes;
     out.data.set(expected.rgba.subarray(row, row + split * 4), row);
     out.data.set(actual.rgba.subarray(row + split * 4, row + rowBytes), row + split * 4);
+    out.data.set([line[0], line[1], line[2], 255], row + column * 4);
+  }
+  return out;
+}
+
+/** A copy of `pixels` with a 1-pixel `line` (an RGB triple) around
+ *  `region` — the changed area Next / Previous Change selected. The region
+ *  is clipped to the picture; one wholly outside leaves the copy as it was. */
+export function outlineRegion(
+  pixels: CanvasPixels,
+  region: Region,
+  line: readonly [number, number, number],
+): CanvasPixels {
+  const { width, height } = pixels;
+  const out: CanvasPixels = { width, height, data: new Uint8ClampedArray(pixels.data) };
+  const left = Math.max(0, region.x);
+  const top = Math.max(0, region.y);
+  const right = Math.min(width, region.x + region.width) - 1;
+  const bottom = Math.min(height, region.y + region.height) - 1;
+  if (left > right || top > bottom) return out;
+  const put = (x: number, y: number) =>
+    out.data.set([line[0], line[1], line[2], 255], (y * width + x) * 4);
+  for (let x = left; x <= right; x++) {
+    put(x, top);
+    put(x, bottom);
+  }
+  for (let y = top; y <= bottom; y++) {
+    put(left, y);
+    put(right, y);
   }
   return out;
 }

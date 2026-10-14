@@ -22,6 +22,7 @@ import {
   dangerColor,
   effect,
   signal,
+  untrack,
   foregroundColor,
   successColor,
   accentColor,
@@ -31,6 +32,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
 import type { Color } from "../../sdk/std/color.ts";
+import type { SnapshotEntry } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestRow, TestRowStatus, TestsModel } from "./tests-model.ts";
 
 export interface TestsViewOptions {
@@ -281,36 +283,58 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .children([message, stack, new Box().flexRow().child(goToLine)])
     .bindVisible(computed(() => failure.get() !== null));
   // Each picture snapshot the test left for review: the stored picture
-  // against the one it drew (a new one alone), with Accept and Reject.
+  // against the one it drew (a new one alone), with Accept and Reject. The
+  // views are kept by snapshot name while the same test stays selected, so
+  // accepting one leaves the others' mode and zoom as they were; another
+  // test's selection builds its own.
   const snapshotsBox = new Box().flexCol().gap(10);
-  let reviewed: TestRow | null = null;
+  interface Review {
+    readonly section: Box;
+    readonly caption: Text;
+    readonly view: ImageDiffView;
+    entry: SnapshotEntry;
+  }
+  let reviews = new Map<string, Review>();
+  let reviewedId: string | null = null;
+  let reviewedRow: TestRow | null = null;
+  const reviewOf = (entry: SnapshotEntry): Review => {
+    const caption = new Text("").style("section");
+    const view = new ImageDiffView()
+      .onAccept(() => reviewedRow && opts.onAcceptSnapshot(reviewedRow, entry.name))
+      .onReject(() => reviewedRow && opts.onRejectSnapshot(reviewedRow, entry.name))
+      .h(420)
+      .flexNone();
+    const section = new Box().flexCol().gap(4).children([caption, view]);
+    return { section, caption, view, entry };
+  };
+  const show = (review: Review, entry: SnapshotEntry) => {
+    review.entry = entry;
+    review.caption.text(
+      `Snapshot "${entry.name}" — ${entry.status === "new" ? "new" : "different"}`,
+    );
+    review.view.value(entry).acceptLabel(entry.status === "new" ? "Keep" : "Accept");
+  };
   snapshotsBox.own(
     effect(() => {
       const row = selected.get();
-      if (row === reviewed) return;
-      reviewed = row;
-      const old = snapshotsBox.childNodes.slice();
-      const entries = row?.result?.snapshots ?? [];
-      snapshotsBox.replaceChildren(
-        entries.map((entry) =>
-          new Box()
-            .flexCol()
-            .gap(4)
-            .children([
-              new Text(
-                `Snapshot "${entry.name}" — ${entry.status === "new" ? "new" : "different"}`,
-              ).style("section"),
-              new ImageDiffView()
-                .value(entry)
-                .acceptLabel(entry.status === "new" ? "Keep" : "Accept")
-                .onAccept(() => row && opts.onAcceptSnapshot(row, entry.name))
-                .onReject(() => row && opts.onRejectSnapshot(row, entry.name))
-                .h(420)
-                .flexNone(),
-            ]),
-        ),
-      );
-      for (const child of old) child.dispose();
+      // Built untracked: nothing a view reads while it is made may re-run
+      // this effect (which would dispose the views it shows).
+      untrack(() => {
+        reviewedRow = row;
+        const id = row?.id ?? null;
+        const kept = id === reviewedId ? reviews : new Map<string, Review>();
+        reviewedId = id;
+        const next = new Map<string, Review>();
+        for (const entry of row?.result?.snapshots ?? []) {
+          const review = kept.get(entry.name) ?? reviewOf(entry);
+          if (!kept.has(entry.name) || review.entry !== entry) show(review, entry);
+          next.set(entry.name, review);
+        }
+        snapshotsBox.replaceChildren([...next.values()].map((r) => r.section));
+        for (const [name, review] of reviews)
+          if (next.get(name) !== review) review.section.dispose();
+        reviews = next;
+      });
     }),
   );
   const notRun = new Text("Not run yet.")

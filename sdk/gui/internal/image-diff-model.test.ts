@@ -5,6 +5,8 @@ import {
   composeOnion,
   composeSwipe,
   imageModes,
+  imagePixels,
+  outlineRegion,
   pixelAt,
   sizeMismatch,
   type DiffImage,
@@ -120,8 +122,32 @@ test("composeOnion blends the actual picture over the expected one", () => {
 test("composeSwipe shows the expected picture left of the divider, the actual right", () => {
   const expected = solid(4, 1, [1, 1, 1, 255]);
   const actual = solid(4, 1, [9, 9, 9, 255]);
-  const out = composeSwipe(expected, actual, 0.5);
-  expect([0, 1, 2, 3].map((x) => at(out, x, 0)[0])).toEqual([1, 1, 9, 9]);
-  expect(at(composeSwipe(expected, actual, 0), 0, 0)[0]).toBe(9);
-  expect(at(composeSwipe(expected, actual, 1), 3, 0)[0]).toBe(1);
+  const line = [7, 7, 7] as const;
+  const out = composeSwipe(expected, actual, 0.5, line);
+  // The divider is the split column, the first of the actual picture.
+  expect([0, 1, 2, 3].map((x) => at(out, x, 0)[0])).toEqual([1, 1, 7, 9]);
+  expect(at(out, 2, 0)).toEqual([7, 7, 7, 255]);
+  expect([0, 1, 2, 3].map((x) => at(composeSwipe(expected, actual, 0, line), x, 0)[0])).toEqual([
+    7, 9, 9, 9,
+  ]);
+  // At the far right the divider stays inside the picture.
+  expect([0, 1, 2, 3].map((x) => at(composeSwipe(expected, actual, 1, line), x, 0)[0])).toEqual([
+    1, 1, 1, 7,
+  ]);
+});
+
+test("outlineRegion draws a 1-pixel frame around the region on a copy", () => {
+  const source = imagePixels(solid(5, 4, [0, 0, 0, 255]));
+  const out = outlineRegion(source, { x: 1, y: 1, width: 3, height: 3 }, [5, 6, 7]);
+  const red = (y: number) => [0, 1, 2, 3, 4].map((x) => at(out, x, y)[0]);
+  expect(red(0)).toEqual([0, 0, 0, 0, 0]);
+  expect(red(1)).toEqual([0, 5, 5, 5, 0]);
+  expect(red(2)).toEqual([0, 5, 0, 5, 0]);
+  expect(red(3)).toEqual([0, 5, 5, 5, 0]);
+  expect(at(out, 1, 1)).toEqual([5, 6, 7, 255]);
+  // The source is left alone; a region past the edge is clipped.
+  expect(at(source, 1, 1)).toEqual([0, 0, 0, 255]);
+  const clipped = outlineRegion(source, { x: 3, y: 2, width: 16, height: 16 }, [5, 6, 7]);
+  expect(at(clipped, 4, 3)[0]).toBe(5);
+  expect(at(clipped, 3, 2)[0]).toBe(5);
 });

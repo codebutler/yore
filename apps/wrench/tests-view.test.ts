@@ -112,3 +112,56 @@ test("a row's snapshots are reviewed in the detail pane; Accept, Reject and Acce
   expect(calls).toEqual([`accept:${id}:opening`, `reject:${id}:opening`, "accept-all"]);
   dispose();
 });
+
+test("accepting one of a row's snapshots keeps the other's view, mode and all", () => {
+  release = bindTestStorage(new Map());
+  const { model, view, dispose } = root((dispose) => {
+    const model = createTestsModel();
+    model.begin([{ file: "t_1", name: "BoardTest", outline: testOutline(CODE) }]);
+    const view = createTestsView({
+      model,
+      onRunAll() {},
+      onRerunFailed() {},
+      onStop() {},
+      onRunRow() {},
+      onDebugRow() {},
+      onGoTo() {},
+      openMenu() {},
+      onTestsOnSave() {},
+      runTestsKey: null,
+      onAcceptSnapshot: (row, name) => model.acceptSnapshot(row.id, name),
+      onRejectSnapshot() {},
+      onAcceptAllSnapshots() {},
+    });
+    return { model, view, dispose };
+  });
+  view.root.mount(new RecordingRenderer(), "root");
+  const entry = (name: string): SnapshotEntry => ({
+    name,
+    status: "different",
+    expected: image(1),
+    actual: image(2),
+    diff: image(255),
+    differing: 4,
+  });
+  model.result({
+    file: "t_1",
+    path: ["Board", "open"],
+    status: "fail",
+    ms: 2,
+    output: [],
+    failure: { message: "differs", line: 3 },
+    snapshots: [entry("first"), entry("second")],
+  });
+  const id = rowId("t_1", ["Board", "open"]);
+  model.selected.set(id);
+  const views = () => all(view.root).filter((n): n is ImageDiffView => n instanceof ImageDiffView);
+  expect(views()).toHaveLength(2);
+  const second = views()[1];
+  second.mode("zoom");
+  model.acceptSnapshot(id, "first");
+  expect(views()).toEqual([second]);
+  expect(second.getMode()).toBe("zoom");
+  expect(second.lifecycle).toBe("mounted");
+  dispose();
+});

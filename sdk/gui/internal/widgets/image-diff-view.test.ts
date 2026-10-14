@@ -9,6 +9,8 @@ import { Segmented } from "./segmented.ts";
 import { Select } from "./select.ts";
 import { Slider } from "./slider.ts";
 import { Text } from "./text.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
 import { admitSkiaSnapshots } from "../../../platform/renderer/skia-capability-admission.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -150,5 +152,104 @@ test("Skia admits every mode's pictures (fixed drawing surfaces, not blits)", ()
       expect(admitSkiaSnapshots([canvas.snapshot()], "inserted-subtree").type).toBe(
         "admitted-for-current-checks",
       );
+  }
+});
+
+/** The view on a recording environment whose accent can change, and the
+ *  pixels each write-pixels command carried. */
+function onEnvironment(value: ImageDiffValue) {
+  const host = recordingEnvironment();
+  const listeners = new Set<() => void>();
+  let palette = themePalette("light");
+  const initial = host.environment.services.preferences.read();
+  host.environment.services.preferences.read = () => ({ ...initial, palette });
+  host.environment.services.preferences.subscribe = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  const view = new ImageDiffView().value(value);
+  view.mount(host.renderer, "root", host.environment);
+  const writes = () =>
+    host.renderer.commands.flatMap((c) =>
+      c.type === "canvas-surface" && c.action.type === "write-pixels" ? [c.action.pixels] : [],
+    );
+  const settle = async () => {
+    host.scheduler.flush();
+    host.scheduler.advance(16);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  const setAccent = (rgb: [number, number, number]) => {
+    palette = { ...palette, accent: { ...palette.accent, rgb } };
+    for (const listener of listeners) listener();
+  };
+  return { view, host, listeners, writes, settle, setAccent };
+}
+
+const rgbaAt = (pixels: { width: number; data: Uint8ClampedArray }, x: number, y: number) => [
+  ...pixels.data.subarray((y * pixels.width + x) * 4, (y * pixels.width + x) * 4 + 4),
+];
+
+test("Difference follows the accent: a theme change repaints the tint; disposal stops it", async () => {
+  const { view, listeners, writes, settle, setAccent } = onEnvironment(different());
+  view.mode("difference");
+  await settle();
+  const first = writes().at(-1)!;
+  // (50, 50) is a changed pixel: drawn in the accent.
+  const accent = themePalette("light").accent.rgb;
+  expect(rgbaAt(first, 50, 50)).toEqual([...accent, 255]);
+  setAccent([1, 2, 3]);
+  await settle();
+  expect(rgbaAt(writes().at(-1)!, 50, 50)).toEqual([1, 2, 3, 255]);
+  expect(listeners.size).toBe(1);
+  view.dispose();
+  expect(listeners.size).toBe(0);
+});
+
+test("a slider's moves are composed once a display frame", async () => {
+  const { view, host, writes, settle } = onEnvironment(different());
+  view.mode("onion");
+  await settle();
+  const before = writes().length;
+  const slider = all(view).find((n): n is Slider => n instanceof Slider)!;
+  // Drag the thumb: four native inputs inside one display frame.
+  const inputs = host.renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginSliderOperation(slider.id, "pointer");
+  for (const observedValue of ["10", "20", "30", "40"])
+    inputs.slider({
+      type: "slider-native-input",
+      id: slider.id,
+      operation,
+      cause: "pointer",
+      observedValue,
+    });
+  await settle();
+  const after = writes().slice(before);
+  expect(after).toHaveLength(1);
+  // Composed at the last value: 40 % of the actual (red at 1,1) over a clear expected.
+  expect(rgbaAt(after[0], 1, 1)).toEqual([255, 0, 0, 102]);
+});
+
+test("Swipe draws its divider; Next Change outlines the change in every picture", async () => {
+  const { view, host, writes, settle } = onEnvironment(different());
+  view.mode("swipe");
+  await settle();
+  const accent = [...themePalette("light").accent.rgb, 255];
+  // The divider at 50 % of 64 px.
+  expect(rgbaAt(writes().at(-1)!, 32, 10)).toEqual(accent);
+  view.mode("side");
+  await settle();
+  const count = writes().length;
+  const next = all(view).find(
+    (n) => n instanceof Button && n.state.semantics.label === "Next Change",
+  )!;
+  host.renderer.emit(press(next.id));
+  await settle();
+  // The 0,0 16×16 area's frame, on Expected, Actual and Difference alike.
+  const after = writes().slice(count);
+  expect(after).toHaveLength(3);
+  for (const pixels of after) {
+    expect(rgbaAt(pixels, 0, 0)).toEqual(accent);
+    expect(rgbaAt(pixels, 15, 15)).toEqual(accent);
+    expect(rgbaAt(pixels, 8, 8)).not.toEqual(accent);
   }
 });

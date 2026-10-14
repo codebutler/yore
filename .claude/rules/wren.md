@@ -691,6 +691,11 @@ hand-written library modules follow the same rule by their own path
 (`sdk/wren/stdlib/folder-action.wren` → `"wren/stdlib/folder-action"`), and
 `"apps"` holds the scriptable apps' generated classes.
 
+A generated class's name is global, whatever its module: the binding runtime
+registers every class by its bare name (`Refs_.registerClass`,
+`ClassModules_`), so generation fails when two modules would generate classes
+of one name (`gui/styled-text`'s `Run` and a second `Run`). Rename one.
+
 ## Bindings — generated from the TypeScript
 
 Every Wren class a script calls into on the host is **generated from the
@@ -929,6 +934,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-local` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded, and the embedder that ran the handler reads the internal `<name>Called_` after it returns (a worker VM cannot reply to an event synchronously). It leaves an interface a value. |
 | `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size, `@wren-category` its Toolbox group. `@wren-container` (placed) / `@wren-container flow row\|column` (a Row/Column: its rows lay children out) / `… own` (the widget lays them out itself: Toolbar, StatusBar). `@wren-slot <param> <name> [Label]` on a constructor's Widget parameter or a one-widget fluent setter (SplitView's `a`/`b`, ListDetail's `list`/`detail`, Artboard's `surface`): a named child container the designer fills with a fresh Box; a form control's `slot` names it (`ControlSpec.slot`, its container's first by default), and the instance answers `slot(name)` (G2). A KEYED slot, `@wren-slot <widgetParam> <keyParam>=<listRow> [Label]` on a method of a key and a widget (TabbedPane's `pane(value, widget)`, `@wren-slot widget value=tabLabels Page`), is one slot per value of that list row: `slotNames(spec)` reads them, and the instance makes each page the first time it is asked for. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
+| `@wren-operator []` | a handle class's public instance method | Wren calls it as `object[index]` instead of by its TypeScript name: `/** The control named name. @wren-operator [] */ lookup(name: string): Widget` is `form["ok"]`. Canonical signature `[_]`, display `[name]`, typed head `[name as String] as Widget`; the host wire is `<module>.<Class>.[]` and the adapter still calls `o.lookup(a.name)`. Exactly one required index (no optional, defaulted, rest, hidden or context parameter) and a result (not void, not fluent). Refused anywhere else — a field, accessor, constructor, static, interface member, module function or value class — and with `@wren-name` (on the member; `@wren-name key name` still renames the index), `@wren-static`, `@wren-instance`, `@wren-nowait`, `@wren-local`, `@wren-hidden`, `@wren-reads`, `@wren-event`, `@wren-callback`, `@wren-slot`, `@wren-design` or `@wren-default`. One subscript per class; `[]=` and other operators are not generated. `@wren-name` takes identifiers only: it is no operator escape hatch. |
 
 **Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,
 ensure,runtime}.wren`, in `STDLIB_FILES`: plumbing compiled into "main",

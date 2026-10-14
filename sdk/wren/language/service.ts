@@ -510,10 +510,30 @@ function chainStart(tokens: readonly Token[], idx: number): number {
   }
 }
 
+/** Words before a `[` that make it a list literal, not a subscript. */
+const NOT_INDEXED = new Set([...NOT_CALLS, "else"]);
+
+/** Does the `[` at `tokens[k]` index the value before it (`items[0]`,
+ *  `f()[0]`, `m["k"][0]`, `"abc"[0]`) rather than open a list literal?
+ *  A value on an earlier line ends its statement there. */
+function indexes(tokens: readonly Token[], k: number): boolean {
+  const before = tokens[k - 1];
+  if (!before || before.line !== tokens[k]!.line) return false;
+  if (before.kind === "ident") return !NOT_INDEXED.has(before.text);
+  // `if (ready) [1]`: a statement's condition, not a value.
+  if (before.text === ")") {
+    const word = tokens[openerOf(tokens, k - 1) - 1];
+    return !(word?.kind === "ident" && NOT_INDEXED.has(word.text));
+  }
+  return before.kind === "string" || before.text === "]";
+}
+
 /** The label's parameter spans: the names (and types) between its first
- *  parenthesis and the one that closes it, split at top-level commas. */
+ *  parenthesis — or, for a subscript head (`[name as String]`), its
+ *  opening bracket — and the one that closes it, split at top-level
+ *  commas. */
 function parameterSpans(label: string, from: number): { start: number; end: number }[] {
-  let open = label.indexOf("(", from);
+  let open = label[from] === "[" ? from : label.indexOf("(", from);
   if (open < 0) return [];
   // A generic method's own parameters come first: `map(of U)(fn as …)`.
   if (label.startsWith("(of ", open)) {
@@ -1905,7 +1925,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** A type's completion rows; its private members only for `own` rows
    *  (`this` inside its own class). */
   function typeRows(type: Type, own = false): CodeEditorCompletionType {
-    const element = isStaticType(type) ? undefined : subscriptElement(type, env);
+    // What `x[i]` gives: a List's element, a Map's value, else what the
+    // class's own `[]` declares (a generated subscript), as step() reads it.
+    const indexed = isStaticType(type) ? undefined : memberOf(type, "[]");
+    const element = isStaticType(type)
+      ? undefined
+      : (subscriptElement(type, env) ??
+        (indexed?.member.returns
+          ? asSeenFrom(indexed.member.returns, type, indexed.owner.name, env)
+          : undefined));
     const rows = membersOf(type)
       // Setters complete through their getter; events are handlers, not calls.
       .filter(
@@ -2156,13 +2184,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** From token `k` back to the unmatched `(` it is an argument of: the
    *  parenthesis, which argument, and the map and list literals between it
    *  and `k` (innermost first) — `{` frames only when `maps` is set, since
-   *  signature help stands down inside a brace. Null in a block's body, or
-   *  when no call encloses `k` before `floor`. */
+   *  signature help stands down inside a brace. With `subscripts`, a `[`
+   *  that indexes a value (`items[`, `a.b()[`) encloses `k` like a call's
+   *  `(`; a `[` anywhere else opens a list literal. Null in a block's body,
+   *  or when no call encloses `k` before `floor`. */
   function enclosingCall(
     tokens: readonly Token[],
     k: number,
     floor: number,
     maps: boolean,
+    subscripts = false,
   ): { open: number; argument: number; frames: number[] } | null {
     let depth = 0;
     let commas = 0;
@@ -2177,7 +2208,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           depth--;
           continue;
         }
-        if (x === "(") break;
+        if (x === "(" || (x === "[" && subscripts && indexes(tokens, k))) break;
         // A brace after a value opens a block: its body is statements.
         if (x === "{" && (!maps || !MAP_OPENERS.has(tokens[k - 1]?.text ?? ""))) return null;
         // The commas so far were the literal's own.
@@ -2185,7 +2216,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         commas = 0;
       } else if (x === "," && depth === 0) commas++;
     }
-    if (k < 0 || tokens[k]!.text !== "(" || tokens[k]!.start < floor) return null;
+    if (k < 0 || tokens[k]!.start < floor) return null;
+    if (tokens[k]!.text !== "(" && !(subscripts && tokens[k]!.text === "[")) return null;
     return { open: k, argument: commas, frames };
   }
 
@@ -2196,6 +2228,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     tokens: readonly Token[],
     open: number,
   ): { via: Type; found: { owner: LangClass; member: LangMember }[] } | null {
+    // A subscript (`items[`): the indexed value's `[]` overloads.
+    if (tokens[open]?.text === "[") {
+      const start = chainStart(tokens, open - 1);
+      if (start >= open) return null;
+      const via = inferTokens(contextAt(unit, tokens[start]!.start), start, open);
+      const found = via ? overloadsOf(via, "[]") : [];
+      if (!via || found.length === 0) return null;
+      found.sort((a, b) => arityOf(a.member) - arityOf(b.member));
+      return { via, found };
+    }
     const name = tokens[open - 1];
     if (name?.kind !== "ident" || NOT_CALLS.has(name.text) || name.text === "super") return null;
     let via: Type | null | undefined;
@@ -2259,7 +2301,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // A string or comment the caret is inside is no place for help.
     const k = tokenBefore(tokens, offset);
     if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
-    const call = enclosingCall(tokens, k, floor, false);
+    const call = enclosingCall(tokens, k, floor, false, true);
     if (!call) return null;
     const callee = calleeAt(unit, tokens, call.open);
     if (!callee) return null;

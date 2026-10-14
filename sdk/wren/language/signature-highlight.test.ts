@@ -334,3 +334,69 @@ test("signature help inside an unclosed call at the end of the text", () => {
   });
   expect(svc.signatureHelp("u", { line: 1, col: 14 })?.signatures.length).toBeGreaterThan(0);
 });
+
+test("signature help finds a subscript's index argument", () => {
+  const source = `var items = ["milk"]
+items[0]
+`;
+  const svc = createWrenLanguageService({
+    library: () => library,
+    provider: provider(() => [{ id: "main", source }]),
+  });
+  const help = svc.signatureHelp("main", pos(source, "items[0]", "[", 1));
+  expect(help).not.toBeNull();
+  expect(help!.activeParameter).toBe(0);
+  expect(help!.signatures[help!.active]!.label).toContain("[");
+  expect(help!.signatures[help!.active]!.parameters).toHaveLength(1);
+});
+
+describe("signature help on a subscript", () => {
+  const source = `var items = ["milk", "eggs"]
+var other = [1]
+items[0]
+System.print(items[other[0]])
+System.print([1, 2])
+if (items.count > 0) [3]
+var note = items["a b"]
+// items[0
+items[`;
+  const svc = () =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: provider(() => [{ id: "main", source }]),
+    });
+  const at = (lineText: string, after: string, extra = 0) =>
+    svc().signatureHelp("main", pos(source, lineText, after, after.length + extra));
+
+  test("after the bracket and after the index, the index is the active parameter", () => {
+    expect(shown(at("items[0]", "items["))).toBe("List.[[index as Num]] as String");
+    expect(shown(at("items[0]", "items[0"))).toBe("List.[[index as Num]] as String");
+  });
+
+  test("an unfinished subscript at the end of the text", () => {
+    const help = svc().signatureHelp("main", { line: 9, col: 7 });
+    expect(help?.signatures[help.active]?.label).toBe("List.[index as Num] as String");
+  });
+
+  test("nested: the innermost subscript, and the call around them", () => {
+    expect(shown(at("System.print(items[other[0]])", "other["))).toBe(
+      "List.[[index as Num]] as Num",
+    );
+    expect(shown(at("System.print(items[other[0]])", "items["))).toBe(
+      "List.[[index as Num]] as String",
+    );
+    expect(shown(at("System.print(items[other[0]])", "System.print("))).toMatch(
+      /^System\.print\(\[/,
+    );
+  });
+
+  test("a list literal is not a subscript: in a call, or after a condition", () => {
+    expect(shown(at("System.print([1, 2])", "[1, "))).toMatch(/^System\.print\(\[/);
+    expect(at("if (items.count > 0) [3]", "[")).toBeNull();
+  });
+
+  test("none inside a string or a comment", () => {
+    expect(at('var note = items["a b"]', '"a ')).toBeNull();
+    expect(at("// items[0", "// items[0")).toBeNull();
+  });
+});

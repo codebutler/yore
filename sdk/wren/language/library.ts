@@ -346,7 +346,9 @@ export function bindingLangClass(
       ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
         ? { kind: "class", name: desc.name }
-        : s.kind === "method"
+        : // An operator (a generated subscript, `[name]`) gives what its
+          // method does.
+          s.kind === "method" || s.kind === "operator"
           ? // A fluent method returns its receiver: a chain keeps its class.
             methodDesc(desc, name, s.isStatic)?.fluent
             ? { kind: "class", name: desc.name }

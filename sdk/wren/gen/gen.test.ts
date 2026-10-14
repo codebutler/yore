@@ -16,6 +16,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { completionMembersAt } from "../../platform/renderer/code-editor-completion.ts";
+import { bindHost } from "../bindings/dispatch.ts";
+import { emitWren } from "../bindings/emit-wren.ts";
+import { lintDescriptor } from "../bindings/lint.ts";
+import { bindingSignatures, signaturesMarkdown } from "../bindings/signatures.ts";
+import { classSource } from "../language/declaration-source.ts";
+import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
+import { createWrenLanguageService } from "../language/service.ts";
+import { createTestVM } from "../test-vm.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
@@ -73,6 +83,31 @@ const service = (body: string) => `/**
 
 ${body}
 `;
+
+/** A handle class `Catalog` with the given members, in a tagged module. */
+const catalog = (members: string) =>
+  service(`/** A named catalogue.
+ * @wren-handle
+ */
+export class Catalog {
+  /** Makes a catalogue. */
+  constructor() {}
+${members}
+}`);
+
+const indexedSource = service(`/** A named catalogue.
+ * @wren-handle
+ */
+export class Catalog {
+  /** Makes a catalogue. */
+  constructor() {}
+  /** Reads the item named name.
+   * @wren-operator []
+   */
+  lookup(name: string): string { return "item:" + name; }
+  /** Reads a normal method beside the operator. */
+  label(name: string): string { return "label:" + name; }
+}`);
 
 describe("Wren mirrors the TypeScript tree", () => {
   test.each([
@@ -554,6 +589,393 @@ export class Label extends Base {
     expect(() =>
       readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] }),
     ).toThrow('"Base.gone" matches nothing any more');
+  });
+});
+
+describe("subscript operators: @wren-operator []", () => {
+  test("a TS method has a Wren operator name and keeps its TS call target", () => {
+    const parsed = readTags(
+      [{ name: "wren-operator", text: "[]" }],
+      "member",
+      "sdk/catalog.ts: Catalog.lookup",
+    );
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.tags.operator).toBe("[]");
+    const root = fixture({ "sdk/catalog.ts": indexedSource });
+    const ir = readProgram(root, ["sdk/catalog.ts"]);
+    const cls = ir.modules[0]!.classes.find((c) => c.name === "Catalog")!;
+    expect(cls.methods.map((m) => [m.name, m.tsName])).toEqual([
+      ["[]", "lookup"],
+      ["label", "label"],
+    ]);
+    const files = emitProgram(ir);
+    expect(files.get("sdk/wren/generated/catalog/Catalog.ts")).toContain('"[]": method(');
+    expect(files.get("sdk/wren/generated/catalog/host.ts")).toContain(
+      '"[]": (a, _c) => o.lookup(a.name)',
+    );
+    expect(files.get("sdk/wren/generated/catalog/Catalog.ts")).not.toContain('"lookup":');
+  });
+
+  test("@wren-name may rename the index parameter; the host still gets its TS parameter", () => {
+    const root = fixture({
+      "sdk/catalog.ts": catalog(`  /** Reads the item named name.
+   * @wren-operator []
+   * @wren-name key name
+   */
+  lookup(key: string): string { return "item:" + key; }`),
+    });
+    const ir = readProgram(root, ["sdk/catalog.ts"]);
+    const op = ir.modules[0]!.classes.find((c) => c.name === "Catalog")!.methods[0]!;
+    expect([op.name, op.tsName, op.params.map((p) => [p.name, p.tsName])]).toEqual([
+      "[]",
+      "lookup",
+      [["name", "key"]],
+    ]);
+    const files = emitProgram(ir);
+    expect(files.get("sdk/wren/generated/catalog/host.ts")).toContain(
+      '"[]": (a, _c) => o.lookup(a.name)',
+    );
+  });
+
+  // [what, the source, the declaration the diagnostic names, its reason]
+  const tagged = (tags: string, decl: string) => `  /** Reads the item named name.
+${tags
+  .split("\n")
+  .map((t) => `   * ${t}`)
+  .join("\n")}
+   */
+  ${decl}`;
+  const lookup = "lookup(name: string): string { return name; }";
+  test.each([
+    ["no operator", catalog(tagged("@wren-operator", lookup)), "Catalog.lookup", 'takes "[]"'],
+    ["+", catalog(tagged("@wren-operator +", lookup)), "Catalog.lookup", 'got "+"'],
+    ["[]=", catalog(tagged("@wren-operator []=", lookup)), "Catalog.lookup", 'got "[]="'],
+    ["extra words", catalog(tagged("@wren-operator [] x", lookup)), "Catalog.lookup", 'got "[] x"'],
+    [
+      "a duplicate tag",
+      catalog(tagged("@wren-operator []\n@wren-operator []", lookup)),
+      "Catalog.lookup",
+      "is given twice",
+    ],
+    [
+      "a module",
+      `/**
+ * A fixture service.
+ *
+ * @wren-service
+ * @wren-operator []
+ */
+/** Says hi. */
+export function hi(): string { return "hi"; }
+`,
+      "sdk/catalog.ts",
+      "does not apply to a module",
+    ],
+    [
+      "a class",
+      service(`/** A named catalogue.
+ * @wren-handle
+ * @wren-operator []
+ */
+export class Catalog {
+  /** Makes a catalogue. */
+  constructor() {}
+  /** Reads one. */
+  ${lookup}
+}`),
+      "Catalog",
+      "does not apply to a class",
+    ],
+    ["a field", catalog(tagged("@wren-operator []", "count = 1;")), "Catalog.count", "not a field"],
+    [
+      "an accessor",
+      catalog(tagged("@wren-operator []", 'get first(): string { return ""; }')),
+      "Catalog.first",
+      "not an accessor",
+    ],
+    [
+      "a setter",
+      catalog(`  /** The first. */
+  get first(): string { return ""; }
+${tagged("@wren-operator []", "set first(v: string) { void v; }")}`),
+      "Catalog.first",
+      "not an accessor",
+    ],
+    [
+      "a constructor",
+      service(`/** A named catalogue.
+ * @wren-handle
+ */
+export class Catalog {
+${tagged("@wren-operator []", "constructor() {}")}
+  /** Reads one. */
+  ${lookup}
+}`),
+      "Catalog constructor",
+      "not a constructor",
+    ],
+    [
+      "an interface method",
+      service(`/** Something that reads. */
+export interface Reader {
+${tagged("@wren-operator []", "lookup(name: string): string;")}
+}
+/** Opens one. */
+export function open(): Reader { return { lookup: (n) => n }; }`),
+      "Reader.lookup",
+      "not an interface's member",
+    ],
+    [
+      "a module function",
+      service(
+        `${tagged("@wren-operator []", `export function lookup(name: string): string { return name; }`)}`,
+      ),
+      "sdk/catalog.ts: lookup",
+      "not a module function",
+    ],
+    [
+      "a static method",
+      catalog(tagged("@wren-operator []", `static ${lookup}`)),
+      "Catalog.lookup",
+      "not a static method",
+    ],
+    [
+      "no parameter",
+      catalog(tagged("@wren-operator []", 'lookup(): string { return ""; }')),
+      "Catalog.lookup",
+      "exactly one index parameter, not 0",
+    ],
+    [
+      "two parameters",
+      catalog(
+        tagged("@wren-operator []", "lookup(a: string, b: string): string { return a + b; }"),
+      ),
+      "Catalog.lookup",
+      "exactly one index parameter, not 2",
+    ],
+    [
+      "an optional parameter",
+      catalog(tagged("@wren-operator []", 'lookup(name?: string): string { return name ?? ""; }')),
+      "Catalog.lookup",
+      "name is optional",
+    ],
+    [
+      "a defaulted parameter",
+      catalog(tagged("@wren-operator []", 'lookup(name = "x"): string { return name; }')),
+      "Catalog.lookup",
+      "name is optional (or has a default)",
+    ],
+    [
+      "a rest parameter",
+      catalog(
+        tagged(
+          "@wren-operator []",
+          'lookup(...names: string[]): string { return names.join(""); }',
+        ),
+      ),
+      "Catalog.lookup",
+      "the rest parameter names",
+    ],
+    [
+      "a hidden parameter",
+      catalog(
+        tagged(
+          "@wren-operator []\n@wren-hidden name",
+          'lookup(name?: string): string { return name ?? ""; }',
+        ),
+      ),
+      "Catalog.lookup",
+      "name is @wren-hidden",
+    ],
+    [
+      "a context parameter",
+      catalog(
+        tagged(
+          "@wren-operator []",
+          "lookup(signal: AbortSignal): string { return String(signal); }",
+        ),
+      ),
+      "Catalog.lookup",
+      "supplied by the caller's context",
+    ],
+    [
+      "a void result",
+      catalog(tagged("@wren-operator []", "lookup(name: string): void { void name; }")),
+      "Catalog.lookup",
+      "needs a result",
+    ],
+    [
+      "a fluent result",
+      catalog(
+        tagged("@wren-operator []", "lookup(name: string): this { void name; return this; }"),
+      ),
+      "Catalog.lookup",
+      "a fluent method",
+    ],
+    [
+      "a value class",
+      service(`/** A pair.
+ * @wren-value
+ */
+export class Pair {
+  /** Makes one. */
+  constructor(
+    /** Its key. */
+    readonly key: string,
+  ) {}
+${tagged("@wren-operator []", lookup)}
+}`),
+      "Pair.lookup",
+      "not a value class's method",
+    ],
+    [
+      "two subscripts",
+      catalog(`${tagged("@wren-operator []", lookup)}
+${tagged("@wren-operator []", "find(name: string): string { return name; }")}`),
+      "Catalog.find",
+      "already Catalog.lookup's",
+    ],
+    ...(
+      [
+        ["@wren-name read", "the operator is its Wren name"],
+        ["@wren-static", "a subscript is an instance member"],
+        ["@wren-instance", "it is already an instance method"],
+        ["@wren-nowait", "a subscript answers a value"],
+        ["@wren-local", "answered by the host"],
+        ["@wren-hidden not for scripts", "a hidden member has no operator"],
+        ["@wren-reads value", "not a reader"],
+        ["@wren-event Read", "not an event"],
+        ["@wren-design", "not a designer row"],
+        ["@wren-default x", "not a designer row"],
+        ["@wren-slot name a", "not a designer slot"],
+        ["@wren-callback name once", "not a block"],
+      ] as const
+    ).map(
+      ([tag, why]) =>
+        [
+          tag,
+          // Both orders: the tag read after the operator, and before it.
+          catalog(tagged(`${tag}\n@wren-operator []`, lookup)),
+          "Catalog.lookup",
+          why,
+        ] as const,
+    ),
+  ])("refuses @wren-operator on %s", (_what, source, decl, why) => {
+    const found = problems({ "sdk/catalog.ts": source });
+    expect(
+      found.some((p) => p.includes("sdk/catalog.ts") && p.includes(decl) && p.includes(why)),
+    ).toBe(true);
+  });
+
+  test("a generated subscript compiles, dispatches and describes the same member", async () => {
+    const root = fixture({ "sdk/catalog.ts": indexedSource });
+    const files = emitProgram(readProgram(root, ["sdk/catalog.ts"]));
+    for (const [path, text] of files) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    // Generated imports resolve to the real binding machinery, not a test wrapper.
+    symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
+    const { Catalog } = await import(
+      pathToFileURL(join(root, "sdk/wren/generated/catalog/Catalog.ts")).href
+    );
+    const { bindings } = await import(
+      pathToFileURL(join(root, "sdk/wren/generated/catalog/host.ts")).href
+    );
+    expect(lintDescriptor(Catalog)).toEqual([]);
+    expect(bindingSignatures(Catalog).find((s) => s.signature === "[_]")).toMatchObject({
+      display: "[name]",
+      kind: "operator",
+      isStatic: false,
+      wire: "catalog.Catalog.[]",
+      typed: "[name as String] as String",
+    });
+    expect(signaturesMarkdown([Catalog])).toContain("`[_]`");
+    expect(signaturesMarkdown([Catalog])).toContain("`[name as String] as String`");
+    const declaration = classSource(bindingLangClass(Catalog, null)).lines.join("\n");
+    expect(declaration).toContain("[name as String] as String");
+    expect(declaration).not.toContain("lookup(");
+    const source = emitWren([Catalog]);
+    expect(source).toContain("[name] {");
+    expect(source).not.toContain("[](name)");
+    const host = bindHost(bindings);
+    const vm = await createTestVM({ stdlib: true, library: source, methods: host.methods });
+    try {
+      expect(
+        await vm.interpret(
+          'var catalog = Catalog.new()\nSystem.print(catalog["milk"])\nSystem.print(catalog.label("milk"))',
+        ),
+      ).toBe(0);
+      expect(vm.output()).toBe("item:milk\nlabel:milk\n");
+      expect(await vm.interpret("catalog[42]")).toBe(2);
+      expect(vm.errors().some((e) => e.message.includes("Expected 'String' argument"))).toBe(true);
+    } finally {
+      vm.dispose();
+      host.dispose();
+    }
+
+    // The editor reads the same generated descriptor.
+    const library = await loadWrenLibrary((path) => Bun.file(join(REPO, path)).text(), {});
+    const fixtureLibrary = {
+      ...library,
+      classes: new Map([...library.classes, ["Catalog", bindingLangClass(Catalog, null)]]),
+    };
+    const editorSource = 'var catalog = Catalog.new()\ncatalog["milk"].trim()\n';
+    const editor = createWrenLanguageService({
+      library: () => fixtureLibrary,
+      provider: { units: () => [{ id: "main", source: editorSource }] },
+    });
+    expect(editor.hover("main", 'catalog["milk"]', { line: 2, col: 9 })?.text).toContain(
+      "[name as String] as String",
+    );
+    expect(
+      completionMembersAt(editor.completionScope("main"), ["catalog", "[]"], 2)?.map((m) => m.name),
+    ).toContain("trim");
+    const indexedHelp = editor.signatureHelp("main", { line: 2, col: 9 });
+    expect(indexedHelp).not.toBeNull();
+    expect(indexedHelp!.activeParameter).toBe(0);
+    const signature = indexedHelp!.signatures[indexedHelp!.active]!;
+    expect(signature.label).toBe("Catalog.[name as String] as String");
+    expect(signature.parameters.map((p) => signature.label.slice(p.start, p.end))).toEqual([
+      "name as String",
+    ]);
+  }, 60_000);
+
+  test("a conflict is found whatever the tags' order", () => {
+    for (const order of [
+      ["wren-static", "wren-operator"],
+      ["wren-operator", "wren-static"],
+    ]) {
+      const { errors } = readTags(
+        order.map((name) => ({ name, text: name === "wren-operator" ? "[]" : "" })),
+        "member",
+        "sdk/catalog.ts: Catalog.lookup",
+      );
+      expect(errors).toEqual([
+        "sdk/catalog.ts: Catalog.lookup: @wren-operator [] cannot be combined with @wren-static: a subscript is an instance member.",
+      ]);
+    }
+  });
+});
+
+describe("generated class names are global", () => {
+  test("two modules may not generate classes with one name", () => {
+    const handle = (doc: string) =>
+      service(`/** ${doc}
+ * @wren-handle
+ */
+export class Run {
+  /** Makes one. */
+  constructor() {}
+  /** Its text. */
+  text(): string { return ""; }
+}`);
+    expect(problems({ "sdk/a.ts": handle("A run."), "sdk/b.ts": handle("Another run.") })).toEqual([
+      expect.stringContaining("Run"),
+    ]);
+    expect(
+      problems({ "sdk/a.ts": handle("A run."), "sdk/b.ts": handle("Another run.") })[0],
+    ).toMatch(/sdk\/b\.ts.*Run.*already.*sdk\/a\.ts|sdk\/a\.ts.*Run.*already.*sdk\/b\.ts/);
   });
 });
 

@@ -16,7 +16,7 @@ const sha256 = Object.fromEntries(
 );
 const expected = {
   "canvaskit.cjs": "2ba647a6dc5186f874b2e9805e020a069f75b7f34f8811f1082c74b40084547d",
-  "canvaskit.wasm": "7e083c5886084b2c2e5ce3b9bcbf777c1e55532f5b91f44335ae55178fc5b328",
+  "canvaskit.wasm": "abbba9b1a8014cc66962e8d1a6727b0a730a5e37482f653c03d3cd4e591a491a",
   "canvaskit.d.cts": "383ed3802fc692e793c698a097e6b4a7d5148730afb786c38dff9e5dfd70d102",
   LICENSE: "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
 };

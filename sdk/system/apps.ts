@@ -83,6 +83,9 @@ export const unregisterTrayIcon: AppRuntime["unregisterTrayIcon"] = (...args) =>
 export const quitApp: AppRuntime["quitApp"] = (...args) => currentRuntime().quitApp(...args);
 export const maybeQuit: AppRuntime["maybeQuit"] = (...args) => currentRuntime().maybeQuit(...args);
 export const killApp: AppRuntime["killApp"] = (...args) => currentRuntime().killApp(...args);
+/** Ends an app whose source is leaving with the desktop: no prompts, but its
+ *  onQuit is awaited before its windows go (a document's last save lands). */
+export const retireApp: AppRuntime["retireApp"] = (...args) => currentRuntime().retireApp(...args);
 export const replaceAppModuleForDevelopment: AppRuntime["replaceAppModuleForDevelopment"] = (
   ...args
 ) => currentRuntime().replaceAppModuleForDevelopment(...args);

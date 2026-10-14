@@ -154,6 +154,39 @@ test("a host without system fonts resolves its bound document families to bundle
     fonts.dispose();
   }
   expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("disposed");
+
+  // Every Liberation file decodes and draws Latin on its own (registering a
+  // style file under an existing family cannot be checked by the count)...
+  for (const face of Object.values(DOCUMENT_FONT_FACES)) {
+    for (const file of assets.faces[face.id] as readonly ArrayBuffer[]) {
+      const missing: number[] = [];
+      const single = new SkiaText(
+        kit,
+        { faces: { one: file }, stacks: { ui: ["one"] } },
+        { missingGlyphs: ({ codePoint }) => missing.push(codePoint) },
+      );
+      try {
+        expect(single.measure("Hamburgefonstiv", { family: "ui", size: 16 }).width).toBeGreaterThan(
+          0,
+        );
+        expect(missing).toEqual([]);
+      } finally {
+        single.dispose();
+      }
+    }
+  }
+  // ...and a bold run in the proportional families draws the bold cut,
+  // whose advances differ (a synthesized bold keeps the regular advances).
+  const text = new SkiaText(kit, assets);
+  try {
+    for (const face of [DOCUMENT_FONT_FACES.serif, DOCUMENT_FONT_FACES.sans]) {
+      const style = { family: "ui", fontFamilies: [face.id], size: 32 } as const;
+      const regular = text.measure("Hamburgefonstiv", style).width;
+      expect(text.measure("Hamburgefonstiv", { ...style, weight: "bold" }).width).not.toBe(regular);
+    }
+  } finally {
+    text.dispose();
+  }
 });
 
 test("document family stacks are validated like role stacks", () => {

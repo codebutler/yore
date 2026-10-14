@@ -135,9 +135,10 @@ made of faces the DOM already serves from `fonts.css`:
   subsets, as the DOM's `'Instrument Serif',serif`.
 - `workbench` — Workbench's latin subset (`gf-25`), as the DOM's
   `'Workbench',monospace`. Its math and symbols subsets (`gf-23`, `gf-24`)
-  hold no glyph inside their own unicode-ranges (only Latin and a few
-  punctuation marks the latin subset also has), so the DOM never draws from
-  them and the Skia stack leaves them out.
+  carry almost nothing inside their own unicode-ranges — the symbols subset
+  nothing, the math subset only U+2074 (⁴); the rest is Latin the latin
+  subset already has — so the Skia stack leaves them out, and a superscript
+  four in Workbench falls back to the symbol faces.
 - `chat` and `prose` — Cairo's latin (`gf-05`), latin-ext (`gf-04`) and
   arabic (`gf-03`) subsets. Cairo is variable (`wght`), the one file serving
   the DOM's 400, 500 and 600, so the paragraph's `wght` variation picks the

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
+  configureCoreMonoFont,
   DOCUMENT_FONT_FACES,
   DOCUMENT_FONT_FAMILIES,
   loadCoreFontAssets,
@@ -11,6 +12,7 @@ import {
   MONO_FONT_STACK,
   type BundledFontFace,
 } from "./font-assets.ts";
+import { parseMonoFontId } from "./mono-font-options.ts";
 import { NATIVE_FONT_ROLES } from "./renderer/native-font-collection.ts";
 
 const files = (face: BundledFontFace) => [face.path, ...(face.styles ?? [])];
@@ -42,8 +44,8 @@ test("core and document font bytes match the inspected provenance record", () =>
     for (const path of files(asset)) {
       const record = metadata.find((entry) => entry.path === path);
       expect(record).toBeDefined();
-      // A variable font's name 1 is its default instance ("Monaspace Krypton
-      // Var ExLight"); its typographic family (16) is the family proper.
+      // A variable font's name 1 can be its default instance; its typographic
+      // family (16) is the family proper.
       expect(record!.names["16"] ?? record!.names["1"]).toStartWith(asset.family);
       const bytes = readFileSync(new URL(`../../${path}`, import.meta.url));
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(record!.sha256);
@@ -87,7 +89,7 @@ test("core roles expose explicit ordered fallback stacks", () => {
     "core-noto-symbols-2",
   ]);
   expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual([
-    "core-monaspace-krypton",
+    "core-iosevka-term-slab",
     "core-noto-symbols",
   ]);
   expect(CORE_FONT_ASSETS.display.map(({ id }) => id)).toEqual([
@@ -117,4 +119,17 @@ test("native host readiness reads role stacks and rejects an unregistered role",
 test("the CSS --font-mono token spells MONO_FONT_STACK", () => {
   const tokens = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
   expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
+});
+
+test("the selected system face changes both native roles and the DOM/terminal stack", () => {
+  const tokens = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
+  try {
+    configureCoreMonoFont("krypton");
+    expect(CORE_FONT_ASSETS.mono[0].id).toBe("core-monaspace-krypton");
+    expect(CORE_FONT_ASSETS.code[0].id).toBe("core-monaspace-krypton");
+    expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
+    expect(parseMonoFontId("unknown")).toBe("iosevka");
+  } finally {
+    configureCoreMonoFont("iosevka");
+  }
 });

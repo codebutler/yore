@@ -9,6 +9,13 @@ and window placement.
   body text follow the chosen hue. **Blue** is the default (the original
   look). The choice persists in this browser and applies immediately.
 
+## Typography
+
+- **Monospace** — choose Iosevka Term Slab or Monaspace Krypton for terminals,
+  code editors, consoles, tables, and code blocks. The choice persists in this
+  browser. Changing it restarts the desktop so terminals and other renderers
+  measure the new font consistently.
+
 ## Window effects
 
 Wobbly windows, Genie minimize, and close effects need html-in-canvas

@@ -21,6 +21,10 @@ const files = new Map([
   [`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`, Buffer.from("ui")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`, Buffer.from("technical")],
   [`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`, Buffer.from("krypton")],
+  [
+    `${bundle}/Contents/Resources/assets/fonts/IosevkaTermSlab-Regular.woff2`,
+    Buffer.from("iosevka"),
+  ],
   [`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`, Buffer.from("mono")],
   [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`, Buffer.from("display")],
   [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols2-Regular.ttf`, Buffer.from("mac")],
@@ -51,6 +55,9 @@ function packageRecord(overrides = {}) {
         "MonaspaceKryptonVar.woff2": digest(
           files.get(`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`),
         ),
+        "IosevkaTermSlab-Regular.woff2": digest(
+          files.get(`${bundle}/Contents/Resources/assets/fonts/IosevkaTermSlab-Regular.woff2`),
+        ),
         "gf-19.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`)),
         "gf-22.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`)),
         "gf-02.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`)),
@@ -76,7 +83,7 @@ function packageRecord(overrides = {}) {
 describe("native desktop package record", () => {
   test("rejects a bundle missing the current system monospace face", () => {
     const value = packageRecord();
-    delete value.hashes.fonts["MonaspaceKryptonVar.woff2"];
+    delete value.hashes.fonts["IosevkaTermSlab-Regular.woff2"];
     expect(() => validateNativeDesktopPackageRecord(value)).toThrow(
       "font hash inventory is incomplete",
     );

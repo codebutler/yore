@@ -9,7 +9,7 @@ function project() {
 }
 
 describe("Run Tests' Output lines", () => {
-  test("a pass and a skip are info lines with ✓ and –, the path joined, no place", () => {
+  test("a pass and a skip are info lines with the pass and skip marks, the path joined, no place", () => {
     const p = project();
     expect(
       testResultLine(p, { file: "t_1", path: ["Score", "adds"], status: "pass", ms: 3.4 }),
@@ -25,7 +25,7 @@ describe("Run Tests' Output lines", () => {
     });
   });
 
-  test("a failure is an error line with ✗, its message indented under it, and its place", () => {
+  test("a failure is an error line with the fail mark, its message indented under it, and its place", () => {
     const line = testResultLine(project(), {
       file: "t_1",
       path: ["Score", "a tetris"],

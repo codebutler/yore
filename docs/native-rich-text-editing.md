@@ -4219,10 +4219,14 @@ offset so it fails once the patch lands.
   print through the renderer command (792×612; text at the 0.4in margin).
 - **Compared** with browser Page's print (`docs/repros/page-print.mjs` then
   `docs/repros/print-to-pdf.ts`, which honours `@page`): same margins (54pt),
-  same page count, same line breaks. Found: **browser Page prints 0.933×
-  small** (672/720 — Chrome shrinks it to fit as if it were 720px wide, the
-  window's width, though nothing measures wider than the page under print
-  emulation); native prints at the print CSS's 12pt. Not fixed yet (box 6).
+  same page count, same line breaks, same 12pt type. Browser Page used to
+  print 0.933× small (672/720): the rich-text editor's OS input receiver
+  layer (`rich-text-input.ts`) is absolutely placed with the viewport's
+  on-screen pixel width, so inside the printed subtree it overflowed the
+  page and Chrome shrank the whole print to fit. It now carries
+  `PRINT_HIDDEN_CLASS`, which both print sheets hide. Print emulation hid
+  it: the layer is re-measured on resize, so at an emulated 672px viewport
+  it was 672px wide too, and an absolute box adds no min-content width.
 - **Gaps:** the print view is laid out for the printer chosen when the panel
   opens; a later paper change in the panel keeps the first imageable area.
   The pages are 2x raster images (vector PDF needs Skia's PDF backend, which

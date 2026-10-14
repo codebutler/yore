@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   PRINT_DOC_CLASS,
+  PRINT_HIDDEN_CLASS,
   PRINT_PATH_CLASS,
   PRINT_TARGET_CLASS,
   printPageCss,
@@ -86,6 +87,15 @@ describe("the subtree mask", () => {
   test("the shadow sheet also masks a shadow root's own top-level children", () => {
     // Their parent in the flattened tree is the HOST, which is marked outside.
     expect(shadow).toContain(`:host(.${PRINT_PATH_CLASS}) > *:not(.${PRINT_PATH_CLASS})`);
+  });
+
+  test("renderer machinery inside the target never prints", () => {
+    // A text field's input receiver keeps its on-screen pixel width; printed,
+    // it overflowed the page and Chrome shrank Page's print to 0.933×.
+    expect(doc).toContain(
+      `html.${PRINT_DOC_CLASS} .${PRINT_HIDDEN_CLASS} { display: none !important; }`,
+    );
+    expect(shadow).toContain(`.${PRINT_HIDDEN_CLASS} { display: none !important; }`);
   });
 
   test("every rule is inside @media print, so screen rendering never changes", () => {

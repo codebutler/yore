@@ -1,0 +1,20 @@
+sdk/platform/renderer/skia-rich-profile.ts
+  s_3a0b4a77d4a2ec::t_d176dc24ebb2f0 489-492,504-505,508-510
+  s_3a0b4a77d4a2ec::t_1a038c4d67ee4c 664-666,670-671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5172c3512d3480a3b92544f6d93ee22dc4b894d",
+  "prompts": {},
+  "sessions": {
+    "s_3a0b4a77d4a2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc53e83d-f649-4c21-b0e0-a0753f5113aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

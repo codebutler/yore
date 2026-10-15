@@ -29,6 +29,8 @@ import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
 import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
+import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
 import {
   createNav,
   createTreeStore,
@@ -180,9 +182,14 @@ export async function openFiler(
             .h(150)
         : null;
     const excerpt =
-      typeof entry.body === "string" && (entry.type === "note" || entry.type === "page")
+      typeof entry.body === "string" && entry.type === "note"
         ? entry.body.slice(0, 600)
-        : null;
+        : typeof entry.body === "string" && entry.type === "page"
+          ? richTextDocumentExcerpt(
+              entry.body,
+              richTextDocumentPolicy(() => false),
+            )
+          : null;
     const rows = [
       ["Kind", entry.type ?? "File"],
       ["Location", entry.path ?? paths[0]!],

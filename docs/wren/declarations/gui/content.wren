@@ -651,9 +651,6 @@ class RichTextEditor is Widget {
   // host.
   checkpointStandaloneHtml() as String
 
-  // Await a plain-data tree snapshot for structured export.
-  checkpointNodes() as List(of RichTextHtmlNode)
-
   // Capture the accepted shared document tree for renderer-neutral export.
   checkpointTree() as RichTextTreeNode
 
@@ -695,9 +692,6 @@ class RichTextEditor is Widget {
 
   // How many characters the text has (the positions a range counts in).
   length() as Num
-
-  // The content's HTML as a tree of nodes (for an exporter that walks it).
-  getNodes() as List(of RichTextHtmlNode)
 
   // The selection now, or null when the editor has none.
   selection() as RichTextSelection or Null
@@ -1312,33 +1306,6 @@ class ConsoleEntry(of T as Console) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
-}
-
-// One node of the content's HTML, as plain data (`getNodes`).
-class RichTextHtmlNode {
-  // The node's kind: 1 an element, 3 text.
-  nodeType as Num
-
-  // A text node's text (null for an element).
-  nodeValue as String or Null
-
-  // An element's tag (`P`, `STRONG`…).
-  tagName as String
-
-  // All the text inside it.
-  textContent as String
-
-  // Its children, text nodes included.
-  childNodes as List(of RichTextHtmlNode)
-
-  // Its element children.
-  children as List(of RichTextHtmlNode)
-
-  // Its attributes, by name.
-  attrs as Map(of String, String)
-
-  // Its HTML, itself included.
-  outerHTML as String
 }
 
 // Admitted document tree shared by editing workers and host projections. HTML

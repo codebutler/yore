@@ -14,7 +14,6 @@ import type {
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
-  RichTextHtmlNode,
   RichTextLinkInfo,
   RichTextPasteSample,
   RichTextPasteVerdict,
@@ -131,14 +130,6 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Await a plain-data tree snapshot for structured export. */
-  async checkpointNodes(): Promise<readonly RichTextHtmlNode[]> {
-    const result = this.#result({ type: "checkpoint-nodes" });
-    if (result.type !== "nodes-task")
-      throw new Error("renderer returned no rich-text node checkpoint");
-    return result.value;
-  }
-
   /** Capture the accepted shared document tree for renderer-neutral export. */
   async checkpointTree(): Promise<RichTextTreeNode> {
     const result = this.#result({ type: "checkpoint-tree" });
@@ -226,13 +217,6 @@ export class RichTextEditor extends Widget {
   length(): number {
     const result = this.#result({ type: "read-length" });
     if (result.type !== "number") throw new Error("renderer returned no rich-text length");
-    return result.value;
-  }
-
-  /** The content's HTML as a tree of nodes (for an exporter that walks it). */
-  getNodes(): readonly RichTextHtmlNode[] {
-    const result = this.#result({ type: "read-nodes" });
-    if (result.type !== "nodes") throw new Error("renderer returned no rich-text nodes");
     return result.value;
   }
 

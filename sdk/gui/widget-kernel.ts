@@ -1979,7 +1979,12 @@ export class WidgetNode {
       handlers = { capture: [], bubble: [] };
       this.#handlers.set(type, handlers);
       const interaction = interactionFor(type);
-      this.interactions({ [interaction]: true });
+      // A widget that handles drags owns the press, so a drag-anywhere or
+      // titlebar-less window must not move from it too: it blocks the frame
+      // drag exactly as `noDrag()` and the pointer-owning controls do.
+      this.interactions(
+        type === "drag" ? { [interaction]: true, dragBlock: true } : { [interaction]: true },
+      );
     }
     handlers[phase].push(handler as WidgetEventHandler);
     return this;

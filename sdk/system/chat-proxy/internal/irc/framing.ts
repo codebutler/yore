@@ -40,12 +40,20 @@ export function parseIrcLine(line: string): IrcMessage {
   return { raw, prefix, command, params: parts };
 }
 
-export function formatIrcLine(command: string, params: string[] = [], prefix?: string): string {
+export function formatIrcLine(
+  command: string,
+  params: string[] = [],
+  prefix?: string,
+  forceTrailing = false,
+): string {
   let out = prefix ? `:${prefix} ` : "";
   out += command;
   for (let i = 0; i < params.length; i++) {
     const p = params[i]!;
-    if (i === params.length - 1 && (p.includes(" ") || p.startsWith(":") || p === "")) {
+    if (
+      i === params.length - 1 &&
+      (forceTrailing || p.includes(" ") || p.startsWith(":") || p === "")
+    ) {
       out += " :" + p;
     } else {
       out += " " + p;
@@ -54,8 +62,13 @@ export function formatIrcLine(command: string, params: string[] = [], prefix?: s
   return out;
 }
 
-export function encodeIrcLine(command: string, params?: string[], prefix?: string): Uint8Array {
-  return enc.encode(formatIrcLine(command, params || [], prefix) + "\r\n");
+export function encodeIrcLine(
+  command: string,
+  params?: string[],
+  prefix?: string,
+  forceTrailing = false,
+): Uint8Array {
+  return enc.encode(formatIrcLine(command, params || [], prefix, forceTrailing) + "\r\n");
 }
 
 /** Incremental CRLF line splitter. */

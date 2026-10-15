@@ -7,6 +7,8 @@ import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // inside this capability host.
 
 import type { KeyInputContext } from "./keyboard.ts";
+import type { DesktopPointerSample } from "./input-contract.ts";
+export type { DesktopPointerSample } from "./input-contract.ts";
 
 export type Dispose = () => void;
 
@@ -86,6 +88,8 @@ export type RawInputSample =
       readonly sample: DesktopPointerSample;
       readonly movementX: number;
       readonly movementY: number;
+      preventDefault?(): void;
+      consume?(): void;
     }
   | { readonly type: "wheel" }
   | { readonly type: "touch-start" }
@@ -101,23 +105,6 @@ export type RawInputSample =
 export interface InputObservers {
   onInput(callback: (sample: RawInputSample) => void): Dispose;
   isAppInputCaptured(): boolean;
-}
-
-/** One pointer press, release or move anywhere on the desktop. */
-export interface DesktopPointerSample {
-  readonly phase: "down" | "move" | "up";
-  /** The button that went down or up (0 left, 1 middle, 2 right); -1 for a move. */
-  readonly button: number;
-  /** The buttons held, as bits (1 left, 2 right, 4 middle). */
-  readonly buttons: number;
-  readonly x: number;
-  readonly y: number;
-  /** Over a window, the taskbar, an icon or a control, not the bare desktop. */
-  readonly overChrome: boolean;
-  readonly shift: boolean;
-  readonly ctrl: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
 }
 
 /** A right click on the bare desktop (not over a window, the taskbar, an
@@ -364,7 +351,8 @@ export function onUserActivity(handler: () => void): Dispose {
 export function onIdleResetActivity(handler: () => void): Dispose {
   return observe((input) => {
     if (
-      (input.type === "pointer" && input.sample.phase !== "up") ||
+      (input.type === "pointer" &&
+        (input.sample.phase === "down" || input.sample.phase === "move")) ||
       input.type === "wheel" ||
       input.type === "touch-start" ||
       (input.type === "key" && input.sample.kind === "down")
@@ -413,14 +401,24 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
   };
 }
 
-/** Observe the pointer anywhere on the desktop: what an interactive
- *  wallpaper watches through sdk/system/screen.ts's onPointer. Passive
- *  capture listeners: nothing is taken from the windows, icons and taskbar
- *  beneath. */
-export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {
+/** Observe the pointer anywhere on the desktop. Passive Screen.onPointer
+ *  leaves host routing intact; a platform subscriber can synchronously
+ *  suppress a default gesture or consume a transition. */
+export function onDesktopPointer(
+  fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+): Dispose {
   return observe((input) => {
-    if (input.type === "pointer") fn(input.sample);
+    if (input.type !== "pointer") return;
+    const disposition = fn(input.sample);
+    if (disposition === "consume") input.consume?.();
+    else if (disposition === "prevent-default") input.preventDefault?.();
   });
+}
+
+/** The UI environment's synchronous desktop pointer capability. Browser and
+ * native hosts share the same admission and disposition path. */
+export function desktopPointerActionService() {
+  return { subscribe: onDesktopPointer };
 }
 
 /** Take right clicks on the bare desktop: fn hears each, and the desktop's

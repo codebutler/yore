@@ -4,6 +4,7 @@ import { DomUiScheduler } from "../dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "../browser-keyboard-composition.ts";
 import { openLink } from "../../link-opener.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";
+import { desktopPointerActionService } from "../../input.ts";
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -142,6 +143,7 @@ export function createBrowserUiServices(
         read: () => pointerAt,
         coarse: () => view.matchMedia("(pointer: coarse)").matches,
       },
+      pointerAction: desktopPointerActionService(),
       fonts: {
         ready: async (families) => {
           assertLive();

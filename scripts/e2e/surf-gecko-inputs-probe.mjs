@@ -303,7 +303,12 @@ try {
         .catch(error=>String(error)).then(result=>window.uploadResult=result);
       return true;
     })()`);
-    await until(guestSource("window.uploadResult==='ok'"), 30000);
+    await until(guestSource("window.uploadResult!=='pending'"), 30000);
+    check(
+      "folder form POST succeeds",
+      guest("window.uploadResult") === "ok",
+      guest("window.uploadResult"),
+    );
     const receivedTree = JSON.parse(readFileSync(uploadReport, "utf8")).sort((a, b) =>
       a.name.localeCompare(b.name),
     );

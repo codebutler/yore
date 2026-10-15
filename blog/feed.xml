@@ -5,7 +5,20 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-15T02:32:15Z</updated>
+  <updated>2026-10-15T02:45:44Z</updated>
+  <entry>
+    <title>An app link should not erase the page</title>
+    <id>2026-10-15-surf-app-links-keep-the-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-15-surf-app-links-keep-the-page.md"/>
+    <published>2026-10-15T02:45:44Z</published>
+    <updated>2026-10-15T02:45:44Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="navigation"/>
+    <summary>Routing app-scheme links from Surf pages through the host while preserving the document, its address, and its history.</summary>
+    <content type="text/markdown" src="2026-10-15-surf-app-links-keep-the-page.md"/>
+  </entry>
   <entry>
     <title>The media menu belongs to the desktop</title>
     <id>2026-10-15-media-controls-saved-to-yorefs</id>

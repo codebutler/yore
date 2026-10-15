@@ -5212,8 +5212,8 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `getScene()` → `gui/vector.VectorCanvas.getScene` — `getScene() as VectorCanvasState`. The scene showing.
 - `measureNode(_)` → `gui/vector.VectorCanvas.measureNode` — `measureNode(key as String) as VectorCanvasBounds or Null`. Where the shape with this key is drawn, in scene units (null: no such shape, or not shown).
 - `exportSvg()` → `gui/vector.VectorCanvas.exportSvg` — `exportSvg() as String`. The artwork as an SVG document (theme colours written as they paint now).
-- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
-- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
+- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.

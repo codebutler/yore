@@ -273,6 +273,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
   // events carry both fromId/toId (same inode) for legacy bandaid code.
   function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
+    // A blob-backed image can be overwritten at the same inode. Revoke its
+    // cached URL before observers request the new version.
+    if (extra.id) {
+      const cached = liveUrls.get(extra.id);
+      if (cached) {
+        if (cached.timer) clearTimeout(cached.timer);
+        URL.revokeObjectURL(cached.url);
+        liveUrls.delete(extra.id);
+      }
+    }
     for (const s of subscribers) {
       if (path.startsWith(s.prefix)) {
         try {

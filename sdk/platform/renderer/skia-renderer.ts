@@ -2671,17 +2671,17 @@ export class SkiaWidgetRenderer
             type: "vector-canvas-measure",
             bounds: tree.painter.vector.measure(scene, action.key),
           };
-        let dataUrl: Promise<string>;
+        let bytes: Promise<Uint8Array>;
         try {
-          dataUrl = Promise.resolve(
+          bytes = Promise.resolve(
             tree.painter.vector.rasterize(scene, action.scale, action.region, (error) =>
               tree.painter.vectorTextFailed(command.id, error),
             ),
           );
         } catch (error) {
-          dataUrl = Promise.reject(error);
+          bytes = Promise.reject(error);
         }
-        return { type: "vector-canvas-png", dataUrl };
+        return { type: "vector-canvas-png", bytes };
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };

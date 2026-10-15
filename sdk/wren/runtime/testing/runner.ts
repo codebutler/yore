@@ -48,13 +48,13 @@ import { createVM } from "../../index.ts";
 import type { ServiceBinding } from "../../bindings/define.ts";
 import type {
   WrenDebugAction,
+  WrenDebugger,
   WrenDebugPause,
   WrenDebugVariable,
   WrenEvaluation,
   WrenValueRef,
   WrenVM,
 } from "../../types.ts";
-import type { WrenDebugger } from "../../types.ts";
 import type { RunFrame, RunPause } from "../runtime.ts";
 import {
   preludeForms,
@@ -73,6 +73,7 @@ import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, DEFAULT_RANDOM_SEED, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramDebug, type ProgramHost } from "./program-host.ts";
+import { ProgramFailure } from "./program-failure.ts";
 import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
 import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
@@ -186,7 +187,7 @@ export interface TestRunHandle {
  *  test file is the VM's user source, so its frames are that file's lines;
  *  everything else — the stdlib, the project compiled as library lines,
  *  wren-testie — is library code. */
-export function testPause(p: WrenDebugPause, file: string): RunPause {
+function testPause(p: WrenDebugPause, file: string): RunPause {
   const frames = p.frames.map(
     (f, index): RunFrame => ({
       index,
@@ -206,6 +207,22 @@ export function testPause(p: WrenDebugPause, file: string): RunPause {
     frames,
     globals: p.globals,
   };
+}
+
+/** The longest error message a debugger stop reports, in UTF-8 bytes: the
+ *  engine keeps it in a 512-byte buffer (vendor/wren/wren_host.c, Debug's
+ *  `error`), so a longer one arrives cut short. */
+const ERROR_STOP_BYTES = 511;
+
+/** Whether an error stop's message is `failure`'s: the same text, or — when
+ *  it filled the engine's buffer — the start of it. Never an empty message. */
+function isEcho(stopped: string | undefined, failure: string): boolean {
+  if (!stopped) return false;
+  if (stopped === failure) return true;
+  // A cut may drop a split character's last bytes, so allow a few short.
+  return (
+    new TextEncoder().encode(stopped).length >= ERROR_STOP_BYTES - 3 && failure.startsWith(stopped)
+  );
 }
 
 /** One `onError` record: 0 compile, 1 runtime message, 2 stack frame. */
@@ -293,7 +310,8 @@ interface TestScope {
   readonly snapshots: readonly SnapshotEntry[];
   /** End the program it booted (or is booting); idempotent. */
   dispose(): Promise<void>;
-  /** Debug: the program's breakpoints changed (applied once it has booted). */
+  /** Debug: the program's breakpoints changed (its program reads them when
+   *  it compiles, and takes edits from then on). */
   setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
 }
 
@@ -302,6 +320,9 @@ interface Stop {
   readonly pause: RunPause;
   readonly debugger: WrenDebugger;
   readonly vm: "test" | "program";
+  /** A program stop: the pause the program host reported (the identity a
+   *  ProgramFailure carries); `pause` is it with the waiting test added. */
+  readonly origin?: RunPause;
 }
 
 export function runTests(opts: RunTestsOptions): TestRunHandle {
@@ -322,10 +343,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   const breakpoints = new Map(opts.debug?.breakpoints ?? []);
   let debugVM: { vm: WrenVM; file: string } | null = null;
   let stoppedAt: Stop | null = null;
-  /** A program error stop was resumed: its message. The driver call it
-   *  failed then fails in the test VM, whose error stop for it is passed
-   *  over (the sheet was already shown); any other stop forgets it. */
-  let continuedError: string | null = null;
+  /** Program error stops that were resumed: their sheet has been shown. */
+  const shownErrors = new WeakSet<RunPause>();
+  /** The message of a test-VM host call that just failed with one of those
+   *  errors (a ProgramFailure whose `stop` is in `shownErrors`): the test
+   *  VM's error stop with exactly this message is that failure seen again,
+   *  and is passed over. Forgotten at the next stop, the next failed call
+   *  and the end of the interpret, so a test that catches the failure
+   *  (`Fiber.try`) and then fails otherwise still stops. */
+  let echo: string | null = null;
   let holdBackstop: (() => void) | null = null;
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
@@ -503,18 +529,23 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
       ...(opts.debug
         ? {
+            onCallFailed: (_member: string, error: unknown, message: string) => {
+              echo =
+                error instanceof ProgramFailure &&
+                error.stop !== null &&
+                shownErrors.has(error.stop) &&
+                message !== ""
+                  ? message
+                  : null;
+            },
             debug: {
               stopOnErrors: true,
               onPause: (raw: WrenDebugPause) => {
                 const d = debugVM?.vm.debugger;
                 if (!d) return;
-                const swallowed = continuedError;
-                continuedError = null;
-                if (
-                  swallowed !== null &&
-                  raw.reason === "error" &&
-                  (raw.message ?? "").includes(swallowed)
-                ) {
+                const seen = echo;
+                echo = null;
+                if (seen !== null && raw.reason === "error" && isEcho(raw.message, seen)) {
                   d.resume("continue");
                   return;
                 }
@@ -588,6 +619,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       interpreting = false;
       holdBackstop = rearmBackstop = null;
       stoppedAt = null;
+      echo = null;
       wake = null;
       if (outcome.kind === "timeout" || outcome.kind === "stopped") vm.dispose().catch(() => {});
       return outcome;
@@ -860,14 +892,17 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(opts.debug
           ? {
               debug: {
-                breakpoints: new Map(breakpoints),
-                onPause: (pause: RunPause, d: ProgramDebug) => {
+                breakpoints: () => new Map(breakpoints),
+                ready: (d: ProgramDebug) => {
                   control = d;
-                  continuedError = null;
+                },
+                onPause: (pause: RunPause, d: ProgramDebug) => {
+                  echo = null;
                   enterStop({
                     pause: { ...pause, waiting: label },
                     debugger: d.debugger,
                     vm: "program",
+                    origin: pause,
                   });
                 },
               },
@@ -956,11 +991,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       context,
       snapshots,
       setBreakpoints(byUnit) {
+        // From its debugger's start on (before any of its code runs);
+        // a program not yet that far reads them when it compiles.
         control?.setBreakpoints(byUnit);
-        void booting?.then(
-          (host) => host.debug?.setBreakpoints(byUnit),
-          () => {},
-        );
       },
       dispose() {
         lifetime.abort();
@@ -995,8 +1028,22 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     return compile ? compile.line : null;
   }
 
-  /** A VM stopped (debug): the backstop waits, and the caller hears it. */
+  /** A VM stopped (debug): the backstop waits, and the caller hears it.
+   *  At most one VM is ever stopped (the program runs only while the test
+   *  VM waits on it, and the reverse). A second stop breaks that: it is
+   *  reported as a problem and let go at once, never put in place of the
+   *  first, which would leave that VM stopped with nothing to resume it. */
   function enterStop(stop: Stop): void {
+    const held = stoppedAt;
+    if (held) {
+      const message =
+        `Debug Test: the ${stop.vm} VM stopped at line ${stop.pause.line} while the ` +
+        `${held.vm} VM was already stopped; it was continued without stopping.`;
+      console.error(`[wrench-tests] ${message}`);
+      problem({ file: null, line: null, message });
+      stop.debugger.resume("continue");
+      return;
+    }
     holdBackstop?.();
     stoppedAt = stop;
     if (!stopped) opts.debug?.onPause(stop.pause);
@@ -1010,8 +1057,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           stoppedAt = null;
           // The program's error unwinds now and fails the driver call: the
           // test VM's own stop for that failure is not a second sheet.
-          if (stop.vm === "program" && stop.pause.reason === "error")
-            continuedError = stop.pause.message ?? "";
+          if (stop.origin && stop.pause.reason === "error") shownErrors.add(stop.origin);
           stop.debugger.resume(action);
           rearmBackstop?.();
         },

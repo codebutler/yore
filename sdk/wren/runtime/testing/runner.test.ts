@@ -1871,15 +1871,19 @@ Testie.test("A") {|it|
     breakpoints: [string, number[]][];
     filter?: string;
     timeoutMs?: number;
+    project?: ProjectDoc;
+    code?: string;
     onStop(pause: RunPause, handle: ReturnType<typeof runTests>, seen: Seen[]): void;
   }) {
     const seen: Seen[] = [];
     const results: TestResult[] = [];
     const output: string[] = [];
+    const problems: string[] = [];
     let handle!: ReturnType<typeof runTests>;
     handle = runTests({
-      project: debugProject(),
-      files: [{ id: "t_1", name: "T", code: TEST }],
+      project: opts.project ?? debugProject(),
+      files: [{ id: "t_1", name: "T", code: opts.code ?? TEST }],
+      onProblem: (p) => problems.push(p.message),
       ...(opts.filter ? { filter: { file: "t_1", path: ["A", opts.filter] } } : {}),
       ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
       onResult: (r) => results.push(r),
@@ -1901,7 +1905,7 @@ Testie.test("A") {|it|
         },
       },
     });
-    return { handle, seen, results, output };
+    return { handle, seen, results, output, problems };
   }
 
   test("a breakpoint in a handler stops in the form, waiting test named; watches evaluate there; steps stay in the form, and stepping off its end lets the test finish", async () => {
@@ -2008,5 +2012,117 @@ Testie.test("A") {|it|
     await handle.done;
     expect(seen.length).toBe(1);
     expect(results).toEqual([]);
+    expect(handle.debug!.paused()).toBeNull();
+  }, 30000);
+
+  test("a test that catches the driver's failure and then fails otherwise still stops at its own line", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [],
+      code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    var error = Fiber.new { form.click("bad") }.try()
+    Expect.value(error).toEqual("nothing")
+  }
+}
+`,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([
+      ["error", "f_1", 8],
+      ["error", "t_1", 7],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fail"]);
+  }, 30000);
+
+  // Form_Load (lines 3–6) arms a timer whose block is lines 5–6, with an
+  // error message full of quotes and backslashes in bad_Click (line 8).
+  function loadProject(loadFails: boolean): ProjectDoc {
+    const p = blankProject();
+    const doc = setCode(
+      addControl(p.forms[0]!.doc, "Button", {
+        rect: { x: 10, y: 10, width: 80, height: 24 },
+        name: "bad",
+      }).doc,
+      `import "gui/form" for Form
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(100) {
+      System.print("tick")
+    }${
+      loadFails
+        ? `
+    Fiber.abort("a \\"quoted\\" \\\\ path")`
+        : ""
+    }
+  }
+}
+`,
+    );
+    return wireByName(replaceForm(p, "f_1", doc));
+  }
+  const LOAD_TEST = `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("A") {|it|
+  it.test("one") {
+    TestRun.start()
+    Fake.clock.advance(200)
+  }
+}
+`;
+
+  test("a breakpoint in Form_Load stops during TestRun.start(); one set while the test is stopped reaches the boot", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [["t_1", [5]]],
+      project: loadProject(false),
+      code: LOAD_TEST,
+      onStop: (pause, h) => {
+        if (pause.unit === "t_1")
+          h.debug!.setBreakpoints(
+            new Map([
+              ["t_1", [5]],
+              ["f_1", [5]],
+            ]),
+          );
+        h.debug!.resume("continue");
+      },
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line, s.waiting ?? null])).toEqual([
+      ["breakpoint", "t_1", 5, null],
+      ["breakpoint", "f_1", 5, "T: A › one"],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 30000);
+
+  test("a breakpoint in a timer's block stops when Fake.clock.advance fires it", async () => {
+    const { handle, seen, results, output } = debugRun({
+      breakpoints: [["f_1", [6]]],
+      project: loadProject(false),
+      code: LOAD_TEST,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["breakpoint", "f_1", 6]]);
+    expect(output.join("")).toContain("tick");
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 30000);
+
+  test("an error in Form_Load (quotes, backslashes) stops once; Continue fails the test", async () => {
+    const { handle, seen, results, problems } = debugRun({
+      breakpoints: [],
+      project: loadProject(true),
+      code: LOAD_TEST,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["error", "f_1", 8]]);
+    expect(results.map((r) => r.status)).toEqual(["fail"]);
+    expect(results[0]!.failure!.message).toContain("quoted");
+    expect(problems).toEqual([]);
   }, 30000);
 });

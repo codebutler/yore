@@ -414,10 +414,11 @@ class Form1 is Form {
         },
       },
       debug: {
-        breakpoints: new Map([
-          ["f_1", [4]],
-          ["t_1", [4]],
-        ]),
+        breakpoints: () =>
+          new Map([
+            ["f_1", [4]],
+            ["t_1", [4]],
+          ]),
         onPause: (pause, debug) => {
           const frame = pause.frames.find((f) => !f.library);
           stops.push({
@@ -455,7 +456,7 @@ class Form1 is Form {
     const stops: { reason: string; unit: string | null; line: number; message?: string }[] = [];
     const host = await startProgramHost(debugProject(), {
       debug: {
-        breakpoints: new Map(),
+        breakpoints: () => new Map(),
         onPause: (pause, debug) => {
           stops.push({
             reason: pause.reason,

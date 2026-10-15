@@ -17,6 +17,7 @@ import {
   type EngineSessionFactory,
 } from "../engine-sessions.ts";
 import { Canvas } from "./canvas.ts";
+import { Box } from "./box.ts";
 import { Widget } from "./widget.ts";
 import { EmptyState } from "./empty-state.ts";
 import { windowColor } from "./widget.ts";
@@ -65,8 +66,10 @@ export interface EngineSurfaceBusySample {
  */
 export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
-  /** A Canvas-backed engine's display, once it has started. */
-  #canvas: Canvas | null = null;
+  /** A Canvas-backed engine's display, then any layers the session adds
+   *  over it, once it has started. */
+  #canvases: Canvas[] = [];
+  #stage: Box | null = null;
   #session: EngineSession | null = null;
   #starting: AbortController | null = null;
   #overlay: EmptyState | null = null;
@@ -89,7 +92,8 @@ export class EngineSurface extends Widget {
     this.own(registerEngineOwner(this.id, () => this.#ownerWindow()));
     this.onEngineSurfaceOverlayEvent(({ message }) => this.#showOverlay(message));
     this.onResize((sample) => {
-      if (sample.id === this.id) this.#canvas?.w(sample.width).h(sample.height);
+      if (sample.id === this.id)
+        for (const canvas of this.#canvases) canvas.w(sample.width).h(sample.height);
     });
     this.own(() => {
       this.#starting?.abort();
@@ -138,27 +142,27 @@ export class EngineSurface extends Widget {
 
   #setState(changes: Partial<EngineSurfaceState>): this {
     this.#state = { ...this.#state, ...changes };
-    this.#canvas?.hidden(this.#state.parked);
+    this.#stage?.hidden(this.#state.parked);
     return this.#publish();
   }
 
   #startSession(factory: EngineSessionFactory, options: EngineSurfaceLoad): void {
-    if (this.#canvas) return; // an engine starts once
+    if (this.#stage) return; // an engine starts once
+    // The stage holds the engine's canvases, below the loading overlay.
+    const stage = new Box().absolute().inset(0).hidden(this.#state.parked);
+    this.#stage = stage;
+    this.child(stage);
     // A canvas is a replaced element: insets alone leave it at its backing
-    // size, so it follows the surface's measured box (and onResize after).
-    const canvas = new Canvas()
-      .absolute()
-      .inset(0)
-      .opaque()
-      .tabIndex(0)
-      .capturesInput()
-      .keepFocused()
-      .noOutline()
-      .hidden(this.#state.parked);
-    this.#canvas = canvas;
-    this.child(canvas);
-    const box = this.measureLayout();
-    canvas.w(box.width).h(box.height);
+    // size, so each follows the surface's measured box (and onResize after).
+    const layer = (): Canvas => {
+      const box = this.measureLayout();
+      const canvas = new Canvas().absolute().inset(0).w(box.width).h(box.height);
+      this.#canvases.push(canvas);
+      stage.child(canvas);
+      return canvas;
+    };
+    const canvas = layer().opaque().tabIndex(0).capturesInput().keepFocused().noOutline();
+    const stageApi = { layer: () => layer().noPointer() };
     const starting = new AbortController();
     this.#starting = starting;
     this.#showOverlay(`Loading ${factory.label}…`);
@@ -169,7 +173,7 @@ export class EngineSurface extends Widget {
         for (const handler of this.#titleHandlers) handler(title);
       },
     };
-    factory.start(canvas, options, events, starting.signal).then(
+    factory.start(canvas, options, events, starting.signal, stageApi).then(
       (session) => {
         if (starting.signal.aborted) {
           void session.dispose();

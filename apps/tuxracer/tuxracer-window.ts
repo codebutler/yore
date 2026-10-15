@@ -1,6 +1,6 @@
 // Tux Racer's DOM-free retained driver. The app composes an EngineSurface;
-// sdk/platform/vendors/tuxracer.ts owns every native canvas/HUD node and the
-// vendored engine lifecycle behind the renderer injection boundary.
+// the game runs as an engine session (sdk/lib/tuxracer.ts): its own worker,
+// drawing the course and its HUD into canvases the surface lays out.
 
 import { Box, EngineSurface, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 

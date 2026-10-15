@@ -1,6 +1,5 @@
 // The desktop owns engine availability and each adapter's service dependencies.
 import { registerEngineFactory } from "../sdk/platform/engine-factories.ts";
-import { createTuxRacerEngine } from "../sdk/platform/vendors/tuxracer.ts";
 import { createGeckoEngine } from "../sdk/platform/vendors/gecko.ts";
 import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
 import { engineOwner } from "../sdk/gui/internal/engine-services.ts";
@@ -35,7 +34,15 @@ export function installEngines(): () => void {
           onFailure: (message) => events.status(`Error: ${message}`),
         }),
     }),
-    registerEngineFactory("tuxracer", { label: "Tux Racer", create: createTuxRacerEngine }),
+    // Tux Racer draws its HUD on a layer over the game.
+    provideEngineSession("tuxracer", {
+      label: "Tux Racer",
+      start: async (canvas, _load, events, signal, stage) =>
+        (await import("../sdk/lib/tuxracer.ts")).startTuxracer(canvas, stage.layer(), {
+          signal,
+          onFailure: (message) => events.status(`Error: ${message}`),
+        }),
+    }),
     registerEngineFactory("gecko", {
       label: "Gecko",
       create: (canvas, handlers) =>

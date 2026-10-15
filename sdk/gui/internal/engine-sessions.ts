@@ -14,6 +14,13 @@ export interface EngineSessionEvents {
   title(title: string): void;
 }
 
+/** Where a session draws besides its canvas. */
+export interface EngineSessionStage {
+  /** A transparent canvas over the engine's (a HUD drawn apart from the
+   *  game's picture): the surface's size, and never the input target. */
+  layer(): Canvas;
+}
+
 /** A running engine. */
 export interface EngineSession {
   /** Stops the engine and releases everything it holds. */
@@ -32,6 +39,7 @@ export interface EngineSessionFactory {
     load: EngineSurfaceLoad,
     events: EngineSessionEvents,
     signal: AbortSignal,
+    stage: EngineSessionStage,
   ): Promise<EngineSession>;
 }
 

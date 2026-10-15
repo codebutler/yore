@@ -111,6 +111,62 @@ export interface SoundPlayback {
   readonly ended: Promise<void>;
 }
 
+/** A decoded sound, ready to play any number of times. */
+export interface EncodedSound {
+  /** Its length in seconds, one pass at normal speed. */
+  readonly duration: number;
+  /** Plays it on the shared graph at `volume` (0..1) from `offset` seconds,
+   *  looping when asked, from `at` on the audio clock (now when absent). */
+  play(options?: {
+    volume?: number;
+    loop?: boolean;
+    at?: number;
+    rate?: number;
+    offset?: number;
+  }): SoundPlayback;
+}
+
+/** Decode `bytes` once. Rejects when they are not a sound the host decodes. */
+export async function decodeEncodedSound(bytes: Uint8Array): Promise<EncodedSound> {
+  ensureAudio();
+  const ctx = audioCtx;
+  const master = masterGain;
+  if (!ctx || !master) throw new Error("audio is not available");
+  const buffer = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+  return {
+    duration: buffer.duration,
+    play(options = {}) {
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = !!options.loop;
+      src.playbackRate.value = options.rate ?? 1;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, options.volume ?? 1));
+      src.connect(gain).connect(master);
+      let done!: () => void;
+      const ended = new Promise<void>((resolve) => (done = resolve));
+      src.addEventListener("ended", () => {
+        gain.disconnect();
+        done();
+      });
+      const offset = Math.max(0, Math.min(buffer.duration, options.offset ?? 0));
+      src.start(Math.max(ctx.currentTime, options.at ?? ctx.currentTime), offset);
+      return {
+        duration: buffer.duration / (options.rate ?? 1),
+        stop() {
+          try {
+            src.stop();
+          } catch {
+            /* never started, or already stopped */
+          }
+        },
+        ended,
+      };
+    },
+  };
+}
+
 /** Decode `bytes` and play them on the shared graph at `volume` (0..1),
  *  looping when asked, from `at` on the audio clock (now when absent). Rejects
  *  when the bytes are not a sound the browser decodes. */
@@ -118,37 +174,7 @@ export async function playEncodedSound(
   bytes: Uint8Array,
   options: { volume?: number; loop?: boolean; at?: number; rate?: number } = {},
 ): Promise<SoundPlayback> {
-  ensureAudio();
-  const ctx = audioCtx;
-  const master = masterGain;
-  if (!ctx || !master) throw new Error("audio is not available");
-  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-  const buffer = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  src.loop = !!options.loop;
-  src.playbackRate.value = options.rate ?? 1;
-  const gain = ctx.createGain();
-  gain.gain.value = Math.max(0, Math.min(1, options.volume ?? 1));
-  src.connect(gain).connect(master);
-  let done!: () => void;
-  const ended = new Promise<void>((resolve) => (done = resolve));
-  src.addEventListener("ended", () => {
-    gain.disconnect();
-    done();
-  });
-  src.start(Math.max(ctx.currentTime, options.at ?? ctx.currentTime));
-  return {
-    duration: buffer.duration / (options.rate ?? 1),
-    stop() {
-      try {
-        src.stop();
-      } catch {
-        /* never started, or already stopped */
-      }
-    },
-    ended,
-  };
+  return (await decodeEncodedSound(bytes)).play(options);
 }
 
 /** Set the master gain (0..1). The policy layer (sdk/system/audio.ts) calls this — it

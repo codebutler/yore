@@ -1,0 +1,41 @@
+sdk/wren/generated/system/testing/TestForm.ts
+  s_6a0096c796d23b::t_c8ea9938a224fa 89-95,99
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_c8ea9938a224fa 65-68
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_6a0096c796d23b::t_cb7eebc181a3f0 99
+  s_6a0096c796d23b::t_27afa35ffafaed 7-9,17-34,40-45,91-98,100-106,109-112
+  s_6a0096c796d23b::t_f3facbbcc4f08c 35-39,107-108
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_c8ea9938a224fa 46
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_67a4993973e8f6 312-318,327-328,332-339
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_67a4993973e8f6 43-49
+sdk/wren/runtime/testing/form-driver.ts
+  s_6a0096c796d23b::t_67a4993973e8f6 154,156-160,205,207-212
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_2825f0dcd27942 172-205
+apps/wrench/help.md
+  s_6a0096c796d23b::t_12edf4bb7b4d42 1482-1487
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_67a4993973e8f6 1384-1392
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_c8ea9938a224fa 7285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18145d63849d6af85528df1f426064ae8e296982",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

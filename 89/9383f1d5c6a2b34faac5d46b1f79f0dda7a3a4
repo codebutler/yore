@@ -1,0 +1,19 @@
+blog/2026-10-15-the-scrollbars-outside-the-scene.md
+  s_181a3e4bc9dee7::t_c2b1157d6c343a 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "899383f1d5c6a2b34faac5d46b1f79f0dda7a3a4",
+  "prompts": {},
+  "sessions": {
+    "s_181a3e4bc9dee7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13ff0-6c11-7462-9aef-844846998e01",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -327,6 +327,7 @@ export async function loadScript(
 
   return {
     name,
+    source,
     vm,
     aliases,
     get hasTransforms() {

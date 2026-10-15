@@ -48,6 +48,10 @@ describe("eval suite grading", () => {
     expect(
       (await execute({ name: "tell_app", arguments: { app: "mail", verb: "invented" } })).result,
     ).toContain("no such verb");
+    await execute({ name: "open_app", arguments: { app: "mail" } });
+    expect(JSON.parse((await execute({ name: "list_open", arguments: {} })).result)[0].app).toBe(
+      "mail",
+    );
   });
 
   test("chat-fact: 'Paris' passes, wrong answer fails", async () => {

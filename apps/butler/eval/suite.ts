@@ -60,6 +60,7 @@ export function simulatedTools(
     keywords?: string[];
   }[] = appIds.map((id) => ({ id, label: id })),
 ) {
+  const openApps = new Set<string>();
   const standardVerbs = [
     "launch",
     "activate",
@@ -85,7 +86,13 @@ export function simulatedTools(
         result = JSON.stringify(appListing);
         break;
       case "list_open":
-        result = "[]";
+        result = JSON.stringify(
+          [...openApps].map((id) => ({
+            app: id,
+            label: appListing.find((app) => app.id === id)?.label || id,
+            windows: [{ id: `${id}:1`, title: id, minimized: false }],
+          })),
+        );
         break;
       case "list_app_dictionary":
         result = JSON.stringify({
@@ -94,9 +101,10 @@ export function simulatedTools(
         });
         break;
       case "open_app":
-        result = appIds.includes(a.app as string)
-          ? `Opened ${a.app}.`
-          : `Error: no such app "${a.app}".`;
+        if (appIds.includes(a.app as string)) {
+          openApps.add(a.app as string);
+          result = `Opened ${a.app}.`;
+        } else result = `Error: no such app "${a.app}".`;
         break;
       case "tell_app":
         if (!appIds.includes(a.app as string)) {
@@ -109,7 +117,11 @@ export function simulatedTools(
             !((a.verb as string) in dictionary.verbs)
           )
             result = `Error: no such verb "${a.verb}" on ${a.app}.`;
-          else result = `OK: ${a.app}.${a.verb} succeeded.`;
+          else {
+            if (a.verb === "quit" || a.verb === "kill") openApps.delete(a.app as string);
+            else if (a.verb === "launch" || a.verb === "compose") openApps.add(a.app as string);
+            result = `OK: ${a.app}.${a.verb} succeeded.`;
+          }
         }
         break;
       default:

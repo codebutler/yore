@@ -19,7 +19,10 @@ import type {
   GeckoPickerReply,
   GeckoPickerRequest,
 } from "../../platform/vendors/gecko-contract.ts";
-import { collectDirectoryUpload } from "./directory-upload.ts";
+import {
+  closePickerSources,
+  collectDirectoryUpload,
+} from "./directory-upload.ts";
 
 export async function handlePicker(
   request: GeckoPickerRequest,
@@ -51,7 +54,9 @@ export async function handlePicker(
         ? {
             value: resolveColorHex(
               color,
-              parent ? widgetKernel(parent).requireEnvironment() : desktopEnvironment(),
+              parent
+                ? widgetKernel(parent).requireEnvironment()
+                : desktopEnvironment(),
             ),
           }
         : null;
@@ -78,8 +83,12 @@ export async function handlePicker(
         async (file) => openReadSource(file.path!),
         signal,
       );
+      if (signal.aborted) {
+        await closePickerSources(files.map((file) => file.source));
+        return null;
+      }
       if (!files.length) throw new Error("The selected folder contains no files to upload.");
-      return signal.aborted ? null : { directory: { name: entry.name, files } };
+      return { directory: { name: entry.name, files } };
     }
     const options = {
       title: request.title || "Choose File",
@@ -93,21 +102,33 @@ export async function handlePicker(
       : await openFileDialog(options).then((path) => (path ? [path] : null));
     if (!selection || signal.aborted) return null;
     const files = [];
-    for (const path of selection) {
+    let handedOff = false;
+    try {
+      for (const path of selection) {
+        if (signal.aborted) return null;
+        const entry = await stat(path);
+        const source = await openReadSource(path);
+        files.push({
+          name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
+          type:
+            (source instanceof Blob ? source.type : "") || entry?.mime || "",
+          lastModified: entry?.modifiedAt ?? 0,
+          source,
+        });
+      }
       if (signal.aborted) return null;
-      const [source, entry] = await Promise.all([openReadSource(path), stat(path)]);
-      files.push({
-        name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
-        type: (source instanceof Blob ? source.type : "") || entry?.mime || "",
-        lastModified: entry?.modifiedAt ?? 0,
-        source,
-      });
+      handedOff = true;
+      return { files };
+    } finally {
+      if (!handedOff)
+        await closePickerSources(files.map((file) => file.source));
     }
-    return signal.aborted ? null : { files };
   } catch (error) {
     if (!signal.aborted)
       await alertDialog(
-        error instanceof Error ? error.message : "The selection could not be opened.",
+        error instanceof Error
+          ? error.message
+          : "The selection could not be opened.",
         {
           title: "Picker Error",
           parent,

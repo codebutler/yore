@@ -41,6 +41,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let nickMap = new Map<string, NickEntry>();
   const joined = new Set<string>();
   let release: (() => void) | null = null;
+  let closed = false;
 
   const write = (cmd: string, params: string[] = [], prefix = SERVER) => {
     surface.write(encodeIrcLine(cmd, params, prefix));
@@ -105,14 +106,24 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     if (registered || !nick) return;
     registered = true;
     identity = mintGuestIdentity(nick);
+    let releaseBridge: () => void;
     try {
-      release = await acquireBridge(handlers);
+      releaseBridge = await acquireBridge(handlers);
     } catch (e) {
       numeric("464", ["Password incorrect / Buzz offline"]);
       dbg("register failed", e);
       surface.close();
       return;
     }
+    // The client may hang up while the bridge is still coming up. onClose
+    // had no release to call then, so give the session back here; otherwise
+    // it stays in the bridge's sessions with nothing behind it.
+    if (closed) {
+      releaseBridge();
+      identity = null;
+      return;
+    }
+    release = releaseBridge;
     refreshNicks();
     numeric("001", [`Welcome to Buzz IRC bridge ${nick}`]);
     numeric("002", [`Your host is ${SERVER}, running pc-buzz-irc`]);
@@ -257,6 +268,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
 
   surface.onData((chunk) => lineBuf.push(chunk));
   surface.onClose(() => {
+    closed = true;
     dbg("closed", nick);
     const slugs = [...joined];
     joined.clear();
@@ -270,7 +282,10 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
           dbg("leave on close failed", slug, e);
         }
       }
-      release?.();
+      // No release yet means registration is still in flight; finishRegister
+      // releases the bridge when it lands and needs the identity to do it.
+      if (!release) return;
+      release();
       release = null;
       identity = null;
     })();

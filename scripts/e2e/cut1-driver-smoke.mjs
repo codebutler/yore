@@ -167,7 +167,12 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
   try {
     await page.evaluate(async (appId) => {
       const reg = await import("/sdk/system/apps.ts");
-      await reg.openApp(appId);
+      // Viewer has no empty window: opening it without a path awaits a file
+      // picker. Open the seeded document so this smoke checks its real window.
+      await reg.openApp(
+        appId,
+        ...(appId === "viewer" ? ["/Home/Documents/Welcome to Viewer.pdf"] : []),
+      );
     }, id);
   } catch (e) {
     openErr = String(e).slice(0, 300);

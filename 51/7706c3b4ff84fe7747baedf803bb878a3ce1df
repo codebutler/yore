@@ -1,0 +1,33 @@
+apps/buzz/store.ts
+  s_df3ab6406c23bf::t_f48e9e15201eab 284-295
+sdk/system/chat-proxy/internal/oscar/icbm.test.ts
+  s_df3ab6406c23bf::t_4a40af0323cd6c 2,57-61,76-82
+  s_df3ab6406c23bf::t_31aa85e5ec9fb5 7-50,62-75
+  s_df3ab6406c23bf::t_11638b555dbb7d 1,3-6,51-56,83
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_df3ab6406c23bf::t_af86728f678503 138-140
+  s_df3ab6406c23bf::t_8ee02e79f9e190 50,421
+blog/2026-10-15-aim-through-the-gateway.md
+  s_df3ab6406c23bf::t_ad0a81c83c46ce 35,50-57
+sdk/system/chat-proxy/internal/oscar/icbm.ts
+  s_df3ab6406c23bf::t_af86728f678503 1-5,7-12,20-48
+  s_df3ab6406c23bf::t_8ee02e79f9e190 49-95
+  s_df3ab6406c23bf::t_934dcfec87fd25 13-19
+  s_df3ab6406c23bf::t_31aa85e5ec9fb5 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "517706c3b4ff84fe7747baedf803bb878a3ce1df",
+  "prompts": {},
+  "sessions": {
+    "s_df3ab6406c23bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13ff1-5130-7c50-9ca1-eb552af71e06",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

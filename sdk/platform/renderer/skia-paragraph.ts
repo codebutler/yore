@@ -28,6 +28,7 @@ export type ParagraphTypography = TypographyState & {
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
   readonly lineHeight?: TypographyState["lineHeight"];
+  readonly letterSpacing?: number;
   /** A document run's resolved baseline offset in pixels (positive lowers it):
    *  real text that stays editable, unlike `baseline`'s inline placeholder. */
   readonly baselineShift?: number;
@@ -1716,7 +1717,12 @@ export class SkiaParagraphText {
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
       shadows: this.#fauxBold(role, weight, color).shadows ?? [],
-      letterSpacing: mono ? 0 : base.letterSpacing,
+      letterSpacing:
+        mono && range.letterSpacing === undefined
+          ? 0
+          : range.letterSpacing !== undefined
+            ? range.letterSpacing * size
+            : base.letterSpacing,
       decoration,
       decorationColor: range.decorationColor && paint ? paint.color(range.decorationColor) : color,
       decorationThickness: 1,

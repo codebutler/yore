@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
+import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { autoLength, type Widget } from "../../gui/internal/widgets/widget.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -164,4 +165,31 @@ test("a field's line style drops inherited leading and keeps its own", () => {
   expect(
     textFieldLineStyle({ family: "ui", size: 14 }, { lineHeight: { unit: "px", value: 30 } }),
   ).toEqual({ family: "ui", size: 14, lineHeight: { unit: "px", value: 30 } });
+});
+
+test("a growing text area keeps its rows' intrinsic height in a flex row", () => {
+  const area = new TextArea().rows(3).grow().size(13).lineHeight(1.4).padX(6).padY(4);
+  const row = new Box().flexRow().padY(4).child(area);
+  const host = fixture([row]);
+  try {
+    expect(host.tree.rect(area.id).height).toBeCloseTo(3 * 13 * 1.4 + 10, 1);
+    expect(host.tree.rect(row.id).height).toBeCloseTo(3 * 13 * 1.4 + 18, 1);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a text area passes its authored typography to the editor surface", () => {
+  const area = new TextArea().value("Away").weight(700).italic().underline();
+  const host = fixture([area]);
+  try {
+    host.inkIn(area);
+    expect(host.tree.editor(area.id).style).toMatchObject({
+      weight: 700,
+      italic: true,
+      underline: true,
+    });
+  } finally {
+    host.dispose();
+  }
 });

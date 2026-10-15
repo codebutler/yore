@@ -1,0 +1,152 @@
+; This is the current AIM configuration.
+
+on_startup
+{
+        load_ocm        proto        required
+        load_ocm        startup      required
+        load_ocm        aimapi
+        load_ocm        console      
+}
+
+on_message(7, 270)
+{
+        load_ocm        oscmain      required
+        load_ocm        miscui       required
+        load_ocm        stats        required
+        load_ocm        osclogin     required
+        load_ocm        buddyui      required
+        load_ocm        icbmui       required
+        load_ocm        locateui     
+        load_ocm        browse       
+        load_ocm        popup        
+        load_ocm        oscsrch      
+        load_ocm        chatui       
+        load_ocm        icbmft       
+        load_ocm        rvapps
+        load_ocm        ticker
+        load_ocm        oscmail
+        load_ocm        alertui
+        load_ocm        gizmo
+        load_ocm        NTP
+}
+
+; Tools that need to load to handle broadcast messages
+on_type(4)
+{
+        load_ocm        buddyui 
+        load_ocm        icbmui  
+        load_ocm        locateui
+        load_ocm        browse       
+        load_ocm        chatui       
+        load_ocm        ticker
+        load_ocm        oscpim
+        load_ocm        alertui
+}
+
+; Tools with Preference handlers
+on_message(7, 265)
+{
+        load_ocm        buddyui      required
+        load_ocm        oscpim
+        load_ocm        ticker
+}
+
+on_group(2)
+{
+        load_ocm        locateui
+}
+
+on_group(7)
+{
+        load_ocm        admin        required
+}
+
+on_group(5)
+{
+        load_ocm        advert       required
+}
+on_group(11)
+{
+        load_ocm        advert       required
+}
+
+;Load on INVITE group
+on_group(6)
+{
+        load_ocm        oscsrch      
+}
+
+;Load on USER_LOOKUP group
+on_group(10)
+{
+        load_ocm        oscsrch      
+}
+
+;Load on ODIR group
+on_group(15)
+{
+        load_ocm        oscsrch      
+}
+
+;Load on BUDDYUI group
+on_group(3)
+{
+        load_ocm        buddyui      required
+}
+
+;Load on PIM group
+on_group(261)
+{
+        load_ocm        oscpim
+}
+
+;Load on LOG Event
+on_message(7, 269)
+{
+        load_ocm        oscpim
+}
+
+;Load on CONFIG group
+on_group(271)
+{
+        load_ocm        osconfig
+}
+
+;Load on TICKER group
+on_group(279)
+{
+        load_ocm        ticker
+}
+
+;Load on CHAT_NAV group
+on_group(13)
+{
+        load_ocm        chatui       
+}
+
+;Load on CHAT group
+on_group(14)
+{
+        load_ocm        chatui       
+}
+
+;Load on RENDEZVOUS group
+on_group(275)
+{
+        load_ocm        chatui       
+        load_ocm        icbmft
+        load_ocm        rvapps
+}
+
+;Load on BROWSE group
+on_group(268)
+{
+        load_ocm        browse
+}
+;Load on LOGIN group
+on_group(259)
+{
+        load_ocm        oscmain
+        load_ocm        miscui
+        load_ocm        osclogin
+}

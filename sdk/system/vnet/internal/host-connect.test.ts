@@ -28,6 +28,12 @@ test("hostConnect rejects when the network is down", async () => {
   await expect(sockets.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
 });
 
+test("hostResolve routes classic OSCAR names to the gateway", async () => {
+  await vnet.enable({ persist: false });
+  expect(await vnet.hostResolve("login.oscar.aol.com")).toBe("10.0.2.1");
+  expect(await vnet.hostResolve("BOS.OSCAR.AOL.COM.")).toBe("10.0.2.1");
+});
+
 async function expectServiceBanner(host: string, port: number, banner: Uint8Array) {
   const sock = await sockets.hostConnect(host, port);
   const got = await new Promise<Uint8Array>((resolve, reject) => {

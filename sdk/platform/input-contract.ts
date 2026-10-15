@@ -1,6 +1,6 @@
 /** One pointer press, release or move anywhere on the desktop. */
 export interface DesktopPointerSample {
-  readonly phase: "down" | "move" | "up" | "cancel";
+  readonly phase: "down" | "move" | "up" | "cancel" | "click" | "leave";
   /** The button that went down or up (0 left, 1 middle, 2 right); -1 for a move. */
   readonly button: number;
   /** The buttons held, as bits (1 left, 2 right, 4 middle). */

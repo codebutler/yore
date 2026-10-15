@@ -11,7 +11,7 @@ import {
 test("browser awareness preserves pointerdown, keydown, wheel and touchstart activity", () => {
   // An EventTarget is enough to exercise the adapter's actual listener wiring.
   const view = new EventTarget();
-  const document = { defaultView: view } as unknown as Document;
+  const document = Object.assign(new EventTarget(), { defaultView: view }) as unknown as Document;
   const previousElement = globalThis.Element;
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
@@ -61,7 +61,7 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
 
 test("pointer actions prevent host defaults before later listeners", () => {
   const view = new EventTarget();
-  const document = { defaultView: view } as unknown as Document;
+  const document = Object.assign(new EventTarget(), { defaultView: view }) as unknown as Document;
   const previousElement = globalThis.Element;
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
@@ -75,6 +75,31 @@ test("pointer actions prevent host defaults before later listeners", () => {
     view.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     expect(preventedAtLaterListener).toBe(true);
+  } finally {
+    off();
+    releaseHost();
+    globalThis.Element = previousElement;
+  }
+});
+
+test("screen feed reports actual clicks and document leave, consuming clicks at capture", () => {
+  const view = new EventTarget();
+  const document = new EventTarget() as unknown as Document;
+  Object.defineProperty(document, "defaultView", { value: view });
+  const previousElement = globalThis.Element;
+  globalThis.Element = class extends EventTarget {} as typeof Element;
+  const releaseHost = bindBrowserInput(document);
+  const phases: string[] = [];
+  const off = onDesktopPointer((sample) => {
+    phases.push(sample.phase);
+    if (sample.phase === "click") return "consume";
+  });
+  try {
+    const click = new Event("click", { cancelable: true });
+    view.dispatchEvent(click);
+    document.dispatchEvent(new Event("mouseleave"));
+    expect(phases).toEqual(["click", "leave"]);
+    expect(click.defaultPrevented).toBe(true);
   } finally {
     off();
     releaseHost();

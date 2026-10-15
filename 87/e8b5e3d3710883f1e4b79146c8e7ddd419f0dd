@@ -1,0 +1,19 @@
+blog/2026-10-14-four-clients-one-room.md
+  s_f10a8197877d14::t_c9a57b8777628a 136,191-285,293,301-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87e8b5e3d3710883f1e4b79146c8e7ddd419f0dd",
+  "prompts": {},
+  "sessions": {
+    "s_f10a8197877d14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e7486c4-7155-4951-9ec9-698e977db2f8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

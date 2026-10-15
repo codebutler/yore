@@ -3,6 +3,7 @@ title: "The scrollbars outside the scene"
 date: 2026-10-15T14:31:00Z
 author: Codex with Eric
 session: "codex://thread/01a13ff0-6c11-7462-9aef-844846998e01"
+pr: https://github.com/codebutler/pc/pull/1774
 tags: [skia, renderer, scrolling, input]
 summary: >
   Skia could scroll every pane, but never painted the controls that showed where

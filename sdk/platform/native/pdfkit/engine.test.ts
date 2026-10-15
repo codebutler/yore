@@ -59,6 +59,14 @@ test.skipIf(process.platform !== "darwin")(
       expect(raster.height).toBe(198);
       expect(raster.data.length).toBe(153 * 198 * 4);
       expect(raster.data.some((value) => value !== 0)).toBe(true);
+      const dark = [0, 0];
+      for (let y = 0; y < raster.height; y++)
+        for (let x = 0; x < raster.width; x++) {
+          const pixel = (y * raster.width + x) * 4;
+          if (raster.data[pixel + 3]! > 128 && raster.data[pixel]! < 128)
+            dark[y < raster.height / 2 ? 0 : 1]!++;
+        }
+      expect(dark[0]!).toBeGreaterThan(dark[1]! * 2);
       expect((await doc.pageText(0)).includes("Welcome to Viewer")).toBe(true);
       await expect(
         owner.engine.open(new Uint8Array(0), { password: async () => null }),

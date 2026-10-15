@@ -158,8 +158,7 @@ PDF_EXPORT int32_t yp_raster(uint32_t id, int32_t index, double scale, uint8_t *
     CGColorSpaceRelease(color);
     if (!context) return -1;
     memset(out, 0, length);
-    CGContextTranslateCTM(context, 0, h);
-    CGContextScaleCTM(context, scale, -scale);
+    CGContextScaleCTM(context, scale, scale);
     [p drawWithBox:kPDFDisplayBoxMediaBox toContext:context];
     CGContextRelease(context);
     // The shared canvas contract stores straight RGBA, not CoreGraphics'

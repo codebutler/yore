@@ -1,32 +1,31 @@
 // Only the vendored glue's environment detection and classic-script loading
 // live here. WAD selection, configuration and persistence belong to the app.
-import type { createVfsFs } from "../../lib/emscripten-vfs-fs.ts";
 import type { SdlCanvasCapability } from "./sdl2-software-worker-host.ts";
 export { installSdlWorkerHost } from "./sdl2-software-worker-host.ts";
 
-type VfsFileSystem = Parameters<typeof createVfsFs>[0];
-export interface DoomFileSystem extends VfsFileSystem {
-  mkdirTree(path: string): void;
-  mount(type: unknown, options: object, path: string): void;
-  analyzePath(path: string): { exists: boolean };
-  writeFile(path: string, data: string | Uint8Array): void;
-}
-export interface DoomModule {
-  FS: DoomFileSystem;
+/** The runtime the glue resolves to. `FS` is Emscripten's filesystem object;
+ *  the app names its shape (it is the app that mounts and seeds it). */
+export interface DoomModule<FS> {
+  FS: FS;
   PThread: { terminateAllThreads(): void };
 }
-export interface DoomModuleConfig {
+export interface DoomModuleConfig<FS> {
   canvas: SdlCanvasCapability;
   arguments: string[];
-  preRun(module: DoomModule): void;
+  preRun(module: DoomModule<FS>): void;
   print(text: string): void;
   printErr(text: string): void;
   onAbort(text: string): void;
   onExit(code: number): void;
 }
-type Factory = (config: DoomModuleConfig & Record<string, unknown>) => Promise<DoomModule>;
+type Factory = <FS>(
+  config: DoomModuleConfig<FS> & Record<string, unknown>,
+) => Promise<DoomModule<FS>>;
 
-export async function loadDoomModule(base: string, config: DoomModuleConfig): Promise<DoomModule> {
+export async function loadDoomModule<FS>(
+  base: string,
+  config: DoomModuleConfig<FS>,
+): Promise<DoomModule<FS>> {
   const url = new URL("vendor/doom/doom.js", base);
   let factory: Factory;
   if (url.protocol === "file:") {

@@ -284,9 +284,13 @@ export function createDoomDriver(container: Box): DoomDriver {
           engineCanvas.dispose();
         }
         engineError.display("none");
+        // A canvas is a replaced element: insets alone leave it at its
+        // backing size, so give it the stage's box explicitly.
         const canvas = new Canvas()
           .absolute()
           .inset(0)
+          .w(640)
+          .h(480)
           .opaque()
           .pixelated()
           .tabIndex(0)

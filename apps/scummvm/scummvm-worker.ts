@@ -4,7 +4,7 @@ import type {
   ScummRuntime,
   ScummInput,
   ScummWorkerHost,
-} from "../../sdk/platform/vendors/scummvm-worker-host.ts";
+} from "../../sdk/lib/engine-worker.ts";
 // scummvm-worker.js — runs the stock single-threaded ASYNCIFY ScummVM build
 // OFF the browser main thread, inside this dedicated Web Worker (issue #280).
 //

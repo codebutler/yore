@@ -4,7 +4,7 @@ import type {
   Tic80Input,
   Tic80ModuleConfig,
   Tic80WorkerHost,
-} from "../../sdk/platform/vendors/tic80-worker-host.ts";
+} from "../../sdk/lib/engine-worker.ts";
 
 // tic80-worker.ts — runs the prebuilt TIC-80 (vendor/tic80/tic80.js) off the
 // browser main thread, inside this dedicated Web Worker (issue #280).

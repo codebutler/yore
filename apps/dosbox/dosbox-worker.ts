@@ -3,7 +3,7 @@ import type {
   DosboxCommandInterface,
   DosboxFileSystem,
   DosboxWorkerHost,
-} from "../../sdk/platform/vendors/dosbox-worker-host.ts";
+} from "../../sdk/lib/engine-worker.ts";
 // dosbox-worker.js — runs the single-threaded `wdosbox` DOSBox build OFF the
 // browser main thread, inside this dedicated Web Worker (#660, the DOSBox leg
 // of the sync-VFS substrate). Same harness as scummvm-worker.ts; the pieces

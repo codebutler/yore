@@ -1,8 +1,14 @@
-import type { DoomModule } from "../../sdk/platform/vendors/doom-worker-host.ts";
-import type {
-  SdlWorkerHost,
-  SdlCanvasTransfer,
-} from "../../sdk/platform/vendors/sdl2-software-worker-host.ts";
+import type { DoomModule, SdlCanvasTransfer, SdlWorkerHost } from "../../sdk/lib/engine-worker.ts";
+import type { createVfsFs } from "../../sdk/lib/emscripten-vfs-fs.ts";
+
+// The Emscripten FS calls this worker makes: seeding WADs and mounting saves.
+type VfsFileSystem = Parameters<typeof createVfsFs>[0];
+interface DoomFileSystem extends VfsFileSystem {
+  mkdirTree(path: string): void;
+  mount(type: object, options: object, path: string): void;
+  analyzePath(path: string): { exists: boolean };
+  writeFile(path: string, data: string | Uint8Array): void;
+}
 
 // Classic worker entrypoint: the Emscripten pthread bundle uses importScripts.
 interface Boot {
@@ -16,7 +22,7 @@ interface Boot {
   arguments: string[];
 }
 let host: SdlWorkerHost | undefined;
-let module: DoomModule | undefined;
+let module: DoomModule<DoomFileSystem> | undefined;
 let stopped = false;
 let bootStage = "loading host";
 const fail = (error: unknown) =>
@@ -57,7 +63,7 @@ async function boot(message: Boot): Promise<void> {
   module = await loadDoomModule(message.base, {
     canvas,
     arguments: message.arguments,
-    preRun({ FS }: DoomModule) {
+    preRun({ FS }: DoomModule<DoomFileSystem>) {
       bootStage = "writing WADs";
       for (const file of message.files) FS.writeFile("/" + file.name, file.bytes);
       const dir = "/libsdl/doom-ws-wasm";

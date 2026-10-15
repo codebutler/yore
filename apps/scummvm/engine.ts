@@ -44,10 +44,10 @@ import {
 } from "../../sdk/lib/emscripten.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import * as vfs from "../../sdk/system/files.ts";
-import { createPcmStream } from "../../sdk/platform/audio.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
+type Dispose = () => void;
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 

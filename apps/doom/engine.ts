@@ -2,9 +2,9 @@
 // are shared services; mode and content policy stay with DOOM.
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../sdk/gui/canvas-surface.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
-import { createPcmStream } from "../../sdk/platform/audio.ts";
+import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";

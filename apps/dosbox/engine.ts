@@ -23,13 +23,13 @@
 
 import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { createPcmPlayer } from "../../sdk/platform/audio.ts";
+import { createPcmPlayer } from "../../sdk/lib/engine-worker.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+type Dispose = () => void;
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 

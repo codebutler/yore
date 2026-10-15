@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box } from "../../../sdk/gui/internal/widgets/box.ts";
-import { Canvas } from "../../../sdk/gui/internal/widgets/canvas.ts";
-import { startEngine } from "../../../sdk/lib/emulator.ts";
-import { startBasiliskEngine } from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
-import { themePalette } from "../../../sdk/platform/theme-palette.ts";
-import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
-import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
-import { bindWorkerHost } from "../../../sdk/platform/worker-host.ts";
-import { nativeWorkerHost } from "../../../sdk/platform/native/worker-host.ts";
+import init from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../../gui/internal/widgets/box.ts";
+import { Canvas } from "../../../gui/internal/widgets/canvas.ts";
+import { startEngine } from "../../emulator.ts";
+import { startBasiliskEngine } from "./basilisk-host.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
+import { SkiaWidgetRenderer } from "../../../platform/renderer/skia-renderer.ts";
+import { SkiaText } from "../../../platform/renderer/skia-text.ts";
+import { bindWorkerHost } from "../../../platform/worker-host.ts";
+import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
 
 let releaseWorkers: () => Promise<void>;
 beforeAll(() => {
@@ -22,7 +22,7 @@ afterAll(async () => {
 
 const kit = await init({
   locateFile: (name) =>
-    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
 function guestCanvas(width: number, height: number) {
@@ -90,7 +90,7 @@ async function waitForWhite(pixel: () => number[], timeoutMs: number): Promise<v
 }
 
 async function bundled(name: string): Promise<Uint8Array> {
-  return new Uint8Array(await readFile(new URL(`../../../vendor/${name}`, import.meta.url)));
+  return new Uint8Array(await readFile(new URL(`../../../../vendor/${name}`, import.meta.url)));
 }
 
 test("Mini vMac publishes a visible frame to a retained Skia Canvas in Bun", async () => {
@@ -98,7 +98,7 @@ test("Mini vMac publishes a visible frame to a retained Skia Canvas in Bun", asy
   let engine: Awaited<ReturnType<typeof startEngine>> | null = null;
   try {
     engine = await startEngine({
-      engineUrl: new URL("../../../vendor/minivmac/minivmac.mjs", import.meta.url).href,
+      engineUrl: new URL("../../../../vendor/minivmac/minivmac.mjs", import.meta.url).href,
       canvas: guest.canvas,
       romBytes: await bundled("minivmac/vMac-Plus.rom"),
       diskBytes: await bundled("minivmac/System-6.0.8.dsk"),
@@ -115,7 +115,7 @@ test("Basilisk II publishes a visible frame to a retained Skia Canvas in Bun", a
   let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
   try {
     engine = await startBasiliskEngine({
-      engineUrl: new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href,
+      engineUrl: new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href,
       canvas: guest.canvas,
       romBytes: await bundled("basiliskii/Quadra-650.rom"),
       diskBytes: await bundled("basiliskii/System-7.5.HD.dsk"),

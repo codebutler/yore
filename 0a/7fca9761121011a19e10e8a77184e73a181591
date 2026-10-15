@@ -1,0 +1,36 @@
+apps/page/peer-snapshot.ts
+  s_e94526f07ce98a::t_a8df3579b8b244 1-19
+  s_e94526f07ce98a::t_8b7eb1f3437ee5 20-32
+apps/page/share-binding.ts
+  s_e94526f07ce98a::t_a8df3579b8b244 17,45-47,54-57
+apps/page/driver.ts
+  s_e94526f07ce98a::t_fd31eb56bdc3bd 796-798
+  s_e94526f07ce98a::t_8b7eb1f3437ee5 21,795
+  s_e94526f07ce98a::t_a8df3579b8b244 794
+  s_e94526f07ce98a::t_e6a1fceaad0bd5 127
+apps/page/peer-snapshot.test.ts
+  s_e94526f07ce98a::t_a9014f6b122303 21-27,45
+  s_e94526f07ce98a::t_454aa8cc90a0fd 1-3,5-20
+  s_e94526f07ce98a::t_8b7eb1f3437ee5 4,28-44
+  s_e94526f07ce98a::t_019628c55d6dd3 46-49
+apps/page/share-binding.test.ts
+  s_e94526f07ce98a::t_58aa4ba958089a 433-442
+  s_e94526f07ce98a::t_926af13dca053f 447-448
+  s_e94526f07ce98a::t_454aa8cc90a0fd 4-6,385-432,443-446
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a7fca9761121011a19e10e8a77184e73a181591",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

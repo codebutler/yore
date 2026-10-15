@@ -183,6 +183,7 @@ function fakeDesktop() {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     start: () => Promise.reject(new Error("no project in the examples")),
     open: () => Promise.reject(new Error("no project in the examples")),
+    terminal: () => Promise.reject(new Error("no project in the examples")),
     snapshot: () => Promise.reject(new Error("no project in the examples")),
   };
   setTestingHost(() => exampleContext);

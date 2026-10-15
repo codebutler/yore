@@ -27,6 +27,11 @@ class TestRun {
   // Starts the project with the form named `form` as its startup form and
   // answers it.
   static open(form as String) as TestForm
+
+  // Starts a terminal project's Main.run(), waits until it asks for input or
+  // ends, and answers its terminal; in one test, the same running program
+  // again.
+  static terminal() as FakeTerminal
 }
 
 // One form of the running program, as a test reads and drives it.
@@ -174,6 +179,10 @@ class Fake {
   // What the test's desktop shares with its neighbors: what the program's
   // Sharing reads and changes.
   static sharing as FakeSharing // read-only
+
+  // The test's terminal: the arguments a terminal program starts with, the
+  // lines typed into it, and what it wrote.
+  static terminal as FakeTerminal // read-only
 
   // The test's random numbers: the seed `Random.new()` follows.
   static random as FakeRandom // read-only
@@ -324,6 +333,42 @@ class FakeSharing {
   // Stops sharing the folder at path, and waits until the program has heard
   // it.
   unshareFolder(path as String)
+}
+
+// The terminal of a test: the arguments a terminal program starts with, the
+// lines typed into it, and everything it wrote.
+class FakeTerminal {
+  // The command-line arguments the program reads with `Terminal.args`.
+  args as List(of String) // read-only
+
+  // Everything the program wrote, with `Terminal.write` and `System.print`,
+  // in order.
+  output as String // read-only
+
+  // Whether the program is waiting in `Terminal.readLine` for a line.
+  waiting as Bool // read-only
+
+  // Whether the program's Main.run() has returned or failed.
+  ended as Bool // read-only
+
+  // How the program ended: 0 when Main.run() returned, 1 when it failed; null
+  // while it runs.
+  exitCode as Int or Null // read-only
+
+  // The program's error when it failed (exit code 1), else null.
+  error as String or Null // read-only
+
+  // Sets the arguments the program starts with; aborts once it has started
+  // and until it has ended.
+  setArgs(args as List(of String))
+
+  // Types a line into the program's waiting `Terminal.readLine`, and waits
+  // until it asks for input again or has ended.
+  type(line as String)
+
+  // Ends the input: the waiting `Terminal.readLine` answers null, as every
+  // later one does; then waits until the program reads again (null) or ends.
+  close()
 }
 
 // The random numbers of a test: every `Random.new()` with no seed follows the

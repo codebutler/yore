@@ -25,7 +25,9 @@ test("directory upload preserves nested names, duplicate base names and empty fi
   expect(files.map((file) => file.path)).toEqual(["one/café.bin", "two/café.bin", "empty.bin"]);
   expect(
     await Promise.all(
-      files.map(async (file) => Buffer.from(await file.blob.arrayBuffer()).toString("base64")),
+      files.map(async (file) =>
+        Buffer.from(await (file.source as Blob).arrayBuffer()).toString("base64"),
+      ),
     ),
   ).toEqual(["AP+AQQ==", "AQID", ""]);
 });

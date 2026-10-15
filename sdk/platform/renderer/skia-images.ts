@@ -23,6 +23,7 @@ interface ImageEntry {
 export class SkiaImages<TKey = WidgetId> {
   readonly #entries = new Map<TKey, ImageEntry>();
   #disposed = false;
+  #revision = 0;
 
   constructor(
     private readonly kit: CanvasKit,
@@ -97,6 +98,11 @@ export class SkiaImages<TKey = WidgetId> {
   get nativeImages(): number {
     return [...this.#entries.values()].filter((entry) => entry.image !== null).length;
   }
+  /** Advances whenever an entry's image appears or goes: layout reads image
+   *  sizes, so a cached layout is stale once this moves. */
+  get revision(): number {
+    return this.#revision;
+  }
   get(id: TKey): Image | null {
     return this.#entries.get(id)?.image ?? null;
   }
@@ -161,6 +167,7 @@ export class SkiaImages<TKey = WidgetId> {
       }
       entry.image = image;
       entry.pending = false;
+      this.#revision++;
       entry.finish({ state: "ready", width: image.width(), height: image.height() });
     } catch (error) {
       if (this.#entries.get(id) !== entry) return;
@@ -174,6 +181,7 @@ export class SkiaImages<TKey = WidgetId> {
     if (!entry) return;
     this.#entries.delete(id);
     entry.abort.abort();
+    if (entry.image) this.#revision++;
     entry.image?.delete();
     entry.image = null;
     entry.pending = false;

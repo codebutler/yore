@@ -1,9 +1,9 @@
 {
-  "session": "gecko-inputs-eager-68555",
+  "session": "gecko-inputs-eager-84996",
   "image": {
-    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503.iso",
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21.iso",
     "bytes": 74514432,
-    "sha256": "56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503"
+    "sha256": "a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21"
   },
   "checks": [
     {
@@ -17,7 +17,7 @@
             128,
             65
           ],
-          "lastModified": 1792046601888,
+          "lastModified": 1792047137604,
           "name": "zzz.bin",
           "size": 4,
           "type": "application/octet-stream"
@@ -58,14 +58,14 @@
             195,
             169
           ],
-          "lastModified": 1792046601885,
+          "lastModified": 1792047137600,
           "name": "one.txt",
           "size": 5,
           "type": "text/plain"
         },
         {
           "bytes": [],
-          "lastModified": 1792046601886,
+          "lastModified": 1792047137602,
           "name": "two.txt",
           "size": 0,
           "type": "text/plain"
@@ -143,7 +143,7 @@
         {
           "bytes": 8388608,
           "maxReplyBytes": 87395,
-          "wasmHeapDelta": 103809024
+          "wasmHeapDelta": 207618048
         },
         {
           "bytes": 33554432,
@@ -167,7 +167,7 @@
       "ok": true,
       "detail": {
         "active": 0,
-        "calls": 9,
+        "calls": 7,
         "maxActive": 1,
         "maxReplyBytes": 87395
       }
@@ -232,7 +232,7 @@
         "maxReplyBytes": 87395
       },
       "wasmHeapBefore": 877264896,
-      "wasmHeapAfter": 981073920
+      "wasmHeapAfter": 1084882944
     },
     {
       "name": "large.bin",
@@ -248,8 +248,8 @@
         "maxActive": 1,
         "maxReplyBytes": 87395
       },
-      "wasmHeapBefore": 981073920,
-      "wasmHeapAfter": 1084882944
+      "wasmHeapBefore": 1084882944,
+      "wasmHeapAfter": 1188691968
     }
   ]
 }

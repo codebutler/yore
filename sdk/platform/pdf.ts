@@ -9,7 +9,7 @@
 // The browser host binds pdf.js (vendors/pdfjs.ts) at boot. A host that binds
 // none gets an error naming the missing binding, never a silent fallback.
 // (pdf.js does not load under Bun: its module needs DOMMatrix, Path2D and a 2D
-// canvas, which only a browser supplies, so the native desktop binds none yet.)
+// canvas, which only a browser supplies. The native desktop binds PDFKit.)
 
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 

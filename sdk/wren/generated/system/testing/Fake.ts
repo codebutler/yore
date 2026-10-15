@@ -10,6 +10,7 @@ import { FakeDialogs } from "./FakeDialogs.ts";
 import { FakeFiles } from "./FakeFiles.ts";
 import { FakeHttp } from "./FakeHttp.ts";
 import { FakePrinter } from "./FakePrinter.ts";
+import { FakeRandom } from "./FakeRandom.ts";
 
 export const Fake = defineValue("Fake", {
   module: "system/testing",
@@ -60,5 +61,13 @@ export const Fake = defineValue("Fake", {
       readOnly: true,
       docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.printer.pages) //> 0\n```',
     }),
+    random: prop(
+      t.handle(FakeRandom),
+      "The test's random numbers: the seed `Random.new()` follows.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nFake.random.seed(7)\nSystem.print(Fake.random.current) //> 7\n```',
+      },
+    ),
   },
 });

@@ -1718,3 +1718,64 @@ Testie.test("S") {|it|
   ]);
   expect(sized[0]!.snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);
+
+test("Fake.random: every run draws the same numbers; seed(n) changes them; Random.new(n) is its own", async () => {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10, width: 80, height: 24 },
+    name: "go",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "random" for Random
+class Form1 is Form {
+  go_Click() {
+    System.print("%(Random.new().int(1000000)) %(Random.new().int(1000000)) %(Random.new(5).int(1000000))")
+  }
+}
+`,
+  );
+  const project = wireByName(replaceForm(p, "f_1", doc));
+  const code = String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+import "random" for Random
+Testie.test("Dice") {|it|
+  it.should("roll") {
+    Expect.value(Fake.random.current).toEqual(1)
+    Random.new()
+    TestRun.start().click("go")
+  }
+  it.should("roll again") { TestRun.start().click("go") }
+  it.should("roll with another seed") {
+    Fake.random.seed(9)
+    Expect.value(Fake.random.current).toEqual(9)
+    TestRun.start().click("go")
+  }
+  it.should("roll in the test") { System.print(Random.new().int(1000000)) }
+}
+`;
+  const printed = (results: TestResult[]) =>
+    results.map((r) => {
+      expect([r.status, r.failure?.message]).toEqual(["pass", undefined]);
+      return r.output.map((o) => o.text).join(" ");
+    });
+  const first = printed(await runWren(project, code));
+  expect(first).toHaveLength(4);
+  // Another run draws the same numbers, test for test.
+  expect(printed(await runWren(project, code))).toEqual(first);
+  const [roll, again, seeded, own] = first.map((line) => line.split(" "));
+  // Each test starts at the same seed; two Randoms in one program differ.
+  expect(again).toEqual(roll);
+  expect(roll![0]).not.toBe(roll![1]);
+  // seed(n) changes the unseeded Randoms, not a Random.new(5).
+  expect(seeded![0]).not.toBe(roll![0]);
+  expect(seeded![1]).not.toBe(roll![1]);
+  expect(seeded![2]).toBe(roll![2]);
+  // The test's own Randoms count afresh each test ("roll" made one first):
+  // run alone, the same.
+  const alone = printed(
+    await runWren(project, code, { filter: { file: "t", path: ["Dice", "roll in the test"] } }),
+  );
+  expect(alone).toEqual([own!.join(" ")]);
+}, 30000);

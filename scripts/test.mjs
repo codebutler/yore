@@ -105,9 +105,9 @@ async function rerun(extra, files) {
 // `--serial` is ours, not Bun's: the first pass runs without --parallel.
 const serial = process.argv.includes("--serial");
 const args = process.argv.slice(2).filter((a) => a !== "--serial");
-// The flags stay (write them as --flag=value); the paths of a later pass are
-// exactly the files it reruns.
-const flags = args.filter((a) => a.startsWith("-"));
+// The flags stay (write them as --flag=value), except --shard: a retry must
+// run its exact failed files rather than apply a second partition to them.
+const flags = args.filter((a) => a.startsWith("-") && !a.startsWith("--shard="));
 
 const first = await bunTest(
   serial ? [DEFAULT_TIMEOUT, ...args] : [PARALLEL, DEFAULT_TIMEOUT, ...args],

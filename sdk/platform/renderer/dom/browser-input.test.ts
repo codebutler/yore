@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { bindBrowserInput } from "./browser-input.ts";
-import { screenPointerAdapter } from "../../../system/screen/internal/pointer.ts";
 import {
   onAwarenessActivity,
   onIdleResetActivity,
@@ -91,18 +90,10 @@ test("screen feed reports actual clicks and document leave, consuming clicks at 
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
   const phases: string[] = [];
-  const off = onDesktopPointer(
-    screenPointerAdapter(
-      (sample) => {
-        phases.push(sample.phase);
-        if (sample.phase === "click") return "consume";
-      },
-      () => {
-        throw new Error("action feed must not schedule a frame");
-      },
-      true,
-    ),
-  );
+  const off = desktopPointerActionService(true).subscribe((sample) => {
+    phases.push(sample.phase);
+    if (sample.phase === "click") return "consume";
+  });
   try {
     const click = new Event("click", { cancelable: true });
     view.dispatchEvent(click);
@@ -123,7 +114,7 @@ test("mouse-family actions observe compatibility mouse events without duplicate 
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
   const phases: string[] = [];
-  const off = onDesktopPointer((sample) => {
+  const off = desktopPointerActionService(true).subscribe((sample) => {
     phases.push(sample.phase);
     return "prevent-default";
   }, "mouse");

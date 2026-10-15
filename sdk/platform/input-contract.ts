@@ -17,3 +17,13 @@ export interface DesktopPointerSample {
   readonly alt: boolean;
   readonly meta: boolean;
 }
+
+/** A right click on the bare desktop, before its default menu opens. */
+export interface DesktopRightClickSample {
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}

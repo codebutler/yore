@@ -43,8 +43,8 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let release: (() => void) | null = null;
   let closed = false;
 
-  const write = (cmd: string, params: string[] = [], prefix = SERVER) => {
-    surface.write(encodeIrcLine(cmd, params, prefix));
+  const write = (cmd: string, params: string[] = [], prefix = SERVER, forceTrailing = false) => {
+    surface.write(encodeIrcLine(cmd, params, prefix, forceTrailing));
   };
   const numeric = (code: string, params: string[]) => {
     write(code, [nick || "*", ...params]);
@@ -78,10 +78,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       refreshNicks();
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = entry?.nick || sanitizeNick(screenName);
-      // Always use trailing-param form so picky clients (Wallops) keep the body.
       const body = action ? `\x01ACTION ${text}\x01` : text;
-      const line = `:${from}!${from}@${SERVER} PRIVMSG ${nick} :${body}\r\n`;
-      surface.write(new TextEncoder().encode(line));
+      // Always use trailing-param form so clients keep even a one-word body.
+      write("PRIVMSG", [nick, body], `${from}!${from}@${SERVER}`, true);
       dbg("→ PRIVMSG from", from, "to", nick, body.slice(0, 80));
     },
     onChat(slug: string, fromPubkey: string, screenName: string, text: string, action?: boolean) {
@@ -92,9 +91,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = entry?.nick || sanitizeNick(screenName);
       if (action) {
-        write("PRIVMSG", [chan, `\x01ACTION ${text}\x01`], `${from}!${from}@${SERVER}`);
+        write("PRIVMSG", [chan, `\x01ACTION ${text}\x01`], `${from}!${from}@${SERVER}`, true);
       } else {
-        write("PRIVMSG", [chan, text], `${from}!${from}@${SERVER}`);
+        write("PRIVMSG", [chan, text], `${from}!${from}@${SERVER}`, true);
       }
     },
     onRoster() {

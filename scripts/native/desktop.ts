@@ -643,6 +643,13 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
+      import("../../sdk/platform/pdf.ts"),
+      import("../../sdk/platform/native/pdfkit/engine.ts"),
+    ]);
+    const pdf = createPdfKitEngine(options.library);
+    cleanups.push(bindPdfEngine(pdf.engine));
+    cleanups.push(() => pdf.dispose());
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const serviceStorage = createNativeServiceStorage(options.profile);

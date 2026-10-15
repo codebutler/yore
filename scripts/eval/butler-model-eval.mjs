@@ -50,10 +50,33 @@ async function evalModelInPage({ modelId, filter }) {
   // Rebuild Butler's tool specs (mirror of index.js toolSpecs): zod → JSON
   // schema, strip $schema, constrain any `app` param to shipped windowed apps.
   // The source catalog is available before desktop composition finishes.
-  const appIds = Object.entries(APP_TABLE)
-    .filter(([, manifest]) => manifest.kind === "app")
-    .map(([id]) => id);
-  const dictionaries = listDictionaries(APP_TABLE);
+  const appEntries = Object.entries(APP_TABLE).filter(([, manifest]) => manifest.kind === "app");
+  const appIds = appEntries.map(([id]) => id);
+  const appListing = appEntries.map(([id, manifest]) => ({
+    id,
+    label: manifest.label,
+    description: manifest.description || null,
+    keywords: manifest.keywords || [],
+  }));
+  const dictionaries = listDictionaries(APP_TABLE).map((d) => ({
+    appId: d.appId,
+    label: d.label,
+    description: d.description,
+    verbs: Object.fromEntries(
+      Object.entries(d.verbs).map(([name, decl]) => [
+        name,
+        {
+          description: decl.description,
+          args: Object.fromEntries(
+            Object.entries(decl.args || {}).map(([arg, spec]) => [
+              arg,
+              spec.optional ? `${spec.type}?` : spec.type,
+            ]),
+          ),
+        },
+      ]),
+    ),
+  }));
   const specs = Object.entries(TOOLS).map(([name, t]) => {
     const parameters = z.toJSONSchema(t.inputSchema);
     delete parameters.$schema;
@@ -80,7 +103,7 @@ async function evalModelInPage({ modelId, filter }) {
     try {
       const r = await runScenario(scenario, {
         engine,
-        execToolCall: simulatedTools(appIds, dictionaries),
+        execToolCall: simulatedTools(appIds, dictionaries, appListing),
         specs,
         persona: scenario.tools ? persona : persona, // same persona both ways
         extra,

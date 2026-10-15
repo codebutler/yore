@@ -53,7 +53,25 @@ const fail = (notes: string) => ({ pass: false, notes });
 export function simulatedTools(
   appIds: readonly string[] = ["surf", "mail", "text", "page", "amp", "brush", "filer"],
   dictionaries: readonly { appId: string; verbs: Record<string, unknown> }[] = [],
+  appListing: readonly {
+    id: string;
+    label: string;
+    description?: string | null;
+    keywords?: string[];
+  }[] = appIds.map((id) => ({ id, label: id })),
 ) {
+  const standardVerbs = [
+    "launch",
+    "activate",
+    "quit",
+    "kill",
+    "show",
+    "hide",
+    "isVisible",
+    "isRunning",
+    "windows",
+    "windowCount",
+  ];
   return async (call: { name: string; arguments: object }) => {
     // Raw tool-call arguments, shape depends entirely on which tool was
     // named — narrow field-by-field below rather than trusting a static type.
@@ -64,14 +82,14 @@ export function simulatedTools(
         result = "Tuesday, July 8, 2003 3:45 PM";
         break;
       case "list_apps":
-        result = JSON.stringify(appIds.map((id) => ({ id, label: id })));
+        result = JSON.stringify(appListing);
         break;
       case "list_open":
         result = "[]";
         break;
       case "list_app_dictionary":
         result = JSON.stringify({
-          standardSuite: { verbs: ["launch", "activate", "quit", "show", "hide", "windows"] },
+          standardSuite: { verbs: standardVerbs },
           apps: dictionaries,
         });
         break;
@@ -85,7 +103,11 @@ export function simulatedTools(
           result = `Error: no such app "${a.app}".`;
         } else {
           const dictionary = dictionaries.find((d) => d.appId === a.app);
-          if (dictionary && !((a.verb as string) in dictionary.verbs))
+          if (
+            dictionary &&
+            !standardVerbs.includes(a.verb as string) &&
+            !((a.verb as string) in dictionary.verbs)
+          )
             result = `Error: no such verb "${a.verb}" on ${a.app}.`;
           else result = `OK: ${a.app}.${a.verb} succeeded.`;
         }

@@ -1387,8 +1387,15 @@ export async function startProgramHost(
             pointerType: "mouse",
             primary: true,
             button,
-            // The DOM's bits: left 1, right 2, middle 4.
-            buttons: event === "MouseUp" ? 0 : ([1, 4, 2][button] ?? 1),
+            // The DOM's bits: left 1, right 2, middle 4. A caller that
+            // tracks the held buttons (the FormDriver) gives them as
+            // `buttons`; otherwise the event's own button is the one held.
+            buttons:
+              typeof data.buttons === "number"
+                ? data.buttons
+                : event === "MouseUp"
+                  ? 0
+                  : ([1, 4, 2][button] ?? 1),
             clientX: Number(data.x ?? 0),
             clientY: Number(data.y ?? 0),
             movementX: 0,

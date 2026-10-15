@@ -19,6 +19,8 @@ docs/wren/declarations/system/screen.wren
   s_e94526f07ce98a::t_5e23a30e7410ab 64-66
 sdk/wren/generated/system/screen/ScreenPointerEvent.ts
   s_e94526f07ce98a::t_b5349135657075 13,28
+sdk/platform/input-contract.ts
+  s_e94526f07ce98a::t_7b0124492764b2 3
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -49,6 +49,16 @@ export function classicubeSavePath(key: string): string | null {
   return `${SAVE_DIR}/${rest.join("/")}`;
 }
 
+/** An http(s) address, the only kind the client may open. */
+export function isWebLink(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const LEGACY_IMPORTED = "yore.classicube.legacyImported";
 
 /** Copies what the page-hosted client kept in IndexedDB into the save folder,
@@ -183,7 +193,9 @@ export async function startClassicube(
           void import("../system/dialog.ts").then(({ alertDialog }) =>
             alertDialog(request.message, { title: request.title || "ClassiCube" }),
           );
-        else if (request.type === "open-url")
+        else if (request.type === "open-url" && isWebLink(request.url))
+          // Only web links: a server or chat message chooses this URL, so it
+          // must never reach the desktop's own app schemes.
           void import("../system/urls.ts").then(({ dispatchUrl }) => dispatchUrl(request.url));
         else if (request.type === "title") launch.onTitle?.(request.title);
         break;

@@ -281,7 +281,18 @@ export function createBuzzStore(): BuzzStore {
       const id = current();
       const text = opts.body?.text || "";
       const action = !!opts.body?.action;
-      deliverLocalImToGuest(opts.toPubkey, id?.pubkey || "", id?.screenName || "me", text, action);
+      const delivered = deliverLocalImToGuest(
+        opts.toPubkey,
+        id?.pubkey || "",
+        id?.screenName || "me",
+        text,
+        action,
+      );
+      if (delivered) {
+        await updateMessage(imScope(opts.toPubkey), opts.ts, { state: "delivered" });
+        const convo = imConvos.get(opts.toPubkey);
+        if (convo) updateReceiptSignal(convo, opts.msgId, "delivered");
+      }
       return;
     }
     const sig = await signAsMe(payload);

@@ -32,6 +32,9 @@ import type { EventModifiers } from "../types.ts";
 const CJK_FONT_ID = "browser-noto-sans-cjk";
 const CJK_FONT_PATH = "fonts/NotoSansCJKjp-Regular.otf";
 const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const EMOJI_FONT_ID = "browser-noto-color-emoji";
+const EMOJI_FONT_PATH = "fonts/Noto-COLRv1.ttf";
+const EMOJI_SCRIPT = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
 
 /** Where the host delivers adapted input. Each answers whether it was used. */
 export interface BrowserSkiaDesktopInput {
@@ -127,25 +130,31 @@ export async function createBrowserSkiaDesktop(
     );
     let redrawForFont: (() => void) | null = null;
     let fontLoadedBeforeHost = false;
-    let cjkLoad: Promise<void> | null = null;
+    const fallbackLoads = new Map<string, Promise<void>>();
     const text = new SkiaText(kit, fonts, {
       missingGlyphs(missing) {
-        if (!CJK_SCRIPT.test(String.fromCodePoint(missing.codePoint))) {
+        const character = String.fromCodePoint(missing.codePoint);
+        const fallback = CJK_SCRIPT.test(character)
+          ? { id: CJK_FONT_ID, path: CJK_FONT_PATH }
+          : EMOJI_SCRIPT.test(character)
+            ? { id: EMOJI_FONT_ID, path: EMOJI_FONT_PATH }
+            : null;
+        if (!fallback) {
           consoleMissingGlyphSink(missing);
           return;
         }
-        // A desktop without system fonts pays for the CJK face only after
-        // text actually needs it. One request serves every script/role.
-        if (cjkLoad) return;
-        cjkLoad = (async () => {
-          const response = await view.fetch(new URL(CJK_FONT_PATH, document.baseURI));
-          if (!response.ok) throw new Error(`Font ${CJK_FONT_PATH}: HTTP ${response.status}`);
-          await text.registerFallbackFont(CJK_FONT_ID, await response.arrayBuffer());
+        // The browser host fetches each missing script face once, on demand.
+        if (fallbackLoads.has(fallback.id)) return;
+        const load = (async () => {
+          const response = await view.fetch(new URL(fallback.path, document.baseURI));
+          if (!response.ok) throw new Error(`Font ${fallback.path}: HTTP ${response.status}`);
+          await text.registerFallbackFont(fallback.id, await response.arrayBuffer());
           if (redrawForFont) redrawForFont();
           else fontLoadedBeforeHost = true;
         })().catch((error: unknown) => {
-          console.error("[skia-font] CJK fallback failed", error);
+          console.error(`[skia-font] ${fallback.id} fallback failed`, error);
         });
+        fallbackLoads.set(fallback.id, load);
       },
     });
     cleanups.push(async () => {

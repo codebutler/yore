@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  collectDirectoryUpload,
-  type DirectoryEntry,
-} from "./directory-upload.ts";
+import { collectDirectoryUpload, type DirectoryEntry } from "./directory-upload.ts";
 
 test("directory upload preserves nested names, duplicate base names and empty files", async () => {
   const entries: Record<string, DirectoryEntry[]> = {
@@ -11,12 +8,8 @@ test("directory upload preserves nested names, duplicate base names and empty fi
       { name: "two", path: "/picked/two", type: "folder" },
       { name: "empty.bin", path: "/picked/empty.bin", type: "file" },
     ],
-    "/picked/one": [
-      { name: "café.bin", path: "/picked/one/café.bin", type: "file" },
-    ],
-    "/picked/two": [
-      { name: "café.bin", path: "/picked/two/café.bin", type: "file" },
-    ],
+    "/picked/one": [{ name: "café.bin", path: "/picked/one/café.bin", type: "file" }],
+    "/picked/two": [{ name: "café.bin", path: "/picked/two/café.bin", type: "file" }],
   };
   const bytes: Record<string, string> = {
     "/picked/one/café.bin": "AP+AQQ==",
@@ -29,17 +22,11 @@ test("directory upload preserves nested names, duplicate base names and empty fi
     async (entry) => new Blob([Buffer.from(bytes[entry.path!]!, "base64")]),
     new AbortController().signal,
   );
-  expect(files.map((file) => file.path)).toEqual([
-    "one/café.bin",
-    "two/café.bin",
-    "empty.bin",
-  ]);
+  expect(files.map((file) => file.path)).toEqual(["one/café.bin", "two/café.bin", "empty.bin"]);
   expect(
     await Promise.all(
       files.map(async (file) =>
-        Buffer.from(await (file.source as Blob).arrayBuffer()).toString(
-          "base64",
-        ),
+        Buffer.from(await (file.source as Blob).arrayBuffer()).toString("base64"),
       ),
     ),
   ).toEqual(["AP+AQQ==", "AQID", ""]);
@@ -57,9 +44,7 @@ test("invalid or unreadable descendants fail the whole selection", async () => {
   await expect(
     collectDirectoryUpload(
       "/picked",
-      async () => [
-        { name: "unreadable", path: "/picked/unreadable", type: "file" },
-      ],
+      async () => [{ name: "unreadable", path: "/picked/unreadable", type: "file" }],
       async () => {
         throw new Error("read denied");
       },

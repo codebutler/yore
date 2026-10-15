@@ -20,9 +20,7 @@ export async function closePickerSources(
   sources: readonly DirectoryUploadFile["source"][],
 ): Promise<void> {
   await Promise.all(
-    sources.map((source) =>
-      source instanceof Blob ? undefined : source.close().catch(() => {}),
-    ),
+    sources.map((source) => (source instanceof Blob ? undefined : source.close().catch(() => {}))),
   );
 }
 
@@ -42,10 +40,7 @@ function safeSegment(name: string): boolean {
 export async function collectDirectoryUpload(
   rootPath: string,
   listEntries: (path: string) => Promise<DirectoryEntry[]>,
-  readFile: (
-    entry: DirectoryEntry,
-    signal: AbortSignal,
-  ) => Promise<DirectoryUploadFile["source"]>,
+  readFile: (entry: DirectoryEntry, signal: AbortSignal) => Promise<DirectoryUploadFile["source"]>,
   signal: AbortSignal,
 ): Promise<DirectoryUploadFile[]> {
   const files: DirectoryUploadFile[] = [];

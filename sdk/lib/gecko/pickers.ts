@@ -19,10 +19,7 @@ import type {
   GeckoPickerReply,
   GeckoPickerRequest,
 } from "../../platform/vendors/gecko-contract.ts";
-import {
-  closePickerSources,
-  collectDirectoryUpload,
-} from "./directory-upload.ts";
+import { closePickerSources, collectDirectoryUpload } from "./directory-upload.ts";
 
 export async function handlePicker(
   request: GeckoPickerRequest,
@@ -54,9 +51,7 @@ export async function handlePicker(
         ? {
             value: resolveColorHex(
               color,
-              parent
-                ? widgetKernel(parent).requireEnvironment()
-                : desktopEnvironment(),
+              parent ? widgetKernel(parent).requireEnvironment() : desktopEnvironment(),
             ),
           }
         : null;
@@ -110,8 +105,7 @@ export async function handlePicker(
         const source = await openReadSource(path);
         files.push({
           name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
-          type:
-            (source instanceof Blob ? source.type : "") || entry?.mime || "",
+          type: (source instanceof Blob ? source.type : "") || entry?.mime || "",
           lastModified: entry?.modifiedAt ?? 0,
           source,
         });
@@ -120,15 +114,12 @@ export async function handlePicker(
       handedOff = true;
       return { files };
     } finally {
-      if (!handedOff)
-        await closePickerSources(files.map((file) => file.source));
+      if (!handedOff) await closePickerSources(files.map((file) => file.source));
     }
   } catch (error) {
     if (!signal.aborted)
       await alertDialog(
-        error instanceof Error
-          ? error.message
-          : "The selection could not be opened.",
+        error instanceof Error ? error.message : "The selection could not be opened.",
         {
           title: "Picker Error",
           parent,

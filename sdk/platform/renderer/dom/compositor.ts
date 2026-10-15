@@ -1400,7 +1400,21 @@ function paintScreenHost(host: HostCanvas) {
       let alpha = 1;
       if (child.classList.contains(WIN_HOST_CLASS)) {
         const host = child as HostCanvas;
-        if (host._cbSkipPaint) continue;
+        if (host._cbSkipPaint) {
+          // An interactive skip (wobbly) still takes clicks, and drawChild is
+          // what moves a host's hit-test transform. Skipping it outright left
+          // the window clickable only where the drag STARTED until the wobble
+          // settled — the window looked put down but ignored clicks for
+          // seconds. Draw it invisibly, in stacking order, to keep hit-testing
+          // on the frame's real box.
+          if (host._cbSkipInteractive && host.style.display !== "none") {
+            const { x, y } = childDrawOrigin(host);
+            ctx.globalAlpha = 0;
+            drawChild(ctx, host, x, y);
+            ctx.globalAlpha = 1;
+          }
+          continue;
+        }
         // Defence in depth for the ghost above: a host whose window is gone
         // has nothing to show but a stale bitmap.
         if (!host._cbHostChild?.isConnected) continue;

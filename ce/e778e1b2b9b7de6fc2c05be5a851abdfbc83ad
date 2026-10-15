@@ -1,0 +1,157 @@
+apps/filer/filer-window.ts
+  s_6a0096c796d23b::t_3965a526e84884 32-33,185,187-192
+apps/help/sdk-index.json
+  s_6a0096c796d23b::t_242f27e731846e 1
+apps/page/document-storage.test.ts
+  s_6a0096c796d23b::t_e3f61282c9393c 1-91
+apps/page/document-storage.ts
+  s_6a0096c796d23b::t_6ac3f2f8ea9a16 1-29
+apps/page/driver.ts
+  s_6a0096c796d23b::t_d6d1ff16647be4 19-20,173,210,232,788
+apps/page/persistence.ts
+  s_6a0096c796d23b::t_2c9c0233af0c69 3,9-10,20-23
+apps/wrench/help.md
+  s_6a0096c796d23b::t_2544eba9994908 1561-1584
+blog/2026-10-14-four-clients-one-room.md
+  s_6a0096c796d23b::t_b65b54ed76c01e 136,191-295,303,311-318
+blog/2026-10-15-a-folder-is-a-selection.md
+  s_6a0096c796d23b::t_3a35b7912a5701 1-34
+blog/2026-10-15-the-drag-only-one-renderer-knew.md
+  s_6a0096c796d23b::t_3882c4af20a389 1-167
+blog/feed.xml
+  s_6a0096c796d23b::t_390cf62b169613 8-40,58-73
+docs/linux.md
+  s_6a0096c796d23b::t_54b157fa0c06f2 11-27
+docs/rich-text-document-format.md
+  s_6a0096c796d23b::t_a634f1bc2524b0 13
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_e957875a58ca9b 244,251,257,7346-7348,7403-7433
+docs/wren/declarations/gui/content.wren
+  s_6a0096c796d23b::t_5521ddb747e3e3 634-636,658,679-680
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_a1195d5f3f58da 13-20,167-177,263-328
+package.json
+  s_6a0096c796d23b::t_4e700a22bed5b0 25
+scripts/test-idle-watchdog.mjs
+  s_6a0096c796d23b::t_fb2ea3dc7c2c03 1-75
+scripts/test-idle-watchdog.test.mjs
+  s_6a0096c796d23b::t_023feafbe3f39a 1-35
+scripts/test.mjs
+  s_6a0096c796d23b::t_ad6c7da6de135b 3,23-27,36,51-53,57-58,112-124
+sdk/gui/internal/drag-gesture.test.ts
+  s_6a0096c796d23b::t_91f58acbf99e3d 1-175
+sdk/gui/internal/drag-gesture.ts
+  s_6a0096c796d23b::t_7be7967a82e405 1-190
+sdk/gui/internal/pointer-ownership.ts
+  s_6a0096c796d23b::t_02ebc0ac0ce080 9-11
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_6a0096c796d23b::t_a35cfa49b86fd1 60,141,161,190
+sdk/gui/rich-text-codec.ts
+  s_6a0096c796d23b::t_0636149a879b25 1-2,7-10,12,16-18
+sdk/gui/rich-text-preview.ts
+  s_6a0096c796d23b::t_1863319fc6ee66 1-31
+sdk/gui/widget-kernel.ts
+  s_6a0096c796d23b::t_94750a5f8723fe 4,1982-1987,2228-2253,2349-2351,2366,2659-2661,2669,5022-5024,5184
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_6a0096c796d23b::t_effca1b7fc27a8 3830,4493-4498,5835
+sdk/platform/renderer/skia-button-input.test.ts
+  s_6a0096c796d23b::t_56d865053cf82b 29
+sdk/platform/renderer/skia-drag-gesture.test.ts
+  s_6a0096c796d23b::t_f928921abba6b9 1-136
+sdk/platform/renderer/skia-radio.test.ts
+  s_6a0096c796d23b::t_03ce729b5fab84 53
+sdk/platform/renderer/skia-renderer.ts
+  s_6a0096c796d23b::t_985d09a16ed2e9 3373-3386,4844,5164-5165,5171-5173
+sdk/platform/renderer/skia-slider.test.ts
+  s_6a0096c796d23b::t_b0d308dda98416 329
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_6a0096c796d23b::t_a42cbde2a9008b 220-239
+sdk/platform/renderer/types.ts
+  s_6a0096c796d23b::t_c4efea69c1016b 2376-2379
+sdk/platform/vendors/wayland/compositor.ts
+  s_6a0096c796d23b::t_d6de55f3ad59cd 69-107,1165,1215-1216
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_6a0096c796d23b::t_41220ed51b65ed 216-223
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_6a0096c796d23b::t_820c489166b726 44,109,111,118-126,271,285-288
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_6a0096c796d23b::t_82b423724b18a1 91,223,225,231-238,592,604-607
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_4ac791a88ed2f7 17-19,49-51,807-809,819-821,933-974,1423-1750
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_4c72ee50c0513d 14-17,97-122
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_6a0096c796d23b::t_2601bee5e09b47 27,56,86
+sdk/wren/generated/system/testing/Fake.ts
+  s_6a0096c796d23b::t_3c2b6eab811a8f 12,15-16,67-90
+sdk/wren/generated/system/testing/FakeMail.ts
+  s_6a0096c796d23b::t_c07a4534ecb0a2 1-52
+sdk/wren/generated/system/testing/FakeSharing.ts
+  s_6a0096c796d23b::t_7b7cd42558471d 1-65
+sdk/wren/generated/system/testing/FakeShelf.ts
+  s_6a0096c796d23b::t_7912c89b6d05e3 1-63
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_312566506110a5 203-263,338-349,363-365
+sdk/wren/generated/system/testing/index.ts
+  s_6a0096c796d23b::t_f54b9f28be0740 19-21,43-45,54,73-75
+sdk/wren/runtime/test-chat.ts
+  s_6a0096c796d23b::t_488c60b5393d41 38-39,127-130
+sdk/wren/runtime/test-mail.ts
+  s_6a0096c796d23b::t_cb39d8a6f451a2 38-39,149-154
+sdk/wren/runtime/test-nostr.ts
+  s_6a0096c796d23b::t_12121bf0a90507 43-54,82,128-137
+sdk/wren/runtime/test-rooms.ts
+  s_6a0096c796d23b::t_f629cceef012ce 35-37,171-174
+sdk/wren/runtime/test-session.ts
+  s_6a0096c796d23b::t_03eecc6dd482a5 51-52,156-159
+sdk/wren/runtime/test-sharing.ts
+  s_6a0096c796d23b::t_02bb2bea28a113 1-7,10,13-48,54-64,66-68,71-77,81-102,105-128,132-146
+sdk/wren/runtime/test-shelf.ts
+  s_6a0096c796d23b::t_d56731f5e38f6a 19-30,34,49,59-60,70-75,79-129
+sdk/wren/runtime/testing/fakes.test.ts
+  s_6a0096c796d23b::t_509aae692b4d3e 3,13,145-180
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_d4ac160571098b 36,158-160,212-223,238-243,254-271,286,346-355,603-609,656-697,717
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_f8e8e26956abb0 849-860,870,872-874
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_6ede801f958539 930-973,1766-1905
+shell/file-manager/document-preview.test.ts
+  s_6a0096c796d23b::t_83bdfd2188b81c 1-65
+shell/file-manager/document-preview.ts
+  s_6a0096c796d23b::t_227e0fb536fd68 1-31
+shell/file-manager/quick-look.ts
+  s_6a0096c796d23b::t_17c62a34043735 48,517,520-525,528-530
+shell/file-manager/version-history.ts
+  s_6a0096c796d23b::t_32cba77b917b95 46,154-162
+vendor/greenfield/SOURCE.md
+  s_6a0096c796d23b::t_42904088c172ed 10-13,79,88-91,97-102,108,114-115,124,128,141-142,148,161-179,228-232,235,269-278
+vendor/greenfield/greenfield.d.mts
+  s_6a0096c796d23b::t_205a75f9c1cb1a 129-130
+vendor/greenfield/greenfield.mjs
+  s_6a0096c796d23b::t_9c6970f6fb4517 20333-20339,20878,20950,20995-21001
+vendor/tcpip/build-js.sh
+  s_6a0096c796d23b::t_89b7f3a9377334 12
+vendor/tcpip/build-wasm.sh
+  s_6a0096c796d23b::t_57f5604b3e7b18 13
+vendor/wine-assembly/SOURCE.md
+  s_6a0096c796d23b::t_d017e714a76ce3 12,65-68
+vendor/wine-assembly/fetch.sh
+  s_6a0096c796d23b::t_96a07bd1f8cd1a 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cee778e1b2b9b7de6fc2c05be5a851abdfbc83ad",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

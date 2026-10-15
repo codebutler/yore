@@ -1,0 +1,50 @@
+apps/doom/net.ts
+  s_d1ade63152e0e3::t_2d8dcf9077a50e 95-98,179-182
+  s_d1ade63152e0e3::t_371fcfc2088457 40
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d1ade63152e0e3::t_8203d1741a7992 2904-2906
+sdk/gui/internal/engine-sessions.ts
+  s_d1ade63152e0e3::t_e00037b65d0bb5 1-53
+sdk/gui/internal/widgets/engine-surface.ts
+  s_d1ade63152e0e3::t_c098474a12c73c 149-151,161
+  s_d1ade63152e0e3::t_38258382a689bd 14-19,68-74,87,90-97,113-138,141-146,152-159,162-188,211,232-236,263-266,297,317
+  s_d1ade63152e0e3::t_e475a01a7e4e94 147-148,160
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_d1ade63152e0e3::t_c098474a12c73c 130-131,158-161,167
+  s_d1ade63152e0e3::t_e6ef1dd42ece68 126-129,132-157,162-166,169-181
+  s_d1ade63152e0e3::t_ffd97e3432f179 168
+sdk/platform/renderer/skia-capability-admission.ts
+  s_d1ade63152e0e3::t_8203d1741a7992 138-141,143-145
+shell/engines.ts
+  s_d1ade63152e0e3::t_56c699f20ea660 8-9,13-27
+sdk/lib/doom/internal/doom-worker.ts
+  s_d1ade63152e0e3::t_0fb6b0fd2f0d54 1-101
+apps/doom/doom-window.ts
+  s_d1ade63152e0e3::t_371fcfc2088457 14-15,407
+  s_d1ade63152e0e3::t_e9a725fb24891e 408
+  s_d1ade63152e0e3::t_3292f92399854a 35,302-308
+sdk/lib/doom.ts
+  s_d1ade63152e0e3::t_c4c4295bacc1ec 1-181
+sdk/lib/worker-websocket.ts
+  s_d1ade63152e0e3::t_a3852334585b2c 3-4,14,16
+apps/doom/index.ts
+  s_d1ade63152e0e3::t_371fcfc2088457 5-6,10-11
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_d1ade63152e0e3::t_e475a01a7e4e94 5,55-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10ebcbbe0edeb737feff5ee0df870f7940a1e469",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

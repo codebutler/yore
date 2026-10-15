@@ -166,14 +166,10 @@ async function servePage(
         entry.path || entry.name || opts.path,
         entry.title || entry.name || opts.path,
       );
-  if (opts.method === "HEAD") {
-    return { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: "" };
-  }
-  const { rewriteWebDocumentHtml } = await import("../../../platform/renderer/dom/web-document.ts");
   return {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
-    body: rewriteWebDocumentHtml(html),
+    body: opts.method === "HEAD" ? "" : html,
   };
 }
 

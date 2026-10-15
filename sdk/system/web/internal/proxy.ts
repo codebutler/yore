@@ -297,6 +297,15 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       origin: req.headers.origin,
       referer: req.headers.referer,
     });
+    if (
+      req.method !== "HEAD" &&
+      typeof local.body === "string" &&
+      local.headers?.["content-type"]?.startsWith("text/html")
+    ) {
+      local.body = (
+        await import("../../../platform/renderer/dom/web-document.ts")
+      ).rewriteWebDocumentHtml(local.body);
+    }
     await writeHttpResponse(conn.socket.writable, local);
     return;
   }

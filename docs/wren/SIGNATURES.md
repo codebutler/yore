@@ -5828,6 +5828,74 @@ A datagram that arrived on a UDP listener.
 - `bytes` — `bytes as Bytes`. The datagram's bytes.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## FakeNet (value, import "net/testing")
+
+The fake YoreNet the program under test is on: arrange who else is there, and act as them.
+
+- `static rooms` → `net/testing.FakeNet.rooms` — `rooms as FakeRooms (read-only)`. The test's rooms: other desktops in the program's `Rooms` rooms, and what the program sent.
+- `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
+- `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
+
+## FakeRooms (class, import "net/testing")
+
+The rooms of a test: put other peers in the program's rooms, and read what the program sent.
+
+- `sent` → `net/testing.FakeRooms.sent` — `sent as List(of FakeRoomMessage) (read-only)`. Every message the program sent, in order.
+- `join(_,_)` → `net/testing.FakeRooms.join` — `join(name as String, peer as String) as FakeRoomPeer`. Another desktop, with the peer id `peer`, joins the room: the program's `onJoin` blocks hear it, and the call waits until they have run.
+- `join(_,_,_)` → `net/testing.FakeRooms.join` — `join(name as String, peer as String, options as FakeRoomOptions) as FakeRoomPeer`. Another desktop, with the peer id `peer`, joins the room: the program's `onJoin` blocks hear it, and the call waits until they have run.
+
+## FakeRoomPeer (class, import "net/testing")
+
+Another desktop in one of the test's rooms: send to the program as it, and leave.
+
+- `peerId` → `net/testing.FakeRoomPeer.peerId` — `peerId as String (read-only)`. The peer's id: what the program sees as a message's `from`.
+- `joined` → `net/testing.FakeRoomPeer.joined` — `joined as Bool (read-only)`. Whether the peer is still in the room.
+- `peers()` → `net/testing.FakeRoomPeer.peers` — `peers() as List(of String)`. The ids of the other peers in the room, the program's ("me") among them once it has joined.
+- `send(_,_)` → `net/testing.FakeRoomPeer.send` — `send(channel as String, data as Any)`. Sends `data` on the channel, to everyone in the room or to the peer `to`, and waits until the program's `onMessage` blocks have run.
+- `send(_,_,_)` → `net/testing.FakeRoomPeer.send` — `send(channel as String, data as Any, to as String)`. Sends `data` on the channel, to everyone in the room or to the peer `to`, and waits until the program's `onMessage` blocks have run.
+- `leave()` → `net/testing.FakeRoomPeer.leave` — `leave()`. Leaves the room: the program's `onLeave` blocks hear it, and the call waits until they have run.
+
+## FakeChat (class, import "net/testing")
+
+The chat of a test: put other people in the program's chat rooms, and read what was said.
+
+- `join(_,_)` → `net/testing.FakeChat.join` — `join(room as String, screenName as String) as FakeChatMember`. Someone named `screenName` joins the room: the program's `onJoin` and `onMembersChange` blocks hear it, and the call waits until they have run.
+- `lines(_)` → `net/testing.FakeChat.lines` — `lines(room as String) as List(of ChatLine)`. Every line said in the room, oldest first, as the program would read them.
+- `members(_)` → `net/testing.FakeChat.members` — `members(room as String) as List(of ChatMember)`. Everyone in the room now, the program's user included, in the order they joined.
+- `topic(_)` → `net/testing.FakeChat.topic` — `topic(room as String) as String`. The room's topic ("" when none).
+
+## FakeChatMember (class, import "net/testing")
+
+Someone else in one of the test's chat rooms: say lines as them, set the topic, and leave.
+
+- `pubkey` → `net/testing.FakeChatMember.pubkey` — `pubkey as String (read-only)`. Their public key: what the program sees as a line's `from`.
+- `screenName` → `net/testing.FakeChatMember.screenName` — `screenName as String (read-only)`. Their screen name.
+- `joined` → `net/testing.FakeChatMember.joined` — `joined as Bool (read-only)`. Whether they are still in the room.
+- `send(_)` → `net/testing.FakeChatMember.send` — `send(text as String)`. Says a line in the room, and waits until the program's `onMessage` blocks have run.
+- `send(_,_)` → `net/testing.FakeChatMember.send` — `send(text as String, options as ChatSendOptions)`. Says a line in the room, and waits until the program's `onMessage` blocks have run.
+- `setTopic(_)` → `net/testing.FakeChatMember.setTopic` — `setTopic(text as String)`. Sets the room's topic, as a room operator, and waits until the program's `onTopic` blocks have run.
+- `leave()` → `net/testing.FakeChatMember.leave` — `leave()`. Leaves the room: the program's `onLeave` and `onMembersChange` blocks hear it, and the call waits until they have run.
+
+## FakeSessions (class, import "net/testing")
+
+The YoreLink of a test: join the program's sessions as someone else, or host one for it to join.
+
+- `invites` → `net/testing.FakeSessions.invites` — `invites as List(of String) (read-only)`. The invites of the sessions the program hosted, oldest first.
+- `join(_,_)` → `net/testing.FakeSessions.join` — `join(invite as String, screenName as String) as Session`. Joins the session `invite` as someone named `screenName`, waits until the host has let them in and the program has heard it, and answers their session.
+- `host(_)` → `net/testing.FakeSessions.host` — `host(screenName as String) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
+- `host(_,_)` → `net/testing.FakeSessions.host` — `host(screenName as String, options as FakeHostOptions) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
+- `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
+
+## FakeRoomMessage (value, import "net/testing")
+
+A message the program sent in a room (`FakeNet.rooms.sent`).
+
+- `room` — `room as String`. The room's name.
+- `channel` — `channel as String`. The channel it was sent on.
+- `from` — `from as String`. The program's peer id.
+- `to` — `to as String or Null`. The peer it was sent to, or null when it went to everyone.
+- `data` — `data as Any`. What was sent.
+
 ## YoreLink (service, import "net/yorelink")
 
 YoreLink: share live values with other people — host a session, send the invite, edit together.

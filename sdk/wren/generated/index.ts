@@ -30,6 +30,7 @@ import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
 import { MODULE as m_net_http } from "./net/http/index.ts";
 import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
 import { MODULE as m_net_socket } from "./net/socket/index.ts";
+import { MODULE as m_net_testing } from "./net/testing/index.ts";
 import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
@@ -94,6 +95,7 @@ export const GENERATED_MODULES = [
   m_net_http,
   m_net_rooms,
   m_net_socket,
+  m_net_testing,
   m_net_yorelink,
   m_std_color,
   m_std_font,

@@ -41,6 +41,7 @@ export type Request =
       stepInto?: boolean;
     }
   | { type: "replace"; id: number; target: string; source: string }
+  | { type: "seed"; id: number; seed: number }
   | { type: "inspect"; id: number }
   // A Canvas's drawing surface, for the program's Painter (no reply).
   | SurfaceRequest

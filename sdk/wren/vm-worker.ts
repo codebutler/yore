@@ -126,6 +126,12 @@ scope.onmessage = ({ data }) => {
         scope.postMessage({ type: "result", id: data.id, result: 0, globals });
         return;
       }
+      if (data.type === "seed") {
+        if (!vm) throw new Error("wren: worker not initialized");
+        await vm.setRandomSeed(data.seed);
+        scope.postMessage({ type: "result", id: data.id, result: 0 });
+        return;
+      }
       if (data.type === "replace") {
         if (!vm) throw new Error("wren: worker not initialized");
         const replaced = await vm.replaceMethods(data.target, data.source);

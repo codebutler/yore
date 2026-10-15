@@ -446,6 +446,8 @@ export async function createWorkerVM(
         code: settled.result,
         detail: settled.detail ?? "",
       })),
+    setRandomSeed: (seed) =>
+      settle({ type: "seed", id: nextRequest++, seed }).then(() => undefined),
     alive: () => alive,
     inspectGlobals: () =>
       settle({ type: "inspect", id: nextRequest++ }).then((settled) => settled.globals ?? []),

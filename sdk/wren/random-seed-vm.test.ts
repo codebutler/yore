@@ -44,4 +44,20 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // Unseeded VMs keep the clock, so Random.new(5) is the same there too.
     expect((await draws())[2]).toBe(one[2]);
   });
+
+  test("setRandomSeed reseeds a live VM and counts afresh", async () => {
+    const vm = await createTestVM({ thread, randomSeed: 1 });
+    vms.push(vm);
+    const draw = async () => {
+      vm.reset();
+      expect(await vm.interpret("System.print(Random.new().int(1000000))")).toBe(0);
+      return vm.output();
+    };
+    expect(await vm.interpret('import "random" for Random')).toBe(0);
+    const first = await draw();
+    // Without a reseed the count runs on: another stream.
+    expect(await draw()).not.toBe(first);
+    await vm.setRandomSeed(1);
+    expect(await draw()).toBe(first);
+  });
 });

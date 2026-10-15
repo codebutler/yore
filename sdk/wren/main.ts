@@ -301,6 +301,14 @@ export async function createMainVM(
           .finally(() => pending.delete(reject));
       });
     },
+    setRandomSeed(seed) {
+      if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      // Queued like an interpret: never under a suspended ASYNCIFY stack.
+      return enqueue(() => {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, seed >>> 0]);
+      });
+    },
     replaceMethods(target, source) {
       if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
       return new Promise((resolve, reject) => {

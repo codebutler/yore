@@ -82,6 +82,8 @@ export type WrenEngine = {
   /** `wrenReplaceMethods` in module "main": code 0 = success, else
    *  1 + an index into REPLACE_FAILURES. Runs between interprets. */
   replaceMethods(target: string, source: string): Promise<{ code: number; detail: string }>;
+  /** `wrenSetRandomSeed` (VMOptions.randomSeed), between interprets. */
+  setRandomSeed(seed: number): Promise<void>;
   alive(): boolean;
   /** Top-level variables, read while the engine is idle. */
   inspectGlobals?: () => Promise<WrenDebugVariable[]>;
@@ -123,6 +125,14 @@ export type WrenVM = {
     className: string,
     opts?: { library?: boolean },
   ): Promise<WrenHotSwapResult>;
+  /**
+   * Seed every unseeded `Random.new()` from now on from `seed`, counting
+   * afresh, as `randomSeed` does at creation: the next one gets the stream
+   * `Random.new(seed)` gets. Runs after every earlier interpret, never during
+   * one. A test runner calls it before each test so each test draws the same
+   * numbers however many ran before it.
+   */
+  setRandomSeed(seed: number): Promise<void>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Current top-level variables without running Wren code. */

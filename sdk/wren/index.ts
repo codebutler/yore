@@ -378,6 +378,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           : await engine.replaceMethods(className, temp);
         return swapResult(code, detail);
       },
+      setRandomSeed: (seed) => engine.setRandomSeed(seed),
       alive: () => engine.alive(),
       ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),
       dispose() {

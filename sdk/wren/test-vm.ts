@@ -30,6 +30,8 @@ export type TestVM = {
   errors: () => WrenErrorEvent[];
   /** Drop captured output + errors, keeping the VM (and its `var`s) alive. */
   reset: () => void;
+  /** Reseed unseeded `Random.new()`s (WrenVM.setRandomSeed). */
+  setRandomSeed: (seed: number) => Promise<void>;
   dispose: () => void;
   /** Present when the VM was made with `debug` (a worker VM). */
   debugger?: WrenDebugger;
@@ -95,6 +97,7 @@ export async function createTestVM(
       chunks.length = 0;
       errors.length = 0;
     },
+    setRandomSeed: vm.setRandomSeed,
     dispose: vm.dispose,
     ...(vm.debugger ? { debugger: vm.debugger } : {}),
   };

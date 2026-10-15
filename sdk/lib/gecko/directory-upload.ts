@@ -16,6 +16,16 @@ export interface DirectoryUploadFile {
       };
 }
 
+export async function closePickerSources(
+  sources: readonly DirectoryUploadFile["source"][],
+): Promise<void> {
+  await Promise.all(
+    sources.map((source) =>
+      source instanceof Blob ? undefined : source.close().catch(() => {}),
+    ),
+  );
+}
+
 function safeSegment(name: string): boolean {
   return (
     !!name &&
@@ -32,7 +42,10 @@ function safeSegment(name: string): boolean {
 export async function collectDirectoryUpload(
   rootPath: string,
   listEntries: (path: string) => Promise<DirectoryEntry[]>,
-  readFile: (entry: DirectoryEntry, signal: AbortSignal) => Promise<DirectoryUploadFile["source"]>,
+  readFile: (
+    entry: DirectoryEntry,
+    signal: AbortSignal,
+  ) => Promise<DirectoryUploadFile["source"]>,
   signal: AbortSignal,
 ): Promise<DirectoryUploadFile[]> {
   const files: DirectoryUploadFile[] = [];
@@ -46,9 +59,17 @@ export async function collectDirectoryUpload(
         throw new Error(`Invalid file entry: ${entry.name || "unnamed"}`);
       const path = relative ? `${relative}/${name}` : name;
       if (entry.type === "folder") await visit(entryPath, path);
-      else files.push({ path, source: await readFile(entry, signal) });
+      else {
+        files.push({ path, source: await readFile(entry, signal) });
+        if (signal.aborted) throw signal.reason;
+      }
     }
   }
-  await visit(rootPath, "");
-  return files;
+  try {
+    await visit(rootPath, "");
+    return files;
+  } catch (error) {
+    await closePickerSources(files.map((file) => file.source));
+    throw error;
+  }
 }

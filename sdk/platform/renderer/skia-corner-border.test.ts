@@ -169,6 +169,22 @@ test("an oversized solid edge is cropped by the fixed raster surface", () => {
   expect(pixel(39, 29)).toEqual([220, 20, 30, 255]);
 });
 
+test("a clipped box paints its outline outside its own overflow clip", () => {
+  const item = new Box()
+    .absolute()
+    .left(20)
+    .top(10)
+    .w(30)
+    .h(20)
+    .clip()
+    .background(rgbColor(20, 80, 230))
+    .outline(rgbColor(220, 20, 30), 2);
+  const pixel = render([item], 70, 50);
+  expect(pixel(35, 20)).toEqual([20, 80, 230, 255]);
+  expect(pixel(19, 20)).toEqual([220, 20, 30, 255]);
+  expect(pixel(16, 20)).toEqual([230, 230, 230, 255]);
+});
+
 test("rounded overflow clipping constrains child paint and child hit testing", () => {
   const child = new Box()
     .absolute()

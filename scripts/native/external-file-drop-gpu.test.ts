@@ -14,7 +14,12 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Drop Test" });
+  const desktop = await startNativeDesktop({
+    library: library!,
+    profile,
+    bootUser: "Drop Test",
+    rtcLibrary: join(profile, "missing-rtc.dylib"),
+  });
   await desktop.ready;
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
@@ -161,20 +166,23 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
           let table = false;
           const labels = new Set<string>();
           tree.scene.walk((node) => {
-            if (node.kind === "data-table") table = true;
+            if (node.state.semantics.role === "grid") table = true;
             if (node.state.content.text) labels.add(node.state.content.text);
           });
           if (table && fixtures.every((file) => labels.has(file.key))) {
             rendered = true;
             const headers: { left: number; width: number; bottom: number }[] = [];
             tree.scene.walk((node) => {
-              if (node.kind === "table-header-cell") headers.push(tree.rect(node.id));
+              if (node.state.semantics.role === "columnheader") headers.push(tree.rect(node.id));
             });
             assert.equal(headers.length, 4);
             for (let i = 1; i < headers.length; i++)
               assert.equal(headers[i].left, headers[i - 1].left + headers[i - 1].width);
             tree.scene.walk((node) => {
-              if (node.kind !== "table-row" || tree.scene.get(node.parent!).kind !== "table-body")
+              if (
+                node.state.semantics.role !== "row" ||
+                !node.children.every((id) => tree.scene.get(id).state.semantics.role === "cell")
+              )
                 return;
               assert.equal(node.children.length, headers.length);
               node.children.forEach((id, index) => {
@@ -237,7 +245,7 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
         .find((tree) => {
           let found = false;
           tree.scene.walk((node) => {
-            if (node.kind === "data-table") found = true;
+            if (node.state.semantics.role === "grid") found = true;
           });
           return found;
         });
@@ -246,8 +254,8 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
       filerTree.scene.walk((node) => {
         if (
           firstRow === undefined &&
-          node.kind === "table-row" &&
-          filerTree.scene.get(node.parent!).kind === "table-body"
+          node.state.semantics.role === "row" &&
+          node.children.every((id) => filerTree.scene.get(id).state.semantics.role === "cell")
         )
           firstRow = node.id;
       });
@@ -257,7 +265,7 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
       let selected = false;
       for (let retry = 0; retry < 100 && !selected; retry++) {
         filerTree.scene.walk((node) => {
-          if (node.kind === "table-row" && node.state.semantics.selected) selected = true;
+          if (node.state.semantics.role === "row" && node.state.semantics.selected) selected = true;
         });
         if (!selected) await Bun.sleep(20);
       }
@@ -266,7 +274,7 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
         const tree = desktop.renderer.host.renderer.tree(root.rootId);
         tree.scene.walk((node) => {
-          if (node.kind === "table-header-cell") {
+          if (node.state.semantics.role === "columnheader") {
             const rect = tree.rect(node.id);
             assert.ok(
               rect.width > 0 && rect.right <= 940,

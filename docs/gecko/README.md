@@ -467,16 +467,17 @@ the input unchanged. Native save-picker mode is not implemented.
 The [folder candidate](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-6326689)
 uses wrapper commit `63266891a3366079ad4ba76b2151665d63ccad99` from
 [build 38687311744](https://github.com/codebutler/firefox-wasm/actions/runs/38687311744).
-Its exact ISO is 74,514,432 bytes with SHA-256
-`9013e686251a7286bb4626bb70c00152fe4fc7f6d83c6a685d967be4f83e41f7`.
-The pinned agent-browser [candidate report](candidate-9013e68-directory.json)
+The [immutable packaging run](https://github.com/codebutler/pc/actions/runs/38689113247)
+published its exact ISO at 74,514,432 bytes with SHA-256
+`27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861`.
+The pinned agent-browser [published-image report](candidate-27cbb1a-directory.json)
 passes 16/16 checks, including exact multipart bytes over the virtual network,
 native trusted events, prior single/multiple selection, cancellation,
-navigation, and window close. The [live baseline](candidate-9013e68-live-baseline.json)
+navigation, and window close. The [live baseline](candidate-27cbb1a-live-baseline.json)
 shows the folder picker missing before this change. Screenshots record the
-[confirmation](candidate-9013e68-folder-confirmation.png),
-[dark purple picker](candidate-9013e68-folder-dark-purple.png), and
-[light blue picker](candidate-9013e68-folder-light-blue.png).
+[confirmation](candidate-27cbb1a-folder-confirmation.png),
+[dark purple picker](candidate-27cbb1a-folder-dark-purple.png), and
+[light blue picker](candidate-27cbb1a-folder-light-blue.png).
 
 Navigation and engine destruction abort outstanding requests. Blob reading and
 upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a

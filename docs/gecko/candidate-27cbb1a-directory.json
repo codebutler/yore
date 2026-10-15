@@ -1,9 +1,9 @@
 {
-  "session": "gecko-inputs-eager-90722",
+  "session": "gecko-inputs-eager-10888",
   "image": {
-    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/9013e686251a7286bb4626bb70c00152fe4fc7f6d83c6a685d967be4f83e41f7.iso",
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861.iso",
     "bytes": 74514432,
-    "sha256": "9013e686251a7286bb4626bb70c00152fe4fc7f6d83c6a685d967be4f83e41f7"
+    "sha256": "27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861"
   },
   "checks": [
     {
@@ -17,7 +17,7 @@
             128,
             65
           ],
-          "lastModified": 1792043462064,
+          "lastModified": 1792044263474,
           "name": "zzz.bin",
           "size": 4,
           "type": "application/octet-stream"
@@ -58,14 +58,14 @@
             195,
             169
           ],
-          "lastModified": 1792043462061,
+          "lastModified": 1792044263442,
           "name": "one.txt",
           "size": 5,
           "type": "text/plain"
         },
         {
           "bytes": [],
-          "lastModified": 1792043462063,
+          "lastModified": 1792044263456,
           "name": "two.txt",
           "size": 0,
           "type": "text/plain"

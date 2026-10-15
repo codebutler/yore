@@ -325,9 +325,13 @@ the Skia editor fulfils it with the host clipboard (`fulfilEditingClipboard`),
 so `keyDefault` holds no chord policy. The DOM code editor and the browser
 Skia host use the same recognizer to leave the chord to the browser's
 clipboard event. `#legacyKeyDefault` and its dead Space-up branch are deleted.
-**Still open (browser Skia host):** a chord queued behind a key still waiting
-on async layout (Shift+Arrow straight after typing) runs after the browser's
-`copy`/`cut` event has passed, so a cut copies but keeps the text.
+**Browser Skia follow-up (#1785):** a chord queued behind async navigation
+layout can reach the editor after the browser's `copy`/`cut` event. The host
+now starts a deferred `ClipboardItem` write inside that event; the editor
+supplies its selected text in input order and cuts only after the OS write
+succeeds for the same editing session, replacement, and revision. Tests cover
+the delayed cut, duplicate event, failed write, and stale replacement. Native
+hosts retain their synchronous clipboard path.
 
 ### B12. Title editing
 The shared editor is `gui/internal/window-frame/title-label.ts:22`; two DOM

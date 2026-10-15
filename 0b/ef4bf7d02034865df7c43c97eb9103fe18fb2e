@@ -1,0 +1,21 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_72e1cd096d9900 1877,1892-1895,1938,2165,2172,2235-2390
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_7cd2b79247b8d8 363-373,375-376,378,577-589,595-599,1114-1115,1117-1125,1133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bef4bf7d02034865df7c43c97eb9103fe18fb2e",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

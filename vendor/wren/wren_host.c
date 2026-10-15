@@ -618,6 +618,9 @@ static void debugInterrupt(WrenVM* vm, int id) {
 static void debug_after_host_call(int id) {
   if (!debugWantsInterrupt(id)) return;
   Debug* d = &g_debug[id];
+  // Deliberately polls even when the line hook is already installed (unlike
+  // debugInterrupt): an installed hook only polls every POLL_LINES lines, so
+  // without this a pause made during the call would still land late.
   if (host_debug_poll(id)) d->pauseRequested = true;
   if (debug_idle(d)) return;
   d->poll = POLL_LINES;

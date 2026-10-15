@@ -12,7 +12,11 @@ type Session = {
 };
 
 async function session(
-  opts: { stopOnErrors?: boolean; methods?: Record<string, (arg: string) => unknown> } = {},
+  opts: {
+    stopOnErrors?: boolean;
+    methods?: Record<string, (arg: string) => unknown>;
+    binMethods?: Record<string, (arg: Uint8Array) => unknown>;
+  } = {},
 ): Promise<Session> {
   const stops: WrenDebugPause[] = [];
   const waiting: Array<(pause: WrenDebugPause) => void> = [];
@@ -23,6 +27,7 @@ async function session(
     write: (text) => chunks.push(text),
     onError: (_type, module, line, message) => errors.push(`${module}:${line}: ${message}`),
     ...(opts.methods ? { methods: opts.methods } : {}),
+    ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     debug: {
       stopOnErrors: opts.stopOnErrors ?? false,
       onPause(pause) {
@@ -141,6 +146,42 @@ describe("evaluate in a stopped frame", () => {
       await parked;
       s.vm.debugger!.pause();
       answer("back");
+      const stop = await s.next();
+      // Line 1 still: the call returns into it (the assignment to r).
+      expect([stop.reason, stop.line]).toEqual(["pause", 1]);
+      s.vm.debugger!.resume("continue");
+      expect(await done).toBe(0);
+      expect(s.output()).toBe("back\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
+  test("a Break made while the program waits on a binary host call stops as soon as it returns", async () => {
+    let answer!: (value: Uint8Array) => void;
+    let called!: () => void;
+    const parked = new Promise<void>((resolve) => (called = resolve));
+    const s = await session({
+      binMethods: {
+        wait: () =>
+          new Promise<Uint8Array>((resolve) => {
+            answer = resolve;
+            called();
+          }),
+      },
+    });
+    try {
+      // No breakpoint and no step: nothing installs the line hook, so only
+      // the call's return reads the Break before the program runs on.
+      const done = s.vm.interpret(
+        `var r = RawHost_.callBin("wait", "")\nSystem.print(r)\nvar n = 1`,
+        {
+          debug: true,
+        },
+      );
+      await parked;
+      s.vm.debugger!.pause();
+      answer(new TextEncoder().encode("back"));
       const stop = await s.next();
       // Line 1 still: the call returns into it (the assignment to r).
       expect([stop.reason, stop.line]).toEqual(["pause", 1]);

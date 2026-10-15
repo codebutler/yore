@@ -143,6 +143,59 @@ recurrence of the August "rootless next X toplevel maps" bug. That's an X and
 compositor problem, not a chat problem, so it's reported separately rather than
 fixed here.
 
+## mIRC's windows, which disagreed about which one was on top
+
+With mIRC talking, a second complaint came up: its MDI windows broke as soon
+as there were several. Clicking a window's switchbar button hid that window
+instead of switching to it, every child drew an active caption, switching
+while maximized left the frame titled after the old window over a blank
+client, and restoring left the other windows without frames.
+
+The fork's runner reproduced it without any network, because mIRC's
+`/window @name` makes extra MDI windows. A breakpoint wouldn't fire inside
+the blocks that mattered, but a write watch on mIRC's own "active window"
+variable did. It was written once, for Status at startup, and never again.
+Reading mIRC's code from there gave the chain:
+
+- The switchbar asks `GetWindow(client, GW_CHILD)` which window is on top.
+  The engine answered in *slot* order, so Status, the first window created,
+  was always "on top". The engine actually had three child z-orders: slot
+  order for `GetWindow`, ranks for hit-testing and clipping, and the
+  renderer's order for drawing. MDI activation moved only the renderer's.
+  `SetWindowPos` on a child moved none of them.
+- mIRC marks a window active only on `WM_SETFOCUS`. It creates each window
+  hidden, adds it to its own list, then calls `BringWindowToTop` and
+  `SetFocus`. The engine activated the new child inside `CreateWindowEx`,
+  before mIRC had listed it, so mIRC ignored that focus. Its later
+  `SetFocus` then changed nothing, because the window already had the
+  focus. Wine activates a new MDI child at creation only if it was created
+  visible; a hidden one waits for `WM_CHILDACTIVATE`.
+
+The fix gives child windows one z-order. A new child is linked at the bottom
+of its siblings, which Wine's source confirmed ("yes, even if the CBT hook was
+called with HWND_TOP"). `SetWindowPos`, `BringWindowToTop` and MDI activation
+move the engine's rank and the renderer's order together. `GetWindow` walks
+that order. MDI activation sends the `WM_NCACTIVATE`/`WM_MDIACTIVATE` pairs in
+Wine's order, and only the active child of an active frame draws an active
+caption.
+
+![Before: Status, #lobby and the Eric query all with blue captions](assets/2026-10-14-four-clients-one-room/mdi-captions-before.png)
+
+![After: only the active Eric query's caption is blue](assets/2026-10-14-four-clients-one-room/mdi-captions-after.png)
+
+Two repaint gaps showed up once the order was right. A scrollbar inside a
+lower window kept drawing over the caption of the window raised above it. A
+forced full repaint cleared it, which pointed at stale state rather than bad
+clipping. The cause was retained DCs, which cache a visible region and were
+refreshed on moves and visibility changes but not on a z-order change.
+Restoring a maximized child repainted the parent but not the frames of the
+siblings it uncovered; the fix is Win32's `RDW_FRAME | RDW_ALLCHILDREN` on the
+vacated area.
+
+One change was backed out: excluding higher siblings in the renderer's
+own-surface compositor. It wasn't the cause, and ignoring `WS_CLIPSIBLINGS`
+there would have hidden the radio buttons inside every group box.
+
 ## The scorecard
 
 | From → To | Room | DM |
@@ -157,6 +210,10 @@ to other local IRC sessions, so mIRC's nicklist never listed `wallops`. It also
 answers mIRC's `USERHOST` and `MODE` with `421 Unknown command`.
 
 ## Lessons
+
+- **When a program keeps its own idea of state, watch that variable.** A
+  write watch on mIRC's "active window" showed it was set once and never
+  again, which no amount of tracing the emulator's messages would have.
 
 - **Test the shared layer with dumb clients first.** Three raw sockets and a
   bus listener answered the routing question in seconds, ahead of three emulator

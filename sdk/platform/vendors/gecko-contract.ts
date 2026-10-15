@@ -147,6 +147,8 @@ export interface GeckoSurfaceController {
     readonly compressed: boolean;
   }>;
   readonly connect: (host: string, port: number, scopeIndex?: number) => Promise<GeckoSocket>;
+  /** Resolve the live host L3 scope catalogue after loading vnet lazily. */
+  readonly scopeCatalog?: () => Promise<(name: string) => number>;
   readonly zones: () => readonly string[];
   readonly warmGateway?: () => Promise<void>;
   readonly onPicker?: (

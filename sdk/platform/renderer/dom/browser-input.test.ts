@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { bindBrowserInput } from "./browser-input.ts";
+import { screenPointerAdapter } from "../../../system/screen/internal/pointer.ts";
 import {
   onAwarenessActivity,
   onIdleResetActivity,
@@ -90,16 +91,50 @@ test("screen feed reports actual clicks and document leave, consuming clicks at 
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
   const phases: string[] = [];
-  const off = onDesktopPointer((sample) => {
-    phases.push(sample.phase);
-    if (sample.phase === "click") return "consume";
-  });
+  const off = onDesktopPointer(
+    screenPointerAdapter(
+      (sample) => {
+        phases.push(sample.phase);
+        if (sample.phase === "click") return "consume";
+      },
+      () => {
+        throw new Error("action feed must not schedule a frame");
+      },
+      true,
+    ),
+  );
   try {
     const click = new Event("click", { cancelable: true });
     view.dispatchEvent(click);
     document.dispatchEvent(new Event("mouseleave"));
     expect(phases).toEqual(["click", "leave"]);
     expect(click.defaultPrevented).toBe(true);
+  } finally {
+    off();
+    releaseHost();
+    globalThis.Element = previousElement;
+  }
+});
+
+test("mouse-family actions observe compatibility mouse events without duplicate pointer events", () => {
+  const view = new EventTarget();
+  const document = Object.assign(new EventTarget(), { defaultView: view }) as unknown as Document;
+  const previousElement = globalThis.Element;
+  globalThis.Element = class extends EventTarget {} as typeof Element;
+  const releaseHost = bindBrowserInput(document);
+  const phases: string[] = [];
+  const off = onDesktopPointer((sample) => {
+    phases.push(sample.phase);
+    return "prevent-default";
+  }, "mouse");
+  try {
+    const pointer = new Event("pointermove", { cancelable: true });
+    const mouse = new Event("mousemove", { cancelable: true });
+    view.dispatchEvent(pointer);
+    view.dispatchEvent(mouse);
+    expect(phases).toEqual(["move"]);
+    expect(pointer.defaultPrevented).toBe(false);
+    expect(mouse.defaultPrevented).toBe(true);
   } finally {
     off();
     releaseHost();

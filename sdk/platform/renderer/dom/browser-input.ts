@@ -83,6 +83,40 @@ export function bindBrowserInput(
         },
       }),
     );
+  // Some wallpaper gestures rely on mouse compatibility events: canceling a
+  // pointer transition must not silently remove their matching mouseup.
+  for (const [type, phase] of [
+    ["mousedown", "down"],
+    ["mousemove", "move"],
+    ["mouseup", "up"],
+  ] as const)
+    listen(type, (event: MouseEvent) =>
+      emit({
+        type: "mouse-pointer",
+        movementX: event.movementX || 0,
+        movementY: event.movementY || 0,
+        preventDefault: () => event.preventDefault(),
+        consume: () => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
+        sample: {
+          phase,
+          button: phase === "move" ? -1 : event.button,
+          buttons: event.buttons,
+          pointerId: 1,
+          pointerType: "mouse",
+          detail: event.detail,
+          x: event.clientX,
+          y: event.clientY,
+          overChrome: context.background ? !background(event) : overInteractiveChrome(event),
+          shift: event.shiftKey,
+          ctrl: event.ctrlKey,
+          alt: event.altKey,
+          meta: event.metaKey,
+        },
+      }),
+    );
   // A click is its own browser event. Deriving it from pointerup would also
   // report drag releases as clicks and would lose the exact event that a
   // desktop game may consume before its target receives it.

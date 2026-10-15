@@ -10,6 +10,7 @@ import {
   onScreensaverPointerActivity,
   onContextMenuShield,
   onDesktopRightClick,
+  onDesktopContextMenuAction,
   onDesktopPointer,
   desktopPointerActionService,
   onDesktopContextRequest,
@@ -174,6 +175,40 @@ test("context shield blocks only context menus; wallpaper ownership precedes des
     expect(calls).toEqual(["consume", "wallpaper", "consume", "menu"]);
   } finally {
     for (const stop of stops) stop();
+    unbind();
+  }
+});
+
+test("conditional wallpaper context action leaves masked desktop menu intact", () => {
+  let emit!: (sample: RawInputSample) => void;
+  const unbind = bindInputObservers({
+    onInput(fn) {
+      emit = fn;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  const calls: string[] = [];
+  let masked = true;
+  const offAction = onDesktopContextMenuAction(() => {
+    calls.push("wallpaper");
+    if (!masked) return "consume";
+  });
+  const offMenu = onDesktopContextRequest(() => calls.push("desktop"));
+  const input: RawInputSample = {
+    type: "contextmenu",
+    background: true,
+    sample: { x: 1, y: 2, shift: false, ctrl: false, alt: false, meta: false },
+    consume: () => calls.push("consume"),
+  };
+  try {
+    emit(input);
+    masked = false;
+    emit(input);
+    expect(calls).toEqual(["wallpaper", "consume", "desktop", "wallpaper", "consume"]);
+  } finally {
+    offAction();
+    offMenu();
     unbind();
   }
 });

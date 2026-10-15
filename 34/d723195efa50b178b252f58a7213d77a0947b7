@@ -1,0 +1,36 @@
+docs/linux.md
+  s_f10a8197877d14::t_1530772a0ec317 11-25
+sdk/platform/vendors/wayland/compositor.ts
+  s_f10a8197877d14::t_5c43757ffa2508 77-79
+  s_f10a8197877d14::t_14388579ed9559 69-76,80-107,1165,1215-1216
+vendor/greenfield/SOURCE.md
+  s_6a0096c796d23b::t_e4f847cfb0e83b 172-189
+vendor/greenfield/greenfield.d.mts
+  s_f10a8197877d14::t_cdf1bbb830b10f 129-130
+vendor/greenfield/greenfield.mjs
+  s_f10a8197877d14::t_19c2f1bafa1bc5 20335-20341,20880-20885
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34d723195efa50b178b252f58a7213d77a0947b7",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f10a8197877d14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e7486c4-7155-4951-9ec9-698e977db2f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

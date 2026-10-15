@@ -18,6 +18,7 @@ import {
   type LinkStatus,
   type SessionLink,
 } from "../../net/yorelink/internal/session-link.ts";
+import { createDelivery } from "./test-delivery.ts";
 
 /** Who a test user is. */
 export interface TestSessionUser {
@@ -36,6 +37,7 @@ interface Member {
 interface Room {
   readonly name: string;
   readonly host: TestSessionUser;
+  readonly invite: string;
   readonly members: Member[];
 }
 
@@ -48,6 +50,11 @@ export interface TestSessionHub {
     host(options?: { name?: string; scheme?: string }): Session;
     join(invite: string): Session;
   };
+  /** The invites of the sessions `pubkey` hosted, oldest first. */
+  hostedBy(pubkey: string): string[];
+  /** Resolves once every update, admission and status change set off so
+   *  far has crossed. */
+  drain(): Promise<boolean>;
   /** Forgets every session and its members (between tests). */
   reset(): void;
 }
@@ -55,7 +62,8 @@ export interface TestSessionHub {
 export function createTestSessionHub(): TestSessionHub {
   const rooms = new Map<string, Room>();
   let seq = 0;
-  const later = (fn: () => void) => queueMicrotask(fn);
+  const delivery = createDelivery();
+  const later = delivery.later;
 
   function statusFor(room: Room, member: Member): LinkStatus {
     const others = room.members.filter((m) => m !== member);
@@ -116,7 +124,12 @@ export function createTestSessionHub(): TestSessionHub {
   function host(me: TestSessionUser, name: string, scheme: string, signal?: AbortSignal): Session {
     seq += 1;
     const secret = `secret${seq}`;
-    const room: Room = { name, host: me, members: [] };
+    const room: Room = {
+      name,
+      host: me,
+      invite: `${scheme}:join?s=${secret}&k=${me.pubkey}`,
+      members: [],
+    };
     rooms.set(secret, room);
     const member: Member = {
       user: me,
@@ -153,6 +166,9 @@ export function createTestSessionHub(): TestSessionHub {
   }
 
   return {
+    drain: delivery.drain,
+    hostedBy: (pubkey) =>
+      [...rooms.values()].filter((r) => r.host.pubkey === pubkey).map((r) => r.invite),
     reset() {
       rooms.clear();
       seq = 0;

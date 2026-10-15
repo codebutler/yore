@@ -15,7 +15,7 @@
 // #627: DOM-free. Draws through the GUI Canvas Widget on the desktop layer
 // (G5's mountDesktopLayer, kind "wallpaper": behind the windows, pointer
 // events off), the one mount every desktop visual shares.
-// Input rides on Screen’s mouse-compatible pointer action feed, preserving
+// Input rides on the host's mouse-compatible pointer action feed, preserving
 // the classic capture-phase mouse gesture; the viewport reads go through platform's viewport()/onWindowResize
 // seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
 // instead of matchMedia.
@@ -26,7 +26,6 @@ import {
   type DesktopLayer,
 } from "../../sdk/system/wallpaper.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
-import { onContextMenuAction, onPointerAction } from "../../sdk/system/screen.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
@@ -131,8 +130,8 @@ export function create() {
 
   function buildCanvas() {
     canvas = new Canvas().widthSizing("fill").heightSizing("fill").willChange("transform");
-    // Behind the windows, pointer events off: input rides the global
-    // pointer stream (attach()), so clicks on windows still reach them.
+    // Behind the windows, pointer events off: input rides host pointer
+    // actions (attach()), so clicks on windows still reach them.
     layer = mountDesktopLayer(canvas, { kind: "wallpaper" });
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
@@ -379,50 +378,48 @@ export function create() {
     // beat the desktop context-menu handler. Mousedowns landing on a
     // window pass through (we check the mask at start) so window dragging
     // still works.
-    const pointerAbort = new AbortController();
-    onPointerAction(
-      (p) => {
-        if (p.phase === "down") {
-          if (p.button !== "left" || isMaskedAtClient(p.x, p.y)) return;
-          // Keep clicks uncancelled until movement proves this is a pan.
-          drag = { startX: p.x, startY: p.y, startCx: cam.cx, startCy: cam.cy, moved: false };
-        } else if (p.phase === "move") {
-          if (!drag) return;
-          const dx = p.x - drag.startX;
-          const dy = p.y - drag.startY;
-          if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) drag.moved = true;
-          if (!drag.moved) return;
-          // Pixel-to-complex conversion: dragging right pulls the world right,
-          // so the camera moves left. Snap both positions for a direct pan.
-          const aspect = rows / cols;
-          const halfH = cam.halfW * aspect;
-          const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
-          const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
-          cam.cx = target.cx = drag.startCx + dcx;
-          cam.cy = target.cy = drag.startCy + dcy;
-          return "prevent-default";
-        } else if (p.phase === "up" || p.phase === "cancel") {
-          if (!drag) return;
-          const wasClick = !drag.moved;
-          drag = null;
-          if (p.phase === "up" && wasClick) {
-            zoomAt(p.x, p.y, ZOOM_FACTOR);
-            return "consume";
-          }
+    const pointerActions = environmentOf(canvas!).services.pointerAction;
+    if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
+    const offPointer = pointerActions.subscribe((p) => {
+      if (p.phase === "down") {
+        if (p.button !== 0 || isMaskedAtClient(p.x, p.y)) return;
+        // Keep clicks uncancelled until movement proves this is a pan.
+        drag = { startX: p.x, startY: p.y, startCx: cam.cx, startCy: cam.cy, moved: false };
+      } else if (p.phase === "move") {
+        if (!drag) return;
+        const dx = p.x - drag.startX;
+        const dy = p.y - drag.startY;
+        if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) drag.moved = true;
+        if (!drag.moved) return;
+        // Pixel-to-complex conversion: dragging right pulls the world right,
+        // so the camera moves left. Snap both positions for a direct pan.
+        const aspect = rows / cols;
+        const halfH = cam.halfW * aspect;
+        const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
+        const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
+        cam.cx = target.cx = drag.startCx + dcx;
+        cam.cy = target.cy = drag.startCy + dcy;
+        return "prevent-default";
+      } else if (p.phase === "up" || p.phase === "cancel") {
+        if (!drag) return;
+        const wasClick = !drag.moved;
+        drag = null;
+        if (p.phase === "up" && wasClick) {
+          zoomAt(p.x, p.y, ZOOM_FACTOR);
+          return "consume";
         }
-      },
-      { signal: pointerAbort.signal, family: "mouse" },
-    );
-    onContextMenuAction(
-      (p) => {
-        if (isMaskedAtClient(p.x, p.y)) return;
-        // Zoom out around the cursor, the inverse of a left click.
-        zoomAt(p.x, p.y, 1 / ZOOM_FACTOR);
-        return "consume";
-      },
-      { signal: pointerAbort.signal },
-    );
-    unregisterPointer = () => pointerAbort.abort();
+      }
+    }, "mouse");
+    const offContextMenu = pointerActions.contextMenu((p) => {
+      if (isMaskedAtClient(p.x, p.y)) return;
+      // Zoom out around the cursor, the inverse of a left click.
+      zoomAt(p.x, p.y, 1 / ZOOM_FACTOR);
+      return "consume";
+    });
+    unregisterPointer = () => {
+      offContextMenu();
+      offPointer();
+    };
     unregisterResize = onWindowResize(() => {
       allocate();
     });

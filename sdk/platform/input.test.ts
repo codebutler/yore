@@ -10,7 +10,6 @@ import {
   onScreensaverPointerActivity,
   onContextMenuShield,
   onDesktopRightClick,
-  onDesktopContextMenuAction,
   onDesktopPointer,
   desktopPointerActionService,
   onDesktopContextRequest,
@@ -138,6 +137,46 @@ test("desktop pointer disposition reaches the host before later observers", () =
   }
 });
 
+test("native pointer actions use the physical pointer stream for mouse-family gestures", () => {
+  let emit!: (sample: RawInputSample) => void;
+  const unbind = bindInputObservers({
+    onInput(fn) {
+      emit = fn;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  const calls: string[] = [];
+  const off = desktopPointerActionService().subscribe((sample) => {
+    calls.push(sample.phase);
+    return "prevent-default";
+  }, "mouse");
+  try {
+    emit({
+      type: "pointer",
+      movementX: 0,
+      movementY: 0,
+      sample: {
+        phase: "up",
+        button: 0,
+        buttons: 0,
+        x: 4,
+        y: 5,
+        overChrome: false,
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+      },
+      preventDefault: () => calls.push("prevent"),
+    });
+    expect(calls).toEqual(["up", "prevent"]);
+  } finally {
+    off();
+    unbind();
+  }
+});
+
 test("context shield blocks only context menus; wallpaper ownership precedes desktop menu", () => {
   let emit!: (sample: RawInputSample) => void;
   const unbind = bindInputObservers({
@@ -190,7 +229,7 @@ test("conditional wallpaper context action leaves masked desktop menu intact", (
   });
   const calls: string[] = [];
   let masked = true;
-  const offAction = onDesktopContextMenuAction(() => {
+  const offAction = desktopPointerActionService().contextMenu(() => {
     calls.push("wallpaper");
     if (!masked) return "consume";
   });

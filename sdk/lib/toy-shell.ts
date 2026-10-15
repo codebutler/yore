@@ -61,7 +61,6 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 //                         quit) to flush listeners & remove the canvas
 
 import type { Dispose, KeySample } from "../platform/renderer/dom/dom.ts";
-import { onPointerAction } from "../system/screen.ts";
 import {
   accentColor,
   Box,
@@ -227,17 +226,14 @@ export function makeWallpaperHost({
       return off;
     },
     onClick(fn: (click: ToyClick) => boolean | void): Dispose {
-      // The fullscreen canvas lets desktop windows receive pointers. The
-      // Screen action feed hears the actual click before its target does.
-      const controller = new AbortController();
-      onPointerAction(
-        (event) => {
-          if (event.phase !== "click" || event.button !== "left") return;
-          if (fn({ x: event.x, y: event.y })) return "consume";
-        },
-        { signal: controller.signal },
-      );
-      const off = () => controller.abort();
+      // The fullscreen canvas lets desktop windows receive pointers. The host
+      // action feed hears the actual click before its target does.
+      const pointerActions = widgetKernel(canvas).requireEnvironment().services.pointerAction;
+      if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
+      const off = pointerActions.subscribe((event) => {
+        if (event.phase !== "click" || event.button !== 0) return;
+        if (fn({ x: event.x, y: event.y })) return "consume";
+      });
       cleanups.push(off);
       return off;
     },

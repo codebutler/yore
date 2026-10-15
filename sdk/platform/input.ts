@@ -6,8 +6,8 @@ export { DESKTOP_BACKGROUND_CHROME, isDesktopBackgroundTarget } from "./renderer
 // inside this capability host.
 
 import type { KeyInputContext } from "./keyboard.ts";
-import type { DesktopPointerSample } from "./input-contract.ts";
-export type { DesktopPointerSample } from "./input-contract.ts";
+import type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
+export type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
 
 export type Dispose = () => void;
 
@@ -100,16 +100,6 @@ export interface InputObservers {
   isAppInputCaptured(): boolean;
 }
 
-/** A right click on the bare desktop (not over a window, the taskbar, an
- *  icon, a menu, a popup or a dialog). */
-export interface DesktopRightClickSample {
-  readonly x: number;
-  readonly y: number;
-  readonly shift: boolean;
-  readonly ctrl: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
 let inputObservers: InputObservers | null = null;
 const shields = new Set<() => boolean>();
 const desktopRightClicks = new Set<(sample: DesktopRightClickSample) => void>();
@@ -351,8 +341,14 @@ export function onDesktopPointer(
 
 /** The UI environment's synchronous desktop pointer capability. Browser and
  * native hosts share the same admission and disposition path. */
-export function desktopPointerActionService() {
-  return { subscribe: onDesktopPointer };
+export function desktopPointerActionService(mouseFamilyAvailable = false) {
+  return {
+    subscribe: (
+      fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+      family: "pointer" | "mouse" = "pointer",
+    ) => onDesktopPointer(fn, family === "mouse" && !mouseFamilyAvailable ? "pointer" : family),
+    contextMenu: onDesktopContextMenuAction,
+  };
 }
 
 /** Take right clicks on the bare desktop: fn hears each, and the desktop's

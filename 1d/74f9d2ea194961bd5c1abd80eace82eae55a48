@@ -1,0 +1,19 @@
+apps/wrench/help.md
+  s_e8be0315af24ee::t_3d5045073e7715 1696-1704
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d74f9d2ea194961bd5c1abd80eace82eae55a48",
+  "prompts": {},
+  "sessions": {
+    "s_e8be0315af24ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d67-074e-7b52-af57-60b5da5b0f5c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

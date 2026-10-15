@@ -4749,12 +4749,9 @@ export class SkiaWidgetRenderer
     );
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
-    const hit = this.#pointerStreamTarget(tree, targetWidgets);
-    if (
-      sample.type === "down" &&
-      tree.lastPress &&
-      this.#pointerTarget(tree, targetWidgets) !== tree.lastPress.id
-    )
+    const hit = this.#pointerTarget(tree, targetWidgets);
+    const streamHit = this.#pointerStreamTarget(tree, targetWidgets);
+    if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
       tree.lastPress = null;
     if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
       tree.inputs.observePointerPress(targetWidgets[0]);
@@ -5073,12 +5070,16 @@ export class SkiaWidgetRenderer
       }
     }
     const currentHit = hit !== null && this.#eligible(tree, hit) ? hit : null;
+    const currentStreamHit =
+      streamHit !== null && this.#eligible(tree, streamHit) ? streamHit : null;
     const streamEnding = sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0);
     const primaryTransition = (sample.button ?? 0) === 0;
     const controlEnding = sample.type === "cancel" || (sample.type === "up" && primaryTransition);
     if (firstDown) tree.activePointers.add(id);
     const capture = tree.captures.get(id);
-    const target = capture?.id ?? currentHit;
+    // Samples go to the stream target; press and click matching stay with the
+    // press target, so a drag blocker never becomes something to click.
+    const target = capture?.id ?? currentStreamHit;
     // Establish default press state before callbacks, so a callback that hides
     // or releases its owner can cancel it through the normal patch path.
     const primaryDown =

@@ -91,8 +91,15 @@ export class DragGestures {
     if (
       phase === "end" &&
       Math.hypot(sample.clientX - track.startX, sample.clientY - track.startY) >= DRAG_CLICK_SLOP
-    )
-      this.#suppressed = track.owner;
+    ) {
+      // The click follows its release in the same input task (DOM) or call
+      // (Skia); past that turn there is no click left to swallow.
+      const owner = track.owner;
+      this.#suppressed = owner;
+      setTimeout(() => {
+        if (this.#suppressed === owner) this.#suppressed = null;
+      }, 0);
+    }
     return response;
   }
 

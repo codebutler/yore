@@ -134,6 +134,18 @@ describe("shared drag recognition", () => {
     expect(drags.filter((event) => event.phase === "start")).toHaveLength(2);
   });
 
+  test("a drag's click window closes after its input turn", async () => {
+    const { renderer, host, presses } = mountDragHost();
+    renderer.emit(pointer(host.id, "down", 10));
+    renderer.emit(pointer(host.id, "move", 30));
+    // Released outside the owner: no click follows.
+    renderer.emit(pointer(host.id, "up", 30));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // A later activation (a key, a program) is a real press.
+    renderer.emit(press(host.id));
+    expect(presses).toEqual([host.id]);
+  });
+
   test("a host-cancelled stream cancels the drag at its last position", () => {
     const { renderer, host, drags } = mountDragHost();
     renderer.emit(pointer(host.id, "down", 10));

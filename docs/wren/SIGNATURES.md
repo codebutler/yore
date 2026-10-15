@@ -247,7 +247,6 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
-- `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
 - `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
@@ -260,7 +259,6 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document as StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
 - `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() as String`. The content's text, without formatting.
 - `length()` → `gui/content.RichTextEditor.length` — `length() as Num`. How many characters the text has (the positions a range counts in).
-- `getNodes()` → `gui/content.RichTextEditor.getNodes` — `getNodes() as List(of RichTextHtmlNode)`. The content's HTML as a tree of nodes (for an exporter that walks it).
 - `selection()` → `gui/content.RichTextEditor.selection` — `selection() as RichTextSelection or Null`. The selection now, or null when the editor has none.
 - `select(_)` → `gui/content.RichTextEditor.select` — `select(selection as RichTextRange)`. Selects a range of the text.
 - `selectedText()` → `gui/content.RichTextEditor.selectedText` — `selectedText() as String`. The selected text.
@@ -502,19 +500,6 @@ One line of a console's transcript.
 - `text` — `text as String`. The line's text.
 - `link` — `link as String or Null`. An app-defined target (an error's source line, say). A linked entry is clickable, and `onLinkActivate` reports the entry back.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## RichTextHtmlNode (value, import "gui/content")
-
-One node of the content's HTML, as plain data (`getNodes`).
-
-- `nodeType` — `nodeType as Num`. The node's kind: 1 an element, 3 text.
-- `nodeValue` — `nodeValue as String or Null`. A text node's text (null for an element).
-- `tagName` — `tagName as String`. An element's tag (`P`, `STRONG`…).
-- `textContent` — `textContent as String`. All the text inside it.
-- `childNodes` — `childNodes as List(of RichTextHtmlNode)`. Its children, text nodes included.
-- `children` — `children as List(of RichTextHtmlNode)`. Its element children.
-- `attrs` — `attrs as Map(of String, String)`. Its attributes, by name.
-- `outerHTML` — `outerHTML as String`. Its HTML, itself included.
 
 ## RichTextTreeNode (value, import "gui/content")
 

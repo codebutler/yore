@@ -12,7 +12,6 @@ import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
 import { RichTextEmbedInfo } from "./RichTextEmbedInfo.ts";
 import { RichTextFormatState } from "./RichTextFormatState.ts";
 import { RichTextHistory } from "./RichTextHistory.ts";
-import { RichTextHtmlNode } from "./RichTextHtmlNode.ts";
 import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextLinkInfo } from "./RichTextLinkInfo.ts";
 import { RichTextSelection } from "./RichTextSelection.ts";
@@ -45,11 +44,6 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.string,
       "Await the accepted export snapshot, resolving live theme colors in the host.",
-    ),
-    checkpointNodes: method(
-      {},
-      t.list(t.value(RichTextHtmlNode)),
-      "Await a plain-data tree snapshot for structured export.",
     ),
     checkpointTree: method(
       {},
@@ -108,11 +102,6 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.num,
       "How many characters the text has (the positions a range counts in).",
-    ),
-    getNodes: method(
-      {},
-      t.list(t.value(RichTextHtmlNode)),
-      "The content's HTML as a tree of nodes (for an exporter that walks it).",
     ),
     selection: method(
       {},

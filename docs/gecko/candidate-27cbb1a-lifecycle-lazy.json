@@ -1,0 +1,1378 @@
+{
+  "session": "lifecycle-42485b691ad3-6457",
+  "image": {
+    "url": "http://127.0.0.1:8414/test-fixtures/gecko-lifecycle-27cbb1a.iso",
+    "bytes": 74514432,
+    "sha256": "27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861"
+  },
+  "checks": [
+    {
+      "name": "instance 0 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 0 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 0 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 12775.884999997914,
+        "destroyStartedAt": 12775.189999997616,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 12775.570000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 12775.884999997914,
+        "destroyStartedAt": 12775.189999997616,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 12775.570000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 593,
+            "gcDurationMs": 70.125,
+            "browserDelayMs": 392.66499999910593,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 593,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 12775.884999997914,
+          "destroyStartedAt": 12775.189999997616,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 12775.570000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 12775.884999997914,
+          "destroyStartedAt": 12775.189999997616,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 12775.570000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "instance 1 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 1 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 1 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 19023.14999999851,
+        "destroyStartedAt": 19022.765000000596,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 19022.92499999702,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 19023.14999999851,
+        "destroyStartedAt": 19022.765000000596,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 19022.92499999702,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 534,
+            "gcDurationMs": 18.399999998509884,
+            "browserDelayMs": 382.4149999991023,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 534,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 19023.14999999851,
+          "destroyStartedAt": 19022.765000000596,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 19022.92499999702,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 19023.14999999851,
+          "destroyStartedAt": 19022.765000000596,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 19022.92499999702,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "instance 2 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 2 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 2 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 24238.77499999851,
+        "destroyStartedAt": 24238.35499999672,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 24238.530000001192,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 24238.77499999851,
+        "destroyStartedAt": 24238.35499999672,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 24238.530000001192,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 535,
+            "gcDurationMs": 19.344999998807907,
+            "browserDelayMs": 384.7549999952316,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 535,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 24238.77499999851,
+          "destroyStartedAt": 24238.35499999672,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 24238.530000001192,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 24238.77499999851,
+          "destroyStartedAt": 24238.35499999672,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 24238.530000001192,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "instance 3 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 3 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 3 starts its audio bridge",
+      "ok": true
+    },
+    {
+      "name": "instance 4 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 4 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 4 starts its audio bridge",
+      "ok": true
+    },
+    {
+      "name": "instance 4 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 4 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 34941.964999996126,
+        "destroyStartedAt": 34941.240000002086,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 34941.435000002384,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 35
+      }
+    },
+    {
+      "name": "instance 4 closes its audio context",
+      "ok": true
+    },
+    {
+      "name": "instance 4 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 34941.964999996126,
+        "destroyStartedAt": 34941.240000002086,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 34941.435000002384,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 35
+      }
+    },
+    {
+      "name": "instance 4 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 551,
+            "gcDurationMs": 23.515000000596046,
+            "browserDelayMs": 383.8100000023842,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 551,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 34941.964999996126,
+          "destroyStartedAt": 34941.240000002086,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 34941.435000002384,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 35
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 34941.964999996126,
+          "destroyStartedAt": 34941.240000002086,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 34941.435000002384,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 35
+        }
+      }
+    },
+    {
+      "name": "closing one instance preserves the other",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 41,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "closing one instance preserves the other audio context",
+      "ok": true
+    },
+    {
+      "name": "closing one instance preserves the other guest timers",
+      "ok": true
+    },
+    {
+      "name": "instance 3 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 3 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 37637.46999999881,
+        "destroyStartedAt": 37636.78000000119,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 37636.990000002086,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "instance 3 closes its audio context",
+      "ok": true
+    },
+    {
+      "name": "instance 3 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 37637.46999999881,
+        "destroyStartedAt": 37636.78000000119,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 37636.990000002086,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "instance 3 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 531,
+            "gcDurationMs": 17.95499999821186,
+            "browserDelayMs": 379.77000000328553,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 531,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 37637.46999999881,
+          "destroyStartedAt": 37636.78000000119,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 37636.990000002086,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 41
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 37637.46999999881,
+          "destroyStartedAt": 37636.78000000119,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 37636.990000002086,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 41
+        }
+      }
+    },
+    {
+      "name": "close during wasm fetch aborts initialization",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 20,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": false,
+        "sockets": 0,
+        "startingModule": true,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 5 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 40965.710000000894,
+        "destroyStartedAt": 40965.70499999821,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 40965.064999997616,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 40965.710000000894,
+        "destroyStartedAt": 40965.70499999821,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 40965.064999997616,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 529,
+            "gcDurationMs": 14.09000000357628,
+            "browserDelayMs": 380.3400000035763,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 529,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 40965.710000000894,
+          "destroyStartedAt": 40965.70499999821,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 40965.064999997616,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 40965.710000000894,
+          "destroyStartedAt": 40965.70499999821,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 40965.064999997616,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        }
+      }
+    },
+    {
+      "name": "instance 6 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 6 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 6 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 46881.8200000003,
+        "destroyStartedAt": 46881.339999996126,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 46881.54500000179,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 46881.8200000003,
+        "destroyStartedAt": 46881.339999996126,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 46881.54500000179,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 541,
+            "gcDurationMs": 20.325000002980232,
+            "browserDelayMs": 387.8850000053644,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 541,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 46881.8200000003,
+          "destroyStartedAt": 46881.339999996126,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 46881.54500000179,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 46881.8200000003,
+          "destroyStartedAt": 46881.339999996126,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 46881.54500000179,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "instance 7 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "closing engine withdraws its native prompt",
+      "ok": true
+    },
+    {
+      "name": "instance 7 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 7 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 52520.78000000119,
+        "destroyStartedAt": 52520.314999997616,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 52520.47999999672,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 52520.78000000119,
+        "destroyStartedAt": 52520.314999997616,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 52520.47999999672,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 534,
+            "gcDurationMs": 21.94999999552965,
+            "browserDelayMs": 386.60999999940395,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 534,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 52520.78000000119,
+          "destroyStartedAt": 52520.314999997616,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 52520.47999999672,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 52520.78000000119,
+          "destroyStartedAt": 52520.314999997616,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 52520.47999999672,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "instance 8 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 8 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "closing engine withdraws its native file picker",
+      "ok": true
+    },
+    {
+      "name": "instance 8 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 8 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 59065.64000000059,
+        "destroyStartedAt": 59064.909999996424,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 59065.39999999851,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 40
+      }
+    },
+    {
+      "name": "instance 8 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 59065.64000000059,
+        "destroyStartedAt": 59064.909999996424,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 59065.39999999851,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 40
+      }
+    },
+    {
+      "name": "instance 8 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 533,
+            "gcDurationMs": 24.769999995827675,
+            "browserDelayMs": 381.88499999790656,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 533,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 59065.64000000059,
+          "destroyStartedAt": 59064.909999996424,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 59065.39999999851,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 40
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 59065.64000000059,
+          "destroyStartedAt": 59064.909999996424,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 59065.39999999851,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 40
+        }
+      }
+    },
+    {
+      "name": "failed engine initialization destroys its runtime",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 61607.23499999941,
+        "destroyStartedAt": 61607.23499999941,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 61606.95000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 9 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 61607.23499999941,
+        "destroyStartedAt": 61607.23499999941,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 61606.95000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 61607.23499999941,
+        "destroyStartedAt": 61607.23499999941,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 61606.95000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 529,
+            "gcDurationMs": 14.25,
+            "browserDelayMs": 382.42499999701977,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 529,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 61607.23499999941,
+          "destroyStartedAt": 61607.23499999941,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 61606.95000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 61607.23499999941,
+          "destroyStartedAt": 61607.23499999941,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 61606.95000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        }
+      }
+    },
+    {
+      "name": "closing engine cancels a pending filesystem provider",
+      "ok": true
+    },
+    {
+      "name": "instance 10 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 10 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 66208.00999999791,
+        "destroyStartedAt": 66207.57500000298,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 66207.70000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 10 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 66208.00999999791,
+        "destroyStartedAt": 66207.57500000298,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 66207.70000000298,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 10 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 526,
+            "gcDurationMs": 16.549999997019768,
+            "browserDelayMs": 384.070000000298,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 526,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 66208.00999999791,
+          "destroyStartedAt": 66207.57500000298,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 66207.70000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 66208.00999999791,
+          "destroyStartedAt": 66207.57500000298,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 66207.70000000298,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 20
+        }
+      }
+    },
+    {
+      "name": "instance 11 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyReturnedAt": null,
+        "destroyStartedAt": null,
+        "destroyed": false,
+        "lastWorkerTerminationAt": 0,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 11 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 11 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 71975.71499999613,
+        "destroyStartedAt": 71975.31000000238,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 71975.47999999672,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyReturnedAt": 71975.71499999613,
+        "destroyStartedAt": 71975.31000000238,
+        "destroyed": true,
+        "lastWorkerTerminationAt": 71975.47999999672,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 releases shared heap for collection",
+      "ok": true,
+      "detail": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "elapsedMs": 541,
+            "gcDurationMs": 21.63000000268221,
+            "browserDelayMs": 383.92500000447035,
+            "collected": true
+          }
+        ],
+        "elapsedMs": 541,
+        "ownerBefore": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 71975.71499999613,
+          "destroyStartedAt": 71975.31000000238,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 71975.47999999672,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        },
+        "ownerAfter": {
+          "aliveWorkers": 0,
+          "destroyReturnedAt": 71975.71499999613,
+          "destroyStartedAt": 71975.31000000238,
+          "destroyed": true,
+          "lastWorkerTerminationAt": 71975.47999999672,
+          "module": false,
+          "queue": 0,
+          "scriptUrl": false,
+          "settled": true,
+          "sockets": 0,
+          "startingModule": false,
+          "workers": 33
+        }
+      }
+    },
+    {
+      "name": "runtime cleanup reports no errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "errors": [],
+  "environment": {
+    "composited": true,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "importEvents": [
+    {
+      "at": 8327.395000003278,
+      "bytes": 35973902,
+      "stage": "blob"
+    },
+    {
+      "at": 8580.35000000149,
+      "stage": "module"
+    },
+    {
+      "at": 8580.490000002086,
+      "stage": "instrumented"
+    },
+    {
+      "at": 8583.795000001788,
+      "bytes": 673636,
+      "stage": "blob"
+    },
+    {
+      "at": 8591.810000002384,
+      "stage": "module"
+    },
+    {
+      "at": 8591.865000002086,
+      "stage": "instrumented"
+    },
+    {
+      "at": 8593.64999999851,
+      "bytes": 673539,
+      "stage": "blob"
+    },
+    {
+      "at": 8846.365000002086,
+      "stage": "module"
+    },
+    {
+      "at": 8846.435000002384,
+      "stage": "instrumented"
+    }
+  ]
+}

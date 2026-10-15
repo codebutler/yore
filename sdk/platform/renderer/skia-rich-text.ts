@@ -1142,6 +1142,14 @@ export class SkiaRichText {
             return richHtmlNodes(snapshot.current.root);
           }),
         };
+      case "checkpoint-tree":
+        return {
+          type: "tree-task",
+          value: this.#owner.flush().then((snapshot) => {
+            this.#check();
+            return snapshot.current.root;
+          }),
+        };
       case "read-document":
         return {
           type: "document",

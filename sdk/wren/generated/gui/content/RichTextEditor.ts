@@ -16,6 +16,7 @@ import { RichTextHtmlNode } from "./RichTextHtmlNode.ts";
 import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextLinkInfo } from "./RichTextLinkInfo.ts";
 import { RichTextSelection } from "./RichTextSelection.ts";
+import { RichTextTreeNode } from "./RichTextTreeNode.ts";
 import { StyledDocument } from "../styled-document/StyledDocument.ts";
 import { ThemeColor } from "../toolkit/ThemeColor.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -49,6 +50,11 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.list(t.value(RichTextHtmlNode)),
       "Await a plain-data tree snapshot for structured export.",
+    ),
+    checkpointTree: method(
+      {},
+      t.value(RichTextTreeNode),
+      "Capture the accepted shared document tree for renderer-neutral export.",
     ),
     getHtml: method(
       {},

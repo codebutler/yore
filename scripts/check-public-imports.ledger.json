@@ -152,7 +152,6 @@
   "apps/omnia/sections.ts -> sdk/system/packages/internal/gz.ts",
   "apps/page/driver.ts -> sdk/system/windows/internal/window-instance.ts",
   "apps/page/driver.ts -> sdk/system/windows/internal/window-policy-state.ts",
-  "apps/page/export.ts -> sdk/platform/renderer/dom/rich-text.ts",
   "apps/page/float.ts -> sdk/platform/renderer/types.ts",
   "apps/page/index.ts -> sdk/platform/lifecycle.ts",
   "apps/page/index.ts -> sdk/system/windows/internal/window-instance.ts",

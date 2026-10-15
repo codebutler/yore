@@ -15,6 +15,9 @@ interface PointerInput {
   readonly clientX: number;
   readonly clientY: number;
   readonly detail?: number;
+  /** Relative motion; what a guest reads while the pointer is locked. */
+  readonly movementX?: number;
+  readonly movementY?: number;
   readonly modifiers: Modifiers;
 }
 
@@ -102,6 +105,8 @@ export function bindLegacyWorkerInput(
     button: number,
     mods: Modifiers,
     detail: number,
+    dx = 0,
+    dy = 0,
   ) => {
     if (!active) return;
     lastPoint = { x, y, detail, mods };
@@ -112,6 +117,7 @@ export function bindLegacyWorkerInput(
       ...fraction(x, y),
       button,
       buttons: buttonsMask(),
+      ...(dx || dy ? { dx, dy } : {}),
       ...(options.clickDetail ? { detail } : {}),
       ctrl: mods.ctrl,
       shift: mods.shift,
@@ -158,7 +164,16 @@ export function bindLegacyWorkerInput(
       if (point.button < 3) buttons[point.button] = true;
       sendMouse("mousedown", point.clientX, point.clientY, point.button, point.modifiers, detail);
     } else if (point.phase === "move")
-      sendMouse("mousemove", point.clientX, point.clientY, 0, point.modifiers, detail);
+      sendMouse(
+        "mousemove",
+        point.clientX,
+        point.clientY,
+        0,
+        point.modifiers,
+        detail,
+        point.movementX,
+        point.movementY,
+      );
     else if (options.release === "capture" && point.phase === "up") {
       if (point.button < 3) buttons[point.button] = false;
       sendMouse("mouseup", point.clientX, point.clientY, point.button, point.modifiers, detail);

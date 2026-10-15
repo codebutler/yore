@@ -49,6 +49,38 @@ export class SoftwareCanvas extends EventTarget {
   }
 }
 
+/** Glyph coverage for one run of text, placed relative to the point
+ *  `fillText` was given (so `left`/`top` already account for the baseline). */
+export interface SoftwareTextImage {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  /** One byte of coverage (0–255) per pixel, row-major. */
+  readonly coverage: Uint8Array;
+}
+
+/** Shapes and rasterizes text for software canvases. Text needs fonts, which
+ *  a pure library does not have, so a host installs one. */
+export interface SoftwareTextRaster {
+  /** The advance width of `text` in a CSS font ("bold 20px arial"). */
+  measure(font: string, text: string): number;
+  /** Coverage for `text` with its origin at (0, 0) on the given baseline. */
+  draw(font: string, text: string, baseline: string): SoftwareTextImage;
+}
+
+let textRaster: SoftwareTextRaster | null = null;
+
+/** Install the text rasterizer every SoftwareCanvas in this thread uses. */
+export function installSoftwareTextRaster(raster: SoftwareTextRaster | null): void {
+  textRaster = raster;
+}
+
+function requireTextRaster(): SoftwareTextRaster {
+  if (!textRaster) throw new Error("SoftwareCanvas text needs a host text rasterizer");
+  return textRaster;
+}
+
 interface PixelImage {
   readonly width: number;
   readonly height: number;
@@ -86,6 +118,7 @@ export class SoftwareCanvasContext {
   imageSmoothingEnabled = false;
   font = "16px monospace";
   textBaseline = "alphabetic";
+  textAlign = "start";
   #saved: Array<{
     fillStyle: string;
     strokeStyle: string;
@@ -235,6 +268,46 @@ export class SoftwareCanvasContext {
         if (dx < 0 || dx >= this.canvas.width) continue;
         const src = (row * image.width + col) * 4;
         dest.set(image.data.subarray(src, src + 4), (dy * this.canvas.width + dx) * 4);
+      }
+    }
+  }
+
+  measureText(text: string): { readonly width: number } {
+    return { width: requireTextRaster().measure(this.font, text) };
+  }
+
+  fillText(text: string, x: number, y: number): void {
+    const raster = requireTextRaster();
+    const image = raster.draw(this.font, text, this.textBaseline);
+    const align = this.textAlign;
+    const shift =
+      align === "center"
+        ? -raster.measure(this.font, text) / 2
+        : align === "right" || align === "end"
+          ? -raster.measure(this.font, text)
+          : 0;
+    const [r, g, b, a] = color(this.fillStyle);
+    const [clipLeft, clipTop, clipRight, clipBottom] = this.#clip ?? [
+      0,
+      0,
+      this.canvas.width,
+      this.canvas.height,
+    ];
+    const originX = Math.round(x + shift + this.#offsetX) + image.left;
+    const originY = Math.round(y + this.#offsetY) + image.top;
+    const dest = this.canvas.pixels();
+    for (let row = 0; row < image.height; row++) {
+      const destY = originY + row;
+      if (destY < Math.max(0, clipTop) || destY >= Math.min(this.canvas.height, clipBottom))
+        continue;
+      for (let col = 0; col < image.width; col++) {
+        const destX = originX + col;
+        if (destX < Math.max(0, clipLeft) || destX >= Math.min(this.canvas.width, clipRight))
+          continue;
+        const cover = image.coverage[row * image.width + col];
+        if (!cover) continue;
+        const offset = (destY * this.canvas.width + destX) * 4;
+        this.#write(dest, offset, [r, g, b, Math.round((a * cover) / 255)], false);
       }
     }
   }

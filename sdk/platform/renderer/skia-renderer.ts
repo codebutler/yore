@@ -160,7 +160,10 @@ export interface SkiaTarget {
   readonly palette: ThemePalette;
   readonly colorScheme?: "light" | "dark";
   /** Host-owned live monotonic clock. Its getter must not throw. */
-  readonly clock?: { now(): number };
+  readonly clock?: {
+    now(): number;
+    frame?(callback: (time: number) => void): () => void;
+  };
   /** Host-owned live preference sample. Getters must not throw. */
   readonly reducedMotion?: boolean;
   readonly environment: Omit<
@@ -467,6 +470,7 @@ export class SkiaTree {
   authoredTop: WindowFrameLength;
   authoredZIndex: number | null = null;
   geometryIssuedRevision = 0;
+  frameMotion: { cancel: () => void; resolve: () => void } | null = null;
   effectGeometry: WindowFrameRect | null = null;
   identity: Readonly<Pick<WindowFrameIdentity, "app" | "instanceKey">> | null = null;
   active = true;
@@ -2956,6 +2960,53 @@ export class SkiaWidgetRenderer
     }
   }
 
+  #cancelFrameMotion(tree: SkiaTree): void {
+    const motion = tree.frameMotion;
+    tree.frameMotion = null;
+    motion?.cancel();
+    motion?.resolve();
+  }
+
+  #moveFrame(tree: SkiaTree, left: number, top: number, durationMs: number): Promise<void> {
+    this.#cancelFrameMotion(tree);
+    const clock = tree.target.clock;
+    const duration = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
+    if (duration === 0 || tree.target.reducedMotion || !clock?.frame) {
+      this.#geometry(tree, { left, top });
+      return Promise.resolve();
+    }
+
+    const start = clock.now();
+    const fromLeft = tree.left;
+    const fromTop = tree.top;
+    return new Promise<void>((resolve) => {
+      const motion = { cancel: () => {}, resolve };
+      tree.frameMotion = motion;
+      const step = (time: number) => {
+        if (tree.frameMotion !== motion || tree.stopped) return;
+        const progress = Math.min(1, Math.max(0, (time - start) / duration));
+        // Match the browser frame's ease-in-out movement.
+        const eased = progress * progress * (3 - 2 * progress);
+        if (progress === 1) {
+          tree.frameMotion = null;
+          this.#geometry(tree, { left, top });
+          resolve();
+          return;
+        }
+        this.#geometry(
+          tree,
+          {
+            left: fromLeft + (left - fromLeft) * eased,
+            top: fromTop + (top - fromTop) * eased,
+          },
+          false,
+        );
+        if (tree.frameMotion === motion) motion.cancel = clock.frame!(step);
+      };
+      motion.cancel = clock.frame!(step);
+    });
+  }
+
   #configure(tree: SkiaTree, identity: WindowFrameIdentity): void {
     const keys = new Set(["app", "instanceKey", "startClosed", "userClosed"]);
     for (const key of Object.keys(identity))
@@ -3026,13 +3077,14 @@ export class SkiaWidgetRenderer
         this.#configure(tree, command.identity);
         return { type: "none" };
       case "set-geometry":
+        this.#cancelFrameMotion(tree);
         this.#geometry(tree, command.geometry);
         return { type: "none" };
       case "move-to":
-        if (command.durationMs !== 0)
-          throw new Error("Animated Skia frame movement requires a host clock");
-        this.#geometry(tree, { left: command.left, top: command.top });
-        return { type: "completion", completion: Promise.resolve() };
+        return {
+          type: "completion",
+          completion: this.#moveFrame(tree, command.left, command.top, command.durationMs),
+        };
       case "set-title": {
         const patches: RenderPatch[] = [];
         const title = command.title ?? tree.scene.get(root).state.content.windowFrame?.name ?? "";
@@ -6520,6 +6572,7 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    this.#cancelFrameMotion(tree);
     if (this.#externalDrop?.tree === tree) {
       this.#externalDrop = null;
       ++this.#externalDropRevision;

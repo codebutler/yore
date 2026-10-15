@@ -12,27 +12,29 @@ test.skipIf(process.platform !== "darwin")(
   "PDFKit worker opens, extracts, draws and closes a real PDF",
   async () => {
     const directory = mkdtempSync(join(tmpdir(), "yore-pdfkit-"));
-    const library = join(directory, "libyore-pdf.dylib");
-    const source = new URL("./bridge.mm", import.meta.url).pathname;
-    const built = spawnSync(
-      "xcrun",
-      [
-        "clang++",
-        "-std=c++20",
-        "-fobjc-arc",
-        "-dynamiclib",
-        "-fvisibility=hidden",
-        source,
-        "-framework",
-        "PDFKit",
-        "-framework",
-        "Cocoa",
-        "-o",
-        library,
-      ],
-      { encoding: "utf8" },
-    );
-    expect(built.status, built.stderr).toBe(0);
+    const library = process.env.YORE_PDFKIT_LIBRARY ?? join(directory, "libyore-pdf.dylib");
+    if (!process.env.YORE_PDFKIT_LIBRARY) {
+      const source = new URL("./bridge.mm", import.meta.url).pathname;
+      const built = spawnSync(
+        "xcrun",
+        [
+          "clang++",
+          "-std=c++20",
+          "-fobjc-arc",
+          "-dynamiclib",
+          "-fvisibility=hidden",
+          source,
+          "-framework",
+          "PDFKit",
+          "-framework",
+          "Cocoa",
+          "-o",
+          library,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(built.status, built.stderr).toBe(0);
+    }
     const release = bindWorkerHost(nativeWorkerHost);
     const owner = createPdfKitEngine(library);
     try {

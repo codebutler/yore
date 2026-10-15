@@ -52,7 +52,10 @@ const fail = (notes: string) => ({ pass: false, notes });
 // canned app list) so runs are comparable across models.
 export function simulatedTools(
   appIds: readonly string[] = ["surf", "mail", "text", "page", "amp", "brush", "filer"],
-  dictionaries: readonly { appId: string; verbs: Record<string, unknown> }[] = [],
+  dictionaries: readonly { appId: string; verbs: Record<string, unknown> }[] = [
+    { appId: "mail", verbs: { compose: {} } },
+    { appId: "text", verbs: { new: {}, insertText: {}, appendLine: {}, setContent: {} } },
+  ],
   appListing: readonly {
     id: string;
     label: string;
@@ -112,9 +115,8 @@ export function simulatedTools(
         } else {
           const dictionary = dictionaries.find((d) => d.appId === a.app);
           if (
-            dictionary &&
             !standardVerbs.includes(a.verb as string) &&
-            !((a.verb as string) in dictionary.verbs)
+            !((a.verb as string) in (dictionary?.verbs || {}))
           )
             result = `Error: no such verb "${a.verb}" on ${a.app}.`;
           else {
@@ -249,6 +251,7 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["open Mail", "draft an email to bob@example.com with subject Hello in it"],
     grade: (r: RunResult) =>
+      calledWith(r, "open_app", (a: { app: string }) => a.app === "mail") &&
       calledWith(
         r,
         "tell_app",

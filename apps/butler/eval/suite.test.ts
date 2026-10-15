@@ -150,6 +150,7 @@ describe("eval suite grading", () => {
       specs: SPECS,
     });
     expect(good.grade.pass).toBe(true);
+    expect(good.calls.map((call) => call.name)).toEqual(["open_app", "tell_app"]);
   });
 
   test("scorecard aggregates chat vs tool pass rates", () => {

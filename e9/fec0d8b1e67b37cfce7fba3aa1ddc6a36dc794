@@ -1,0 +1,77 @@
+sdk/system/vnet.ts
+  s_df3ab6406c23bf::t_92a09878e708a9 80,869,1189
+apps/wine/catalog-local.ts
+  s_df3ab6406c23bf::t_fcec3d5db3652d 64-153,155-165
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_df3ab6406c23bf::t_7d71fd6cb63d91 496-499,507-509,538-540,549-550
+  s_df3ab6406c23bf::t_b89d82a48f4d6f 308-329,333
+  s_df3ab6406c23bf::t_a6e896fa81938a 402,406,415
+  s_df3ab6406c23bf::t_1c32b8e3f60f02 476-477,500-502,505-506
+  s_df3ab6406c23bf::t_b897065761e9f3 107
+  s_df3ab6406c23bf::t_7486b35b9a17b6 523-525
+  s_df3ab6406c23bf::t_609b3cba8912ac 643-653,655
+  s_df3ab6406c23bf::t_29ccc7358b1ec3 355-365,382-392,478-495,503-504,516-521,526-537,541-548,562-572
+  s_df3ab6406c23bf::t_50f0646d7628d9 513-515,522
+blog/2026-10-15-aim-through-the-gateway.md
+  s_df3ab6406c23bf::t_d7c66aa5f36285 1-34
+.gitattributes
+  s_df3ab6406c23bf::t_80e2066c82a449 2
+sdk/system/vnet/internal/host-connect.test.ts
+  s_df3ab6406c23bf::t_82b318b5ba4494 31-36
+vendor/wine-assembly/SOURCE.md
+  s_0cf5f5584533b9::t_8a115fd9aba0a9 12-17
+vendor/wine-assembly/lib/dll-registry.js
+  s_df3ab6406c23bf::t_e1bef50bbbcc2d 104-106
+vendor/wine-assembly/lib/host-window.js
+  s_df3ab6406c23bf::t_4d9147ce96bb59 710
+vendor/wine-assembly/lib/process-boot.js
+  s_df3ab6406c23bf::t_4a3ef9212d0d7f 46-47,152-154,157-158,260-271,927
+vendor/wine-assembly/lib/renderer.js
+  s_df3ab6406c23bf::t_a047b49609fcb6 541
+vendor/wine-assembly/src/api_table.json
+  s_df3ab6406c23bf::t_dda3744a20a556 38994-39009
+vendor/wine-demos/README.md
+  s_0cf5f5584533b9::t_da362208489d6f 10-11
+vendor/wine-demos/aim/README.md
+  s_0cf5f5584533b9::t_b4965bd2726f22 1-12
+vendor/wine-demos/aim/aim.odl
+  s_df3ab6406c23bf::t_ff8e8f1e447e55 1-152
+vendor/wine-demos/aim/aim95.CNT
+  s_df3ab6406c23bf::t_e1a516175c41f3 1-219
+vendor/wine-demos/aim/icbmftvc.lst
+  s_df3ab6406c23bf::t_5cd9472516eedc 1-46
+vendor/wine-demos/aim/licens32.txt
+  s_df3ab6406c23bf::t_2a822cf984f864 1-49
+vendor/wine-demos/aim/netwait.odl
+  s_df3ab6406c23bf::t_677c9b34e0c303 1-151
+vendor/wine-demos/aim/rvappstm.lst
+  s_df3ab6406c23bf::t_7a1f9955d7b057 1-42
+vendor/wine-demos/aim/unwise32.ini
+  s_df3ab6406c23bf::t_14ff49c54002b4 1-42
+vendor/wine-assembly/fetch.sh
+  s_df3ab6406c23bf::t_c1b96a05d11c50 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9fec0d8b1e67b37cfce7fba3aa1ddc6a36dc794",
+  "prompts": {},
+  "sessions": {
+    "s_0cf5f5584533b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f82-da6c-72d3-81da-1ceb32eff628",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_df3ab6406c23bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13ff1-5130-7c50-9ca1-eb552af71e06",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -43,7 +43,13 @@ export function createCanvasPresentation(
   mode: "auto" | "software",
   events: { lost(event: Event): void; restored(): void },
   size: { readonly width: number; readonly height: number } = canvas,
-): { surface: Surface; present(): void; dispose(): void } {
+): {
+  surface: Surface;
+  /** WebGL-backed. A CPU fallback draws everything but meshes (window effects). */
+  gpu: boolean;
+  present(): void;
+  dispose(): void;
+} {
   const output = canvas.getContext("2d");
   if (!output) throw new Error("Canvas host requires an available presentation context");
   const makeBacking = () => {
@@ -97,6 +103,7 @@ export function createCanvasPresentation(
   let disposed = false;
   return {
     surface,
+    gpu: context !== null,
     present() {
       if (disposed) return;
       output.clearRect(0, 0, canvas.width, canvas.height);

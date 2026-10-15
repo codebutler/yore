@@ -1,12 +1,12 @@
 // Real Page/VFS journey with an injected delayed editor checkpoint. This tests
 // application awaiting/order, not worker rendering or physical input acceptance.
 export async function probePageCheckpoint() {
-  const files = await import("/sdk/system/files.ts");
-  const apps = await import("/sdk/system/apps.ts");
-  const windows = await import("/sdk/system/windows.ts");
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const apps = await import("../../sdk/system/apps.ts");
+  const windows = await import("../../sdk/system/windows.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
   const path = "/Home/Documents/Page checkpoint verification";
   const original = "<P>Original &amp; exact</P>";
   const record = await files.write(path, { type: "page", creator: "page", body: original });
@@ -27,9 +27,9 @@ export async function probePageCheckpoint() {
   };
   let first, second;
   try {
-    editor.setHtml("<p>First</p>");
+    await editor.receiveHtml("<p>First</p>");
     first = e.driver.flushSave();
-    editor.setHtml("<p>Second אבג 👩🏽‍💻</p>");
+    await editor.receiveHtml("<p>Second אבג 👩🏽‍💻</p>");
     second = e.driver.flushSave();
     const heldBytes = (await files.readById(record.id)).body === original;
     release();
@@ -37,7 +37,7 @@ export async function probePageCheckpoint() {
     const ordered = (await files.readById(record.id)).body === "<p>Second אבג 👩🏽‍💻</p>";
     const failure = { kind: "checkpoint failed" };
     editor.checkpointHtml = () => Promise.reject(failure);
-    editor.setHtml("<p>Retry</p>");
+    await editor.receiveHtml("<p>Retry</p>");
     const caught = await e.driver.flushSave().catch((error) => error);
     const unchangedOnFailure = (await files.readById(record.id)).body === "<p>Second אבג 👩🏽‍💻</p>";
     let releaseClose;
@@ -64,12 +64,12 @@ export async function probePageCheckpoint() {
 }
 
 export async function probePageExportCheckpoint() {
-  const files = await import("/sdk/system/files.ts");
-  const apps = await import("/sdk/system/apps.ts");
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
-  const { toMarkdown } = await import("/apps/page/export.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const apps = await import("../../sdk/system/apps.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+  const { toMarkdown } = await import("../../apps/page/export.ts");
   const path = "/Home/Documents/Page export checkpoint verification";
   const record = await files.write(path, { type: "page", creator: "page", body: "<p><b>Captured</b></p>" });
   const app = await apps.loadAppModule("page");
@@ -78,7 +78,7 @@ export async function probePageExportCheckpoint() {
     .find(value => value?.id === record.id && !value.win.isClosed());
   const surface = entry.surface;
   const html = surface.checkpointStandaloneHtml(), nodes = surface.checkpointNodes();
-  surface.setHtml("<p>Later</p>");
+  await surface.receiveHtml("<p>Later</p>");
   return { htmlCaptured: (await html).includes("<b>Captured</b>"),
     markdownCaptured: toMarkdown(await nodes) === "**Captured**\n",
     laterEditRetained: surface.getHtml() === "<p>Later</p>" };
@@ -86,12 +86,12 @@ export async function probePageExportCheckpoint() {
 
 // Delayed/failing load receipts through the production Page open path.
 export async function probePageLoadReceipt() {
-  const files = await import("/sdk/system/files.ts");
-  const apps = await import("/sdk/system/apps.ts");
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
-  const { RichTextEditor } = await import("/sdk/gui/internal/widgets/rich-text-editor.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const apps = await import("../../sdk/system/apps.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
+  const { RichTextEditor } = await import("../../sdk/gui/internal/widgets/rich-text-editor.ts");
   const originalLoad = RichTextEditor.prototype.loadHtml;
   const source = "<P>Awaited load receipt</P>";
   const path = "/Home/Documents/Page load receipt verification";

@@ -11,10 +11,8 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The stage and picker are direct Widget composition;
-// which owns the vendor SDL canvas.
-// engine.ts (wasm boot/teardown state machine, also DOM-free now) is
-// imported for its real types; net.js (Trystero + WebSocket polyfill) and
-// buzz-bridge.js stay `.js`/`.ts` program modules.
+// sdk/lib/doom.ts runs the engine in a worker drawing into a retained
+// Canvas; net.ts (the YoreNet match) supplies its game socket.
 //
 // The picker has three steps (root → mp → join). Network connection only
 // fires when the user clicks Host/Join (or enters the join sub-screen,
@@ -34,7 +32,7 @@ import {
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import * as net from "./net.ts";
-import { startDoom, type DoomSession } from "./engine.ts";
+import { startDoom, type DoomSession } from "../../sdk/lib/doom.ts";
 
 type DoomMode = "sp" | "host" | "join";
 
@@ -301,13 +299,13 @@ export function createDoomDriver(container: Box): DoomDriver {
           .onRightClick(() => {});
         engineCanvas = canvas;
         stage.child(canvas);
-        engineSession = await startDoom(
-          canvas,
-          policy.arguments ?? [],
-          policy.files ?? [],
-          controller.signal,
-          failed,
-        );
+        engineSession = await startDoom(canvas, {
+          arguments: policy.arguments,
+          files: policy.files,
+          socket: net.createGameSocket,
+          signal: controller.signal,
+          onFailure: failed,
+        });
       })
       .catch((error) => failed(error instanceof Error ? error.message : String(error)));
   }
@@ -406,8 +404,8 @@ export function createDoomDriver(container: Box): DoomDriver {
     try {
       stopJoinScan();
 
-      // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
-      // intercepts WebSocket construction so the actual URL is meaningless.
+      // Mode → chocolate-doom args. The -wss URL is a stub; net.ts's game socket
+      // answers that URL with the match, so its address is never resolved.
       let extraArgs: string[] = [];
       if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
       if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
@@ -447,7 +445,6 @@ export function createDoomDriver(container: Box): DoomDriver {
     engineCanvas = null;
     await net.leaveLobby?.();
     await net.leaveMatch?.();
-    net.uninstallPolyfill?.();
     bootMode = null;
     bootStarted = false;
   }

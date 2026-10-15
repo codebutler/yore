@@ -1,6 +1,7 @@
 // MessagePort transport for engines whose network policy lives on the desktop.
 // A dedicated channel keeps socket traffic independent of engine messages.
-type Socket = Pick<
+/** The socket an engine worker opens, as its host supplies it. */
+export type WorkerSocket = Pick<
   WebSocket,
   "binaryType" | "protocol" | "extensions" | "addEventListener" | "send" | "close"
 >;
@@ -10,9 +11,9 @@ type Request =
   | { type: "close"; id: number; code?: number; reason?: string };
 export function serveWorkerWebSockets(
   port: MessagePort,
-  create: (url: string, protocols?: string | string[]) => Socket,
+  create: (url: string, protocols?: string | string[]) => WorkerSocket,
 ): () => void {
-  const sockets = new Map<number, Socket>();
+  const sockets = new Map<number, WorkerSocket>();
   let closed = false;
   const send = (message: object) => {
     if (!closed) port.postMessage(message);

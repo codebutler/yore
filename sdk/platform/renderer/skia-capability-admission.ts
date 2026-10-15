@@ -135,8 +135,14 @@ export function admitSkiaSnapshots(
       (snapshot.kind === "rich-text-editor" &&
         (snapshot.state.content.richTextProfile === "word-processor" ||
           snapshot.state.content.richTextProfile === "text-box"));
+    // An engine surface with no engine state composes its engine on a Canvas
+    // child; only the renderer-capability form needs engine-surface support.
+    const composedEngine =
+      snapshot.kind === "engine-surface" && !snapshot.state.content.engineSurface;
     const requirement =
-      snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
+      snapshot.kind === "canvas" || supportedEditor || composedEngine
+        ? null
+        : unsupportedRequirement(snapshot.kind);
     if (requirement) {
       const { required, owner } =
         requirement.kind === "media-player" && snapshot.state.content.cameraSource === true

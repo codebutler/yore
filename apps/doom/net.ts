@@ -37,6 +37,7 @@ import {
 } from "../../sdk/net/rooms.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
+import type { WorkerSocket } from "../../sdk/lib/worker-websocket.ts";
 
 const APP_ID = "yore-doom";
 const LOBBY_ROOM = "yore-doom-lobby";
@@ -90,25 +91,11 @@ interface MatchState {
 
 let lobby: LobbyState | null = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
 let match: MatchState | null = null; // { room, actions, role, uidMap, localWs, ... }
-let installed = false;
 
-// ── WebSocket polyfill ─────────────────────────────────────────────────
-
-const realWebSocket = globalThis.WebSocket;
-
-// Constructor proxy: chocolate-doom URLs go to our shim; everything
-// else (Trystero trackers, anything the app does) falls through to the
-// browser's native WebSocket. installPolyfill() swaps globalThis.WebSocket
-// for this proxy.
-function WebSocketProxy(url: string | URL, protocols: string | string[]) {
-  if (url === DOOM_WSS_URL) return new DoomWebSocket(url, protocols);
-  return new realWebSocket(url, protocols);
-}
-WebSocketProxy.prototype = realWebSocket.prototype;
-WebSocketProxy.CONNECTING = realWebSocket.CONNECTING;
-WebSocketProxy.OPEN = realWebSocket.OPEN;
-WebSocketProxy.CLOSING = realWebSocket.CLOSING;
-WebSocketProxy.CLOSED = realWebSocket.CLOSED;
+// ── Game socket ───────────────────────────────────────────────────────
+// chocolate-doom opens its -wss URL from the engine worker; the worker's
+// socket bridge asks createGameSocket for each one, so match traffic goes
+// over the YoreNet room below and nothing else is reachable.
 
 class DoomWebSocket extends EventTarget {
   static CONNECTING = 0;
@@ -189,24 +176,10 @@ class DoomWebSocket extends EventTarget {
   }
 }
 
-/** Explicit socket factory for the engine worker bridge. Room policy stays here. */
-export function createGameSocket(url: string, protocols?: string | string[]): WebSocket {
-  return (url === DOOM_WSS_URL
-    ? new DoomWebSocket(url, protocols ?? [])
-    : new realWebSocket(url, protocols)) as unknown as WebSocket;
-}
-
-export function installPolyfill() {
-  if (installed) return;
-  installed = true;
-  globalThis.WebSocket = WebSocketProxy as unknown as typeof WebSocket;
-  console.log("[doom-net] WebSocket polyfill installed (gated to", DOOM_WSS_URL + ")");
-}
-
-export function uninstallPolyfill() {
-  if (!installed) return;
-  installed = false;
-  globalThis.WebSocket = realWebSocket;
+/** The engine worker's socket factory: chocolate-doom's -wss URL is the match. */
+export function createGameSocket(url: string, protocols?: string | string[]): WorkerSocket {
+  if (url !== DOOM_WSS_URL) throw new Error(`DOOM may only open its match socket, not ${url}`);
+  return new DoomWebSocket(url, protocols ?? []) as unknown as WorkerSocket;
 }
 
 // ── Routing logic ──────────────────────────────────────────────────────
@@ -274,7 +247,6 @@ function deliverLocal(envelope: Uint8Array<ArrayBufferLike>) {
 // ── Match session ─────────────────────────────────────────────
 
 export async function hostMatch(matchId: string) {
-  installPolyfill();
   await beginMatch(matchId, /* asRouter */ true);
   // Hosts must also join yore-doom-lobby and broadcast a matchAnnounce
   // so Join peers' scan can see the match. Without this, the lobby
@@ -286,7 +258,6 @@ export async function hostMatch(matchId: string) {
 }
 
 export async function joinMatch(matchId: string, routerPubkey?: string | null) {
-  installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
   syncBuzzRoom("in-match");
   return match;

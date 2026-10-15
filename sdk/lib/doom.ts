@@ -1,27 +1,45 @@
-// App-owned DOOM session. Canvas, input, PCM, live VFS and socket transports
-// are shared services; mode and content policy stay with DOOM.
-import { Canvas } from "../../sdk/gui/toolkit.ts";
-import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../sdk/gui/canvas-surface.ts";
-import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
-import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
-import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
-import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
-import * as vfs from "../../sdk/system/files.ts";
-import { serveWorkerWebSockets } from "../../sdk/lib/worker-websocket.ts";
-import { selectWads, type WadFile } from "./wads.ts";
-import { createGameSocket } from "./net.ts";
+// A DOOM session on a retained Canvas: the engine runs in its own worker
+// (its game loop on that worker's pthreads), draws into the transferred
+// canvas, plays PCM, keeps saves in /Home/Library/DOOM, and reaches the
+// network only through the socket factory its caller supplies. The same
+// session backs the DOOM app and EngineSurface("doom") on every renderer.
+import type { Canvas } from "../gui/toolkit.ts";
+import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../gui/canvas-surface.ts";
+import { createPcmStream, postCanvasToWorker } from "./engine-worker.ts";
+import { bindLegacyWorkerInput } from "./legacy-worker-input.ts";
+import { createSab, createServicer } from "../system/kernel/futex.ts";
+import { ensureVfsDir, vfsSyncBacking } from "./wasm-fs.ts";
+import * as vfs from "../system/files.ts";
+import { serveWorkerWebSockets, type WorkerSocket } from "./worker-websocket.ts";
+import { selectWads, type WadFile } from "./doom/internal/wads.ts";
 
+export type { WadFile };
+
+/** A running DOOM. */
 export interface DoomSession {
+  /** Stops the engine and releases its worker, audio and mounts. */
   dispose(): Promise<void>;
 }
-export async function startDoom(
-  canvas: Canvas,
-  extraArgs: readonly string[],
-  files: readonly WadFile[],
-  signal: AbortSignal,
-  onFailure: (message: string) => void,
-): Promise<DoomSession> {
+
+/** What a DOOM launch needs besides its canvas. */
+export interface DoomLaunch {
+  /** Extra chocolate-doom arguments (`-server`, `-skill 2`, …). */
+  readonly arguments?: readonly string[];
+  /** IWADs and PWADs to use in place of the shareware IWAD. */
+  readonly files?: readonly WadFile[];
+  /** Opens the engine's WebSockets (netplay). Without it the engine has none. */
+  readonly socket?: (url: string, protocols?: string | string[]) => WorkerSocket;
+  /** Ends the session before it is disposed. */
+  readonly signal: AbortSignal;
+  /** The engine stopped by itself or failed after starting. */
+  readonly onFailure: (message: string) => void;
+}
+
+/** Starts DOOM in `canvas`; resolves once its first frame is drawn. */
+export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<DoomSession> {
+  const { signal, onFailure } = launch;
+  const extraArgs = launch.arguments ?? [];
+  const files = launch.files ?? [];
   signal.throwIfAborted();
   const base = new URL("../../", import.meta.url).href;
   const response = await fetch(new URL("vendor/doom/doom1.wad", base), { signal });
@@ -31,7 +49,7 @@ export async function startDoom(
   await ensureVfsDir("/Home/Library/DOOM");
   signal.throwIfAborted();
   const transfer = transferCanvasToWorker(canvas, 640, 480);
-  const worker = new Worker(new URL("./doom-worker.ts", import.meta.url));
+  const worker = new Worker(new URL("./doom/internal/doom-worker.ts", import.meta.url));
   const pcm = createPcmStream();
   const sab = createSab();
   const backing = vfsSyncBacking(vfs, "/Home/Library/DOOM");
@@ -40,7 +58,13 @@ export async function startDoom(
     if (event.path) backing.invalidatePath(event.path);
   });
   const channel = new MessageChannel();
-  const stopSockets = serveWorkerWebSockets(channel.port1, createGameSocket);
+  const stopSockets = serveWorkerWebSockets(
+    channel.port1,
+    launch.socket ??
+      (() => {
+        throw new Error("DOOM has no network here");
+      }),
+  );
   const stopInput = bindLegacyWorkerInput(canvas, worker, {
     release: "capture",
     wheelDeltaMode: true,

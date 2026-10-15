@@ -2901,9 +2901,10 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
-  if (snapshot.kind === "engine-surface") {
+  // An engine surface without state composes its engine on a Canvas child
+  // (sdk/gui/internal/engine-sessions.ts) and needs no capability here.
+  if (snapshot.kind === "engine-surface" && snapshot.state.content.engineSurface) {
     const state = snapshot.state.content.engineSurface;
-    if (!state) throw new Error("retained engine surface requires initial state");
     const surface = new EngineSurface(attachment.element, attachment.id, state, {
       onOverlay: (message) =>
         tree.events({ type: "engine-surface-overlay", id: attachment.id, message }),

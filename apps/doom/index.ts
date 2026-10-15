@@ -2,14 +2,13 @@
 // (PROXY_TO_PTHREAD) in a single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // stage), and doom-window.ts (retained mode picker + net state machine).
-// The renderer-injected EngineSurface owns the SDL canvas; engine.ts owns the
-// DOM-free wasm boot state. net.ts owns Trystero + the WebSocket polyfill.
+// sdk/lib/doom.ts runs the engine in a worker on a retained Canvas (every
+// renderer and host); net.ts owns the YoreNet match and the game socket.
 //
 // The picker has three steps, all inside the same window (root → mp → join);
 // network connection only fires when the user clicks Host/Join (or enters the
-// join sub-screen). Single-player never touches the network. The classic-script
-// SDL glue is shared with ScummVM/TIC-80, so boot claims the emscripten slot
-// (see sdk/platform/emscripten-slot.ts) — enforced by its EngineSurface.
+// join sub-screen). Single-player never touches the network. Each launch is
+// its own worker and module instance, so DOOM needs no shared engine slot.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";

@@ -7,7 +7,6 @@
 export { postCanvasToWorker } from "../platform/canvas.ts";
 export { createPcmPlayer, createPcmStream, type PcmStream } from "../platform/audio.ts";
 
-export type { DoomModule, DoomModuleConfig } from "../platform/vendors/doom-worker-host.ts";
 export type {
   SdlCanvasCapability,
   SdlCanvasTransfer,

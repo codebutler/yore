@@ -1,5 +1,9 @@
-import type { DoomModule, SdlCanvasTransfer, SdlWorkerHost } from "../../sdk/lib/engine-worker.ts";
-import type { createVfsFs } from "../../sdk/lib/emscripten-vfs-fs.ts";
+import type { DoomModule } from "../../../platform/vendors/doom-worker-host.ts";
+import type {
+  SdlCanvasTransfer,
+  SdlWorkerHost,
+} from "../../../platform/vendors/sdl2-software-worker-host.ts";
+import type { createVfsFs } from "../../emscripten-vfs-fs.ts";
 
 // The Emscripten FS calls this worker makes: seeding WADs and mounting saves.
 type VfsFileSystem = Parameters<typeof createVfsFs>[0];

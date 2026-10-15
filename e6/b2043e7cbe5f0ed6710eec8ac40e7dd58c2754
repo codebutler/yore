@@ -5,6 +5,8 @@ sdk/platform/renderer/retained-scene.ts
 sdk/platform/renderer/skia-z-index.test.ts
   s_e94526f07ce98a::t_31d20df10c9f1d 1-88
   s_e94526f07ce98a::t_d2a8daa32719dd 89-94
+sdk/platform/renderer/skia-renderer.ts
+  s_e94526f07ce98a::t_62ddecccb73220 2224
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -1,0 +1,27 @@
+sdk/platform/renderer/skia-window-motion.test.ts
+  s_b9247d7fdd24af::t_a5c6f5a4779bf6 23,28,30,34
+  s_b9247d7fdd24af::t_9549a42011e1da 21-22,24-27,29,31-33,42,61
+  s_b9247d7fdd24af::t_7293ed01205fbf 1-20,35-41,43-60,62-115
+blog/2026-10-15-the-desktop-needed-a-clock.md
+  s_b9247d7fdd24af::t_76b73df5d742ff 1-27
+sdk/platform/renderer/skia-renderer.ts
+  s_b9247d7fdd24af::t_02e5838c5bda17 162-165,461,2946-2955,2958-2969,2971-2986,2988,2990-2992,3063,3067-3070
+  s_b9247d7fdd24af::t_eb1e8a02727ab9 2957,2987,2989
+  s_b9247d7fdd24af::t_853a78a891f731 2956,2970,6421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7285c8045ac3f08acf2c7069c17bcbaba64779ec",
+  "prompts": {},
+  "sessions": {
+    "s_b9247d7fdd24af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13ff0-20e5-7de0-b60f-909e5cae9f40",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

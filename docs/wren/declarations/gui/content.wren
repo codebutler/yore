@@ -655,6 +655,9 @@ class RichTextEditor is Widget {
   // Capture the accepted shared document tree for renderer-neutral export.
   checkpointTree() as RichTextTreeNode
 
+  // One accepted revision for both the interoperable HTML channel and tree.
+  checkpointDocument() as RichTextDocumentSnapshot
+
   // The content as HTML for collaboration; theme colours stay theme colours.
   getHtml() as String
 
@@ -1335,6 +1338,15 @@ class RichTextTreeNode {
 
   // Elements only — UPPERCASE for HTML elements, as the DOM reports it.
   tagName as String or Null
+}
+
+// HTML and structural tree captured from one accepted editor revision.
+class RichTextDocumentSnapshot {
+  // HTML projection for interoperability with existing Page peers.
+  html as String
+
+  // Renderer-neutral admitted document tree.
+  tree as RichTextTreeNode
 }
 
 // Accepted edit history, ordered for undo and redo.

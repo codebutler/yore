@@ -33,3 +33,17 @@ The missing piece was the shape of several rights replies. The proxy returned ba
 Protocol probes had shown that the proxy could accept a synthetic login. They did not check whether AIM would advance through rate negotiation, rights, SSI activation, and client-ready. The client itself made each stalled step observable. Keeping gated OSCAR frame logging in the proxy means the next compatibility problem can be located by the last request and reply, rather than by the appearance of a window alone.
 
 The same lesson applied to Wine: seeing the sign-on dialog was useful evidence, but the test was the buddy list populated from Buzz. That final screenshot is the narrow result established here. A separate conversation with another live Buzz peer is still a worthwhile follow-up test for the IM path.
+
+## The image hiding in a visible child
+
+The screenshots revealed a gap that the sign-on test had missed. AIM reserved a 190×150 panel above the screen-name field, but the panel was solid grey. The original blue running-man image was in `AimRes.dll` as GIF resource 103. AIM found and decoded it; Wine's GDI trace even showed a 190×150 surface upload. The asset and the GIF decoder were both working.
+
+![AIM sign-on before the visibility fix, with a grey panel above the fields](./assets/aim-through-the-gateway/sign-on-before.png)
+
+The image lived inside two nested child windows. AIM showed the inner one while its outer container was hidden, then called `IsWindowVisible` on the inner window. Wine answered from that window's own `WS_VISIBLE` bit, ignoring its hidden parent. On Windows, visibility depends on the whole ancestor chain. That false answer let AIM skip showing the container, so the decoded image never appeared. Temporarily showing the container in the standalone runner made the original artwork appear, which isolated the failure from the host app's compositor.
+
+The fix in the Wine Assembly fork makes `IsWindowVisible` use the existing effective-visibility walk. A regression test covers a visible child beneath a hidden parent, a grandchild, and an intermediate parent that becomes hidden. After re-vendoring the fork, the real AIM client painted the sign-on image in the browser and still signed into Buzz.
+
+![AIM sign-on after the visibility fix, showing the bundled blue running-man artwork](./assets/aim-through-the-gateway/sign-on-after.png)
+
+The buddy list's other grey area has a different cause. AIM's bundled ad component constructs HTTP image URLs for AOL's old ad service; its lower strip requests ticker data and reports that it cannot load it. The OSCAR proxy supplies messaging, not those defunct services. A blank ad slot is an honest result of running the original client today. The useful distinction is between a bundled image hidden by a Win32 bug and network content that no longer exists.

@@ -1,0 +1,48 @@
+sdk/gui/internal/rich-text/document.ts
+  s_e94526f07ce98a::t_69fcec4f4c78f8 133-136,141-153
+  s_e94526f07ce98a::t_29e1acc9e22eb2 137-140
+sdk/gui/internal/rich-text/session.test.ts
+  s_e94526f07ce98a::t_0aa1c9219d43ab 434-450
+  s_e94526f07ce98a::t_e564604dbf3d8f 645-648
+sdk/platform/renderer/dom/rich-text.ts
+  s_e94526f07ce98a::t_067bf2170469f9 1021-1031
+  s_e94526f07ce98a::t_0768cdb2d37cc6 1019-1020
+sdk/gui/internal/rich-text/session.ts
+  s_e94526f07ce98a::t_7cad0e3031770d 38,147,190-191
+  s_e94526f07ce98a::t_79e0c50ee04038 192-193
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_e94526f07ce98a::t_ac6c6f1ba36c0b 3568-3572
+sdk/platform/renderer/skia-rich-text.ts
+  s_e94526f07ce98a::t_8af1b1ce8c4287 1212-1227
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_e94526f07ce98a::t_81f7725f03ffce 197-204
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_e94526f07ce98a::t_de5763354b61cc 186-192
+sdk/wren/gen/not-generated.test.ts
+  s_e94526f07ce98a::t_1ec4a6e50166ca 29
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_e94526f07ce98a::t_5f402a573d0ef7 271-280
+sdk/platform/renderer/rich-text-contract.ts
+  s_e94526f07ce98a::t_9e86906a294397 258-259
+sdk/platform/renderer/rich-editing-contract.ts
+  s_e94526f07ce98a::t_081ab208118cc4 93
+sdk/wren/gen/not-generated.ts
+  s_e94526f07ce98a::t_fcca0a6c47653d 89-92
+  s_e94526f07ce98a::t_0d48634923e573 88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce09c120f9aed40f299fb8ff29e9162073a873d1",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

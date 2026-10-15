@@ -7,6 +7,24 @@ import { addControl, setCode } from "./form-model.ts";
 import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { startProgramHost } from "./testing/program-host.ts";
+import { createFakes } from "./testing/fakes.ts";
+import { drawingBackend } from "../../platform/drawing/surfaces.ts";
+
+/** The page's recording surfaces a program host registered (its ids start at
+ *  1,000,000): those a far-future frame can begin on. */
+function pageRecordingSurfaces(): number[] {
+  const held: number[] = [];
+  for (let id = 1_000_000; id < 1_000_500; id++) {
+    try {
+      drawingBackend(id, Number.MAX_SAFE_INTEGER);
+      held.push(id);
+    } catch {
+      // Not registered on this thread.
+    }
+  }
+  return held;
+}
 
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
@@ -90,5 +108,46 @@ class Form1 is Form {
     );
     await expect(run.paint("canvas1")).rejects.toThrow(/nope/);
     run.vm.dispose();
+  });
+});
+
+describe("paint on a worker program VM", () => {
+  test("the worker's own recording surface: what Paint drew, and a kept painter fails", async () => {
+    const host = await startProgramHost(wireByName(project(GAME)), {
+      fakes: createFakes(),
+      thread: "worker",
+    });
+    try {
+      const drawn = await host.paint("canvas1");
+      expect(drawn.map((c) => c.op)).toEqual([
+        "clear",
+        "save",
+        "translate",
+        "drawRect",
+        "restore",
+        "drawText",
+      ]);
+      expect(drawn[3]).toMatchObject({ op: "drawRect", x: 10, y: 20, width: 8, height: 8 });
+      expect(drawn[5]).toMatchObject({ op: "drawText", text: "size 200x100" });
+      expect(await host.paintSized("canvas1")).toMatchObject({ width: 200, height: 100 });
+      expect(await host.fire("Form", "Click")).not.toBe(0);
+      expect(
+        host.vm
+          .errors()
+          .map((e) => e.message)
+          .join("\n"),
+      ).toContain("frame has ended");
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test("a page-side program's recording surfaces leave the page's registry when it ends", async () => {
+    const before = pageRecordingSurfaces();
+    const host = await startProgramHost(wireByName(project(GAME)), { fakes: createFakes() });
+    await host.paint("canvas1");
+    expect(pageRecordingSurfaces().length).toBe(before.length + 1);
+    await host.dispose();
+    expect(pageRecordingSurfaces()).toEqual(before);
   });
 });

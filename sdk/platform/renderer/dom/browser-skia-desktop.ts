@@ -1,4 +1,5 @@
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "../canvas-presentation.ts";
+import { canvasKitEffectMeshBackend } from "../canvaskit-effect-mesh.ts";
 import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
@@ -191,6 +192,7 @@ export async function createBrowserSkiaDesktop(
     const keyboardPlatform: EditorKeyboardPlatform = isApplePlatform() ? "mac" : "other";
     const host: SkiaDesktopEnvironment = await createSkiaDesktopEnvironment({
       kit,
+      effects: canvasKitEffectMeshBackend(kit, () => !contextLost && presentation?.gpu === true),
       editingHost: {
         keyboardPlatform,
         // The browser clipboard is asynchronous and the editor asks for it

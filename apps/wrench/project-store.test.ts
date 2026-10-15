@@ -542,17 +542,39 @@ test("importing and removing model resources persists bytes, closes tabs, and re
   store.openResource("triangle.obj");
   store.running.set(true);
   expect(store.addResource("other.obj", bytes)).toContain("running");
-  store.removeResource("triangle.obj");
+  expect(store.removeResource("triangle.obj")).toContain("running");
   expect(store.tabs.get().some((t) => t.id === resourceTabId("triangle.obj"))).toBe(true);
   store.running.set(false);
   store.readOnly.set(true);
   expect(store.addResource("other.obj", bytes)).toContain("read only");
-  store.removeResource("triangle.obj");
+  expect(store.removeResource("triangle.obj")).toContain("read only");
   expect(projectResource(store.snapshot(), "triangle.obj")).toEqual(bytes);
   store.readOnly.set(false);
-  store.removeResource("triangle.obj");
+  expect(store.removeResource("triangle.obj")).toBeNull();
   expect(projectResource(store.snapshot(), "triangle.obj")).toBeNull();
   expect(store.tabs.get().some((t) => t.kind === "resource")).toBe(false);
+});
+
+test("test snapshots are resources one folder down, kept while the program runs", () => {
+  const store = createProjectStore(blankProject());
+  const png = new Uint8Array([137, 80, 78, 71]);
+  expect(store.addResource("snapshots/a.png", png)).toBeNull();
+  expect(projectResource(parseProject(store.serialize()), "snapshots/a.png")).toEqual(png);
+  for (const bad of ["../a.png", "a\\b.png", "a/b.png", "snapshots/x/y.png", "snapshots/"])
+    expect(store.addResource(bad, png)).toContain("plain resource");
+  // Tests run beside a Start: their snapshots change; other resources wait.
+  store.running.set(true);
+  expect(store.addResource("snapshots/b.png", png)).toBeNull();
+  expect(store.setResource("snapshots/a.png", new Uint8Array([1]))).toBeNull();
+  expect(projectResource(store.snapshot(), "snapshots/a.png")).toEqual(new Uint8Array([1]));
+  expect(store.removeResource("snapshots/b.png")).toBeNull();
+  expect(projectResource(store.snapshot(), "snapshots/b.png")).toBeNull();
+  expect(store.addResource("c.png", png)).toContain("running");
+  store.running.set(false);
+  // A read-only peer keeps them as they are.
+  store.readOnly.set(true);
+  expect(store.addResource("snapshots/c.png", png)).toContain("read only");
+  expect(store.removeResource("snapshots/a.png")).toContain("read only");
 });
 
 describe("test files", () => {

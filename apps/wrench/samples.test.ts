@@ -22,6 +22,9 @@ import {
   type TestRunOptions,
 } from "../../sdk/wren/runtime/test-run.ts";
 import { type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { runTests } from "../../sdk/wren/runtime/testing/runner.ts";
+import type { TestResult } from "../../sdk/wren/runtime/testing/protocol.ts";
+import { snapshotResourceName } from "../../sdk/wren/runtime/testing/snapshots.ts";
 import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
@@ -2461,5 +2464,34 @@ test("Hearts selects three distinct cards, passes them, and starts the AI turn",
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     sample.vm.dispose();
+  }
+});
+
+// The samples that ship with tests run them here, read-only: a shipped
+// sample must already carry every snapshot its tests compare against.
+describe("sample tests", () => {
+  for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
+    const p = parseProject(readFileSync(new URL(file, DIR), "utf8"));
+    if (!p.tests.length) continue;
+    test(`${file}: its own tests pass, with every snapshot committed`, async () => {
+      const results: TestResult[] = [];
+      const summary = await runTests({
+        project: p,
+        files: p.tests,
+        onResult: (r) => results.push(r),
+        snapshots: {
+          read: async (name) => projectResource(p, snapshotResourceName(name)),
+          write: async (name) => {
+            throw new Error(`${file} is missing the snapshot "${name}"`);
+          },
+        },
+      }).done;
+      expect(
+        results
+          .filter((r) => r.status !== "pass" && r.status !== "skip")
+          .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
+      ).toEqual([]);
+      expect(summary.passed).toBeGreaterThan(0);
+    }, 30000);
   }
 });

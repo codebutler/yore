@@ -6,7 +6,8 @@
   "image": "docker.io/emscripten/emsdk@sha256:8acec700a48dbff5250afc1e3ee545b7c002b689043ee82c277de6481a237fd7",
   "patches": {
     "css-line-height.patch": "40746d8b083d8269c0e7f3849a9c5ef7e67e3a5eae673246df5fca13e760dd61",
-    "memory.patch": "7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9"
+    "memory.patch": "7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9",
+    "mesh.patch": "be8dda7c1495edf83ce668bdf5ad3e09a1419a0c8ba20d847174fe306bd39272"
   },
   "flags": [
     "release",
@@ -20,9 +21,9 @@
     "no_embedded_font"
   ],
   "sha256": {
-    "canvaskit.cjs": "2ba647a6dc5186f874b2e9805e020a069f75b7f34f8811f1082c74b40084547d",
-    "canvaskit.wasm": "abbba9b1a8014cc66962e8d1a6727b0a730a5e37482f653c03d3cd4e591a491a",
-    "canvaskit.d.cts": "383ed3802fc692e793c698a097e6b4a7d5148730afb786c38dff9e5dfd70d102",
+    "canvaskit.cjs": "01f0c5a127b2594679f07f668fab842765097c83c04d1428c8c1aa90f0148499",
+    "canvaskit.wasm": "21fcde9bd758d2e2770d2bb5a7741c7e9a202febb9c69de8093801277eb68adb",
+    "canvaskit.d.cts": "c8345dbec2542b91c765dc36fe2635364506bd05120a17552d125b7c3d5cff86",
     "LICENSE": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
   }
 }

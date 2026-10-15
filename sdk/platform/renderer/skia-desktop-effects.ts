@@ -27,7 +27,7 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
   ) {
     this.#mesh = new SkiaTexturedMesh(backend, kit);
   }
-  enabled = (): boolean => !this.#disposed;
+  enabled = (): boolean => !this.#disposed && (this.backend.available?.() ?? true);
   warm = (): void => {};
   get animating(): boolean {
     return this.#cube !== null;

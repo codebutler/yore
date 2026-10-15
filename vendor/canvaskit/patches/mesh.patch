@@ -1,0 +1,438 @@
+diff --git a/modules/canvaskit/canvaskit_bindings.cpp b/modules/canvaskit/canvaskit_bindings.cpp
+index 279ebb8cd..7642c0115 100644
+--- a/modules/canvaskit/canvaskit_bindings.cpp
++++ b/modules/canvaskit/canvaskit_bindings.cpp
+@@ -55,6 +55,7 @@
+ #include "include/effects/SkLumaColorFilter.h"
+ #include "include/effects/SkPerlinNoiseShader.h"
+ #include "include/effects/SkRuntimeEffect.h"
++#include "include/core/SkMesh.h"
+ #include "include/effects/SkTrimPathEffect.h"
+ #include "include/encode/SkJpegEncoder.h"
+ #include "include/encode/SkPngEncoder.h"
+@@ -1648,6 +1649,42 @@ EMSCRIPTEN_BINDINGS(Skia) {
+             .function("_drawVertices",
+                       select_overload<void(const sk_sp<SkVertices>&, SkBlendMode, const SkPaint&)>(
+                               &SkCanvas::drawVertices))
++#if defined(CK_INCLUDE_RUNTIME_EFFECT)
++            .function("_drawMesh",
++                      optional_override([](SkCanvas& self,
++                                           sk_sp<SkMeshSpecification> spec,
++                                           SkMesh::Mode mode,
++                                           sk_sp<SkMesh::VertexBuffer> buffer,
++                                           size_t vertexCount,
++                                           size_t vertexOffset,
++                                           WASMPointerF32 uPtr,
++                                           size_t uLen,
++                                           WASMPointerU32 cPtrs,
++                                           size_t cLen,
++                                           WASMPointerF32 bPtr,
++                                           SkBlendMode blendMode,
++                                           const SkPaint& paint,
++                                           emscripten::val errHandler) -> bool {
++                          auto uniforms = SkData::MakeWithCopy(reinterpret_cast<void*>(uPtr), uLen);
++                          SkShader** childPtrs = reinterpret_cast<SkShader**>(cPtrs);
++                          std::vector<SkMesh::ChildPtr> children;
++                          children.reserve(cLen);
++                          for (size_t i = 0; i < cLen; i++) {
++                              // Bare pointers owned by JS-side sk_sps: take a new ref.
++                              children.emplace_back(sk_ref_sp<SkShader>(childPtrs[i]));
++                          }
++                          const SkRect* bounds = reinterpret_cast<const SkRect*>(bPtr);
++                          auto result = SkMesh::Make(std::move(spec), mode, std::move(buffer),
++                                                     vertexCount, vertexOffset, std::move(uniforms),
++                                                     SkSpan(children), *bounds);
++                          if (!result.mesh.isValid()) {
++                              errHandler.call<void>("onError", val(result.error.c_str()));
++                              return false;
++                          }
++                          self.drawMesh(result.mesh, SkBlender::Mode(blendMode), paint);
++                          return true;
++                      }))
++#endif
+ 
+             .function("_getDeviceClipBounds",
+                       optional_override([](const SkCanvas& self, WASMPointerI32 iPtr) {
+@@ -2842,6 +2879,86 @@ EMSCRIPTEN_BINDINGS(Skia) {
+             .field("slot", &RuntimeEffectUniform::slot)
+             .field("isInteger", &RuntimeEffectUniform::isInteger);
+ 
++    // Custom meshes (SkMesh): a vertex program over the caller's vertex buffer
++    // and a fragment program, drawn with Canvas.drawMesh. Colors produced by a
++    // fragment program are premultiplied sRGB.
++    enum_<SkMeshSpecification::Attribute::Type>("MeshAttributeType")
++            .value("Float", SkMeshSpecification::Attribute::Type::kFloat)
++            .value("Float2", SkMeshSpecification::Attribute::Type::kFloat2)
++            .value("Float3", SkMeshSpecification::Attribute::Type::kFloat3)
++            .value("Float4", SkMeshSpecification::Attribute::Type::kFloat4)
++            .value("UByte4_unorm", SkMeshSpecification::Attribute::Type::kUByte4_unorm);
++    enum_<SkMeshSpecification::Varying::Type>("MeshVaryingType")
++            .value("Float", SkMeshSpecification::Varying::Type::kFloat)
++            .value("Float2", SkMeshSpecification::Varying::Type::kFloat2)
++            .value("Float3", SkMeshSpecification::Varying::Type::kFloat3)
++            .value("Float4", SkMeshSpecification::Varying::Type::kFloat4)
++            .value("Half", SkMeshSpecification::Varying::Type::kHalf)
++            .value("Half2", SkMeshSpecification::Varying::Type::kHalf2)
++            .value("Half3", SkMeshSpecification::Varying::Type::kHalf3)
++            .value("Half4", SkMeshSpecification::Varying::Type::kHalf4);
++    enum_<SkMesh::Mode>("MeshMode")
++            .value("Triangles", SkMesh::Mode::kTriangles)
++            .value("TriangleStrip", SkMesh::Mode::kTriangleStrip);
++
++    class_<SkMeshSpecification>("MeshSpecification")
++            .smart_ptr<sk_sp<SkMeshSpecification>>("sk_sp<MeshSpecification>")
++            .class_function(
++                    "_Make",
++                    optional_override([](emscripten::val attributes,
++                                         size_t stride,
++                                         emscripten::val varyings,
++                                         std::string vs,
++                                         std::string fs,
++                                         emscripten::val errHandler)
++                                              -> sk_sp<SkMeshSpecification> {
++                        std::vector<SkMeshSpecification::Attribute> attrs;
++                        const int attrCount = attributes["length"].as<int>();
++                        for (int i = 0; i < attrCount; i++) {
++                            emscripten::val a = attributes[i];
++                            attrs.push_back(
++                                    {a["type"].as<SkMeshSpecification::Attribute::Type>(),
++                                     a["offset"].as<size_t>(),
++                                     SkString(a["name"].as<std::string>().c_str())});
++                        }
++                        std::vector<SkMeshSpecification::Varying> vars;
++                        const int varCount = varyings["length"].as<int>();
++                        for (int i = 0; i < varCount; i++) {
++                            emscripten::val v = varyings[i];
++                            vars.push_back({v["type"].as<SkMeshSpecification::Varying::Type>(),
++                                            SkString(v["name"].as<std::string>().c_str())});
++                        }
++                        auto result = SkMeshSpecification::Make(
++                                SkSpan(attrs), stride, SkSpan(vars),
++                                SkString(vs.c_str(), vs.length()),
++                                SkString(fs.c_str(), fs.length()), SkColorSpace::MakeSRGB(),
++                                kPremul_SkAlphaType);
++                        if (!result.specification) {
++                            errHandler.call<void>("onError", val(result.error.c_str()));
++                            return nullptr;
++                        }
++                        return result.specification;
++                    }))
++            .function("getUniformFloatCount",
++                      optional_override([](SkMeshSpecification& self) -> int {
++                          return self.uniformSize() / sizeof(float);
++                      }))
++            .function("getChildCount", optional_override([](SkMeshSpecification& self) -> int {
++                          return self.children().size();
++                      }))
++            .function("getChildName",
++                      optional_override([](SkMeshSpecification& self, int i) -> JSString {
++                          return emscripten::val(std::string(self.children()[i].name).c_str());
++                      }));
++
++    class_<SkMesh::VertexBuffer>("MeshVertexBuffer")
++            .smart_ptr<sk_sp<SkMesh::VertexBuffer>>("sk_sp<MeshVertexBuffer>")
++            .function("size", &SkMesh::VertexBuffer::size);
++    function("_MakeMeshVertexBuffer",
++             optional_override([](WASMPointerU8 dPtr, size_t bytes) -> sk_sp<SkMesh::VertexBuffer> {
++                 return SkMeshes::MakeVertexBuffer(reinterpret_cast<const void*>(dPtr), bytes);
++             }));
++
+     constant("rt_effect", true);
+ #endif
+ 
+diff --git a/modules/canvaskit/externs.js b/modules/canvaskit/externs.js
+index 3ae301e04..3214f0e21 100644
+--- a/modules/canvaskit/externs.js
++++ b/modules/canvaskit/externs.js
+@@ -275,6 +275,47 @@ var CanvasKit = {
+     _makeBlender: function() {},
+   },
+ 
++  MeshSpecification: {
++    // public API (from JS bindings)
++    Make: function() {},
++    getUniformFloatCount: function() {},
++    getChildCount: function() {},
++    getChildName: function() {},
++    // private API (from C++ bindings)
++    _Make: function() {},
++  },
++
++  MeshVertexBuffer: {
++    size: function() {},
++  },
++
++  MeshAttributeType: {
++    Float: {},
++    Float2: {},
++    Float3: {},
++    Float4: {},
++    UByte4_unorm: {},
++  },
++
++  MeshVaryingType: {
++    Float: {},
++    Float2: {},
++    Float3: {},
++    Float4: {},
++    Half: {},
++    Half2: {},
++    Half3: {},
++    Half4: {},
++  },
++
++  MeshMode: {
++    Triangles: {},
++    TriangleStrip: {},
++  },
++
++  MakeMeshVertexBuffer: function() {},
++  _MakeMeshVertexBuffer: function() {},
++
+   ParagraphStyle: function() {},
+ 
+   AnimatedImage: {
+@@ -337,6 +378,7 @@ var CanvasKit = {
+       drawText: function() {},
+       drawTextBlob: function() {},
+       drawVertices: function() {},
++      drawMesh: function() {},
+       getDeviceClipBounds: function() {},
+       quickReject: function() {},
+       getLocalToDevice: function() {},
+@@ -381,6 +423,7 @@ var CanvasKit = {
+     _drawSimpleText: function() {},
+     _drawTextBlob: function() {},
+     _drawVertices: function() {},
++    _drawMesh: function() {},
+     _getDeviceClipBounds: function() {},
+     _quickReject: function() {},
+     _getLocalToDevice: function() {},
+@@ -1219,6 +1262,7 @@ CanvasKit.Surface.prototype.drawOnce = function() {};
+ 
+ CanvasKit.RuntimeEffect.prototype.makeShader = function() {};
+ CanvasKit.RuntimeEffect.prototype.makeShaderWithChildren = function() {};
++CanvasKit.Canvas.prototype.drawMesh = function() {};
+ 
+ // Define StrokeOpts object
+ var StrokeOpts = {};
+diff --git a/modules/canvaskit/rt_shader.js b/modules/canvaskit/rt_shader.js
+index 8e99f1146..4f6a25656 100644
+--- a/modules/canvaskit/rt_shader.js
++++ b/modules/canvaskit/rt_shader.js
+@@ -29,6 +29,57 @@ CanvasKit._extraInitializations.push(function() {
+     return CanvasKit.RuntimeEffect._MakeForBlender(sksl, callbackObj);
+   };
+ 
++  // attributes: [{type: MeshAttributeType, offset, name}], stride in bytes,
++  // varyings: [{type: MeshVaryingType, name}], vs/fs: SkSL mesh programs.
++  CanvasKit.MeshSpecification.Make = function(attributes, stride, varyings, vs, fs, errorCallback) {
++    var callbackObj = {
++      'onError': errorCallback || function(err) {
++        console.log('MeshSpecification error', err);
++      },
++    };
++    return CanvasKit.MeshSpecification._Make(attributes, stride, varyings, vs, fs, callbackObj);
++  };
++
++  // data is a TypedArray (or MallocObj typed array) of vertex bytes; the
++  // buffer keeps a copy.
++  CanvasKit.MakeMeshVertexBuffer = function(data) {
++    var bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
++    var ptr = copy1dArray(bytes, 'HEAPU8');
++    var buffer = CanvasKit._MakeMeshVertexBuffer(ptr, bytes.length);
++    freeArraysThatAreNotMallocedByUsers(ptr, bytes);
++    return buffer;
++  };
++
++  // Draws `vertexCount` vertices of `buffer` with `spec`. `uniforms` is a
++  // Float32Array of spec.getUniformFloatCount() floats, `children` the shaders
++  // for the spec's children in order, `bounds` a conservative Rect the mesh
++  // stays inside. The mesh color is combined with the paint color by
++  // `blendMode` (Dst keeps the mesh color). Returns false on invalid input,
++  // after calling errorCallback.
++  CanvasKit.Canvas.prototype.drawMesh = function(spec, mode, buffer, vertexCount, uniforms,
++                                                 children, bounds, blendMode, paint,
++                                                 errorCallback, vertexOffset) {
++    CanvasKit.setCurrentContext(this._context);
++    var callbackObj = {
++      'onError': errorCallback || function(err) {
++        console.log('Mesh error', err);
++      },
++    };
++    var uptr = copy1dArray(uniforms, 'HEAPF32');
++    var barePointers = [];
++    for (var i = 0; i < (children || []).length; i++) {
++      barePointers.push(children[i].$$.ptr);
++    }
++    var cptr = copy1dArray(barePointers, 'HEAPU32');
++    var bptr = copyRectToWasm(bounds);
++    var drawn = this._drawMesh(spec, mode, buffer, vertexCount, vertexOffset || 0,
++                               uptr, uniforms ? uniforms.length * 4 : 0, cptr,
++                               barePointers.length, bptr, blendMode, paint, callbackObj);
++    freeArraysThatAreNotMallocedByUsers(uptr, uniforms);
++    freeArraysThatAreNotMallocedByUsers(cptr, barePointers);
++    return drawn;
++  };
++
+   CanvasKit.RuntimeEffect.prototype.makeShader = function(floats, localMatrix) {
+     // If the uniforms were set in a MallocObj, we don't want the shader to take ownership of
+     // them (and free the memory when the shader is freed).
+diff --git a/modules/canvaskit/npm_build/types/index.d.ts b/modules/canvaskit/npm_build/types/index.d.ts
+index f72281ccb..ce06ed2d1 100644
+--- a/modules/canvaskit/npm_build/types/index.d.ts
++++ b/modules/canvaskit/npm_build/types/index.d.ts
+@@ -438,6 +438,12 @@ export interface CanvasKit {
+                  colors?: Float32Array | ColorIntArray | null, indices?: number[] | null,
+                  isVolatile?: boolean): Vertices;
+ 
++    /**
++     * Returns a CPU-backed vertex buffer holding a copy of the given bytes, for drawMesh.
++     * @param data - vertex bytes laid out as the MeshSpecification's attributes describe.
++     */
++    MakeMeshVertexBuffer(data: Float32Array | Uint8Array | MallocObj): MeshVertexBuffer;
++
+     /**
+      * Returns a Skottie animation built from the provided json string.
+      * Requires that Skottie be compiled into CanvasKit.
+@@ -481,6 +487,7 @@ export interface CanvasKit {
+     readonly MaskFilter: MaskFilterFactory;
+     readonly PathEffect: PathEffectFactory;
+     readonly RuntimeEffect: RuntimeEffectFactory;
++    readonly MeshSpecification: MeshSpecificationFactory;
+     readonly Shader: ShaderFactory;
+     readonly TextBlob: TextBlobFactory;
+     readonly Typeface: TypefaceFactory;
+@@ -515,6 +522,9 @@ export interface CanvasKit {
+     readonly StrokeJoin: StrokeJoinEnumValues;
+     readonly TileMode: TileModeEnumValues;
+     readonly VertexMode: VertexModeEnumValues;
++    readonly MeshMode: MeshModeEnumValues;
++    readonly MeshAttributeType: MeshAttributeTypeEnumValues;
++    readonly MeshVaryingType: MeshVaryingTypeEnumValues;
+     readonly InputState: InputStateEnumValues;
+     readonly ModifierKey: ModifierKeyEnumValues;
+ 
+@@ -1734,6 +1744,28 @@ export interface Canvas extends EmbindObject<"Canvas"> {
+      */
+     drawVertices(verts: Vertices, mode: BlendMode, paint: Paint): void;
+ 
++    /**
++     * Draws a custom mesh (SkMesh): `spec`'s vertex program runs over `vertexCount`
++     * vertices of `buffer`, its fragment program colors them. Requires a GPU surface;
++     * a CPU surface draws nothing. See SkMesh.h for more details.
++     * @param spec
++     * @param mode
++     * @param buffer
++     * @param vertexCount
++     * @param uniforms - spec.getUniformFloatCount() floats.
++     * @param children - one shader per child the programs declare, in declaration order.
++     * @param bounds - a conservative bound of the mesh in local coordinates.
++     * @param blendMode - combines the fragment program's color (dst) with the paint's (src).
++     * @param paint
++     * @param callback - called with the reason when the mesh is invalid.
++     * @param vertexOffset - the first vertex drawn; 0 by default.
++     * @returns false when the mesh was invalid and nothing was drawn.
++     */
++    drawMesh(spec: MeshSpecification, mode: MeshMode, buffer: MeshVertexBuffer,
++             vertexCount: number, uniforms: Float32Array | null, children: Shader[] | null,
++             bounds: InputRect, blendMode: BlendMode, paint: Paint,
++             callback?: (err: string) => void, vertexOffset?: number): boolean;
++
+     /**
+      * Returns the bounds of clip, unaffected by the canvas's matrix.
+      * If the clip is empty, all four integers in the returned rectangle will equal zero.
+@@ -4050,6 +4082,52 @@ export interface TracedShader {
+     debugTrace: DebugTrace;
+ }
+ 
++/**
++ * The programs and vertex layout of a custom mesh. See SkMesh.h for more details.
++ */
++export interface MeshSpecification extends EmbindObject<"MeshSpecification"> {
++    /** Returns the number of floats the programs' uniforms take. */
++    getUniformFloatCount(): number;
++    /** Returns the number of child shaders the programs declare. */
++    getChildCount(): number;
++    /** Returns the name of the given child shader. */
++    getChildName(index: number): string;
++}
++
++export interface MeshVertexBuffer extends EmbindObject<"MeshVertexBuffer"> {
++    /** Returns the buffer's size in bytes. */
++    size(): number;
++}
++
++export interface MeshAttribute {
++    type: MeshAttributeType;
++    /** Byte offset within a vertex; a multiple of 4. */
++    offset: number;
++    name: string;
++}
++
++export interface MeshVarying {
++    type: MeshVaryingType;
++    name: string;
++}
++
++export interface MeshSpecificationFactory {
++    /**
++     * Compiles a mesh specification. The fragment program's color, when it has one, is
++     * premultiplied sRGB.
++     * @param attributes - the vertex attributes the vertex program reads.
++     * @param stride - bytes per vertex; a multiple of 4.
++     * @param varyings - what the vertex program passes to the fragment program.
++     * @param vertexProgram - SkSL `Varyings main(const Attributes)`.
++     * @param fragmentProgram - SkSL `float2 main(const Varyings[, out half4 color])`.
++     * @param callback - will be called with any compilation error. If not provided, errors
++     *                   will be printed to console.log().
++     */
++    Make(attributes: MeshAttribute[], stride: number, varyings: MeshVarying[],
++         vertexProgram: string, fragmentProgram: string,
++         callback?: (err: string) => void): MeshSpecification | null;
++}
++
+ export interface RuntimeEffectFactory {
+     /**
+      * Compiles a RuntimeEffect from the given shader code.
+@@ -4602,6 +4680,9 @@ export type StrokeCap = EmbindEnumEntity;
+ export type StrokeJoin = EmbindEnumEntity;
+ export type TileMode = EmbindEnumEntity;
+ export type VertexMode = EmbindEnumEntity;
++export type MeshMode = EmbindEnumEntity;
++export type MeshAttributeType = EmbindEnumEntity;
++export type MeshVaryingType = EmbindEnumEntity;
+ export type InputState = EmbindEnumEntity;
+ export type ModifierKey = EmbindEnumEntity;
+ 
+@@ -4904,6 +4985,30 @@ export interface TileModeEnumValues extends EmbindEnum {
+     Repeat: TileMode;
+ }
+ 
++export interface MeshModeEnumValues extends EmbindEnum {
++    Triangles: MeshMode;
++    TriangleStrip: MeshMode;
++}
++
++export interface MeshAttributeTypeEnumValues extends EmbindEnum {
++    Float: MeshAttributeType;
++    Float2: MeshAttributeType;
++    Float3: MeshAttributeType;
++    Float4: MeshAttributeType;
++    UByte4_unorm: MeshAttributeType;
++}
++
++export interface MeshVaryingTypeEnumValues extends EmbindEnum {
++    Float: MeshVaryingType;
++    Float2: MeshVaryingType;
++    Float3: MeshVaryingType;
++    Float4: MeshVaryingType;
++    Half: MeshVaryingType;
++    Half2: MeshVaryingType;
++    Half3: MeshVaryingType;
++    Half4: MeshVaryingType;
++}
++
+ export interface VertexModeEnumValues extends EmbindEnum {
+     Triangles: VertexMode;
+     TrianglesStrip: VertexMode;

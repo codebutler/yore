@@ -1,13 +1,30 @@
 // The contract between `system/testing` (TestRun, TestForm, Fake.*) and the
 // test runner that drives a program's forms. The runner lives in sdk/wren
-// (sdk/wren/runtime/testing/runner.ts), which sdk/system may not import, so it
-// installs itself here with `setTestingHost` and the Wren-facing classes only
-// ever call `currentTest()`. Nothing is installed at import: outside a running
-// test every TestRun and Fake member aborts with NO_TEST.
+// (sdk/wren/runtime/testing/runner.ts), which sdk/system may not import, so
+// the Wren-facing classes only ever call `currentTest()`, and the runner
+// reaches them through `runInTest`: its own bindings of TestRun and Fake,
+// bound into the test VM alone (context-bindings.ts), run each member inside
+// the test's context. Nothing is installed page-wide, so every other VM on
+// the page — a script, a droplet, a running app — gets NO_TEST, also while a
+// run is active. `setTestingHost` is for TypeScript tests (and the Help
+// examples' harness) that call the classes with no VM in between.
 
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { DriverModifiers } from "../../testing.ts";
+import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
+
+/** One frame of a Canvas, as a test reads it (`FormDriver.paint`). */
+export interface FrameData {
+  /** What the canvas's Paint handler drew, one value per Painter call. */
+  readonly commands: readonly PainterCommand[];
+  /** The painter's size, in CSS pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** The frame's pixel at (x, y), drawn in the light theme: [r, g, b, a],
+   *  0–255. Throws outside the frame. */
+  pixel(x: number, y: number): Promise<[number, number, number, number]>;
+}
 
 /** One form of the program under test, as the test drives it. */
 export interface FormDriver {
@@ -24,6 +41,13 @@ export interface FormDriver {
   select(name: string, value: string): Promise<void>;
   drag(from: string, to: string): Promise<void>;
   pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** One frame of the named Canvas: its form's Paint handler run with a
+   *  painter that records, at the canvas's own size. */
+  paint(name: string): Promise<FrameData>;
+  /** The whole form as one frame, at the form's size: its window colour,
+   *  then each shown control's picture (a Canvas's Paint, a Shape's
+   *  figure) at its place, in the designed order. */
+  snapshot(): Promise<FrameData>;
   /** Move the program's clock on: its timers due by then fire, in order. */
   advance(ms: number): Promise<void>;
   close(): Promise<void>;
@@ -68,23 +92,68 @@ export interface TestingContext {
   /** Boot the project with `form` as its startup form and drive it. */
   open(form: string): Promise<FormDriver>;
   readonly fakes: FakeSet;
+  /** Compare `frame` (drawn at 1×, light theme) with the stored snapshot
+   *  `name`: none is stored → it is written (`new`). A new or different
+   *  snapshot is kept with the test's result for review. Throws when the
+   *  name is not a file name or there is nowhere to keep snapshots. */
+  snapshot(frame: FrameData, name: string): Promise<SnapshotComparison>;
+}
+
+/** What comparing one snapshot found (`TestingContext.snapshot`). */
+export interface SnapshotComparison {
+  readonly status: "match" | "new" | "different";
+  /** How many pixels differ (0 when the sizes differ). */
+  readonly differing: number;
+  /** The size of the picture drawn. */
+  readonly width: number;
+  readonly height: number;
+  /** The stored picture's size; null when none was stored. */
+  readonly expected: { readonly width: number; readonly height: number } | null;
 }
 
 let provider: (() => TestingContext | null) | null = null;
+/** The context `runInTest` is running a member in, or null. */
+let scoped: TestingContext | null = null;
 
-/** Installed by the test runner (sdk/wren/runtime/testing/runner.ts). */
+/** A page-wide provider, for TypeScript tests and the Help examples' harness.
+ *  The test runner never installs one: it binds `runInTest` into its test VM. */
 export function setTestingHost(fn: (() => TestingContext | null) | null): void {
   provider = fn;
 }
 
-/** The provider installed now (a runner restores it when its run ends). */
+/** The provider installed now. */
 export function testingHost(): (() => TestingContext | null) | null {
   return provider;
 }
 
+/** What TestRun and Fake abort with outside a running test. */
+export function noTest(): YoreError {
+  return new YoreError("TestRun and Fake work only inside a running test.", "NO_TEST");
+}
+
+/**
+ * Run `fn` (one TestRun or Fake member) with `cx` as the running test.
+ *
+ * The scope lasts while `fn` runs synchronously: it is restored before `fn`'s
+ * promise settles. That is enough because every member of
+ * sdk/system/testing.ts calls `currentTest()` before its first `await`
+ * (TestRun.start/open read it to call `start`/`open`; each Fake getter reads
+ * it in `oneEach`); TestForm and TestApp hold their driver and never read it.
+ * A member that awaited before reading it would see no test (NO_TEST).
+ */
+export function runInTest<T>(cx: TestingContext, fn: () => T): T {
+  const previous = scoped;
+  scoped = cx;
+  try {
+    return fn();
+  } finally {
+    scoped = previous;
+  }
+}
+
 /** The test running now; throws when none is (TestRun and Fake work only inside a test). */
 export function currentTest(): TestingContext {
-  const cx = provider?.();
-  if (!cx) throw new YoreError("TestRun and Fake work only inside a running test.", "NO_TEST");
+  const cx = scoped ?? provider?.();
+  if (!cx) throw noTest();
   return cx;
 }

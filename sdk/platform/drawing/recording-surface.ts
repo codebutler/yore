@@ -219,3 +219,91 @@ export class RecordingSurface implements DrawingSurface {
     return frame === this.#frame ? this.#commands : [];
   }
 }
+
+/** Play a recorded frame back onto `backend`: one backend call per command,
+ *  in order — the inverse of what a RecordingSurface records (`replayPicture`
+ *  is the PictureCommand twin). An image replays only when the frame was
+ *  recorded with `images: "bytes"` (its command carries `encoded`); one
+ *  recorded as a byte count alone is skipped. */
+export function replayCommands(backend: DrawingBackend, commands: readonly PainterCommand[]): void {
+  for (const c of commands) {
+    switch (c.op) {
+      case "clear":
+        backend.clear(c.color);
+        break;
+      case "drawPaint":
+        backend.drawPaint(c.paint);
+        break;
+      case "drawRect":
+        backend.drawRect(c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "drawOval":
+        backend.drawOval(c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "drawRoundRect":
+        backend.drawRRect(c.x, c.y, c.width, c.height, c.radii, c.paint);
+        break;
+      case "drawArc":
+        backend.drawArc(c.x, c.y, c.width, c.height, c.start, c.sweep, c.center, c.paint);
+        break;
+      case "drawCircle":
+        backend.drawCircle(c.x, c.y, c.radius, c.paint);
+        break;
+      case "drawLine":
+        backend.drawLine(c.x0, c.y0, c.x1, c.y1, c.paint);
+        break;
+      case "drawPoints":
+        backend.drawPoints(c.mode, c.points, c.paint);
+        break;
+      case "drawPath":
+        backend.drawPath(c.path, c.paint);
+        break;
+      case "drawQuad":
+        backend.drawQuad(c.x, c.y, c.width, c.height, c.radii, c.fill, c.border);
+        break;
+      case "drawImage":
+        if (c.encoded) backend.drawImage(c.encoded, c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "drawText":
+        backend.drawText(c.text, c.x, c.y, c.paint, c.font);
+        break;
+      case "save":
+        backend.save();
+        break;
+      case "restore":
+        backend.restore();
+        break;
+      case "saveLayer":
+        backend.saveLayer(c.paint);
+        break;
+      case "translate":
+        backend.translate(c.x, c.y);
+        break;
+      case "skew":
+        backend.skew(c.x, c.y);
+        break;
+      case "scale":
+        backend.scale(c.x, c.y);
+        break;
+      case "rotate":
+        backend.rotate(c.degrees);
+        break;
+      case "concat":
+        backend.concat(...c.matrix);
+        break;
+      case "clipRect":
+        backend.clipRect(c.x, c.y, c.width, c.height, c.outside);
+        break;
+      case "clipRoundRect":
+        backend.clipRRect(c.x, c.y, c.width, c.height, c.radii);
+        break;
+      case "clipPath":
+        backend.clipPath(c.path, c.outside);
+        break;
+      default: {
+        const unreachable: never = c;
+        throw new Error(`replayCommands: unknown command ${JSON.stringify(unreachable)}`);
+      }
+    }
+  }
+}

@@ -1172,3 +1172,47 @@ test("Tree rows in a scroll pane keep their height however long the tree", async
     scene.dispose();
   }
 });
+
+test("a column's content-sized children keep their content height and overflow it, as CSS min-height: auto does", () => {
+  const block = () => new Box().child(new Box().h(60).flexNone());
+  const kept = [block(), block(), block()];
+  const text = new Text("header");
+  const column = new Box()
+    .flexCol()
+    .w(100)
+    .h(100)
+    .scrollY()
+    .children([text, ...kept]);
+  // The escapes: an explicit zero minimum, a basis of the child's own
+  // (grow()), and a scroll container all shrink, as in the DOM.
+  const zero = [block().minH(0), block().minH(0), block().minH(0)];
+  const zeroColumn = new Box().flexCol().w(100).h(90).children(zero);
+  const grown = new Box().grow().child(new Box().h(60).flexNone());
+  const scroller = new Box().scrollY().child(new Box().h(60).flexNone());
+  const escapeColumn = new Box().flexCol().w(100).h(40).children([grown, scroller]);
+  // A block container's children do not shrink either.
+  const inBlock = [block(), block()];
+  const blockBox = new Box().block().w(100).h(50).children(inBlock);
+  // A row is left alone: its children still shrink to fit.
+  const inRow = [new Box().w(60), new Box().w(60)];
+  const row = new Box().flexRow().w(100).h(20).children(inRow);
+  const root = new Box().flow("column").children([column, zeroColumn, escapeColumn, blockBox, row]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const rect = (w: Box | Text) => layout.get(w.id).rect;
+    expect(rect(column).height).toBe(100);
+    expect(rect(text).height).toBe(20);
+    expect(kept.map((w) => rect(w).height)).toEqual([60, 60, 60]);
+    expect(kept.map((w) => rect(w).top - rect(column).top)).toEqual([20, 80, 140]);
+    expect(zero.map((w) => rect(w).height)).toEqual([30, 30, 30]);
+    expect(rect(grown).height + rect(scroller).height).toBe(40);
+    expect(rect(scroller).height).toBeLessThan(60);
+    expect(inBlock.map((w) => rect(w).height)).toEqual([60, 60]);
+    expect(inRow.map((w) => rect(w).width)).toEqual([50, 50]);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

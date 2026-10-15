@@ -12,7 +12,7 @@
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { TreeNode } from "../../sdk/gui/toolkit.ts";
 import type { WrenDebugVariable, WrenValueRef } from "../../sdk/wren/index.ts";
-import type { RunFrame, RunPause } from "../../sdk/wren/runtime/runtime.ts";
+import type { RunFrame, RunPause, RuntimeErrorChoice } from "../../sdk/wren/runtime/runtime.ts";
 
 export type BreakpointMap = ReadonlyMap<string, readonly number[]>;
 
@@ -202,4 +202,77 @@ export function localsNodes(
       children: globals.map(({ v, i }) => valueNode(globalKey(i), v, loaded)),
     });
   return nodes;
+}
+
+// ── Debug Test stops ─────────────────────────────────────────────────────
+// A test's stop goes where a Run's does: a breakpoint or step straight into
+// break mode; an error (a failing Expect) first asks the Run-time error
+// sheet — End stops the test run, Debug enters break mode at the line,
+// Continue lets the test fail.
+
+/** "In Test1.test(_,_) block argument at line 9 of Test1." — the sheet's
+ *  second line, as a Run words it. */
+export function stopWhere(pause: RunPause, unitName: (unit: string) => string): string {
+  const frame = pause.frames.find((f) => !f.library);
+  if (!frame) return "In the test.";
+  const name = frame.unit ? unitName(frame.unit) : "";
+  const fn = `${name ? `${name}.` : ""}${frame.function.replace(/\(.*\)$/, "")}`;
+  const loc = pause.unit ? ` at line ${pause.line} of ${unitName(pause.unit)}` : "";
+  return `In ${fn}${loc}.`;
+}
+
+export interface TestStopActions {
+  /** The Run-time error sheet (askRuntimeError). */
+  ask(message: string, where: string): Promise<RuntimeErrorChoice>;
+  /** Enter break mode at this stop. */
+  enterBreak(pause: RunPause): void;
+  /** Let the test go on (an error then fails it). */
+  resume(): void;
+  /** End the test run. */
+  end(): void;
+  /** Still the stop the sheet was asked for (the run was not stopped or replaced). */
+  current(): boolean;
+}
+
+/** One stop of a debugged test, handled as a Run's stop is. */
+export async function handleTestStop(
+  pause: RunPause,
+  unitName: (unit: string) => string,
+  act: TestStopActions,
+): Promise<void> {
+  if (pause.reason !== "error") {
+    act.enterBreak(pause);
+    return;
+  }
+  const choice = await act.ask(pause.message ?? "Error", stopWhere(pause, unitName));
+  if (!act.current()) return;
+  if (choice === "end") act.end();
+  else if (choice === "debug") act.enterBreak(pause);
+  else act.resume();
+}
+
+// ── One debug session per window ──────────────────────────────────────────
+
+/** What a project window is running: a program (a Run, starting or
+ *  started) and whether a Debug Test run is under way. */
+export interface DebugSessions {
+  readonly run: boolean;
+  readonly debugTest: boolean;
+}
+
+/** One debugger per window: a Debug Test is refused while the program
+ *  runs, and Start (F5, Step Into) while a test is being debugged. The
+ *  Output line that says why, or null when `want` may start. */
+export function refuseDebugSession(want: "run" | "debug-test", s: DebugSessions): string | null {
+  if (want === "debug-test" && s.run)
+    return "// Debug Test is not available while the program runs. End it first.";
+  if (want === "run" && s.debugTest)
+    return "// Start is not available while a test is being debugged. End it first.";
+  return null;
+}
+
+/** What End ends: the Debug Test run when one is under way (a program
+ *  cannot run beside it), else the program. */
+export function endTarget(s: DebugSessions): "debug-test" | "run" | null {
+  return s.debugTest ? "debug-test" : s.run ? "run" : null;
 }

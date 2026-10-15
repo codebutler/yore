@@ -12,6 +12,8 @@ import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
+import { createTestsModel, rowId } from "./tests-model.ts";
+import { testOutputEntries, testRowName, testCommandItems } from "./tests-view.ts";
 
 let releaseStorage = () => {};
 afterEach(() => releaseStorage());
@@ -58,6 +60,7 @@ function setup() {
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
   const project = createProjectStore(formAppProject());
   const store = project.storeOf("f_1")!;
+  const tests = createTestsModel();
   const view = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
     promptHandlerName: async () => null,
@@ -72,6 +75,14 @@ function setup() {
     onRunEntry: (id) => calls.push(`run-entry:${id}`),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
+    onRunTests: () => calls.push("run-tests"),
+    onStopTests: () => calls.push("stop-tests"),
+    onAcceptSnapshot: (rowId, name) => calls.push(`accept-snapshot:${rowId}:${name}`),
+    onRejectSnapshot: (rowId, name) => calls.push(`reject-snapshot:${rowId}:${name}`),
+    onAcceptAllSnapshots: () => calls.push("accept-all-snapshots"),
+    onDebugTest: (filter) =>
+      calls.push(`debug-test:${filter.file}:${(filter.path ?? []).join("/")}`),
+    tests,
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
     watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
@@ -172,6 +183,7 @@ function setup() {
     appliedCode,
     pause,
     installed,
+    tests,
   };
 }
 
@@ -673,6 +685,19 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   s.view.dispose();
 });
 
+test("End is enabled while a test is being debugged, and ends it", () => {
+  const s = setup();
+  const { button, press } = pressOf(s);
+  expect(button("End").state.control.enabled).toBe(false);
+  s.tests.debugging.set(true);
+  expect(button("End").state.control.enabled).not.toBe(false);
+  press("End");
+  expect(s.calls).toContain("end");
+  s.tests.debugging.set(false);
+  expect(button("End").state.control.enabled).toBe(false);
+  s.view.dispose();
+});
+
 test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
   const s = setup();
   const picker = descendants(s.view.root).find(
@@ -970,4 +995,101 @@ test("Bindings panel follows the active form and edits to its bindings", () => {
   s.store.unbind("text");
   expect(texts(s.view.root)).toContain("Form1 · No bindings.");
   s.view.dispose();
+});
+
+test("the Tests panel lists results and shows the selected failure's detail", () => {
+  const s = setup();
+  s.view.dock.show("tests");
+  s.tests.begin([
+    {
+      file: "t_1",
+      name: "MathTests",
+      outline: [
+        { line: 2, kind: "suite", name: "Math", path: ["Math"] },
+        { line: 3, kind: "test", name: "adds", path: ["Math", "adds"] },
+        { line: 6, kind: "test", name: "fails", path: ["Math", "fails"] },
+      ],
+    },
+  ]);
+  s.tests.result({
+    file: "t_1",
+    path: ["Math", "adds"],
+    status: "pass",
+    ms: 12,
+    output: [{ source: "test", text: "hello" }],
+  });
+  s.tests.result({
+    file: "t_1",
+    path: ["Math", "fails"],
+    status: "fail",
+    ms: 3.4,
+    output: [],
+    failure: {
+      message: "Expected 2 to be 3",
+      line: 7,
+      expected: "3",
+      actual: "2",
+      stack: [{ line: 7, fn: "fn(_) block" }],
+    },
+  });
+  s.tests.finish({ passed: 1, failed: 1, skipped: 0, newSnapshots: 0, ms: 20 });
+  let all = texts(s.view.root);
+  expect(all).toContain("Math › adds");
+  expect(all).toContain("Math › fails");
+  expect(all).toContain("12 ms");
+  expect(all).toContain("1 passed, 1 failed (20 ms)");
+  expect(all).toContain("Select a test to see its output.");
+
+  s.tests.selected.set(rowId("t_1", ["Math", "fails"]));
+  all = texts(s.view.root);
+  expect(all).toContain("Math › fails — Failed (3 ms)");
+  expect(all).toContain("Expected 2 to be 3");
+  expect(all).toContain("at fn(_) block (line 7)");
+  expect(all).toContain("Go to line 7");
+  s.view.dispose();
+});
+
+test("a test's commands: Run, Debug, and Go to Test when it has a line", () => {
+  const calls: string[] = [];
+  const items = testCommandItems({
+    run: () => calls.push("run"),
+    debug: () => calls.push("debug"),
+    goTo: () => calls.push("go"),
+  });
+  expect(items.map((item) => item.getText())).toEqual(["Run", "Debug", "Go to Test"]);
+  for (const item of items) item.click();
+  expect(calls).toEqual(["run", "debug", "go"]);
+  // A ▶'s menu has no Go to Test (it is on that line already).
+  expect(
+    testCommandItems({ run: () => {}, debug: () => {} }).map((item) => item.getText()),
+  ).toEqual(["Run", "Debug"]);
+  const noLine = testCommandItems({ run: () => {}, debug: () => {}, goTo: null });
+  expect(noLine[2]!.isEnabled()).toBe(false);
+});
+
+test("a test row's output: its own lines as printed, the program's marked", () => {
+  const row = {
+    id: "x",
+    file: "t_1",
+    fileName: "T",
+    path: [],
+    line: null,
+    status: "pass" as const,
+    ms: 1,
+    result: {
+      file: "t_1",
+      path: [],
+      status: "pass" as const,
+      ms: 1,
+      output: [
+        { source: "test" as const, text: "before" },
+        { source: "program" as const, text: "clicked" },
+      ],
+    },
+  };
+  expect(testOutputEntries(row)).toEqual([
+    { kind: "stdout", text: "before" },
+    { kind: "info", text: "program: clicked" },
+  ]);
+  expect(testRowName(row)).toBe("T");
 });

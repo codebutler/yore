@@ -2,18 +2,25 @@
 // what a Wren test's TestForm does to one form (or one window code built,
 // `createWindowDriver`), as its user would. Controls
 // are found by name on THIS form (two forms may each have an `ok`); driving
-// a hidden or disabled one, one on a form that is not shown, or anything
+// a hidden or disabled one (or one in a hidden or disabled container), one
+// on a form that is not shown, or anything
 // once the program has ended fails, naming it. Every action waits for what it
 // started to finish (`settled`) and fails with the program's own error when
 // a handler it ran aborted.
+//
+// `paint` answers one frame of a Canvas: what its form's Paint handler drew,
+// and its pixels, drawn by the runner's one rasterizer on the first `pixel`
+// asked of that frame (once per frame, however many pixels are read).
+// `snapshot` answers the whole form as one such frame (`formSnapshot`).
 //
 // Not simulated: the toolkit's own key activation. `press` delivers KeyDown
 // and KeyUp to the focused control's (or the form's) handler route only, so
 // Enter or Space on a focused Button or Checkbox does not click it.
 
-import type { FormDriver } from "../../../system/testing/internal/host.ts";
+import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
-import type { ProgramHost } from "./program-host.ts";
+import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
+import type { PaintedFrame, ProgramHost } from "./program-host.ts";
 
 /** Each running program's drivers, by form name: one form is one driver,
  *  so a test's TestForm for it is one Wren object however it was reached. */
@@ -24,26 +31,61 @@ const windowDriversOf = new WeakMap<ProgramHost, Map<number, FormDriver>>();
 /** What a window code built answers for a control by name (spec deviation
  *  11a): its widgets are the program's own objects, not a form's. */
 const NO_NAMED_CONTROLS = "A window built in code has no named controls; use its widgets' own API.";
+/** What a window code built answers for a snapshot of itself: it has no
+ *  designed controls to compose; its Canvas has a frame of its own. */
+const NO_WINDOW_SNAPSHOT = "A window built in code cannot be snapshotted; snapshot its Canvas.";
 
 /** Drive form `formName` of the running program `host` (the same driver
- *  each time for one host and form). */
-export function createFormDriver(host: ProgramHost, formName: string): FormDriver {
+ *  each time for one host and form). `raster` draws a painted frame's
+ *  pixels; the caller owns it. */
+export function createFormDriver(
+  host: ProgramHost,
+  formName: string,
+  raster: Rasterizer,
+): FormDriver {
   let drivers = driversOf.get(host);
   if (!drivers) driversOf.set(host, (drivers = new Map()));
   let driver = drivers.get(formName);
-  if (!driver) drivers.set(formName, (driver = makeDriver(host, formName)));
+  if (!driver) drivers.set(formName, (driver = makeDriver(host, formName, raster)));
   return driver;
 }
 
 /** Drive the window code built and showed `index`-th (`host.windows`): its
  *  title is its name, keys go to its root widget, and closing it is its
  *  close button. Controls by name refuse (`NO_NAMED_CONTROLS`). */
-export function createWindowDriver(host: ProgramHost, index: number): FormDriver {
+export function createWindowDriver(
+  host: ProgramHost,
+  index: number,
+  raster: Rasterizer,
+): FormDriver {
   let drivers = windowDriversOf.get(host);
   if (!drivers) windowDriversOf.set(host, (drivers = new Map()));
   let driver = drivers.get(index);
-  if (!driver) drivers.set(index, (driver = makeWindowDriver(host, index)));
+  if (!driver) drivers.set(index, (driver = makeWindowDriver(host, index, raster)));
   return driver;
+}
+
+/** A painted frame as a test reads it: its pixels drawn (light theme) on
+ *  the first `pixel`, and kept for the rest. */
+export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
+  let image: Promise<RasterImage> | null = null;
+  const { commands, width, height } = frame;
+  return {
+    commands,
+    width,
+    height,
+    async pixel(x, y) {
+      // Against the pixels the frame is drawn into: its size rounded, at
+      // least 1×1 (a 10.6-wide painter is 11 pixels wide).
+      const across = Math.max(1, Math.round(width));
+      const down = Math.max(1, Math.round(height));
+      if (!(x >= 0 && y >= 0 && x < across && y < down))
+        throw new Error(`pixel(${x}, ${y}) is outside the ${across}×${down} frame`);
+      const img = await (image ??= raster.rasterize(commands, { width, height }, "light"));
+      const i = (Math.floor(y) * img.width + Math.floor(x)) * 4;
+      return [img.rgba[i]!, img.rgba[i + 1]!, img.rgba[i + 2]!, img.rgba[i + 3]!];
+    },
+  };
 }
 
 /** Run one step of an action and settle what it queued; a nonzero result
@@ -72,7 +114,7 @@ function advanceOn(host: ProgramHost, ms: number): Promise<void> {
   });
 }
 
-function makeDriver(host: ProgramHost, formName: string): FormDriver {
+function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): FormDriver {
   const formId = host.formId(formName);
 
   const idOf = (name: string): string => {
@@ -88,13 +130,20 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
     return null;
   };
   /** A control the user can reach: on this form, the program running and
-   *  the form shown, the control shown and enabled. */
+   *  the form shown, the control and every container it sits in shown and
+   *  enabled (the nearest container that is not names it). */
   const reachable = (name: string): string => {
     const id = idOf(name);
     if (host.hasEnded()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
     if (!driver.isShown()) throw new Error(`${name} is hidden: ${formName} is not shown`);
     if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
     if (host.get(id, "enabled") === false) throw new Error(`${name} is disabled`);
+    for (let p = host.parentOf(id); p !== null; p = host.parentOf(p.id)) {
+      if (host.get(p.id, "visible") === false)
+        throw new Error(`${name} is hidden: ${p.name} is hidden`);
+      if (host.get(p.id, "enabled") === false)
+        throw new Error(`${name} is disabled: ${p.name} is disabled`);
+    }
     return id;
   };
 
@@ -152,19 +201,28 @@ function makeDriver(host: ProgramHost, formName: string): FormDriver {
       const id = reachable(name);
       await act(`pointer ${name}`, () => host.fire(id, pointerEvent[phase], at(x, y)));
     },
+    async paint(name) {
+      const id = idOf(name);
+      if (host.hasEnded()) throw new Error(`paint ${name}: ${formName} has closed`);
+      return frameData(await host.paintSized(id), raster);
+    },
+    async snapshot() {
+      if (host.hasEnded()) throw new Error(`snapshot: ${formName} has closed`);
+      return frameData(await host.formSnapshot(formName), raster);
+    },
     advance: (ms) => advanceOn(host, ms),
     async close() {
       await act(`close ${formName}`, () => host.close(formName));
     },
     async open(form) {
       await act(`open ${form}`, () => host.showForm(form));
-      return createFormDriver(host, form);
+      return createFormDriver(host, form, raster);
     },
   };
   return driver;
 }
 
-function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
+function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer): FormDriver {
   const shown = host.windows[index];
   if (!shown) throw new Error(`the program showed no window ${index}`);
   const { window } = shown;
@@ -201,6 +259,12 @@ function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
     select: refuse,
     drag: refuse,
     pointer: refuse,
+    async paint() {
+      throw new Error(NO_NAMED_CONTROLS);
+    },
+    async snapshot() {
+      throw new Error(NO_WINDOW_SNAPSHOT);
+    },
     async press(name, modifiers = {}) {
       if (!host.windowOpen(index))
         throw new Error(`press ${name}: ${window.getTitle()} has closed`);
@@ -217,7 +281,7 @@ function makeWindowDriver(host: ProgramHost, index: number): FormDriver {
     },
     async open(form) {
       await actOn(host, `open ${form}`, () => host.showForm(form));
-      return createFormDriver(host, form);
+      return createFormDriver(host, form, raster);
     },
   };
 }

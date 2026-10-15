@@ -800,20 +800,43 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           ...t.of.filter((x) => !(x.k === "value" && marker.has(x))),
           ...t.of.filter((x) => x.k === "value" && marker.has(x)),
         ];
+        // Two handle classes are both objects: each is told by its wrapper.
+        // The chain is built inside out, so a later alternative is tested
+        // first: the handles go shallowest first, so a subclass is tested
+        // before a class it extends (whose `is` would also take it). When
+        // nothing but handles is allowed, the one tested last is the
+        // fallback (its unwrap refuses anything else).
+        const depth = (x: TypeIR): number => {
+          let n = 0;
+          for (let c = x.k === "handle" ? cx.classes.get(x.cls)?.extends : null; c; n++)
+            c = cx.classes.get(c)?.extends ?? null;
+          return n;
+        };
+        const byDepth = order.filter((x) => x.k === "handle").sort((a, b) => depth(a) - depth(b));
+        for (let i = 0, h = 0; i < order.length; i++)
+          if (order[i]!.k === "handle") order[i] = byDepth[h++]!;
         let out = e;
-        for (const alt of order) {
+        const handles = byDepth.length;
+        const onlyHandles = handles === t.of.length && handles > 1;
+        for (const [i, alt] of order.entries()) {
+          if (onlyHandles && i === 0 && alt.k === "handle") {
+            out = toTs(e, { ...alt, optional: false }, cx);
+            continue;
+          }
           if (!coded(alt, cx) && alt.k !== "record") continue;
           const own = marker.get(alt);
           const test =
-            alt.k === "list"
-              ? `Array.isArray(${e})`
-              : alt.k === "value" || alt.k === "record" || alt.k === "handle"
-                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
-                : alt.k === "string"
-                  ? `typeof ${e} === "string"`
-                  : alt.k === "int" || alt.k === "num"
-                    ? `typeof ${e} === "number"`
-                    : null;
+            alt.k === "handle" && handles > 1
+              ? `${wrapperName(alt.cls)}.is(${e})`
+              : alt.k === "list"
+                ? `Array.isArray(${e})`
+                : alt.k === "value" || alt.k === "record" || alt.k === "handle"
+                  ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
+                  : alt.k === "string"
+                    ? `typeof ${e} === "string"`
+                    : alt.k === "int" || alt.k === "num"
+                      ? `typeof ${e} === "number"`
+                      : null;
           if (test) out = `(${test} ? ${toTs(e, { ...alt, optional: false }, cx)} : ${out})`;
         }
         return out;

@@ -451,3 +451,32 @@ resources:
       Take turns placing marks on the board. Play with someone at the same computer, or use Host and Join to play over YoreLink.
 
       This game is a Wrench project. Use **Open in Wrench** from its app menu to edit a copy.
+tests:
+  - id: t_1
+    name: TicTacToeTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Tic-Tac-Toe") {|it|
+        it.should("start with X to play") {
+          Expect.value(TestRun.start()["status"].text).toEqual("X to play")
+        }
+        it.should("let X win along the top row") {
+          var form = TestRun.start()
+          for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
+          Expect.value(form["status"].text).toEqual("X wins")
+        }
+        it.should("ignore a taken cell") {
+          var form = TestRun.start()
+          form.click("cell4")
+          form.click("cell4")
+          Expect.value(form["cell4"].text).toEqual("X")
+          Expect.value(form["status"].text).toEqual("O to play")
+        }
+        it.should("call a full board with no line a draw") {
+          var form = TestRun.start()
+          for (cell in ["cell0", "cell1", "cell2", "cell4", "cell3", "cell5", "cell7", "cell6", "cell8"]) form.click(cell)
+          Expect.value(form["status"].text).toEqual("A draw.")
+        }
+      }

@@ -62,6 +62,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     separators: [],
     // Text never debugs: no breakpoint gutter, no execution line.
     breakpoints: null,
+    // …and has no tests: no run gutter.
+    testMarks: null,
     executionLine: null,
     dataTips: false,
     dataTip: null,

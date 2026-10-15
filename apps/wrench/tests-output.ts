@@ -22,12 +22,18 @@ export function unitName(project: ProjectDoc, id: string): string {
  *  for a file-level result), its time, and a failure's message indented under
  *  it (click → the failing line). */
 export function testResultLine(project: ProjectDoc, r: TestResult): RunOutput {
-  const mark = r.status === "pass" ? "✓" : r.status === "skip" ? "–" : "✗";
+  const mark =
+    r.status === "pass" ? "✓" : r.status === "skip" ? "–" : r.status === "new-snapshot" ? "+" : "✗";
   const where = r.path.length ? r.path.join(" › ") : testName(project, r.file);
   const message = r.failure ? `\n    ${r.failure.message.replace(/\n/g, "\n    ")}` : "";
+  // A new snapshot passed; say which pictures it stored.
+  const stored = (r.snapshots ?? []).filter((x) => x.status === "new").map((x) => x.name);
+  const fresh = stored.length
+    ? ` — new ${stored.length === 1 ? "snapshot" : "snapshots"} ${stored.map((n) => JSON.stringify(n)).join(", ")}`
+    : "";
   return {
     kind: r.status === "fail" ? "error" : "info",
-    text: `${mark} ${where} (${Math.round(r.ms)} ms)${message}`,
+    text: `${mark} ${where} (${Math.round(r.ms)} ms)${fresh}${message}`,
     ...(r.failure?.line ? { unit: r.file, line: r.failure.line } : {}),
   };
 }

@@ -276,6 +276,7 @@ const symbols = {
   ys_host_text_input_active: { args: ["u32"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
+  ys_host_relative_mouse: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -435,6 +436,7 @@ export interface NativeSkiaWindow {
   acquireFrame(geometry: SkiaDesktopGeometry): NativeSkiaAcquiredFrame;
   resize(width: number, height: number): void;
   capture(value: boolean): void;
+  relativeMouse(value: boolean): void;
   windowInfo(): { id: number; left: number; top: number };
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
@@ -1836,6 +1838,10 @@ export function createNativeSkia(
       capture(value) {
         assertWindow();
         status(s.ys_host_capture(h, +value));
+      },
+      relativeMouse(value) {
+        assertWindow();
+        status(s.ys_host_relative_mouse(h, +value));
       },
       dispose() {
         if (!h) return;

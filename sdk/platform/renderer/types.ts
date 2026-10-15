@@ -1,5 +1,4 @@
 import type { PainterCommand } from "../drawing/recording-surface.ts";
-import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type {
@@ -51,7 +50,6 @@ import type {
   SliderHostInputContract,
   SliderRendererContract,
 } from "./slider-control-contract.ts";
-import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
@@ -113,7 +111,6 @@ export type {
   CameraSourceAction,
   DrawableFrame,
 } from "./camera-source-contract.ts";
-export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 export type {
   InteractiveTerminalState,
@@ -296,7 +293,6 @@ export type WidgetKind =
   | "terminal-surface"
   | "flash-console"
   | "pdf-page"
-  | "wasm4-console"
   | "vector-canvas";
 
 /** A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content). */
@@ -1357,7 +1353,6 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4State?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
@@ -1549,11 +1544,6 @@ export type RenderCommand =
       readonly type: "camera-source";
       readonly id: WidgetId;
       readonly action: CameraSourceAction;
-    }
-  | {
-      readonly type: "wasm4-console";
-      readonly id: WidgetId;
-      readonly action: Wasm4ConsoleAction;
     }
   | {
       readonly type: "flash-console";
@@ -2036,7 +2026,6 @@ export type WidgetEvent =
         readonly message: string;
       } | null;
     }
-  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
   | {
       readonly type: "flash-status";
       readonly id: WidgetId;

@@ -2,10 +2,10 @@
 // under vendor/wasm4/. Single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (retained window UI),
 // and wasm4-window.ts (the DOM-free file/VFS driver behind the retained
-// `Wasm4Console` capability). Same split as Cam / ClassiCube.
+// Canvas player). Same split as Cam / ClassiCube.
 //
 // Shows a searchable 143-game catalog; clicking a game fetches its .wasm from
-// wasm4.org and boots it in the vendored <wasm4-app> Lit runtime. "Open from
+// wasm4.org and boots it in the host-neutral cartridge worker. "Open from
 // Files" (toolbar + file-opener) loads any .wasm from the VFS instead.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";

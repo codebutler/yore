@@ -73,6 +73,7 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly printDocument?: SkiaTarget["printDocument"];
   /** GPU surfaces a worker Canvas can draw into (native WebGL). */
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
+  readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
   readonly kit: CanvasKit;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
@@ -423,6 +424,7 @@ export async function createSkiaDesktopEnvironment(
           return Object.freeze({
             rect,
             visible,
+            hit: (x: number, y: number) => renderer.pointerHit(tree, x, y),
             current: () =>
               !disposed &&
               record.state === "live" &&
@@ -529,6 +531,7 @@ export async function createSkiaDesktopEnvironment(
     editingHost: options.editingHost,
     printDocument: options.printDocument,
     workerSurfaces: options.workerSurfaces,
+    pointerLockHost: options.pointerLockHost,
     kit: options.kit,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");

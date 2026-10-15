@@ -5,12 +5,17 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import {
+  blitCanvasPixels,
   commitCanvasWorkerFrame,
   onCanvasWorkerFrameDue,
   transferCanvasToWorker,
 } from "../../gui/canvas-surface.ts";
 import { themePalette } from "../theme-palette.ts";
-import { SkiaWidgetRenderer, type SkiaWorkerSurfaces } from "./skia-renderer.ts";
+import {
+  SkiaWidgetRenderer,
+  type SkiaPointerLockHost,
+  type SkiaWorkerSurfaces,
+} from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
 import type { SkiaImage } from "./skia-api.ts";
 
@@ -35,8 +40,11 @@ function solid(rgba: readonly number[]): SkiaImage {
   )!;
 }
 
-function fixture(host?: SkiaWorkerSurfaces) {
-  const canvas = new Canvas().w(4).h(3);
+function fixture(
+  host?: SkiaWorkerSurfaces,
+  canvas = new Canvas().w(4).h(3),
+  pointerLockHost?: SkiaPointerLockHost,
+) {
   const due: number[] = [];
   onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
   const root = new Box().flow("column").w(4).h(3).child(canvas);
@@ -54,6 +62,7 @@ function fixture(host?: SkiaWorkerSurfaces) {
     scale: 1,
     invalidate: () => invalidations++,
     ...(host ? { workerSurfaces: host } : {}),
+    ...(pointerLockHost ? { pointerLockHost } : {}),
     environment: {
       metrics: {
         viewportWidth: 4,
@@ -100,11 +109,55 @@ function fixture(host?: SkiaWorkerSurfaces) {
   };
 }
 
+test("Skia Canvas pointer lock follows its host and releases on unmount", () => {
+  let changed = (_locked: boolean) => {};
+  const exits: number[] = [];
+  const host: SkiaPointerLockHost = {
+    request(_id, callback) {
+      changed = callback;
+    },
+    exit(id) {
+      exits.push(id);
+      changed(false);
+    },
+  };
+  const current = fixture(undefined, new Canvas().w(4).h(3), host);
+  try {
+    current.canvas.requestPointerLock();
+    changed(true);
+    expect(current.canvas.isPointerLocked()).toBe(true);
+    current.canvas.exitPointerLock();
+    expect(current.canvas.isPointerLocked()).toBe(false);
+    current.canvas.requestPointerLock();
+    changed(true);
+    current.root.remove(current.canvas);
+    current.root.flush();
+    expect(exits).toEqual([current.canvas.id, current.canvas.id]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a fixed Canvas backing gives an auto-sized Skia canvas intrinsic dimensions", () => {
+  const canvas = new Canvas().backing(4, 3).w("auto").h("auto").maxW("100%").maxH("100%");
+  const current = fixture(undefined, canvas);
+  try {
+    const data = new Uint8ClampedArray(4 * 3 * 4);
+    for (let i = 0; i < data.length; i += 4) data.set([230, 180, 20, 255], i);
+    blitCanvasPixels(canvas, { width: 4, height: 3, data }, 0, 0);
+    expect(current.pixel()).toEqual([230, 180, 20, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
 function fakeHost() {
   const frames: SkiaImage[] = [];
   const log: string[] = [];
   const host: SkiaWorkerSurfaces = {
-    open(width, height) {
+    open(width, height, context) {
+      if (context !== "webgl")
+        throw new Error("Native worker surfaces cannot provide an OffscreenCanvas");
       log.push(`open ${width}x${height}`);
       return {
         transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
@@ -130,6 +183,35 @@ test("a GPU host still refuses a worker that needs an OffscreenCanvas", () => {
   expect(() => transferCanvasToWorker(current.canvas, 4, 3)).toThrow("OffscreenCanvas");
   expect(log).toEqual([]);
   current.dispose();
+});
+
+test("an asynchronously delivered browser frame repaints after the worker commit", () => {
+  const frames: SkiaImage[] = [];
+  let notify = () => {};
+  const host: SkiaWorkerSurfaces = {
+    open(width, height, context, onFrame) {
+      expect(context).toBe("offscreen");
+      notify = onFrame;
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => {},
+      };
+    },
+  };
+  const current = fixture(host);
+  try {
+    transferCanvasToWorker(current.canvas, 4, 3);
+    commitCanvasWorkerFrame(current.canvas);
+    current.pixel(); // The worker's commit can beat its image transfer.
+    frames.push(solid([35, 140, 220, 255]));
+    const before = current.invalidations();
+    notify();
+    expect(current.invalidations()).toBe(before + 1);
+    expect(current.pixel()).toEqual([35, 140, 220, 255]);
+  } finally {
+    current.dispose();
+  }
 });
 
 test("worker frames present on commit and the frame callback follows presentation", async () => {

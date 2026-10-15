@@ -23,26 +23,15 @@
 
 import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../sdk/platform/audio.ts";
+import { createPcmPlayer } from "../../sdk/platform/audio.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
+import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-
-/** The pointer details a guest mouse event carries, from either the canvas
- *  or the page-wide release. */
-interface MouseInfo {
-  readonly clientX: number;
-  readonly clientY: number;
-  readonly detail: number;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -130,29 +119,17 @@ export async function bootEngine({
       cleanups.push(() => dosWatch.cancel());
     }
 
-    // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──
-    // getAudioCtx/getMasterGain resolve through sdk/platform/audio.ts's loose
-    // seam — this file never names AudioContext/GainNode (not nodom-legal; see
-    // .claude/rules/workers.md's audio-type note).
-    let nextAudioTime = 0;
+    // One shared host-backed PCM scheduler handles browser Web Audio and the
+    // native output, including master volume and gapless timing.
+    const pcm = createPcmPlayer();
+    let audioLive = true;
+    cleanups.push(() => {
+      audioLive = false;
+      pcm.close();
+    });
     const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {
-      void ensureAudio();
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-      const frames = channels[0]?.length || 0;
-      if (!frames) return;
-      const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const gain = getMasterGain();
-      src.connect(gain ?? ctx.destination);
-      const now = ctx.currentTime;
-      if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06; // prime lookahead
-      if (nextAudioTime > now + 0.5) return; // dropped if we ran far ahead
-      src.start(nextAudioTime);
-      nextAudioTime += frames / sampleRate;
+      if (!audioLive) return;
+      pcm.play(sampleRate, channels);
     };
 
     // ── boot handshake ────────────────────────────────────────────────────────
@@ -204,7 +181,9 @@ export async function bootEngine({
           break;
         case "exit":
           setTimeout(async () => {
+            if (instance?.worker !== worker) return;
             const { quitApp } = await import("../../sdk/system/apps.ts");
+            if (instance?.worker !== worker) return;
             quitApp("dosbox");
           }, 0);
           break;
@@ -231,107 +210,16 @@ export async function bootEngine({
       bootMsg.program = { bytes: program.bytes, name: program.name, run: program.run };
     postCanvasToWorker(worker, transfer, bootMsg);
 
-    // ── input forwarding: platform samples here → injected into SDL in the worker ──
-    const buttons = [false, false, false]; // left, middle, right
-    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (clientX: number, clientY: number) => {
-      const r = host.measure();
-      return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
-    };
-    const sendMouse = (kind: string, p: MouseInfo, button?: number) => {
-      const { fx, fy } = frac(p.clientX, p.clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind,
-        fx,
-        fy,
-        button: button ?? 0,
-        buttons: buttonsMask(),
-        detail: p.detail,
-        ctrl: p.ctrl,
-        shift: p.shift,
-        alt: p.alt,
-        meta: p.meta,
-      });
-    };
-
-    host.onPointer((p) => {
-      const info = {
-        clientX: p.clientX,
-        clientY: p.clientY,
-        detail: p.detail ?? 1,
-        ...p.modifiers,
-      };
-      if (p.phase === "move") sendMouse("mousemove", info);
-      else if (p.phase === "down") {
-        host.focus();
-        if (p.button < 3) buttons[p.button] = true;
-        sendMouse("mousedown", info, p.button);
-      }
-    });
-
-    // Global mouseup (can fire outside canvas).
-    const releasePointer = new AbortController();
-    onPointer(
-      (p) => {
-        if (p.phase !== "up") return;
-        const button =
-          p.button === "left" ? 0 : p.button === "middle" ? 1 : p.button === "right" ? 2 : -1;
-        if (button < 0) return;
-        buttons[button] = false;
-        sendMouse(
-          "mouseup",
-          {
-            clientX: p.x,
-            clientY: p.y,
-            detail: p.detail,
-            ctrl: p.ctrl,
-            shift: p.shift,
-            alt: p.alt,
-            meta: p.meta,
-          },
-          button,
-        );
-      },
-      { signal: releasePointer.signal },
+    // Shared accepted desktop input; DOSBox's SDL1 worker retains its own
+    // keycode, text and wheel ABI translation.
+    cleanups.push(
+      bindLegacyWorkerInput(host, worker, {
+        release: "desktop",
+        clickDetail: true,
+        wheelDeltaMode: true,
+        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+      }),
     );
-    cleanups.push(() => releasePointer.abort());
-
-    host.onWheel((w) => {
-      const { fx, fy } = frac(w.clientX, w.clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind: "wheel",
-        fx,
-        fy,
-        deltaY: w.deltaY,
-        deltaMode: w.unit === "line" ? 1 : w.unit === "page" ? 2 : 0,
-      });
-      return { type: "prevent-default" };
-    });
-
-    // Keyboard events are delegated from the focused retained Canvas. The
-    // keepFocused policy restores focus after window-chrome interaction.
-    host.onKeyStroke((k) => {
-      worker.postMessage({
-        type: "input",
-        ev: "key",
-        kind: k.kind === "down" ? "keydown" : "keyup",
-        key: k.key,
-        code: k.code,
-        keyCode: k.keyCode,
-        charCode: 0,
-        location: k.location,
-        repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
-      });
-      return { type: "prevent-default" };
-    });
 
     await ready;
     bootGate.throwIfCancelled(token);

@@ -1,13 +1,8 @@
 import type { WidgetId } from "../types.ts";
 // Renderer-private native realization for the retained EngineSurface widget.
 
-import { EngineBusyError } from "../../emscripten-slot.ts";
-import { claimEngineSlot, type EngineSlotClaim } from "../../engine-slots.ts";
-import {
-  engineFactory,
-  type EngineSurfaceEngine,
-  type EngineFactory,
-} from "../../engine-factories.ts";
+import { engineFactory, type EngineSurfaceHandlers } from "../../engine-factories.ts";
+import { EngineSession } from "../../engine-session.ts";
 import { hostsEnabled, invalidateHostedDescendant } from "./compositor.ts";
 import type {
   EngineSurfaceAction,
@@ -31,10 +26,7 @@ export interface EngineSurfaceCallbacks {
 
 export class EngineSurface {
   #state: EngineSurfaceState;
-  #engine: EngineSurfaceEngine | null = null;
-  #slot: EngineSlotClaim | null = null;
-  /** The engine has completed a load (its slot then stays held until dispose). */
-  #ran = false;
+  readonly #session: EngineSession;
   #resizeFrame = 0;
   #disposed = false;
   readonly #canvas: HTMLCanvasElement;
@@ -57,6 +49,23 @@ export class EngineSurface {
     canvas.style.visibility = "hidden";
     host.append(canvas);
     this.#canvas = canvas;
+    this.#session = new EngineSession(
+      state,
+      (kind) => {
+        const factory = engineFactory(kind);
+        return {
+          label: factory.label,
+          exclusive: factory.exclusive,
+          create: (handlers) => {
+            canvas.width = Math.max(1, host.clientWidth || canvas.clientWidth);
+            canvas.height = Math.max(1, host.clientHeight || canvas.clientHeight);
+            return factory.create(canvas, handlers);
+          },
+        };
+      },
+      this.#handlers(),
+      (engine, holder) => this.callbacks.onBusy(engine, holder),
+    );
 
     this.#observer = new ResizeObserver(() => {
       if (this.#resizeFrame) cancelAnimationFrame(this.#resizeFrame);
@@ -70,68 +79,14 @@ export class EngineSurface {
   }
 
   update(state: EngineSurfaceState): void {
-    if (state.kind !== this.#state.kind && this.#engine) {
-      throw new Error("an engine-surface kind cannot change once its engine has started");
-    }
     const parkedChanged = state.parked !== this.#state.parked;
+    this.#session.update(state);
     this.#state = state;
     if (parkedChanged) this.#applyParked();
   }
 
   command(action: EngineSurfaceAction): void {
-    let engine: EngineSurfaceEngine;
-    try {
-      engine = this.#ensureEngine();
-    } catch (error) {
-      if (!(error instanceof EngineBusyError)) {
-        this.#failed(error);
-        return;
-      }
-      const name = engineFactory(this.#state.kind).label;
-      this.callbacks.onOverlay(
-        `Only one game engine can run at a time. Quit ${error.holderLabel} first.`,
-      );
-      this.callbacks.onBusy(name, error.holderLabel);
-      this.callbacks.onStatus("Idle");
-      return;
-    }
-    let operation: Promise<void>;
-    switch (action.type) {
-      case "load":
-        operation = engine.load(action.options);
-        break;
-      case "reload":
-        operation = engine.reload();
-        break;
-      case "back":
-        operation = engine.back?.() ?? Promise.resolve();
-        break;
-      case "forward":
-        operation = engine.forward?.() ?? Promise.resolve();
-        break;
-    }
-    void operation.then(
-      () => {
-        this.#ran = true;
-      },
-      (error: unknown) => this.#failed(error),
-    );
-  }
-
-  #failed(error: unknown): void {
-    if (this.#disposed) return;
-    // An engine that holds the slot and whose first load failed never ran:
-    // give the slot back (and drop the engine) so a later load can start one.
-    if (!this.#ran && this.#slot) {
-      this.#engine?.dispose();
-      this.#engine = null;
-      this.#slot.release();
-      this.#slot = null;
-    }
-    const message = error instanceof Error ? error.message : String(error);
-    const display = `Error: ${message || "Engine operation failed"}`;
-    this.callbacks.onOverlay(display);
-    this.callbacks.onStatus(display);
+    void this.#session.command(action).catch((error: unknown) => this.#failed(error));
   }
 
   dispose(): void {
@@ -139,42 +94,22 @@ export class EngineSurface {
     this.#disposed = true;
     if (this.#resizeFrame) cancelAnimationFrame(this.#resizeFrame);
     this.#observer.disconnect();
-    this.#engine?.dispose();
-    this.#engine = null;
-    this.#slot?.release();
-    this.#slot = null;
+    void this.#session
+      .dispose()
+      .catch((error: unknown) => console.error("[engine-surface] teardown failed", error));
   }
 
-  #ensureEngine(): EngineSurfaceEngine {
-    if (this.#engine) return this.#engine;
-    if (this.#disposed) throw new Error("engine surface is disposed");
-    const width = Math.max(1, this.host.clientWidth || this.#canvas.clientWidth);
-    const height = Math.max(1, this.host.clientHeight || this.#canvas.clientHeight);
-    this.#canvas.width = width;
-    this.#canvas.height = height;
-    const factory = engineFactory(this.#state.kind);
-    const slot = factory.exclusive ? claimEngineSlot(factory.label) : null;
-    try {
-      this.#engine = this.#create(factory.create);
-    } catch (error) {
-      slot?.release();
-      throw error;
-    }
-    this.#slot = slot;
-    // A background tab can start its engine while parked.
-    if (this.#state.parked) this.#engine.park?.();
-    return this.#engine;
-  }
-
-  #create(create: EngineFactory["create"]): EngineSurfaceEngine {
-    return create(this.#canvas, {
+  #handlers(): EngineSurfaceHandlers {
+    return {
       surfaceId: this.surfaceId,
       onFrame: hostsEnabled()
         ? () => {
             if (!this.#disposed) invalidateHostedDescendant(this.#canvas);
           }
         : undefined,
-      onStatus: (message) => this.callbacks.onStatus(message),
+      onStatus: (message) => {
+        if (!this.#disposed) this.callbacks.onStatus(message);
+      },
       onOverlay: (message) => {
         if (this.#disposed) return;
         this.callbacks.onOverlay(message);
@@ -183,32 +118,42 @@ export class EngineSurface {
           this.#syncSize();
         }
       },
-      onLocation: (location, change) => this.callbacks.onLocation(location, change),
-      onTitle: (title) => this.callbacks.onTitle(title),
-      onNewWindow: (url) => this.callbacks.onNewWindow(url),
-    });
+      onLocation: (location, change) => {
+        if (!this.#disposed) this.callbacks.onLocation(location, change);
+      },
+      onTitle: (title) => {
+        if (!this.#disposed) this.callbacks.onTitle(title);
+      },
+      onNewWindow: (url) => {
+        if (!this.#disposed) this.callbacks.onNewWindow(url);
+      },
+    };
   }
 
   #applyParked(): void {
     this.host.style.display = this.#state.parked ? "none" : "";
-    if (this.#state.parked) this.#engine?.park?.();
-    else {
-      this.#engine?.unpark?.();
-      this.#syncSize();
-    }
+    if (!this.#state.parked) this.#syncSize();
   }
 
   #syncSize(): void {
-    if (!this.#engine || this.#state.parked || this.#disposed) return;
+    if (this.#state.parked || this.#disposed) return;
     const width = Math.max(1, Math.round(this.host.clientWidth));
     const height = Math.max(1, Math.round(this.host.clientHeight));
     if (width < 2 || height < 2) return;
-    void this.#engine.resize(width, height).then(
+    void this.#session.resize(width, height).then(
       () => {
         if (!this.#disposed) this.#fillHost();
       },
       (error: unknown) => this.#failed(error),
     );
+  }
+
+  #failed(error: unknown): void {
+    if (this.#disposed) return;
+    const message = error instanceof Error ? error.message : String(error);
+    const display = `Error: ${message || "Engine operation failed"}`;
+    this.callbacks.onOverlay(display);
+    this.callbacks.onStatus(display);
   }
 
   #fillHost(): void {

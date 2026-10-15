@@ -39,7 +39,7 @@ import {
 export interface ScummvmDriver {
   /** Start-menu launch / re-show: boot (or focus) the engine. */
   boot(): Promise<boolean>;
-  teardown(): void;
+  teardown(): Promise<void>;
 }
 
 export function createScummvmDriver(container: Box, window: Window): ScummvmDriver {
@@ -200,7 +200,9 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
       // fetch error if the artifacts are missing.
       let probe: Response | null;
       try {
-        probe = await fetch("vendor/scummvm/scummvm.wasm", { method: "HEAD" });
+        probe = await fetch(new URL("../../vendor/scummvm/scummvm.wasm", import.meta.url), {
+          method: "HEAD",
+        });
       } catch {
         probe = null;
       }
@@ -264,18 +266,16 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     }
   }
 
-  function teardown(): void {
+  async function teardown(): Promise<void> {
     bootGeneration++;
     bootStarted = false;
-    // Cancel and free immediately. A deferred import().finally(release)
-    // can run after a replacement ScummVM re-acquires the same slot id
-    // and would drop that new claim (same race TIC-80 already closed).
+    // The engine owns the slot through its final save flush. Awaiting shutdown
+    // prevents a replacement boot from claiming it before the old worker exits.
     try {
-      void shutdownEngine();
+      await shutdownEngine();
     } catch (e) {
       console.warn("[scummvm] quit teardown failed:", e);
     }
-    releaseSlot("scummvm");
   }
 
   return { boot, teardown };

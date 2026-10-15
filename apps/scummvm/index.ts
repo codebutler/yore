@@ -48,14 +48,14 @@ export function create(context: AppFactoryContext) {
 
   return {
     ...app,
-    onQuit(): void {
+    async onQuit(): Promise<void> {
       try {
-        driver?.teardown();
+        await driver?.teardown();
       } catch (e) {
         console.warn("[scummvm] teardown failed:", e);
       }
       driver = null;
-      app.onQuit();
+      await app.onQuit();
     },
   };
 }

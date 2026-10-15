@@ -305,7 +305,18 @@ export class YogaLayoutBox {
       left: paint.borderLeft,
     };
     for (const [side, edge] of sides) {
-      node.setPadding(edge, padding[side] ?? layout.padding?.[side] ?? 0);
+      const safeAreaBase =
+        side === "top"
+          ? layout.paddingTopSafeArea
+          : side === "bottom"
+            ? layout.paddingBottomSafeArea
+            : undefined;
+      node.setPadding(
+        edge,
+        safeAreaBase === undefined
+          ? (padding[side] ?? layout.padding?.[side] ?? 0)
+          : safeAreaBase + metrics.safeArea[side],
+      );
       node.setMargin(edge, layout.margin?.[side] ?? 0);
       node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
       const value = layout[side];

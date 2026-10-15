@@ -12,6 +12,7 @@
 //   video message:    { type:"video", w, h }   (worker → host)
 //   exit message:     { type:"exit" }   (worker → host)
 import { INPUT } from "./protocol.ts";
+import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 
 /** @type {Int32Array} */ let control: Int32Array; // view on the control SAB
 /** @type {Uint8Array} */ let frame: Uint8Array; // view on the framebuffer SAB
@@ -85,6 +86,7 @@ async function boot({
   // Correction #2: pass a moduleArg object; DO NOT await emulator() — main()
   // is a blocking loop that never returns.
   interface EmuModule {
+    wasmBinary?: Uint8Array;
     arguments: string[];
     preRun: (() => void)[];
     onExit: () => void;
@@ -151,7 +153,12 @@ async function boot({
     // change this tick — skip the copy.
     blit: (/** @type {number} */ ptr: number, /** @type {number} */ len: number) => {
       if (!len) return;
+      if (len > frame.length || ptr < 0 || ptr + len > module.HEAPU8.length)
+        throw new Error("Mini vMac published a framebuffer outside shared memory");
+      Atomics.add(control, INPUT.frameSeq, 1);
       frame.set(module.HEAPU8.subarray(ptr, ptr + len), 0);
+      // A failed copy leaves the sequence odd, so no partial frame is shown.
+      Atomics.add(control, INPUT.frameSeq, 1);
       Atomics.store(control, INPUT.frameReady, 1);
     },
 
@@ -205,6 +212,7 @@ async function boot({
   // -s MODULARIZE -s EXPORT_ES6 -s EXPORT_NAME=emulator -s ENVIRONMENT=worker).
   // Load via dynamic import — NOT importScripts. The worker is a module worker
   // so dynamic import() works correctly.
+  module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "minivmac-Plus.wasm");
   const { default: emulator } = await import(engineUrl);
 
   // Correction #2: do NOT await — emulator(module) starts the blocking main

@@ -1237,7 +1237,10 @@ export function createAppRuntime({
           // through to the full relaunch below, which rebuilds it.
           const trayBefore = rec.tray.size;
           try {
-            previousSeam.release(windows[0]);
+            await raceOperation(
+              runtimeOperation,
+              Promise.resolve(previousSeam.release(windows[0])),
+            );
             assertCurrent();
           } catch (error) {
             probedOwnership.cleanup();

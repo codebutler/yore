@@ -8,7 +8,7 @@
  * the next commit. No native handle crosses the boundary: the numbers name
  * entries in the host's own surface registry.
  */
-export interface NativeWorkerSurface {
+export interface NativeWebGLWorkerSurface {
   readonly type: "native-webgl-surface";
   /** Host registry token of the surface. */
   readonly surface: number;
@@ -24,11 +24,30 @@ export interface NativeWorkerSurface {
   readonly module: string;
 }
 
+/** A worker-owned software surface whose copied RGBA frames cross a private
+ * MessagePort. The descriptor contains no renderer or native objects. */
+export interface NativePixelWorkerSurface {
+  readonly type: "native-pixel-surface";
+  readonly width: number;
+  readonly height: number;
+}
+
+export type NativeWorkerSurface = NativeWebGLWorkerSurface | NativePixelWorkerSurface;
+
 /** What a worker receives for its canvas: the browser's transferred canvas,
  *  or a native surface descriptor. */
 export type WorkerSurfaceValue = OffscreenCanvas | NativeWorkerSurface;
 
 export function isNativeWorkerSurface(value: unknown): value is NativeWorkerSurface {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    ((value as { type?: unknown }).type === "native-webgl-surface" ||
+      (value as { type?: unknown }).type === "native-pixel-surface")
+  );
+}
+
+export function isNativeWebGLWorkerSurface(value: unknown): value is NativeWebGLWorkerSurface {
   return (
     typeof value === "object" &&
     value !== null &&

@@ -349,6 +349,22 @@ describe("object ownership", () => {
     expect(gl.getError()).toBe(gl.INVALID_VALUE);
   });
 
+  test("guest resource IDs cannot overwrite native GL handles", () => {
+    const h = harness();
+    const program = h.gl.createProgram();
+    const shader = h.gl.createShader(h.gl.VERTEX_SHADER);
+    if (!program || !shader) throw new Error("WebGL objects unavailable");
+    const programHandle = (program as { glName: number }).glName;
+    const shaderHandle = (shader as { glName: number }).glName;
+    Object.assign(program, { name: 77 });
+    Object.assign(shader, { name: 78 });
+    h.clear();
+    h.gl.attachShader(program, shader);
+    expect(h.named("glAttachShader")[0]?.args).toEqual([programHandle, shaderHandle]);
+    h.gl.linkProgram(program);
+    expect(h.named("glLinkProgram")[0]?.args).toEqual([programHandle]);
+  });
+
   test("useProgram refuses a program that did not link", () => {
     const h = harness();
     const { gl } = h;

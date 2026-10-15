@@ -102,7 +102,6 @@ import type {
   ThemeColor,
   WidgetId,
   WidgetKind,
-  Wasm4ConsoleAction,
   GlyphSpec,
   WebViewMessage,
   WebViewSandbox,
@@ -122,7 +121,6 @@ import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
-import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
@@ -135,7 +133,6 @@ import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
 import {
   applyWindowFrameDetach,
-  applyWindowFrameOwner,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
   paintResizeGrip,
@@ -213,7 +210,6 @@ interface Attachment {
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
-  wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
@@ -1228,7 +1224,6 @@ function elementFor(
     case "terminal-surface":
     case "flash-console":
     case "pdf-page":
-    case "wasm4-console":
     case "vector-canvas":
       return document.createElement("div");
     case "media-player":
@@ -2749,7 +2744,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
-    wasm4Console: null,
     flashConsole: null,
     pdfPage: null,
     capabilityFocus: null,
@@ -3018,13 +3012,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       terminalSurfaceLeases.delete(attachment.id);
       surface.dispose();
     });
-  }
-  if (snapshot.kind === "wasm4-console") {
-    const surface = createWasm4ConsoleSurface(attachment.element, {
-      onState: (state) => tree.events({ type: "wasm4-state", id: attachment.id, state }),
-    });
-    attachment.wasm4Console = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "pdf-page") {
     const id = attachment.id;
@@ -3486,16 +3473,6 @@ function cameraSourceCommand(
     },
   );
   return { type: "none" };
-}
-
-function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction): void {
-  const surface = attachment.wasm4Console;
-  if (!surface) throw new Error("WASM-4 console command requires a WASM-4 capability");
-  if (action.type === "stop") {
-    surface.stop();
-    return;
-  }
-  void surface.openCart(action.bytes, action.diskName);
 }
 
 function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction): void {
@@ -5692,13 +5669,8 @@ export class DomWidgetRenderer
         if (!current.windowFrame)
           throw new Error("window-frame command requires an application window");
         if (command.command.type === "set-owner") {
-          const owner =
-            command.command.ownerId === null
-              ? null
-              : applicationWindowElement(command.command.ownerId as WidgetId);
-          if (command.command.ownerId !== null && !owner)
-            throw new Error("window owner is not mounted");
-          applyWindowFrameOwner(current.element, owner ?? null);
+          // Window.owner already updated the shared desktop policy. The DOM
+          // attachment has no native ownership state to mirror.
           return { type: "window-frame", result: { type: "none" } };
         }
         if (command.command.type === "detach") {
@@ -5734,9 +5706,6 @@ export class DomWidgetRenderer
         return current.vectorCanvasSurface.command(command.action);
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
-      case "wasm4-console":
-        wasm4ConsoleCommand(current, command.action);
-        return { type: "none" };
       case "flash-console":
         flashConsoleCommand(current, command.action);
         return { type: "none" };

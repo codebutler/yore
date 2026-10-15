@@ -254,10 +254,18 @@ export const v86Backend: Backend = {
     // policy from the worker script's response headers (absent on GitHub
     // Pages), not the document — so it would leak a Referer and 403. A
     // same-origin Blob worker has no response of its own and inherits ours.
-    const workerSrc = await (await fetch(new URL("./v86-worker.ts", import.meta.url))).text();
-    const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
-    const worker = new Worker(workerUrl);
-    URL.revokeObjectURL(workerUrl);
+    const workerScript = new URL("./v86-worker.ts", import.meta.url);
+    let worker: Worker;
+    if (typeof (globalThis as { Bun?: unknown }).Bun === "undefined") {
+      const workerSrc = await (await fetch(workerScript)).text();
+      const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
+      worker = new Worker(workerUrl);
+      URL.revokeObjectURL(workerUrl);
+    } else {
+      // Bun cannot start a Blob worker. This source has no runtime imports and
+      // can be executed as a module directly from its file URL.
+      worker = new Worker(workerScript, { type: "module" });
+    }
 
     // Boot resolves when the worker constructs the emulator (or rejects on a
     // construction/import error).
@@ -267,6 +275,9 @@ export const v86Backend: Backend = {
       bootResolve = res;
       bootReject = rej;
     });
+    worker.onerror = (event) => {
+      bootReject(new Error(event.message || "v86 worker failed to start"));
+    };
 
     const pendingSaves = new Map<number, (v: SaveResult) => void>();
     const pendingDiskSaves = new Map<number, (v: SaveDiskResult) => void>();

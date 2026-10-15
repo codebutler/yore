@@ -282,7 +282,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
         const _fetch = self.fetch.bind(self);
         self.fetch = (input, opts = {}) =>
           _fetch(input, { referrerPolicy: "no-referrer", ...opts });
-        v86Host.loadV86(m.libv86Url);
+        await v86Host.loadV86(m.libv86Url);
         surface = v86Host.createCanvas(m.width || 720, m.height || 400);
         const container = v86Host.createScreenContainer(surface);
         // Give every guest a NIC so it can attach to the vnet virtual LAN. The

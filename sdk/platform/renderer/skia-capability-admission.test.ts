@@ -20,7 +20,6 @@ const unsupportedKinds = [
   "web-view",
   "engine-surface",
   "flash-console",
-  "wasm4-console",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {

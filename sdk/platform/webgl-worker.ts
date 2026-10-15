@@ -2,8 +2,8 @@
 // transferred OffscreenCanvas, or (native desktop) the ANGLE implementation,
 // loaded only when the worker was handed a native surface.
 import {
-  isNativeWorkerSurface,
-  type NativeWorkerSurface,
+  isNativeWebGLWorkerSurface,
+  type NativeWebGLWorkerSurface,
   type WorkerSurfaceValue,
   type WorkerWebGL,
 } from "./renderer/worker-surface-contract.ts";
@@ -11,7 +11,7 @@ import {
 /** What a native surface's `module` exports. */
 export interface NativeWorkerWebGLModule {
   openNativeWorkerWebGL(
-    surface: NativeWorkerSurface,
+    surface: NativeWebGLWorkerSurface,
     attributes: WebGLContextAttributes,
   ): WorkerWebGL | null;
 }
@@ -20,11 +20,12 @@ export async function openPlatformWorkerWebGL(
   surface: WorkerSurfaceValue,
   attributes: WebGLContextAttributes,
 ): Promise<WorkerWebGL | null> {
-  if (isNativeWorkerSurface(surface)) {
+  if (isNativeWebGLWorkerSurface(surface)) {
     // The host that opened the surface names its implementation.
     const realization = (await import(surface.module)) as NativeWorkerWebGLModule;
     return realization.openNativeWorkerWebGL(surface, attributes);
   }
+  if (typeof OffscreenCanvas === "undefined" || !(surface instanceof OffscreenCanvas)) return null;
   return openBrowserWorkerWebGL(surface, attributes);
 }
 

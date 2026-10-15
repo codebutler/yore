@@ -45,21 +45,11 @@ import { vfsSyncBacking, routeByTopSegment } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/platform/audio.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
+import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
-
-/** The pointer details a guest mouse event carries, from either the canvas
- *  or the page-wide release. */
-interface MouseInfo {
-  readonly clientX: number;
-  readonly clientY: number;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -102,7 +92,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
     // element only for input coordinates and focus, never a 2d context.
-    const transfer = transferCanvasToWorker(host, 240, 136);
+    const transfer = transferCanvasToWorker(host, 240, 136, { context: "webgl" });
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -122,6 +112,12 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
     const pcm = createPcmStream();
+    let audioClosed = false;
+    const closeAudio = () => {
+      if (audioClosed) return;
+      audioClosed = true;
+      pcm.close();
+    };
 
     // ── boot / console handshakes ────────────────────────────────────────────
     let readyResolve!: () => void;
@@ -143,7 +139,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       }
       cleanups.length = 0;
       try {
-        pcm.close();
+        closeAudio();
       } catch {
         /* ignore */
       }
@@ -194,7 +190,12 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           consoleReadyResolve();
           break;
         case "audio":
-          if (m.sampleRate != null && m.channels) pcm.play(m.sampleRate, m.channels);
+          if (!audioClosed && m.sampleRate != null && m.channels)
+            try {
+              pcm.play(m.sampleRate, m.channels);
+            } catch {
+              // The native output drops excess queued audio.
+            }
           break;
         case "log":
           console.log("[tic80]", m.text);
@@ -214,95 +215,14 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       displayPaced: transfer.displayPaced,
     });
 
-    // ── input forwarding: platform samples here → injected into SDL in the worker ──
-    const buttons = [false, false, false]; // left, middle, right
-    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (clientX: number, clientY: number) => {
-      const r = host.measure();
-      return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
-    };
-    const sendMouse = (kind: string, p: MouseInfo, button?: number) => {
-      const { fx, fy } = frac(p.clientX, p.clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind,
-        fx,
-        fy,
-        button: button ?? 0,
-        buttons: buttonsMask(),
-        ctrl: p.ctrl,
-        shift: p.shift,
-        alt: p.alt,
-        meta: p.meta,
-      });
-    };
-
-    host.onPointer((p) => {
-      const info = { clientX: p.clientX, clientY: p.clientY, ...p.modifiers };
-      if (p.phase === "move") sendMouse("mousemove", info);
-      else if (p.phase === "down") {
-        host.focus();
-        if (p.button < 3) buttons[p.button] = true;
-        sendMouse("mousedown", info, p.button);
-      }
-    });
-
-    // Global mouseup (can fire outside the canvas — the classic driver listened
-    // on `window` for exactly this).
-    const releasePointer = new AbortController();
-    onPointer(
-      (p) => {
-        if (p.phase !== "up") return;
-        const button =
-          p.button === "left" ? 0 : p.button === "middle" ? 1 : p.button === "right" ? 2 : -1;
-        if (button < 0) return;
-        buttons[button] = false;
-        sendMouse(
-          "mouseup",
-          { clientX: p.x, clientY: p.y, ctrl: p.ctrl, shift: p.shift, alt: p.alt, meta: p.meta },
-          button,
-        );
-      },
-      { signal: releasePointer.signal },
+    // The shared Canvas binding routes focus, coordinates and held input;
+    // TIC-80's worker adapter retains its distinct SDL2 keypress/text rule.
+    cleanups.push(
+      bindLegacyWorkerInput(host, worker, {
+        release: "desktop",
+        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+      }),
     );
-    cleanups.push(() => releasePointer.abort());
-
-    host.onWheel((w) => {
-      const { fx, fy } = frac(w.clientX, w.clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind: "wheel",
-        fx,
-        fy,
-        deltaY: w.deltaY,
-      });
-      return { type: "prevent-default" };
-    });
-
-    // Keyboard events are delegated from the focused retained canvas. Its
-    // keepFocused policy restores focus after window-chrome interaction, so
-    // SDL keeps the classic window-wide keyboard behavior without a global
-    // native listener.
-    host.onKeyStroke((k) => {
-      worker.postMessage({
-        type: "input",
-        ev: "key",
-        kind: k.kind === "down" ? "keydown" : "keyup",
-        key: k.key,
-        code: k.code,
-        keyCode: k.keyCode,
-        charCode: 0,
-        location: k.location,
-        repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
-      });
-      return { type: "prevent-default" };
-    });
 
     await ready;
     bootGate.throwIfCancelled(token);
@@ -313,7 +233,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       worker,
       consoleReady,
       _cleanups: cleanups,
-      closeAudio: () => pcm.close(),
+      closeAudio,
     };
     instance = inst;
 

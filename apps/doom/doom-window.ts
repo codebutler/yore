@@ -23,7 +23,7 @@
 import {
   Box,
   Button,
-  EngineSurface,
+  Canvas,
   hexColor as hex,
   rgbColor as rgb,
   transparentColor as transparent,
@@ -34,6 +34,7 @@ import {
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import * as net from "./net.ts";
+import { startDoom, type DoomSession } from "./engine.ts";
 
 type DoomMode = "sp" | "host" | "join";
 
@@ -64,23 +65,11 @@ export function createDoomDriver(container: Box): DoomDriver {
     .items("center")
     .justify("center");
   container.child(stage);
-  const engineSurface = new EngineSurface("doom")
-    .absolute()
-    .inset(0)
-    .park()
-    .onStatus((message) => {
-      if (message === "Idle") engineSurface.park();
-    })
-    // Another classic-glue engine is running (the surface has told the user
-    // to quit it): back to the mode picker, out of any match.
-    .onBusy(() => {
-      const mode = bootMode;
-      bootStarted = false;
-      bootMode = null;
-      showPicker();
-      if (mode === "host" || mode === "join") void net.leaveMatch?.();
-    });
-  stage.child(engineSurface);
+  let engineCanvas: Canvas | null = null;
+  let engineSession: DoomSession | null = null;
+  let engineBoot: AbortController | null = null;
+  const engineError = new Text("").absolute().inset(0).z(1).p(24).display("none");
+  stage.child(engineError);
 
   const placeholder = (): Box =>
     new Box()
@@ -237,7 +226,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   // Reveal the picker on (re)show when nothing has booted yet.
   function showPicker(): void {
     if (bootStarted) return;
-    engineSurface.park();
+    engineCanvas?.display("none");
     placeholderEmpty.display("none");
     modesPlaceholder.display("flex");
   }
@@ -279,10 +268,44 @@ export function createDoomDriver(container: Box): DoomDriver {
   }
 
   function startEngine(mode: DoomMode): void {
-    void bootEngineWhenReady(mode).then((policy) => {
-      if (policy) engineSurface.unpark().load({ url: `doom://${mode}`, ...policy });
-      else engineSurface.park();
-    });
+    const controller = new AbortController();
+    engineBoot = controller;
+    const failed = (message: string) => {
+      if (controller.signal.aborted) return;
+      engineError.text(`Error: ${message}`).display("block");
+      bootStarted = false;
+      bootMode = null;
+    };
+    void bootEngineWhenReady(mode)
+      .then(async (policy) => {
+        if (controller.signal.aborted || !policy) return;
+        if (engineCanvas) {
+          stage.remove(engineCanvas);
+          engineCanvas.dispose();
+        }
+        engineError.display("none");
+        const canvas = new Canvas()
+          .absolute()
+          .inset(0)
+          .opaque()
+          .pixelated()
+          .tabIndex(0)
+          .capturesInput()
+          .keepFocused()
+          .noOutline()
+          .background(hex("#000"))
+          .onRightClick(() => {});
+        engineCanvas = canvas;
+        stage.child(canvas);
+        engineSession = await startDoom(
+          canvas,
+          policy.arguments ?? [],
+          policy.files ?? [],
+          controller.signal,
+          failed,
+        );
+      })
+      .catch((error) => failed(error instanceof Error ? error.message : String(error)));
   }
 
   // Begin live-listing matches while on the join sub-screen. The user can Back
@@ -379,14 +402,6 @@ export function createDoomDriver(container: Box): DoomDriver {
     try {
       stopJoinScan();
 
-      let probe;
-      try {
-        probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
-      } catch {
-        return null;
-      }
-      if (!probe.ok) return null;
-
       // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
       // intercepts WebSocket construction so the actual URL is meaningless.
       let extraArgs: string[] = [];
@@ -421,7 +436,11 @@ export function createDoomDriver(container: Box): DoomDriver {
     stopJoinScan();
     // The platform owns native engine teardown and the emscripten slot; app
     // policy only leaves the network session.
-    engineSurface.dispose();
+    engineBoot?.abort();
+    await engineSession?.dispose();
+    engineSession = null;
+    engineCanvas?.dispose();
+    engineCanvas = null;
     await net.leaveLobby?.();
     await net.leaveMatch?.();
     net.uninstallPolyfill?.();

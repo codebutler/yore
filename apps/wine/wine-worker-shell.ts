@@ -78,7 +78,6 @@ import {
 } from "./settings.ts";
 import {
   CURSOR_TOKENS,
-  VENDOR_BASE,
   GUEST_W,
   GUEST_H,
   normalizeNewlines,
@@ -162,10 +161,12 @@ export function debugHangGuests(): number {
 
 function ensureApiTable(): Promise<unknown> {
   if (!apiTablePromise) {
-    const p = fetch(VENDOR_BASE + "src/api_table.json").then((r) => {
-      if (!r.ok) throw new Error("api_table.json: HTTP " + r.status);
-      return r.json();
-    });
+    const p = fetch(new URL("../../vendor/wine-assembly/src/api_table.json", import.meta.url)).then(
+      (r) => {
+        if (!r.ok) throw new Error("api_table.json: HTTP " + r.status);
+        return r.json();
+      },
+    );
     apiTablePromise = p;
     // Allow a retry after a failed fetch instead of caching the rejection.
     p.catch(() => {
@@ -679,6 +680,8 @@ export function createWineWorkerDriver(
 
   function wireViewInput(view: ShellView): () => void {
     const cv = view.canvas!;
+    if (readLocalStorage("yore.wine.inputDebug") === "1")
+      console.log("[wine-input] wire", view.hwnd, cv.measure());
     const hwnd = view.hwnd;
 
     // Native: window-INDEPENDENT absolute mapping (never reads the moving
@@ -737,6 +740,8 @@ export function createWineWorkerDriver(
     });
 
     cv.onPointer((e) => {
+      if (readLocalStorage("yore.wine.inputDebug") === "1" && e.phase !== "move")
+        console.log("[wine-input] canvas pointer", hwnd, e.phase, e.clientX, e.clientY);
       if (e.phase === "down") {
         cv.focus();
         mouse("down", e); // worker applies modal blocking + guest z-raise
@@ -758,6 +763,8 @@ export function createWineWorkerDriver(
       return { type: "prevent-default" };
     });
     cv.onKeyStroke((e) => {
+      if (readLocalStorage("yore.wine.inputDebug") === "1")
+        console.log("[wine-input] canvas key", hwnd, e.kind, e.key, e.keyCode);
       const vk = e.keyCode;
       const mods = { shift: e.shift, ctrl: e.ctrl, alt: e.alt };
       if (e.kind === "up") {
@@ -1137,6 +1144,9 @@ export function createWineWorkerDriver(
         if (canvas) commitCanvasWorkerFrame(canvas);
         break;
       }
+      case "dropdown-frame":
+        if (dropdown) commitCanvasWorkerFrame(dropdown.canvas);
+        break;
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;
@@ -1313,6 +1323,7 @@ export function createWineWorkerDriver(
         storageSeed,
         vendorBase: new URL("../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../vendor/wine-runtime/", import.meta.url).href,
+        dropdownDisplayPaced: dropdownTransfer.displayPaced,
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
         verbose: readLocalStorage("yore.wine.verbose") === "1",
         cursorDebug,

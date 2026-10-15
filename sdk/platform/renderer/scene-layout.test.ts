@@ -471,6 +471,34 @@ test("paper frame presentation restricts title layout and resize hit paint", () 
   }
 });
 
+test("client-decorated frame leaves guest chrome and geometry to its content", () => {
+  const root = new Window({ frame: { name: "Guest", width: 200, height: 140 } });
+  const snapshot = frameOf(root).snapshot();
+  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+  const resize = snapshot.children.find((child) => child.kind === "window-resize")!;
+  const scene = new RetainedScene(snapshot),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, {
+      ...environment,
+      frameClientDecorated: true,
+      frameOptions: {},
+      frameActive: true,
+      frameGeometry: { width: 200, height: 140 },
+    });
+    const frame = layout.get(windowSystem(root).frameId());
+    expect(frame.paint.background).toBeUndefined();
+    expect(frame.paint.border).toBeUndefined();
+    expect(layout.get(titlebar.id).layout.hidden).toBe(true);
+    expect(layout.get(resize.id).layout.hidden).toBe(true);
+    expect(frame.rect.width).toBe(200);
+    expect(frame.rect.height).toBe(140);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
 test("collapsed-window presentation uses the latest authored geometry and body lifetime", () => {
   const root = new Window({ frame: { name: "Layout", width: 200, height: 140 } }).child(
     new Text("first"),

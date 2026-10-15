@@ -10,8 +10,8 @@
 // Display: the engine carries a custom `-display wasm` backend (vendored
 // patch — vendor/qemu/wasm-display.patch) that mirrors the guest framebuffer
 // into a shadow buffer in wasm memory and exports pollable getters. We poll
-// the frame seq at ~30fps, swizzle the surface's BGRX into RGBA ImageData,
-// and ship an ImageBitmap to the host (same "frame" message as v86-worker).
+// the frame seq at ~30fps, swizzle the surface's BGRX into transferable RGBA
+// bytes, and ship the same renderer-neutral "frame" message as v86-worker.
 // rAF doesn't exist in workers and is hijacked by PROXY_TO_PTHREAD anyway —
 // the pump is a plain setInterval.
 //
@@ -87,7 +87,6 @@ let clipOutSeq = 0;
 let lastSeq = -1;
 let lastW = 0;
 let lastH = 0;
-let shipping = false;
 let firstFrameSent = false;
 /** @type {Map<string, number>} QKeyCode name -> engine enum value */
 const qcodeCache: Map<string, number> = new Map();
@@ -101,12 +100,8 @@ function qcode(name) {
   return v;
 }
 
-// Reusable RGBA staging buffer (ImageData needs a non-shared buffer, and the
-// engine heap is SharedArrayBuffer-backed — a copy is mandatory either way).
-let staging = null;
-
 function pumpFrame() {
-  if (!engine || shipping) return;
+  if (!engine) return;
   const seq = engine._qemu_wasm_display_seq();
   if (seq === lastSeq) return;
   const w = engine._qemu_wasm_display_width();
@@ -115,39 +110,25 @@ function pumpFrame() {
   if (!w || !h || !ptr) return;
   lastSeq = seq;
 
-  if (!staging || staging.width !== w || staging.height !== h) {
-    staging = new ImageData(w, h);
-  }
-  // Surface bytes are x8r8g8b8 little-endian (B,G,R,X per pixel); ImageData
-  // wants R,G,B,A. Swizzle via Uint32 writes (0xAABBGGRR little-endian).
+  // Copy out of QEMU's shared heap into a transferable RGBA frame. Neither
+  // ImageData nor createImageBitmap is needed in the execution worker; the
+  // receiving desktop renderer owns image import on both web and native.
+  const pixels = new Uint8ClampedArray(w * h * 4);
   const heap = engine.HEAPU8; // re-read every frame — growth swaps the buffer
-  const dst = new Uint32Array(staging.data.buffer);
+  const dst = new Uint32Array(pixels.buffer);
   const n = w * h;
   for (let i = 0, s = ptr; i < n; i++, s += 4) {
     dst[i] = heap[s + 2] | (heap[s + 1] << 8) | (heap[s] << 16) | 0xff000000;
   }
-  shipping = true;
-  createImageBitmap(staging)
-    .then((bitmap) => {
-      const resized = w !== lastW || h !== lastH;
-      lastW = w;
-      lastH = h;
-      // The host receives a renderer-neutral pixel value. The worker may use
-      // ImageBitmap internally for efficient staging, but that implementation
-      // object never crosses into app code.
-      const pixels = new Uint8ClampedArray(staging.data);
-      bitmap.close();
-      self.postMessage({ type: "frame", width: w, height: h, pixels, resized }, [pixels.buffer]);
-      if (!firstFrameSent) {
-        firstFrameSent = true;
-        // The guest has painted — the BootProgress seam's "loaded" moment.
-        self.postMessage({ type: "download-progress", done: true });
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      shipping = false;
-    });
+  const resized = w !== lastW || h !== lastH;
+  lastW = w;
+  lastH = h;
+  self.postMessage({ type: "frame", width: w, height: h, pixels, resized }, [pixels.buffer]);
+  if (!firstFrameSent) {
+    firstFrameSent = true;
+    // The guest has painted — the BootProgress seam's "loaded" moment.
+    self.postMessage({ type: "download-progress", done: true });
+  }
 }
 
 // ── net rings (the -netdev wasm seam; see vendor/qemu/wasm-display.patch) ──
@@ -911,7 +892,12 @@ async function boot(m) {
     // worker stub does a bare `import(urlOrBlob)`, so this MUST be a URL
     // string (a Blob would stringify to "[object Blob]").
     mainScriptUrlOrBlob: urls.get(m.engineJs),
-    locateFile: (path) => urls.get(path) || path,
+    locateFile: (path) => {
+      const file = urls.get(path) || path;
+      // Emscripten passes this value straight to node:worker_threads.Worker.
+      // Bun accepts a file URL object there, but rejects its string form.
+      return path.endsWith(".worker.js") && file.startsWith("file:") ? new URL(file) : file;
+    },
     print: (text) => self.postMessage({ type: "worker-log", message: "stdout: " + text }),
     printErr: (text) => self.postMessage({ type: "worker-log", message: text }),
     preRun: [

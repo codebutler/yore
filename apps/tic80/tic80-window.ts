@@ -135,7 +135,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     await ensureVfsDir(TIC_DIR);
     for (const name of BUNDLED_CARTS) {
       try {
-        const res = await fetch("vendor/tic80/carts/" + name);
+        const res = await fetch(new URL("../../vendor/tic80/carts/" + name, import.meta.url));
         if (!res.ok) throw new Error("HTTP " + res.status);
         const blob = await res.blob();
         await write(TIC_DIR + "/" + name, {

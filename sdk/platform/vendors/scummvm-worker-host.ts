@@ -6,6 +6,10 @@
 // @ts-nocheck — native compatibility adapter for the vendored SDL build.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
+import { createLegacyScriptProcessor } from "./legacy-worker-script-processor.ts";
+import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
@@ -71,35 +75,23 @@ function fakeAudioContext() {
     destination: {},
     listener: {},
     createScriptProcessor(bufferSize, _inputChannels, outputChannels) {
-      const channels = Math.max(1, outputChannels | 0);
-      const node = { onaudioprocess: null, connect: noop, disconnect: noop, bufferSize };
-      const period = Math.max(4, (bufferSize / AUDIO_SAMPLE_RATE) * 1000);
-      const timer = setInterval(() => {
-        if (!node.onaudioprocess) return;
-        const planar = Array.from({ length: channels }, () => new Float32Array(bufferSize));
-        const outputBuffer = {
-          numberOfChannels: channels,
-          length: bufferSize,
-          sampleRate: AUDIO_SAMPLE_RATE,
-          getChannelData: (channel) => planar[channel],
-        };
-        try {
-          node.onaudioprocess({ outputBuffer, playbackTime: 0 });
-        } catch (error) {
+      const driver = createLegacyScriptProcessor({
+        sampleRate: AUDIO_SAMPLE_RATE,
+        bufferSize,
+        outputChannels,
+        onError: (error) =>
           self.postMessage({
             type: "err",
             text: "audio onaudioprocess: " + (error?.message || error),
-          });
-          return;
-        }
-        const transfer = planar.map((samples) => samples.buffer);
-        self.postMessage(
-          { type: "audio", sampleRate: AUDIO_SAMPLE_RATE, bufferSize, channels: planar },
-          transfer,
-        );
-      }, period);
-      audioDriver = { stop: () => clearInterval(timer) };
-      return node;
+          }),
+        onFrame: (planar) =>
+          self.postMessage(
+            { type: "audio", sampleRate: AUDIO_SAMPLE_RATE, bufferSize, channels: planar },
+            planar.map((samples) => samples.buffer),
+          ),
+      });
+      audioDriver = driver;
+      return driver.node;
     },
     createBuffer(channels, length, rate) {
       const planar = Array.from({ length: channels }, () => new Float32Array(length));
@@ -118,40 +110,9 @@ function fakeAudioContext() {
   };
 }
 
-function inputEvent(type, data) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    clientX: data.x || 0,
-    clientY: data.y || 0,
-    screenX: data.x || 0,
-    screenY: data.y || 0,
-    pageX: data.x || 0,
-    pageY: data.y || 0,
-    movementX: data.dx || 0,
-    movementY: data.dy || 0,
-    button: data.button || 0,
-    buttons: data.buttons || 0,
-    ctrlKey: !!data.ctrl,
-    shiftKey: !!data.shift,
-    altKey: !!data.alt,
-    metaKey: !!data.meta,
-    detail: 1,
-    view: self.window,
-    relatedTarget: null,
-    key: data.key,
-    code: data.code,
-    keyCode: data.keyCode || 0,
-    which: data.keyCode || 0,
-    charCode: data.charCode || 0,
-    location: data.location || 0,
-    repeat: !!data.repeat,
-    preventDefault: noop,
-    stopPropagation: noop,
-    getModifierState: () => false,
-  });
-  return event;
+function inputEvent(kind, data) {
+  return createLegacyWorkerInputEvent(kind, data, { view: self.window, detail: "one" });
 }
-
 declare const scummCanvasCapability: unique symbol;
 export interface ScummCanvasTransfer {
   readonly width: number;
@@ -235,19 +196,24 @@ export interface ScummWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: ScummCanvasTransfer, onCommit?: () => void): ScummCanvasCapability;
-  loadModule(base: string): ScummModuleFactory;
+  loadModule(base: string): Promise<ScummModuleFactory>;
   dispatchInput(data: ScummInput): void;
   stopAudio(): void;
 }
 
 export function installScummWorkerHost(): ScummWorkerHost {
   let surface = null;
+  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
+  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
   self.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
   self.document = eventSurface({
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
-    createElement: () => ({ style: {}, addEventListener: noop, getContext: () => null }),
+    createElement: (tag) =>
+      String(tag).toLowerCase() === "canvas"
+        ? stubCanvas(new OffscreenCanvas(1, 1))
+        : { style: {}, addEventListener: noop, getContext: () => null },
     documentElement: { style: {} },
     body: { style: {} },
     hidden: false,
@@ -289,13 +255,27 @@ export function installScummWorkerHost(): ScummWorkerHost {
   });
   return {
     canvas(value, onCommit) {
-      surface = stubCanvas(value);
+      surface = stubCanvas(
+        value.type === "native-pixel-surface"
+          ? new SoftwareCanvas(value.width, value.height)
+          : value,
+      );
       if (onCommit) watchCanvasCommits(surface, onCommit);
       return surface;
     },
-    loadModule(base) {
-      importScripts(base + "vendor/scummvm/scummvm.js");
-      return self.createScummVMModule;
+    async loadModule(base) {
+      const url = base + "vendor/scummvm/scummvm.js";
+      if (typeof importScripts === "function") {
+        importScripts(url);
+        return self.createScummVMModule;
+      }
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Failed to load ScummVM: ${response.status}`);
+      return new Function(
+        "module",
+        "process",
+        (await response.text()) + "\nreturn createScummVMModule;",
+      ).call(self, undefined, undefined);
     },
     dispatchInput(data) {
       if (!surface) return;

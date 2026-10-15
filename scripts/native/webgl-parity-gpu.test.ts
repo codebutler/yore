@@ -21,7 +21,7 @@ const BROWSER = {
 };
 
 async function run(url: string, surfaces: ReturnType<typeof createNativeWorkerSurfaces>) {
-  const lease = surfaces.open(16, 16);
+  const lease = surfaces.open(16, 16, "webgl");
   const worker = new Worker(new URL(url, import.meta.url).href);
   const exited = new Promise<void>((resolve) => worker.addEventListener("close", () => resolve()));
   const messages: Array<Record<string, unknown>> = [];

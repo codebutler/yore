@@ -22,6 +22,7 @@
 "use strict";
 
 import createTinyEmu from "../../../vendor/tinyemu/tinyemu-riscv64.mjs";
+import { prepareEmscriptenWorker } from "../../../sdk/lib/emulator/worker-env.ts";
 import {
   packFromTinyEmuDirties,
   TINYEMU_BLOCK_SIZE,
@@ -109,6 +110,8 @@ function exportOverlayBytes() {
 }
 
 async function boot(msg) {
+  const engineUrl = new URL("../../../vendor/tinyemu/tinyemu-riscv64.mjs", import.meta.url).href;
+  const wasmBinary = await prepareEmscriptenWorker(engineUrl, "tinyemu-riscv64.wasm");
   const [bios, kernel, root] = await Promise.all([
     fetchBytes(msg.bios),
     fetchBytes(msg.kernel),
@@ -116,6 +119,7 @@ async function boot(msg) {
   ]);
 
   Module = {
+    ...(wasmBinary ? { wasmBinary } : {}),
     pcCols: msg.cols || 80,
     pcRows: msg.rows || 25,
     // guest → host: virtio-console output. `bytes` is a fresh Uint8Array copy

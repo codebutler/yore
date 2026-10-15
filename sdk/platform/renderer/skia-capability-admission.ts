@@ -8,8 +8,7 @@ export type SkiaUnsupportedDomainKind =
   | "media-player"
   | "web-view"
   | "engine-surface"
-  | "flash-console"
-  | "wasm4-console";
+  | "flash-console";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
@@ -20,8 +19,7 @@ export type SkiaRequiredCapability =
   | "web-content-surface"
   | "engine-surface"
   | "terminal-surface"
-  | "flash-surface"
-  | "wasm4-surface";
+  | "flash-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:canvas"
@@ -32,8 +30,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:web-content"
   | "native-runtime:engine"
   | "native-runtime:terminal"
-  | "native-runtime:flash"
-  | "native-runtime:wasm4";
+  | "native-runtime:flash";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -74,7 +71,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
-  "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -106,9 +102,9 @@ export function admitSkiaSnapshots(
         !canvas ||
         // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
         // until it claims one, so it is admitted.
-        // A worker surface is admitted here; the transfer itself refuses,
-        // visibly, a worker that needs an OffscreenCanvas or a host without
-        // a GPU surface provider.
+        // A worker surface is admitted here; the host provider resolves its
+        // transfer mode (browser OffscreenCanvas or native GPU) and refuses
+        // an unsupported mode explicitly at transfer time.
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&

@@ -189,6 +189,13 @@ class DoomWebSocket extends EventTarget {
   }
 }
 
+/** Explicit socket factory for the engine worker bridge. Room policy stays here. */
+export function createGameSocket(url: string, protocols?: string | string[]): WebSocket {
+  return (url === DOOM_WSS_URL
+    ? new DoomWebSocket(url, protocols ?? [])
+    : new realWebSocket(url, protocols)) as unknown as WebSocket;
+}
+
 export function installPolyfill() {
   if (installed) return;
   installed = true;

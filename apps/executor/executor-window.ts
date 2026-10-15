@@ -23,8 +23,8 @@
 // tsconfig.nodom.json.
 //
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
-// map) is an IDBFS mount restored before main() runs and flushed periodically
-// + at teardown (IndexedDB works in a worker). Yore's ENTIRE VFS appears to the
+// map) is restored from IDBFS in browser workers or from a host-serviced VFSFS
+// profile in native workers. Yore's ENTIRE VFS appears to the
 // guest at /yore — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
 // the worker's createVfsFs node_ops park in Atomics.wait on a standalone
 // futex SAB) serviced on THIS thread by mac-volume-servicer.ts against the
@@ -61,6 +61,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 /** The pointer details a guest mouse event carries, from either the canvas
@@ -213,6 +214,11 @@ export function createExecutorDriver(
   // store with another live engine.
   const group = opts.group ?? "executor";
   const idbfsDir = opts.idbfsDir ?? IDBFS_DIR;
+  const nativeProfileDir =
+    workerPersistentStore() === "vfs"
+      ? "/Home/Library/Executor/Profiles/" +
+        idbfsDir.replace(/[^a-zA-Z0-9._-]/g, (char) => `_${char.charCodeAt(0).toString(16)}_`)
+      : null;
   const appLabel = opts.appLabel ?? "Executor";
   const appIcon = opts.appIcon ?? "px-apple-finder";
 
@@ -314,6 +320,7 @@ export function createExecutorDriver(
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
     const initial: MacMount[] = [{ prefix: GUEST_ROOT, rootDir: "/" }];
+    if (nativeProfileDir) initial.push({ prefix: idbfsDir, rootDir: nativeProfileDir });
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
       dataBytes: YORE_VFS_DATA_BYTES,
@@ -334,7 +341,7 @@ export function createExecutorDriver(
 
   // The worker FS.mounts a VFSFS at each of these guest prefixes in preRun.
   function mountPrefixes(): string[] {
-    return [GUEST_ROOT];
+    return nativeProfileDir ? [GUEST_ROOT, idbfsDir] : [GUEST_ROOT];
   }
 
   // ── framed-mode input forwarding (retained events → worker injection) ───
@@ -574,6 +581,7 @@ export function createExecutorDriver(
       const vfsMod: VfsModule = await import("../../sdk/system/files.ts");
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
+      if (nativeProfileDir) await ensureVfsDir(nativeProfileDir);
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
@@ -692,6 +700,7 @@ export function createExecutorDriver(
         rootless,
         args,
         idbfsDir,
+        nativeProfileDir,
         env: buildEnv(rootless),
         mounts: mountPrefixes(),
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)

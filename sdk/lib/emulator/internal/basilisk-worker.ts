@@ -13,6 +13,7 @@ import { buildBasiliskPrefs } from "./basilisk-prefs.ts";
 import { createEtherRingReader } from "./basilisk-ether-ring.ts";
 import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
+import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -249,6 +250,7 @@ async function boot({
   });
 
   interface EmuModule {
+    wasmBinary?: Uint8Array;
     arguments: string[];
     preRun: (() => void)[];
     onExit: () => void;
@@ -357,11 +359,17 @@ async function boot({
 
     blit: (ptr: number, len: number) => {
       if (!len) {
+        Atomics.add(control, INPUT.frameSeq, 2);
         Atomics.store(control, INPUT.frameReady, 1);
         return;
       }
       // HEAPU8 is attached to `module` by the emscripten factory before main().
+      if (len > frame.length || ptr < 0 || ptr + len > module.HEAPU8.length)
+        throw new Error("Basilisk II published a framebuffer outside shared memory");
+      Atomics.add(control, INPUT.frameSeq, 1);
       frame.set(module.HEAPU8.subarray(ptr, ptr + len), 0);
+      // A failed copy leaves the sequence odd, so no partial frame is shown.
+      Atomics.add(control, INPUT.frameSeq, 1);
       Atomics.store(control, INPUT.frameReady, 1);
     },
 
@@ -457,5 +465,6 @@ async function boot({
 
   const { default: emulator } = await import(engineUrl);
   // Do NOT await — emulator(module) starts the blocking main loop.
+  module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
   emulator(module);
 }

@@ -119,12 +119,14 @@ export function createClassicubeEngine(
     dispose() {
       if (disposed) return;
       disposed = true;
-      void engineHost.teardown({
-        beforeTeardown: () => module?.JSEvents?.removeAllEventListeners?.(),
+      const currentModule = module;
+      const closing = engineHost.teardown({
+        beforeTeardown: () => currentModule?.JSEvents?.removeAllEventListeners?.(),
       });
       module = null;
       if (texturePackUrl) URL.revokeObjectURL(texturePackUrl);
       texturePackUrl = null;
+      return closing;
     },
   };
 }

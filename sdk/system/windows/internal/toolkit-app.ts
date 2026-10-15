@@ -34,13 +34,13 @@ export interface ToolkitAppHooks<T> {
   onShow?: (value: T) => void | Promise<void>;
   onHide?: (value: T) => void;
   onClose?: (value: T) => void;
-  onQuit?: (value: T) => void;
+  onQuit?: (value: T) => void | Promise<void>;
 }
 
 export interface ToolkitAppDevelopment {
   readonly instance: object;
   owns(appWindow: Window): boolean;
-  release(appWindow: Window): void;
+  release(appWindow: Window): void | Promise<void>;
   adopt(appWindow: Window): Promise<void>;
 }
 
@@ -122,15 +122,26 @@ export function toolkitApp<T>(
     const values = [...instances.values()];
     instances.clear();
     const errors: unknown[] = [];
+    const pending: Promise<void>[] = [];
     for (const value of values) {
       try {
-        hooks.onQuit?.(value);
+        const result = hooks.onQuit?.(value);
+        if (result)
+          pending.push(
+            Promise.resolve(result).catch((error) => {
+              errors.push(error);
+            }),
+          );
       } catch (error) {
         errors.push(error);
       }
     }
-    if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) throw new AggregateError(errors, "Toolkit application cleanup failed");
+    const report = () => {
+      if (errors.length === 1) throw errors[0];
+      if (errors.length > 1) throw new AggregateError(errors, "Toolkit application cleanup failed");
+    };
+    if (pending.length) return Promise.all(pending).then(report);
+    report();
   }
 
   const development: ToolkitAppDevelopment = {
@@ -140,14 +151,23 @@ export function toolkitApp<T>(
     owns: (appWindow) => instances.has(appWindow),
     release(appWindow) {
       const value = instances.get(appWindow);
-      if (value !== undefined) hooks.onQuit?.(value);
-      instances.delete(appWindow);
-      windowCloseHooks.delete(appWindow);
-      windowHideHooks.delete(appWindow);
-      windowCloseSubscriptions.get(appWindow)?.();
-      windowCloseSubscriptions.delete(appWindow);
-      generations.get(appWindow)?.();
-      generations.delete(appWindow);
+      const cleanup = () => {
+        instances.delete(appWindow);
+        windowCloseHooks.delete(appWindow);
+        windowHideHooks.delete(appWindow);
+        windowCloseSubscriptions.get(appWindow)?.();
+        windowCloseSubscriptions.delete(appWindow);
+        generations.get(appWindow)?.();
+        generations.delete(appWindow);
+      };
+      try {
+        const result = value === undefined ? undefined : hooks.onQuit?.(value);
+        if (result) return Promise.resolve(result).finally(cleanup);
+      } catch (error) {
+        cleanup();
+        throw error;
+      }
+      cleanup();
     },
     async adopt(appWindow) {
       adopt(appWindow);

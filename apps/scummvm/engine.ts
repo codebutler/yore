@@ -49,8 +49,10 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
+const SAVE_DIR = "/Home/Library/ScummVM";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
 // Repo-root base the worker fetches assets against (engine.ts is 3 dirs deep).
 const BASE = new URL("../../", import.meta.url).href;
@@ -134,6 +136,8 @@ export async function bootEngine({
     await ensureVfsDir(USER_GAMES_DIR).catch((e: unknown) =>
       console.warn("[scummvm] /Home/Games ensure failed:", e),
     );
+    const nativeSaves = typeof indexedDB === "undefined";
+    if (nativeSaves) await ensureVfsDir(SAVE_DIR);
     bootGate.throwIfCancelled(token);
 
     // The canvas can only ever be transferred once. The window driver builds a
@@ -148,9 +152,18 @@ export async function bootEngine({
     const sab = createSab();
     const backing = vfsSyncBacking(vfs, USER_GAMES_DIR);
     const servicer = createServicer(sab, backing);
+    const saveSab = nativeSaves ? createSab() : undefined;
+    const saveBacking = saveSab ? vfsSyncBacking(vfs, SAVE_DIR) : null;
+    const saveServicer = saveSab && saveBacking ? createServicer(saveSab, saveBacking) : null;
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
     const pcm = createPcmStream();
+    let audioClosed = false;
+    const closeAudio = () => {
+      if (audioClosed) return;
+      audioClosed = true;
+      pcm.close();
+    };
 
     // ── boot handshake ───────────────────────────────────────────────────────
     let bootResolve!: () => void;
@@ -171,7 +184,7 @@ export async function bootEngine({
       }
       cleanups.length = 0;
       try {
-        pcm.close();
+        closeAudio();
       } catch {
         /* ignore */
       }
@@ -194,6 +207,9 @@ export async function bootEngine({
           // pending FS request against the async VFS and notify it back.
           void servicer.service();
           break;
+        case "save-go":
+          void saveServicer?.service();
+          break;
         case "ready":
           bootResolve();
           break;
@@ -201,7 +217,13 @@ export async function bootEngine({
           commitCanvasWorkerFrame(host);
           break;
         case "audio":
-          if (m.sampleRate != null && m.channels) pcm.play(m.sampleRate, m.channels);
+          if (!audioClosed && m.sampleRate != null && m.channels)
+            try {
+              pcm.play(m.sampleRate, m.channels);
+            } catch {
+              // The native output drops excess queued audio while the guest
+              // remains free to advance its frame loop.
+            }
           break;
         case "title":
           onTitle?.(m.text || "ScummVM");
@@ -229,6 +251,7 @@ export async function bootEngine({
       type: "boot",
       base: BASE,
       sab, // SHARED (not transferred); the platform transfers the canvas
+      saveSab,
       args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
       games: GAMES.map((g) => ({ id: g.id, files: g.files })),
       dataFiles: DATA_FILES,
@@ -244,80 +267,9 @@ export async function bootEngine({
     });
     cleanups.push(() => gamesWatch.cancel());
 
-    const buttons = [false, false, false]; // left, middle, right
-    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (clientX: number, clientY: number) => {
-      const r = host.measure();
-      return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
-    };
-    const sendMouse = (
-      kind: string,
-      clientX: number,
-      clientY: number,
-      button: number,
-      mods: { ctrl: boolean; shift: boolean; alt: boolean; meta: boolean },
-    ) => {
-      const { fx, fy } = frac(clientX, clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind,
-        fx,
-        fy,
-        button,
-        buttons: buttonsMask(),
-        ctrl: mods.ctrl,
-        shift: mods.shift,
-        alt: mods.alt,
-        meta: mods.meta,
-      });
-    };
-    host.onPointer((p) => {
-      if (p.phase === "down") {
-        host.capturePointer(p.pointerId);
-        host.focus();
-        if (p.button < 3) buttons[p.button] = true;
-        sendMouse("mousedown", p.clientX, p.clientY, p.button, p.modifiers);
-      } else if (p.phase === "move") {
-        sendMouse("mousemove", p.clientX, p.clientY, 0, p.modifiers);
-      } else if (p.phase === "up") {
-        if (p.button < 3) buttons[p.button] = false;
-        sendMouse("mouseup", p.clientX, p.clientY, p.button, p.modifiers);
-      }
-    });
-    host.onWheel((w) => {
-      const { fx, fy } = frac(w.clientX, w.clientY);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind: "wheel",
-        fx,
-        fy,
-        deltaY: w.deltaY,
-      });
-      return { type: "prevent-default" };
-    });
-
-    // Keyboard events are delegated from the focused retained canvas. Its
-    // keepFocused policy restores focus after window-chrome interaction.
-    host.onKeyStroke((k) => {
-      worker.postMessage({
-        type: "input",
-        ev: "key",
-        kind: k.kind === "down" ? "keydown" : "keyup",
-        key: k.key,
-        code: k.code,
-        keyCode: k.keyCode,
-        charCode: 0,
-        location: k.location,
-        repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
-      });
-      return { type: "prevent-default" };
-    });
+    // The SDL worker still interprets its own keyboard and mouse ABI; this
+    // binding only routes accepted desktop samples and releases held input.
+    cleanups.push(bindLegacyWorkerInput(host, worker, { release: "capture" }));
 
     await ready;
     bootGate.throwIfCancelled(token);
@@ -328,7 +280,7 @@ export async function bootEngine({
       worker,
       host,
       cleanups,
-      closeAudio: () => pcm.close(),
+      closeAudio,
       destroy() {
         void shutdownEngine();
       },
@@ -361,7 +313,10 @@ export async function shutdownEngine(): Promise<void> {
   const h = engineHandle;
   engineHandle = null;
   bootPromise = null;
-  if (!h) return;
+  if (!h) {
+    releaseSlot("scummvm");
+    return;
+  }
 
   for (const fn of h.cleanups) {
     try {
@@ -370,20 +325,27 @@ export async function shutdownEngine(): Promise<void> {
       /* ignore */
     }
   }
-  // Ask the worker to flush saves, then terminate. Don't wait long — IndexedDB
-  // transactions survive worker.terminate().
-  try {
-    h.worker.postMessage({ type: "quit" });
-  } catch {
-    /* ignore */
-  }
-  setTimeout(() => {
-    try {
-      h.worker.terminate();
-    } catch {
-      /* ignore */
-    }
-  }, 300);
   h.closeAudio();
+  const worker = h.worker;
+  // Give browser IDBFS its final flush. Native saves are live writes and ack
+  // immediately. Keep teardown bounded if a guest is stuck in its own loop.
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(finish, 1000);
+    function finish() {
+      clearTimeout(timer);
+      worker.removeEventListener("message", onMessage);
+      resolve();
+    }
+    function onMessage(event: MessageEvent) {
+      if (event.data?.type === "quit-done") finish();
+    }
+    worker.addEventListener("message", onMessage);
+    try {
+      worker.postMessage({ type: "quit" });
+    } catch {
+      finish();
+    }
+  });
+  worker.terminate();
   releaseSlot("scummvm");
 }

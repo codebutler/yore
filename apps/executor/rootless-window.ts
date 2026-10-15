@@ -35,6 +35,7 @@ import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { cancelFrame, requestFrame } from "../../sdk/lib/frame-clock.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
@@ -338,6 +339,8 @@ export function createRootlessCompositor(
     const U = u32();
     const head = Atomics.load(U, ringW + 0);
     const tail = Atomics.load(U, ringW + 1);
+    if (rootlessDebug && type !== IN_MOVE)
+      console.log("[executor-rootless] input-ring", { type, x, y, aux, head, tail });
     if (head - tail >= RING_CAP) return; // full — drop (engine is wedged)
     const rec = ringW + RING_HDR_WORDS + (head % RING_CAP) * RING_REC_WORDS;
     U[rec + 0] = type;
@@ -370,6 +373,15 @@ export function createRootlessCompositor(
       pushInput(IN_UP, x, y, 0);
     };
     cv.onPointer((p) => {
+      if (rootlessDebug && p.phase !== "move")
+        console.log("[executor-rootless] canvas-pointer", {
+          hwnd: view.hwnd,
+          phase: p.phase,
+          button: p.button,
+          clientX: p.clientX,
+          clientY: p.clientY,
+          rect: cv.measure(),
+        });
       if (p.phase === "move") {
         if (!active) return;
         const { x, y } = toGuest(p);
@@ -674,7 +686,7 @@ export function createRootlessCompositor(
       }
       // Keep the rAF pump alive too — headless Chromium can pause rAF while
       // timers still fire (blog/2026-07-22-run-from-nowhere.md).
-      if (!raf && !disposed) raf = requestAnimationFrame(tick);
+      if (!raf && !disposed) raf = requestFrame(tick);
       if (performance.now() < mountCatchupUntil) {
         mountCatchupTimer = setTimeout(pulse, 32);
       }
@@ -999,7 +1011,7 @@ export function createRootlessCompositor(
 
   function tick(): void {
     if (disposed) return;
-    raf = requestAnimationFrame(tick);
+    raf = requestFrame(tick);
     const U = u32();
     if (rootlessDebug && ++dbgTicks % 60 === 0) {
       const magicOk = U[tableW + H_MAGIC] === YORE_MAGIC;
@@ -1193,7 +1205,7 @@ export function createRootlessCompositor(
   function teardown(closeHostWindows: boolean): void {
     if (disposed) return;
     disposed = true;
-    if (raf) cancelAnimationFrame(raf);
+    if (raf) cancelFrame(raf);
     raf = 0;
     if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
     mountCatchupTimer = 0;
@@ -1216,7 +1228,7 @@ export function createRootlessCompositor(
 
   return {
     start() {
-      if (!raf && !disposed) raf = requestAnimationFrame(tick);
+      if (!raf && !disposed) raf = requestFrame(tick);
       disposeResize = onWindowResize(onDesktopResize);
       // Rootless windows are renderer-backed surfaces. Their host semantic
       // window owns browser focus after activation, so a canvas-local key

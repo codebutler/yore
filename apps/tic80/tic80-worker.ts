@@ -3,6 +3,7 @@ import type {
   Tic80FileSystem,
   Tic80Input,
   Tic80ModuleConfig,
+  Tic80WorkerHost,
 } from "../../sdk/platform/vendors/tic80-worker-host.ts";
 
 // tic80-worker.ts — runs the prebuilt TIC-80 (vendor/tic80/tic80.js) off the
@@ -23,9 +24,13 @@ import type {
 // classic script and the platform host must use importScripts() to install it.
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
-const hostReady = import(
-  new URL("../../sdk/platform/vendors/tic80-worker-host.ts", self.location.href).href
-).then(({ installTic80WorkerHost }) => installTic80WorkerHost());
+let hostReady: Promise<Tic80WorkerHost> | null = null;
+function loadHost(base: string): Promise<Tic80WorkerHost> {
+  hostReady ??= import(new URL("sdk/platform/vendors/tic80-worker-host.ts", base).href).then(
+    ({ installTic80WorkerHost }) => installTic80WorkerHost(),
+  );
+  return hostReady;
+}
 
 interface BootMessage {
   readonly type: "boot";
@@ -50,6 +55,7 @@ type WorkerMessage =
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function typeKeys(text: string): Promise<void> {
+  if (!hostReady) return;
   const host = await hostReady;
   for (const ch of text) {
     if (ch === "\n") {
@@ -85,20 +91,30 @@ async function typeKeys(text: string): Promise<void> {
 // worker on Atomics.wait while the host services the async desktop VFS and
 // wakes us through the `go` message.
 async function boot(msg: BootMessage): Promise<void> {
-  const host = await hostReady;
-  const here = self.location.href;
+  const host = await loadHost(msg.base);
+  const { workerFramePublisher } = await import(
+    new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
+  );
+  const here = msg.base;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
+    import(new URL("sdk/system/kernel/futex.ts", here).href),
+    import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
   // Push-driven: the console draws on its own loop and takes no frame
   // callbacks, so it only commits. Measured without this under the
   // html-in-canvas compositor: 13 frames drawn, 1 shown.
-  const canvas = host.canvas(
+  let publish: (() => void) | null = null;
+  const canvas = await host.canvas(
     msg.canvas,
-    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+    msg.displayPaced
+      ? () => {
+          publish?.();
+          self.postMessage({ type: "frame" });
+        }
+      : undefined,
   );
+  publish = workerFramePublisher(msg, "canvas", canvas);
   const config: Tic80ModuleConfig = {
     canvas,
     arguments: [],
@@ -116,7 +132,7 @@ async function boot(msg: BootMessage): Promise<void> {
   };
 
   try {
-    host.loadModule(msg.base, config);
+    await host.loadModule(msg.base, config);
   } catch (error) {
     self.postMessage({
       type: "err",
@@ -142,6 +158,7 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>): Promise<void> => {
       break;
     case "input":
       try {
+        if (!hostReady) return;
         const host = await hostReady;
         host.dispatchInput(message);
       } catch (error) {
@@ -156,6 +173,7 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>): Promise<void> => {
       break;
     case "quit":
       try {
+        if (!hostReady) return;
         const host = await hostReady;
         host.stopAudio();
       } catch {

@@ -35,6 +35,7 @@ import {
   readSystemClipboard,
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
+import { readCatalogAsset } from "./catalog-asset.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
@@ -52,12 +53,6 @@ interface BasiliskConfig {
   infiniteHd?: string;
   ramsize: number;
   screen: [number, number];
-}
-
-async function bytesOf(url: string): Promise<Uint8Array> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`Failed to load ${url}: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
 }
 
 async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
@@ -144,10 +139,10 @@ export const basiliskiiBackend: Backend = {
       const canvas = new Canvas().backing(sw, sh);
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
 
-      const romBytes = await bytesOf(config.rom);
+      const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
       if (diskOverlay && diskOverlay.size > 0) {
-        const base = await bytesOf(config.disk);
+        const base = await readCatalogAsset(config.disk);
         const overlayBytes = new Uint8Array(await diskOverlay.arrayBuffer());
         try {
           diskBytes = applyDiskOverlay(base, overlayBytes);
@@ -159,14 +154,14 @@ export const basiliskiiBackend: Backend = {
         // Legacy: treat a non-empty snapshot as a full disk image.
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
       } else {
-        diskBytes = await bytesOf(config.disk);
+        diskBytes = await readCatalogAsset(config.disk);
       }
 
       const extraDisks: Array<{ name: string; bytes: Uint8Array }> = [];
       if (config.infiniteHd) {
         extraDisks.push({
           name: "/Infinite HD",
-          bytes: await bytesOf(config.infiniteHd),
+          bytes: await readCatalogAsset(config.infiniteHd),
         });
       }
 

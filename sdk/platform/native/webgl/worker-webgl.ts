@@ -2,12 +2,15 @@
 // ANGLE/Metal bound to a desktop-opened surface. Loaded only in a worker on
 // the native desktop (dynamic import), never in a browser.
 import type { NativeWorkerWebGLModule } from "../../webgl-worker.ts";
-import type { NativeWorkerSurface, WorkerWebGL } from "../../renderer/worker-surface-contract.ts";
+import type {
+  NativeWebGLWorkerSurface,
+  WorkerWebGL,
+} from "../../renderer/worker-surface-contract.ts";
 import { openDrawingBuffer, type NativeDrawingBuffer } from "./drawing-buffer.ts";
 import { createNativeWebGL, restoreNativeWebGL, setNativeWebGLRestoreHandler } from "./webgl1.ts";
 
 export const openNativeWorkerWebGL: NativeWorkerWebGLModule["openNativeWorkerWebGL"] = function (
-  surface: NativeWorkerSurface,
+  surface: NativeWebGLWorkerSurface,
   attributes: WebGLContextAttributes,
 ): WorkerWebGL | null {
   const lost = new Set<() => void>();

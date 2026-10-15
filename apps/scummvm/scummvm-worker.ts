@@ -3,6 +3,7 @@ import type {
   ScummModuleConfig,
   ScummRuntime,
   ScummInput,
+  ScummWorkerHost,
 } from "../../sdk/platform/vendors/scummvm-worker-host.ts";
 // scummvm-worker.js — runs the stock single-threaded ASYNCIFY ScummVM build
 // OFF the browser main thread, inside this dedicated Web Worker (issue #280).
@@ -31,9 +32,13 @@ import type {
 // classic script and the platform host must use importScripts() to install it.
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
-const hostReady = import(
-  new URL("../../sdk/platform/vendors/scummvm-worker-host.ts", self.location.href).href
-).then(({ installScummWorkerHost }) => installScummWorkerHost());
+let hostReady: Promise<ScummWorkerHost> | null = null;
+function loadHost(base: string): Promise<ScummWorkerHost> {
+  hostReady ??= import(new URL("sdk/platform/vendors/scummvm-worker-host.ts", base).href).then(
+    ({ installScummWorkerHost }) => installScummWorkerHost(),
+  );
+  return hostReady;
+}
 
 interface GameSpec {
   readonly id: string;
@@ -47,6 +52,7 @@ interface BootMessage {
   readonly games: readonly GameSpec[];
   readonly dataFiles: readonly string[];
   readonly sab: SharedArrayBuffer;
+  readonly saveSab?: SharedArrayBuffer;
   readonly defaultIni?: string;
   /** A compositing renderer shows the canvas, so every drawn frame must be
    *  committed to it (`CanvasWorkerTransfer.displayPaced`). */
@@ -64,6 +70,7 @@ type ScummMessage =
 // ───────────────────────── boot ───────────────────────────────────────────────
 let runtime: ScummRuntime | null = null;
 let syncing = false;
+let liveSaves = false;
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
   const r = await fetch(url);
@@ -72,6 +79,10 @@ async function fetchBytes(url: string): Promise<Uint8Array> {
 }
 
 function syncSaves(done: (() => void) | null): void {
+  if (liveSaves) {
+    done?.();
+    return;
+  }
   if (!runtime || syncing) {
     done?.();
     return;
@@ -89,25 +100,39 @@ function syncSaves(done: (() => void) | null): void {
 }
 
 async function boot(msg: BootMessage): Promise<void> {
-  const host = await hostReady;
+  const host = await loadHost(msg.base);
+  const { workerFramePublisher } = await import(
+    new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
+  );
   const { base, args, games, dataFiles } = msg;
   // Live VFSFS mount for /vfs (#660): a classic worker can't static-import, so
   // dynamic-import the sync-VFS client and build it over the shared SAB. The
   // client blocks THIS worker on Atomics.wait while the host services the async
   // VFS — no bulk copy of the game folder.
-  const here = self.location.href;
+  const here = msg.base;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
+    import(new URL("sdk/system/kernel/futex.ts", here).href),
+    import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
+  const saveClient = msg.saveSab
+    ? new SyncVfsClient(msg.saveSab, { onGo: () => self.postMessage({ type: "save-go" }) })
+    : null;
+  liveSaves = saveClient !== null;
   // ScummVM is push-driven: it draws when the guest flushes and takes no frame
   // callbacks, so it only commits. Measured without this under the
   // html-in-canvas compositor: 13 frames drawn as the cursor moved, 0 shown.
+  let publish: (() => void) | null = null;
   const offscreen = host.canvas(
     msg.canvas,
-    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+    msg.displayPaced
+      ? () => {
+          publish?.();
+          self.postMessage({ type: "frame" });
+        }
+      : undefined,
   );
+  publish = workerFramePublisher(msg, "canvas", offscreen);
 
   // Fetch bundled game + /data support bytes up front so preRun writes them
   // synchronously into MEMFS.
@@ -123,7 +148,7 @@ async function boot(msg: BootMessage): Promise<void> {
   for (const name of dataFiles)
     dataBytes.push(await fetchBytes(base + "vendor/scummvm/data/" + name));
 
-  const createScummVMModule = host.loadModule(base);
+  const createScummVMModule = await host.loadModule(base);
   const config: ScummModuleConfig = {
     canvas: offscreen,
     arguments: args,
@@ -147,11 +172,11 @@ async function boot(msg: BootMessage): Promise<void> {
       // bulk-copied into MEMFS at boot.
       FS.mkdir("/vfs");
       FS.mount(createVfsFs(FS, client), {}, "/vfs");
-      // Persistent saves + config: IDBFS at /saves, restored before main runs.
+      // Browser saves use IDBFS. Native saves use the same live VFS seam as
+      // user games, so no IndexedDB emulation or mirror is needed.
       FS.mkdir("/saves");
-      FS.mount(FS.filesystems.IDBFS, {}, "/saves");
-      config.addRunDependency?.("scummvm-idbfs");
-      FS.syncfs(true, () => {
+      FS.mount(saveClient ? createVfsFs(FS, saveClient) : FS.filesystems.IDBFS, {}, "/saves");
+      const seedConfig = () => {
         if (!FS.analyzePath("/saves/scummvm.ini").exists) {
           FS.writeFile("/saves/scummvm.ini", msg.defaultIni || "[scummvm]\n");
         } else {
@@ -160,8 +185,15 @@ async function boot(msg: BootMessage): Promise<void> {
           const cleaned = ini.replace(/^fullscreen=true\n?/gm, "");
           if (cleaned !== ini) FS.writeFile("/saves/scummvm.ini", cleaned);
         }
-        config.removeRunDependency?.("scummvm-idbfs");
-      });
+      };
+      if (saveClient) seedConfig();
+      else {
+        config.addRunDependency?.("scummvm-idbfs");
+        FS.syncfs(true, () => {
+          seedConfig();
+          config.removeRunDependency?.("scummvm-idbfs");
+        });
+      }
     },
     print: (t) => self.postMessage({ type: "log", text: t }),
     printErr: (t) => self.postMessage({ type: "err", text: t }),
@@ -175,7 +207,7 @@ async function boot(msg: BootMessage): Promise<void> {
 
   runtime = await createScummVMModule(config);
   // Periodic save flush.
-  setInterval(() => syncSaves(null), 15000);
+  if (!liveSaves) setInterval(() => syncSaves(null), 15000);
   self.postMessage({ type: "ready" });
 }
 
@@ -194,6 +226,7 @@ self.onmessage = async (e: MessageEvent<ScummMessage>): Promise<void> => {
       break;
     case "input":
       try {
+        if (!hostReady) return;
         const host = await hostReady;
         host.dispatchInput(m);
       } catch (error) {
@@ -208,6 +241,7 @@ self.onmessage = async (e: MessageEvent<ScummMessage>): Promise<void> => {
       break;
     case "quit":
       try {
+        if (!hostReady) return;
         const host = await hostReady;
         host.stopAudio();
       } catch {}

@@ -123,6 +123,9 @@ export function createMachines(context: AppFactoryContext) {
   >();
   /** In-flight persist chains per VM — serialize autosave vs final flush. */
   const flushing = new Map<string, Promise<void>>();
+  /** A guest may receive both window-close and app-quit notifications. Its
+   * final save and worker destruction belong to one generation only. */
+  const finalizing = new Map<string, Promise<void>>();
   const autosaveTimers = new Map<string, ReturnType<typeof setInterval>>();
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Last non-empty overlay packed from the worker — written immediately on
@@ -162,12 +165,15 @@ export function createMachines(context: AppFactoryContext) {
       destroy?: boolean;
     },
   ): Promise<void> {
+    const final = finalizing.get(id);
+    if (final) return final;
     const prev = flushing.get(id) ?? Promise.resolve();
     const work = prev.then(
       () => persistVmBody(id, handle, opts),
       () => persistVmBody(id, handle, opts),
     );
     flushing.set(id, work);
+    if (opts.destroy) finalizing.set(id, work);
     void work.finally(() => {
       if (flushing.get(id) === work) flushing.delete(id);
     });
@@ -733,6 +739,11 @@ export function createMachines(context: AppFactoryContext) {
 
   async function bootVm(id: string | null): Promise<void> {
     if (!id || running.has(id)) return;
+    const previousFinalization = finalizing.get(id);
+    if (previousFinalization) {
+      await previousFinalization;
+      finalizing.delete(id);
+    }
     const vmId = id;
     const vms = await listVms();
     const found = vms.find((v) => v.id === vmId);
@@ -1112,11 +1123,9 @@ export function createMachines(context: AppFactoryContext) {
       onShow: () => refresh(),
       onQuit: (quittingView) => {
         quittingView.dispose();
-        // Force-quit / kill path. The registry does NOT await onQuit, so this
-        // is best-effort — kick off the same disk→snapshot→destroy chain used
-        // by Power Off / pagehide (serialize with any in-flight autosave) and
-        // hope the IDB writes land. Bare destroy-without-flush used to drop
-        // every guest write on Log Off / killApp.
+        // Force-quit / kill path. Return the disk→snapshot→destroy chain so
+        // the registry keeps storage bound until every guest has flushed and
+        // released its worker. The same chain runs on Power Off / pagehide.
         unbindPageHide?.();
         unbindPageHide = null;
         unsubReach();
@@ -1124,15 +1133,19 @@ export function createMachines(context: AppFactoryContext) {
           clearInterval(netPoll);
           netPoll = null;
         }
+        const saves: Promise<void>[] = [];
         for (const [id, { handle, lock: held }] of running) {
           stopAutosave(id);
-          void persistVm(id, handle?.(), {
-            mode: "final",
-            lock: held,
-            destroy: true,
-          });
+          saves.push(
+            persistVm(id, handle?.(), {
+              mode: "final",
+              lock: held,
+              destroy: true,
+            }),
+          );
         }
         running.clear();
+        return Promise.all(saves).then(() => {});
       },
     },
   );

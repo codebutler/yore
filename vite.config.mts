@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type HmrContext, type Plugin } from "vite";
 import { markDirectoryUrls, markTemplateUrls } from "./scripts/vite-directory-urls.mjs";
+import { transform as transpileClassicWorker } from "./vendor/sucrase/sucrase.mjs";
 
 const root = import.meta.dirname;
 // Per-module revision of every app-local module (absolute file path → stamp).
@@ -62,10 +63,21 @@ function appEntries(): Map<string, string> {
   return entries;
 }
 const rawRuntimeAssets = new Map([
+  ["/vendor/dosbox/js-dos.js", { file: "vendor/dosbox/js-dos.js", type: "text/javascript" }],
+  ["/vendor/dosbox/wdosbox.js", { file: "vendor/dosbox/wdosbox.js", type: "text/javascript" }],
+  [
+    "/vendor/dosbox/wdosbox.wasm.js",
+    { file: "vendor/dosbox/wdosbox.wasm.js", type: "application/wasm" },
+  ],
   [
     "/vendor/curl-wasi/cacert.pem",
     { file: "vendor/curl-wasi/cacert.pem", type: "application/x-pem-file" },
   ],
+]);
+const classicWorkers = new Set([
+  "/apps/dosbox/dosbox-worker.ts",
+  "/apps/scummvm/scummvm-worker.ts",
+  "/apps/tic80/tic80-worker.ts",
 ]);
 
 function yoreHmr(): Plugin {
@@ -85,6 +97,27 @@ function yoreHmr(): Plugin {
           res.setHeader("Content-Type", "text/javascript");
           res.setHeader("Cache-Control", "no-store");
           res.end(fs.readFileSync(path.join(root, "boot.js")));
+          return;
+        }
+
+        // These workers import classic Emscripten glue with importScripts().
+        // Vite's import analysis injects an ESM helper beside their dynamic
+        // adapter import; a classic Worker cannot parse that helper. Strip
+        // TypeScript exactly as the production service worker does, then let
+        // their dynamically imported adapters pass through Vite normally.
+        if (classicWorkers.has(pathname)) {
+          const source = fs.readFileSync(path.join(root, pathname.slice(1)), "utf8");
+          const code = transpileClassicWorker(source, {
+            transforms: ["typescript"],
+            filePath: pathname,
+          }).code;
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/javascript");
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+          res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+          res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          res.end(code);
           return;
         }
 

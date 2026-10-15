@@ -75,9 +75,7 @@ export function createDoomEngine(
         () => undefined,
         () => undefined,
       );
-      void (settled ?? Promise.resolve()).then(async () => {
-        await shutdownEngine();
-      });
+      return (settled ?? Promise.resolve()).then(() => shutdownEngine());
     },
   };
 }

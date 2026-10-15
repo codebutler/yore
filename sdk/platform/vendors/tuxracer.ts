@@ -162,7 +162,7 @@ export function createTuxRacerEngine(
       disposed = true;
       game?.stop();
       game = null;
-      void engineHost.teardown({
+      return engineHost.teardown({
         suppressErrorsMatching: "tuxracer.mjs",
         suppressErrorsMs: 2500,
       });

@@ -1716,12 +1716,16 @@ The steps cross between the test and the program as one program would:
   line, as Step Over would.
 - **Step Over** a driver call runs the code it reaches without stopping,
   unless a breakpoint there stops it.
-- In the program's code, Step Over, Into and Out work as in a Run. A step
-  past the end of the handler, or **Step Out** of it, goes back to the test
-  and stops on the line after the driver call.
+- In the program's code, Step Over, Into and Out work as in a Run. Whichever
+  step leaves the program's code — past the end of the handler, or **Step
+  Out** of it — goes back to the test and stops on the line after the
+  driver call, however the test got there (Step Into, Step Over, Step Out,
+  a breakpoint or Continue). When the call is inside a helper method of the
+  test file, that is the helper's next line.
 - **Continue** in the program continues the test too, up to its next
-  breakpoint.
-- **Break** stops the test at its next line, not the program.
+  breakpoint — one on the line after the driver call included.
+- **Break** stops the test at its next line, not the program; stepping and
+  continuing in the program meanwhile keep that stop.
 
 Run To Cursor and Set Next Statement are not available while a test is
 being debugged (Output says so). The time limits wait while anything is

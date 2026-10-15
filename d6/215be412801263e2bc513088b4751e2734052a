@@ -1,0 +1,52 @@
+apps/dosbox/engine.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 26,30,32
+apps/scummvm/engine.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 47-48,50
+apps/tic80/tic80-worker.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 7
+apps/doom/doom-worker.ts
+  s_d1ade63152e0e3::t_9648b43850010d 1
+  s_d1ade63152e0e3::t_e2dffa02bc7738 5-6
+  s_d1ade63152e0e3::t_73f8231019c3ca 25,66
+  s_d1ade63152e0e3::t_6d94538996d2de 2-4,7-11
+sdk/lib/emulator/internal/classic-mac-frame.test.ts
+  s_d1ade63152e0e3::t_4f8170c5ca332e 1-3,5-24,26-92,94-100,102-117,119-129
+  s_d1ade63152e0e3::t_bf4efad97cfd70 4,25,93,101,118
+apps/doom/engine.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 5,7
+apps/scummvm/scummvm-worker.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 7
+sdk/platform/vendors/doom-worker-host.ts
+  s_d1ade63152e0e3::t_73f8231019c3ca 6-9,12,15,21-23,25-28
+apps/tic80/engine.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 46,49,51
+sdk/lib/engine-worker.ts
+  s_d1ade63152e0e3::t_89e16e16b85d3b 1-9,11-35
+  s_d1ade63152e0e3::t_9648b43850010d 10
+apps/doom/doom-window.ts
+  s_d1ade63152e0e3::t_cccba476865491 287-288,292-293
+apps/dosbox/dosbox-worker.ts
+  s_d1ade63152e0e3::t_21fc762ce10465 6
+vendor/doom/doom.js
+  s_d1ade63152e0e3::t_a9c0c016ca9749 935-951
+vendor/doom/offthread-proxy.patch
+  s_d1ade63152e0e3::t_4cefb80d2afb96 2,15,18-32
+vendor/doom/SOURCE.md
+  s_d1ade63152e0e3::t_3caca8549ef731 32-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6215be412801263e2bc513088b4751e2734052a",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3279,6 +3279,20 @@ export class SkiaWidgetRenderer
     );
   }
 
+  /** Where a pointer sample is delivered: the nearest widget with a say in
+   *  the pointer stream. Besides a hover/press target that includes a drag
+   *  owner and a drag blocker, so the shared drag recognizer sees the same
+   *  owner, and the same `noDrag()` between it and the press, that the DOM
+   *  renderer's deepest-element target gives it. */
+  #pointerStreamTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
+    return (
+      path.find((id) => {
+        const { drag, dragBlock } = tree.scene.get(id).state.interactions;
+        return drag || dragBlock || this.#pointerTarget(tree, [id]) !== null;
+      }) ?? null
+    );
+  }
+
   #press(
     tree: SkiaTree,
     id: WidgetId,
@@ -4735,8 +4749,12 @@ export class SkiaWidgetRenderer
     );
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
-    const hit = this.#pointerTarget(tree, targetWidgets);
-    if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
+    const hit = this.#pointerStreamTarget(tree, targetWidgets);
+    if (
+      sample.type === "down" &&
+      tree.lastPress &&
+      this.#pointerTarget(tree, targetWidgets) !== tree.lastPress.id
+    )
       tree.lastPress = null;
     if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
       tree.inputs.observePointerPress(targetWidgets[0]);

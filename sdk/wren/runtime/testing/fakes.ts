@@ -31,7 +31,7 @@ import { HttpResponse } from "../../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../../gui/printer.ts";
 import { createTestRoomHub, type TestRoomHub } from "../test-rooms.ts";
 import { createTestMailbox, type TestMailbox } from "../test-mail.ts";
-import { createTestNostr } from "../test-nostr.ts";
+import { createTestNostrNetwork, type TestNostr } from "../test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
@@ -198,6 +198,18 @@ export interface FakeOptions {
   readonly strictHttp?: boolean;
 }
 
+/** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
+ *  and Sync, and Sharing. */
+export interface FakeHubs {
+  readonly network: TestRoomHub;
+  readonly mailbox: TestMailbox;
+  readonly nostr: TestNostr;
+  readonly chat: TestChatHub;
+  readonly sessions: TestSessionHub;
+  readonly shelf: TestShelf;
+  readonly sharing: TestSharing;
+}
+
 /** What `Fake.*` in a Wren test reads (FakeSet), and what the runner and
  *  the program host use besides. */
 export interface Fakes extends FakeSet {
@@ -211,8 +223,12 @@ export interface Fakes extends FakeSet {
   readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
   readonly printer: { pages(): readonly PrintedDocument[] };
   readonly timers: FakeTimerTable;
-  /** Fresh state, same bindings (between tests). The network, mail, chat,
-   *  session, shelf and sharing hubs are the caller's and are left alone. */
+  /** The networked services' fakes the bindings run on: the caller's when
+   *  given (FakeOptions), else made here. */
+  readonly hubs: FakeHubs;
+  /** Fresh state, same bindings (between tests). The network, mail, Nostr,
+   *  chat, session, shelf and sharing fakes made here are emptied too; one
+   *  the caller passed in is the caller's and is left alone. */
   reset(): void;
 }
 
@@ -222,6 +238,24 @@ const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
  *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
 export function createFakes(opts: FakeOptions = {}): Fakes {
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+
+  // ── The networked services ───────────────────────────────────────────────
+  // Kept, so a test can drive them and `reset` can empty them: the ones made
+  // here are this object's, a caller's are the caller's.
+  const owned: { reset(): void }[] = [];
+  const own = <T extends { reset(): void }>(given: T | undefined, make: () => T): T => {
+    if (given) return given;
+    const made = make();
+    owned.push(made);
+    return made;
+  };
+  const network = own(opts.network?.hub, createTestRoomHub);
+  const mailbox = own(opts.mailbox, () => createTestMailbox(card));
+  const nostr = own(undefined, () => createTestNostrNetwork(card.pubkey));
+  const chat = own(opts.chat, createTestChatHub);
+  const sessions = own(opts.sessions, createTestSessionHub);
+  const shelf = own(opts.shelf, createTestShelf);
+  const sharing = own(opts.sharing, () => createTestSharing());
 
   // ── Clock and timers ─────────────────────────────────────────────────────
   let nowMs = startInstant();
@@ -539,19 +573,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
     }),
-    (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
-    (opts.mailbox ?? createTestMailbox(card)).binding,
-    createTestNostr(card.pubkey),
-    (opts.chat ?? createTestChatHub()).user({
-      pubkey: card.pubkey,
-      screenName: card.screenName,
-    }),
-    (opts.sessions ?? createTestSessionHub()).user({
-      pubkey: card.pubkey,
-      screenName: card.screenName,
-    }),
-    ...(opts.shelf ?? createTestShelf()).bindings,
-    (opts.sharing ?? createTestSharing()).binding,
+    network.peer(opts.network?.peer ?? "me"),
+    mailbox.binding,
+    nostr.binding,
+    chat.user({ pubkey: card.pubkey, screenName: card.screenName }),
+    sessions.user({ pubkey: card.pubkey, screenName: card.screenName }),
+    ...shelf.bindings,
+    sharing.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {
       me: () => card,
@@ -590,6 +618,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     audio,
     printer: { pages: () => printed },
     timers,
+    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
     reset() {
       nowMs = startInstant();
       timerSerial = 0;
@@ -608,6 +637,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      for (const hub of owned) hub.reset();
     },
   };
 }

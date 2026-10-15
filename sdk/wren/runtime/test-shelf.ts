@@ -16,10 +16,13 @@ export interface TestShelf {
     ReturnType<typeof stub<typeof Packages>>,
     ReturnType<typeof stub<typeof Sync>>,
   ];
+  /** Puts the catalog and the synced folders back as they started (between
+   *  tests), in place: whoever holds `packages` or `shares` sees it. */
+  reset(): void;
 }
 
 export function createTestShelf(): TestShelf {
-  const packages: PackageInfo[] = [
+  const seedPackages: readonly PackageInfo[] = [
     {
       id: "omnia",
       title: "Omnia Reference",
@@ -34,7 +37,7 @@ export function createTestShelf(): TestShelf {
       running: false,
     },
   ];
-  const shares: SyncShare[] = [
+  const seedShares: readonly SyncShare[] = [
     {
       id: "share-1",
       name: "Recipes",
@@ -44,6 +47,8 @@ export function createTestShelf(): TestShelf {
       isOwner: true,
     },
   ];
+  const packages = seedPackages.map((p) => ({ ...p }));
+  const shares = seedShares.map((x) => ({ ...x }));
   const at = (id: string) => {
     const i = packages.findIndex((p) => p.id === id);
     if (i < 0) throw new Error(`Packages: no package "${id}".`);
@@ -56,6 +61,10 @@ export function createTestShelf(): TestShelf {
   return {
     packages,
     shares,
+    reset() {
+      packages.splice(0, packages.length, ...seedPackages.map((p) => ({ ...p })));
+      shares.splice(0, shares.length, ...seedShares.map((x) => ({ ...x })));
+    },
     bindings: [
       stub(Packages, {
         packages: () => packages.map((p) => ({ ...p })),

@@ -32,6 +32,9 @@ export interface TestRoomHub {
   /** Everything sent, in order: [room, channel, from, to (null: everyone),
    *  data] (a byte channel's data is its bytes' count). */
   readonly sent: [string, string, string, string | null, JsonValue][];
+  /** Empties every room and the record of what was sent (between tests):
+   *  the members that joined before, and their handlers, are gone. */
+  reset(): void;
 }
 
 export function createTestRoomHub(): TestRoomHub {
@@ -165,6 +168,10 @@ export function createTestRoomHub(): TestRoomHub {
 
   return {
     sent,
+    reset() {
+      rooms.clear();
+      sent.length = 0;
+    },
     peer(peerName) {
       return stub(Rooms, {
         join: ({ name, options }) =>

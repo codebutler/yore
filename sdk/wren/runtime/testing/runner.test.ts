@@ -927,6 +927,50 @@ Testie.test("A") {|it|
     expect(output.join("")).toBe("shown [hello]\nshown []\n");
   });
 
+  test("mail, rooms, chat, Nostr, the shelf and sharing start fresh each test of a file", async () => {
+    const { results } = await run(String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/mail" for Mail
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+import "system/nostr" for Nostr
+import "system/packages" for Packages
+import "system/sync" for Sync
+import "system/sharing" for Sharing
+var State = Fn.new {
+  return [
+    Mail.list("Drafts").count,
+    Rooms.join("lobby").peers(),
+    Chat.join("lounge").history().count,
+    Nostr.query([{"kinds": [1]}]).count,
+    Packages.packages()[0].state,
+    Sync.shares()[0].paused,
+    Sharing.computerName(),
+    Sharing.sharedFolders,
+    Sharing.fileSharing
+  ]
+}
+var Fresh = [0, [], 0, 0, "missing", false, "Ada's Desk", ["/Shared"], true]
+Testie.test("Hubs") {|it|
+  it.test("change everything") {
+    Expect.value(State.call()).toEqual(Fresh)
+    Mail.saveDraft({"subject": "left behind"})
+    Chat.join("lounge").send("hello")
+    Nostr.publish({"kind": 1, "content": "hi"})
+    Packages.install("omnia")
+    Sync.setSharePaused("share-1", true)
+    Sharing.setComputerName("Porch")
+    Sharing.shareFolder("/Home/Pictures")
+    Sharing.setFileSharing(false)
+  }
+  it.test("sees none of it") { Expect.value(State.call()).toEqual(Fresh) }
+}
+`);
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["change everything", "pass", undefined],
+      ["sees none of it", "pass", undefined],
+    ]);
+  });
+
   test("TestRun and Fake reach the test from its own VM only, never page-wide", async () => {
     const before = testingHost();
     // A page-wide provider (another embedder's) whose fakes are told apart by

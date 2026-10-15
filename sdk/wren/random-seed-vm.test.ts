@@ -60,4 +60,19 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     await vm.setRandomSeed(1);
     expect(await draw()).toBe(first);
   });
+
+  test("the streams are pinned: apps/wrench/help.md quotes these rolls", async () => {
+    for (const [randomSeed, rolls] of [
+      [1, "[1, 2, 6]"],
+      [42, "[4, 1, 5]"],
+    ] as const) {
+      const vm = await createTestVM({ thread, randomSeed });
+      vms.push(vm);
+      const source = `import "random" for Random
+var r = Random.new()
+System.print([r.int(1, 7), r.int(1, 7), r.int(1, 7)])`;
+      expect(await vm.interpret(source)).toBe(0);
+      expect(vm.output()).toBe(`${rolls}\n`);
+    }
+  });
 });

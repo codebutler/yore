@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `0c7498656d61670523ea913117392677d6606822` (2026-10-14).
+- **Vendored snapshot:** fork commit `1c4f6fffaea12267bf08dabb62a82aae62778b6f` (2026-10-14).
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.
@@ -268,6 +268,26 @@ and each verified with the fork's runner:
   (CR or CRLF paragraph breaks, the selection, UTF-16). mIRC's input box is a
   RichEdit20A read with them on Enter; a zero length made it beep and drop
   the line, so nothing typed into mIRC could be sent.
+
+- Child windows have one USER z-order. A new child is linked at the bottom of
+  its siblings (a maximized one, or a top-level window, at the top), as Wine's
+  CreateWindowEx does. SetWindowPos and BringWindowToTop move a child in both
+  the engine's ranks and the renderer's order, repaint what the move exposed,
+  refresh retained DCs' visible regions, and send WM_CHILDACTIVATE unless
+  SWP_NOACTIVATE. GetWindow (GW_CHILD/HWNDFIRST/LAST/NEXT/PREV) and
+  GetTopWindow walk that order instead of slot order.
+- MDI follows Wine's MDI_ChildActivate: the active child is the top sibling,
+  the old child hears WM_NCACTIVATE(FALSE) then WM_MDIACTIVATE, the new one
+  WM_NCACTIVATE(TRUE) then WM_MDIACTIVATE, and only the active child of an
+  active frame draws an active caption. A new MDI child is activated by
+  CreateWindowEx only if it was created visible; DefMDIChildProc activates
+  on WM_CHILDACTIVATE/WM_SETFOCUS, not WM_CREATE. mIRC creates its windows
+  hidden and marks one active on its WM_SETFOCUS; activating it during
+  creation made its later SetFocus a no-op, so mIRC kept treating the
+  previous window as active and its switchbar hid the wrong one.
+- A child that moves, resizes, hides or is destroyed repaints the siblings it
+  uncovers, frame included (RDW_FRAME | RDW_ALLCHILDREN). Restoring a
+  maximized MDI child used to leave the children behind it with no caption.
 
 ## The second upstream merge (`3ca2e641`)
 

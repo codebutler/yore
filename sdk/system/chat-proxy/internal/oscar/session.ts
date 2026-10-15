@@ -47,6 +47,7 @@ import {
   concatBytes,
 } from "./tlv.ts";
 import { mintCookie, takeCookie } from "./auth-store.ts";
+import { decodeOutgoingImText, encodeIncomingIm } from "./icbm.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 
 const enc = new TextEncoder();
@@ -134,21 +135,9 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       refreshNicks();
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = aimNick(entry?.screenName || fromScreen);
-      // SNAC 04,07 channel-msg-to-client
-      const nameBytes = enc.encode(from);
-      const msgBytes = enc.encode(text);
-      const body = concatBytes(
-        u16be(0), // channel
-        Uint8Array.of(nameBytes.length),
-        nameBytes,
-        u16be(0), // warning level
-        u16be(1), // tlv count
-        encodeTlv(
-          0x0002,
-          concatBytes(u16be(0x0001), u16be(msgBytes.length + 4), u16be(0), u16be(0), msgBytes),
-        ),
-      );
-      sendSnac(FG_ICBM, 0x0007, body);
+      // SNAC 04,07 channel-msg-to-client.
+      const cookie = crypto.getRandomValues(new Uint8Array(8));
+      sendSnac(FG_ICBM, 0x0007, encodeIncomingIm(from, text, cookie));
       dbg("→ IM from", from, text.slice(0, 40));
     },
     onChat(slug: string, fromPubkey: string, fromScreen: string, text: string) {
@@ -429,29 +418,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       const tlvs = decodeTlvs(payload.subarray(o));
       let text = "";
       const msgTlv = findTlv(tlvs, 0x0002) || findTlv(tlvs, 0x0005);
-      if (msgTlv && msgTlv.value.length >= 4) {
-        // simplified: strip IM fragment header if present
-        const v = msgTlv.value;
-        if (v.length > 4 && v[0] === 0 && v[1] === 1) {
-          // capability + lengths — find trailing text
-          text = dec.decode(v.subarray(Math.max(0, v.length - 200))).replace(/[^\x20-\x7e]/g, "");
-          // Better parse: look for charset blocks
-          let i = 2;
-          while (i + 4 <= v.length) {
-            const id = (v[i]! << 8) | v[i + 1]!;
-            const len = (v[i + 2]! << 8) | v[i + 3]!;
-            i += 4;
-            if (id === 0x0101 && i + len <= v.length) {
-              // charset(2)+subset(2)+text
-              text = dec.decode(v.subarray(i + 4, i + len));
-              break;
-            }
-            i += len;
-          }
-        } else {
-          text = dec.decode(v);
-        }
-      }
+      if (msgTlv) text = decodeOutgoingImText(msgTlv.value);
       text = text.trim();
       if (!text) return;
       refreshNicks();

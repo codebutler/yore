@@ -32,7 +32,7 @@ The missing piece was the shape of several rights replies. The proxy returned ba
 
 Protocol probes had shown that the proxy could accept a synthetic login. They did not check whether AIM would advance through rate negotiation, rights, SSI activation, and client-ready. The client itself made each stalled step observable. Keeping gated OSCAR frame logging in the proxy means the next compatibility problem can be located by the last request and reply, rather than by the appearance of a window alone.
 
-The same lesson applied to Wine: seeing the sign-on dialog was useful evidence, but the test was the buddy list populated from Buzz. That final screenshot is the narrow result established here. A separate conversation with another live Buzz peer is still a worthwhile follow-up test for the IM path.
+The same lesson applied to Wine: seeing the sign-on dialog was useful evidence, but the test was the buddy list populated from Buzz. At this point, messaging had not yet been exercised.
 
 ## The image hiding in a visible child
 
@@ -47,3 +47,11 @@ The fix in the Wine Assembly fork makes `IsWindowVisible` use the existing effec
 ![AIM sign-on after the visibility fix, showing the bundled blue running-man artwork](./assets/aim-through-the-gateway/sign-on-after.png)
 
 The buddy list's other grey area has a different cause. AIM's bundled ad component constructs HTTP image URLs for AOL's old ad service; its lower strip requests ticker data and reports that it cannot load it. The OSCAR proxy supplies messaging, not those defunct services. A blank ad slot is an honest result of running the original client today. The useful distinction is between a bundled image hidden by a Win32 bug and network content that no longer exists.
+
+## A conversation exposed two more packet mistakes
+
+The next live test opened a Buzz direct message to the signed-in AIM guest. Buzz recorded an outgoing "Hi", but AIM showed nothing. The bridge had correctly handed the message to the OSCAR socket; its `04/07` receive packet was malformed. It omitted the eight-byte conversation cookie, used channel zero instead of the normal IM channel one, and did not put the text in the ordered capabilities and text fragments. Byte-level tests now cover that envelope. With the corrected packet, the original AIM client opened an IM window and displayed "Eric: Hi".
+
+Replying from AIM proved the other direction reached Buzz, but Buzz initially displayed part of AIM's HTML wrapper along with the message. The proxy's old parser guessed at the end of the packet. It now walks the actual `05/01` and `01/01` fragments, decodes their charset, and removes AIM's formatting tags. A final live exchange displayed "Hi" in AIM and "Yo" in Buzz, with the same two messages visible in both windows. Local guest delivery also moves Buzz's outgoing message from sending to delivered.
+
+![Original AIM and Buzz windows showing a two-way Hi and Yo exchange](./assets/aim-through-the-gateway/two-way-im.png)

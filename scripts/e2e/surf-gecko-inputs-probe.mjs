@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Native input picker/font checks, using only the pinned agent-browser driver.
 // Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory]
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { hostAction } from "./gecko-probe-actions.mjs";
@@ -15,21 +15,7 @@ const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.met
 const cli = resolve("node_modules/.bin/agent-browser");
 const session = `gecko-inputs-eager-${process.pid}`;
 const report = { session, image: pointer.image, checks: [], errors: [] };
-const uploadReport = join(out, "upload-received.json");
-let uploadServer;
-let uploadPort = 0;
-if (mode === "directory") {
-  uploadServer = spawn(
-    process.execPath,
-    [new URL("./gecko-upload-endpoint.mjs", import.meta.url).pathname, uploadReport],
-    { stdio: ["ignore", "pipe", "pipe", "ipc"] },
-  );
-  uploadPort = await new Promise((resolve, reject) => {
-    uploadServer.once("message", ({ port }) => resolve(port));
-    uploadServer.once("error", reject);
-    uploadServer.once("exit", (code) => reject(new Error(`Upload endpoint exited: ${code}`)));
-  });
-}
+const uploadPort = 18959;
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -119,6 +105,7 @@ try {
     `(async()=>{const e=globalThis.geckoProbeEngine;return e?.canvas.isConnected && !!e.cmd && await e.evalChrome('document.title')==='Gecko picker probe'})()`,
     120000,
   );
+  const fixtureEngineUrl = guest("location.href");
   const corner = evaluate(
     `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const r=w.getBoundingClientRect();return {x:r.right-3,y:r.bottom-3}}node=node.getRootNode().host}})()`,
   );
@@ -268,6 +255,10 @@ try {
     );
 
     if (mode === "directory") {
+      evaluate(`import('/scripts/e2e/gecko-upload-guest-endpoint.mjs').then(m=>{
+        globalThis.uploadFixture=m.startUploadReceiver(${uploadPort});return true;
+      })`);
+      await until("!!globalThis.uploadFixture");
       clickGuest("#directory");
       await dialog("Type a path");
       hostClick("Icon view");
@@ -291,7 +282,7 @@ try {
       command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
       shot("folder-picker");
       hostClick("Upload");
-      await dialog("Confirm Folder Upload");
+      await dialog("Upload the folder");
       shot("folder-upload-confirmation");
       hostClick("Upload");
       await until(guestSource("selectedFiles.directory?.length===4"));
@@ -322,7 +313,8 @@ try {
       ].sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
       check(
         "folder upload preserves nested relative paths and bytes",
-        JSON.stringify(uploadedTree) === JSON.stringify(expectedTree),
+        JSON.stringify(uploadedTree.map((f) => [f.name, f.size, f.bytes, f.webkitRelativePath])) ===
+          JSON.stringify(expectedTree.map((f) => [f.name, f.size, f.bytes, f.webkitRelativePath])),
         uploadedTree,
       );
       formEvents("folder upload commits native trusted events", "directory");
@@ -344,9 +336,21 @@ try {
         guest("window.uploadResult") === "ok",
         guest("window.uploadResult"),
       );
-      const receivedTree = JSON.parse(readFileSync(uploadReport, "utf8")).sort((a, b) =>
-        a.name.localeCompare(b.name),
-      );
+      const receivedRequest = await until("globalThis.uploadFixture?.request");
+      const receivedType = receivedRequest.headers.match(/\r\ncontent-type:\s*([^\r\n]+)/i)?.[1];
+      const receivedForm = await new Request("http://localhost/upload", {
+        method: "POST",
+        headers: { "Content-Type": receivedType },
+        body: new Uint8Array(receivedRequest.body),
+      }).formData();
+      const receivedTree = (
+        await Promise.all(
+          receivedForm.getAll("directory").map(async (file) => ({
+            name: file.name,
+            bytes: [...new Uint8Array(await file.arrayBuffer())],
+          })),
+        )
+      ).sort((a, b) => a.name.localeCompare(b.name));
       const expectedPost = expectedTree
         .map(({ webkitRelativePath, bytes }) => ({ name: webkitRelativePath, bytes }))
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -439,7 +443,7 @@ try {
       }
     }
     if (mode === "directory") {
-      evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+      evaluate(`void geckoProbeEngine.load(${JSON.stringify(fixtureEngineUrl)});true`);
       await until(guestSource("document.title==='Gecko picker probe'"));
       clickGuest("#directory");
       await dialog("Type a path");
@@ -448,7 +452,7 @@ try {
       await dialog("Type a path", false);
       check("folder selection withdraws on navigation", true);
 
-      evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+      evaluate(`void geckoProbeEngine.load(${JSON.stringify(fixtureEngineUrl)});true`);
       await until(guestSource("document.title==='Gecko picker probe'"));
       clickGuest("#directory");
       await dialog("Type a path");
@@ -465,7 +469,11 @@ try {
 } catch (error) {
   report.errors.push(String(error.stack || error));
 } finally {
-  uploadServer?.kill();
+  if (mode === "directory") {
+    try {
+      evaluate("globalThis.uploadFixture?.close();true");
+    } catch {}
+  }
   try {
     writeFileSync(join(out, "console.txt"), command(["console"]));
   } catch {}

@@ -5704,6 +5704,19 @@ export class SkiaWidgetRenderer
     return null;
   }
 
+  /** Let a browser clipboard event start its write while a focused editor's
+   * selection is still queued behind asynchronous layout. */
+  deferFocusedEditorClipboard(
+    action: "copy" | "cut",
+    publish: (text: Promise<string>) => Promise<void>,
+  ): boolean {
+    return (
+      this.#focusedEditor()?.editor.deferClipboard(action, (text) =>
+        publish(text.then(prepareCopiedText)),
+      ) ?? false
+    );
+  }
+
   #focusedRichText() {
     for (const tree of this.#trees.values()) {
       if (

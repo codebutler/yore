@@ -96,6 +96,8 @@ test("a late CJK face replaces tofu and covers Han, kana, and Hangul", async () 
     expect(after).not.toBe(before);
     text.measure("中文かな한글", { family: "ui", size: 20 });
     expect(reported).toEqual([{ codePoint: 0x4eee, family: "ui" }]);
+    text.measure("😀", { family: "ui", size: 20 });
+    expect(reported.at(-1)).toEqual({ codePoint: 0x1f600, family: "ui" });
     expect(text.fontFamilies("ui").at(-1)).toBe("noto-cjk");
   } finally {
     text.dispose();

@@ -68,6 +68,28 @@ export class RetainedScene {
     return !this.#disposed && this.#nodes.has(id);
   }
 
+  /** Back-to-front sibling order shared by the Skia painter and hit testing.
+   * Equal levels retain document order, as positioned CSS siblings do. */
+  paintChildren(id: WidgetId): readonly WidgetId[] {
+    const children = this.get(id).children;
+    if (!children.some((child) => (this.get(child).state.layout.zIndex ?? 0) !== 0))
+      return children;
+    return children
+      .map((child, index) => ({ child, index, z: this.get(child).state.layout.zIndex ?? 0 }))
+      .sort((a, b) => a.z - b.z || a.index - b.index)
+      .map(({ child }) => child);
+  }
+
+  walkPaintOrder(visit: (node: SceneNode) => void): void {
+    this.#assertLive();
+    const traverse = (id: WidgetId) => {
+      const node = this.get(id);
+      visit(node);
+      for (const child of this.paintChildren(id)) traverse(child);
+    };
+    traverse(this.rootId);
+  }
+
   #assertLive(): void {
     if (this.#disposed) throw new Error("Scene is disposed");
   }

@@ -2238,7 +2238,7 @@ export class SkiaWidgetRenderer
         !roundedBoxContains(roundedBox(item.rect, item.paint, "padding"), local)
       )
         return;
-      for (const child of node.children) visit(child, local);
+      for (const child of tree.scene.paintChildren(id)) visit(child, local);
     };
     visit(tree.scene.rootId, { x, y });
     return found;

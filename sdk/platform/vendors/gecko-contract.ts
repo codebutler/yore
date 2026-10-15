@@ -106,7 +106,7 @@ export type GeckoPickerReply =
         readonly name: string;
         readonly type: string;
         readonly lastModified: number;
-        readonly blob: Blob;
+        readonly source: Blob | GeckoPickerReadSource;
       }[];
     }
   | {
@@ -114,10 +114,17 @@ export type GeckoPickerReply =
         readonly name: string;
         readonly files: readonly {
           readonly path: string;
-          readonly blob: Blob;
+          readonly source: Blob | GeckoPickerReadSource;
         }[];
       };
     };
+
+/** A mounted file source may read ranges without materializing its payload. */
+export interface GeckoPickerReadSource {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
 
 export interface GeckoSaveRequest {
   readonly name: string;

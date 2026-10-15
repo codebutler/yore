@@ -924,6 +924,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return bodyToBlob(rec);
   }
 
+  async function openReadSource(path: string) {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (backend?.fs.openReadSource) return backend.fs.openReadSource(subPathFor(backend, path));
+    return readBlob(path);
+  }
+
   // Read a named alternate stream from a record's `forks` bag (see the
   // header of user-fs.js — e.g. the classic Mac resource fork at
   // forks.rsrc). Returns the Blob, or null when the record has no such
@@ -1577,6 +1584,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     stat,
     read,
     readBlob,
+    openReadSource,
     readURL,
     readFork,
     isWritablePath,
@@ -1666,6 +1674,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     stat: live(vfs.stat),
     read: live(vfs.read),
     readBlob: live(vfs.readBlob),
+    openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
     isWritablePath: live(vfs.isWritablePath),

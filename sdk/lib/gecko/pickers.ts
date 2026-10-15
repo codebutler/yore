@@ -9,7 +9,8 @@ import {
   alertDialog,
   confirmDialog,
 } from "../../system/dialog.ts";
-import { list, readBlob, stat } from "../../system/files.ts";
+import { list, stat } from "../../system/files.ts";
+import { openReadSource } from "../../system/files/internal/open-read-source.ts";
 import { Color } from "../../std/color.ts";
 import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
@@ -74,7 +75,7 @@ export async function handlePicker(
       const files = await collectDirectoryUpload(
         path,
         list,
-        async (file) => readBlob(file.path!),
+        async (file) => openReadSource(file.path!),
         signal,
       );
       if (!files.length) throw new Error("The selected folder contains no files to upload.");
@@ -94,12 +95,12 @@ export async function handlePicker(
     const files = [];
     for (const path of selection) {
       if (signal.aborted) return null;
-      const [blob, entry] = await Promise.all([readBlob(path), stat(path)]);
+      const [source, entry] = await Promise.all([openReadSource(path), stat(path)]);
       files.push({
         name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
-        type: blob.type || entry?.mime || "",
+        type: (source instanceof Blob ? source.type : "") || entry?.mime || "",
         lastModified: entry?.modifiedAt ?? 0,
-        blob,
+        source,
       });
     }
     return signal.aborted ? null : { files };

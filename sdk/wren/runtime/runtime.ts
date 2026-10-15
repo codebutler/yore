@@ -387,6 +387,10 @@ export interface RunPause {
   readonly frames: readonly RunFrame[];
   /** The project's own top-level variables (modules' `var`s, classes). */
   readonly globals: readonly WrenDebugVariable[];
+  /** Under Debug Test, a stop in the program a test drives: the test that
+   *  waits on it ("ScoreTest: A › one"). It is the Call Stack's last row;
+   *  its own frames are not available while it waits inside a driver call. */
+  readonly waiting?: string;
 }
 
 /** The debugger, for the IDE. Every call is a no-op after the run ends. */

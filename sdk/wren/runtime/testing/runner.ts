@@ -28,10 +28,17 @@
 // different one fails its test. Both ride the result for review.
 //
 // With `debug`, each test VM carries the debugger (stop on errors on): a
-// breakpoint in the test file stops, as does a failing Expect, while the
-// project's code — library lines here — and the program VMs never stop. A
-// stopped test holds both time limits (the worker client holds the
-// watchdog's clock; the page backstop is cleared until resume).
+// breakpoint in the test file stops, as does a failing Expect. The project's
+// code is library lines in the test VM, so it never stops there; instead the
+// program VMs the tests boot run under the debugger too (program-host.ts's
+// `debug`), and a breakpoint in a form's or module's code, or an error it
+// does not catch, stops the program VM. At most one VM is ever stopped: the
+// program runs only while the test VM waits inside a driver call, and the
+// test VM runs only while the program is idle. So one stop at a time is
+// shown, and resume, evaluate and children go to whichever VM it is in. A
+// stop in either holds every time limit: the worker clients hold the
+// watchdogs' clocks (a stopped VM, and a VM parked in a host call, are not
+// computing), and the page backstop is cleared until resume.
 //
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
 // Nothing the program wrote (a failure message) is ever spliced into Wren
@@ -47,6 +54,7 @@ import type {
   WrenValueRef,
   WrenVM,
 } from "../../types.ts";
+import type { WrenDebugger } from "../../types.ts";
 import type { RunFrame, RunPause } from "../runtime.ts";
 import {
   preludeForms,
@@ -64,7 +72,7 @@ import type {
 import { testContextBindings } from "./context-bindings.ts";
 import { createFakes, DEFAULT_RANDOM_SEED, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
-import { startProgramHost, type ProgramHost } from "./program-host.ts";
+import { startProgramHost, type ProgramDebug, type ProgramHost } from "./program-host.ts";
 import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
 import { checkSnapshotName, matchSnapshot, type SnapshotStore } from "./snapshots.ts";
 import {
@@ -113,11 +121,12 @@ export interface RunTestsOptions {
   readonly methods?: Record<string, (arg: string) => unknown>;
   /** Called with each test VM and the file it runs, after it is made. */
   readonly onVM?: (vm: WrenVM, file: TestFile) => void;
-  /** Debug the run: each test VM carries the debugger. A breakpoint in a
-   *  test file stops there (the project's own code runs as library lines,
-   *  so its breakpoints do not), and so does an error nothing catches — a
-   *  failing Expect stops at its line before the test fails. While stopped
-   *  the time limits wait. Resume through `TestRunHandle.debug`. */
+  /** Debug the run: each test VM, and each program VM a test boots, carries
+   *  the debugger. A breakpoint in a test file, a form or a module stops
+   *  there, and so does an error nothing catches — a failing Expect, or an
+   *  error in the program's code (once continued, the driver call it failed
+   *  fails the test without stopping again). While stopped the time limits
+   *  wait. Resume through `TestRunHandle.debug`. */
   readonly debug?: TestDebugOptions;
   /** Called at once when another run holds the lock: this one starts when
    *  that one ends (or is stopped). */
@@ -139,27 +148,31 @@ export interface TestProblem {
 }
 
 export interface TestDebugOptions {
-  /** Breakpoint lines per test file id (other ids are ignored). */
+  /** Breakpoint lines per file id: test files, forms and modules. */
   readonly breakpoints: ReadonlyMap<string, readonly number[]>;
-  /** A test stopped: where, in the test file's own lines, and which file. */
-  onPause(pause: WrenDebugPause & { readonly file: string }): void;
+  /** A VM stopped, in its files' own lines: a test file (`testPause`), or a
+   *  form or module of the program the test drives (`waiting` then names
+   *  the test). */
+  onPause(pause: RunPause): void;
 }
 
-/** The debugger of a debugged run. Every call is a no-op when no test VM
- *  is stopped (or, for setBreakpoints, the breakpoints the next file gets). */
+/** The debugger of a debugged run. Every call is a no-op when no VM is
+ *  stopped (or, for setBreakpoints, the breakpoints later VMs get). Calls go
+ *  to whichever VM is stopped: the test's, or the program's it drives. */
 export interface TestRunDebug {
-  /** Continue or step. Only while stopped. */
+  /** Continue or step. Only while stopped. A step stays in the VM it is
+   *  in: one that runs off the end of a form's handler lets the test go on. */
   resume(action: WrenDebugAction): void;
   /** Stop the running test at its next line of the test file. False when
-   *  no test is running or one is already stopped. */
+   *  no test is running or a VM is already stopped. */
   breakNow(): boolean;
-  /** Replace the breakpoints, per test file id. */
+  /** Replace the breakpoints, per file id (test files, forms, modules). */
   setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
   /** Evaluate in a stopped frame (its index in the pause's frames). */
   evaluate(source: string, frame: number, expression?: boolean): Promise<WrenEvaluation>;
   children(ref: WrenValueRef): Promise<readonly WrenDebugVariable[]>;
-  /** The stop, while a test is stopped. */
-  paused(): (WrenDebugPause & { readonly file: string }) | null;
+  /** The stop, while a VM is stopped: the same object `onPause` heard. */
+  paused(): RunPause | null;
 }
 
 export interface TestRunHandle {
@@ -280,6 +293,15 @@ interface TestScope {
   readonly snapshots: readonly SnapshotEntry[];
   /** End the program it booted (or is booting); idempotent. */
   dispose(): Promise<void>;
+  /** Debug: the program's breakpoints changed (applied once it has booted). */
+  setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
+}
+
+/** A stopped VM (debug): what break mode shows, and where to resume it. */
+interface Stop {
+  readonly pause: RunPause;
+  readonly debugger: WrenDebugger;
+  readonly vm: "test" | "program";
 }
 
 export function runTests(opts: RunTestsOptions): TestRunHandle {
@@ -292,13 +314,18 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   let capturing: TestOutput | null = null;
   /** Ends the running interpret of the current file's VM (stop()). */
   let interruptCurrent: (() => void) | null = null;
-  // The debugger (opts.debug): the current file's VM and its stop. While a
-  // test is stopped, the page's backstop timer waits (the watchdog's clock
-  // is held by the worker client): `holdBackstop` clears it, `rearmBackstop`
-  // starts it again on resume.
+  // The debugger (opts.debug): the current file's VM and the stop, in the
+  // test VM or in the program it drives. While a VM is stopped, the page's
+  // backstop timer waits (the watchdogs' clocks are held by the worker
+  // clients): `holdBackstop` clears it, `rearmBackstop` starts it again on
+  // resume.
   const breakpoints = new Map(opts.debug?.breakpoints ?? []);
   let debugVM: { vm: WrenVM; file: string } | null = null;
-  let stoppedAt: (WrenDebugPause & { readonly file: string }) | null = null;
+  let stoppedAt: Stop | null = null;
+  /** A program error stop was resumed: its message. The driver call it
+   *  failed then fails in the test VM, whose error stop for it is passed
+   *  over (the sheet was already shown); any other stop forgets it. */
+  let continuedError: string | null = null;
   let holdBackstop: (() => void) | null = null;
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
@@ -478,10 +505,20 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ? {
             debug: {
               stopOnErrors: true,
-              onPause: (pause: WrenDebugPause) => {
-                holdBackstop?.();
-                stoppedAt = { ...pause, file: file.id };
-                if (!stopped) opts.debug?.onPause(stoppedAt);
+              onPause: (raw: WrenDebugPause) => {
+                const d = debugVM?.vm.debugger;
+                if (!d) return;
+                const swallowed = continuedError;
+                continuedError = null;
+                if (
+                  swallowed !== null &&
+                  raw.reason === "error" &&
+                  (raw.message ?? "").includes(swallowed)
+                ) {
+                  d.resume("continue");
+                  return;
+                }
+                enterStop({ pause: testPause(raw, file.id), debugger: d, vm: "test" });
               },
             },
           }
@@ -660,7 +697,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           ran = true;
           fakes.reset();
           const output = new TestOutput();
-          const scope = testScope(fakes, timeoutMs, output);
+          const scope = testScope(fakes, timeoutMs, output, `${file.name}: ${t.path.join(" › ")}`);
           active = scope;
           capturing = output;
           try {
@@ -798,13 +835,16 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  form is one driver (createFormDriver), so one TestForm handle. A
    *  program ends when a step leaves no form loaded and no window open: its timers
    *  stop at once (`endWhenClosed`), its host goes at the next boot. */
-  function testScope(fakes: Fakes, budgetMs: number, output: TestOutput): TestScope {
+  function testScope(fakes: Fakes, budgetMs: number, output: TestOutput, label: string): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
     // still booting too (its start rejects), so nothing it put in place —
     // its VM, its timer host, its window presenter — outlives the test.
     const lifetime = new AbortController();
     let booting: Promise<ProgramHost> | null = null;
     let disposing: Promise<void> | null = null;
+    /** Debug: the program's stop controls, once it has stopped (a stop in
+     *  its startup comes before `booting` settles). */
+    let control: ProgramDebug | null = null;
     const boot = (form?: string): Promise<ProgramHost> =>
       (booting ??= startProgramHost(opts.project, {
         fakes,
@@ -815,6 +855,24 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(form !== undefined ? { startup: { form } } : {}),
         endWhenClosed: true,
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
+        // Debug Test: the program stops at its own breakpoints and errors,
+        // while the test waits on it inside a driver call.
+        ...(opts.debug
+          ? {
+              debug: {
+                breakpoints: new Map(breakpoints),
+                onPause: (pause: RunPause, d: ProgramDebug) => {
+                  control = d;
+                  continuedError = null;
+                  enterStop({
+                    pause: { ...pause, waiting: label },
+                    debugger: d.debugger,
+                    vm: "program",
+                  });
+                },
+              },
+            }
+          : {}),
         write: (text) => {
           output.write("program", text);
           if (!stopped) opts.onOutput?.(text);
@@ -841,6 +899,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       if (!host.hasEnded()) return host;
       const gone = booting;
       booting = null;
+      control = null;
       await ended(gone);
       return null;
     };
@@ -896,6 +955,13 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     return {
       context,
       snapshots,
+      setBreakpoints(byUnit) {
+        control?.setBreakpoints(byUnit);
+        void booting?.then(
+          (host) => host.debug?.setBreakpoints(byUnit),
+          () => {},
+        );
+      },
       dispose() {
         lifetime.abort();
         // Ended either way: a running program is disposed by the abort, a
@@ -929,12 +995,24 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     return compile ? compile.line : null;
   }
 
+  /** A VM stopped (debug): the backstop waits, and the caller hears it. */
+  function enterStop(stop: Stop): void {
+    holdBackstop?.();
+    stoppedAt = stop;
+    if (!stopped) opts.debug?.onPause(stop.pause);
+  }
+
   const debug: TestRunDebug | null = opts.debug
     ? {
         resume(action) {
-          if (!stoppedAt || !debugVM) return;
+          const stop = stoppedAt;
+          if (!stop) return;
           stoppedAt = null;
-          debugVM.vm.debugger?.resume(action);
+          // The program's error unwinds now and fails the driver call: the
+          // test VM's own stop for that failure is not a second sheet.
+          if (stop.vm === "program" && stop.pause.reason === "error")
+            continuedError = stop.pause.message ?? "";
+          stop.debugger.resume(action);
           rearmBackstop?.();
         },
         breakNow() {
@@ -946,18 +1024,19 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           breakpoints.clear();
           for (const [unit, lines] of byUnit) breakpoints.set(unit, lines);
           if (debugVM) debugVM.vm.debugger?.setBreakpoints(breakpoints.get(debugVM.file) ?? []);
+          active?.setBreakpoints(new Map(breakpoints));
         },
         evaluate(source, frame, expression) {
-          const d = stoppedAt ? debugVM?.vm.debugger : undefined;
+          const d = stoppedAt?.debugger;
           return d
             ? d.evaluate(source, { frame, ...(expression !== undefined ? { expression } : {}) })
             : Promise.resolve({ ok: false, kind: "runtime", message: "No test is stopped." });
         },
         children(ref) {
-          const d = stoppedAt ? debugVM?.vm.debugger : undefined;
+          const d = stoppedAt?.debugger;
           return d ? d.children(ref) : Promise.resolve([]);
         },
-        paused: () => stoppedAt,
+        paused: () => stoppedAt?.pause ?? null,
       }
     : null;
 

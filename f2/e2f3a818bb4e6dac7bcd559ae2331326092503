@@ -1,0 +1,53 @@
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_04e43ce7759925 7332,7386-7391
+  s_6a0096c796d23b::t_8ccd506870569f 7392
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_c0b4a0d5ef1dcb 82-83
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_04e43ce7759925 203-214,277-280,290
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_04e43ce7759925 154-156,240-249
+  s_6a0096c796d23b::t_4a7d8b12f20ae4 250-251
+sdk/wren/generated/system/testing/FakeRandom.ts
+  s_6a0096c796d23b::t_04e43ce7759925 1-33
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_6204ddcca792ed 1721-1745,1747-1774,1777-1781
+  s_6a0096c796d23b::t_b0af734b05519d 1746,1775-1776
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_98adee800df130 381-382,1185
+  s_6a0096c796d23b::t_07dc322b953f65 962-964
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_c0b4a0d5ef1dcb 786,795,905-918,1353-1425
+  s_6a0096c796d23b::t_46ee68f6c4a177 1426
+sdk/wren/generated/system/testing/index.ts
+  s_6a0096c796d23b::t_04e43ce7759925 19,40,48,67
+apps/wrench/help.md
+  s_6a0096c796d23b::t_d56a0285b9d502 1556-1564,1593,1603-1605,1607,1609
+  s_6a0096c796d23b::t_c685add7e49ea6 1596
+  s_6a0096c796d23b::t_e76e1e0c90095c 1595,1610-1611
+  s_6a0096c796d23b::t_a893f99371cf3f 1555,1597-1598,1606,1608
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_07dc322b953f65 65,443-444,662-665
+sdk/wren/runtime/testing/fakes.test.ts
+  s_6a0096c796d23b::t_a893f99371cf3f 147-148,151
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_c0b4a0d5ef1dcb 64-67,214,588-589,599-604,608
+sdk/wren/generated/system/testing/Fake.ts
+  s_6a0096c796d23b::t_04e43ce7759925 13,64-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2e2f3a818bb4e6dac7bcd559ae2331326092503",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

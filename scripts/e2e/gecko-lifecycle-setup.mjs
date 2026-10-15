@@ -26,11 +26,12 @@
   globalThis.Worker = class extends NativeWorker {
     constructor(url, options) {
       super(url, options);
-      const row = { url: String(url), terminated: false };
+      const row = { url: String(url), terminated: false, terminatedAt: null };
       probe.workers.push(row);
       const terminate = this.terminate.bind(this);
       this.terminate = () => {
         row.terminated = true;
+        row.terminatedAt = performance.now();
         terminate();
       };
     }
@@ -120,6 +121,7 @@
     mod.Gecko.prototype.destroy = function (...args) {
       const row = probe.instances.find((r) => r.g === this);
       if (row) {
+        row.destroyStartedAt = performance.now();
         row.script ||=
           this.engineUrl ||
           this.mod?.mainScriptUrlOrBlob ||
@@ -129,7 +131,9 @@
         // current heap at teardown, not an earlier wrapper already collected.
         if (heap) row.heap = new WeakRef(heap);
       }
-      return destroy.apply(this, args);
+      const result = destroy.apply(this, args);
+      if (row) row.destroyReturnedAt = performance.now();
+      return result;
     };
   };
   const createURL = URL.createObjectURL.bind(URL),
@@ -157,6 +161,9 @@
     return {
       workers: workers.length,
       aliveWorkers: workers.filter((w) => !w.terminated).length,
+      lastWorkerTerminationAt: Math.max(0, ...workers.map((w) => w.terminatedAt || 0)),
+      destroyStartedAt: r.destroyStartedAt || null,
+      destroyReturnedAt: r.destroyReturnedAt || null,
       module: !!g.mod,
       startingModule: !!g.startingModule,
       scriptUrl: probe.urls.has(script),

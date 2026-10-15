@@ -1,0 +1,61 @@
+sdk/platform/native/webgl/worker-canvas.ts
+  s_d1ade63152e0e3::t_8e3bdcdf104039 52
+sdk/lib/tuxracer.ts
+  s_d1ade63152e0e3::t_54999b9e22d90a 19-21,26,160-162,177-185
+  s_d1ade63152e0e3::t_834e034e5a60c5 4,12,64-68,73-83,85-91,125
+  s_d1ade63152e0e3::t_e538d2a354e433 13,95-100
+sdk/platform/native/webgl/worker-surfaces.ts
+  s_d1ade63152e0e3::t_8e3bdcdf104039 45,65
+sdk/platform/native/webgl/worker-webgl.ts
+  s_d1ade63152e0e3::t_8e3bdcdf104039 61,76-77,81
+sdk/platform/native/webgl/webgl1.ts
+  s_d1ade63152e0e3::t_78e3dd69c9a38b 181-184,653-667,1048-1050,1094,1097,1147-1190,1327,1333-1334,1339,1371,1387,1424-1425,1462,2523,2528,2927-2952,2961-2962,2966,2968-2972
+sdk/platform/vendors/tuxracer-worker-host.ts
+  s_d1ade63152e0e3::t_a8031823668a6b 335-342
+  s_d1ade63152e0e3::t_34a3d8d6d4ae4f 47-48,360-361,363-364
+  s_d1ade63152e0e3::t_0f9c7af4a7d1c5 478-479
+  s_d1ade63152e0e3::t_54999b9e22d90a 45-46,102-103,354-359,362,365
+  s_d1ade63152e0e3::t_c71b9178253c19 11,181-183
+sdk/platform/vendors/kit-offscreen-canvas.test.ts
+  s_d1ade63152e0e3::t_70b93efbed62e7 66-71,74-82
+  s_d1ade63152e0e3::t_223000bd8f7160 72-73,83-101
+sdk/platform/native/webgl/drawing-buffer.ts
+  s_d1ade63152e0e3::t_8e3bdcdf104039 65-66,95-96
+sdk/platform/renderer/worker-surface-contract.ts
+  s_d1ade63152e0e3::t_8e3bdcdf104039 25-26,63-64
+sdk/platform/vendors/kit-offscreen-canvas.ts
+  s_d1ade63152e0e3::t_223000bd8f7160 47-54,78,137-160,164-176,186-193
+  s_d1ade63152e0e3::t_58fac80ffa2e60 60-77,79-106,177-178
+  s_d1ade63152e0e3::t_34a3d8d6d4ae4f 40-46
+sdk/platform/audio.ts
+  s_d1ade63152e0e3::t_d453a279fd4659 114-120,125,127-140,142-148,150
+sdk/platform/native/webgl/angle.mm
+  s_d1ade63152e0e3::t_a6590b2376be5d 72-73,219-222,226-227,240-242
+sdk/platform/native/webgl/webgl1.test.ts
+  s_d1ade63152e0e3::t_8bb4772d1599f6 25
+  s_d1ade63152e0e3::t_cca50bdfa8b9fe 83,943-972
+  s_d1ade63152e0e3::t_c1dd2688bb263f 973
+sdk/lib/tuxracer/internal/tuxracer-worker.ts
+  s_d1ade63152e0e3::t_54999b9e22d90a 19-20,27,29,41-42,45,56,61,63
+  s_d1ade63152e0e3::t_34a3d8d6d4ae4f 35
+sdk/lib/legacy-worker-input.ts
+  s_d1ade63152e0e3::t_e538d2a354e433 70-72,165,224-227
+sdk/lib/legacy-worker-input.test.ts
+  s_d1ade63152e0e3::t_3d3b76c8ce8280 118-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7228a5b4edfd18dd1de734f4bbab91e60a67f69d",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

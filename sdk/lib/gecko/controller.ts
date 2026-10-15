@@ -6,6 +6,7 @@
 
 import { listProxyDnsZones } from "../../system/vnet/internal/proxy/registry.ts";
 import { pushHandler } from "../../system/keyboard.ts";
+import { createScopeIndexLookup } from "./scope-catalogue.ts";
 import type { GeckoPromptReq } from "./chrome.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import type {
@@ -35,6 +36,10 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
     },
     connect: async (host, port, scopeIndex) =>
       (await import("../../system/vnet.ts")).hostConnect(host, port, scopeIndex),
+    async scopeCatalog() {
+      const { getHostScopes } = await import("../../system/vnet.ts");
+      return createScopeIndexLookup(getHostScopes);
+    },
     zones: () => listProxyDnsZones(),
     async warmGateway() {
       try {

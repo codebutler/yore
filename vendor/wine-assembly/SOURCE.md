@@ -317,6 +317,14 @@ Two fixes came out of checking the result:
 
 ## Known gaps
 
+- `WM_MDINEXT` (Ctrl+F6) still cycles MDI children in creation order. USER
+  cycles in z-order and sends the current child to the bottom.
+- A child moved below a sibling with `SetWindowPos(hwnd, hwndAfter, …)`
+  repaints only what it uncovered in its parent, not itself where it lands.
+- Uncovering a child now repaints every overlapping sibling in full, frame
+  included. That is USER's rule, but a program that swaps overlapping children
+  every frame (Half-Life's menu logos) repaints more than it did; watch for
+  flicker.
 - Notepad's edit control loses its initial focus during startup (upstream as
   well), so its caret appears only after the first click.
 - Resize in native decoration mode shows the Win98 outline until mouse-up,

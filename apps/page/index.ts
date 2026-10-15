@@ -145,10 +145,12 @@ export function create() {
           const bytes = await surface.exportPdf();
           return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
-        const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        if (format === "html")
+        if (format === "html") {
+          const { toHtmlDocument } = await import("./export.ts");
           return toHtmlDocument(entry.path, await surface.checkpointStandaloneHtml());
-        return toMarkdown(await surface.checkpointTree());
+        }
+        const { richTextToMarkdown } = await import("../../sdk/gui/rich-text-export.ts");
+        return richTextToMarkdown(await surface.checkpointTree());
       },
     },
     extraMenuItems: (win) => {

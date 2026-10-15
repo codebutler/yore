@@ -32,6 +32,12 @@ export type BackendFs = {
   stat(sub: string): Promise<object | null | undefined>;
   read?(sub: string): Promise<object>;
   readBlob?(sub: string): Promise<Blob>;
+  /** Range reader for mounted files whose readBlob would materialize all bytes. */
+  openReadSource?(sub: string): Promise<{
+    readonly size: number;
+    read(offset: number, length: number): Promise<Uint8Array>;
+    close(): Promise<void>;
+  }>;
   write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;

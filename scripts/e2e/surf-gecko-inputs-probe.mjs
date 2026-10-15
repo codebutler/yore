@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Native input picker/font checks, using only the pinned agent-browser driver.
-// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline]
+// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory]
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { hostAction } from "./gecko-probe-actions.mjs";
 const [base, pointerPath, output, mode] = process.argv.slice(2);
-if (!base || !pointerPath || !output) throw new Error("Expected BASE POINTER OUT [baseline]");
+if (!base || !pointerPath || !output)
+  throw new Error("Expected BASE POINTER OUT [baseline|directory]");
 const out = resolve(output);
 mkdirSync(out, { recursive: true });
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
@@ -15,16 +16,20 @@ const cli = resolve("node_modules/.bin/agent-browser");
 const session = `gecko-inputs-eager-${process.pid}`;
 const report = { session, image: pointer.image, checks: [], errors: [] };
 const uploadReport = join(out, "upload-received.json");
-const uploadServer = spawn(
-  process.execPath,
-  [new URL("./gecko-upload-endpoint.mjs", import.meta.url).pathname, uploadReport],
-  { stdio: ["ignore", "pipe", "pipe", "ipc"] },
-);
-const uploadPort = await new Promise((resolve, reject) => {
-  uploadServer.once("message", ({ port }) => resolve(port));
-  uploadServer.once("error", reject);
-  uploadServer.once("exit", (code) => reject(new Error(`Upload endpoint exited: ${code}`)));
-});
+let uploadServer;
+let uploadPort = 0;
+if (mode === "directory") {
+  uploadServer = spawn(
+    process.execPath,
+    [new URL("./gecko-upload-endpoint.mjs", import.meta.url).pathname, uploadReport],
+    { stdio: ["ignore", "pipe", "pipe", "ipc"] },
+  );
+  uploadPort = await new Promise((resolve, reject) => {
+    uploadServer.once("message", ({ port }) => resolve(port));
+    uploadServer.once("error", reject);
+    uploadServer.once("exit", (code) => reject(new Error(`Upload endpoint exited: ${code}`)));
+  });
+}
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -256,46 +261,57 @@ try {
       guest("document.querySelector('#multiple').files.length===2 && pickerEvents.at(-1).trusted"),
     );
 
-    clickGuest("#directory");
-    await dialog("Type a path");
-    hostClick("Icon view");
-    let snapshot = command(["snapshot", "-i"]);
-    let row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
-    let ref = row?.match(/ref=(e\d+)/)?.[1];
-    if (!ref) throw new Error("Missing fixture parent in folder picker");
-    command(["dblclick", `@${ref}`]);
-    await dialog("Upload tree");
-    hostClick("List view");
-    command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
-    shot("folder-picker");
-    hostClick("Choose");
-    await until(guestSource("selectedFiles.directory?.length===4"));
-    const uploadedTree =
-      guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
+    if (mode === "directory") {
+      clickGuest("#directory");
+      await dialog("Type a path");
+      hostClick("Icon view");
+      let snapshot = command(["snapshot", "-i"]);
+      let row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
+      let ref = row?.match(/ref=(e\d+)/)?.[1];
+      if (!ref) throw new Error("Missing fixture parent in folder picker");
+      command(["dblclick", `@${ref}`]);
+      await dialog("Upload tree");
+      hostClick("List view");
+      command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
+      shot("folder-picker");
+      hostClick("Choose");
+      await until(guestSource("selectedFiles.directory?.length===4"));
+      const uploadedTree =
+        guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
       name,size,bytes,webkitRelativePath
     })).sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))`);
-    const expectedTree = [
-      { name: "same.txt", size: 1, bytes: [65], webkitRelativePath: "Upload tree/same.txt" },
-      { name: "same.txt", size: 1, bytes: [66], webkitRelativePath: "Upload tree/nested/same.txt" },
-      { name: "empty.bin", size: 0, bytes: [], webkitRelativePath: "Upload tree/nested/empty.bin" },
-      {
-        name: "bytes.bin",
-        size: 4,
-        bytes: [0, 255, 128, 65],
-        webkitRelativePath: "Upload tree/日本語/bytes.bin",
-      },
-    ].sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
-    check(
-      "folder upload preserves nested relative paths and bytes",
-      JSON.stringify(uploadedTree) === JSON.stringify(expectedTree),
-      uploadedTree,
-    );
-    formEvents("folder upload commits native trusted events", "directory");
-    check(
-      "FormData contains all folder files",
-      guest("new FormData(document.querySelector('form')).getAll('directory').length") === 4,
-    );
-    guest(`(()=>{
+      const expectedTree = [
+        { name: "same.txt", size: 1, bytes: [65], webkitRelativePath: "Upload tree/same.txt" },
+        {
+          name: "same.txt",
+          size: 1,
+          bytes: [66],
+          webkitRelativePath: "Upload tree/nested/same.txt",
+        },
+        {
+          name: "empty.bin",
+          size: 0,
+          bytes: [],
+          webkitRelativePath: "Upload tree/nested/empty.bin",
+        },
+        {
+          name: "bytes.bin",
+          size: 4,
+          bytes: [0, 255, 128, 65],
+          webkitRelativePath: "Upload tree/日本語/bytes.bin",
+        },
+      ].sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+      check(
+        "folder upload preserves nested relative paths and bytes",
+        JSON.stringify(uploadedTree) === JSON.stringify(expectedTree),
+        uploadedTree,
+      );
+      formEvents("folder upload commits native trusted events", "directory");
+      check(
+        "FormData contains all folder files",
+        guest("new FormData(document.querySelector('form')).getAll('directory').length") === 4,
+      );
+      guest(`(()=>{
       window.uploadResult='pending';
       void fetch('http://127.0.0.1:${uploadPort}/upload',{
         method:'POST',body:new FormData(document.querySelector('form'))
@@ -303,31 +319,32 @@ try {
         .catch(error=>String(error)).then(result=>window.uploadResult=result);
       return true;
     })()`);
-    await until(guestSource("window.uploadResult!=='pending'"), 30000);
-    check(
-      "folder form POST succeeds",
-      guest("window.uploadResult") === "ok",
-      guest("window.uploadResult"),
-    );
-    const receivedTree = JSON.parse(readFileSync(uploadReport, "utf8")).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const expectedPost = expectedTree
-      .map(({ webkitRelativePath, bytes }) => ({ name: webkitRelativePath, bytes }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    check(
-      "multipart endpoint receives folder paths and exact bytes",
-      JSON.stringify(receivedTree) === JSON.stringify(expectedPost),
-      receivedTree,
-    );
-    clickGuest("#directory");
-    await dialog("Type a path");
-    hostClick("Cancel");
-    await until(guestSource("pickerEvents.some(e=>e.id==='directory'&&e.type==='cancel')"));
-    check(
-      "folder cancel preserves the previous FileList",
-      guest("document.querySelector('#directory').files.length===4"),
-    );
+      await until(guestSource("window.uploadResult!=='pending'"), 30000);
+      check(
+        "folder form POST succeeds",
+        guest("window.uploadResult") === "ok",
+        guest("window.uploadResult"),
+      );
+      const receivedTree = JSON.parse(readFileSync(uploadReport, "utf8")).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
+      const expectedPost = expectedTree
+        .map(({ webkitRelativePath, bytes }) => ({ name: webkitRelativePath, bytes }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      check(
+        "multipart endpoint receives folder paths and exact bytes",
+        JSON.stringify(receivedTree) === JSON.stringify(expectedPost),
+        receivedTree,
+      );
+      clickGuest("#directory");
+      await dialog("Type a path");
+      hostClick("Cancel");
+      await until(guestSource("pickerEvents.some(e=>e.id==='directory'&&e.type==='cancel')"));
+      check(
+        "folder cancel preserves the previous FileList",
+        guest("document.querySelector('#directory').files.length===4"),
+      );
+    }
 
     command(["set", "media", "dark"]);
     evaluate("document.documentElement.setAttribute('data-accent','purple');true");
@@ -380,38 +397,40 @@ try {
         sample.faces,
       );
     }
-    evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
-    await until(guestSource("document.title==='Gecko picker probe'"));
-    clickGuest("#directory");
-    await dialog("Type a path");
-    evaluate("void geckoProbeEngine.load('about:blank');true");
-    await until(guestSource("location.href==='about:blank'"));
-    await dialog("Type a path", false);
-    check("folder selection withdraws on navigation", true);
+    if (mode === "directory") {
+      evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+      await until(guestSource("document.title==='Gecko picker probe'"));
+      clickGuest("#directory");
+      await dialog("Type a path");
+      evaluate("void geckoProbeEngine.load('about:blank');true");
+      await until(guestSource("location.href==='about:blank'"));
+      await dialog("Type a path", false);
+      check("folder selection withdraws on navigation", true);
 
-    evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
-    await until(guestSource("document.title==='Gecko picker probe'"));
-    clickGuest("#directory");
-    await dialog("Type a path");
-    const closePosition = evaluate(
-      `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No Surf close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}node=node.getRootNode().host}throw Error('No Surf window')})()`,
-    );
-    command([
-      "mouse",
-      "move",
-      String(Math.round(closePosition.x)),
-      String(Math.round(closePosition.y)),
-    ]);
-    command(["mouse", "down"]);
-    command(["mouse", "up"]);
-    await until("!geckoProbeEngine.canvas.isConnected");
-    await dialog("Type a path", false);
-    check("closing Surf withdraws its folder selection", true);
+      evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+      await until(guestSource("document.title==='Gecko picker probe'"));
+      clickGuest("#directory");
+      await dialog("Type a path");
+      const closePosition = evaluate(
+        `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No Surf close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}node=node.getRootNode().host}throw Error('No Surf window')})()`,
+      );
+      command([
+        "mouse",
+        "move",
+        String(Math.round(closePosition.x)),
+        String(Math.round(closePosition.y)),
+      ]);
+      command(["mouse", "down"]);
+      command(["mouse", "up"]);
+      await until("!geckoProbeEngine.canvas.isConnected");
+      await dialog("Type a path", false);
+      check("closing Surf withdraws its folder selection", true);
+    }
   }
 } catch (error) {
   report.errors.push(String(error.stack || error));
 } finally {
-  uploadServer.kill();
+  uploadServer?.kill();
   try {
     writeFileSync(join(out, "console.txt"), command(["console"]));
   } catch {}

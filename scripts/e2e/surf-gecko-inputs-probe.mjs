@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Native input picker/font checks, using only the pinned agent-browser driver.
-// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory]
+// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory|stream]
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { hostAction } from "./gecko-probe-actions.mjs";
 const [base, pointerPath, output, mode] = process.argv.slice(2);
 if (!base || !pointerPath || !output)
-  throw new Error("Expected BASE POINTER OUT [baseline|directory]");
+  throw new Error("Expected BASE POINTER OUT [baseline|directory|stream]");
 const out = resolve(output);
 mkdirSync(out, { recursive: true });
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
@@ -122,7 +122,7 @@ try {
     `Array.from(document.querySelectorAll('input')).map(i=>({id:i.id,value:i.value,shadow:!!i.openOrClosedShadowRoot?.textContent}))`,
   );
   if (mode !== "baseline") {
-    if (mode !== "directory") {
+    if (mode !== "directory" && mode !== "stream") {
       clickGuest("#pick-date");
       await dialog('textbox "Date"');
       shot("date-picker");
@@ -199,6 +199,32 @@ try {
       return true;
     })()`);
     await until("uploadExpected?.length===3");
+    if (mode === "stream") {
+      evaluate(`(async()=>{
+        const f=await import('/sdk/system/files.ts');
+        const chunk=new Uint8Array(65536);
+        for(let i=0;i<chunk.length;i++)chunk[i]=(i*37+19)&255;
+        for(const [name,count] of [['short.bin',128],['large.bin',512]]) {
+          await f.writeBlob('/Home/Documents/Picker fixtures/'+name,
+            new Blob(Array(count).fill(chunk),{type:'application/octet-stream'}));
+        }
+        const module=geckoProbeEngine.mod;
+        if(typeof module?.geckoReadPickerChunk!=='function')throw Error('Missing streamed picker bridge');
+        const original=module.geckoReadPickerChunk;
+        globalThis.streamProbeStats={calls:0,maxReplyBytes:0,maxActive:0,active:0};
+        module.geckoReadPickerChunk=async request=>{
+          const stats=globalThis.streamProbeStats;
+          stats.calls++;stats.active++;stats.maxActive=Math.max(stats.maxActive,stats.active);
+          try {
+            const reply=await original(request);
+            stats.maxReplyBytes=Math.max(stats.maxReplyBytes,reply.value?.byteLength||0);
+            return reply;
+          } finally {stats.active--;}
+        };
+        return true;
+      })()`);
+      await until("!!globalThis.streamProbeStats", 60000);
+    }
     async function browseUploads() {
       await dialog("Type a path");
       hostClick("Icon view");
@@ -253,6 +279,66 @@ try {
       "file cancel preserves the previous FileList and emits trusted cancel",
       guest("document.querySelector('#multiple').files.length===2 && pickerEvents.at(-1).trusted"),
     );
+
+    if (mode === "stream") {
+      // Each file repeats the same 64 KiB block; compute the full expected digest
+      // without allocating a payload-sized verification buffer.
+      const expected = (count) => {
+        let value = 2166136261;
+        for (let block = 0; block < count; block++) {
+          for (let i = 0; i < 65536; i++)
+            value = Math.imul(value ^ ((i * 37 + 19) & 255), 16777619) >>> 0;
+        }
+        return value;
+      };
+      const measurements = [];
+      for (const [name, blocks] of [
+        ["short.bin", 128],
+        ["large.bin", 512],
+      ]) {
+        evaluate("Object.assign(streamProbeStats,{calls:0,maxReplyBytes:0,maxActive:0});true");
+        const before = evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0");
+        clickGuest("#large");
+        await browseUploads();
+        command(["find", "role", "cell", "click", "--name", name, "--exact"]);
+        hostClick("Choose");
+        await until(
+          guestSource(`selectedFiles.large?.[0]?.name===${JSON.stringify(name)}`),
+          120000,
+        );
+        const selected = guest("selectedFiles.large[0]");
+        const stats = evaluate("({...streamProbeStats})");
+        const after = evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0");
+        measurements.push({
+          name,
+          bytes: blocks * 65536,
+          selected,
+          stats,
+          wasmHeapBefore: before,
+          wasmHeapAfter: after,
+        });
+        check(
+          `${name} retains exact streamed bytes`,
+          selected.size === blocks * 65536 && selected.checksum === expected(blocks),
+          selected,
+        );
+        check(
+          `${name} crosses the bridge in bounded, serial chunks`,
+          stats.calls === blocks && stats.maxReplyBytes < 100000 && stats.maxActive === 1,
+          stats,
+        );
+      }
+      report.streamMeasurements = measurements;
+      check(
+        "bridge message size stays bounded as payload grows",
+        measurements[1].stats.maxReplyBytes <= measurements[0].stats.maxReplyBytes + 128,
+        measurements.map((m) => ({
+          bytes: m.bytes,
+          maxReplyBytes: m.stats.maxReplyBytes,
+          wasmHeapDelta: m.wasmHeapAfter - m.wasmHeapBefore,
+        })),
+      );
+    }
 
     if (mode === "directory") {
       evaluate(`import('/scripts/e2e/gecko-upload-guest-endpoint.mjs').then(m=>{
@@ -389,7 +475,7 @@ try {
       await dialog("Type a path", false);
     }
 
-    if (mode !== "directory") {
+    if (mode !== "directory" && mode !== "stream") {
       command(["set", "media", "dark"]);
       evaluate("document.documentElement.setAttribute('data-accent','purple');true");
       clickGuest("#pick-date");

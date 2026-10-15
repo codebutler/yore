@@ -1,0 +1,19 @@
+blog/2026-10-15-aim-through-the-gateway.md
+  s_df3ab6406c23bf::t_38a309afa7ab3c 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed62dc77d13d604446c753028b4d306fd978bbda",
+  "prompts": {},
+  "sessions": {
+    "s_df3ab6406c23bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13ff1-5130-7c50-9ca1-eb552af71e06",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

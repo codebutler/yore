@@ -34,6 +34,24 @@ const environment: SceneLayoutEnvironment = {
   }),
 };
 
+test("a paint transform can be added and cleared across layout flushes", () => {
+  const root = new Box().w(100).h(50);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform).toEqual([1, 0, 0, 1, 0, 0]);
+    scene.apply([{ type: "paint", id: root.id, changes: { transform: { scaleX: 2 } } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform.map((value) => value + 0)).toEqual([2, 0, 0, 2, -50, -25]);
+    scene.apply([{ type: "paint", id: root.id, changes: { transform: undefined } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform).toEqual([1, 0, 0, 1, 0, 0]);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("inline children of a plain block share a line", () => {
   const avatar = new Image().w(16).h(16).inlineFlex();
   const name = new Text("Pat:").style("inline");

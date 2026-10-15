@@ -1,0 +1,40 @@
+apps/crosshair/index.ts
+  s_e94526f07ce98a::t_1c450f262a44d8 20,28-30,52-59
+  s_e94526f07ce98a::t_82750369ff6c1d 60,62
+sdk/platform/renderer/dom/browser-input.ts
+  s_e94526f07ce98a::t_59030b8d1e54cc 86-137,172
+sdk/lib/toy-shell.ts
+  s_e94526f07ce98a::t_ed44320de2f4b8 63-64,230-236
+  s_e94526f07ce98a::t_88f54a198618d3 238-240
+sdk/system/screen.ts
+  s_e94526f07ce98a::t_f532f54319ae45 133-134
+apps/hud-grid/index.ts
+  s_e94526f07ce98a::t_1c450f262a44d8 11,34-42
+sdk/platform/renderer/dom/browser-input.test.ts
+  s_e94526f07ce98a::t_c932eb7273c9e4 14,64,87
+  s_e94526f07ce98a::t_3387fbf9d78bde 84-86,88-108
+docs/wren/SIGNATURES.md
+  s_e94526f07ce98a::t_bb8a84651db0bf 6967
+docs/wren/declarations/system/screen.wren
+  s_e94526f07ce98a::t_5e23a30e7410ab 64-66
+sdk/wren/generated/system/screen/ScreenPointerEvent.ts
+  s_e94526f07ce98a::t_b5349135657075 13,28
+sdk/platform/input-contract.ts
+  s_e94526f07ce98a::t_7b0124492764b2 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f127a737b27bebace4268724a6cd291601941d2",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

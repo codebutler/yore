@@ -9,17 +9,17 @@ import {
   alertDialog,
   confirmDialog,
 } from "../../system/dialog.ts";
-import { list, readBlob, stat } from "../../system/files.ts";
+import { list, stat } from "../../system/files.ts";
+import { openReadSource } from "../../system/files/internal/open-read-source.ts";
 import { Color } from "../../std/color.ts";
 import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
-import { blobBase64 } from "../../platform/files.ts";
 import type {
   GeckoPickerReply,
   GeckoPickerRequest,
 } from "../../platform/vendors/gecko-contract.ts";
-import { collectDirectoryUpload } from "./directory-upload.ts";
+import { closePickerSources, collectDirectoryUpload } from "./directory-upload.ts";
 
 export async function handlePicker(
   request: GeckoPickerRequest,
@@ -75,11 +75,15 @@ export async function handlePicker(
       const files = await collectDirectoryUpload(
         path,
         list,
-        async (file, abort) => blobBase64(await readBlob(file.path!), abort),
+        async (file) => openReadSource(file.path!),
         signal,
       );
+      if (signal.aborted) {
+        await closePickerSources(files.map((file) => file.source));
+        return null;
+      }
       if (!files.length) throw new Error("The selected folder contains no files to upload.");
-      return signal.aborted ? null : { directory: { name: entry.name, files } };
+      return { directory: { name: entry.name, files } };
     }
     const options = {
       title: request.title || "Choose File",
@@ -93,17 +97,25 @@ export async function handlePicker(
       : await openFileDialog(options).then((path) => (path ? [path] : null));
     if (!selection || signal.aborted) return null;
     const files = [];
-    for (const path of selection) {
+    let handedOff = false;
+    try {
+      for (const path of selection) {
+        if (signal.aborted) return null;
+        const entry = await stat(path);
+        const source = await openReadSource(path);
+        files.push({
+          name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
+          type: (source instanceof Blob ? source.type : "") || entry?.mime || "",
+          lastModified: entry?.modifiedAt ?? 0,
+          source,
+        });
+      }
       if (signal.aborted) return null;
-      const [blob, entry] = await Promise.all([readBlob(path), stat(path)]);
-      files.push({
-        name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
-        type: blob.type || entry?.mime || "",
-        lastModified: entry?.modifiedAt ?? 0,
-        base64: await blobBase64(blob, signal),
-      });
+      handedOff = true;
+      return { files };
+    } finally {
+      if (!handedOff) await closePickerSources(files.map((file) => file.source));
     }
-    return signal.aborted ? null : { files };
   } catch (error) {
     if (!signal.aborted)
       await alertDialog(

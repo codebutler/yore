@@ -481,7 +481,40 @@ shows the folder picker missing before this change. Screenshots record the
 
 Navigation and engine destruction abort outstanding requests. Blob reading and
 upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a
-worker. Uploads are currently buffered in full rather than streamed.
+worker. The folder image above buffers complete files; the follow-up below
+streams them.
+
+### Bounded picker upload candidate
+
+The [streaming wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/38692213324)
+uses commit `f68ec26c5974d1043f3e1e8aad54382dfd6817d1`, preserved by
+[fork PR #12](https://github.com/codebutler/firefox-wasm/pull/12). Its locally
+packaged [candidate pointer](candidate-56295b9.json) identifies a 74,514,432-byte
+ISO with SHA-256 `56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503`.
+The downloaded Linux artifact passed provenance checks before packaging. This
+candidate is not the live channel image.
+
+The host now holds selected Blobs or mounted-file range readers. Gecko requests
+one 64 KiB chunk at a time; a picker worker encodes it, and Gecko writes it to
+private OPFS staging before asking for the next chunk. A mounted 9P file uses a
+range reader rather than an eager whole-file read. Errors, navigation, and owner
+disposal close the picker session and its sources. Native file and form behavior
+remains Gecko-owned.
+
+The pinned agent-browser [stream report](candidate-56295b9-stream.json) passes
+14/14 checks. Deterministic 8 MiB and 32 MiB files retained exact streamed
+checksums; their 128 and 512 serial requests both peaked at 87,395 encoded
+reply bytes, with one request in flight. In this run, the Wasm heap grew
+103,809,024 bytes for each selection, rather than in proportion to the payload.
+This measures the Wasm heap and bridge messages, not the whole browser process.
+An injected third-chunk failure preserved the previous `FileList`; closing Surf
+during a delayed 8 MiB upload stopped after nine of 128 chunks. The exact image
+also passed [16 directory and prior picker checks](candidate-56295b9-directory.json),
+including consent, multipart byte/path verification, cancellation, navigation,
+close, and owning-window themes. Screenshots show the
+[folder confirmation](candidate-56295b9-folder-confirmation.png),
+[dark purple](candidate-56295b9-folder-dark-purple.png), and
+[light blue](candidate-56295b9-folder-light-blue.png) picker.
 
 The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
 by source revision and SHA-256. Full CJK complements the Japanese

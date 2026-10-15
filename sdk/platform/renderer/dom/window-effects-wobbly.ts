@@ -18,8 +18,9 @@
 // keeps writing left/top on the host as usual, so hit-testing, snapping,
 // clamping and cluster docking are all unaffected. The wobble is purely the
 // picture. That also means the rect has to be re-read from the authored styles
-// each frame (the handle's `styleRect()`): a skipped host stops getting paint,
-// and its hit-test transform — hence `getBoundingClientRect` — goes stale.
+// each frame (the handle's `styleRect()`): a skipped host's hit-test transform
+// — hence `getBoundingClientRect` — only moves when the screen composite next
+// runs (it draws an interactive skip invisibly for exactly that), so it can lag.
 
 import { windowHandle } from "./window.ts";
 import { windowEffectsCompositor } from "./compositor.ts";
@@ -428,8 +429,8 @@ function frame(run: WobbleRun, now: number) {
   const dt = Math.min(200, Math.max(0, now - run.last)) / compositor.animationDuration(1);
   run.last = now;
 
-  // A skipped host stops getting paint, so its hit-test transform — hence
-  // `getBoundingClientRect` — goes stale: read the authored rect instead.
+  // A skipped host's hit-test transform — hence `getBoundingClientRect` —
+  // can lag the drag by a composite: read the authored rect instead.
   for (const m of run.members) m.rect = m.win.styleRect();
   const rect = unionRect(run.members);
   const moved = rect.width > 0 && rect.height > 0 && !sameRect(rect, run.model.rect);

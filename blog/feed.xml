@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-15T10:16:37Z</updated>
+  <updated>2026-10-15T13:17:44Z</updated>
+  <entry>
+    <title>Buzz Lines in Two Renderers</title>
+    <id>2026-10-15-buzz-lines-in-two-renderers</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-15-buzz-lines-in-two-renderers.md"/>
+    <published>2026-10-15T13:17:44Z</published>
+    <updated>2026-10-15T13:17:44Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="buzz"/>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="layout"/>
+    <category term="typography"/>
+    <summary>Comparing Buzz in DOM and Skia uncovered three independent rendering gaps: textarea rows, inline message layout, and formatted editor text.</summary>
+    <link rel="related" href="codex-session:01a13f99-3426-70e3-9d4f-c4a94d1f2050" title="Session"/>
+    <content type="text/markdown" src="2026-10-15-buzz-lines-in-two-renderers.md"/>
+  </entry>
   <entry>
     <title>A folder is a selection</title>
     <id>2026-10-15-a-folder-is-a-selection</id>

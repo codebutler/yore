@@ -3565,6 +3565,14 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.receiveHtml(action.html) },
       };
+    case "receive-tree":
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.receiveTree(action.root, action.adoptEquivalentStructure),
+        },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };

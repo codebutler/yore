@@ -268,6 +268,26 @@ test("tree loading routes the structural document and awaits its HTML baseline",
     id: editor.id,
     action: { type: "load-tree", root },
   });
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.resolve("<p>remote</p>") },
+  });
+  expect(await editor.receiveTree(root)).toBe("<p>remote</p>");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "receive-tree", root },
+  });
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.resolve("<p>remote</p>") },
+  });
+  expect(await editor.receiveTree(root, { adoptEquivalentStructure: true })).toBe("<p>remote</p>");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "receive-tree", root, adoptEquivalentStructure: true },
+  });
 });
 
 test("editability can be configured before the editor is mounted", () => {

@@ -43,10 +43,10 @@ export const runObjects = () => measure(PAGE_OBJECTS_FIXTURE, [], 600);
 // scheme (`set media light`); docs/repros/page-exports.browser.json.
 export async function runExports() {
   const { page } = await prepareExports();
-  const { toMarkdown } = await import("/apps/page/export.ts");
+  const { richTextToMarkdown } = await import("/sdk/gui/rich-text-export.ts");
   const { toRichTextBlocks } = await import("/sdk/gui/internal/document-blocks.ts");
   return {
-    markdown: toMarkdown(await page.surface.checkpointTree()),
+    markdown: richTextToMarkdown(await page.surface.checkpointTree()),
     blocks: toRichTextBlocks(page.surface.getDocument().blocks),
     standalone: await page.surface.checkpointStandaloneHtml(),
   };

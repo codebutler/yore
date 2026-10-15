@@ -417,9 +417,9 @@ gpu(
       // docs/repros/page-exports.browser.json: Chromium 153, browser Page in
       // the light scheme (docs/repros/page-blocks.mjs `runExports`).
       const browser = (await import("../../docs/repros/page-exports.browser.json")).default;
-      const { toMarkdown } = await import("../../apps/page/export.ts");
+      const { richTextToMarkdown } = await import("../../sdk/gui/rich-text-export.ts");
       const { toRichTextBlocks } = await import("../../sdk/gui/internal/document-blocks.ts");
-      expect(toMarkdown(await page.surface.checkpointTree())).toBe(browser.markdown);
+      expect(richTextToMarkdown(await page.surface.checkpointTree())).toBe(browser.markdown);
       expect(
         JSON.parse(JSON.stringify(toRichTextBlocks(page.surface.getDocument().blocks))),
       ).toEqual(browser.blocks);

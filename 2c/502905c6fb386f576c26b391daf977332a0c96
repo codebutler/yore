@@ -1,0 +1,32 @@
+apps/buzz/scripts/runtime.ts
+  s_6cad1a660c4786::t_957385ee801c96 330
+apps/buzz/scripts/console.ts
+  s_6cad1a660c4786::t_1e9c5f7e5a6523 106,209-214
+  s_6cad1a660c4786::t_957385ee801c96 15-16,19,27,41-58,61-62,81-82,99,108,119,126,133,136,158,161-162,196-197,205-208,215,218,231
+  s_6cad1a660c4786::t_6b2028205d6e0e 14,59-60,84
+apps/buzz/scripts/console-view.ts
+  s_6cad1a660c4786::t_8aafe6db6950f6 1-2,7,10,12,15,20,27,37-38,40-53,55,61,63,65,67-81,85,106-118
+  s_6cad1a660c4786::t_1e9c5f7e5a6523 102-104
+apps/buzz/scripts/console-view.test.ts
+  s_6cad1a660c4786::t_1e9c5f7e5a6523 20
+  s_6cad1a660c4786::t_a89044d09046eb 17
+  s_6cad1a660c4786::t_7329429748d5ee 3,24,29,31-33,38
+blog/2026-10-15-one-vm-at-a-time.md
+  s_6cad1a660c4786::t_82a5f3b4b32aa9 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c502905c6fb386f576c26b391daf977332a0c96",
+  "prompts": {},
+  "sessions": {
+    "s_6cad1a660c4786": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d72-799d-7593-95ad-6993e9d15f65",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

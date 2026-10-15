@@ -288,9 +288,11 @@ lookup; `click-sequence.ts` holds the 500 ms / 4 px thresholds,
 Callers keep their own counting (an editor cycles 1-2-3; a press counts up per
 widget and pointer). The DOM document title's 400 ms double-click is the
 browser frame's own gesture and stays.
-**Still open:** a DOM `onWordDoubleClick` on text that is not `selectable()`
-reports nothing (the point lookup cannot see into the window's shadow root and
-there is no selection to fall back on); Skia reports the word.
+**Shadow-root lookup follow-up (2026-10-15):** DOM now passes the double-click
+event's composed shadow roots to `caretPositionFromPoint`, then uses the same
+`wordAround` helper. A nonselectable text fixture that previously returned no
+word now resolves it without a selection; older browsers retain the range and
+selection fallbacks. Omnia's article is selectable in its default state.
 
 ### B9. Glyph layout and badges
 DOM uses CSS custom properties and pseudo-elements

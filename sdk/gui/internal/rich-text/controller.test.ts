@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { RichEditingController } from "./controller.ts";
 import { RichEditingWorker } from "./worker-client.ts";
+import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
+import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -9,6 +11,30 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+test("controller tree load waits for worker admission and host presentation", async () => {
+  const installed: string[] = [];
+  const controller = new RichEditingController(
+    () => false,
+    async (value) => () => {
+      installed.push(value.root.childNodes[0]?.tagName ?? "empty");
+    },
+  );
+  try {
+    await controller.open("<p>old</p>");
+    const root = parseRichHtml(
+      "<h1>New</h1>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    const loaded = await controller.loadTree(root);
+    expect(loaded.current.root).toEqual(root);
+    expect(loaded.current.source).toBe("<h1>New</h1>");
+    expect(controller.presented).toBe(loaded);
+    expect(installed).toEqual(["P", "H1"]);
+  } finally {
+    await controller.dispose();
+  }
+});
 
 test("host refresh preserves revision and history and orders later input behind geometry", async () => {
   const entered = deferred<void>(),

@@ -6,7 +6,10 @@ import type {
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
-import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
+import type {
+  RichTextTreeNode,
+  RichTextTreePresentation,
+} from "../../../platform/renderer/rich-text-contract.ts";
 import { RichEditingWorker } from "./worker-client.ts";
 import type {
   RichEditingCommand,
@@ -85,6 +88,21 @@ export class RichEditingController {
           session: this.session,
           baseRevision: this.#current.state.revision,
           command: { type: "load-document", source },
+        },
+        true,
+      );
+    });
+  }
+
+  /** Structural replacement shares load's ordered worker and presentation boundary. */
+  loadTree(root: RichTextTreeNode): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => {
+      if (!this.#current) throw new Error("Rich load requires a presented document");
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: this.#current.state.revision,
+          command: { type: "load-tree", root },
         },
         true,
       );

@@ -53,7 +53,9 @@ export interface LegacyWorkerInputCanvas {
   capturePointer(id: number): unknown;
   onPointer(handler: (event: PointerInput) => void): unknown;
   onWheel(handler: (event: WheelInput) => { readonly type: "prevent-default" } | void): unknown;
-  onKeyStroke(handler: (event: KeyInput) => { readonly type: "prevent-default" } | void): unknown;
+  onKeyStroke(
+    handler: (event: KeyInput) => { readonly type: "prevent-default" | "consume" } | void,
+  ): unknown;
   onBlur(handler: () => void): unknown;
 }
 
@@ -203,7 +205,10 @@ export function bindLegacyWorkerInput(
     if (key.kind === "down") keys.set(key.code, key);
     else keys.delete(key.code);
     sendKey(key, key.kind === "down" ? "keydown" : "keyup");
-    return { type: "prevent-default" };
+    // The guest owns the keyboard while it has focus: F-keys, Escape and
+    // plain chords are its controls, not desktop shortcuts. The platform
+    // modifier (Command) stays the desktop's.
+    return key.meta ? { type: "prevent-default" } : { type: "consume" };
   });
   canvas.onBlur(clearHeld);
   return () => {

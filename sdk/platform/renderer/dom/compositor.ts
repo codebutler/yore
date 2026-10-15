@@ -433,7 +433,10 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   // the screen composite is wallpaper where windows and the taskbar host
   // should be (measured: drawElementImage succeeds, getImageData is still
   // the previous child).
-  if (el instanceof HTMLCanvasElement && el.width && el.height) ctx.drawImage(el, x * dpr, y * dpr);
+  // An invisible draw (an interactive skip — see paintScreenHost) only wants
+  // the hit-test matrix: skip the full-window blit.
+  if (el instanceof HTMLCanvasElement && el.width && el.height && ctx.globalAlpha > 0)
+    ctx.drawImage(el, x * dpr, y * dpr);
   dbg3("drawChild", el.tagName, winId(el as HTMLElement), String(t));
   if (t && el instanceof HTMLElement) {
     // drawElementImage's matrix is authored for transform-origin (0,0).

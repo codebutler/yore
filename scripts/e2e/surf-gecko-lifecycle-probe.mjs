@@ -28,7 +28,7 @@ const report = {
 };
 function stage(name) {
   const detail = evaluate(
-    "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState})",
+    "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState,importEvents:globalThis.lifecycleProbe?.importEvents||[]})",
   );
   console.log(JSON.stringify({ stage: name, ...detail }));
 }
@@ -194,6 +194,7 @@ try {
   stage("before open");
   openSurf();
   stage("after open");
+  report.importEvents = evaluate("lifecycleProbe.importEvents");
   await opened(0);
   command(["screenshot", join(out, "open.png")]);
   command(["screenshot", ".yore-window[app=surf]", join(out, "open-window.png")]);
@@ -202,6 +203,8 @@ try {
   await pause(1000);
   if (mode === "baseline") {
     report.baseline = { before, after: state(0) };
+  } else if (mode === "single") {
+    await cleaned(0);
   } else {
     await cleaned(0);
     for (let i = 1; i <= 2; i++) {

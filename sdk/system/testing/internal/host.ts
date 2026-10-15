@@ -40,7 +40,13 @@ export interface FormDriver {
   press(key: string, modifiers?: DriverModifiers): Promise<void>;
   select(name: string, value: string): Promise<void>;
   drag(from: string, to: string): Promise<void>;
-  pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  pointer(
+    name: string,
+    phase: "down" | "move" | "up",
+    x: number,
+    y: number,
+    button?: "left" | "right" | "middle",
+  ): Promise<void>;
   /** One frame of the named Canvas: its form's Paint handler run with a
    *  painter that records, at the canvas's own size. */
   paint(name: string): Promise<FrameData>;

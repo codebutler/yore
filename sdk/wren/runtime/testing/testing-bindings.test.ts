@@ -169,3 +169,37 @@ System.print(f.commands[0]["op"])
     vm.dispose();
   }
 });
+
+test("TestForm.pointer: the four-argument form presses left, the five-argument one names a button", async () => {
+  const calls: unknown[][] = [];
+  const start = {
+    ...driverNamed("Form1"),
+    pointer: async (...args: unknown[]) => void calls.push(args),
+  } as unknown as FormDriver;
+  const cx: TestingContext = {
+    fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    snapshot: () => Promise.reject(new Error("no snapshots here")),
+    start: async () => start,
+    open: async () => start,
+  };
+  setTestingHost(() => cx);
+  const vm = await createTestVM({ stdlib: true });
+  try {
+    const rc = await vm.interpret(`import "system/testing" for TestRun
+var form = TestRun.start()
+form.pointer("pad", "down", 1, 2)
+form.pointer("pad", "down", 3, 4, "right")
+form.pointer("pad", "up", 3, 4, "middle")
+`);
+    await tick();
+    expect(vm.errors()).toEqual([]);
+    expect(rc).toBe(0);
+    expect(calls).toEqual([
+      ["pad", "down", 1, 2, undefined],
+      ["pad", "down", 3, 4, "right"],
+      ["pad", "up", 3, 4, "middle"],
+    ]);
+  } finally {
+    vm.dispose();
+  }
+});

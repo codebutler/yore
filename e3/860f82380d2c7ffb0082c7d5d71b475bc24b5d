@@ -1,0 +1,21 @@
+sdk/lib/classicube.test.ts
+  s_d1ade63152e0e3::t_8b275964916974 2,15-22
+sdk/lib/classicube.ts
+  s_d1ade63152e0e3::t_df0b59a9bd7374 52-61,196-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3860f82380d2c7ffb0082c7d5d71b475bc24b5d",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

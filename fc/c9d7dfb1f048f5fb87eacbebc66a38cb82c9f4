@@ -1,0 +1,38 @@
+sdk/platform/renderer/skia-flush-debug.ts
+  s_42c5d095c856b7::t_7efb0730d28497 65,69
+  s_42c5d095c856b7::t_dcbbe13e43190b 1-30,32-64,66-68,70-95
+  s_42c5d095c856b7::t_004af4a0a81a42 31
+sdk/platform/renderer/skia-images.ts
+  s_42c5d095c856b7::t_4769e1d0ee8df6 26,80-84,141,155
+sdk/platform/renderer/retained-scene.test.ts
+  s_42c5d095c856b7::t_7a459c83f51f15 83-104
+sdk/platform/renderer/skia-flush-skip.test.ts
+  s_42c5d095c856b7::t_7ebf9cf0003f67 1-85
+sdk/platform/renderer/retained-scene.ts
+  s_42c5d095c856b7::t_8aa8b77bee4c12 3,50-52,131,135,142,146,185
+  s_42c5d095c856b7::t_0bbd9e9d55bec8 170-174
+  s_42c5d095c856b7::t_ff524fbab5afc1 175-181
+  s_42c5d095c856b7::t_f96fad050d38cd 182
+sdk/platform/renderer/skia-renderer.ts
+  s_42c5d095c856b7::t_e6746c582b396f 111,116
+  s_42c5d095c856b7::t_a22ac4981c8204 2154-2191,2193-2196,2198,2200-2236,2238-2245,3119,3124,5266,5270
+  s_42c5d095c856b7::t_ff524fbab5afc1 3185
+  s_42c5d095c856b7::t_508881a9a41484 117-118,1005-1037,1040-1053
+  s_42c5d095c856b7::t_83cbe558b7cbed 2151,2153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcc9d7dfb1f048f5fb87eacbebc66a38cb82c9f4",
+  "prompts": {},
+  "sessions": {
+    "s_42c5d095c856b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d1f19ff-c647-41c8-a3c7-86977c863a08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

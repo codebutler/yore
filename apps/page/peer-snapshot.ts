@@ -24,9 +24,30 @@ export async function receivePagePeerSnapshot(
   policy: RichTextHtmlPolicy,
   surface: {
     receiveHtml(html: string): Promise<string>;
-    receiveTree(root: RichTextTreeNode): Promise<string>;
+    receiveTree(
+      root: RichTextTreeNode,
+      options?: { readonly adoptEquivalentStructure?: boolean },
+    ): Promise<string>;
   },
 ): Promise<string> {
   const root = admittedPagePeerTree(snapshot, snapshot.html, policy);
   return root ? surface.receiveTree(root) : surface.receiveHtml(snapshot.html);
+}
+
+/** A matching map-only update can advance the tree without advancing HTML.
+ * Invalid or stale advisory snapshots do not touch the editor. */
+export async function receivePagePeerStructuralSnapshot(
+  snapshot: PagePeerSnapshot,
+  policy: RichTextHtmlPolicy,
+  surface: {
+    receiveTree(
+      root: RichTextTreeNode,
+      options: { readonly adoptEquivalentStructure: true },
+    ): Promise<string>;
+  },
+): Promise<boolean> {
+  const root = admittedPagePeerTree(snapshot, snapshot.html, policy);
+  if (!root) return false;
+  await surface.receiveTree(root, { adoptEquivalentStructure: true });
+  return true;
 }

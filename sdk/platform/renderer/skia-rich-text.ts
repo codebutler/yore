@@ -1217,7 +1217,11 @@ export class SkiaRichText {
             .apply({
               session: this.#owner.session,
               baseRevision: current.state.revision,
-              command: { type: "receive-tree", root: action.root },
+              command: {
+                type: "receive-tree",
+                root: action.root,
+                ...(action.adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
+              },
             })
             .then((snapshot) => {
               this.#check();

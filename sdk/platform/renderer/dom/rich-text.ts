@@ -1094,6 +1094,15 @@ export class RichTextSurface {
     });
   }
 
+  /** The committed shared model, without projecting it through DOM nodes. */
+  async checkpointTree(): Promise<RichTextTreeNode> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwner) throw new Error("Rich tree checkpoint requires a shared owner port");
+    const snapshot = await this.sharedOwner.flush();
+    if (this.disposed) throw this.retiredError;
+    return snapshot.current.root;
+  }
+
   /** Strip only selection chrome this surface added, preserving authored classes. */
   private cloneContent(): HTMLElement {
     const clone = this.editor.cloneNode(true) as HTMLElement;

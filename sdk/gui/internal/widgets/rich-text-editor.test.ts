@@ -197,6 +197,18 @@ test("export checkpoints await captured values and preserve renderer failures", 
     result: { type: "nodes-task", value: Promise.reject(failure) },
   });
   expect(await editor.checkpointNodes().catch((error) => error)).toBe(failure);
+  const tree = Object.freeze({
+    nodeType: 11,
+    namespace: null,
+    attributes: Object.freeze({}),
+    childNodes: Object.freeze([]),
+  });
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "tree-task", value: Promise.resolve(tree) },
+  });
+  expect(await editor.checkpointTree()).toBe(tree);
+  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "checkpoint-tree" } });
 });
 
 test("document loading waits for admission and preserves failure identity", async () => {

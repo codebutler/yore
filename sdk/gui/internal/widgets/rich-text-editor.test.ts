@@ -184,19 +184,6 @@ test("export checkpoints await captured values and preserve renderer failures", 
   });
   resolve("<p>exported</p>");
   expect(await html).toBe("<p>exported</p>");
-  const nodes = Object.freeze([]);
-  renderer.commandResults.push({
-    type: "rich-text",
-    result: { type: "nodes-task", value: Promise.resolve(nodes) },
-  });
-  expect(await editor.checkpointNodes()).toBe(nodes);
-  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "checkpoint-nodes" } });
-  const failure = { code: "EXPORT_CHECKPOINT_FAILURE" };
-  renderer.commandResults.push({
-    type: "rich-text",
-    result: { type: "nodes-task", value: Promise.reject(failure) },
-  });
-  expect(await editor.checkpointNodes().catch((error) => error)).toBe(failure);
   const tree = Object.freeze({
     nodeType: 11,
     namespace: null,
@@ -209,6 +196,12 @@ test("export checkpoints await captured values and preserve renderer failures", 
   });
   expect(await editor.checkpointTree()).toBe(tree);
   expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "checkpoint-tree" } });
+  const failure = { code: "EXPORT_CHECKPOINT_FAILURE" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "tree-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.checkpointTree().catch((error) => error)).toBe(failure);
 });
 
 test("document loading waits for admission and preserves failure identity", async () => {
@@ -245,6 +238,28 @@ test("document loading waits for admission and preserves failure identity", asyn
     result: { type: "string-task", value: Promise.reject(failure) },
   });
   expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
+});
+
+test("tree loading routes the structural document and awaits its HTML baseline", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  const root = Object.freeze({
+    nodeType: 11,
+    namespace: null,
+    attributes: Object.freeze({}),
+    childNodes: Object.freeze([]),
+  });
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.resolve("<p>admitted</p>") },
+  });
+  expect(await editor.loadTree(root)).toBe("<p>admitted</p>");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "load-tree", root },
+  });
 });
 
 test("editability can be configured before the editor is mounted", () => {

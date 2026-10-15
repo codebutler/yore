@@ -1,11 +1,10 @@
 // Rich text → styled blocks: what `RichTextEditor.getDocument` reads, from the
-// content's node tree (`RichTextHtmlNode`, the same plain data `getNodes`
-// returns) rather than a live DOM, so both renderers read a document the same
+// shared document tree rather than a live DOM, so both renderers read a document the same
 // way. It reads the markup the editor's own commands write (b, i, u, s, sup,
 // sub, code, a, coloured spans) into closed StyledTextState ranges; the write
 // half is `dom/rich-text-document.ts`. Pure: no DOM, loads headless.
 
-import type { RichTextBlock, RichTextHtmlNode } from "./rich-text-contract.ts";
+import type { RichTextBlock, RichTextTreeNode } from "./rich-text-contract.ts";
 import { richCssColor } from "./rich-css-color.ts";
 import { decodeRichTextColor, richTextColorAttribute } from "./rich-text-color-value.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
@@ -66,15 +65,19 @@ const INLINE_TAGS = new Set([
 // An HTML element, as the browser's `instanceof HTMLElement`: its tagName is
 // upper case. Embedded art (an `svg`, a `textPath`) keeps its case and is not
 // read: its text is a picture, not the document's.
-const isElement = (node: RichTextHtmlNode) =>
-  node.nodeType === 1 && node.tagName === node.tagName.toUpperCase();
-const tagOf = (node: RichTextHtmlNode) => node.tagName;
+const isElement = (node: RichTextTreeNode) =>
+  node.nodeType === 1 && !!node.tagName && node.tagName === node.tagName.toUpperCase();
+const tagOf = (node: RichTextTreeNode) => node.tagName ?? "";
+const childrenOf = (node: RichTextTreeNode) =>
+  node.childNodes.filter((child) => child.nodeType === 1);
+const textOf = (node: RichTextTreeNode): string =>
+  node.nodeType === 3 ? (node.data ?? "") : node.childNodes.map(textOf).join("");
 
 /** One inline style property's authored value, or null (absent, or reset by
  *  a shorthand the reader does not expand). */
-function styleValue(node: RichTextHtmlNode, property: string, shorthands: string[] = []) {
+function styleValue(node: RichTextTreeNode, property: string, shorthands: string[] = []) {
   const specified = richSpecifiedValue(
-    parseRichStyle(node.attrs.style ?? ""),
+    parseRichStyle(node.attributes.style ?? ""),
     property,
     shorthands,
   );
@@ -88,14 +91,14 @@ function sameFormat(a: TextRangeFormat, b: TextRangeFormat): boolean {
 }
 
 /** Styled text from inline markup. */
-export function readRichInline(nodes: Iterable<RichTextHtmlNode>): StyledTextState {
+export function readRichInline(nodes: Iterable<RichTextTreeNode>): StyledTextState {
   let text = "";
   const ranges: TextRangeState[] = [];
   const links: TextLinkState[] = [];
   const linkIndex = new Map<string, number>();
-  const walk = (node: RichTextHtmlNode, format: TextRangeFormat, link: number | undefined) => {
+  const walk = (node: RichTextTreeNode, format: TextRangeFormat, link: number | undefined) => {
     if (node.nodeType === 3) {
-      const value = (node.nodeValue ?? "").replace(/\s+/g, " ");
+      const value = (node.data ?? "").replace(/\s+/g, " ");
       if (!value) return;
       const start = text.length;
       text += value;
@@ -124,8 +127,8 @@ export function readRichInline(nodes: Iterable<RichTextHtmlNode>): StyledTextSta
     if (tag === "CODE") next = { ...next, family: "code" };
     // The document's own colour (`data-yore-text-color`) wins; the browser's
     // projection writes the same colour as an inline style.
-    const encoded = node.attrs[richTextColorAttribute];
-    const color = node.attrs.color ?? styleValue(node, "color");
+    const encoded = node.attributes[richTextColorAttribute];
+    const color = node.attributes.color ?? styleValue(node, "color");
     const foreground =
       encoded !== undefined ? decodeRichTextColor(encoded) : color ? parseColor(color) : null;
     if (foreground) next = { ...next, foreground };
@@ -147,7 +150,7 @@ export function readRichInline(nodes: Iterable<RichTextHtmlNode>): StyledTextSta
     const scale = /^([\d.]+)em$/.exec(styleValue(node, "font-size", ["font"]) ?? "");
     if (scale) next = { ...next, scale: Number(scale[1]) };
     if (tag === "A") {
-      const href = node.attrs.href;
+      const href = node.attributes.href;
       if (href) {
         let index = linkIndex.get(href);
         if (index === undefined) {
@@ -178,17 +181,17 @@ export function readRichInline(nodes: Iterable<RichTextHtmlNode>): StyledTextSta
 }
 
 /** Every descendant element, in document order. */
-function* descendants(node: RichTextHtmlNode): Generator<RichTextHtmlNode> {
-  for (const child of node.children) {
+function* descendants(node: RichTextTreeNode): Generator<RichTextTreeNode> {
+  for (const child of childrenOf(node)) {
     yield child;
     yield* descendants(child);
   }
 }
 
 /** Blocks from an editor's content nodes (or any element's children). */
-export function readRichDocument(nodes: readonly RichTextHtmlNode[]): RichTextBlock[] {
+export function readRichDocument(nodes: readonly RichTextTreeNode[]): RichTextBlock[] {
   const out: RichTextBlock[] = [];
-  let pending: RichTextHtmlNode[] = [];
+  let pending: RichTextTreeNode[] = [];
   const flush = () => {
     if (!pending.length) return;
     const text = readRichInline(pending);
@@ -213,21 +216,21 @@ export function readRichDocument(nodes: readonly RichTextHtmlNode[]): RichTextBl
       out.push({
         kind: "list",
         ordered: tag === "OL",
-        items: node.children
+        items: childrenOf(node)
           .filter((child) => tagOf(child) === "LI")
           .map((li) => readRichDocument(li.childNodes)),
       });
     } else if (tag === "BLOCKQUOTE") {
       out.push({ kind: "quote", blocks: readRichDocument(node.childNodes) });
     } else if (tag === "PRE") {
-      out.push({ kind: "code", text: node.textContent });
+      out.push({ kind: "code", text: textOf(node) });
     } else if (tag === "HR") {
       out.push({ kind: "rule" });
     } else if (tag === "TABLE") {
       const all = [...descendants(node)];
       const rows = all
         .filter((child) => tagOf(child) === "TR")
-        .map((tr) => tr.children.map((cell) => readRichInline(cell.childNodes)));
+        .map((tr) => childrenOf(tr).map((cell) => readRichInline(cell.childNodes)));
       const hasHead = all.some((child) => ["THEAD", "TH"].includes(tagOf(child)));
       out.push({
         kind: "table",

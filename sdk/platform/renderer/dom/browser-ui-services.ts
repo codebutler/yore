@@ -143,7 +143,7 @@ export function createBrowserUiServices(
         read: () => pointerAt,
         coarse: () => view.matchMedia("(pointer: coarse)").matches,
       },
-      pointerAction: desktopPointerActionService(),
+      pointerAction: desktopPointerActionService(true),
       fonts: {
         ready: async (families) => {
           assertLive();

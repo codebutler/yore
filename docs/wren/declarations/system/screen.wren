@@ -61,8 +61,9 @@ class ScreenRect {
 
 // The pointer on the desktop, as Screen.onPointer reports it.
 class ScreenPointerEvent {
-  // It went down, moved, came up, or was cancelled by the host.
-  phase as "down" or "move" or "up" or "cancel"
+  // It went down, moved, came up, clicked, left the desktop, or was
+  // cancelled.
+  phase as "down" or "move" or "up" or "cancel" or "click" or "leave"
 
   // The button that went down or up (null for a move).
   button as "left" or "middle" or "right" or Null

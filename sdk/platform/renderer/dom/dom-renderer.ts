@@ -3541,11 +3541,6 @@ function richTextCommand(
           value: surface.checkpointHtml(action.standalone),
         },
       };
-    case "checkpoint-nodes":
-      return {
-        type: "rich-text",
-        result: { type: "nodes-task", value: surface.checkpointNodes() },
-      };
     case "checkpoint-tree":
       return {
         type: "rich-text",
@@ -3569,6 +3564,11 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.loadHtml(action.html) },
       };
+    case "load-tree":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.loadTree(action.root) },
+      };
     case "history-action":
       return {
         type: "rich-text",
@@ -3590,7 +3590,7 @@ function richTextCommand(
     case "read-document": {
       return {
         type: "rich-text",
-        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+        result: { type: "document", value: readRichDocument(surface.getTree().childNodes) },
       };
     }
     case "read-offset-text":
@@ -3607,11 +3607,6 @@ function richTextCommand(
       return {
         type: "rich-text",
         result: { type: "number", value: surface.length() },
-      };
-    case "read-nodes":
-      return {
-        type: "rich-text",
-        result: { type: "nodes", value: surface.getNodes() },
       };
     case "read-selection":
       return {

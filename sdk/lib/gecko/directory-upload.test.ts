@@ -19,14 +19,17 @@ test("directory upload preserves nested names, duplicate base names and empty fi
   const files = await collectDirectoryUpload(
     "/picked",
     async (path) => entries[path] || [],
-    async (entry) => bytes[entry.path!]!,
+    async (entry) => new Blob([Buffer.from(bytes[entry.path!]!, "base64")]),
     new AbortController().signal,
   );
-  expect(files).toEqual([
-    { path: "one/café.bin", base64: "AP+AQQ==" },
-    { path: "two/café.bin", base64: "AQID" },
-    { path: "empty.bin", base64: "" },
-  ]);
+  expect(files.map((file) => file.path)).toEqual(["one/café.bin", "two/café.bin", "empty.bin"]);
+  expect(
+    await Promise.all(
+      files.map(async (file) =>
+        Buffer.from(await (file.source as Blob).arrayBuffer()).toString("base64"),
+      ),
+    ),
+  ).toEqual(["AP+AQQ==", "AQID", ""]);
 });
 
 test("invalid or unreadable descendants fail the whole selection", async () => {
@@ -34,7 +37,7 @@ test("invalid or unreadable descendants fail the whole selection", async () => {
     collectDirectoryUpload(
       "/picked",
       async () => [{ name: "../escape", path: "/elsewhere", type: "file" }],
-      async () => "",
+      async () => new Blob(),
       new AbortController().signal,
     ),
   ).rejects.toThrow("Invalid file entry");
@@ -76,10 +79,44 @@ test("cancellation stops enumeration before a later read", async () => {
       async () => {
         reads++;
         controller.abort(new Error("closed"));
-        return "";
+        return new Blob();
       },
       controller.signal,
     ),
   ).rejects.toThrow("closed");
   expect(reads).toBe(1);
+});
+
+test("failed or cancelled enumeration closes readers already opened", async () => {
+  for (const abort of [false, true]) {
+    const controller = new AbortController();
+    let closes = 0;
+    const entries = [
+      { name: "first", path: "/picked/first", type: "file" },
+      { name: "second", path: "/picked/second", type: "file" },
+    ];
+    await expect(
+      collectDirectoryUpload(
+        "/picked",
+        async () => entries,
+        async (entry) => {
+          if (entry.name === "second") {
+            if (abort) controller.abort(new Error("closed"));
+            else throw new Error("read denied");
+          }
+          return {
+            size: 1,
+            async read() {
+              return Uint8Array.of(1);
+            },
+            async close() {
+              closes++;
+            },
+          };
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow(abort ? "closed" : "read denied");
+    expect(closes).toBe(abort ? 2 : 1);
+  }
 });

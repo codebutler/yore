@@ -17,7 +17,7 @@ import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_BEFORE_MINIMIZE } from "../../sdk/system/windows.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onPointer, type ScreenPointerEvent } from "../../sdk/system/screen.ts";
 import type { CrosshairMessage } from "./crosshair-worker.ts";
 
 export function create() {
@@ -25,9 +25,9 @@ export function create() {
 
   function onStart(worker: PainterWorker) {
     const send = (message: CrosshairMessage) => worker.post(message);
-    const onMove = (sample: PointerSample) => {
-      const x = sample.clientX;
-      const y = sample.clientY;
+    const onMove = (sample: ScreenPointerEvent) => {
+      const x = sample.x;
+      const y = sample.y;
       const resizing = !!getResizingWindow();
       const hit = resizing
         ? undefined
@@ -49,13 +49,17 @@ export function create() {
         area: [Math.round(wa.right), Math.round(wa.bottom)],
       });
     };
+    const pointerAbort = new AbortController();
+    onPointer(
+      (event) => {
+        if (event.phase === "move") onMove(event);
+        else if (event.phase === "leave") send({ kind: "leave" });
+        else if (event.phase === "click") send({ kind: "click", x: event.x, y: event.y });
+      },
+      { signal: pointerAbort.signal },
+    );
     offs = [
-      onGlobalPointerStream({
-        onMove,
-        onLeave: () => send({ kind: "leave" }),
-        onClick: (sample: PointerSample) =>
-          send({ kind: "click", x: sample.clientX, y: sample.clientY }),
-      }),
+      () => pointerAbort.abort(),
       busOn(TOPIC_BEFORE_MINIMIZE, () => send({ kind: "unhover" })),
     ];
   }

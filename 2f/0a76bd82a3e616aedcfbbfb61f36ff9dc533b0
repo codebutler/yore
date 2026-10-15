@@ -1,0 +1,23 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_67bb21a41a818e::t_8c5030e4e7d2f0 4752-4754,5073-5074,5080-5082
+sdk/gui/internal/drag-gesture.ts
+  s_67bb21a41a818e::t_c006f7e434abd7 94-102
+sdk/gui/internal/drag-gesture.test.ts
+  s_67bb21a41a818e::t_c006f7e434abd7 137-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f0a76bd82a3e616aedcfbbfb61f36ff9dc533b0",
+  "prompts": {},
+  "sessions": {
+    "s_67bb21a41a818e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cb55a5b-e273-4b19-9e79-7ba50a55f67e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

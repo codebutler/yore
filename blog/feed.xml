@@ -5,7 +5,20 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-14T22:31:39Z</updated>
+  <updated>2026-10-15T02:32:15Z</updated>
+  <entry>
+    <title>The media menu belongs to the desktop</title>
+    <id>2026-10-15-media-controls-saved-to-yorefs</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-15-media-controls-saved-to-yorefs.md"/>
+    <published>2026-10-15T02:32:15Z</published>
+    <updated>2026-10-15T02:32:15Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="media"/>
+    <category term="toolkit"/>
+    <category term="yorefs"/>
+    <summary>Restoring playback speed and Save Media after replacing browser video chrome meant keeping transport policy in the toolkit and file policy in YoreFS.</summary>
+    <content type="text/markdown" src="2026-10-15-media-controls-saved-to-yorefs.md"/>
+  </entry>
   <entry>
     <title>Menus That Only Heard Their Own Tree</title>
     <id>2026-10-14-menus-that-heard-only-their-own-tree</id>

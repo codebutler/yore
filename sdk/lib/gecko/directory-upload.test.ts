@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import { collectDirectoryUpload, type DirectoryEntry } from "./directory-upload.ts";
+
+test("directory upload preserves nested names, duplicate base names and empty files", async () => {
+  const entries: Record<string, DirectoryEntry[]> = {
+    "/picked": [
+      { name: "one", path: "/picked/one", type: "folder" },
+      { name: "two", path: "/picked/two", type: "folder" },
+      { name: "empty.bin", path: "/picked/empty.bin", type: "file" },
+    ],
+    "/picked/one": [{ name: "café.bin", path: "/picked/one/café.bin", type: "file" }],
+    "/picked/two": [{ name: "café.bin", path: "/picked/two/café.bin", type: "file" }],
+  };
+  const bytes: Record<string, string> = {
+    "/picked/one/café.bin": "AP+AQQ==",
+    "/picked/two/café.bin": "AQID",
+    "/picked/empty.bin": "",
+  };
+  const files = await collectDirectoryUpload(
+    "/picked",
+    async (path) => entries[path] || [],
+    async (entry) => bytes[entry.path!]!,
+    new AbortController().signal,
+  );
+  expect(files).toEqual([
+    { path: "one/café.bin", base64: "AP+AQQ==" },
+    { path: "two/café.bin", base64: "AQID" },
+    { path: "empty.bin", base64: "" },
+  ]);
+});
+
+test("invalid or unreadable descendants fail the whole selection", async () => {
+  await expect(
+    collectDirectoryUpload(
+      "/picked",
+      async () => [{ name: "../escape", path: "/elsewhere", type: "file" }],
+      async () => "",
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("Invalid file entry");
+  await expect(
+    collectDirectoryUpload(
+      "/picked",
+      async () => [{ name: "unreadable", path: "/picked/unreadable", type: "file" }],
+      async () => {
+        throw new Error("read denied");
+      },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("read denied");
+});
+
+test("cancellation stops enumeration before a later read", async () => {
+  const controller = new AbortController();
+  let reads = 0;
+  await expect(
+    collectDirectoryUpload(
+      "/picked",
+      async () => [
+        { name: "first", path: "/picked/first", type: "file" },
+        { name: "second", path: "/picked/second", type: "file" },
+      ],
+      async () => {
+        reads++;
+        controller.abort(new Error("closed"));
+        return "";
+      },
+      controller.signal,
+    ),
+  ).rejects.toThrow("closed");
+  expect(reads).toBe(1);
+});

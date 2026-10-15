@@ -1,0 +1,23 @@
+apps/buzz/index.ts
+  s_e8be0315af24ee::t_599a4711f32c95 345-352,506-522
+apps/buzz/chat-room-view.ts
+  s_e8be0315af24ee::t_7192db7b95f37d 410
+apps/buzz/buddy-list-view.ts
+  s_e8be0315af24ee::t_599a4711f32c95 32,294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a28b464b02c6f6ebb632466e46e3ae5b988d7aa",
+  "prompts": {},
+  "sessions": {
+    "s_e8be0315af24ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d67-074e-7b52-af57-60b5da5b0f5c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

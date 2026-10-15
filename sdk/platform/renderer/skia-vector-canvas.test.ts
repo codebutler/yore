@@ -71,7 +71,6 @@ function pixels(png: Uint8Array) {
 const fail = (error: unknown) => {
   throw error;
 };
-const dataUrlBytes = (url: string) => Uint8Array.from(Buffer.from(url.split(",")[1], "base64"));
 const near = (actual: number[], expected: number[], tolerance = 3) =>
   actual.every((value, index) => Math.abs(value - expected[index]) <= tolerance);
 
@@ -79,7 +78,7 @@ test("Skia's PNG of the fixture scene matches the DOM renderer's", () => {
   const text = new SkiaText(kit, { ui: vt323() });
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
-    const skia = pixels(dataUrlBytes(painter.rasterize(scene(), 1, undefined, fail)));
+    const skia = pixels(painter.rasterize(scene(), 1, undefined, fail));
     // fixtures/vector-canvas-export.png is origin/main's DOM exportPng() of
     // the same scene (Chrome rasterizing the SVG export).
     const dom = pixels(fixture("vector-canvas-export.png"));
@@ -129,7 +128,7 @@ test("a region exports at its own scale; an even dash list is kept and an odd on
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
     const crop = pixels(
-      dataUrlBytes(painter.rasterize(scene(), 2, { x: 130, y: 12, width: 60, height: 40 }, fail)),
+      painter.rasterize(scene(), 2, { x: 130, y: 12, width: 60, height: 40 }, fail),
     );
     expect([crop.width, crop.height]).toEqual([120, 80]);
     expect(near(crop.at(60, 40), [40, 70, 140, 255])).toBe(true);
@@ -383,7 +382,7 @@ test("exportPng rasterizes through Skia; the text field edits through the shared
   app.canvas.onTextEdit((edit) => edits.push(edit));
   try {
     app.frame();
-    const png = pixels(dataUrlBytes(await app.canvas.exportPng()));
+    const png = pixels(await app.canvas.exportPng());
     expect([png.width, png.height]).toEqual([100, 60]);
     expect(png.at(20, 20)).toEqual([255, 0, 0, 255]);
     expect(png.at(4, 4)[3]).toBe(0); // no checkerboard, no overlay
@@ -473,13 +472,11 @@ function textPixels(nodes: VectorCanvasState["content"]) {
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
     const png = pixels(
-      dataUrlBytes(
-        painter.rasterize(
-          { width: 200, height: 60, content: nodes, overlay: [] },
-          1,
-          undefined,
-          fail,
-        ),
+      painter.rasterize(
+        { width: 200, height: 60, content: nodes, overlay: [] },
+        1,
+        undefined,
+        fail,
       ),
     );
     const painted = (test: (rgba: number[]) => boolean) => {

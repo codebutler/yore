@@ -19,8 +19,13 @@ export function prepareWebDocument(html: string): string {
     doc.head.prepend(fontLink);
   }
   fontLink.href = `${WEB_ASSET_ROOT}fonts.css`;
-  // Rewrite authored links and form actions before page scripts run. Native
-  // HTTP redirects handle explicit Yore links and preserve POST bodies.
+  // Rewrite authored links and form actions before page scripts run.
+  rewriteWebDocumentLinks(doc);
+  return "<!doctype html>\n" + doc.documentElement.outerHTML;
+}
+
+/** Apply the same gateway routing to local and peer documents. */
+export function rewriteWebDocumentLinks(doc: Document): void {
   for (const [selector, attr] of [
     ["a[href],area[href]", "href"],
     ["form[action]", "action"],
@@ -30,5 +35,10 @@ export function prepareWebDocument(html: string): string {
       el.setAttribute(attr!, gatewayWebUrl(el.getAttribute(attr!) || "", attr !== "href"));
     }
   }
+}
+
+export function rewriteWebDocumentHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  rewriteWebDocumentLinks(doc);
   return "<!doctype html>\n" + doc.documentElement.outerHTML;
 }

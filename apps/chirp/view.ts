@@ -41,6 +41,7 @@ import {
   type SegmentedOption,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
+import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { liveMenu, openMenu } from "../../sdk/gui/menu.ts";
@@ -256,10 +257,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.child(mediaSlot(new VideoPlayer().source(url).maxW(percent(100)).maxH(240)));
+        slot.child(
+          mediaSlot(
+            new VideoPlayer().source(url).maxW(percent(100)).maxH(240),
+            media.hash,
+            media.mime,
+          ),
+        );
         mediaUrls.add(url);
       } else if (kind === "audio") {
-        slot.child(mediaSlot(new AudioPlayer().source(url)));
+        slot.child(mediaSlot(new AudioPlayer().source(url), media.hash, media.mime));
         mediaUrls.add(url);
       } else {
         const img = new Image()
@@ -288,10 +295,19 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     return slot;
   }
 
-  function mediaSlot(media: MediaPlayer): Box {
+  function mediaSlot(media: MediaPlayer, hash: string, mime: string): Box {
     const slot = new Box().flexCol().gap(4).wFull().maxW(480);
     if (media.mediaType === "audio") media.h(0);
-    slot.child(media).child(new MediaControls(media));
+    slot
+      .child(media)
+      .child(
+        new MediaControls(media).onDownload(() =>
+          saveMediaSource(
+            media,
+            `chirp-${hash.slice(0, 8)}.${mime.split("/")[1]?.split(";")[0] || "bin"}`,
+          ),
+        ),
+      );
     return slot;
   }
 

@@ -377,6 +377,34 @@ export function createNinePClient(
     return off === size ? out : out.subarray(0, off);
   }
 
+  /** Bound each 9P response and destination buffer for upload streaming. */
+  async function readRange(fid: number, offset: number, length: number) {
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      length > 65536
+    )
+      throw new RangeError("Invalid 9P read range");
+    const out = new Uint8Array(length);
+    let read = 0;
+    const max = Math.max(512, msize - IO_HEADROOM);
+    while (read < length) {
+      const r = await rpc({
+        type: P9.Tread,
+        fid,
+        offset: offset + read,
+        count: Math.min(max, length - read),
+      });
+      const data = r.data as Uint8Array;
+      if (!data.length) break;
+      out.set(data, read);
+      read += data.length;
+    }
+    return read === length ? out : out.subarray(0, read);
+  }
+
   /**
    * Read all dirents of an opened directory fid. Rreaddir data is a packed
    * run of `qid[13] offset[8] type[1] name[s]` entries.
@@ -421,6 +449,7 @@ export function createNinePClient(
     getattr,
     openRead,
     readAll,
+    readRange,
     readdir,
     clunk,
     rpc, // low-level escape hatch (tests)
@@ -554,6 +583,63 @@ export function createGuest9pFs({
       } finally {
         await client.clunk(fid);
       }
+    },
+
+    async openReadSource(sub: string) {
+      const initial = await client.resolvePath(sub);
+      let size: number;
+      try {
+        if (initial.qid.type & QT.DIR) throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
+        size = (await client.getattr(initial.fid)).size;
+      } finally {
+        await client.clunk(initial.fid);
+      }
+      let opened: Promise<number> | null = null;
+      let activeRead: Promise<Uint8Array> | null = null;
+      let closed = false;
+      const getFid = () =>
+        (opened ??= (async () => {
+          const resolved = await client.resolvePath(sub);
+          try {
+            if (resolved.qid.type & QT.DIR || (await client.getattr(resolved.fid)).size !== size)
+              throw new YoreError(`Selected file changed: ${sub}`, "EIO");
+            await client.openRead(resolved.fid);
+            return resolved.fid;
+          } catch (error) {
+            await client.clunk(resolved.fid);
+            throw error;
+          }
+        })());
+      return {
+        size,
+        read(offset: number, length: number) {
+          if (closed) return Promise.reject(new YoreError("Read source closed", "EIO"));
+          if (activeRead) return Promise.reject(new YoreError("Read already in progress", "EIO"));
+          if (!Number.isSafeInteger(offset) || offset < 0 || offset > size)
+            return Promise.reject(new RangeError("Invalid 9P read offset"));
+          if (!Number.isSafeInteger(length) || length < 0 || length > 65536)
+            return Promise.reject(new RangeError("Invalid 9P read length"));
+          const pending = getFid().then((fid) =>
+            client.readRange(fid, offset, Math.min(length, size - offset)),
+          );
+          activeRead = pending;
+          void pending
+            .finally(() => {
+              if (activeRead === pending) activeRead = null;
+            })
+            .catch(() => {});
+          return pending;
+        },
+        async close() {
+          if (closed) return;
+          closed = true;
+          if (activeRead) await activeRead.catch(() => {});
+          if (opened) {
+            const fid = await opened.catch(() => null);
+            if (fid !== null) await client.clunk(fid).catch(() => {});
+          }
+        },
+      };
     },
   };
 }

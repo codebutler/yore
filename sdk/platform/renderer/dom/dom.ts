@@ -13,7 +13,7 @@ import { overInteractiveChrome } from "./chrome-hit.ts";
 // existing value-level samples used by DOM-free callers.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
-import type { PointerSample, PointerStreamCtl, PointerStreamOpts } from "../../input.ts";
+import type { PointerSample, PointerStreamOpts } from "../../input.ts";
 
 export { setDevHook } from "../../dev-hooks.ts";
 
@@ -128,7 +128,6 @@ export interface WheelSample {
  *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
  *  only fires while the pointer is physically over the element, same as a
  *  plain DOM listener. */
-const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
 // Shared KeyboardEvent → KeySample / WheelEvent → WheelSample conversions,
 // used by both the element-scoped (`onElementKeys`/`onWheel`) and module-level
 // (`onGlobalKeys`) listeners below. The cast from `Event` lives HERE, once,
@@ -195,8 +194,7 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
 }
 
 // Shared `MouseEvent`/`PointerEvent` → `PointerSample` conversion, used by
-// `onElementDrag`, `onElementPointerStream`, and the module-level
-// `onGlobalPointerStream`. Accepts a plain `MouseEvent` (a `click`/
+// `onElementDrag` and `onElementPointerStream`. Accepts a plain `MouseEvent` (a `click`/
 // `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
 // `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
 // at the platform boundary — nothing above this file names it. Exported for
@@ -802,57 +800,6 @@ export function onWindowNetworkEvents(fn: () => void): Dispose {
   return () => {
     window.removeEventListener("online", fn);
     window.removeEventListener("offline", fn);
-  };
-}
-
-/** A window/document-scoped pointer stream — the module-level counterpart to
- *  `onElementPointerStream`, for a surface that must observe pointer activity it
- *  can't receive on its own element: a wallpaper game's fullscreen canvas is
- *  `pointer-events: none` (so desktop windows underneath stay draggable), so a
- *  canvas-scoped listener sees nothing and the stream has to ride the window
- *  instead. Down/move/up/cancel bind to `window` (bubble, matching the games'
- *  historical window-level `mousemove`/`mousedown`) unless `phase: "capture"`
- *  moves them to `document` in the capture phase, and use pointer events
- *  unless `family: "mouse"` selects the legacy mouse family (see
- *  `PointerStreamOpts`); `onClick`/`onContextMenu` ALWAYS bind to `document`
- *  in the CAPTURE phase so a handler can `consume()` before the desktop's own
- *  bubble-phase context-menu/click handlers run. `capture`
- *  (setPointerCapture) has no meaning without an owning element and is ignored
- *  here. Each sample reports the semantic `overInteractiveChrome` fact resolved
- *  against the real element under the pointer (the canvas being transparent),
- *  replacing the games' old `e.target.closest(chromeSelector)` guard. */
-export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
-  const disposers: Dispose[] = [];
-  const bind = (
-    target: Window | Document,
-    type: string,
-    fn: (p: PointerSample) => void,
-    capture: boolean,
-  ) => {
-    const listener = (ev: Event) => fn(pointerSampleFrom(ev as MouseEvent));
-    target.addEventListener(type, listener, capture);
-    disposers.push(() => target.removeEventListener(type, listener, capture));
-  };
-  const capturePhase = opts.phase === "capture";
-  const host: Window | Document = capturePhase ? document : window;
-  const mouse = opts.family === "mouse";
-  if (opts.onDown) {
-    // No owning element globally → per-gesture capture is a no-op here.
-    const onDown = opts.onDown;
-    bind(
-      host,
-      mouse ? "mousedown" : "pointerdown",
-      (p) => onDown(p, NOOP_STREAM_CTL),
-      capturePhase,
-    );
-  }
-  if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
-  if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
-  if (opts.onCancel) bind(host, "pointercancel", opts.onCancel, capturePhase);
-  if (opts.onClick) bind(document, "click", opts.onClick, true);
-  if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
-  return () => {
-    for (const d of disposers) d();
   };
 }
 

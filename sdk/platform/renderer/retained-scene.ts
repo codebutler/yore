@@ -1,5 +1,6 @@
 import type { RenderPatch, RenderSnapshot, WidgetId, WidgetState, WidgetKind } from "./types.ts";
 import { copyWindowFramePaperAppearance } from "./window-frame-contract.ts";
+import { plainEqual } from "./plain-equal.ts";
 
 export interface SceneNode {
   readonly id: WidgetId;
@@ -46,6 +47,9 @@ export class RetainedScene {
     this.#realize(root, null);
   }
 
+  /** Advances when a patch changes the scene. A state patch that only
+   *  repeats current values (a widget re-sending its paint on every pointer
+   *  move) does not, so cached layout survives it. */
   get revision(): number {
     return this.#revision;
   }
@@ -62,6 +66,28 @@ export class RetainedScene {
 
   has(id: WidgetId): boolean {
     return !this.#disposed && this.#nodes.has(id);
+  }
+
+  /** Back-to-front sibling order shared by the Skia painter and hit testing.
+   * Equal levels retain document order, as positioned CSS siblings do. */
+  paintChildren(id: WidgetId): readonly WidgetId[] {
+    const children = this.get(id).children;
+    if (!children.some((child) => (this.get(child).state.layout.zIndex ?? 0) !== 0))
+      return children;
+    return children
+      .map((child, index) => ({ child, index, z: this.get(child).state.layout.zIndex ?? 0 }))
+      .sort((a, b) => a.z - b.z || a.index - b.index)
+      .map(({ child }) => child);
+  }
+
+  walkPaintOrder(visit: (node: SceneNode) => void): void {
+    this.#assertLive();
+    const traverse = (id: WidgetId) => {
+      const node = this.get(id);
+      visit(node);
+      for (const child of this.paintChildren(id)) traverse(child);
+    };
+    traverse(this.rootId);
   }
 
   #assertLive(): void {
@@ -124,48 +150,66 @@ export class RetainedScene {
 
   apply(patches: readonly RenderPatch[]): void {
     this.#assertLive();
-    for (const patch of patches) {
-      if (patch.type === "dispose") {
-        this.#forget(patch.id);
-        continue;
-      }
-      const node = this.#nodes.get(patch.id);
-      if (!node) throw new Error(`Patch targets unknown scene node ${patch.id}`);
-      if (patch.type === "release") {
-        this.#detach(node);
-        continue;
-      }
-      if (patch.type === "children") {
-        const ancestors: WidgetId[] = [node.id];
-        let parent = node.parent;
-        while (parent !== null) {
-          ancestors.push(parent);
-          parent = this.#nodes.get(parent)?.parent ?? null;
+    let changed = false;
+    // A batch that throws part-way still advances the revision for what it
+    // already changed: cached layout must not outlive that state.
+    try {
+      for (const patch of patches) {
+        if (patch.type === "dispose") {
+          this.#forget(patch.id);
+          changed = true;
+          continue;
         }
-        this.#validate(patch.children, ancestors);
-        // Detach first, without destroying nodes: later patches in this same
-        // batch may move one to a different owner.
-        for (const id of node.children) {
-          const child = this.#nodes.get(id);
-          if (child?.parent === node.id) child.parent = null;
+        const node = this.#nodes.get(patch.id);
+        if (!node) throw new Error(`Patch targets unknown scene node ${patch.id}`);
+        if (patch.type === "release") {
+          this.#detach(node);
+          changed = true;
+          continue;
         }
-        for (const child of patch.children) this.#realize(child, node.id);
-        node.children = patch.children.map((child) => child.id);
-      } else {
-        const changes =
-          patch.type === "content" && patch.changes.windowPaper !== undefined
-            ? {
-                ...patch.changes,
-                windowPaper: copyWindowFramePaperAppearance(patch.changes.windowPaper),
-              }
-            : patch.changes;
-        node.state = {
-          ...node.state,
-          [patch.type]: { ...node.state[patch.type], ...changes },
-        };
+        if (patch.type === "children") {
+          const ancestors: WidgetId[] = [node.id];
+          let parent = node.parent;
+          while (parent !== null) {
+            ancestors.push(parent);
+            parent = this.#nodes.get(parent)?.parent ?? null;
+          }
+          this.#validate(patch.children, ancestors);
+          changed = true;
+          // Detach first, without destroying nodes: later patches in this same
+          // batch may move one to a different owner.
+          for (const id of node.children) {
+            const child = this.#nodes.get(id);
+            if (child?.parent === node.id) child.parent = null;
+          }
+          for (const child of patch.children) this.#realize(child, node.id);
+          node.children = patch.children.map((child) => child.id);
+        } else {
+          const changes =
+            patch.type === "content" && patch.changes.windowPaper !== undefined
+              ? {
+                  ...patch.changes,
+                  windowPaper: copyWindowFramePaperAppearance(patch.changes.windowPaper),
+                }
+              : patch.changes;
+          const current = node.state[patch.type];
+          const next = { ...current, ...changes };
+          // Content can carry large payloads (pixels, documents): it counts as
+          // a change unless every value is the same one. The other states are
+          // small plain values, compared structurally.
+          if (patch.type !== "content") changed ||= !plainEqual(current, next);
+          else {
+            const before = new Map(Object.entries(current));
+            changed ||= Object.entries(changes).some(
+              ([key, value]) => !Object.is(value, before.get(key)),
+            );
+          }
+          node.state = { ...node.state, [patch.type]: next };
+        }
       }
+    } finally {
+      if (changed) this.#revision++;
     }
-    if (patches.length) this.#revision++;
   }
 
   /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */

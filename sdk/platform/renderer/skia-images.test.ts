@@ -80,3 +80,32 @@ test("read and decode failures are observable and a replacement can recover", as
   images.dispose();
   expect(images.nativeImages).toBe(0);
 });
+
+test("SVG images use host pixels at intrinsic size and release stale rasterization", async () => {
+  const svg = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>',
+  );
+  let finish!: (pixels: { width: number; height: number; data: Uint8ClampedArray }) => void;
+  const images = new SkiaImages(
+    kit,
+    async () => svg,
+    undefined,
+    async (_bytes, _signal, size) => {
+      expect(size).toBe("intrinsic");
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+  );
+  const id = new WidgetNode("image").id;
+  const old = images.set(id, "old.svg");
+  await Promise.resolve();
+  const next = images.set(id, "next.svg");
+  expect(await old).toEqual({ state: "cancelled" });
+  await Promise.resolve();
+  finish({ width: 4, height: 3, data: new Uint8ClampedArray(4 * 3 * 4).fill(255) });
+  expect(await next).toEqual({ state: "ready", width: 4, height: 3 });
+  expect(images.nativeImages).toBe(1);
+  images.dispose();
+  expect(images.nativeImages).toBe(0);
+});

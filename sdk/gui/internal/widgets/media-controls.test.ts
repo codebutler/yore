@@ -206,6 +206,28 @@ test("volume is retained, clamped, and independently muted; source changes reset
   root.dispose();
 });
 
+test("speed choices follow the player and save is offered only with an app action", () => {
+  const { player, controls, root } = fixture();
+  const row = controls.childNodes[0].childNodes;
+  const speed = row[5] as Button;
+  const save = row[6] as Button;
+  expect(save.isVisible()).toBe(false);
+  controls.onDownload(() => {});
+  expect(save.isVisible()).toBe(true);
+  player.playbackRate(1.5);
+  expect(player.state.content.mediaPlaybackRate).toBe(1.5);
+  expect(speed.state.content.text).toBe("1.5×");
+  expect(
+    speed
+      .getMenu()
+      ?.items()
+      .map((item) => item.isChecked()),
+  ).toEqual([false, false, false, false, true, false]);
+  player.playbackRate(10);
+  expect(player.getPlaybackRate()).toBe(4);
+  root.dispose();
+});
+
 test("fullscreen adopts the same player and Escape restores layout and releases the overlay", () => {
   const host = recordingEnvironment(800);
   const player = new VideoPlayer().source("test.mp4").maxW(120).maxH(120);

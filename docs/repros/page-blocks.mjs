@@ -46,7 +46,7 @@ export async function runExports() {
   const { toMarkdown } = await import("/apps/page/export.ts");
   const { toRichTextBlocks } = await import("/sdk/gui/internal/document-blocks.ts");
   return {
-    markdown: toMarkdown(await page.surface.checkpointNodes()),
+    markdown: toMarkdown(await page.surface.checkpointTree()),
     blocks: toRichTextBlocks(page.surface.getDocument().blocks),
     standalone: await page.surface.checkpointStandaloneHtml(),
   };

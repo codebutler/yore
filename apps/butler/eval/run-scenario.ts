@@ -36,6 +36,8 @@ export async function runScenario(
 }> {
   const { engine, execToolCall, specs, persona = "You are B.U.T.L.E.R.", extra = {} } = deps;
   const history: { role: string; content: string }[] = [];
+  const allCalls: RanCall[] = [];
+  let elapsedMs = 0;
   let last: {
     calls: RanCall[];
     reply: string;
@@ -45,11 +47,10 @@ export async function runScenario(
 
   for (const userTurn of scenario.turns) {
     history.push({ role: "user", content: userTurn });
-    const calls: RanCall[] = [];
     // Record every executed call (name + args + result) for grading.
     const recExec = async (call: { name: string; arguments: object }) => {
       const r = await execToolCall(call);
-      calls.push({ name: call.name, arguments: call.arguments, result: r.result });
+      allCalls.push({ name: call.name, arguments: call.arguments, result: r.result });
       return r;
     };
     const t0 = now();
@@ -70,7 +71,8 @@ export async function runScenario(
       text = stripThink(res?.choices?.[0]?.message?.content);
     }
     history.push({ role: "assistant", content: text });
-    last = { calls, reply: text, ms: now() - t0, steps: calls.length };
+    elapsedMs += now() - t0;
+    last = { calls: allCalls, reply: text, ms: elapsedMs, steps: allCalls.length };
   }
 
   return { ...last, grade: scenario.grade(last) };

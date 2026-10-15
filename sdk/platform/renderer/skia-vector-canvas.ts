@@ -113,14 +113,14 @@ export class SkiaVectorCanvasPainter {
     }
   }
 
-  /** The artwork alone (never the overlay or checkerboard) as a PNG data URL,
+  /** The artwork alone (never the overlay or checkerboard) as PNG bytes,
    *  at `scale` pixels per scene pixel, optionally one region of it. */
   rasterize(
     scene: VectorCanvasScene,
     scale: number,
     region: VectorCanvasBounds | undefined,
     textFailed: (error: unknown) => void,
-  ): string {
+  ): Uint8Array {
     this.#live();
     this.#textFailed = textFailed;
     const factor = Number.isFinite(scale) && scale > 0 ? scale : 1;
@@ -149,7 +149,7 @@ export class SkiaVectorCanvasPainter {
       try {
         const bytes = image.encodeToBytes(this.kit.ImageFormat.PNG);
         if (!bytes) throw new Error("VectorCanvas PNG export could not encode the image");
-        return `data:image/png;base64,${base64(bytes)}`;
+        return bytes;
       } finally {
         image.delete();
       }
@@ -747,11 +747,4 @@ export function dashIntervals(dash: readonly number[] | undefined): number[] | n
   if (dash.some((length) => !Number.isFinite(length) || length < 0)) return null;
   if (!dash.some((length) => length > 0)) return null;
   return dash.length % 2 ? [...dash, ...dash] : [...dash];
-}
-
-function base64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-  return btoa(binary);
 }

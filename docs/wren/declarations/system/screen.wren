@@ -61,14 +61,24 @@ class ScreenRect {
 
 // The pointer on the desktop, as Screen.onPointer reports it.
 class ScreenPointerEvent {
-  // It went down, moved, or came up.
-  phase as "down" or "up" or "move"
+  // It went down, moved, came up, clicked, left the desktop, or was
+  // cancelled.
+  phase as "down" or "move" or "up" or "cancel" or "click" or "leave"
 
   // The button that went down or up (null for a move).
   button as "left" or "middle" or "right" or Null
 
   // The buttons held down.
   buttons as List(of "left" or "middle" or "right")
+
+  // Stable pointer identity during one gesture.
+  pointerId as Num
+
+  // The physical pointer family, if the host reports it.
+  pointerType as "mouse" or "touch" or "pen" or "unknown"
+
+  // The host's click count for this transition, or 0 if unavailable.
+  detail as Num
 
   // Where it is, in pixels from the desktop's left.
   x as Num

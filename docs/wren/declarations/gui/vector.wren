@@ -53,13 +53,13 @@ class VectorCanvas is Widget {
   // The artwork as an SVG document (theme colours written as they paint now).
   exportSvg() as String
 
-  // The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally
-  // one region of it.
-  exportPng() as String
+  // The artwork as PNG bytes, at `scale` pixels per unit, optionally one
+  // region of it.
+  exportPng() as Bytes
 
-  // The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally
-  // one region of it.
-  exportPng(options as VectorCanvasPngOptions) as String
+  // The artwork as PNG bytes, at `scale` pixels per unit, optionally one
+  // region of it.
+  exportPng(options as VectorCanvasPngOptions) as Bytes
 
   // A pointer went down, moved, came up or was lost over the scene: where,
   // which buttons and modifiers, and the overlay handle under it.

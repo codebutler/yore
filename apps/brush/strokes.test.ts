@@ -113,7 +113,7 @@ test("Brush replays every drawing tool through real CanvasKit primitives", () =>
   target.dispose();
 });
 
-test("Brush PNG storage stays a data URL encoded and decoded by CanvasKit", async () => {
+test("Brush's legacy PNG data URL codec round-trips through CanvasKit", async () => {
   const source = surface(3, 2);
   source.value.getCanvas().clear(kit.parseColorString("#336699"));
   const dataURL = encodeBrushSurface(source.receipt);

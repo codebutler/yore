@@ -21,6 +21,8 @@
     <div><label for="color">Color</label><input id="color" type="color" value="#336699"></div>
     <div><label for="single">One binary file</label><input id="single" name="single" type="file" accept=".bin"></div>
     <div><label for="multiple">Several text files</label><input id="multiple" name="multiple" type="file" accept=".txt" multiple></div>
+    <div><label for="directory">A folder tree</label><input id="directory" name="directory" type="file" webkitdirectory multiple></div>
+    <div><label for="large">A large binary file</label><input id="large" name="large" type="file" accept=".bin"></div>
   </div>
 </form>
 <div class="samples">
@@ -52,10 +54,24 @@
       input.addEventListener(type, async event => {
         pickerEvents.push({id:input.id,type,trusted:event.isTrusted,value:input.value});
         if (type === 'change' && input.type === 'file') {
-          selectedFiles[input.id] = await Promise.all([...input.files].map(async file => ({
+          selectedFiles[input.id] = await Promise.all([...input.files].map(async file => {
+            if (input.id === 'large') {
+              let checksum = 2166136261;
+              const reader = file.stream().getReader();
+              try {
+                while (true) {
+                  const {value, done} = await reader.read();
+                  if (done) break;
+                  for (const byte of value) checksum = Math.imul(checksum ^ byte, 16777619) >>> 0;
+                }
+              } finally { reader.releaseLock(); }
+              return {name:file.name,size:file.size,checksum};
+            }
+            return {
             name:file.name,type:file.type,size:file.size,lastModified:file.lastModified,
+            ...(input.id === 'directory' ? {webkitRelativePath:file.webkitRelativePath} : {}),
             bytes:[...new Uint8Array(await file.arrayBuffer())],
-          })));
+          } }));
         }
         events.textContent = JSON.stringify(pickerEvents.slice(-3));
       });

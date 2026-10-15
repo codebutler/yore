@@ -77,10 +77,10 @@ export async function probePageExportCheckpoint() {
   const entry = getAllInstanceWindows("page").map(win => getWindowInstance(win, pageWindowInstanceKey))
     .find(value => value?.id === record.id && !value.win.isClosed());
   const surface = entry.surface;
-  const html = surface.checkpointStandaloneHtml(), nodes = surface.checkpointNodes();
+  const html = surface.checkpointStandaloneHtml(), tree = surface.checkpointTree();
   await surface.receiveHtml("<p>Later</p>");
   return { htmlCaptured: (await html).includes("<b>Captured</b>"),
-    markdownCaptured: toMarkdown(await nodes) === "**Captured**\n",
+    markdownCaptured: toMarkdown(await tree) === "**Captured**\n",
     laterEditRetained: surface.getHtml() === "<p>Later</p>" };
 }
 

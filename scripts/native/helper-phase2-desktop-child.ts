@@ -17,6 +17,7 @@ import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { manifest as nativeCalcReference } from "../../apps/calc/manifest.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs, type VfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
@@ -362,6 +363,9 @@ try {
   transport = addon.openPhase2PatternTransport();
   transport.enableNativeInputObservations();
   child = new NativeDesktopCatalogChild({
+    // The detailed input fixture uses the retired toolkit Calc reference.
+    // It is acceptance-only; ordinary native sessions use APP_TABLE exactly.
+    catalog: acceptanceFixture.kind === "calc" ? { ...APPS, calc: nativeCalcReference } : APPS,
     kit,
     scheduler,
     transport,
@@ -642,7 +646,7 @@ try {
                 vfsRoot: acceptanceFixture.vfsRoot,
               },
       directAppImport: false,
-      directCalculatorImport: false,
+      directCalculatorImport: acceptanceFixture.kind === "calc",
       brushAcceptance,
       live: liveCompositionEvidence,
       final: finalCompositionEvidence,

@@ -4,7 +4,7 @@
 // parameter objects stay in this platform module. This keeps app code free of
 // browser types while preserving the worker's scheduling semantics.
 
-import { onGlobalKeys, onGlobalPointerStream, type Dispose } from "./renderer/dom/dom.ts";
+import { onDesktopPointer, onGlobalKeys, type Dispose } from "./input.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "./audio.ts";
 
 export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan";
@@ -102,7 +102,9 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
         removeUnlock?.();
         removeUnlock = null;
       };
-      const pointer = onGlobalPointerStream({ onDown: unlock });
+      const pointer = onDesktopPointer((sample) => {
+        if (sample.phase === "down") unlock();
+      });
       const keys = onGlobalKeys(() => unlock());
       removeUnlock = () => {
         pointer();

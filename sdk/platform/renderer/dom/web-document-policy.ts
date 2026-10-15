@@ -4,7 +4,10 @@ export const WEB_ASSET_ROOT = "/.yore/";
 
 /** Preserve POST bodies through explicit yore:// links/actions in an HTTP engine. */
 export function gatewayWebUrl(href: string, form = false): string {
-  return /^yore:\/\//i.test(href)
-    ? `${WEB_ASSET_ROOT}${form ? "submit" : "open"}/${encodeURIComponent(href)}`
-    : href;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
+  if (!scheme || ["http", "https", "javascript", "data", "blob", "about", "file"].includes(scheme))
+    return href;
+  // Gecko cannot navigate to app schemes. The gateway handles the click and
+  // answers 204, leaving the current document and history intact.
+  return `${WEB_ASSET_ROOT}${form ? "submit" : "open"}/${encodeURIComponent(href)}`;
 }

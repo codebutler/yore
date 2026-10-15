@@ -17,8 +17,9 @@ static NSString *destination;
   [receiver receivePromisedFilesAtDestination:[NSURL fileURLWithPath:destination isDirectory:YES] options:@{} operationQueue:[NSOperationQueue mainQueue] reader:^(NSURL *url, NSError *error){
    fprintf(stderr,"FILE %s ERROR %s\n",url.path.UTF8String,error.localizedDescription.UTF8String);
    if(!error) [@"done" writeToFile:[destination stringByAppendingPathComponent:@"receipt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-   [NSApp stop:nil];
-   [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+   // Completion is the terminal event for this independent test receiver.
+   // Stopping NSApp here can leave its run loop parked after the receipt.
+   exit(0);
   }];
  }
  return receivers.count>0;

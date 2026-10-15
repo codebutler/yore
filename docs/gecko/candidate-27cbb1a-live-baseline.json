@@ -1,0 +1,142 @@
+{
+  "session": "gecko-inputs-eager-70102",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed.iso",
+    "bytes": 70451200,
+    "sha256": "3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed"
+  },
+  "checks": [
+    {
+      "name": "binary upload retains name, MIME, bytes and lastModified",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ],
+          "lastModified": 1792035528799,
+          "name": "zzz.bin",
+          "size": 4,
+          "type": "application/octet-stream"
+        }
+      ]
+    },
+    {
+      "name": "single upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\zzz.bin"
+        },
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\zzz.bin"
+        }
+      ]
+    },
+    {
+      "name": "file input exposes a fake path rather than a Yore filesystem path",
+      "ok": true
+    },
+    {
+      "name": "multiple upload retains both selected files including the empty one",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            99,
+            97,
+            102,
+            195,
+            169
+          ],
+          "lastModified": 1792035528790,
+          "name": "one.txt",
+          "size": 5,
+          "type": "text/plain"
+        },
+        {
+          "bytes": [],
+          "lastModified": 1792035528796,
+          "name": "two.txt",
+          "size": 0,
+          "type": "text/plain"
+        }
+      ]
+    },
+    {
+      "name": "multiple upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\one.txt"
+        },
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\one.txt"
+        }
+      ]
+    },
+    {
+      "name": "FormData contains the real selected files",
+      "ok": true
+    },
+    {
+      "name": "file cancel preserves the previous FileList and emits trusted cancel",
+      "ok": true
+    }
+  ],
+  "errors": [
+    "Error: Picker did not open: Type a path\n    at dialog (file:///private/tmp/pc-surf-1459/scripts/e2e/surf-gecko-inputs-probe.mjs:93:9)\n    at async file:///private/tmp/pc-surf-1459/scripts/e2e/surf-gecko-inputs-probe.mjs:271:7"
+  ],
+  "nativeInputs": [
+    {
+      "id": "date",
+      "shadow": false,
+      "value": "2026-10-05"
+    },
+    {
+      "id": "time",
+      "shadow": false,
+      "value": "09:30"
+    },
+    {
+      "id": "datetime",
+      "shadow": false,
+      "value": "2026-10-05T09:30"
+    },
+    {
+      "id": "color",
+      "shadow": false,
+      "value": "#336699"
+    },
+    {
+      "id": "single",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "multiple",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "directory",
+      "shadow": false,
+      "value": ""
+    }
+  ]
+}

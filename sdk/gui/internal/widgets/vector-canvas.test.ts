@@ -172,10 +172,10 @@ test("VectorCanvas rasterizes through the renderer and exports SVG itself", asyn
   canvas.mount(renderer, "canvas", environment);
   renderer.commandResults.push({
     type: "vector-canvas-png",
-    dataUrl: Promise.resolve("data:image/png;base64,AA=="),
+    bytes: Promise.resolve(new Uint8Array([0])),
   });
-  expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toBe(
-    "data:image/png;base64,AA==",
+  expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toEqual(
+    new Uint8Array([0]),
   );
   expect(renderer.commands.map((command) => command.action)).toEqual([
     { type: "rasterize", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },

@@ -43,7 +43,7 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
         await o.drag(a.from, a.to);
       },
       pointer: async (a, _c) => {
-        await o.pointer(a.name, a.phase, a.x, a.y);
+        await o.pointer(a.name, a.phase, a.x, a.y, opt(a.button));
       },
       paint: async (a, _c) => {
         const r = await o.paint(a.name);
@@ -286,6 +286,18 @@ export const membersFakeTerminal = (o: M.FakeTerminal): ClassImpl<typeof D.FakeT
   };
 };
 export const wrapFakeTerminal = handleClass(D.FakeTerminal, M.FakeTerminal, membersFakeTerminal);
+export const membersFakeRandom = (o: M.FakeRandom): ClassImpl<typeof D.FakeRandom> => {
+  return {
+    props: { current: { get: () => o.current } },
+    methods: {
+      seed: (a, _c) => {
+        o.seed(a.seed);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeRandom = handleClass(D.FakeRandom, M.FakeRandom, membersFakeRandom);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -368,6 +380,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.terminal;
         return wrapFakeTerminal.wrap(r);
       },
+      random: () => {
+        const r = M.Fake.random;
+        return wrapFakeRandom.wrap(r);
+      },
     },
   }),
   constructorsOf(D.FakeFiles, {}),
@@ -381,4 +397,5 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeShelf, {}),
   constructorsOf(D.FakeSharing, {}),
   constructorsOf(D.FakeTerminal, {}),
+  constructorsOf(D.FakeRandom, {}),
 ];

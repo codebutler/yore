@@ -395,10 +395,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       ...base.methods,
       checkpointHtml: async (_a, _c) => await o.checkpointHtml(),
       checkpointStandaloneHtml: async (_a, _c) => await o.checkpointStandaloneHtml(),
-      checkpointNodes: async (_a, _c) => {
-        const r = await o.checkpointNodes();
-        return r.map((x) => x);
-      },
+      checkpointTree: async (_a, _c) => await o.checkpointTree(),
       getHtml: (_a, _c) => o.getHtml(),
       getStandaloneHtml: (_a, _c) => o.getStandaloneHtml(),
       loadHtml: async (a, _c) => await o.loadHtml(a.html),
@@ -420,10 +417,6 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       },
       plainText: (_a, _c) => o.plainText(),
       length: (_a, _c) => o.length(),
-      getNodes: (_a, _c) => {
-        const r = o.getNodes();
-        return r.map((x) => x);
-      },
       selection: (_a, _c) => {
         const r = o.selection();
         return nul(r);
@@ -622,7 +615,14 @@ export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.Med
         o.player(wrapMediaPlayer.unwrap(a.value));
       },
     },
-    events: { ...base.events },
+    events: {
+      ...base.events,
+      Download: (fire) => {
+        o.onDownload(() => {
+          fire({ e: {} });
+        });
+      },
+    },
   };
 };
 export const wrapMediaControls = handleClass(
@@ -647,6 +647,10 @@ export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPl
         o.volume(a.value);
       },
       getVolume: (_a, _c) => o.getVolume(),
+      playbackRate: (a, _c) => {
+        o.playbackRate(a.value);
+      },
+      getPlaybackRate: (_a, _c) => o.getPlaybackRate(),
       muted: (a, _c) => {
         o.muted(a.value);
       },

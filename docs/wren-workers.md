@@ -32,6 +32,12 @@ reconstructed (`ERR_BLOCKED_BY_RESPONSE`); `bun test` and `dev-server.py`
 have no service worker, so they take the direct `Worker` path. Relative
 `.ts` specifiers run throughout the graph for the production service worker.
 
+VM options the C side needs before anything runs, `checkAnnotations` and
+`randomSeed` (the fork's `wrenSetRandomSeed`, which makes an unseeded
+`Random.new()` follow a seed instead of the clock), travel in the `init`
+message and are applied by `main.ts` as it creates the VM, before the
+bootstrap compiles. Both backends take them the same way.
+
 ## Transport and lifetime
 
 Output, errors and host calls share one FIFO worker channel. The client

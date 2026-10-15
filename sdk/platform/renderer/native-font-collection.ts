@@ -111,6 +111,24 @@ export class NativeFontCollection {
     return stack;
   }
 
+  /** Add a host-loaded fallback to every role after its bundled faces. This
+   * keeps existing Latin/symbol choices while covering scripts discovered
+   * after a browser desktop has started. */
+  registerFallbackFont(id: string, bytes: ArrayBuffer): void {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    if (!id || this.#registered.has(id) || !bytes.byteLength)
+      throw new Error(`Invalid native fallback font ${id}`);
+    const before = this.provider.countFamilies();
+    this.provider.registerFont(bytes, id);
+    if (this.provider.countFamilies() !== before + 1)
+      throw new Error(`Unable to load native fallback font ${id}`);
+    this.#registered.add(id);
+    for (const [role, stack] of this.#stacks) this.#stacks.set(role, Object.freeze([...stack, id]));
+    if (this.#documentFamilies)
+      for (const [name, stack] of this.#documentFamilies)
+        this.#documentFamilies.set(name, Object.freeze([...stack, id]));
+  }
+
   /** The family that draws an uncovered character as a visible box, when
    * this collection loaded it. */
   missingGlyphFamilies(): readonly string[] | null {

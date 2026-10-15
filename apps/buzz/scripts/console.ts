@@ -11,9 +11,12 @@ import {
   type WrenDebugVariable,
 } from "../../../sdk/wren/index.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
+import { effect } from "../../../sdk/gui/toolkit.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import { wrenLibrary } from "../../../sdk/wren/language/desktop.ts";
 
 const LINE_CAP = 1000;
-const lines: { text: string; kind: ConsoleEntryKind }[] = [];
+const lines: { script: string; text: string; kind: ConsoleEntryKind }[] = [];
 let consoleWin: Window | null = null;
 let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
@@ -21,6 +24,7 @@ let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
 type ScriptVM = {
+  source?: string;
   vm: {
     interpret(src: string): Promise<unknown>;
     inspectGlobals?: () => Promise<WrenDebugVariable[]>;
@@ -34,6 +38,28 @@ let replEpoch = 0;
 let replBuffer = "";
 let replCounter = 0;
 let replQueue: Promise<void> = Promise.resolve();
+let promptSource = "";
+const language = createWrenLanguageService({
+  library: () => wrenLibrary().get(),
+  provider: {
+    units: () => [
+      { id: "script", source: selectedScript ? (scriptVMs.get(selectedScript)?.source ?? "") : "" },
+      { id: "repl", source: promptSource, scratch: true },
+    ],
+  },
+});
+
+function updateCompletion(): void {
+  consoleView?.prompt.promptEditor()?.completions(language.completionScope("repl"));
+}
+
+function renderTranscript(): void {
+  consoleView?.clear();
+  for (const line of lines) {
+    if (line.script === selectedScript || (!selectedScript && !line.script))
+      consoleView?.append(line.text, line.kind);
+  }
+}
 
 function timeStr() {
   const d = new Date();
@@ -52,10 +78,10 @@ function renderStats() {
   consoleView?.setStats(statsText());
 }
 
-function appendLine(text: string, kind: ConsoleEntryKind) {
-  lines.push({ text, kind });
+function appendLine(script: string, text: string, kind: ConsoleEntryKind) {
+  lines.push({ script, text, kind });
   if (lines.length > LINE_CAP) lines.shift();
-  consoleView?.append(text, kind);
+  if (script === selectedScript || (!selectedScript && !script)) consoleView?.append(text, kind);
 }
 
 function stopRepl(): void {
@@ -70,17 +96,16 @@ async function refreshInspector(): Promise<void> {
   if (!view) return;
   const inspect = name ? scriptVMs.get(name)?.vm.inspectGlobals : null;
   if (!inspect) {
-    view.setInspector([name ? "VM unavailable." : "No VM selected."]);
+    view.setInspector(name ? "VM unavailable." : "No VM selected.");
     return;
   }
   if (inspectorPending) return;
   inspectorPending = true;
   try {
     const globals = await inspect();
-    if (view === consoleView && name === selectedScript)
-      view.setInspector(globals.map((g) => `${g.name}: ${g.type}\n  ${g.value}`));
+    if (view === consoleView && name === selectedScript) view.setInspector(globals);
   } catch {
-    if (view === consoleView && name === selectedScript) view.setInspector(["VM unavailable."]);
+    if (view === consoleView && name === selectedScript) view.setInspector("VM unavailable.");
   } finally {
     inspectorPending = false;
   }
@@ -91,24 +116,24 @@ async function runRepl(source: string, name: string, epoch: number): Promise<voi
   try {
     const script = scriptVMs.get(name);
     if (!script) {
-      appendLine(`${name} is no longer loaded.`, "info");
+      appendLine(name, `${name} is no longer loaded.`, "info");
       return;
     }
     await script.vm.interpret(buildInterpretSource(source, replCounter++));
     void refreshInspector();
   } catch (error) {
     if (epoch === replEpoch)
-      appendLine(error instanceof Error ? error.message : String(error), "error");
+      appendLine(name, error instanceof Error ? error.message : String(error), "error");
   }
 }
 
 function submitRepl(line: string): void {
   const name = selectedScript;
   if (!name || !scriptVMs.has(name)) {
-    appendLine("Load a script and select its VM to run Wren.", "info");
+    appendLine(name ?? "", "Load a script and select its VM to run Wren.", "info");
     return;
   }
-  appendLine(`${replBuffer ? "…" : ">"} ${line}`, "input");
+  appendLine(name, `${replBuffer ? "…" : ">"} ${line}`, "input");
   replBuffer += (replBuffer ? "\n" : "") + line;
   if (needsMore(replBuffer)) {
     consoleView?.continuation(true);
@@ -130,8 +155,11 @@ export function setScriptVMs(vms: ReadonlyMap<string, ScriptVM>): void {
     stopRepl();
     replCounter = 0;
   }
+  const previous = selectedScript;
   if (!selectedScript || !vms.has(selectedScript)) selectedScript = names[0] ?? null;
   consoleView?.setScripts(names, selectedScript);
+  if (previous !== selectedScript) renderTranscript();
+  updateCompletion();
   void refreshInspector();
 }
 
@@ -165,6 +193,8 @@ async function ensureConsole(): Promise<void> {
           selectedScript = name;
           replBuffer = "";
           consoleView?.continuation(false);
+          renderTranscript();
+          updateCompletion();
           void refreshInspector();
         }),
     );
@@ -172,9 +202,20 @@ async function ensureConsole(): Promise<void> {
     consoleWin = win;
     consoleView = value;
     value.clear();
-    for (const { text, kind } of lines) value.append(text, kind);
+    value.prompt.onPromptChange((text) => {
+      promptSource = text;
+      updateCompletion();
+    });
+    win.own(
+      effect(() => {
+        wrenLibrary().get();
+        updateCompletion();
+      }),
+    );
+    renderTranscript();
     value.setStats(statsText());
     value.setScripts([...scriptVMs.keys()], selectedScript);
+    updateCompletion();
     void refreshInspector();
     inspectorTimer = setInterval(() => void refreshInspector(), 1000);
     onWindowClose(win, () => releaseConsole(value));
@@ -187,7 +228,7 @@ async function ensureConsole(): Promise<void> {
 export function append(scriptName: string, line: string, isError = false) {
   const prefix = `[${timeStr()}] [${scriptName}]`;
   const text = isError ? `${prefix} ERROR: ${line}` : `${prefix} ${line}`;
-  appendLine(text, isError ? "error" : "stdout");
+  appendLine(scriptName, text, isError ? "error" : "stdout");
   if (isError) {
     errorCount++;
     if (!autoShownThisSession) {

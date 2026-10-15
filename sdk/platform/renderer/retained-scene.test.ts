@@ -80,3 +80,25 @@ test("invalid child graphs fail before modifying parentage", () => {
   expect(scene.get(root.id).children).toEqual([leaf.id]);
   scene.dispose();
 });
+
+test("the revision advances only when a patch changes the scene", () => {
+  const root = new WidgetNode("column");
+  const handle = new WidgetNode("row").paint({ opacity: 0, pointerEvents: "none" });
+  const label = new WidgetNode("label").content({ text: "A" });
+  root.append(handle);
+  root.append(label);
+  const scene = new RetainedScene(root.snapshot());
+  const revision = scene.revision;
+  // A widget re-sending its current paint on every pointer move (the
+  // artboard's resize handles) must not invalidate cached layout.
+  scene.apply([{ type: "paint", id: handle.id, changes: { opacity: 0, pointerEvents: "none" } }]);
+  scene.apply([{ type: "content", id: label.id, changes: { text: "A" } }]);
+  expect(scene.revision).toBe(revision);
+  scene.apply([{ type: "paint", id: handle.id, changes: { opacity: 1 } }]);
+  expect(scene.revision).toBe(revision + 1);
+  scene.apply([{ type: "content", id: label.id, changes: { text: "B" } }]);
+  expect(scene.revision).toBe(revision + 2);
+  scene.apply([{ type: "paint", id: handle.id, changes: { opacity: undefined } }]);
+  expect(scene.revision).toBe(revision + 3);
+  scene.dispose();
+});

@@ -75,6 +75,10 @@ class TestForm {
   // control.
   pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)
 
+  // Sends one pointer event ("down", "move" or "up") at x, y inside the named
+  // control.
+  pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")
+
   // Runs the named Canvas's Paint handler once, at the canvas's size, and
   // answers what it drew.
   paint(name as String) as TestFrame
@@ -179,6 +183,9 @@ class Fake {
   // The test's terminal: the arguments a terminal program starts with, the
   // lines typed into it, and what it wrote.
   static terminal as FakeTerminal // read-only
+
+  // The test's random numbers: the seed `Random.new()` follows.
+  static random as FakeRandom // read-only
 }
 
 // The files of a test: put files there before the program runs, read what it
@@ -362,6 +369,18 @@ class FakeTerminal {
   // Ends the input: the waiting `Terminal.readLine` answers null, as every
   // later one does; then waits until the program reads again (null) or ends.
   close()
+}
+
+// The random numbers of a test: every `Random.new()` with no seed follows the
+// test's seed.
+class FakeRandom {
+  // The seed the program's `Random.new()`s follow (1 until `seed` changes
+  // it).
+  current as Int // read-only
+
+  // Sets the seed the program's `Random.new()`s follow: a whole number from 0
+  // to 4294967295.
+  seed(seed as Int)
 }
 
 // A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint

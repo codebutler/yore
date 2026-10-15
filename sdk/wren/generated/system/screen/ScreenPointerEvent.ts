@@ -10,9 +10,12 @@ export const ScreenPointerEvent = defineValue("ScreenPointerEvent", {
   description: "The pointer on the desktop, as Screen.onPointer reports it.",
   docs: "",
   fields: {
-    phase: t.enum(["down", "up", "move"]),
+    phase: t.enum(["down", "move", "up", "cancel", "click", "leave"]),
     button: t.optional(t.enum(["left", "middle", "right"])),
     buttons: t.list(t.enum(["left", "middle", "right"])),
+    pointerId: t.num,
+    pointerType: t.enum(["mouse", "touch", "pen", "unknown"]),
+    detail: t.num,
     x: t.num,
     y: t.num,
     overChrome: t.bool,
@@ -22,9 +25,12 @@ export const ScreenPointerEvent = defineValue("ScreenPointerEvent", {
     meta: t.bool,
   },
   fieldDocs: {
-    phase: "It went down, moved, or came up.",
+    phase: "It went down, moved, came up, clicked, left the desktop, or was cancelled.",
     button: "The button that went down or up (null for a move).",
     buttons: "The buttons held down.",
+    pointerId: "Stable pointer identity during one gesture.",
+    pointerType: "The physical pointer family, if the host reports it.",
+    detail: "The host's click count for this transition, or 0 if unavailable.",
     x: "Where it is, in pixels from the desktop's left.",
     y: "Where it is, in pixels from the desktop's top.",
     overChrome:

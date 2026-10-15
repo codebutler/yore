@@ -17,7 +17,8 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
-import { listRunningProcesses } from "../../sdk/system/apps.ts";
+import { manifest as nativeCalcReference } from "../../apps/calc/manifest.ts";
+import { listRunningProcesses, type AppManifest } from "../../sdk/system/apps.ts";
 import {
   NATIVE_DESKTOP_ACCEPTANCE_POINTS,
   inspectNativeDesktopCalcAcceptance,
@@ -32,6 +33,10 @@ import {
 } from "./native-desktop-catalog-child.ts";
 
 const repository = resolve(import.meta.dir, "../..");
+// Calc moved to an installed Wrench project. Keep the native toolkit reference
+// in this acceptance fixture so its existing pointer and frame assertions stay
+// meaningful without putting a retired app back in the production catalog.
+const TEST_APPS = { ...APPS, calc: nativeCalcReference };
 const kit = await initCanvasKit({
   locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
 });
@@ -185,6 +190,9 @@ function deferred<T>() {
 const unusedAppVfs = Object.freeze({}) as AppVfs;
 
 interface HarnessOptions {
+  readonly catalog?: Readonly<Record<string, AppManifest>>;
+  readonly appId?: string;
+  readonly instances?: number;
   readonly fontReady?: () => Promise<void>;
   readonly beforeAllocate?: (
     role: "bootstrap" | "offered",
@@ -212,6 +220,7 @@ async function harness(options: HarnessOptions = {}) {
   let textReleases = 0;
   let allocationAttempts = 0;
   const child = new NativeDesktopCatalogChild({
+    catalog: options.catalog ?? TEST_APPS,
     kit,
     scheduler,
     transport,
@@ -291,8 +300,8 @@ async function harness(options: HarnessOptions = {}) {
       };
     },
     fixture: {
-      appId: "calc",
-      instances: 2,
+      appId: options.appId ?? "calc",
+      instances: options.instances ?? 2,
       arrange: (windows) => {
         if (options.arrange) options.arrange(windows);
         else {
@@ -338,7 +347,24 @@ function precompositionLoss(revision: bigint, width = 700) {
 }
 
 describe("native desktop catalog child composition", () => {
-  test("runs the private acceptance callback against real catalog roots before offered publication", async () => {
+  test("opens an app from the current production catalog", async () => {
+    const fixture = await harness({ catalog: APPS, appId: "settings-display", instances: 1 });
+    fixture.child.enqueue([offer(1n, 10n)]);
+    await fixture.child.drain();
+    expect(fixture.child.failure).toBeUndefined();
+    expect(fixture.child.evidence).toMatchObject({
+      catalogSize: Object.keys(APPS).length,
+      windows: 1,
+      roots: 1,
+    });
+    expect(fixture.child.evidence.processes).toContainEqual(
+      expect.objectContaining({ id: "settings-display", windowCount: 1 }),
+    );
+    await fixture.child.dispose();
+    expect(fixture.counts().released).toBe(fixture.counts().allocated);
+  });
+
+  test("runs the private acceptance callback against native reference roots before offered publication", async () => {
     const routed: boolean[][] = [];
     let afterOpenCalls = 0;
     const fixture = await harness({
@@ -437,7 +463,7 @@ describe("native desktop catalog child composition", () => {
     });
   });
 
-  test("opens two production Calculator roots through the real catalog and publishes only receipt-bound pixels", async () => {
+  test("opens two native Calculator reference roots and publishes only receipt-bound pixels", async () => {
     const fixture = await harness();
     fixture.child.enqueue([offer(1n, 10n)]);
     await fixture.child.drain();
@@ -452,7 +478,7 @@ describe("native desktop catalog child composition", () => {
     await fixture.child.drain();
     expect(fixture.transport.activations).toEqual([[10n, 1n]]);
     expect(fixture.child.evidence).toMatchObject({
-      catalogSize: Object.keys(APPS).length,
+      catalogSize: Object.keys(TEST_APPS).length,
       windows: 2,
       roots: 2,
       buttonCounts: [19, 19],
@@ -507,7 +533,7 @@ describe("native desktop catalog child composition", () => {
     });
   });
 
-  test("production fixture coordinates remain inside real catalog controls and current root receipts", async () => {
+  test("reference fixture coordinates remain inside real controls and current root receipts", async () => {
     const width = 960;
     const fixture = await harness({
       viewportWidth: width,

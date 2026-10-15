@@ -14,6 +14,7 @@ export class MediaPlayer extends Widget {
   #duration = signal(0);
   #playing = signal(false);
   #volume = signal(1);
+  #playbackRate = signal(1);
   #muted = signal(false);
   readonly #playRequests = new Map<
     number,
@@ -23,7 +24,7 @@ export class MediaPlayer extends Widget {
   /** A player of one media type; make an `AudioPlayer` or `VideoPlayer`. */
   protected constructor(readonly mediaType: "audio" | "video") {
     super("media-player");
-    this.content({ mediaType, mediaVolume: 1, mediaMuted: false });
+    this.content({ mediaType, mediaVolume: 1, mediaMuted: false, mediaPlaybackRate: 1 });
     this.onMediaTimeEvent((event) => {
       this.#currentTime.set(event.currentTime);
       this.#duration.set(event.duration);
@@ -78,6 +79,18 @@ export class MediaPlayer extends Widget {
   /** Current volume; reactive when read inside an effect. */
   getVolume(): number {
     return this.#volume.get();
+  }
+
+  /** Playback speed, from one quarter to four times normal. */
+  playbackRate(value: number): this {
+    const rate = Number.isFinite(value) ? Math.max(0.25, Math.min(4, value)) : 1;
+    this.#playbackRate.set(rate);
+    return this.content({ mediaPlaybackRate: rate });
+  }
+
+  /** Current playback speed; reactive when read inside an effect. */
+  getPlaybackRate(): number {
+    return this.#playbackRate.get();
   }
 
   /** Silence playback without changing its volume. */

@@ -81,3 +81,45 @@ test("a throwing sink never fails layout", () => {
     text.dispose();
   }
 });
+
+test("a late CJK face replaces tofu and covers Han, kana, and Hangul", async () => {
+  const reported: MissingGlyph[] = [];
+  const text = new SkiaText(kit, fonts, { missingGlyphs: (missing) => reported.push(missing) });
+  try {
+    const before = ink(text, "仮");
+    expect(reported).toContainEqual({ codePoint: 0x4eee, family: "ui" });
+    const cjk = new Uint8Array(
+      readFileSync(new URL("../../../fonts/NotoSansCJKjp-Regular.otf", import.meta.url)),
+    ).buffer;
+    await text.registerFallbackFont("noto-cjk", cjk);
+    const after = ink(text, "仮");
+    expect(after).not.toBe(before);
+    text.measure("中文かな한글", { family: "ui", size: 20 });
+    expect(reported).toEqual([{ codePoint: 0x4eee, family: "ui" }]);
+    text.measure("😀", { family: "ui", size: 20 });
+    expect(reported.at(-1)).toEqual({ codePoint: 0x1f600, family: "ui" });
+    expect(text.fontFamilies("ui").at(-1)).toBe("noto-cjk");
+  } finally {
+    text.dispose();
+  }
+});
+
+test("a late color emoji face covers classic and newer emoji", async () => {
+  const reported: MissingGlyph[] = [];
+  const text = new SkiaText(kit, fonts, { missingGlyphs: (missing) => reported.push(missing) });
+  try {
+    const before = ink(text, "🫩");
+    expect(reported).toEqual([{ codePoint: 0x1fae9, family: "ui" }]);
+    const emoji = new Uint8Array(
+      readFileSync(new URL("../../../fonts/Noto-COLRv1.ttf", import.meta.url)),
+    ).buffer;
+    await text.registerFallbackFont("noto-color-emoji", emoji);
+    const after = ink(text, "🫩");
+    expect(after).not.toBe(before);
+    text.measure("😀🚀🫠👩‍👩‍👧‍👦🏳️‍🌈🫩", { family: "ui", size: 20 });
+    expect(reported).toEqual([{ codePoint: 0x1fae9, family: "ui" }]);
+    expect(text.fontFamilies("ui").at(-1)).toBe("noto-color-emoji");
+  } finally {
+    text.dispose();
+  }
+});

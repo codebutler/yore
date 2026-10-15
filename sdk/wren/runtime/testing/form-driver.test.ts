@@ -4,13 +4,44 @@
 // Timers.after(350)).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseProject } from "../project-model.ts";
+import { addControl, setCode } from "../form-model.ts";
+import { blankProject, parseProject, replaceForm } from "../project-model.ts";
+import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
 import { createFormDriver, frameData } from "./form-driver.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 
 const raster = createRasterizer();
+
+// A Canvas whose mouse handlers write each sample's button and held buttons
+// into a Text.
+function pointerLog() {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "Canvas", {
+    rect: { x: 10, y: 10, width: 100, height: 80 },
+    id: "c_cv",
+    name: "pad",
+  }).doc;
+  doc = addControl(doc, "Text", {
+    rect: { x: 10, y: 100, width: 200, height: 20 },
+    id: "c_log",
+    name: "log",
+  }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { log.text = "" }
+  note(what, e) { log.text = log.text + "%(what) %(e.button) %(e.buttons); " }
+  pad_MouseDown(e) { note("down", e) }
+  pad_MouseMove(e) { note("move", e) }
+  pad_MouseUp(e) { note("up", e) }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
 
 const sample = (file: string) =>
   parseProject(
@@ -57,6 +88,41 @@ describe("FormDriver", () => {
     expect(black! + white!).toBe(6);
     await host.dispose();
   });
+  test("pointer presses the button it is given; a move reports the buttons held", async () => {
+    const host = await startProgramHost(pointerLog(), { fakes: createFakes() });
+    const form = createFormDriver(host, "Form1", raster);
+    const log = () => String(host.get("log", "text"));
+    await form.pointer("pad", "down", 5, 5, "right");
+    await form.pointer("pad", "move", 9, 9);
+    await form.pointer("pad", "up", 9, 9, "right");
+    await form.pointer("pad", "move", 12, 12);
+    expect(log()).toBe("down right [right]; move null [right]; up right []; move null []; ");
+    host.type("log", "text", "");
+    await form.pointer("pad", "down", 5, 5);
+    await form.pointer("pad", "down", 5, 5, "middle");
+    await form.pointer("pad", "move", 6, 6);
+    await form.pointer("pad", "up", 6, 6, "left");
+    await form.pointer("pad", "up", 6, 6, "middle");
+    expect(log()).toBe(
+      "down left [left]; down middle [left, middle]; move null [left, middle]; " +
+        "up left [middle]; up middle []; ",
+    );
+    // An up that names no button releases everything held, reporting the
+    // last button pressed.
+    host.type("log", "text", "");
+    await form.pointer("pad", "down", 5, 5, "right");
+    await form.pointer("pad", "up", 5, 5);
+    await form.pointer("pad", "move", 7, 7);
+    await form.pointer("pad", "down", 5, 5);
+    await form.pointer("pad", "down", 5, 5, "middle");
+    await form.pointer("pad", "up", 5, 5);
+    expect(log()).toBe(
+      "down right [right]; up right []; move null []; " +
+        "down left [left]; down middle [left, middle]; up middle []; ",
+    );
+    await host.dispose();
+  });
+
   test("paint answers a Canvas's frame; its pixels are drawn once; outside and non-canvas refuse", async () => {
     const host = await startProgramHost(sample("reversi.wrench"), { fakes: createFakes() });
     const form = createFormDriver(host, "Reversi", raster);

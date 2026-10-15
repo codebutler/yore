@@ -71,6 +71,71 @@ test(
 );
 
 test(
+  "hostConnect selects the LAN L3 interface and rejects the same destination on YoreNet",
+  async () => {
+    await vnet.enable({ persist: false });
+    const scopes = vnet.getHostScopes();
+    const lan = scopes.find((scope) => scope.name === "lan");
+    const yorenet = scopes.find((scope) => scope.name === "yorenet");
+    const gateway6 = vnet.getStatus().gateway6;
+    if (!lan || !yorenet || !gateway6) throw new Error("missing L3 scope or gateway IPv6");
+    expect(lan.index).not.toBe(yorenet.index);
+
+    const port = 17926;
+    const banner = new TextEncoder().encode("hello-scoped-lan");
+    const handle = sockets.registerService({
+      port,
+      label: "scoped hostConnect probe",
+      onConnection(conn) {
+        const writer = conn.writable.getWriter();
+        void writer.write(banner).finally(() => writer.releaseLock());
+      },
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const socket = await sockets.hostConnect(gateway6, port, lan.index);
+      const got = await new Promise<Uint8Array>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("scoped banner timeout")), 5000);
+        socket.onData = (bytes) => {
+          clearTimeout(timeout);
+          resolve(bytes);
+        };
+      });
+      socket.close();
+      expect([...got]).toEqual([...banner]);
+      await expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toThrow(
+        /no route.*scope/,
+      );
+      await expect(sockets.hostConnect(gateway6, port, 0)).rejects.toThrow(
+        /unknown or stale scope/,
+      );
+      await expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toThrow(
+        /scope requires an IPv6/,
+      );
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 30000 },
+);
+
+test("scope indexes are retired when VNet is rebuilt", async () => {
+  await vnet.enable({ persist: false });
+  const oldLan = vnet.getHostScopes().find((scope) => scope.name === "lan");
+  if (!oldLan) throw new Error("missing LAN scope");
+  await vnet.disable({ persist: false });
+  expect(vnet.getHostScopes()).toEqual([]);
+  await vnet.enable({ persist: false });
+  const newLan = vnet.getHostScopes().find((scope) => scope.name === "lan");
+  const gateway6 = vnet.getStatus().gateway6;
+  if (!newLan || !gateway6) throw new Error("missing rebuilt LAN scope");
+  expect(newLan.index).not.toBe(oldLan.index);
+  await expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toThrow(
+    /unknown or stale scope/,
+  );
+});
+
+test(
   "hostConnect reaches a wildcard local service through real IPv4/IPv6 loopback",
   async () => {
     await vnet.enable({ persist: false });

@@ -17,7 +17,9 @@
 > destroyed resources, whose ids sommelier had already reused, and
 > sommelier aborted on `invalid object (13), type (wl_compositor), message
 > enter(o)` (read it in the guest's `/var/log/sommelier-x.log`; inittab
-> respawns X ~5 s later). Fixed in the vendored Greenfield
+> respawns X ~5 s later). Fixed in codebutler/greenfield #13, along with
+> the August Xwayland patches that had only been hand-applied to the bundle;
+> `vendor/greenfield/greenfield.mjs` is now a clean rebuild of the fork
 > (`vendor/greenfield/SOURCE.md`). New instrument:
 > `localStorage["yore.linux.wlTrace"]="1"` keeps the last 600 wire messages
 > each way per guest client in `globalThis.__wlTrace`, labeled with the

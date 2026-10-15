@@ -7,8 +7,10 @@ in cb-windows.
 ## Provenance
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
-- **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `70fcc77` (codebutler/greenfield `master`). The DOM-windows-shell
+- **Source tree:** a checkout of https://github.com/codebutler/greenfield (outside pc).
+- **Commit:** `1528d65` (codebutler/greenfield `master`, after #13). Every change
+  listed below is in that commit, and `greenfield.mjs` is a clean rebuild from it
+  (see **Rebuild**). The DOM-windows-shell
   chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
   (extended fork)"):
   - **#1** `fc4966f` — `pointerButton` / `forwardLocalButton` (DOM-windows click injection).
@@ -74,9 +76,7 @@ in cb-windows.
     `7f4bfd3a`, breaking every clean `build_wasm.sh` with `ERROR: Unknown option:
     "xkb-base"`; 2.45 is the last release that has it — libxml2 beside it was already
     pinned).
-- **Local patch (DOM-windows focus, popups, min size):** source is
-  codebutler/greenfield `b486fdbe` on `cursor/wayland-focus-popups-minsize-a881`
-  (one commit ahead of `70fcc77`, not on `master`): `src/Seat.ts`,
+- **Fork change (DOM-windows focus, popups, min size, #12):** `src/Seat.ts`,
   `src/Pointer.ts`, `src/XdgToplevel.ts`, `src/UserShellApi.ts`.
   `deactivateSurfaces()` drops keyboard focus and the activated state when the
   shell focuses a non-Wayland window (and ends a popup grab). A popup grab's
@@ -85,42 +85,34 @@ in cb-windows.
   on the parent and dismissing the popup. `surfaceSizeLimitsUpdated` reports the
   committed `xdg_toplevel` min/max so the shell can stop a resize below it.
   `activateSurface` flushes, including on a microtask, so the activated configure
-  actually leaves. The bundle's `Seat.deactivate()` also sets `needFocusInit`,
-  matching `notifyKeyboardFocusOut`, so the next key resyncs Caps Lock and Num
-  Lock. That assignment is not in `b486fdbe`. Transferred into `greenfield.mjs`
-  directly; a clean `tsc → esbuild`
-  rebuild was not run (see the #143 note below). A rebuild from `70fcc77` drops
-  this whole patch. A rebuild from `b486fdbe` keeps the focus, popup, and
-  size-limit changes, and still drops `needFocusInit` plus every other local
-  patch below that is not in that commit.
-- **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
+  actually leaves. `Seat.deactivate()` also sets `needFocusInit`, matching
+  `notifyKeyboardFocusOut`, so the next key resyncs Caps Lock and Num Lock
+  (that line landed with #13).
+- **Fork change (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with
   `wl_pointer.frame` after the button (required by GTK on wl_pointer v5+) and
   `grabSerial` (for popup/combobox grabs). Lets the compositor forward clicks, not
   just motion.
-- **Local patch (log noise):** `src/compositor/Session.ts` — the two
-  decoder-selection lines ("Will use H.264 WebCodecs/WASM Decoder.") are
-  `logger.debug` instead of `logger.info`. The decoder factory is created
-  eagerly at session start but only *used* by remote (proxy/H.264-streaming)
-  clients; pc only drives the local `wl_shm` path, so the line was pure noise on
-  every Linux-app launch. `debug` is a no-op in the default logger, so this
-  silences it while leaving `info`/`warn`/`error` intact for any consumer logger.
-- **Local patch (pc Wayland Phase 4f):** `src/UserShellApi.ts` adds a
+- **Not applied (log noise):** an earlier note here described demoting the
+  two decoder-selection lines ("Will use H.264 WebCodecs/WASM Decoder.") in
+  `src/Session.ts` to `logger.debug`. Neither the fork nor the bundle before the
+  2026-10-15 rebuild has it (both log at `info`), so it was lost in an earlier
+  re-vendor; it belongs in the fork if the line is wanted quiet.
+- **Fork change (pc Wayland Phase 4f):** `src/UserShellApi.ts` adds a
   `requestSurfaceClose(compositorSurface)` action — sends `xdg_toplevel.close` to
   the client (via the desktop surface's `requestClose`) and flushes, the standard
   Wayland window-close path. DOM-windows mode (pc's cb-windows) calls it from the
   window × button so the guest client exits cleanly; `closeClient` only tears down
   the server side, which never reaches the guest over the message-passing bridge.
-- **Local patch (pc Wayland Phase 4b):** `src/Shm.ts` `createPool` now clamps the
+- **Fork change (pc Wayland Phase 4b):** `src/Shm.ts` `createPool` now clamps the
   pool mapping to the wire-declared `size` instead of the backing fd's
   `byteLength`. The guest virtio_wl shm fd is page-rounded LARGER than the
   declared pool size (posix_fallocate / ftruncate round up to a page), so the
   unclamped mapping made `data.byteLength` exceed the real pool size and a later
   legitimate `wl_shm_pool.resize` tripped a spurious "Can't grow pool" protocol
-  error that disconnected the client (the weston-flowers render blocker). Apply
-  this same patch upstream-side before any rebuild.
-- **Local patch (cursor render):** `src/render/Renderer.ts` `updateCursor` read
+  error that disconnected the client (the weston-flowers render blocker).
+- **Fork change (cursor render):** `src/render/Renderer.ts` `updateCursor` read
   the cursor image as `bufferContents.pixelContent.bitmap`, but a wl_shm / canvas
   buffer (every GTK app's cursor) exposes the decoded `ImageBitmap` DIRECTLY as
   `pixelContent` — the same value `updateRenderStatesPixelContent` hands the
@@ -129,11 +121,11 @@ in cb-windows.
   `updateCursor` bailed before `setBrowserCursor`, and the pointer was left hidden
   (`cursor: none`) over every Wayland window (a GTK app's cursor vanished inside
   its window). Fix: accept both shapes — `cursorImage.bitmap !== undefined ?
-  cursorImage.bitmap : cursorImage`. Apply upstream-side before any rebuild.
+  cursorImage.bitmap : cursorImage`.
   (Diagnosed + verified via codebutler/nix-wasm#94's demo, which vendors the same
   greenfield: hovering a GTK window now sets `document.body.style.cursor` to a
   `url(data:image/png…)` of the actual cursor instead of `none`.)
-- **Local patch (Xwayland first-buffer):** `XdgSurface.commit` used to
+- **Fork change (Xwayland first-buffer):** `XdgSurface.commit` used to
   protocol-error (`xdg_surface has never been configured`) when a client
   attached a buffer before acking the first configure. Native clients
   (wl-eyes) do a null commit, wait for configure, then attach; **Xwayland
@@ -146,15 +138,14 @@ in cb-windows.
   surface was acked — an earlier revision set `configured = true` here,
   which desynced serial tracking so the *next* X toplevel (XChat's
   Network List) died on `Wrong configure serial`. Unknown configure acks
-  are ignored rather than `postError`. Apply upstream-side on
-  codebutler/greenfield before any rebuild.
-- **Local patch (unconfigured move/resize):** `xdg_toplevel.move` /
+  are ignored rather than `postError`.
+- **Fork change (unconfigured move/resize):** `xdg_toplevel.move` /
   `resize` / `show_window_menu` used to `postError(notConstructed)` when
   the surface had not been configured yet. Xwayland (and GTK dialogs that
   issue a move from a click on the first frame) hit this and the error
   killed the whole X server (`Fatal IO error 11 on X server :1`). Warn
   and ignore, same posture as the unknown-configure-serial patch.
-- **Local patch (buffer before xdg_surface):** `xdg_wm_base.get_xdg_surface`
+- **Fork change (buffer before xdg_surface):** `xdg_wm_base.get_xdg_surface`
   used to `postError(invalidSurfaceState)` when the wl_surface already had
   a buffer attached. Native clients create the xdg_surface first; **rootless
   Xwayland attaches the X pixmap first for the next toplevel** (XChat
@@ -167,9 +158,8 @@ in cb-windows.
   toplevel that already has a pixmap never fired `surfaceCreated`, so
   titles updated and no yore-window appeared (XChat Network List →
   Connect). `onCommit` now maps whenever `!added`, and only the
-  no-buffer case returns before applying state. Apply upstream-side on
-  codebutler/greenfield before any rebuild.
-- **Local patch (forget a focused toplevel whose role is destroyed):**
+  no-buffer case returns before applying state.
+- **Fork change (forget a focused toplevel whose role is destroyed):**
   `Seat` tracks the keyboard-focused desktop surface (`focusedSurface`) by
   the *wl_surface*'s destroy listener. A client may destroy only the
   `xdg_toplevel` + `xdg_surface` and keep the wl_surface; **sommelier -X
@@ -186,8 +176,7 @@ in cb-windows.
   beside it. `XdgToplevel`'s resource destroy listener now calls
   `seat.forgetDesktopSurface(desktopSurface)`, which drops it from
   `focusedSurface` (and its wl_surface listener) without sending anything.
-  Apply upstream-side on codebutler/greenfield before any rebuild.
-- **Local patch (CSD-by-default on xdg-decoration bind):**
+- **Fork change (CSD-by-default on xdg-decoration bind):**
   `getToplevelDecoration` used to `configure(serverSide)` without
   announcing to the shell. GTK3 headerbar apps bind the protocol to
   request CSD; announcing `client` at bind time lets a DOM-windows shell
@@ -236,11 +225,14 @@ keeping `greenfield.mjs` a single self-contained file with no sidecar assets.
 
 ## Build command
 
-Run from the pc worktree root (requires `~/Code/greenfield` checked out at the
-commit above, with its workspace `node_modules` symlinks present):
+Run from the pc worktree root, with `GF` a codebutler/greenfield checkout at the
+commit above, `yarn install`ed, and its workspaces built with the pinned
+TypeScript (`libs/common`, `libs/compositor-protocol`, `libs/xtsb`,
+`libs/compositor-wasm`, `libs/compositor-ffmpeg-h264`, then
+`packages/compositor`; see the Build note above):
 
 ```sh
-GF=~/Code/greenfield
+GF=/path/to/greenfield
 bunx esbuild "$GF/packages/compositor/dist/index.js" \
   --bundle --format=esm --loader:.png=dataurl \
   --outfile=vendor/greenfield/greenfield.mjs
@@ -274,14 +266,13 @@ to the local sibling file).
 Per pc's vendoring rule: regenerate from upstream with the command above; never
 hand-patch `greenfield.mjs` or the worker.
 
-**#143 note (2026-07-12):** the current `greenfield.mjs` carries the `#143`
-geometry deltas above transferred from the byte-identical `b409396` base bundle
-(the change is exactly those three source commits — verified by diffing the whole
-bundle: only `enforceMinSize`/`maybeConfigureFixedSize` + the Renderer geometry
-payload differ; every local patch below is untouched). A clean `tsc → esbuild`
-rebuild was **not** run here because (a) `@gfld/compositor-wasm` needs an
-Emscripten build (`libs/compositor-wasm/build_wasm.sh`, no toolchain in the dev
-container) and (b) the cursor-render + Shm-pool-clamp local patches are **not yet
-upstreamed** to greenfield source, so a from-source rebuild would drop them. Before
-the next real re-vendor, upstream those local patches into the greenfield checkout
-FIRST (as each "Local patch" note instructs), then run the build command above.
+**Rebuild (2026-10-15, #13):** `greenfield.mjs` is a clean `tsc → esbuild`
+(0.28.2) build of the commit above. Before it, the bundle carried hand
+transfers that master lacked (the Xwayland tolerance batch and `needFocusInit`);
+#13 put them in the fork, and a build of fork master with them matched the
+previous bundle exactly apart from comments and formatting, so nothing was lost.
+The H.264 worker rebuilt byte-identical. One shortcut: `libs/compositor-wasm`'s
+`src/libpixman.js` and `src/libxkbcommon.js` (git-ignored Emscripten output of
+`build_wasm.sh`) were taken from the previous bundle rather than recompiled;
+none of the fork's changes touch them. A full `build_wasm.sh` (emsdk + meson)
+regenerates them.

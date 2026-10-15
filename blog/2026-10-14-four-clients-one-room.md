@@ -254,9 +254,19 @@ The reason the dead toplevel was still being deactivated sits in Greenfield's
 that surface's *`wl_surface`* is destroyed. sommelier, when an X window
 unmaps, destroys only the role objects (`xdg_toplevel`, `xdg_surface`) and
 keeps the `wl_surface`. The seat went on holding the dialog, and activating
-XChat's main window ran the dialog's `loseFocus()`. The fix is a few lines
-in the vendored bundle: the toplevel's resource destroy listener now tells
-the seat to forget it, without sending anything.
+XChat's main window ran the dialog's `loseFocus()`. The fix is a few lines:
+the toplevel's resource destroy listener now tells the seat to forget it,
+without sending anything.
+
+It went into the `codebutler/greenfield` fork, not the vendored bundle. That
+turned up a debt. The August Xwayland fixes had only ever been hand-patched
+into `greenfield.mjs` and never reached the fork, so a rebuild from source
+would have silently brought the X server crashes back. Building fork master
+and diffing it against the bundle gave the complete list, about a hundred
+lines. Ported into the fork, the build matched the bundle except for
+comments and formatting, and pc's bundle is now a clean rebuild of a fork
+commit. The same diff caught one SOURCE.md entry, a quieter H.264 log line,
+that described a patch neither the fork nor the bundle actually contained.
 
 With that in place, XChat's main window maps, joins `#lobby`, and talks in
 both directions, DMs included:

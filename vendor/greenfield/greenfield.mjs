@@ -20259,8 +20259,6 @@ var Seat = class _Seat {
       this.focusedSurface.loseFocus();
       this.focusedSurface = void 0;
     }
-    // Same as notifyKeyboardFocusOut: the next notifyKey resyncs Caps/Num Lock,
-    // which may have changed while a non-Wayland window owned the keyboard.
     this.needFocusInit = true;
   }
   dropFocus() {
@@ -20877,12 +20875,7 @@ var XdgToplevel = class _XdgToplevel {
       this.xdgSurface.surface.unmap();
       this.xdgSurface.configureIdle?.();
       this.xdgSurface.configureList = [];
-      // The seat tracks keyboard focus by the wl_surface's destruction, but a
-      // client may destroy only the role (sommelier does when an X window
-      // unmaps) and keep the wl_surface. Forget the dead toplevel here, or the
-      // next focus change "deactivates" it with a configure sent through its
-      // destroyed resources, whose ids the client has already reused.
-      session.globals.seat.forgetDesktopSurface(this.desktopSurface);
+      this.session.globals.seat.forgetDesktopSurface(this.desktopSurface);
       if (this.added) {
         this.desktopSurface.removed();
       }
@@ -20916,12 +20909,6 @@ var XdgToplevel = class _XdgToplevel {
     if (this.xdgSurface.commit()) {
       return;
     }
-    // Native clients null-commit first (no buffer) so ensureAdded runs and
-    // returns. Rootless Xwayland's next toplevel already has a pixmap
-    // attached (same path as get_xdg_surface-with-buffer). Skipping
-    // ensureAdded there never fires surfaceCreated, so the yore-window
-    // never mounts even though set_title ran. Map whenever !added;
-    // only the no-buffer case returns before applying state.
     if (!this.added) {
       if (this.xdgSurface.surface.state.buffer !== void 0) {
         this.session.logger.warn("Mapping xdg_toplevel that already has a buffer (Xwayland rootless next-toplevel)");
@@ -20960,7 +20947,7 @@ var XdgToplevel = class _XdgToplevel {
   setAppId(resource, appId) {
     this.desktopSurface.setAppId(appId);
   }
-  showWindowMenu(resource, _wlSeatResource, _serial, _x, _y) {
+  showWindowMenu(_resource, _wlSeatResource, _serial, _x, _y) {
     if (!this.xdgSurface.configured) {
       this.session.logger.warn("Ignoring show_window_menu on an unconfigured surface");
       return;
@@ -21005,16 +20992,13 @@ var XdgToplevel = class _XdgToplevel {
   }
   emitSizeLimits() {
     const { minSize, maxSize } = this.current;
-    const bound = (n) => n > 0 && n < Number.MAX_SAFE_INTEGER ? n : 0;
-    this.session.userShell.events.surfaceSizeLimitsUpdated?.(
-      { id: this.xdgSurface.surface.resource.id, client: { id: this.xdgSurface.surface.resource.client.id } },
-      {
-        minWidth: bound(minSize.width),
-        minHeight: bound(minSize.height),
-        maxWidth: bound(maxSize.width),
-        maxHeight: bound(maxSize.height)
-      }
-    );
+    const bound = (n2) => n2 > 0 && n2 < Number.MAX_SAFE_INTEGER ? n2 : 0;
+    this.session.userShell.events.surfaceSizeLimitsUpdated?.({ id: this.xdgSurface.surface.resource.id, client: { id: this.xdgSurface.surface.resource.client.id } }, {
+      minWidth: bound(minSize.width),
+      minHeight: bound(minSize.height),
+      maxWidth: bound(maxSize.width),
+      maxHeight: bound(maxSize.height)
+    });
   }
   maybeConfigureFixedSize() {
     const min = this.next.minSize;
@@ -21344,11 +21328,6 @@ var XdgSurface = class _XdgSurface {
     const configure = this.configureList.find((configure2) => configure2.serial === serial);
     this.configureList = this.configureList.filter((configure2) => configure2.serial > serial);
     if (configure === void 0) {
-      // Xwayland (sommelier -X) acks a serial that isn't in this surface's
-      // list: either we accepted its first buffer before the configure was
-      // recorded, or it reused a serial from a just-destroyed sibling
-      // toplevel. Killing the client here takes down the whole X server
-      // (`Wrong configure serial` → Broken pipe). Ignore the unknown ack.
       this.session.logger.warn(`Ignoring unknown configure serial ${serial}`);
       this.configured = true;
       return this.configureList[this.configureList.length - 1];
@@ -21357,15 +21336,6 @@ var XdgSurface = class _XdgSurface {
     return configure;
   }
   commit() {
-    // Xwayland (via sommelier -X) attaches a buffer in the same virtio-wl
-    // burst as the initial null commit, before it has dispatched the
-    // compositor's first xdg_surface.configure. Strict xdg-shell would
-    // postError(unconfiguredBuffer) here and kill the X server (`failed to
-    // read Wayland events: Broken pipe`). We skip that error. Do NOT mark
-    // `configured` here — the real ack still has to land in
-    // handleAckConfigure so serial tracking stays coherent (an earlier
-    // revision set configured=true, which made the next toplevel ack
-    // `Wrong configure serial` and tore down XChat's Network List).
     if (this.hasNextGeometry && this.nextGeometry) {
       this.surface.updateGeometry(this.nextGeometry);
       this.hasNextGeometry = false;
@@ -21373,9 +21343,6 @@ var XdgSurface = class _XdgSurface {
     return false;
   }
   scheduleConfigure(pendingSame, sendConfigure) {
-    // First configure must leave the compositor before we return to the
-    // virtio-wl loop. A microtask is too late: Xwayland's attach+commit is
-    // already in the next OUT message of the same burst.
     if (!this.configured && this.configureIdle === void 0) {
       this.sendConfigure(sendConfigure);
       this.session.flush();
@@ -21556,13 +21523,6 @@ var XdgWmBase = class _XdgWmBase {
   getXdgSurface(resource, id, wlSurfaceResource) {
     const surface = wlSurfaceResource.implementation;
     if (surface.pendingState.buffer) {
-      // Xwayland (sommelier -X rootless) attaches the X pixmap to a new
-      // wl_surface BEFORE get_xdg_surface for the next X toplevel — XChat
-      // Network List → main window is the case that showed it. Strict
-      // xdg-shell would postError(invalidSurfaceState) here and disconnect
-      // the whole X server (every X window shares one Wayland client).
-      // Nested Xwayland never hits this: there is one root surface, not
-      // one xdg_toplevel per X window. Warn and continue.
       this.session.logger.warn("Ignoring buffer attached before xdg_surface (Xwayland rootless next-toplevel)");
     }
     const xdgSurfaceResource = new XdgSurfaceResource(resource.client, id, resource.version);
@@ -21664,10 +21624,6 @@ var XdgDecorationManager = class _XdgDecorationManager {
     const decorationResource = new ZxdgToplevelDecorationV1Resource(resource.client, id, resource.version);
     const decoration = new ToplevelDecoration(decorationResource, toplevel, this.session);
     decorationResource.implementation = decoration;
-    // Clients that bind xdg-decoration are almost always CSD (GTK headerbar).
-    // Announce client-side immediately so a DOM-windows shell can drop its
-    // frame before the first commit. Silent X11 clients never bind, so they
-    // never reach here. set_mode(server) still flips to SSD (wl-eyes).
     decorationResource.configure(ZxdgToplevelDecorationV1Mode.clientSide);
     decoration.announce("client");
   }

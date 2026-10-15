@@ -11,7 +11,16 @@ export interface DirectoryUploadFile {
 }
 
 function safeSegment(name: string): boolean {
-  return !!name && name !== "." && name !== ".." && !/[\\/\x00-\x1f]/.test(name);
+  return (
+    !!name &&
+    name !== "." &&
+    name !== ".." &&
+    !/[\\/]/.test(name) &&
+    ![...name].some((char) => {
+      const code = char.charCodeAt(0);
+      return code < 32 || code === 127;
+    })
+  );
 }
 
 export async function collectDirectoryUpload(

@@ -1428,7 +1428,7 @@ export class SkiaPainter {
               !!style.radius,
             );
           }
-          for (const child of node.children) {
+          for (const child of scene.paintChildren(id)) {
             const childNode = scene.get(child);
             if (childNode.kind === "window-body" && frameBodies.has(child)) {
               const viewport = layout.windowBodyViewport(child);

@@ -241,20 +241,20 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 
 ## RichTextEditor (class is Widget, import "gui/content")
 
-A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
+A word processor's page: styled text with headings, lists, links, colours and floating embeds, shared as HTML with existing peers. Formatting commands act on the selection. The browser's editing surface stays in the renderer.
 
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
-- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
+- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML for collaboration; theme colours stay theme colours.
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
 - `receiveHtml(_)` → `gui/content.RichTextEditor.receiveHtml` — `receiveHtml(html as String) as String`. Await remote document admission without resetting an equivalent baseline.
 - `historyAction(_)` → `gui/content.RichTextEditor.historyAction` — `historyAction(action as "undo" or "redo") as String`. Undo or redo one accepted edit and await its presentation.
 - `history()` → `gui/content.RichTextEditor.history` — `history() as RichTextHistory or Null`. Null identifies the legacy browser owner, which does not expose its stack.
-- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html as String)`. Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
+- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html as String)`. Replaces the content with HTML. Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
 - `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() as StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
 - `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document as StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
 - `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() as String`. The content's text, without formatting.

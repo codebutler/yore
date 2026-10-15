@@ -631,8 +631,9 @@ class MarkdownView is Box {
 }
 
 // A word processor's page: styled text with headings, lists, links, colours
-// and floating embeds, kept as HTML (Page's file format). Formatting commands
-// act on the selection. The browser's editing surface stays in the renderer.
+// and floating embeds, shared as HTML with existing peers. Formatting
+// commands act on the selection. The browser's editing surface stays in the
+// renderer.
 class RichTextEditor is Widget {
   // An empty editor with a profile's look and commands (`word-processor`, the
   // one there is, when none is given: a Wrench form's editor).
@@ -654,8 +655,7 @@ class RichTextEditor is Widget {
   // Capture the accepted shared document tree for renderer-neutral export.
   checkpointTree() as RichTextTreeNode
 
-  // The content as HTML (Page's file format; theme colours stay theme
-  // colours).
+  // The content as HTML for collaboration; theme colours stay theme colours.
   getHtml() as String
 
   // The markup for a file that leaves the desktop: every theme colour is
@@ -676,8 +676,8 @@ class RichTextEditor is Widget {
   // stack.
   history() as RichTextHistory or Null
 
-  // Replaces the content with HTML (a Page file's). Before the editor is on
-  // screen (a form's Load), it is kept and loaded when the editor is.
+  // Replaces the content with HTML. Before the editor is on screen (a form's
+  // Load), it is kept and loaded when the editor is.
   setHtml(html as String) as RichTextEditor
 
   // The content as a styled document (runs, headings, lists, quotes, code,

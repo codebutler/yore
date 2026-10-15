@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Native input picker/font checks, using only the pinned agent-browser driver.
 // Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline]
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { hostAction } from "./gecko-probe-actions.mjs";
@@ -14,6 +14,17 @@ const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.met
 const cli = resolve("node_modules/.bin/agent-browser");
 const session = `gecko-inputs-eager-${process.pid}`;
 const report = { session, image: pointer.image, checks: [], errors: [] };
+const uploadReport = join(out, "upload-received.json");
+const uploadServer = spawn(
+  process.execPath,
+  [new URL("./gecko-upload-endpoint.mjs", import.meta.url).pathname, uploadReport],
+  { stdio: ["ignore", "pipe", "pipe", "ipc"] },
+);
+const uploadPort = await new Promise((resolve, reject) => {
+  uploadServer.once("message", ({ port }) => resolve(port));
+  uploadServer.once("error", reject);
+  uploadServer.once("exit", (code) => reject(new Error(`Upload endpoint exited: ${code}`)));
+});
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -284,6 +295,26 @@ try {
       "FormData contains all folder files",
       guest("new FormData(document.querySelector('form')).getAll('directory').length") === 4,
     );
+    guest(`(()=>{
+      window.uploadResult='pending';
+      void fetch('http://127.0.0.1:${uploadPort}/upload',{
+        method:'POST',body:new FormData(document.querySelector('form'))
+      }).then(response=>response.ok?'ok':('HTTP '+response.status))
+        .catch(error=>String(error)).then(result=>window.uploadResult=result);
+      return true;
+    })()`);
+    await until(guestSource("window.uploadResult==='ok'"), 30000);
+    const receivedTree = JSON.parse(readFileSync(uploadReport, "utf8")).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    const expectedPost = expectedTree
+      .map(({ webkitRelativePath, bytes }) => ({ name: webkitRelativePath, bytes }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    check(
+      "multipart endpoint receives folder paths and exact bytes",
+      JSON.stringify(receivedTree) === JSON.stringify(expectedPost),
+      receivedTree,
+    );
     clickGuest("#directory");
     await dialog("Type a path");
     hostClick("Cancel");
@@ -348,6 +379,7 @@ try {
 } catch (error) {
   report.errors.push(String(error.stack || error));
 } finally {
+  uploadServer.kill();
   try {
     writeFileSync(join(out, "console.txt"), command(["console"]));
   } catch {}

@@ -39,6 +39,8 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
+import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
+import { fakePubkey } from "../test-delivery.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -238,6 +240,14 @@ export interface Fakes extends FakeSet {
   /** The networked services' fakes the bindings run on: the caller's when
    *  given (FakeOptions), else made here. */
   readonly hubs: FakeHubs;
+  /** What `FakeNet.*` drives: other peers, chat users and session members
+   *  on the hubs above, each action settled like `mail.receive`. */
+  readonly net: NetFakeSet;
+  /** Deliver what the room, chat and session hubs have set off (a program
+   *  host does after each settle): true when something was. */
+  drainNetwork(): Promise<boolean>;
+  /** How many deliveries the room, chat and session hubs ever queued. */
+  networkDeliveries(): number;
   /** Fresh state, same bindings (between tests). The network, mail, Nostr,
    *  chat, session, shelf and sharing fakes made here are emptied too; one
    *  the caller passed in is the caller's and is left alone. */
@@ -245,6 +255,18 @@ export interface Fakes extends FakeSet {
 }
 
 const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
+
+/** How many rounds of network delivery a settle waits for before it gives
+ *  up: a program that keeps talking to itself through a hub never settles. */
+export const SETTLE_ROUNDS = 16;
+
+/** A settle that gave up after SETTLE_ROUNDS rounds; the caller names itself. */
+export class NotSettledError extends Error {}
+
+/** The error a settle that never quietened throws. */
+export function notSettled(): NotSettledError {
+  return new NotSettledError(`did not settle: still delivering after ${SETTLE_ROUNDS} rounds`);
+}
 
 /** Build the fakes. Every state object is created once and emptied in place
  *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
@@ -268,6 +290,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const sessions = own(opts.sessions, createTestSessionHub);
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
+  /** Deliver everything the room, chat and session hubs have set off: true
+   *  when something was. */
+  const drainNetwork = async () =>
+    (await Promise.all([network.drain(), chat.drain(), sessions.drain()])).some(Boolean);
+  const networkDeliveries = () => network.deliveries() + chat.deliveries() + sessions.deliveries();
+  /** Which test the handles FakeNet hands out belong to (reset moves it on). */
+  let generation = 0;
 
   // ── Clock and timers ─────────────────────────────────────────────────────
   let nowMs = startInstant();
@@ -348,7 +377,14 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
    *  does when its code failed. */
   const settle = async (what: string) => {
     for (const host of timerHosts.slice()) {
-      const { result, error } = await host.settled();
+      let firing: FakeTimerFiring;
+      try {
+        firing = await host.settled();
+      } catch (e) {
+        if (e instanceof NotSettledError) throw new Error(`${what} ${e.message}`);
+        throw e;
+      }
+      const { result, error } = firing;
       if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
     }
   };
@@ -635,10 +671,99 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     }),
   ];
 
+  const programPeer = opts.network?.peer ?? "me";
+  /** After a driver set something off: deliver it on every hub, let every
+   *  attached program handle it (which drains the hubs too), and again
+   *  until nothing is left to deliver. */
+  const quiesce = async (what: string) => {
+    // A program host's settle drains the hubs itself (marking its errors
+    // first, so a handler's failure is reported); with none attached, the
+    // drain below delivers.
+    for (let round = 0; round < SETTLE_ROUNDS; round++) {
+      await settle(what);
+      if (!(await drainNetwork())) return;
+    }
+    throw new Error(`${what} ${notSettled().message}`);
+  };
+  /** Someone a test brings in by name. */
+  const person = (screenName: string) => ({ pubkey: fakePubkey(screenName), screenName });
+  /** Throws when a handle made in an earlier test is used: its room is gone. */
+  const alive = (born: number, what: string) => {
+    if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
+  };
+  const net: NetFakeSet = {
+    rooms: {
+      async join(name, peer, app) {
+        const born = generation;
+        const label = `FakeRoomPeer "${peer}"`;
+        const visitor = network.visit(peer, name, app);
+        const act = async (what: string, fn: () => void) => {
+          alive(born, label);
+          fn();
+          await quiesce(what);
+        };
+        await act("FakeNet.rooms.join", () => {});
+        return {
+          peerId: visitor.peerId,
+          get joined() {
+            return born === generation && visitor.joined;
+          },
+          peers: () => {
+            alive(born, label);
+            return visitor.peers();
+          },
+          send: (channel, data, to) =>
+            act("FakeRoomPeer.send", () => visitor.send(channel, data, to)),
+          leave: () => act("FakeRoomPeer.leave", () => visitor.leave()),
+        };
+      },
+      sent: () =>
+        network.sent
+          .filter(([, , from]) => from === programPeer)
+          .map(([room, channel, from, to, data]) => ({ room, channel, from, to, data })),
+    },
+    chat: {
+      async join(room, screenName) {
+        const born = generation;
+        const label = `FakeChatMember "${screenName}"`;
+        const visitor = chat.visit(room, person(screenName));
+        const act = async (what: string, fn: () => void) => {
+          alive(born, label);
+          fn();
+          await quiesce(what);
+        };
+        await act("FakeNet.chat.join", () => {});
+        return {
+          me: visitor.me,
+          get joined() {
+            return born === generation && visitor.joined;
+          },
+          send: (text, options) => act("FakeChatMember.send", () => visitor.send(text, options)),
+          setTopic: (text) => act("FakeChatMember.setTopic", () => visitor.setTopic(text)),
+          leave: () => act("FakeChatMember.leave", () => visitor.leave()),
+        };
+      },
+      lines: (room) => chat.lines(room).map((l) => ({ ...l, fromSelf: l.from === card.pubkey })),
+      members: (room) => chat.members(room),
+      topic: (room) => chat.topic(room),
+    },
+    sessions: {
+      async join(invite, screenName) {
+        const session = sessions.sessions(person(screenName)).join(invite);
+        await quiesce("FakeNet.sessions.join");
+        return session;
+      },
+      host: (screenName, options) => sessions.sessions(person(screenName)).host(options),
+      invites: () => sessions.hostedBy(card.pubkey),
+      sync: () => quiesce("FakeNet.sessions.sync"),
+    },
+  };
+
   let randomSeed = DEFAULT_RANDOM_SEED;
 
-  return {
+  const fakes: Fakes = {
     bindings,
+    net,
     files: filesApi,
     dialogs,
     http,
@@ -654,6 +779,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
     timers,
     hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
+    drainNetwork,
+    networkDeliveries,
     mail: {
       async receive(letter) {
         // A script's record carries null for a field it left out.
@@ -715,6 +842,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       audio.now = 0;
       printed.length = 0;
       for (const hub of owned) hub.reset();
+      generation += 1;
     },
   };
+  provideNetFakes(fakes, net);
+  return fakes;
 }

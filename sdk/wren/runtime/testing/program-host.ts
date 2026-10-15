@@ -25,7 +25,14 @@ import type { RunPause } from "../runtime.ts";
 import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { wrenLiteral } from "../../bindings/dispatch.ts";
-import { createFakes, type Fakes, type FakeTimerHost, type PrintedDocument } from "./fakes.ts";
+import {
+  createFakes,
+  notSettled,
+  SETTLE_ROUNDS,
+  type Fakes,
+  type FakeTimerHost,
+  type PrintedDocument,
+} from "./fakes.ts";
 import type { TestRoomHub } from "../test-rooms.ts";
 import type { TestMailbox } from "../test-mail.ts";
 import type { TestChatHub } from "../test-chat.ts";
@@ -846,6 +853,8 @@ export async function startProgramHost(
   let blockRun: Promise<number> = Promise.resolve(0);
   // This host runs the timers the fakes keep: a due timer's block fires in
   // the form whose code made it, and its interpret is awaited.
+  /** How many of the program's errors were there when a settle last ended. */
+  let settledErrors = 0;
   /** Settle what was queued, with the program's errors since `before`. */
   const settledFrom = async (before: number) => {
     const result = await settled();
@@ -869,9 +878,10 @@ export async function startProgramHost(
       // Its block's interpret is queued with the rest (callbacks.fire).
       return settledFrom(before);
     },
-    // A fake's callbacks (a Mail.watch block) were queued the same way, just
-    // before this call; their interprets have not run yet.
-    settled: () => settledFrom(vm.errors().length),
+    // A fake's callbacks (a Mail.watch block, a session edit's onChange)
+    // were queued the same way before this call; their interprets may have
+    // run already, so the errors are those since the last settle ended.
+    settled: () => settledFrom(settledErrors),
   };
   fakes.timers.attach(timerHost);
 
@@ -1704,10 +1714,35 @@ export async function startProgramHost(
     return { commands: surface.end(1), width, height };
   }
   async function settled(): Promise<number> {
+    try {
+      return await settleRuns();
+    } finally {
+      settledErrors = vm.errors().length;
+    }
+  }
+  async function settleRuns(): Promise<number> {
     let rc = 0;
-    while (runs.length) {
-      const done = await Promise.all(runs.splice(0));
-      rc ||= done.find((r) => r !== 0) ?? 0;
+    // What the program's handlers did may set off deliveries on the fake
+    // network (a reply in a room, a line in a chat, a session edit) that
+    // run more of its handlers: deliver them too, until it is quiet.
+    // A round is a turn in which the hubs delivered something; a program
+    // that keeps talking to itself never runs out of them.
+    let seen = fakes.networkDeliveries();
+    let rounds = 0;
+    const counted = () => {
+      const now = fakes.networkDeliveries();
+      if (now === seen) return;
+      seen = now;
+      if (++rounds >= SETTLE_ROUNDS) throw notSettled();
+    };
+    for (;;) {
+      while (runs.length) {
+        const done = await Promise.all(runs.splice(0));
+        rc ||= done.find((r) => r !== 0) ?? 0;
+        counted();
+      }
+      if (!(await fakes.drainNetwork())) break;
+      counted();
     }
     // What just settled unloaded the last form and closed the last window: the program has
     // ended, and nothing it armed fires again (detach is idempotent).

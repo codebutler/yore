@@ -1643,6 +1643,64 @@ Testie.test("Dice") {|it|
 }
 ```
 
+### The network
+
+`FakeNet` (`import "net/testing" for FakeNet`) is the YoreNet around the
+program: other desktops in its rooms, other people in its chat rooms and
+other members of its sessions. It starts empty every test. Each call that
+reaches the program returns once the program's handlers have run, and
+whatever they set off on the network in turn (a reply in a room, a chat
+line, a session edit); a handler that fails fails the call with its
+error, as `Fake.mail.receive` does. A program that never stops talking
+to itself fails the call with "did not settle". The test file is the
+same desktop as the program: its own `Rooms`, `Chat` and `YoreLink`
+calls act as the program's peer `"me"` and its user "Ada". A peer or
+member kept past its test aborts when used.
+
+- **`FakeNet.rooms`** — `join(room, peer)` puts another desktop, with the
+  peer id `peer`, in the program's `Rooms` room (the program's own id is
+  `"me"`; pass `{"app": …}` when the program joined with one; joining
+  again as a peer still there answers the same peer). The peer
+  `send(channel, data)` (or `send(channel, data, to)`) to the room and can
+  `leave()`; `peers()` lists who else is there. `sent` is every message
+  the program sent: its `room`, `channel`, `from`, `to` and `data`.
+- **`FakeNet.chat`** — `join(room, screenName)` puts someone in the
+  program's `Chat` room. They `send(text)` (or `send(text, {"action":
+  true})`), `setTopic(text)` as an operator, and `leave()`. `lines(room)`
+  is everything said there, `members(room)` everyone in it (the program's
+  user, "Ada", included) and `topic(room)` the topic. `join(room, "Ada")`
+  brings in someone else called Ada, not the program's user.
+- **`FakeNet.sessions`** — `join(invite, screenName)` joins one of the
+  program's YoreLink sessions as someone else, and
+  `host(screenName, {"name": …})` hosts one for the program to join; both
+  answer a real `Session`, edited as the program edits its own. `invites`
+  lists the sessions the program hosted. An edit the test makes on such a
+  session reaches the program a moment later: call `sync()` before reading
+  the program's side. The program's own edits need nothing — a click or
+  any other driver call waits for them.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "net/testing" for FakeNet
+
+Testie.test("Lounge") {|it|
+  it.should("show who spoke last") {
+    var form = TestRun.start()
+    FakeNet.chat.join("lounge", "Grace").send("hello")
+    Expect.value(form["lastLine"].text).toEqual("Grace: hello")
+  }
+  it.should("put the other player's move on the board") {
+    var form = TestRun.start()
+    form.click("host")
+    var linus = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Linus")
+    linus.map("board").set("4", "X")
+    FakeNet.sessions.sync()
+    Expect.value(form["cell4"].text).toEqual("X")
+  }
+}
+```
+
 ### Snapshots
 
 A snapshot test compares a picture with one the project keeps:

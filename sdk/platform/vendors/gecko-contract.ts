@@ -146,7 +146,7 @@ export interface GeckoSurfaceController {
     readonly wasmUrl: string;
     readonly compressed: boolean;
   }>;
-  readonly connect: (host: string, port: number) => Promise<GeckoSocket>;
+  readonly connect: (host: string, port: number, scopeIndex?: number) => Promise<GeckoSocket>;
   readonly zones: () => readonly string[];
   readonly warmGateway?: () => Promise<void>;
   readonly onPicker?: (

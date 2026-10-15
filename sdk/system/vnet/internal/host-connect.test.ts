@@ -106,12 +106,25 @@ test(
       await expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toThrow(
         /no route.*scope/,
       );
-      await expect(sockets.hostConnect(gateway6, port, 0)).rejects.toThrow(
-        /unknown or stale scope/,
-      );
+      await expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toMatchObject({
+        code: "ENODEV",
+      });
+      await expect(sockets.hostConnect(gateway6, port, 0)).rejects.toMatchObject({
+        code: "EINVAL",
+      });
+      await expect(sockets.hostConnect(gateway6, port, 1.5)).rejects.toMatchObject({
+        code: "EINVAL",
+      });
       await expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toThrow(
         /scope requires an IPv6/,
       );
+      await expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toMatchObject({
+        code: "EINVAL",
+      });
+      await expect(sockets.hostConnect("fe80::2", port)).rejects.toMatchObject({
+        code: "EINVAL",
+        message: expect.stringMatching(/link-local.*requires a scope/),
+      });
     } finally {
       handle.unregister();
     }
@@ -133,6 +146,9 @@ test("scope indexes are retired when VNet is rebuilt", async () => {
   await expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toThrow(
     /unknown or stale scope/,
   );
+  await expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toMatchObject({
+    code: "ENODEV",
+  });
 });
 
 test(

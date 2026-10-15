@@ -7,7 +7,8 @@ import { afterEach, expect, test } from "bun:test";
 import { createTestVM, tick } from "../../test-vm.ts";
 import { createFakes } from "./fakes.ts";
 import { testContextBindings } from "./context-bindings.ts";
-import { bindings as GENERATED } from "../../generated/system/testing/host.ts";
+import { bindings as SYSTEM_TESTING } from "../../generated/system/testing/host.ts";
+import { bindings as NET_TESTING } from "../../generated/net/testing/host.ts";
 import {
   currentTest,
   setTestingHost,
@@ -70,18 +71,16 @@ test("testContextBindings: the VM's own test, NO_TEST when none, every static co
       const impl = b.impl as { statics?: object; staticProps?: object };
       return [...Object.keys(impl.statics ?? {}), ...Object.keys(impl.staticProps ?? {})];
     });
-  expect(keys(scoped).sort()).toEqual(keys(GENERATED).sort());
+  expect(keys(scoped).sort()).toEqual(keys([...SYSTEM_TESTING, ...NET_TESTING]).sort());
   expect(keys(scoped)).toContain("start");
   expect(keys(scoped)).toContain("files");
+  expect(keys(scoped)).toContain("chat");
   const vm = await createTestVM({ stdlib: true, hosts: { bindings: scoped } });
   try {
     expect(await vm.interpret(`import "system/testing" for Fake\nFake.files`)).not.toBe(0);
-    expect(
-      vm
-        .errors()
-        .map((e) => e.message)
-        .join("\n"),
-    ).toContain("only inside a running test");
+    expect(await vm.interpret(`import "net/testing" for FakeNet\nFakeNet.chat`)).not.toBe(0);
+    const refused = vm.errors().map((e) => e.message);
+    expect(refused.filter((m) => m.includes("only inside a running test"))).toHaveLength(2);
     current = {
       fakes: createFakes({ strictDialogs: false, strictHttp: false }),
       snapshot: () => Promise.reject(new Error("no snapshots here")),
@@ -89,13 +88,16 @@ test("testContextBindings: the VM's own test, NO_TEST when none, every static co
       open: (form) => start.open(form),
     };
     const rc = await vm.interpret(`import "system/testing" for TestRun, Fake
+import "net/testing" for FakeNet
 Fake.files.write("/Home/a.txt", "hi")
 System.print(Fake.files.read("/Home/a.txt"))
 System.print(TestRun.start().name)
+FakeNet.chat.join("lounge", "Grace").send("hey")
+System.print(FakeNet.chat.lines("lounge")[0].text)
 `);
     await tick();
     expect(rc).toBe(0);
-    expect(vm.output().trim().split("\n")).toEqual(["hi", "Form1"]);
+    expect(vm.output().trim().split("\n")).toEqual(["hi", "Form1", "hey"]);
     // Nothing page-wide: TypeScript outside the VM sees no test.
     expect(() => currentTest()).toThrow("only inside a running test");
   } finally {

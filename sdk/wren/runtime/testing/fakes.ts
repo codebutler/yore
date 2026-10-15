@@ -37,6 +37,8 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
+import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
+import { fakePubkey } from "../test-delivery.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -229,6 +231,9 @@ export interface Fakes extends FakeSet {
   /** The networked services' fakes the bindings run on: the caller's when
    *  given (FakeOptions), else made here. */
   readonly hubs: FakeHubs;
+  /** What `FakeNet.*` drives: other peers, chat users and session members
+   *  on the hubs above, each action settled like `mail.receive`. */
+  readonly net: NetFakeSet;
   /** Fresh state, same bindings (between tests). The network, mail, Nostr,
    *  chat, session, shelf and sharing fakes made here are emptied too; one
    *  the caller passed in is the caller's and is left alone. */
@@ -622,8 +627,80 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     }),
   ];
 
-  return {
+  const programPeer = opts.network?.peer ?? "me";
+  /** After a driver set something off on a hub: deliver it, let every
+   *  attached program handle it, and again for whatever that set off. */
+  const quiesce = async (drain: () => Promise<boolean>, what: string) => {
+    await drain();
+    await settle(what);
+    for (let round = 0; round < 16 && (await drain()); round++) await settle(what);
+  };
+  /** Someone a test brings in by name. */
+  const person = (screenName: string) => ({ pubkey: fakePubkey(screenName), screenName });
+  const net: NetFakeSet = {
+    rooms: {
+      async join(name, peer, app) {
+        const visitor = network.visit(peer, name, app);
+        const act = async (what: string, fn: () => void) => {
+          fn();
+          await quiesce(network.drain, what);
+        };
+        await act("FakeNet.rooms.join", () => {});
+        return {
+          peerId: visitor.peerId,
+          get joined() {
+            return visitor.joined;
+          },
+          peers: () => visitor.peers(),
+          send: (channel, data, to) =>
+            act("FakeRoomPeer.send", () => visitor.send(channel, data, to)),
+          leave: () => act("FakeRoomPeer.leave", () => visitor.leave()),
+        };
+      },
+      sent: () =>
+        network.sent
+          .filter(([, , from]) => from === programPeer)
+          .map(([room, channel, from, to, data]) => ({ room, channel, from, to, data })),
+    },
+    chat: {
+      async join(room, screenName) {
+        const visitor = chat.visit(room, person(screenName));
+        const act = async (what: string, fn: () => void) => {
+          fn();
+          await quiesce(chat.drain, what);
+        };
+        await act("FakeNet.chat.join", () => {});
+        return {
+          me: visitor.me,
+          get joined() {
+            return visitor.joined;
+          },
+          send: (text, options) => act("FakeChatMember.send", () => visitor.send(text, options)),
+          setTopic: (text) => act("FakeChatMember.setTopic", () => visitor.setTopic(text)),
+          leave: () => act("FakeChatMember.leave", () => visitor.leave()),
+        };
+      },
+      lines: (room) => chat.lines(room).map((l) => ({ ...l, fromSelf: l.from === card.pubkey })),
+      members: (room) => chat.members(room),
+      topic: (room) => chat.topic(room),
+    },
+    sessions: {
+      async join(invite, screenName) {
+        const session = sessions.sessions(person(screenName)).join(invite);
+        await quiesce(sessions.drain, "FakeNet.sessions.join");
+        return session;
+      },
+      host: (name, screenName) => sessions.sessions(person(screenName)).host({ name }),
+      invites: () => sessions.hostedBy(card.pubkey),
+      async sync() {
+        await quiesce(sessions.drain, "FakeNet.sessions.sync");
+      },
+    },
+  };
+
+  const fakes: Fakes = {
     bindings,
+    net,
     files: filesApi,
     dialogs,
     http,
@@ -695,4 +772,6 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       for (const hub of owned) hub.reset();
     },
   };
+  provideNetFakes(fakes, net);
+  return fakes;
 }

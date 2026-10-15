@@ -1,0 +1,84 @@
+// The contract between `net/testing` (FakeNet and its drivers) and the test
+// runner that keeps the fake YoreNet rooms, chat and YoreLink sessions. It
+// sits beside system/testing's (sdk/system/testing/internal/host.ts), which
+// cannot name net types: sdk/system may not import sdk/net. A test's fakes
+// are found through the system contract's running test (`currentTest()`), so
+// FakeNet reaches them exactly where `Fake` does — in the test VM, while a
+// test runs — and nowhere else. The runner (sdk/wren/runtime/testing/fakes.ts)
+// provides one NetFakeSet per set of fakes it makes.
+
+import type { JsonValue } from "../../../std/json-value.ts";
+import type { ChatLine, ChatMember, ChatSendOptions } from "../../chat.ts";
+import type { Session } from "../../yorelink.ts";
+import {
+  currentTest,
+  type FakeSet,
+  type TestingContext,
+} from "../../../system/testing/internal/host.ts";
+import { YoreError } from "../../../std/errors.ts";
+
+/** A message the program sent in a room, as the fake network recorded it. */
+export interface NetSentMessage {
+  readonly room: string;
+  readonly channel: string;
+  readonly from: string;
+  readonly to: string | null;
+  readonly data: JsonValue;
+}
+
+/** Another desktop in one fake room. Every call that reaches the program
+ *  waits until the program has handled it. */
+export interface NetRoomPeer {
+  readonly peerId: string;
+  readonly joined: boolean;
+  peers(): readonly string[];
+  send(channel: string, data: JsonValue, to: string | null): Promise<void>;
+  leave(): Promise<void>;
+}
+
+/** Another user in one fake chat room. */
+export interface NetChatMember {
+  readonly me: ChatMember;
+  readonly joined: boolean;
+  send(text: string, options: ChatSendOptions): Promise<void>;
+  setTopic(text: string): Promise<void>;
+  leave(): Promise<void>;
+}
+
+/** The fake network a test drives: what `FakeNet.*` calls. */
+export interface NetFakeSet {
+  readonly rooms: {
+    join(name: string, peer: string, app: string | null): Promise<NetRoomPeer>;
+    sent(): readonly NetSentMessage[];
+  };
+  readonly chat: {
+    join(room: string, screenName: string): Promise<NetChatMember>;
+    lines(room: string): readonly ChatLine[];
+    members(room: string): readonly ChatMember[];
+    topic(room: string): string;
+  };
+  readonly sessions: {
+    join(invite: string, screenName: string): Promise<Session>;
+    host(name: string, screenName: string): Session;
+    invites(): readonly string[];
+    sync(): Promise<void>;
+  };
+}
+
+const provided = new WeakMap<FakeSet, NetFakeSet>();
+
+/** Give the fake network that goes with `fakes` (the runner's, the Help
+ *  examples' harness's). */
+export function provideNetFakes(fakes: FakeSet, net: NetFakeSet): void {
+  provided.set(fakes, net);
+}
+
+/** The running test and its fake network; throws outside a running test
+ *  (NO_TEST) or when its fakes came with none. Read it before any `await`
+ *  (system/testing's `runInTest` scope). */
+export function currentNetTest(): { readonly context: TestingContext; readonly net: NetFakeSet } {
+  const context = currentTest();
+  const net = provided.get(context.fakes);
+  if (!net) throw new YoreError("This test has no fake network.", "NO_TEST");
+  return { context, net };
+}

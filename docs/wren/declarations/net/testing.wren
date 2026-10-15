@@ -1,0 +1,151 @@
+// import "net/testing" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+record FakeRoomOptions {
+  app as String or Null
+}
+
+// The fake YoreNet the program under test is on: arrange who else is there,
+// and act as them.
+class FakeNet {
+  // The test's rooms: other desktops in the program's `Rooms` rooms, and what
+  // the program sent.
+  static rooms as FakeRooms // read-only
+
+  // The test's chat: other people in the program's `Chat` rooms, and what was
+  // said there.
+  static chat as FakeChat // read-only
+
+  // The test's YoreLink: other members of the program's sessions.
+  static sessions as FakeSessions // read-only
+}
+
+// The rooms of a test: put other peers in the program's rooms, and read what
+// the program sent.
+class FakeRooms {
+  // Every message the program sent, in order.
+  sent as List(of FakeRoomMessage) // read-only
+
+  // Another desktop, with the peer id `peer`, joins the room: the program's
+  // `onJoin` blocks hear it, and the call waits until they have run.
+  join(name as String, peer as String) as FakeRoomPeer
+
+  // Another desktop, with the peer id `peer`, joins the room: the program's
+  // `onJoin` blocks hear it, and the call waits until they have run.
+  join(name as String, peer as String, options as FakeRoomOptions) as FakeRoomPeer
+}
+
+// Another desktop in one of the test's rooms: send to the program as it, and
+// leave.
+class FakeRoomPeer {
+  // The peer's id: what the program sees as a message's `from`.
+  peerId as String // read-only
+
+  // Whether the peer is still in the room.
+  joined as Bool // read-only
+
+  // The ids of the other peers in the room, the program's ("me") among them
+  // once it has joined.
+  peers() as List(of String)
+
+  // Sends `data` on the channel, to everyone in the room or to the peer `to`,
+  // and waits until the program's `onMessage` blocks have run.
+  send(channel as String, data as Any)
+
+  // Sends `data` on the channel, to everyone in the room or to the peer `to`,
+  // and waits until the program's `onMessage` blocks have run.
+  send(channel as String, data as Any, to as String)
+
+  // Leaves the room: the program's `onLeave` blocks hear it, and the call
+  // waits until they have run.
+  leave()
+}
+
+// The chat of a test: put other people in the program's chat rooms, and read
+// what was said.
+class FakeChat {
+  // Someone named `screenName` joins the room: the program's `onJoin` and
+  // `onMembersChange` blocks hear it, and the call waits until they have run.
+  join(room as String, screenName as String) as FakeChatMember
+
+  // Every line said in the room, oldest first, as the program would read
+  // them.
+  lines(room as String) as List(of ChatLine)
+
+  // Everyone in the room now, the program's user included, in the order they
+  // joined.
+  members(room as String) as List(of ChatMember)
+
+  // The room's topic ("" when none).
+  topic(room as String) as String
+}
+
+// Someone else in one of the test's chat rooms: say lines as them, set the
+// topic, and leave.
+class FakeChatMember {
+  // Their public key: what the program sees as a line's `from`.
+  pubkey as String // read-only
+
+  // Their screen name.
+  screenName as String // read-only
+
+  // Whether they are still in the room.
+  joined as Bool // read-only
+
+  // Says a line in the room, and waits until the program's `onMessage` blocks
+  // have run.
+  send(text as String)
+
+  // Says a line in the room, and waits until the program's `onMessage` blocks
+  // have run.
+  send(text as String, options as ChatSendOptions)
+
+  // Sets the room's topic, as a room operator, and waits until the program's
+  // `onTopic` blocks have run.
+  setTopic(text as String)
+
+  // Leaves the room: the program's `onLeave` and `onMembersChange` blocks
+  // hear it, and the call waits until they have run.
+  leave()
+}
+
+// The YoreLink of a test: join the program's sessions as someone else, or
+// host one for it to join.
+class FakeSessions {
+  // The invites of the sessions the program hosted, oldest first.
+  invites as List(of String) // read-only
+
+  // Joins the session `invite` as someone named `screenName`, waits until the
+  // host has let them in and the program has heard it, and answers their
+  // session.
+  join(invite as String, screenName as String) as Session
+
+  // Hosts a session named `name` as someone named `screenName`, for the
+  // program to join with its invite.
+  host(name as String, screenName as String) as Session
+
+  // Waits until every edit made in the test's sessions, by the test or the
+  // program, has crossed to the others, and the program's `onChange` blocks
+  // have run.
+  sync()
+}
+
+// A message the program sent in a room (`FakeNet.rooms.sent`).
+class FakeRoomMessage {
+  // The room's name.
+  room as String
+
+  // The channel it was sent on.
+  channel as String
+
+  // The program's peer id.
+  from as String
+
+  // The peer it was sent to, or null when it went to everyone.
+  to as String or Null
+
+  // What was sent.
+  data as Any
+}

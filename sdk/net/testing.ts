@@ -1,0 +1,591 @@
+// The fake YoreNet a Wren test drives: other desktops in the program's
+// rooms, other people in its chat rooms, and other members of its YoreLink
+// sessions. The classes forward to the running test's fake network
+// (`currentNetTest()`, sdk/net/testing/internal/host.ts), which the test
+// runner provides; outside a running test every member aborts with NO_TEST,
+// as system/testing's `Fake` does. It is a module of its own because
+// sdk/system may not name net types. Wren's FakeNet and the classes below
+// are generated from it (sdk/wren/generated/net/testing/).
+
+/**
+ * The fake YoreNet around the program under test: act as other desktops, chat users and session members — only inside a running test.
+ *
+ * `FakeNet.rooms` puts other peers in the program's `Rooms` rooms,
+ * `FakeNet.chat` other people in its `Chat` rooms, and `FakeNet.sessions`
+ * other members in its `YoreLink` sessions. Every call that reaches the
+ * program waits until the program's handlers have run, so a test can
+ * check the result on the next line. Each test starts with an empty
+ * network.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var grace = FakeNet.chat.join("lounge", "Grace")
+ * grace.send("hello")
+ * System.print(FakeNet.chat.lines("lounge")[0].text) //> hello
+ * ```
+ *
+ * @wren-service
+ */
+
+import type { JsonValue } from "../std/json-value.ts";
+import type { TestingContext } from "../system/testing/internal/host.ts";
+import type { ChatLine, ChatMember, ChatSendOptions } from "./chat.ts";
+import type { Session } from "./yorelink.ts";
+import {
+  currentNetTest,
+  type NetChatMember,
+  type NetFakeSet,
+  type NetRoomPeer,
+} from "./testing/internal/host.ts";
+
+/** How a fake peer joins a room (`FakeNet.rooms.join`), as `Rooms.join` takes it. */
+export interface FakeRoomOptions {
+  /** The room's namespace: the program's `app` ("yore-rooms", every program's, when none). */
+  readonly app?: string;
+}
+
+/** A message the program sent in a room (`FakeNet.rooms.sent`). */
+export interface FakeRoomMessage {
+  /** The room's name. */
+  readonly room: string;
+  /** The channel it was sent on. */
+  readonly channel: string;
+  /** The program's peer id. */
+  readonly from: string;
+  /** The peer it was sent to, or null when it went to everyone. */
+  readonly to: string | null;
+  /** What was sent. */
+  readonly data: JsonValue;
+}
+
+/** One object per running test for each driver, so `FakeNet.chat` is `FakeNet.chat`. */
+function oneEach<T>(made: WeakMap<TestingContext, T>, make: (net: NetFakeSet) => T): T {
+  const { context, net } = currentNetTest();
+  let found = made.get(context);
+  if (!found) made.set(context, (found = make(net)));
+  return found;
+}
+
+let makeFakeRooms: (rooms: NetFakeSet["rooms"]) => FakeRooms;
+let makeFakeRoomPeer: (peer: NetRoomPeer) => FakeRoomPeer;
+let makeFakeChat: (chat: NetFakeSet["chat"]) => FakeChat;
+let makeFakeChatMember: (member: NetChatMember) => FakeChatMember;
+let makeFakeSessions: (sessions: NetFakeSet["sessions"]) => FakeSessions;
+
+const roomsOf = new WeakMap<TestingContext, FakeRooms>();
+const chatOf = new WeakMap<TestingContext, FakeChat>();
+const sessionsOf = new WeakMap<TestingContext, FakeSessions>();
+
+/**
+ * The fake YoreNet the program under test is on: arrange who else is there, and act as them.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * FakeNet.rooms.join("lounge", "bob")
+ * System.print(FakeNet.rooms.sent) //> []
+ * ```
+ */
+export class FakeNet {
+  private constructor() {}
+
+  /**
+   * The test's rooms: other desktops in the program's `Rooms` rooms, and what the program sent.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var bob = FakeNet.rooms.join("lounge", "bob")
+   * System.print(bob.peerId) //> bob
+   * ```
+   */
+  static get rooms(): FakeRooms {
+    return oneEach(roomsOf, (net) => makeFakeRooms(net.rooms));
+  }
+
+  /**
+   * The test's chat: other people in the program's `Chat` rooms, and what was said there.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * FakeNet.chat.join("lounge", "Grace")
+   * System.print(FakeNet.chat.members("lounge").map {|m| m.screenName }.toList) //> [Grace]
+   * ```
+   */
+  static get chat(): FakeChat {
+    return oneEach(chatOf, (net) => makeFakeChat(net.chat));
+  }
+
+  /**
+   * The test's YoreLink: other members of the program's sessions.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var mine = FakeNet.sessions.host("Board", "Grace")
+   * System.print(mine.role) //> host
+   * ```
+   */
+  static get sessions(): FakeSessions {
+    return oneEach(sessionsOf, (net) => makeFakeSessions(net.sessions));
+  }
+}
+
+/**
+ * The rooms of a test: put other peers in the program's rooms, and read what the program sent.
+ *
+ * A room is the program's when it has the same name (and `app`) as the
+ * one the program joined with `Rooms.join`. The program's own peer id is
+ * "me".
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var bob = FakeNet.rooms.join("lounge", "bob")
+ * bob.send("chat", {"text": "hi"})
+ * System.print(FakeNet.rooms.sent.count) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeRooms {
+  static {
+    makeFakeRooms = (rooms) => new FakeRooms(rooms);
+  }
+
+  private readonly rooms: NetFakeSet["rooms"];
+
+  private constructor(rooms: NetFakeSet["rooms"]) {
+    this.rooms = rooms;
+  }
+
+  /**
+   * Another desktop, with the peer id `peer`, joins the room: the program's `onJoin` blocks hear it, and the call waits until they have run.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var bob = FakeNet.rooms.join("lounge", "bob")
+   * var eve = FakeNet.rooms.join("lounge", "eve")
+   * System.print(bob.peers()) //> [eve]
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { FakeNet } from "../../sdk/net/testing.ts";
+   * const bob = await FakeNet.rooms.join("lounge", "bob");
+   * await bob.send("chat", { text: "hi" });
+   * ```
+   */
+  async join(name: string, peer: string, options?: FakeRoomOptions): Promise<FakeRoomPeer> {
+    return makeFakeRoomPeer(await this.rooms.join(name, peer, options?.app ?? null));
+  }
+
+  /**
+   * Every message the program sent, in order.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.rooms.sent) //> []
+   * ```
+   */
+  get sent(): FakeRoomMessage[] {
+    return this.rooms.sent().map((m) => ({ ...m }));
+  }
+}
+
+/**
+ * Another desktop in one of the test's rooms: send to the program as it, and leave.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var bob = FakeNet.rooms.join("lounge", "bob")
+ * bob.leave()
+ * System.print(bob.joined) //> false
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeRoomPeer {
+  static {
+    makeFakeRoomPeer = (peer) => new FakeRoomPeer(peer);
+  }
+
+  private readonly peer: NetRoomPeer;
+
+  private constructor(peer: NetRoomPeer) {
+    this.peer = peer;
+  }
+
+  /**
+   * The peer's id: what the program sees as a message's `from`.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.rooms.join("lounge", "bob").peerId) //> bob
+   * ```
+   */
+  get peerId(): string {
+    return this.peer.peerId;
+  }
+
+  /**
+   * Whether the peer is still in the room.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.rooms.join("lounge", "bob").joined) //> true
+   * ```
+   */
+  get joined(): boolean {
+    return this.peer.joined;
+  }
+
+  /**
+   * The ids of the other peers in the room, the program's ("me") among them once it has joined.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.rooms.join("lounge", "bob").peers()) //> []
+   * ```
+   */
+  peers(): string[] {
+    return [...this.peer.peers()];
+  }
+
+  /**
+   * Sends `data` on the channel, to everyone in the room or to the peer `to`, and waits until the program's `onMessage` blocks have run.
+   *
+   * A block that fails fails the call with its error.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var bob = FakeNet.rooms.join("lounge", "bob")
+   * bob.send("chat", {"text": "hi"})
+   * bob.send("chat", {"text": "just you"}, "me")
+   * ```
+   */
+  send(channel: string, data: JsonValue, to?: string): Promise<void> {
+    return this.peer.send(channel, data, to ?? null);
+  }
+
+  /**
+   * Leaves the room: the program's `onLeave` blocks hear it, and the call waits until they have run.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var bob = FakeNet.rooms.join("lounge", "bob")
+   * bob.leave()
+   * System.print(bob.peers()) //> []
+   * ```
+   */
+  leave(): Promise<void> {
+    return this.peer.leave();
+  }
+}
+
+/**
+ * The chat of a test: put other people in the program's chat rooms, and read what was said.
+ *
+ * A room is named as `Chat.join` names it ("#Lounge" is "lounge"). The
+ * program's user is the test's ("Ada").
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * FakeNet.chat.join("lounge", "Grace").send("hi all")
+ * System.print(FakeNet.chat.lines("lounge").map {|l| l.screenName }.toList) //> [Grace]
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeChat {
+  static {
+    makeFakeChat = (chat) => new FakeChat(chat);
+  }
+
+  private readonly chat: NetFakeSet["chat"];
+
+  private constructor(chat: NetFakeSet["chat"]) {
+    this.chat = chat;
+  }
+
+  /**
+   * Someone named `screenName` joins the room: the program's `onJoin` and `onMembersChange` blocks hear it, and the call waits until they have run.
+   *
+   * Joining again as the same name answers the member already there.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.chat.join("lounge", "Grace")
+   * System.print(grace.screenName) //> Grace
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { FakeNet } from "../../sdk/net/testing.ts";
+   * const grace = await FakeNet.chat.join("lounge", "Grace");
+   * await grace.send("hello");
+   * ```
+   */
+  async join(room: string, screenName: string): Promise<FakeChatMember> {
+    return makeFakeChatMember(await this.chat.join(room, screenName));
+  }
+
+  /**
+   * Every line said in the room, oldest first, as the program would read them.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.chat.lines("lounge")) //> []
+   * ```
+   */
+  lines(room: string): ChatLine[] {
+    return this.chat.lines(room).map((l) => ({ ...l }));
+  }
+
+  /**
+   * Everyone in the room now, the program's user included, in the order they joined.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.chat.members("lounge")) //> []
+   * ```
+   */
+  members(room: string): ChatMember[] {
+    return this.chat.members(room).map((m) => ({ ...m }));
+  }
+
+  /**
+   * The room's topic ("" when none).
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * FakeNet.chat.join("lounge", "Grace").setTopic("Tea at four")
+   * System.print(FakeNet.chat.topic("lounge")) //> Tea at four
+   * ```
+   */
+  topic(room: string): string {
+    return this.chat.topic(room);
+  }
+}
+
+/**
+ * Someone else in one of the test's chat rooms: say lines as them, set the topic, and leave.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var grace = FakeNet.chat.join("lounge", "Grace")
+ * grace.send("waves", {"action": true})
+ * System.print(FakeNet.chat.lines("lounge")[0].action) //> true
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeChatMember {
+  static {
+    makeFakeChatMember = (member) => new FakeChatMember(member);
+  }
+
+  private readonly member: NetChatMember;
+
+  private constructor(member: NetChatMember) {
+    this.member = member;
+  }
+
+  /**
+   * Their public key: what the program sees as a line's `from`.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.chat.join("lounge", "Grace").pubkey.count) //> 64
+   * ```
+   */
+  get pubkey(): string {
+    return this.member.me.pubkey;
+  }
+
+  /**
+   * Their screen name.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.chat.join("lounge", "Grace").screenName) //> Grace
+   * ```
+   */
+  get screenName(): string {
+    return this.member.me.screenName;
+  }
+
+  /**
+   * Whether they are still in the room.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.chat.join("lounge", "Grace").joined) //> true
+   * ```
+   */
+  get joined(): boolean {
+    return this.member.joined;
+  }
+
+  /**
+   * Says a line in the room, and waits until the program's `onMessage` blocks have run.
+   *
+   * A block that fails fails the call with its error.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * FakeNet.chat.join("lounge", "Grace").send("hello")
+   * System.print(FakeNet.chat.lines("lounge")[0].text) //> hello
+   * ```
+   */
+  send(text: string, options?: ChatSendOptions): Promise<void> {
+    return this.member.send(text, options ?? {});
+  }
+
+  /**
+   * Sets the room's topic, as a room operator, and waits until the program's `onTopic` blocks have run.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * FakeNet.chat.join("lounge", "Grace").setTopic("Quiet hours")
+   * System.print(FakeNet.chat.topic("lounge")) //> Quiet hours
+   * ```
+   */
+  setTopic(text: string): Promise<void> {
+    return this.member.setTopic(text);
+  }
+
+  /**
+   * Leaves the room: the program's `onLeave` and `onMembersChange` blocks hear it, and the call waits until they have run.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.chat.join("lounge", "Grace")
+   * grace.leave()
+   * System.print(FakeNet.chat.members("lounge")) //> []
+   * ```
+   */
+  leave(): Promise<void> {
+    return this.member.leave();
+  }
+}
+
+/**
+ * The YoreLink of a test: join the program's sessions as someone else, or host one for it to join.
+ *
+ * A session a test joins or hosts is a real `Session`: its maps, lists
+ * and texts are edited exactly as the program edits them. Edits cross
+ * between the members a moment later; `sync()` waits until they have and
+ * the program's `onChange` blocks have run.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var hosted = FakeNet.sessions.host("Board", "Grace")
+ * var joined = FakeNet.sessions.join(hosted.invite, "Linus")
+ * hosted.map("board").set("4", "X")
+ * FakeNet.sessions.sync()
+ * System.print(joined.map("board").get("4")) //> X
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeSessions {
+  static {
+    makeFakeSessions = (sessions) => new FakeSessions(sessions);
+  }
+
+  private readonly sessions: NetFakeSet["sessions"];
+
+  private constructor(sessions: NetFakeSet["sessions"]) {
+    this.sessions = sessions;
+  }
+
+  /**
+   * Joins the session `invite` as someone named `screenName`, waits until the host has let them in and the program has heard it, and answers their session.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var hosted = FakeNet.sessions.host("Board", "Grace")
+   * var linus = FakeNet.sessions.join(hosted.invite, "Linus")
+   * System.print(linus.canEdit) //> true
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { FakeNet } from "../../sdk/net/testing.ts";
+   * const invite = FakeNet.sessions.invites[0] ?? "";
+   * const linus = await FakeNet.sessions.join(invite, "Linus");
+   * linus.map("board").set("4", "O");
+   * await FakeNet.sessions.sync();
+   * ```
+   */
+  join(invite: string, screenName: string): Promise<Session> {
+    return this.sessions.join(invite, screenName);
+  }
+
+  /**
+   * Hosts a session named `name` as someone named `screenName`, for the program to join with its invite.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.sessions.host("Board", "Grace").name) //> Board
+   * ```
+   */
+  host(name: string, screenName: string): Session {
+    return this.sessions.host(name, screenName);
+  }
+
+  /**
+   * The invites of the sessions the program hosted, oldest first.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.sessions.invites) //> []
+   * ```
+   */
+  get invites(): string[] {
+    return [...this.sessions.invites()];
+  }
+
+  /**
+   * Waits until every edit made in the test's sessions, by the test or the program, has crossed to the others, and the program's `onChange` blocks have run.
+   *
+   * A block that fails fails the call with its error.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * FakeNet.sessions.host("Board", "Grace").list("moves").add("e4")
+   * FakeNet.sessions.sync()
+   * ```
+   */
+  sync(): Promise<void> {
+    return this.sessions.sync();
+  }
+}

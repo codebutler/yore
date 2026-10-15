@@ -1004,6 +1004,7 @@ Testie.test("A") {|it|
               for (const source of [
                 `import "system/testing" for TestRun\nTestRun.start()`,
                 `import "system/testing" for Fake\nSystem.print(Fake.files.read("/Home/a.txt"))`,
+                `import "net/testing" for FakeNet\nSystem.print(FakeNet.chat.lines("lounge"))`,
               ]) {
                 const vm = await createTestVM({ stdlib: true });
                 try {
@@ -1029,7 +1030,7 @@ Testie.test("A") {|it|
       );
       expect(results.map((r) => r.status)).toEqual(["pass"]);
       expect(output.join("")).toBe("mine\n");
-      expect(other).toHaveLength(2);
+      expect(other).toHaveLength(3);
       for (const o of other) {
         expect(o.rc).not.toBe(0);
         expect(o.errors).toContain("TestRun and Fake work only inside a running test.");
@@ -1900,5 +1901,178 @@ Testie.test("Handlers") {|it|
     ["register and change things", "pass", undefined],
     ["have heard them, then change things again", "pass", undefined],
     ["not have heard the second test's changes", "pass", undefined],
+  ]);
+}, 20000);
+
+/** Form1 in a YoreNet room, a chat room and (when asked) a YoreLink
+ *  session, showing what it hears. */
+function netProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["host", 10],
+    ["join", 40],
+    ["mark", 70],
+    ["post", 100],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  for (const [name, y] of [
+    ["peers", 10],
+    ["heard", 40],
+    ["said", 70],
+    ["members", 100],
+    ["topic", 130],
+    ["board", 160],
+  ] as const)
+    doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+import "net/yorelink" for YoreLink
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    _room = Rooms.join("lounge")
+    _room.onJoin {|e| peers.text = _room.peers().join(",") }
+    _room.onLeave {|e| peers.text = _room.peers().join(",") }
+    var ch = _room.channel("chat")
+    ch.onMessage {|e|
+      if (e.data["text"] == "boom") Fiber.abort("the room broke")
+      heard.text = "%(e.from): %(e.data["text"])"
+      ch.send({"text": "got %(e.data["text"])"}, e.from)
+    }
+    _chat = Chat.join("#Lounge")
+    _chat.onMessage {|line| said.text = "%(line.screenName): %(line.text)" }
+    _chat.onMembersChange {|e| members.text = _chat.members().map {|m| m.screenName }.join(",") }
+    _chat.onTopic {|e| topic.text = e.text }
+  }
+  follow_(session) {
+    _session = session
+    _session.map("board").onChange {|e| board.text = "%(e.key)=%(e.value)" }
+  }
+  host_Click() { follow_(YoreLink.host({"name": "Board"})) }
+  join_Click() { follow_(YoreLink.join(Files.readText("/Home/invite.txt"))) }
+  mark_Click() { _session.map("board").set("5", "O") }
+  post_Click() { _chat.send("hi from Ada") }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("FakeNet's rooms, chat and sessions drive the program; each test starts fresh", async () => {
+  const results = await runWren(
+    netProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+import "net/testing" for FakeNet
+Testie.test("Net") {|it|
+  it.should("act as other peers in the program's room") {
+    var form = TestRun.start()
+    var bob = FakeNet.rooms.join("lounge", "bob")
+    Expect.value(form["peers"].text).toEqual("bob")
+    Expect.value(bob.peers()).toEqual(["me"])
+    bob.send("chat", {"text": "hi"})
+    Expect.value(form["heard"].text).toEqual("bob: hi")
+    var sent = FakeNet.rooms.sent
+    Expect.value(sent.count).toEqual(1)
+    Expect.value([sent[0].room, sent[0].channel, sent[0].from, sent[0].to]).toEqual(["lounge", "chat", "me", "bob"])
+    Expect.value(sent[0].data["text"]).toEqual("got hi")
+    var eve = FakeNet.rooms.join("lounge", "eve")
+    Expect.value(form["peers"].text).toEqual("bob,eve")
+    bob.leave()
+    Expect.value(form["peers"].text).toEqual("eve")
+    Expect.that { eve.send("chat", {"text": "boom"}) }.toAbortWith("FakeRoomPeer.send failed: the room broke")
+  }
+  it.should("act as other people in the program's chat room") {
+    var form = TestRun.start()
+    var grace = FakeNet.chat.join("lounge", "Grace")
+    Expect.value(form["members"].text).toEqual("Grace")
+    Expect.value(FakeNet.chat.members("lounge").map {|m| m.screenName }.toList).toEqual(["Ada", "Grace"])
+    grace.send("hello")
+    Expect.value(form["said"].text).toEqual("Grace: hello")
+    form.click("post")
+    var lines = FakeNet.chat.lines("lounge")
+    Expect.value(lines.map {|l| "%(l.screenName) %(l.fromSelf)" }.toList).toEqual(["Grace false", "Ada true"])
+    grace.setTopic("Tea at four")
+    Expect.value(form["topic"].text).toEqual("Tea at four")
+    Expect.value(FakeNet.chat.topic("lounge")).toEqual("Tea at four")
+    grace.leave()
+    Expect.value(form["members"].text).toEqual("")
+  }
+  it.should("join the program's session and host one it joins") {
+    var form = TestRun.start()
+    form.click("host")
+    Expect.value(FakeNet.sessions.invites.count).toEqual(1)
+    var linus = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Linus")
+    Expect.value(linus.canEdit).toBe(true)
+    linus.map("board").set("4", "X")
+    FakeNet.sessions.sync()
+    Expect.value(form["board"].text).toEqual("4=X")
+    form.click("mark")
+    FakeNet.sessions.sync()
+    Expect.value(linus.map("board").get("5")).toEqual("O")
+
+    var grace = FakeNet.sessions.host("Chess", "Grace")
+    Fake.files.write("/Home/invite.txt", grace.invite)
+    form.click("join")
+    grace.map("board").set("1", "K")
+    FakeNet.sessions.sync()
+    Expect.value(form["board"].text).toEqual("1=K")
+  }
+  it.should("start the next test with an empty network") {
+    Expect.value(FakeNet.rooms.sent).toEqual([])
+    Expect.value(FakeNet.chat.lines("lounge")).toEqual([])
+    Expect.value(FakeNet.chat.members("lounge")).toEqual([])
+    Expect.value(FakeNet.sessions.invites).toEqual([])
+    var bob = FakeNet.rooms.join("lounge", "bob")
+    Expect.value(bob.peers()).toEqual([])
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["act as other peers in the program's room", "pass", undefined],
+    ["act as other people in the program's chat room", "pass", undefined],
+    ["join the program's session and host one it joins", "pass", undefined],
+    ["start the next test with an empty network", "pass", undefined],
+  ]);
+}, 30000);
+
+test("a room or chat handler a finished test registered stays silent in the next test", async () => {
+  const results = await runWren(
+    netProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "net/testing" for FakeNet
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+class Heard {
+  static count { __count || 0 }
+  static count=(n) { __count = n }
+}
+Testie.test("Handlers") {|it|
+  it.should("register and hear") {
+    Rooms.join("lounge").channel("chat").onMessage {|e| Heard.count = Heard.count + 1 }
+    Chat.join("lounge").onMessage {|line| Heard.count = Heard.count + 1 }
+    FakeNet.rooms.join("lounge", "bob").send("chat", {"text": "one"})
+    FakeNet.chat.join("lounge", "Grace").send("one")
+  }
+  it.should("have heard them, then send again") {
+    Expect.value(Heard.count).toEqual(2)
+    FakeNet.rooms.join("lounge", "bob").send("chat", {"text": "two"})
+    FakeNet.chat.join("lounge", "Grace").send("two")
+  }
+  it.should("not have heard the second test's") {
+    Expect.value(Heard.count).toEqual(2)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["register and hear", "pass", undefined],
+    ["have heard them, then send again", "pass", undefined],
+    ["not have heard the second test's", "pass", undefined],
   ]);
 }, 20000);

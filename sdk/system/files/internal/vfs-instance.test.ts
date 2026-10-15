@@ -24,6 +24,50 @@ const catalog = Object.freeze({
   }),
 }) satisfies NativeFileCatalog;
 
+test("upload source dispatches mounted range reads without asking for a full Blob", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-upload-source-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  let reads = 0,
+    closed = 0;
+  const backend: BackendFs = {
+    async list() {
+      return [];
+    },
+    async stat() {
+      return { type: "file", name: "payload.bin", size: 1_000_000_000 };
+    },
+    async readBlob() {
+      throw new Error("eager read is forbidden");
+    },
+    async openReadSource() {
+      return {
+        size: 1_000_000_000,
+        async read(offset, length) {
+          reads++;
+          expect(length).toBe(65536);
+          return Uint8Array.of(offset % 256);
+        },
+        async close() {
+          closed++;
+        },
+      };
+    },
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Stream", backend);
+    const source = await vfs.openReadSource("/Stream/payload.bin");
+    if (source instanceof Blob) throw new Error("Expected mounted range source");
+    expect(source.size).toBe(1_000_000_000);
+    expect(Array.from(await source.read(65536, 65536))).toEqual([0]);
+    await source.close();
+    expect(reads).toBe(1);
+    expect(closed).toBe(1);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
 test("Apps presents installed Wap copies read only while Home holds their editable source", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-"));
   const vfs = createNativeVfs({ rootDirectory, catalog });

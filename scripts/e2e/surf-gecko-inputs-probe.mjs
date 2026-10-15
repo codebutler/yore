@@ -177,6 +177,13 @@ try {
       for(const [name,bytes] of [['one.txt',[99,97,102,195,169]],['two.txt',[]],['zzz.bin',[0,255,128,65]]]) {
         await f.writeBlob(folder+'/'+name,new Uint8Array(bytes));
       }
+      for(const path of [folder+'/Upload tree',folder+'/Upload tree/nested',folder+'/Upload tree/日本語']) {
+        if(!await f.stat(path))await f.mkdir(path);
+      }
+      for(const [name,bytes] of [
+        ['same.txt',[65]],['nested/same.txt',[66]],['nested/empty.bin',[]],
+        ['日本語/bytes.bin',[0,255,128,65]],
+      ]) await f.writeBlob(folder+'/Upload tree/'+name,new Uint8Array(bytes));
       globalThis.uploadExpected=await Promise.all(['one.txt','two.txt','zzz.bin'].map(async name=>{
         const e=await f.stat(folder+'/'+name),b=await f.readBlob(folder+'/'+name);
         return {name,type:b.type,size:b.size,lastModified:e.modifiedAt,bytes:[...new Uint8Array(await b.arrayBuffer())]};
@@ -236,6 +243,54 @@ try {
     check(
       "file cancel preserves the previous FileList and emits trusted cancel",
       guest("document.querySelector('#multiple').files.length===2 && pickerEvents.at(-1).trusted"),
+    );
+
+    clickGuest("#directory");
+    await dialog("Type a path");
+    hostClick("Icon view");
+    let snapshot = command(["snapshot", "-i"]);
+    let row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
+    let ref = row?.match(/ref=(e\d+)/)?.[1];
+    if (!ref) throw new Error("Missing fixture parent in folder picker");
+    command(["dblclick", `@${ref}`]);
+    await dialog("Upload tree");
+    hostClick("List view");
+    command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
+    shot("folder-picker");
+    hostClick("Choose");
+    await until(guestSource("selectedFiles.directory?.length===4"));
+    const uploadedTree =
+      guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
+      name,size,bytes,webkitRelativePath
+    })).sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))`);
+    const expectedTree = [
+      { name: "same.txt", size: 1, bytes: [65], webkitRelativePath: "Upload tree/same.txt" },
+      { name: "same.txt", size: 1, bytes: [66], webkitRelativePath: "Upload tree/nested/same.txt" },
+      { name: "empty.bin", size: 0, bytes: [], webkitRelativePath: "Upload tree/nested/empty.bin" },
+      {
+        name: "bytes.bin",
+        size: 4,
+        bytes: [0, 255, 128, 65],
+        webkitRelativePath: "Upload tree/日本語/bytes.bin",
+      },
+    ].sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+    check(
+      "folder upload preserves nested relative paths and bytes",
+      JSON.stringify(uploadedTree) === JSON.stringify(expectedTree),
+      uploadedTree,
+    );
+    formEvents("folder upload commits native trusted events", "directory");
+    check(
+      "FormData contains all folder files",
+      guest("new FormData(document.querySelector('form')).getAll('directory').length") === 4,
+    );
+    clickGuest("#directory");
+    await dialog("Type a path");
+    hostClick("Cancel");
+    await until(guestSource("pickerEvents.some(e=>e.id==='directory'&&e.type==='cancel')"));
+    check(
+      "folder cancel preserves the previous FileList",
+      guest("document.querySelector('#directory').files.length===4"),
     );
 
     command(["set", "media", "dark"]);

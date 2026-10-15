@@ -1,0 +1,67 @@
+sdk/wren/generated/index.ts
+  s_6a0096c796d23b::t_436c95fdce6298 33,98
+sdk/wren/generated/net/testing/FakeSessions.ts
+  s_6a0096c796d23b::t_4f17fb4d46df8e 13,44
+  s_6a0096c796d23b::t_436c95fdce6298 1-12,14-43,45-50
+sdk/wren/generated/net/testing/FakeChatMember.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-75
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_1d1763be09e297 656-657,678-680
+  s_6a0096c796d23b::t_e729e59bfb0ec5 683
+  s_6a0096c796d23b::t_48112852b0a934 40-41,234-236,630,638-645,647-655,658-669,671-677,681-682,684-689,691-695,697-701,703,775-776
+  s_6a0096c796d23b::t_88376d41e285b7 631-637,646,670,690,696
+sdk/wren/generated/net/testing/FakeChat.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-45
+sdk/wren/generated/net/testing/FakeRoomPeer.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-48
+sdk/net/testing/internal/host.ts
+  s_6a0096c796d23b::t_79da491f51b27f 12,62,76-81,83
+  s_6a0096c796d23b::t_e729e59bfb0ec5 13-17
+  s_6a0096c796d23b::t_c7e29be0ed364d 1-11,18-61,63-75,82,84
+sdk/wren/generated/net/testing/host.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-162
+sdk/wren/generated/net/testing/index.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-35
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_4f17fb4d46df8e 5868
+  s_6a0096c796d23b::t_436c95fdce6298 5813-5867,5869-5879
+sdk/wren/generated/net/testing/FakeNet.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-44
+sdk/wren/generated/net/testing/FakeRooms.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-35
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_9908ec2e664ec6 1007,1033,2043-2076
+  s_6a0096c796d23b::t_59cf3ba38caf47 1906-2042,2077
+  s_6a0096c796d23b::t_e30bdb121dbc3c 2078
+sdk/net/testing.ts
+  s_6a0096c796d23b::t_59cf3ba38caf47 500-501,577
+  s_6a0096c796d23b::t_6cf0771bc89ee6 1-499,502-509,511-576,578-591
+  s_6a0096c796d23b::t_436c95fdce6298 510
+sdk/wren/runtime/testing/context-bindings.ts
+  s_6a0096c796d23b::t_1d1763be09e297 1-4,11-12,30,36
+sdk/wren/generated/net/testing/FakeRoomMessage.ts
+  s_6a0096c796d23b::t_436c95fdce6298 1-26
+sdk/wren/generated/host.ts
+  s_6a0096c796d23b::t_436c95fdce6298 31,88
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_6a0096c796d23b::t_4d02b427ffec2a 10-11,74,77,81-83,91,95-96,100
+docs/wren/declarations/net/testing.wren
+  s_6a0096c796d23b::t_436c95fdce6298 1-128,132-151
+  s_6a0096c796d23b::t_4f17fb4d46df8e 129-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5dcc8e0e03006047bc4a337ffddd43332792f2c8",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

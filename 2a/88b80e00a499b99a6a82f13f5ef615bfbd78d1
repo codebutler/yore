@@ -1,0 +1,40 @@
+sdk/wren/runtime/test-mail.ts
+  s_6a0096c796d23b::t_75de2054fcaad9 38-39,149-154
+sdk/wren/runtime/test-rooms.ts
+  s_6a0096c796d23b::t_faa8cf602d4839 35-37,171-174
+sdk/wren/runtime/testing/fakes.test.ts
+  s_6a0096c796d23b::t_997138064aab50 3,144-178
+  s_6a0096c796d23b::t_e8be89bf9b6480 179
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_b9cfc28dc929df 34,226-227,229-231,242-259,576-582,640
+  s_6a0096c796d23b::t_16c7638db22d0d 201-212,228,621
+sdk/wren/runtime/test-session.ts
+  s_6a0096c796d23b::t_faa8cf602d4839 51-52,156-159
+sdk/wren/runtime/test-shelf.ts
+  s_6a0096c796d23b::t_4d3b55dfced883 19-21,25,40,50-51,64-67
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_abd9a138facdef 930-973
+sdk/wren/runtime/test-chat.ts
+  s_6a0096c796d23b::t_faa8cf602d4839 38-39,127-130
+sdk/wren/runtime/test-nostr.ts
+  s_6a0096c796d23b::t_06381d9d9b4bb6 43-54,82,128-137
+sdk/wren/runtime/test-sharing.ts
+  s_6a0096c796d23b::t_6181047b6e1efe 1-7,10,13-32,34-48,54-61,63-65,68-74,78-99,102-119,128-141
+  s_6a0096c796d23b::t_5a0782d09a7070 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a88b80e00a499b99a6a82f13f5ef615bfbd78d1",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

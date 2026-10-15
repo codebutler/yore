@@ -1,27 +1,13 @@
 import { expect, test } from "bun:test";
-import { richHtmlNodes } from "./rich-html-nodes.ts";
 import { parseColor, readRichDocument } from "./rich-text-blocks-read.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 
 const nodes = (html: string) =>
-  richHtmlNodes(
-    parseRichHtml(
-      html,
-      wordProcessorPolicy(() => false),
-    ).root,
-  );
-
-test("the content's nodes carry what Node reports", () => {
-  const [p] = nodes('<p>A <b>bold</b> <a href="https://example.com/">link</a></p>');
-  expect(p.tagName).toBe("P");
-  expect(p.nodeValue).toBeNull();
-  expect(p.textContent).toBe("A bold link");
-  expect(p.children.map((child) => child.tagName)).toEqual(["B", "A"]);
-  expect(p.childNodes[0]).toMatchObject({ nodeType: 3, nodeValue: "A ", tagName: "" });
-  expect(p.children[1].attrs).toEqual({ href: "https://example.com/" });
-  expect(p.outerHTML).toBe('<p>A <b>bold</b> <a href="https://example.com/">link</a></p>');
-});
+  parseRichHtml(
+    html,
+    wordProcessorPolicy(() => false),
+  ).root.childNodes;
 
 test("blocks read from nodes: headings, lists, quotes, code, rules, tables", () => {
   const blocks = readRichDocument(

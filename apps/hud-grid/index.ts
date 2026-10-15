@@ -8,7 +8,7 @@ import { cursorPosition } from "../../sdk/system/appearance.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../../shell/taskbar/edge.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onPointer } from "../../sdk/system/screen.ts";
 import { onViewportResize } from "../../sdk/platform/viewport.ts";
 import type { HudAreaMessage, HudPointerMessage } from "./layer.ts";
 
@@ -31,14 +31,15 @@ export function create() {
     const { x, y } = cursorPosition();
     pointer(x, y);
     area();
-    offs = [
-      onViewportResize(area),
-      busOn(TOPIC_EDGE, area),
-      onGlobalPointerStream({
-        onMove: (sample: PointerSample) => pointer(sample.clientX, sample.clientY),
-        onLeave: () => pointer(-1, -1),
-      }),
-    ];
+    const pointerAbort = new AbortController();
+    onPointer(
+      (event) => {
+        if (event.phase === "move") pointer(event.x, event.y);
+        else if (event.phase === "leave") pointer(-1, -1);
+      },
+      { signal: pointerAbort.signal },
+    );
+    offs = [onViewportResize(area), busOn(TOPIC_EDGE, area), () => pointerAbort.abort()];
   }
 
   return desktopVisual({

@@ -26,6 +26,7 @@ import {
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed } from "../../sdk/std/signal.ts";
+import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
@@ -289,12 +290,12 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     }),
   );
 
-  const audioControls = new MediaControls(audio).bindVisible(
-    computed(() => store.preview.get().kind === "audio"),
-  );
-  const videoControls = new MediaControls(video).bindVisible(
-    computed(() => store.preview.get().kind === "video"),
-  );
+  const audioControls = new MediaControls(audio)
+    .onDownload(() => saveMediaSource(audio, store.preview.get().name || "audio"))
+    .bindVisible(computed(() => store.preview.get().kind === "audio"));
+  const videoControls = new MediaControls(video)
+    .onDownload(() => saveMediaSource(video, store.preview.get().name || "video"))
+    .bindVisible(computed(() => store.preview.get().kind === "video"));
   audio.h(0);
   video.minH(120);
 

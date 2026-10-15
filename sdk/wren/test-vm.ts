@@ -30,6 +30,8 @@ export type TestVM = {
   errors: () => WrenErrorEvent[];
   /** Drop captured output + errors, keeping the VM (and its `var`s) alive. */
   reset: () => void;
+  /** Reseed unseeded `Random.new()`s (WrenVM.setRandomSeed). */
+  setRandomSeed: (seed: number) => Promise<void>;
   dispose: () => void;
   /** Present when the VM was made with `debug` (a worker VM). */
   debugger?: WrenDebugger;
@@ -63,6 +65,8 @@ export async function createTestVM(
     debug?: VMOptions["debug"];
     /** Run-time annotation checks (createVM's). */
     checkAnnotations?: boolean;
+    /** Seed unseeded `Random.new()`s (createVM's). */
+    randomSeed?: number;
   } = {},
 ): Promise<TestVM> {
   const chunks: string[] = [];
@@ -80,6 +84,7 @@ export async function createTestVM(
     ...(opts.mainPath ? { mainPath: opts.mainPath } : {}),
     ...(opts.debug ? { debug: opts.debug } : {}),
     ...(opts.checkAnnotations ? { checkAnnotations: true } : {}),
+    ...(opts.randomSeed !== undefined ? { randomSeed: opts.randomSeed } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
   });
@@ -92,6 +97,7 @@ export async function createTestVM(
       chunks.length = 0;
       errors.length = 0;
     },
+    setRandomSeed: vm.setRandomSeed,
     dispose: vm.dispose,
     ...(vm.debugger ? { debugger: vm.debugger } : {}),
   };

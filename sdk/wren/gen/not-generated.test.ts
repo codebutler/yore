@@ -25,6 +25,7 @@ test("the lists hold exactly what was ruled out of Wren, and nothing more", () =
     "RichTextEditor.onPaste",
     "RichTextEditor.onLinkClick",
     "RichTextEditor.onCustomLinkPolicy",
+    "RichTextEditor.loadTree",
     "CodeEditor.collaboration",
     "WebView.postMessageWithTransfer",
   ]);

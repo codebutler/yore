@@ -18,6 +18,7 @@ if (import.meta.main && process.argv[2] === "child") {
     library: library!,
     profile,
     bootUser: "Saver Test",
+    rtcLibrary: join(profile, "missing-rtc.dylib"),
   });
   await desktop.ready;
   const sdl = dlopen(
@@ -30,6 +31,7 @@ if (import.meta.main && process.argv[2] === "child") {
     await import("../../shell/screensaver-runner.ts");
   const { pushHandler } = await import("../../sdk/system/keyboard.ts");
   const { openApp, currentVisualId } = await import("../../sdk/system/apps.ts");
+  const { accentId, setAccent } = await import("../../sdk/system/appearance.ts");
   const { setWallpaper } = await import("../../shell/desktop/wallpaper.ts");
   function click(x: number, y: number) {
     for (const kind of [0x401, 0x402]) {
@@ -95,23 +97,30 @@ if (import.meta.main && process.argv[2] === "child") {
       assert.equal(currentVisualId(), "sonar");
       const { getObstacleRects: readDesktopObstacles } =
         await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
+      const expectedIcons = Number(await readFile(join(profile, "saver-icon-count.txt"), "utf8"));
       // Desktop refresh and presentation settle asynchronously after boot.
-      for (let n = 0; n < 100 && readDesktopObstacles(["icon"]).length !== 9; n++)
+      for (let n = 0; n < 100 && readDesktopObstacles(["icon"]).length !== expectedIcons; n++)
         await Bun.sleep(10);
-      assert.equal(readDesktopObstacles(["icon"]).length, 9);
+      assert.equal(readDesktopObstacles(["icon"]).length, expectedIcons);
       assert.equal(readDesktopObstacles(["taskbar"]).length, 1);
       await Bun.sleep(650); // Let the existing desktop reveal animation finish.
       await capture("restored-wallpaper");
     } else {
-      await openApp("calc");
+      setAccent("blue");
+      await openApp("settings-display");
       await setWallpaper("sonar");
       await Bun.sleep(650);
       assert.equal(currentVisualId(), "sonar");
       await capture("wallpaper");
-      const seven = find("7"),
-        rect = seven.tree.rect(seven.id);
+      const { getObstacleRects: readDesktopObstacles } =
+        await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
+      const iconCount = readDesktopObstacles(["icon"]).length;
+      assert.ok(iconCount > 0);
+      await writeFile(join(profile, "saver-icon-count.txt"), String(iconCount));
+      const purple = find("Purple"),
+        rect = purple.tree.rect(purple.id);
       await runSaver("starfield", { keyboard: pushHandler });
-      await Bun.sleep(100);
+      await Bun.sleep(700);
       assert.equal(isSaverActive(), true);
       assert.equal(currentVisualId(), "starfield");
       await capture("saver");
@@ -119,27 +128,29 @@ if (import.meta.main && process.argv[2] === "child") {
       for (let n = 0; n < 100 && isSaverActive(); n++) await Bun.sleep(10);
       assert.equal(isSaverActive(), false);
       assert.equal(isInputShielded(), true);
-      const display = find("Calculator display");
-      assert.equal(display.tree.scene.get(display.id).state.content.text, "0");
+      assert.equal(accentId(), "blue");
       click(rect.left + rect.width / 2, rect.top + rect.height / 2);
       await Bun.sleep(30);
-      assert.equal(display.tree.scene.get(display.id).state.content.text, "0");
+      assert.equal(accentId(), "blue");
       await Bun.sleep(520);
       click(rect.left + rect.width / 2, rect.top + rect.height / 2);
       await Bun.sleep(30);
-      assert.equal(display.tree.scene.get(display.id).state.content.text, "7");
+      assert.equal(accentId(), "purple");
       await capture("restored");
-      const focus = seven.tree.focus;
+      const focus = purple.tree.focus;
+      // A focused swatch can be activated with Space; reset the preference
+      // so the keyboard wake guard has an observable effect to protect.
+      setAccent("blue");
       await runSaver("starfield", { keyboard: pushHandler });
-      key(56, 37); // SDL key 8, physical scancode 8.
+      key(32, 44); // SDL Space, physical scancode Space.
       for (let n = 0; n < 100 && isSaverActive(); n++) await Bun.sleep(10);
       assert.equal(isSaverActive(), false);
-      assert.equal(seven.tree.focus, focus);
-      assert.equal(display.tree.scene.get(display.id).state.content.text, "7");
+      assert.equal(purple.tree.focus, focus);
+      assert.equal(accentId(), "blue");
       await Bun.sleep(520);
-      key(56, 37);
+      key(32, 44);
       await Bun.sleep(30);
-      assert.equal(display.tree.scene.get(display.id).state.content.text, "78");
+      assert.equal(accentId(), "purple");
       // Teardown an active saver, not just the easier already-dismissed case.
       await runSaver("starfield", { keyboard: pushHandler });
     }
@@ -154,7 +165,12 @@ if (import.meta.main && process.argv[2] === "child") {
   if (!restoring) {
     // Same imported modules, new exact host bindings: no stale backdrop,
     // guard, obstacle provider or selected environment may survive.
-    const next = await startNativeDesktop({ library: library!, profile, bootUser: "Saver Test" });
+    const next = await startNativeDesktop({
+      library: library!,
+      profile,
+      bootUser: "Saver Test",
+      rtcLibrary: join(profile, "missing-rtc.dylib"),
+    });
     try {
       await next.ready;
       assert.equal(isSaverActive(), false);

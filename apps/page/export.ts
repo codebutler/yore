@@ -5,7 +5,8 @@
 // Markdown writer is a small walker that knows the tag set the Write
 // toolbar produces.
 
-import type { HtmlNode } from "../../sdk/platform/renderer/dom/rich-text.ts";
+import type { RichTextTreeNode } from "../../sdk/gui/content.ts";
+import { richOuterHtml } from "../../sdk/gui/rich-text-codec.ts";
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
@@ -30,8 +31,8 @@ export function toHtmlDocument(path: string | null, body: string) {
   ].join("\n");
 }
 
-export function toMarkdown(nodes: readonly DomWalkNode[]) {
-  return htmlToMarkdown(nodes).trim() + "\n";
+export function toMarkdown(root: RichTextTreeNode) {
+  return htmlToMarkdown(root.childNodes).trim() + "\n";
 }
 
 // ── Markdown writer ──────────────────────────────────────────────────
@@ -40,15 +41,15 @@ export function toMarkdown(nodes: readonly DomWalkNode[]) {
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
 //
-// The walker reads `sdk/platform/renderer/dom/rich-text.ts`'s `HtmlNode` — a PLAIN-DATA
-// read-only view of the editor's content tree, handed over by
-// `RichTextSurface.getNodes()`. No DOM node ever crosses, so the exported
-// seam is genuinely typed and page/index.ts calls it with no cast (it used to
-// need an `as unknown as Parameters<typeof toMarkdown>[0]` bridge, because a
-// live `HTMLElement` satisfies a structural DOM-node shape at RUNTIME but is
-// not structurally assignable to one — plain `Node.textContent` is nullable,
-// `getAttribute` returns `string | null`, and so on).
-type DomWalkNode = HtmlNode;
+// The writer reads the accepted shared tree directly. Rendering a DOM
+// projection may change its visual structure, but cannot change the document
+// that Markdown export serializes.
+type DomWalkNode = RichTextTreeNode;
+
+const textContent = (node: DomWalkNode): string =>
+  node.nodeType === 3 ? (node.data ?? "") : node.childNodes.map(textContent).join("");
+const elementChildren = (node: DomWalkNode): readonly DomWalkNode[] =>
+  node.childNodes.filter((child) => child.nodeType === 1);
 
 // Walk state: the writer accumulates output pieces (all strings) into `out`,
 // threading list nesting depth + ordered/ordinal bookkeeping through `ctx`.
@@ -67,11 +68,11 @@ function htmlToMarkdown(nodes: readonly DomWalkNode[]) {
 function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
   if (node.nodeType === 3) {
     // text
-    out.push(escapeMd(node.nodeValue ?? ""));
+    out.push(escapeMd(node.data ?? ""));
     return;
   }
   if (node.nodeType !== 1) return;
-  const tag = node.tagName;
+  const tag = node.tagName?.toUpperCase();
   switch (tag) {
     case "P":
     case "DIV":
@@ -146,22 +147,22 @@ function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
     }
     case "PRE": {
       out.push("```\n");
-      out.push(node.textContent.replace(/\n$/, ""));
+      out.push(textContent(node).replace(/\n$/, ""));
       out.push("\n```\n\n");
       return;
     }
     case "CODE":
       // Inline code only — block <pre><code> is consumed by the PRE case above.
       out.push("`");
-      out.push(node.textContent);
+      out.push(textContent(node));
       out.push("`");
       return;
     case "UL":
     case "OL": {
       const ordered = tag === "OL";
       let ordinal = 1;
-      for (const li of node.children) {
-        if (li.tagName !== "LI") continue;
+      for (const li of elementChildren(node)) {
+        if (li.tagName?.toUpperCase() !== "LI") continue;
         const indent = "  ".repeat(ctx.listDepth);
         const marker = ordered ? `${ordinal}. ` : "- ";
         out.push(indent + marker);
@@ -182,15 +183,15 @@ function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
       out.push("\n");
       return;
     case "A": {
-      const href = node.attrs["href"] || "";
+      const href = node.attributes["href"] || "";
       const inner: string[] = [];
       walkChildren(node, inner, ctx);
       out.push("[" + inner.join("") + "](" + href + ")");
       return;
     }
     case "IMG": {
-      const alt = node.attrs["alt"] || "";
-      const src = node.attrs["src"] || "";
+      const alt = node.attributes["alt"] || "";
+      const src = node.attributes["src"] || "";
       out.push("![" + escapeMd(alt) + "](" + src + ")");
       return;
     }
@@ -200,7 +201,7 @@ function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
     case "SVG": {
       // Inline SVG (FancyText) — keep as raw HTML so the export still
       // displays the visual in MD-aware viewers that allow HTML pass-through.
-      out.push("\n" + node.outerHTML + "\n\n");
+      out.push("\n" + richOuterHtml(node) + "\n\n");
       return;
     }
     default:

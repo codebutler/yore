@@ -5,6 +5,7 @@ import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { SkiaText } from "../skia-text.ts";
+import { consoleMissingGlyphSink } from "../skia-paragraph.ts";
 import {
   createSkiaDesktopEnvironment,
   type SkiaDesktopEnvironment,
@@ -27,6 +28,13 @@ import type { EventModifiers } from "../types.ts";
 // window — with DOM pointer, wheel, key and IME composition events adapted
 // into plain samples. Mechanism only: the composition root (shell) routes the
 // samples through the shared DesktopInputRouter and owns every policy.
+
+const CJK_FONT_ID = "browser-noto-sans-cjk";
+const CJK_FONT_PATH = "fonts/NotoSansCJKjp-Regular.otf";
+const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const EMOJI_FONT_ID = "browser-noto-color-emoji";
+const EMOJI_FONT_PATH = "fonts/Noto-COLRv1.ttf";
+const EMOJI_SCRIPT = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
 
 /** Where the host delivers adapted input. Each answers whether it was used. */
 export interface BrowserSkiaDesktopInput {
@@ -84,6 +92,10 @@ export async function createBrowserSkiaDesktop(
     if (failures.length) throw new AggregateError(failures, "Canvas desktop teardown failed");
   };
   try {
+    // The page's DOM vignette belongs to the DOM desktop. In canvas mode it
+    // would sit above every Skia z-band, including dialogs and presentations.
+    document.documentElement.toggleAttribute("data-skia-desktop", true);
+    cleanups.push(() => document.documentElement.removeAttribute("data-skia-desktop"));
     const canvas = document.createElement("canvas");
     canvas.id = "yore-skia-desktop";
     canvas.tabIndex = 0;
@@ -116,7 +128,35 @@ export async function createBrowserSkiaDesktop(
       },
       { documentFamilies: true },
     );
-    const text = new SkiaText(kit, fonts);
+    let redrawForFont: (() => void) | null = null;
+    let fontLoadedBeforeHost = false;
+    const fallbackLoads = new Map<string, Promise<void>>();
+    const text = new SkiaText(kit, fonts, {
+      missingGlyphs(missing) {
+        const character = String.fromCodePoint(missing.codePoint);
+        const fallback = CJK_SCRIPT.test(character)
+          ? { id: CJK_FONT_ID, path: CJK_FONT_PATH }
+          : EMOJI_SCRIPT.test(character)
+            ? { id: EMOJI_FONT_ID, path: EMOJI_FONT_PATH }
+            : null;
+        if (!fallback) {
+          consoleMissingGlyphSink(missing);
+          return;
+        }
+        // The browser host fetches each missing script face once, on demand.
+        if (fallbackLoads.has(fallback.id)) return;
+        const load = (async () => {
+          const response = await view.fetch(new URL(fallback.path, document.baseURI));
+          if (!response.ok) throw new Error(`Font ${fallback.path}: HTTP ${response.status}`);
+          await text.registerFallbackFont(fallback.id, await response.arrayBuffer());
+          if (redrawForFont) redrawForFont();
+          else fontLoadedBeforeHost = true;
+        })().catch((error: unknown) => {
+          console.error(`[skia-font] ${fallback.id} fallback failed`, error);
+        });
+        fallbackLoads.set(fallback.id, load);
+      },
+    });
     cleanups.push(async () => {
       await text.layoutsSettled();
       text.dispose();
@@ -248,6 +288,12 @@ export async function createBrowserSkiaDesktop(
       },
     });
     live = host;
+    redrawForFont = () => {
+      view.requestAnimationFrame(() => {
+        if (live && !contextLost) host.drawNow();
+      });
+    };
+    if (fontLoadedBeforeHost) redrawForFont();
     cleanups.push(async () => {
       live = null;
       const failures: unknown[] = [];

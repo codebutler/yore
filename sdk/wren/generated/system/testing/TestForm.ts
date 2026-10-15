@@ -86,11 +86,17 @@ export const TestForm = defineClass("TestForm", {
       },
     ),
     pointer: method(
-      { name: t.string, phase: t.enum(["down", "up", "move"]), x: t.num, y: t.num },
+      {
+        name: t.string,
+        phase: t.enum(["down", "up", "move"]),
+        x: t.num,
+        y: t.num,
+        button: t.optional(t.enum(["left", "middle", "right"])),
+      },
       t.void,
       'Sends one pointer event ("down", "move" or "up") at x, y inside the named control.',
       {
-        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.pointer("canvas", "down", 10, 10)\n  form.pointer("canvas", "move", 40, 30)\n  form.pointer("canvas", "up", 40, 30)\n}\n```',
+        docs: '`button` is the mouse button, "left" when left out. The form holds\nbuttons down as a mouse does: a "down" holds its button and an "up"\nreleases it. An "up" that names no button releases every held button\nand reports the last one pressed; one that names a button releases only\nthat one. A "move"\nreports the buttons held (the handler\'s `e.buttons`), none for a hover.\nA right press runs the control\'s mouse handlers only; it opens no\ncontext menu.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.pointer("canvas", "down", 10, 10)\n  form.pointer("canvas", "move", 40, 30)\n  form.pointer("canvas", "up", 40, 30)\n  form.pointer("canvas", "down", 10, 10, "right")\n  form.pointer("canvas", "up", 10, 10)\n}\n```',
       },
     ),
     paint: method(

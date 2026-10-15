@@ -182,8 +182,11 @@ describe("fakes", () => {
     const f = createFakes();
     const before = f.bindings;
     f.files.write("/Home/a.txt", "x");
+    expect(f.random.seed()).toBe(1);
+    f.random.set(9);
     f.reset();
     expect(f.files.exists("/Home/a.txt")).toBe(false);
+    expect(f.random.seed()).toBe(1);
     expect(f.bindings).toBe(before);
   });
 });

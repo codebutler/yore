@@ -62,7 +62,7 @@ import type {
   TestingContext,
 } from "../../../system/testing/internal/host.ts";
 import { testContextBindings } from "./context-bindings.ts";
-import { createFakes, type Fakes } from "./fakes.ts";
+import { createFakes, DEFAULT_RANDOM_SEED, type Fakes } from "./fakes.ts";
 import { createFormDriver, createWindowDriver } from "./form-driver.ts";
 import { startProgramHost, type ProgramHost } from "./program-host.ts";
 import { createRasterizer, type Rasterizer } from "../../../platform/drawing/raster.ts";
@@ -440,6 +440,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
+      // The file's top level draws as each test does (Fake.random).
+      randomSeed: DEFAULT_RANDOM_SEED,
       modules,
       ...(opts.file ? { mainPath: opts.file } : {}),
       library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
@@ -679,6 +681,26 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             records = [];
             expectRecord = null;
             timedOut = false;
+            // Each test's own Random.new()s count afresh from the default seed,
+            // so a test draws the same numbers whichever tests ran before it.
+            const unseeded = await vm.setRandomSeed(fakes.random.seed()).then(
+              () => null,
+              (error: unknown) => errorText(error),
+            );
+            if (unseeded !== null) {
+              report({
+                file: file.id,
+                path: t.path,
+                status: "fail",
+                ms: 0,
+                failure: {
+                  message: `Could not seed the test's random numbers: ${unseeded}`,
+                  line: null,
+                },
+                output: output.close(),
+              });
+              continue;
+            }
             const outcome = await guarded(`TestieHost_.run_(${s}, ${t.index})`, true);
             // The interrupted test is not reported: it neither passed nor failed.
             if (outcome.kind === "stopped") return;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { Select, Window } from "../../../sdk/gui/toolkit.ts";
+import { Tree, Window } from "../../../sdk/gui/toolkit.ts";
 import { buildConsoleView } from "./console-view.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
@@ -14,37 +14,29 @@ function descendants(root: WidgetNode): WidgetNode[] {
   return [root, ...root.childNodes.flatMap(descendants)];
 }
 
-test("Buzz Console selects a script VM and submits Wren from the shared prompt", async () => {
+test("Buzz Console renders VMs and an inspector tree and submits Wren", async () => {
   const renderer = new RecordingRenderer();
   const submitted: string[] = [];
-  const selected: string[] = [];
-  const view = buildConsoleView(
-    recordingWindow(renderer),
-    (line) => submitted.push(line),
-    (name) => selected.push(name),
-  );
+  const view = buildConsoleView(recordingWindow(renderer), (line) => submitted.push(line));
   view.setScripts(["greet.wren", "dice.wren"], "greet.wren");
   view.append("[10:00:00] [greeter] hello", "stdout");
   view.append("[10:00:01] [weather] ERROR: offline", "error");
-  view.setInspector(["counter: Num\n  41"]);
+  view.setInspector([{ name: "counter", type: "Num", value: "41", children: 0 }]);
   view.setStats("2 scripts loaded · 1 error");
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   const nodes = descendants(view.root);
-  const select = nodes.find((node): node is Select => node instanceof Select);
+  const trees = nodes.filter((node): node is Tree => node instanceof Tree);
   const editor = nodes.find((node) => node.kind === "code-editor");
-  expect(select?.getEntries().map((entry) => "label" in entry && entry.label)).toEqual([
-    "greet.wren",
-    "dice.wren",
-  ]);
+  expect(trees).toHaveLength(2);
+  expect(nodes.map((node) => node.state.content.text)).toContain("greet.wren");
+  expect(nodes.map((node) => node.state.content.text)).toContain("dice.wren");
   expect(nodes.map((node) => node.state.content.text)).toContain("[10:00:00] [greeter] hello");
   expect(nodes.map((node) => node.state.content.text)).toContain(
     "[10:00:01] [weather] ERROR: offline",
   );
-  expect(nodes.map((node) => node.state.content.text)).toContain("counter: Num\n  41");
-  renderer.emit({ type: "change", id: select!.id, value: "dice.wren", checked: null });
+  expect(nodes.map((node) => node.state.content.text)).toContain("counter: Num");
   renderer.emit({ type: "code-editor-submit", id: editor!.id, document: "2 + 2" });
-  expect(selected).toEqual(["dice.wren"]);
   expect(submitted).toEqual(["2 + 2"]);
   expect(
     descendants(view.root).some((node) => node.state.content.text === "2 scripts loaded · 1 error"),

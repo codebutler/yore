@@ -4,6 +4,7 @@
 //   wren_vm_new()                 -> int id   (a fresh, isolated VM)
 //   wren_vm_interpret(id, source) -> int      (0 ok / 1 compile / 2 runtime)
 //   wren_vm_free(id)              -> void
+//   wren_vm_set_random_seed(id, seed) -> void (unseeded Random.new() follows seed)
 //   wren_vm_replace_methods(id, target, source) -> int (WrenReplaceResult)
 //   wren_vm_replace_detail()      -> const char* (what the last replace named)
 //
@@ -408,6 +409,15 @@ int wren_vm_new(int checkAnnotations) {
     }
   }
   return -1; // table full
+}
+
+// Makes an unseeded `Random.new()` in VM [id] deterministic (the fork's
+// wrenSetRandomSeed): a test run seeds its VMs so a program that draws random
+// numbers draws the same ones every run. Call it before the program runs.
+EMSCRIPTEN_KEEPALIVE
+void wren_vm_set_random_seed(int id, unsigned int seed) {
+  if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
+  wrenSetRandomSeed(g_vms[id], seed);
 }
 
 EMSCRIPTEN_KEEPALIVE

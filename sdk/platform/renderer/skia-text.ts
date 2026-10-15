@@ -102,6 +102,16 @@ export class SkiaText {
     return this.#fonts.familiesFor(role);
   }
 
+  /** Register a fallback fetched after startup, once in-flight editing
+   * layouts have released the shared provider, then reshape cached text. */
+  async registerFallbackFont(id: string, bytes: ArrayBuffer): Promise<void> {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    await this.layoutsSettled();
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    this.#fonts.registerFallbackFont(id, bytes);
+    this.#paragraph.invalidateFontCaches();
+  }
+
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
   intrinsic(
     value: string,

@@ -28,6 +28,7 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
+import { desktopPointerActionService } from "../../sdk/platform/input.ts";
 import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
@@ -488,6 +489,7 @@ export async function createNativeRenderer(options: {
           assets,
           scheduler,
           keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+          pointerAction: desktopPointerActionService(),
           fonts: {
             async ready(families) {
               fontModule.requireNativeFontRoles(fonts, families);
@@ -643,6 +645,13 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
+      import("../../sdk/platform/pdf.ts"),
+      import("../../sdk/platform/native/pdfkit/engine.ts"),
+    ]);
+    const pdf = createPdfKitEngine(options.library);
+    cleanups.push(bindPdfEngine(pdf.engine));
+    cleanups.push(() => pdf.dispose());
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const serviceStorage = createNativeServiceStorage(options.profile);
@@ -769,12 +778,17 @@ export async function startNativeDesktop(options: {
 
     const { restoreAudioPreferences } = await import("../../sdk/system/audio/internal/volume.ts");
     restoreAudioPreferences();
-    const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
-      await Promise.all([
-        import("../../sdk/platform/lifecycle.ts"),
-        import("../../sdk/platform/input.ts"),
-        import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
-      ]);
+    const [
+      { bindLifecycleHost },
+      { bindInputObservers },
+      { mapSdlShortcutKey },
+      { isInputShielded },
+    ] = await Promise.all([
+      import("../../sdk/platform/lifecycle.ts"),
+      import("../../sdk/platform/input.ts"),
+      import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
+      import("../../shell/screensaver-runner.ts"),
+    ]);
     const inputObservers = new Set<(input: RawInputSample) => void>();
     const observeInput = (input: RawInputSample) => {
       for (const callback of Array.from(inputObservers))
@@ -782,6 +796,7 @@ export async function startNativeDesktop(options: {
     };
     const visibilityObservers = new Set<(hidden: boolean) => void>();
     let previousPointer: { x: number; y: number } | null = null;
+    let clickDown: { x: number; y: number; moved: boolean } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
@@ -1073,9 +1088,70 @@ export async function startNativeDesktop(options: {
           renderer.window.textInput(null);
           renderer.accessibility.update(false);
           externalDrop.cancel();
+          if (buttons && previousPointer)
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "cancel",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
+          if (buttons && previousPointer)
+            observeInput({
+              type: "mouse-pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "cancel",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
+          if (previousPointer)
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "leave",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
           observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
+          clickDown = null;
           continue;
         }
         if (kind === 11) {
@@ -1090,7 +1166,14 @@ export async function startNativeDesktop(options: {
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: v[2], y: v[3] };
-          observeInput({
+          if (kind === 3 && button === 0) clickDown = { ...at, moved: false };
+          if (
+            kind === 2 &&
+            clickDown &&
+            Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) > 4
+          )
+            clickDown.moved = true;
+          const pointerInput: RawInputSample = {
             type: "pointer",
             movementX: previousPointer ? at.x - previousPointer.x : 0,
             movementY: previousPointer ? at.y - previousPointer.y : 0,
@@ -1099,11 +1182,42 @@ export async function startNativeDesktop(options: {
               ...at,
               button: kind === 2 ? -1 : button,
               buttons,
+              pointerId: 1,
+              pointerType: "mouse",
+              detail: 0,
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
               ...nativeShortcutModifiers(v[8]),
             },
-          });
+          };
+          observeInput(pointerInput);
+          observeInput({ ...pointerInput, type: "mouse-pointer" });
+          let clickConsumed = false;
+          if (
+            kind === 4 &&
+            button === 0 &&
+            clickDown &&
+            !clickDown.moved &&
+            Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) <= 4
+          ) {
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: { ...pointerInput.sample, phase: "click", detail: 1 },
+              consume() {
+                clickConsumed = true;
+              },
+            });
+          }
+          if (kind === 4 && button === 0) clickDown = null;
           previousPointer = at;
+          // The raw observer may have just dismissed the saver. Do not also
+          // deliver its waking press, release or motion to the restored UI.
+          if (isInputShielded()) {
+            router.cancelPointer(1);
+            if (kind === 4 && buttons === 0) renderer.window.capture(false);
+            continue;
+          }
           let capture: "confirmed" | "refused" | undefined;
           if (kind === 3) {
             try {
@@ -1136,10 +1250,12 @@ export async function startNativeDesktop(options: {
             deltaY: 0,
             sampleCount: 1,
           });
-          router.pointer(
-            { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
-            admission,
-          );
+          if (clickConsumed) router.cancelPointer(1);
+          else
+            router.pointer(
+              { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
+              admission,
+            );
           if (kind === 3 && button === 2)
             observeInput({
               type: "contextmenu",
@@ -1151,6 +1267,7 @@ export async function startNativeDesktop(options: {
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
           observeInput({ type: "wheel" });
+          if (isInputShielded()) continue;
           router.wheel(
             decodeNativeWheel(
               {

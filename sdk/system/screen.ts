@@ -130,12 +130,18 @@ export async function obstacles(): Promise<ScreenRect[]> {
 
 /** The pointer on the desktop, as Screen.onPointer reports it. */
 export interface ScreenPointerEvent {
-  /** It went down, moved, or came up. */
-  readonly phase: "down" | "move" | "up";
+  /** It went down, moved, came up, clicked, left the desktop, or was cancelled. */
+  readonly phase: "down" | "move" | "up" | "cancel" | "click" | "leave";
   /** The button that went down or up (null for a move). */
   readonly button: MouseButtonName | null;
   /** The buttons held down. */
   readonly buttons: MouseButtonName[];
+  /** Stable pointer identity during one gesture. */
+  readonly pointerId: number;
+  /** The physical pointer family, if the host reports it. */
+  readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+  /** The host's click count for this transition, or 0 if unavailable. */
+  readonly detail: number;
   /** Where it is, in pixels from the desktop's left. */
   readonly x: number;
   /** Where it is, in pixels from the desktop's top. */

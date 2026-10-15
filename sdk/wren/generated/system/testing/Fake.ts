@@ -11,6 +11,7 @@ import { FakeFiles } from "./FakeFiles.ts";
 import { FakeHttp } from "./FakeHttp.ts";
 import { FakeMail } from "./FakeMail.ts";
 import { FakePrinter } from "./FakePrinter.ts";
+import { FakeRandom } from "./FakeRandom.ts";
 import { FakeSharing } from "./FakeSharing.ts";
 import { FakeShelf } from "./FakeShelf.ts";
 
@@ -85,6 +86,14 @@ export const Fake = defineValue("Fake", {
       {
         readOnly: true,
         docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.sharing.computerName) //> Ada\'s Desk\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared]\n```',
+      },
+    ),
+    random: prop(
+      t.handle(FakeRandom),
+      "The test's random numbers: the seed `Random.new()` follows.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nFake.random.seed(7)\nSystem.print(Fake.random.current) //> 7\n```',
       },
     ),
   },

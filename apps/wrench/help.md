@@ -1479,7 +1479,13 @@ left for the next.
   - `select(name, value)` picks an item in a list or drop-down.
   - `drag(from, to)` drags one control onto another.
   - `pointer(name, "down" | "move" | "up", x, y)` sends one pointer event
-    at a point inside the control (a Canvas, say).
+    at a point inside the control (a Canvas, say), with the left button.
+    `pointer(name, phase, x, y, "right")` (or `"middle"`) uses another
+    button. A down holds its button until an up releases it: an up with no
+    button releases every held button (and reports the last one pressed),
+    an up with a button releases only that one. A move reports the buttons
+    held in `e.buttons` (none for a hover). A right press runs the mouse handlers only; it opens no
+    context menu.
   - `advance(ms)` moves the program's clock on; the timers due fire in
     order.
   - `close()` closes the form, as its close box would.
@@ -1576,6 +1582,16 @@ In a test the program talks to a fake desktop, made fresh for every test.
 - **Random numbers are not faked.** `Random.new()` seeds itself from the
   real clock. For a test to repeat, let the program take a `Random` and give
   it one with a seed: the same seed makes the same numbers every run.
+- **`Fake.random`** — the seed every `Random.new()` with no seed follows.
+  A test starts at seed 1, so code that rolls dice rolls the same numbers
+  every run, with nothing to arrange, and a test can expect the exact
+  rolls. Each `Random.new()` still gets a stream of its own, so two dice
+  differ, and a `Random.new(42)` seeded in the code is unaffected.
+  `seed(n)` picks another seed for the program and `current` reads it. The
+  program takes its seed when it starts, so call `seed(n)` before
+  `TestRun.start()`; a program already running keeps its own. The test
+  file's own `Random.new()`s — a project class the test makes itself
+  included — start every test at seed 1, whatever `seed(n)` says.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
@@ -1604,18 +1620,25 @@ Testie.test("Weather") {|it|
 ```wren
 import "random" for Random
 import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
 
-// In the project: the dice take the Random they roll with.
-class Dice {
-  construct new(random) { _random = random }
+// In the project: a die that rolls on a Random of its own, and a form
+// whose roll button shows Die.new().roll() in its result Text.
+class Die {
+  construct new() { _random = Random.new() }
   roll() { _random.int(1, 7) }
 }
 
 Testie.test("Dice") {|it|
-  it.should("roll the same with the same seed") {
-    var first = Dice.new(Random.new(42))
-    var second = Dice.new(Random.new(42))
-    Expect.value(first.roll()).toEqual(second.roll())
+  it.should("roll the same numbers every run") {
+    var die = Die.new()
+    Expect.value([die.roll(), die.roll(), die.roll()]).toEqual([1, 2, 6])
+  }
+  it.should("start the program on another seed") {
+    Fake.random.seed(42)
+    var form = TestRun.start()
+    form.click("roll")
+    Expect.value(form["result"].text).toEqual("4")
   }
 }
 ```

@@ -4,6 +4,7 @@ import { DomUiScheduler } from "../dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "../browser-keyboard-composition.ts";
 import { openLink } from "../../link-opener.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";
+import { desktopPointerActionService } from "../../input.ts";
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -92,7 +93,7 @@ export function createBrowserUiServices(
       keyboard: bindings.keyboard.registrations,
       assets: {
         read: readAsset,
-        rasterizeSvg: async (bytes, signal) => {
+        rasterizeSvg: async (bytes, signal, size) => {
           assertLive();
           signal?.throwIfAborted();
           const blob = new Blob([new Uint8Array(bytes)], { type: "image/svg+xml" });
@@ -115,17 +116,22 @@ export function createBrowserUiServices(
               };
               image.onerror = () => {
                 cleanup();
-                reject(new Error("Browser could not decode SVG icon"));
+                reject(new Error("Browser could not decode SVG image"));
               };
               signal?.addEventListener("abort", aborted, { once: true });
               image.src = url;
             });
             signal?.throwIfAborted();
-            const canvas = new OffscreenCanvas(96, 96);
+            const width = size === "intrinsic" ? image.naturalWidth : 96;
+            const height = size === "intrinsic" ? image.naturalHeight : 96;
+            if (!width || !height || width > 4096 || height > 4096)
+              throw new Error(`SVG image has unsupported dimensions: ${width}x${height}`);
+            const canvas = new OffscreenCanvas(width, height);
             const context = canvas.getContext("2d", { willReadFrequently: true });
             if (!context) throw new Error("Browser SVG rasterizer is unavailable");
-            context.drawImage(image, 0, 0, 96, 96);
-            return { width: 96, height: 96, data: context.getImageData(0, 0, 96, 96).data };
+            context.drawImage(image, 0, 0, width, height);
+            signal?.throwIfAborted();
+            return { width, height, data: context.getImageData(0, 0, width, height).data };
           } finally {
             image.src = "";
             URL.revokeObjectURL(url);
@@ -137,6 +143,7 @@ export function createBrowserUiServices(
         read: () => pointerAt,
         coarse: () => view.matchMedia("(pointer: coarse)").matches,
       },
+      pointerAction: desktopPointerActionService(true),
       fonts: {
         ready: async (families) => {
           assertLive();

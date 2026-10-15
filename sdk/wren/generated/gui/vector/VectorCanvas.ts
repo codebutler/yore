@@ -164,8 +164,8 @@ export const VectorCanvas = defineClass("VectorCanvas", {
           ),
         ),
       },
-      t.string,
-      "The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.",
+      t.bytes,
+      "The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.",
     ),
   },
   events: {

@@ -33,6 +33,7 @@ import {
 } from "../editing-session-contract.ts";
 import {
   createRichDocument,
+  createRichDocumentFromTree,
   receiveRichDocument,
   markRichDocument,
   pasteRichDocument,
@@ -143,6 +144,7 @@ export class RichEditingSession {
       command.type !== "read" &&
       command.type !== "receive-document" &&
       command.type !== "load-document" &&
+      command.type !== "load-tree" &&
       command.type !== "read-selection-fragment" &&
       command.type !== "select" &&
       command.type !== "select-tree" &&
@@ -168,6 +170,13 @@ export class RichEditingSession {
       case "load-document":
         next = Object.freeze({
           ...createRichDocument(command.source, this.#options),
+          revision: before.revision + 1,
+        });
+        typingFont = Object.freeze({});
+        break;
+      case "load-tree":
+        next = Object.freeze({
+          ...createRichDocumentFromTree(command.root, this.#options),
           revision: before.revision + 1,
         });
         typingFont = Object.freeze({});

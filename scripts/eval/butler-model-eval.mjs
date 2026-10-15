@@ -45,6 +45,7 @@ async function evalModelInPage({ modelId, filter }) {
   const { TOOLS } = await load("/apps/butler/tools.ts");
   const { z } = await load("/vendor/web-llm/web-llm.mjs");
   const { APP_TABLE } = await load("/shell/app-table.ts");
+  const { listDictionaries } = await load("/sdk/system/scripting/dictionary.ts");
 
   // Rebuild Butler's tool specs (mirror of index.js toolSpecs): zod → JSON
   // schema, strip $schema, constrain any `app` param to shipped windowed apps.
@@ -52,6 +53,7 @@ async function evalModelInPage({ modelId, filter }) {
   const appIds = Object.entries(APP_TABLE)
     .filter(([, manifest]) => manifest.kind === "app")
     .map(([id]) => id);
+  const dictionaries = listDictionaries(APP_TABLE);
   const specs = Object.entries(TOOLS).map(([name, t]) => {
     const parameters = z.toJSONSchema(t.inputSchema);
     delete parameters.$schema;
@@ -78,7 +80,7 @@ async function evalModelInPage({ modelId, filter }) {
     try {
       const r = await runScenario(scenario, {
         engine,
-        execToolCall: simulatedTools(appIds),
+        execToolCall: simulatedTools(appIds, dictionaries),
         specs,
         persona: scenario.tools ? persona : persona, // same persona both ways
         extra,

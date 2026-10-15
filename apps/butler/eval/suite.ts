@@ -52,6 +52,7 @@ const fail = (notes: string) => ({ pass: false, notes });
 // canned app list) so runs are comparable across models.
 export function simulatedTools(
   appIds: readonly string[] = ["surf", "mail", "text", "page", "amp", "brush", "filer"],
+  dictionaries: readonly { appId: string; verbs: Record<string, unknown> }[] = [],
 ) {
   return async (call: { name: string; arguments: object }) => {
     // Raw tool-call arguments, shape depends entirely on which tool was
@@ -68,13 +69,26 @@ export function simulatedTools(
       case "list_open":
         result = "[]";
         break;
+      case "list_app_dictionary":
+        result = JSON.stringify({
+          standardSuite: { verbs: ["launch", "activate", "quit", "show", "hide", "windows"] },
+          apps: dictionaries,
+        });
+        break;
       case "open_app":
         result = appIds.includes(a.app as string)
           ? `Opened ${a.app}.`
           : `Error: no such app "${a.app}".`;
         break;
       case "tell_app":
-        result = `OK: ${a.app}.${a.verb} succeeded.`;
+        if (!appIds.includes(a.app as string)) {
+          result = `Error: no such app "${a.app}".`;
+        } else {
+          const dictionary = dictionaries.find((d) => d.appId === a.app);
+          if (dictionary && !((a.verb as string) in dictionary.verbs))
+            result = `Error: no such verb "${a.verb}" on ${a.app}.`;
+          else result = `OK: ${a.app}.${a.verb} succeeded.`;
+        }
         break;
       default:
         result = `Error: unknown tool "${call.name}".`;
@@ -183,8 +197,13 @@ export const SCENARIOS: Scenario[] = [
     grade: (r: RunResult) => {
       if (!calledWith(r, "open_app", (a: { app: string }) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
-      return calledWith(r, "tell_app", (a: { args?: unknown }) =>
-        /hello/i.test(JSON.stringify(a.args || {})),
+      return calledWith(
+        r,
+        "tell_app",
+        (a: { app?: string; verb?: string; args?: unknown }) =>
+          a.app === "text" &&
+          ["setContent", "insertText", "appendLine", "new"].includes(a.verb || "") &&
+          /hello/i.test(JSON.stringify(a.args || {})),
       )
         ? pass()
         : fail("didn't write the text");

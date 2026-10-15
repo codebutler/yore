@@ -33,6 +33,23 @@ const dec = (o: { name: string; arguments: Record<string, unknown> }[]) => ({
 const byId = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 describe("eval suite grading", () => {
+  test("simulated app catalog excludes retired Calc and exposes live Mail verbs", async () => {
+    const execute = simulatedTools(
+      ["mail", "text"],
+      [{ appId: "mail", verbs: { compose: { args: { to: "string" } } } }],
+    );
+    expect((await execute({ name: "open_app", arguments: { app: "calc" } })).result).toContain(
+      "no such app",
+    );
+    const dictionary = JSON.parse(
+      (await execute({ name: "list_app_dictionary", arguments: {} })).result,
+    );
+    expect(dictionary.apps[0].verbs.compose).toBeDefined();
+    expect(
+      (await execute({ name: "tell_app", arguments: { app: "mail", verb: "invented" } })).result,
+    ).toContain("no such verb");
+  });
+
   test("chat-fact: 'Paris' passes, wrong answer fails", async () => {
     const good = await runScenario(byId("chat-fact"), {
       engine: scripted([{ content: "The capital of France is Paris." }]),

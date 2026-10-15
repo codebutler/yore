@@ -1,0 +1,20 @@
+sdk/platform/renderer/dom/pdf-raster.ts
+  s_e94526f07ce98a::t_fa94c9bde65042 5,191-192,194-195,200-208,210-212
+  s_e94526f07ce98a::t_b3f491734cc1d4 213-214,216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb49f831330a5df8c732499886dc3c970bd95f1f",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

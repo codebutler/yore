@@ -2,10 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import {
   setTestingHost,
   currentTest,
+  runInTest,
   type FormDriver,
+  type FrameData,
+  type SnapshotComparison,
   type TestingContext,
 } from "./testing/internal/host.ts";
-import { Fake, TestRun } from "./testing.ts";
+import { Fake, Snapshot, TestRun } from "./testing.ts";
 
 afterEach(() => setTestingHost(null));
 
@@ -69,4 +72,69 @@ test("one form driver is one TestForm; TestRun.start answers it", async () => {
   expect(form.name).toBe("Form1");
   expect(form.app).toBe(form.app);
   expect(await form.app.open("Form1")).toBe(form);
+});
+
+test("runInTest scopes the test to the call: every member reads it before its first await", async () => {
+  const driver = { name: "Form1" } as unknown as FormDriver;
+  const cx = { start: async () => driver, open: async () => driver } as unknown as TestingContext;
+  setTestingHost(null);
+  const started = runInTest(cx, () => TestRun.start());
+  // The scope ended when the call returned, before its promise settled.
+  expect(() => currentTest()).toThrow(expect.objectContaining({ code: "NO_TEST" }));
+  expect((await started).name).toBe("Form1");
+  const opened = runInTest(cx, () => TestRun.open("Form1"));
+  expect((await opened).name).toBe("Form1");
+});
+
+test("Snapshot.of reads the test when called; matches uses that test, and says why it differs", async () => {
+  const frame = { commands: [], width: 4, height: 3 } as unknown as FrameData;
+  const whole = { commands: [], width: 8, height: 6 } as unknown as FrameData;
+  const driver = {
+    name: "Form1",
+    paint: async () => frame,
+    snapshot: async () => whole,
+  } as unknown as FormDriver;
+  const asked: [FrameData, string][] = [];
+  let answer: SnapshotComparison = {
+    status: "new",
+    differing: 0,
+    width: 4,
+    height: 3,
+    expected: null,
+  };
+  const cx = {
+    start: async () => driver,
+    open: async () => driver,
+    snapshot: async (f: FrameData, name: string) => {
+      asked.push([f, name]);
+      return answer;
+    },
+  } as unknown as TestingContext;
+  const form = await runInTest(cx, () => TestRun.start());
+  const painted = await form.paint("canvas1");
+  // Outside any test: NO_TEST.
+  expect(() => Snapshot.of(painted)).toThrow(expect.objectContaining({ code: "NO_TEST" }));
+  const ofFrame = runInTest(cx, () => Snapshot.of(painted));
+  const ofForm = runInTest(cx, () => Snapshot.of(form));
+  // The scope is gone; the matches still reach their test.
+  await ofFrame.matches("board");
+  await ofForm.matches("form");
+  expect(asked).toEqual([
+    [frame, "board"],
+    [whole, "form"],
+  ]);
+  answer = {
+    status: "different",
+    differing: 1,
+    width: 4,
+    height: 3,
+    expected: { width: 4, height: 3 },
+  };
+  await expect(ofFrame.matches("board")).rejects.toThrow(
+    'Snapshot "board" differs (1 pixel) — review it in the Tests panel.',
+  );
+  answer = { ...answer, differing: 0, expected: { width: 5, height: 3 } };
+  await expect(ofFrame.matches("board")).rejects.toThrow(
+    'Snapshot "board" is 4×3, expected 5×3 — review it in the Tests panel.',
+  );
 });

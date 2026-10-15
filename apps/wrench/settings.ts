@@ -88,3 +88,39 @@ export function normalizePageSetup(raw: unknown): PageSetup {
     margin: isMargin(record.margin) ? record.margin : DEFAULT_PAGE_SETUP.margin,
   };
 }
+
+/** Run tests on save is per project, kept apart from the IDE-wide options:
+ *  a record of project inode → true, nothing for a project that has it off. */
+export const TESTS_ON_SAVE_KEY = "yore.wrench.testsOnSave";
+
+/** The stored record, or nothing on for anything that is not a record of booleans. */
+export function parseTestsOnSave(raw: string | null): Readonly<Record<string, true>> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw ?? "null");
+  } catch {
+    return {};
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+  const out: Record<string, true> = {};
+  for (const [inode, on] of Object.entries(parsed)) {
+    if (on !== true && on !== false) return {};
+    if (on) out[inode] = true;
+  }
+  return out;
+}
+
+/** Whether a project runs its tests on save (off unless set). */
+export function testsOnSave(map: Readonly<Record<string, true>>, inode: string): boolean {
+  return map[inode] === true;
+}
+
+/** The record with one project's choice changed (off drops the key). */
+export function withTestsOnSave(
+  map: Readonly<Record<string, true>>,
+  inode: string,
+  on: boolean,
+): Readonly<Record<string, true>> {
+  const { [inode]: _was, ...rest } = map;
+  return on ? { ...rest, [inode]: true } : rest;
+}

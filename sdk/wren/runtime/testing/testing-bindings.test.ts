@@ -1,13 +1,18 @@
 // The generated system/testing bindings over a fake runner context: what a
-// Wren test sees of TestRun, TestForm and TestApp before the real runner
-// (runner.ts) installs itself.
+// Wren test sees of TestRun, TestForm and TestApp. The real runner
+// (runner.ts) installs nothing page-wide: it binds context-bound copies of
+// these bindings into the test VM alone (context-bindings.ts).
 
 import { afterEach, expect, test } from "bun:test";
 import { createTestVM, tick } from "../../test-vm.ts";
 import { createFakes } from "./fakes.ts";
+import { testContextBindings } from "./context-bindings.ts";
+import { bindings as GENERATED } from "../../generated/system/testing/host.ts";
 import {
+  currentTest,
   setTestingHost,
   type FormDriver,
+  type FrameData,
   type TestingContext,
 } from "../../../system/testing/internal/host.ts";
 
@@ -32,6 +37,7 @@ test("TestForm.app crosses to Wren and opens another form", async () => {
   const start = driverNamed("Form1");
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    snapshot: () => Promise.reject(new Error("no snapshots here")),
     start: async () => start,
     open: (form) => start.open(form),
   };
@@ -49,6 +55,116 @@ System.print(TestRun.start() == form)
     expect(vm.errors()).toEqual([]);
     expect(rc).toBe(0);
     expect(vm.output().trim().split("\n")).toEqual(["Form1", "true", "About", "true"]);
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("testContextBindings: the VM's own test, NO_TEST when none, every static covered", async () => {
+  const start = driverNamed("Form1");
+  let current: TestingContext | null = null;
+  const scoped = testContextBindings(() => current);
+  // Every static and static property the generated bindings have is wrapped.
+  const keys = (bs: readonly { impl: unknown }[]) =>
+    bs.flatMap((b) => {
+      const impl = b.impl as { statics?: object; staticProps?: object };
+      return [...Object.keys(impl.statics ?? {}), ...Object.keys(impl.staticProps ?? {})];
+    });
+  expect(keys(scoped).sort()).toEqual(keys(GENERATED).sort());
+  expect(keys(scoped)).toContain("start");
+  expect(keys(scoped)).toContain("files");
+  const vm = await createTestVM({ stdlib: true, hosts: { bindings: scoped } });
+  try {
+    expect(await vm.interpret(`import "system/testing" for Fake\nFake.files`)).not.toBe(0);
+    expect(
+      vm
+        .errors()
+        .map((e) => e.message)
+        .join("\n"),
+    ).toContain("only inside a running test");
+    current = {
+      fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+      snapshot: () => Promise.reject(new Error("no snapshots here")),
+      start: async () => start,
+      open: (form) => start.open(form),
+    };
+    const rc = await vm.interpret(`import "system/testing" for TestRun, Fake
+Fake.files.write("/Home/a.txt", "hi")
+System.print(Fake.files.read("/Home/a.txt"))
+System.print(TestRun.start().name)
+`);
+    await tick();
+    expect(rc).toBe(0);
+    expect(vm.output().trim().split("\n")).toEqual(["hi", "Form1"]);
+    // Nothing page-wide: TypeScript outside the VM sees no test.
+    expect(() => currentTest()).toThrow("only inside a running test");
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("TestForm.paint crosses as a TestFrame whose queries are values", async () => {
+  const frame: FrameData = {
+    commands: [
+      {
+        op: "drawText",
+        text: "hi",
+        x: 10,
+        y: 20,
+        font: null,
+        paint: {
+          color: "accent",
+          alpha: 1,
+          mode: "fill",
+          strokeWidth: 1,
+          cap: "butt",
+          join: "miter",
+          miter: 4,
+          antialias: true,
+          blend: "sourceOver",
+          shader: null,
+          pathEffect: null,
+          maskFilter: null,
+          imageFilter: null,
+        },
+      },
+    ],
+    width: 40,
+    height: 30,
+    pixel: async (x, y) => [x, y, 0, 255],
+  };
+  const start = { ...driverNamed("Form1"), paint: async () => frame } as unknown as FormDriver;
+  const cx: TestingContext = {
+    fakes: createFakes({ strictDialogs: false, strictHttp: false }),
+    snapshot: () => Promise.reject(new Error("no snapshots here")),
+    start: async () => start,
+    open: async () => start,
+  };
+  setTestingHost(() => cx);
+  const vm = await createTestVM({ stdlib: true });
+  try {
+    const rc = await vm.interpret(`import "system/testing" for TestRun, TestFrame
+var f = TestRun.start().paint("canvas1")
+System.print(f is TestFrame)
+System.print(f.texts[0].text)
+System.print(f.texts[0].size)
+System.print(f.textAt(12, 15))
+System.print(f.size.width)
+System.print(f.pixel(3, 4))
+System.print(f.commands[0]["op"])
+`);
+    await tick();
+    expect(vm.errors()).toEqual([]);
+    expect(rc).toBe(0);
+    expect(vm.output().trim().split("\n")).toEqual([
+      "true",
+      "hi",
+      "16",
+      "hi",
+      "40",
+      "[3, 4, 0, 255]",
+      "drawText",
+    ]);
   } finally {
     vm.dispose();
   }

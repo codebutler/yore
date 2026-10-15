@@ -9,16 +9,51 @@ function project() {
 }
 
 describe("Run Tests' Output lines", () => {
+  test("a new snapshot is a + line naming the pictures it stored", () => {
+    const image = { width: 1, height: 1, rgba: new Uint8Array(4), png: new Uint8Array(1) };
+    expect(
+      testResultLine(project(), {
+        file: "t_1",
+        path: ["Board", "empty"],
+        status: "new-snapshot",
+        ms: 2,
+        output: [],
+        snapshots: [
+          {
+            name: "empty board",
+            status: "new",
+            expected: null,
+            actual: image,
+            diff: null,
+            differing: 0,
+          },
+        ],
+      }),
+    ).toEqual({ kind: "info", text: '+ Board › empty (2 ms) — new snapshot "empty board"' });
+  });
+
   test("a pass and a skip are info lines with the pass and skip marks, the path joined, no place", () => {
     const p = project();
     expect(
-      testResultLine(p, { file: "t_1", path: ["Score", "adds"], status: "pass", ms: 3.4 }),
+      testResultLine(p, {
+        file: "t_1",
+        path: ["Score", "adds"],
+        status: "pass",
+        ms: 3.4,
+        output: [],
+      }),
     ).toEqual({
       kind: "info",
       text: "✓ Score › adds (3 ms)",
     });
     expect(
-      testResultLine(p, { file: "t_1", path: ["Score", "later"], status: "skip", ms: 0 }),
+      testResultLine(p, {
+        file: "t_1",
+        path: ["Score", "later"],
+        status: "skip",
+        ms: 0,
+        output: [],
+      }),
     ).toEqual({
       kind: "info",
       text: "– Score › later (0 ms)",
@@ -31,6 +66,7 @@ describe("Run Tests' Output lines", () => {
       path: ["Score", "a tetris"],
       status: "fail",
       ms: 12,
+      output: [],
       failure: { message: "expect(received).toEqual(expected)\n\nExpected: 801", line: 5 },
     });
     expect(line).toEqual({
@@ -47,6 +83,7 @@ describe("Run Tests' Output lines", () => {
       path: [],
       status: "fail",
       ms: 0,
+      output: [],
       failure: { message: "Timed out after 300 ms", line: null },
     });
     expect(line).toEqual({ kind: "error", text: "✗ Test1 (0 ms)\n    Timed out after 300 ms" });

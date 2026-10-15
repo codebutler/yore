@@ -514,6 +514,37 @@ export interface WatchValue {
   readonly type: string | null;
 }
 
+/** What the Run-time error sheet's buttons answer. */
+export type RuntimeErrorChoice = "end" | "debug" | "continue";
+
+/** VB6's Run-time error sheet, while a stopped program waits at the failing
+ *  line: End ends it, Debug enters break mode there, Continue lets the error
+ *  go on (it ends the call). A Run's error stop asks it, and so does a test's
+ *  under Debug Test. Anything but End or Debug is "continue". */
+export async function askRuntimeError(opts: {
+  /** The program's (or test's) name; the title reads "<title> — Run-time error". */
+  readonly title: string;
+  readonly message: string;
+  /** "In Form1.go_Click at line 4 of Form1." */
+  readonly where: string;
+  readonly parent: Window | null;
+  readonly signal?: AbortSignal;
+}): Promise<RuntimeErrorChoice> {
+  const choice = await customDialog({
+    title: `${opts.title} — Run-time error`,
+    body: new Text(`${opts.message}\n\n${opts.where}`).preWrap().maxW(420),
+    okLabel: "End",
+    cancel: false,
+    extraButtons: [
+      { label: "Debug", value: "debug" },
+      { label: "Continue", value: "continue" },
+    ],
+    parent: opts.parent,
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  }).result();
+  return choice === true ? "end" : choice === "debug" ? "debug" : "continue";
+}
+
 /** A library read from the VFS; null when there is no such file. */
 async function readVfsText(path: string): Promise<string | null> {
   try {
@@ -3481,21 +3512,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const where = lib
         ? `In ${lib}, called from ${whereStopped(next)}${loc}.`
         : `In ${whereStopped(next)}${loc}.`;
-      const choice = await customDialog({
-        title: `${titleFor()} — Run-time error`,
-        body: new Text(`${next.message ?? "Error"}\n\n${where}`).preWrap().maxW(420),
-        okLabel: "End",
-        cancel: false,
-        extraButtons: [
-          { label: "Debug", value: "debug" },
-          { label: "Continue", value: "continue" },
-        ],
+      const choice = await askRuntimeError({
+        title: titleFor(),
+        message: next.message ?? "Error",
+        where,
         parent: dialogParent(),
         signal: runLifetime.signal,
-      }).result();
+      });
       if (over()) return;
       errorAsked = true;
-      if (choice === true) {
+      if (choice === "end") {
         end();
         return;
       }

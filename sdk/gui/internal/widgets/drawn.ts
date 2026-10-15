@@ -11,8 +11,21 @@ import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import { Canvas, canvasPainting } from "./canvas.ts";
 import { Widget } from "./widget.ts";
 
+let pictureOf: (drawn: Drawn, width: number, height: number) => PictureCommand[];
+
+/** The picture `drawn` paints at width × height CSS pixels, whatever size
+ *  it is laid out at now: what a headless host (a test's form snapshot,
+ *  where nothing is laid out) composes it from. */
+export function drawnPicture(drawn: Drawn, width: number, height: number): PictureCommand[] {
+  return pictureOf(drawn, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
+}
+
 /** A widget that paints one picture at whatever size it is laid out. */
 export abstract class Drawn extends Widget {
+  static {
+    pictureOf = (drawn, width, height) => drawn.picture(width, height);
+  }
+
   #canvas = new Canvas().fill().noPointer();
   #size = { width: 1, height: 1 };
 

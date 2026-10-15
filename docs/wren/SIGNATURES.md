@@ -143,6 +143,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `separators(_)` → `gui/content.CodeEditor.separators` — `separators(lines as List(of Num))`. Thin rules above these 1-based lines — a code editor's procedure separators. Data only: the app decides where procedures begin.
 - `breakpoints()` → `gui/content.CodeEditor.breakpoints` — `breakpoints()`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
 - `breakpoints(_)` → `gui/content.CodeEditor.breakpoints` — `breakpoints(lines as List(of Num))`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `testMarks()` → `gui/content.CodeEditor.testMarks` — `testMarks()`. Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.
+- `testMarks(_)` → `gui/content.CodeEditor.testMarks` — `testMarks(marks as List(of CodeEditorTestMark))`. Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.
 - `executionLine()` → `gui/content.CodeEditor.executionLine` — `executionLine()`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
 - `executionLine(_)` → `gui/content.CodeEditor.executionLine` — `executionLine(line as Num)`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
 - `dataTips(_)` → `gui/content.CodeEditor.dataTips` — `dataTips(on as Bool)`. Report the expression the pointer rests on (`onHoverExpression`), so the app can answer with `dataTip` — a debugger's data tips.
@@ -196,6 +198,7 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `onHistoryStep(_)` → `gui/content.CodeEditor.onHistoryStep` — `onHistoryStep(fn as Fn(CodeEditorHistoryStepEvent))`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
 - `onCompletionChange(_)` → `gui/content.CodeEditor.onCompletionChange` — `onCompletionChange(fn as Fn(CodeEditorCompletionChangeEvent))`. The completion list opened (true) or closed (false).
 - `onCodeActionClick(_)` → `gui/content.CodeEditor.onCodeActionClick` — `onCodeActionClick(fn as Fn(CodeEditorCodeActionClickEvent))`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `onTestMarkClick(_)` → `gui/content.CodeEditor.onTestMarkClick` — `onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn as Fn(CodeEditorSelection))`. The link of the data tip shown for this place was clicked.
 
 ## Console (class is Box, import "gui/content")
@@ -791,6 +794,14 @@ What a CodeEditor's CodeActionClick event carries.
 
 - `line` — `line as Num`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
 - `bounds` — `bounds as CodeEditorBounds`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorTestMarkClickEvent (value, import "gui/content")
+
+What a CodeEditor's TestMarkClick event carries.
+
+- `line` — `line as Num`. A test's ▶ was clicked: its 1-based line and where it is drawn.
+- `bounds` — `bounds as CodeEditorBounds`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ConsoleHistoryChangeEvent (value, import "gui/content")
@@ -7271,8 +7282,35 @@ One form of the running program, as a test reads and drives it.
 - `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.
 - `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
 - `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
 - `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
 - `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
+
+## TestFrame (class, import "system/testing")
+
+One frame of a Canvas: what its Paint handler drew in a test.
+
+- `commands` → `system/testing.TestFrame.commands` — `commands as List(of Map(of String, Any)) (read-only)`. Every Painter call the frame made, in order, as a map of its op and arguments.
+- `rects` → `system/testing.TestFrame.rects` — `rects as List(of FrameRect) (read-only)`. The rectangles the frame drew (`drawRect` and `drawRoundRect`), in order.
+- `circles` → `system/testing.TestFrame.circles` — `circles as List(of FrameCircle) (read-only)`. The circles the frame drew, in order.
+- `texts` → `system/testing.TestFrame.texts` — `texts as List(of FrameText) (read-only)`. The text the frame drew, in order.
+- `lines` → `system/testing.TestFrame.lines` — `lines as List(of FrameLine) (read-only)`. The lines the frame drew, in order.
+- `paths` → `system/testing.TestFrame.paths` — `paths as Int (read-only)`. How many paths the frame drew.
+- `size` → `system/testing.TestFrame.size` — `size as FrameSize (read-only)`. The frame's size: its painter's width and height, in pixels.
+- `textAt(_,_)` → `system/testing.TestFrame.textAt` — `textAt(x as Num, y as Num) as String or Null`. The text drawn last over the point x, y, or null when none covers it.
+- `pixel(_,_)` → `system/testing.TestFrame.pixel` — `pixel(x as Int, y as Int) as List(of Num)`. The colour of the pixel at x, y as the frame is drawn in the light theme: [r, g, b, a], each 0 to 255.
+
+## Snapshot (value, import "system/testing")
+
+Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
+
+- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+
+## SnapshotMatch (class, import "system/testing")
+
+A picture a test compares with a stored snapshot (`Snapshot.of`).
+
+- `matches(_)` → `system/testing.SnapshotMatch.matches` — `matches(name as String)`. Compares the picture with the project's snapshot `name`: none yet → it is stored and the test is marked new; different → the test fails, for review.
 
 ## TestApp (class, import "system/testing")
 
@@ -7343,6 +7381,53 @@ The printer of a test: what the program printed.
 
 - `pages` → `system/testing.FakePrinter.pages` — `pages as Int (read-only)`. How many pages the program printed, every document's together.
 - `text` → `system/testing.FakePrinter.text` — `text as String (read-only)`. Every line the program printed, in order, one per line.
+
+## FrameRect (value, import "system/testing")
+
+A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint handler gave it.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+- `color` — `color as String`. Its paint's colour, as text (`accent`, `#336699`).
+- `stroke` — `stroke as Bool`. Whether it was stroked (an outline) rather than filled.
+
+## FrameCircle (value, import "system/testing")
+
+A circle a frame drew, as its Paint handler gave it.
+
+- `x` — `x as Num`. Its centre's x.
+- `y` — `y as Num`. Its centre's y.
+- `radius` — `radius as Num`. Its radius.
+- `color` — `color as String`. Its paint's colour, as text.
+
+## FrameText (value, import "system/testing")
+
+A piece of text a frame drew, as its Paint handler gave it.
+
+- `text` — `text as String`. The text.
+- `x` — `x as Num`. Where its baseline starts: x.
+- `y` — `y as Num`. Where its baseline starts: y.
+- `size` — `size as Num`. Its font's size (16 when it was drawn with no font).
+- `color` — `color as String`. Its paint's colour, as text.
+
+## FrameLine (value, import "system/testing")
+
+A line a frame drew, as its Paint handler gave it.
+
+- `x0` — `x0 as Num`. Where it starts: x.
+- `y0` — `y0 as Num`. Where it starts: y.
+- `x1` — `x1 as Num`. Where it ends: x.
+- `y1` — `y1 as Num`. Where it ends: y.
+- `color` — `color as String`. Its paint's colour, as text.
+
+## FrameSize (value, import "system/testing")
+
+The size of a frame: its painter's, in pixels.
+
+- `width` — `width as Num`. How wide.
+- `height` — `height as Num`. How tall.
 
 ## Tray (service, import "system/tray")
 

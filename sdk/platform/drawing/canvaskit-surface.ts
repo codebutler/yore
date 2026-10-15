@@ -66,7 +66,9 @@ let kitPromise: Promise<CanvasKit> | null = null;
 /** Milliseconds the first CanvasKit load took in this thread (measurements). */
 export let kitLoadMs = 0;
 
-function loadKit(assets: DrawingAssets): Promise<CanvasKit> {
+/** CanvasKit for this thread, loaded once from under `assets.root` (or
+ *  instantiated from the page's compiled module). */
+export function loadDrawingKit(assets: DrawingAssets): Promise<CanvasKit> {
   kitPromise ??= (async () => {
     const started = performance.now();
     const base = new URL("vendor/canvaskit/", assets.root).href;
@@ -114,7 +116,8 @@ function loadKit(assets: DrawingAssets): Promise<CanvasKit> {
   return kitPromise;
 }
 
-const faces = new Map<string, Promise<Typeface | null>>();
+/** Each kit's faces by path: a Typeface belongs to the kit that made it. */
+const faces = new WeakMap<CanvasKit, Map<string, Promise<Typeface | null>>>();
 
 /** The face a Font's name paints in (the desktop's UI face by default). */
 function faceFor(kit: CanvasKit, assets: DrawingAssets, name: string): Promise<Typeface | null> {
@@ -124,15 +127,28 @@ function faceFor(kit: CanvasKit, assets: DrawingAssets, name: string): Promise<T
       : name === "display"
         ? CORE_FONT_FACES.bitcount
         : CORE_FONT_FACES.vt323;
-  let promise = faces.get(face.path);
+  let kitFaces = faces.get(kit);
+  if (!kitFaces) faces.set(kit, (kitFaces = new Map()));
+  let promise = kitFaces.get(face.path);
   if (!promise) {
     promise = (async () => {
       const bytes = await (await fetch(new URL(face.path, assets.root))).arrayBuffer();
       return kit.Typeface.MakeTypefaceFromData(bytes);
     })();
-    faces.set(face.path, promise);
+    kitFaces.set(face.path, promise);
   }
   return promise;
+}
+
+/** The three faces a Font's name maps to (UI, "code", "display"), loaded
+ *  from under `assets.root` — what a KitSurface takes as its fonts. */
+export async function loadFaces(
+  kit: CanvasKit,
+  assets: DrawingAssets,
+): Promise<Map<string, Typeface | null>> {
+  const fonts = new Map<string, Typeface | null>();
+  for (const name of ["", "code", "display"]) fonts.set(name, await faceFor(kit, assets, name));
+  return fonts;
 }
 
 /** An OffscreenCanvas's surface: WebGL when the thread has it (and the
@@ -213,10 +229,9 @@ export async function attachSurface(
 ): Promise<void> {
   if (assets.trace) tracing = assets.trace;
   const attachStarted = performance.now();
-  const kit = await loadKit(assets);
-  // The three faces a Font's name maps to, loaded before the first frame.
-  const fonts = new Map<string, Typeface | null>();
-  for (const name of ["", "code", "display"]) fonts.set(name, await faceFor(kit, assets, name));
+  const kit = await loadDrawingKit(assets);
+  // The faces a Font's name maps to, loaded before the first frame.
+  const fonts = await loadFaces(kit, assets);
   const surface = canvas
     ? new KitSurface(kit, offscreenSurfaces(kit, canvas, assets.software), size, appearance, fonts)
     : new CommandSurface(

@@ -30,6 +30,7 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),
     wheel: () => false,
     observePointerPress: () => {},
+    pointerDown: () => ({ type: "ignored" }),
     heldKeyOperations: () => [],
     button: (input) => {
       calls.push(input);

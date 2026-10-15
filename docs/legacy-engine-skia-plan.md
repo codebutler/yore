@@ -286,9 +286,34 @@ canvases now consume plain keys (Command chords stay the desktop's), which is
 what let F2 reach DOOM instead of opening Run. Netplay between two desktops is
 not yet re-verified on the worker socket bridge.
 
+ClassiCube now runs as an engine session the same way (`sdk/lib/classicube.ts`):
+its classic worker gets WebGL from the transferred canvas (the ANGLE bridge on
+native), launcher text from the worker's 2D canvas or CanvasKit, and its CCFS
+store from a snapshot IndexedDB the session seeds from
+`/Home/Library/ClassiCube` and writes back as the client saves; the page-era
+IndexedDB store is imported once. Pointer lock, dialogs, the window title and
+web links (only http(s), never a wrapped internal URL) cross as requests.
+Verified: walking, pointer-lock mouse look, the Escape menu, save level,
+reload and Load level on browser Skia; walking on DOM and native Skia. Its
+sounds come from the client's own website, which the desktop does not reach,
+so it plays silently as it did on the page.
+
+Tux Racer now runs as an engine session too (`sdk/lib/tuxracer.ts`), in a
+module worker on a transferred WebGL2 canvas. Its HUD is drawn by the worker,
+each time it changes, into a second transparent canvas the surface lays over
+the game (`EngineSessionStage.layer()`); its sounds go through Howler's HTML5
+path to worker audio elements the session plays with the desktop's media
+transport (`createAudioMedia`), unlocked by the first press or key in the game.
+Native gained what it was missing: a WebGL2 core subset (an ES 3.0 ANGLE
+context, core vertex arrays, GLSL ES 3.00) chosen per surface at transfer
+time, and a CanvasKit OffscreenCanvas/Image runtime with conic gradients and
+text alignment. Verified on DOM, browser Skia and native Skia: the course, the
+HUD, keyboard steering and audible sound. Per-sound volume is not carried
+(the media transport has none; the game uses full volume throughout).
+
 This checkpoint is still short of the completion criteria below.
-ClassiCube, Tux Racer, Gecko, Linux, Flash, and Retro retain browser document
-or renderer integrations and do not have Skia sessions on both hosts. WASM-4
+Gecko, Linux, Flash, and Retro retain browser document or renderer
+integrations and do not have Skia sessions on both hosts. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,
@@ -297,21 +322,9 @@ per-profile persistence, audio, network, secondary-surface, and fault-recovery
 matrix specified in §1 and §8. No application should be marked complete from a
 startup screenshot alone.
 
-The pinned Tux Racer bundle requests `webgl2`, uses GLSL ES 3.00 shaders and
-vertex-array objects; the native worker canvas presently exposes WebGL 1 only.
-Its DOM HUD and touch canvas are separate dependencies. Reusing TIC-80's
-working WebGL 1 bridge without extending the graphics contract would therefore
-leave Tux Racer without its actual scene and controls. The Linux kernel service
+The Linux kernel service
 pre-warms a Greenfield compositor that still creates browser canvases and DOM
 windows; a native terminal-only boot would not satisfy its GUI contract.
-The pinned ClassiCube bundle uses WebGL 1, which fits the current native GL
-bridge, but its modularized startup still runs on a DOM `EngineHost`. Its glue
-owns document events, clipboard, fullscreen, audio, browser file pickers, and
-the CCFS save store on `window`/IndexedDB. Moving only its canvas to a worker
-would omit those services and lose worlds and settings. The portable boundary
-must give that worker explicit input, audio, file-selection, and CCFS
-persistence services before replacing the DOM adapter.
-
 Preserve the existing DOM renderer as a supported consumer of those same
 abstractions. A browser Skia port followed by a separate native port of every
 engine would reproduce the duplication this work needs to remove.

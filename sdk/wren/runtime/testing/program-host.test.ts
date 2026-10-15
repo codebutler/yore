@@ -196,7 +196,16 @@ class Form1 is Form {
     const before = windowPresenter();
     const undo = setWindowPresenter(page);
     try {
-      const fakes = createFakes({ apps: () => new Promise(() => {}) });
+      let entered!: () => void;
+      const parkedInHostCall = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const fakes = createFakes({
+        apps: () => {
+          entered();
+          return new Promise(() => {});
+        },
+      });
       const parked = wireByName(
         replaceForm(
           blankProject(),
@@ -226,7 +235,7 @@ class Form1 is Form {
       });
       let settled = false;
       void booting.catch(() => {}).finally(() => (settled = true));
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await parkedInHostCall;
       // Still parked in the Load's host call.
       expect(settled).toBe(false);
       expect(windowPresenter()).not.toBe(page);

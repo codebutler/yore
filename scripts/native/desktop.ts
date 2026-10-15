@@ -776,12 +776,17 @@ export async function startNativeDesktop(options: {
 
     const { restoreAudioPreferences } = await import("../../sdk/system/audio/internal/volume.ts");
     restoreAudioPreferences();
-    const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
-      await Promise.all([
-        import("../../sdk/platform/lifecycle.ts"),
-        import("../../sdk/platform/input.ts"),
-        import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
-      ]);
+    const [
+      { bindLifecycleHost },
+      { bindInputObservers },
+      { mapSdlShortcutKey },
+      { isInputShielded },
+    ] = await Promise.all([
+      import("../../sdk/platform/lifecycle.ts"),
+      import("../../sdk/platform/input.ts"),
+      import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
+      import("../../shell/screensaver-runner.ts"),
+    ]);
     const inputObservers = new Set<(input: RawInputSample) => void>();
     const observeInput = (input: RawInputSample) => {
       for (const callback of Array.from(inputObservers))
@@ -1111,6 +1116,13 @@ export async function startNativeDesktop(options: {
             },
           });
           previousPointer = at;
+          // The raw observer may have just dismissed the saver. Do not also
+          // deliver its waking press, release or motion to the restored UI.
+          if (isInputShielded()) {
+            router.cancelPointer(1);
+            if (kind === 4 && buttons === 0) renderer.window.capture(false);
+            continue;
+          }
           let capture: "confirmed" | "refused" | undefined;
           if (kind === 3) {
             try {
@@ -1158,6 +1170,7 @@ export async function startNativeDesktop(options: {
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
           observeInput({ type: "wheel" });
+          if (isInputShielded()) continue;
           router.wheel(
             decodeNativeWheel(
               {

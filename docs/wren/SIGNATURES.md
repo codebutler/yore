@@ -248,6 +248,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
+- `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
@@ -514,6 +515,19 @@ One node of the content's HTML, as plain data (`getNodes`).
 - `children` — `children as List(of RichTextHtmlNode)`. Its element children.
 - `attrs` — `attrs as Map(of String, String)`. Its attributes, by name.
 - `outerHTML` — `outerHTML as String`. Its HTML, itself included.
+
+## RichTextTreeNode (value, import "gui/content")
+
+Admitted document tree shared by editing workers and host projections. HTML source is parsed/sanitized at ingress; a host realizes these nodes directly rather than re-importing their serialized markup.
+
+- `namespace` — `namespace as String or Null`. The element's namespace URI, or null for text and document fragments.
+- `attributes` — `attributes as Map(of String, String)`. Element attributes by qualified name.
+- `childNodes` — `childNodes as List(of RichTextTreeNode)`. Child nodes in document order, including text nodes.
+- `attributeNamespaces` — `attributeNamespaces as Map(of String, String) or Null`. Namespace URI for each namespaced attribute.
+- `templateContent` — `templateContent as RichTextTreeNode or Null`. The content of an HTML template element, when present.
+- `nodeType` — `nodeType as Num`. 1 = element, 3 = text. Anything else is skipped (comments, etc.).
+- `data` — `data as String or Null`. Text nodes only — the character data.
+- `tagName` — `tagName as String or Null`. Elements only — UPPERCASE for HTML elements, as the DOM reports it.
 
 ## RichTextHistory (value, import "gui/content")
 

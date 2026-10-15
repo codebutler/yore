@@ -28,10 +28,15 @@ import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
  * HTML source is parsed/sanitized at ingress; a host realizes these nodes
  * directly rather than re-importing their serialized markup. */
 export interface RichTextTreeNode extends OffsetNode {
+  /** The element's namespace URI, or null for text and document fragments. */
   readonly namespace: string | null;
+  /** Element attributes by qualified name. */
   readonly attributes: Readonly<Record<string, string>>;
+  /** Child nodes in document order, including text nodes. */
   readonly childNodes: readonly RichTextTreeNode[];
+  /** Namespace URI for each namespaced attribute. */
   readonly attributeNamespaces?: Readonly<Record<string, string>>;
+  /** The content of an HTML template element, when present. */
   readonly templateContent?: RichTextTreeNode;
 }
 
@@ -248,6 +253,8 @@ export type RichTextAction =
   /** Await edits accepted before this request and return their HTML snapshot. */
   | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
   | { readonly type: "checkpoint-nodes" }
+  /** The accepted document tree, independent of the host projection. */
+  | { readonly type: "checkpoint-tree" }
   | { readonly type: "read-document" }
   | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
   /** The markup with every theme colour written as the colour it paints now —
@@ -341,6 +348,7 @@ export type RichTextResult =
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
   | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
+  | { readonly type: "tree-task"; readonly value: Promise<RichTextTreeNode> }
   | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }

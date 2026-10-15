@@ -3546,6 +3546,11 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "nodes-task", value: surface.checkpointNodes() },
       };
+    case "checkpoint-tree":
+      return {
+        type: "rich-text",
+        result: { type: "tree-task", value: surface.checkpointTree() },
+      };
     case "read-html":
       return {
         type: "rich-text",

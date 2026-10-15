@@ -7282,6 +7282,7 @@ One form of the running program, as a test reads and drives it.
 - `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.
 - `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
 - `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `pointer(_,_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
 - `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
 - `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
 - `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
@@ -7332,6 +7333,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
 - `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
 - `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
+- `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
 ## FakeFiles (class, import "system/testing")
 
@@ -7415,6 +7417,13 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
 - `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
+
+## FakeRandom (class, import "system/testing")
+
+The random numbers of a test: every `Random.new()` with no seed follows the test's seed.
+
+- `current` → `system/testing.FakeRandom.current` — `current as Int (read-only)`. The seed the program's `Random.new()`s follow (1 until `seed` changes it).
+- `seed(_)` → `system/testing.FakeRandom.seed` — `seed(seed as Int)`. Sets the seed the program's `Random.new()`s follow: a whole number from 0 to 4294967295.
 
 ## FrameRect (value, import "system/testing")
 

@@ -378,6 +378,8 @@ export interface ProgramVM {
   errors(): WrenErrorEvent[];
   /** Drop captured output and errors, keeping the VM alive. */
   reset(): void;
+  /** Reseed unseeded `Random.new()`s (WrenVM.setRandomSeed). */
+  setRandomSeed(seed: number): Promise<void>;
   /** Settles once the VM's thread is gone. */
   dispose(): Promise<void>;
   /** Present when started with `stepInto`. */
@@ -964,6 +966,9 @@ export async function startProgramHost(
       opts.write?.(text);
     },
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
+    // Fake.random: the program's unseeded Random.new()s follow the seed the
+    // fakes hold when it starts, so a test that draws repeats.
+    randomSeed: fakes.random.seed(),
     ...(stepInto
       ? {
           debug: {
@@ -1184,6 +1189,7 @@ export async function startProgramHost(
       chunks.length = 0;
       errors.length = 0;
     },
+    setRandomSeed: engine.setRandomSeed,
     dispose: engine.dispose,
     ...(engine.debugger ? { debugger: engine.debugger } : {}),
     ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
@@ -1388,8 +1394,15 @@ export async function startProgramHost(
             pointerType: "mouse",
             primary: true,
             button,
-            // The DOM's bits: left 1, right 2, middle 4.
-            buttons: event === "MouseUp" ? 0 : ([1, 4, 2][button] ?? 1),
+            // The DOM's bits: left 1, right 2, middle 4. A caller that
+            // tracks the held buttons (the FormDriver) gives them as
+            // `buttons`; otherwise the event's own button is the one held.
+            buttons:
+              typeof data.buttons === "number"
+                ? data.buttons
+                : event === "MouseUp"
+                  ? 0
+                  : ([1, 4, 2][button] ?? 1),
             clientX: Number(data.x ?? 0),
             clientY: Number(data.y ?? 0),
             movementX: 0,

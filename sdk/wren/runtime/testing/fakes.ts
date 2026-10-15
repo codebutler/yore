@@ -61,6 +61,10 @@ function localFields(ms: number) {
   };
 }
 
+/** The seed a test's unseeded `Random.new()`s follow until Fake.random.seed
+ *  changes it, so every test draws the same numbers every run. */
+export const DEFAULT_RANDOM_SEED = 1;
+
 /** The instant the program's clock starts at: 10:08:30 local on 2003-09-23. */
 const startInstant = () => new Date(2003, 8, 23, 10, 8, 30).getTime();
 
@@ -222,6 +226,7 @@ export interface Fakes extends FakeSet {
   readonly http: FakeHttp;
   readonly clock: FakeClock;
   readonly clipboard: { text: string };
+  readonly random: { seed(): number; set(seed: number): void };
   /** `now` is the audio clock Audio.now reads (seconds). */
   readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
   readonly printer: { pages(): readonly PrintedDocument[] };
@@ -622,6 +627,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     }),
   ];
 
+  let randomSeed = DEFAULT_RANDOM_SEED;
+
   return {
     bindings,
     files: filesApi,
@@ -631,6 +638,12 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     clipboard,
     audio,
     printer: { pages: () => printed },
+    random: {
+      seed: () => randomSeed,
+      set: (seed) => {
+        randomSeed = seed;
+      },
+    },
     timers,
     hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
     mail: {
@@ -676,6 +689,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
     reset() {
       nowMs = startInstant();
+      randomSeed = DEFAULT_RANDOM_SEED;
       timerSerial = 0;
       timerList.length = 0;
       shown.length = 0;

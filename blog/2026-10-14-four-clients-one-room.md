@@ -133,15 +133,7 @@ dialog then killed it:
 
 ![Terminal: xchat started, a shmget warning, then "xchat: Fatal IO error 11 (Resource temporarily unavailable) on X server :1"](assets/2026-10-14-four-clients-one-room/xchat-crash.png)
 
-It happened twice beside the other three emulators. Load seemed a plausible
-cause, since five engines were sharing one SwiftShader page, so the run was
-repeated on a fresh page with only Linux running. XChat died the same way.
-The one signal in the page console was
-`[wayland] pointerLeave failed TypeError: Cannot read properties of undefined
-(reading 'connection')`, which fired as the dialog went away. It looks like a
-recurrence of the August "rootless next X toplevel maps" bug. That's an X and
-compositor problem, not a chat problem, so it's reported separately rather than
-fixed here.
+The story of that one is in its own section below.
 
 ## mIRC's windows, which disagreed about which one was on top
 
@@ -196,6 +188,101 @@ One change was backed out: excluding higher siblings in the renderer's
 own-surface compositor. It wasn't the cause, and ignoring `WS_CLIPSIBLINGS`
 there would have hidden the radio buttons inside every group box.
 
+## XChat, and the X server that died with a dialog
+
+It happened twice beside the other three emulators. Load seemed a plausible
+cause, since five engines were sharing one SwiftShader page, so the run was
+repeated on a fresh page with only Linux running. XChat died the same way.
+The page console had one line, `[wayland] pointerLeave failed TypeError:
+Cannot read properties of undefined (reading 'connection')`, fired as the
+dialog went away. It looked like a return of August's "rootless next X
+toplevel maps" bug, where Greenfield's `postError` disconnected the Wayland
+client that *is* the X server.
+
+So the first instrument decoded every `wl_display.error` the compositor sent
+to a guest. It stayed silent. The compositor never told anyone off.
+
+The guest itself was more forthcoming. `ps` showed xchat as a zombie and,
+more usefully, new PIDs for `sommelier -X` and Xwayland, plus a freshly
+created `/tmp/.X11-unix/X1`. The X server had died and inittab had brought it
+back. Running `xeyes` next to XChat settled it: both died on the same click.
+This wasn't XChat's connection failing, it was the whole display. inittab
+sends sommelier's output to `/var/log/sommelier-x.log`, and the last lines
+before each restart were:
+
+```
+invalid object (13), type (wl_compositor), message enter(o)
+(EE) failed to read Wayland events: Broken pipe
+```
+
+The first line is sommelier's libwayland rejecting an event from our
+compositor. The second is Xwayland noticing that sommelier was gone. The odd
+part is `enter(o)`. That's `wl_surface.enter(output)`, which Greenfield never
+sends. libwayland names a message from the *receiving* object's interface, so
+some opcode-0 event with one argument had reached an id that sommelier knew
+as a `wl_surface`. Its argument, `13`, didn't name an output.
+
+A guard that warned on any event sent to an id with no live server object
+caught nothing. The next instrument was a ring buffer of every message each
+way, labeled with the class the *server* had at each id. The dialog's close
+read like this:
+
+```
+in  21:XdgToplevelResource op0             ← sommelier destroys the toplevel
+in  20:XdgSurfaceResource  op0             ← and its xdg_surface
+out  1:DisplayResource     op1 a0=21       ← delete_id 21
+out  1:DisplayResource     op1 a0=20       ← delete_id 20
+in  13:WlCompositorResource op0 a0=20      ← create_surface reuses id 20
+in   6:XdgWmBaseResource   op2 a0=21       ← get_xdg_surface reuses id 21
+…
+out 21:XdgSurfaceResource  op0 a0=377 size=20
+out 20:WlSurfaceResource   op0 a0=13
+```
+
+The last two lines are the crash. A 20-byte opcode 0 with an empty states
+array is an `xdg_toplevel.configure` that removes `activated`. The 12-byte
+opcode 0 after it is `xdg_surface.configure(serial=13)`. Both went out
+through the dialog's *destroyed* resource objects, which still carried ids
+20 and 21. By then sommelier had reused those ids for the main window's
+`wl_surface` and `xdg_surface`, so it read the configure as
+`wl_surface.enter` with the serial as an output id. That explains why the
+id-liveness guard was blind: the ids were live, just not with the objects
+the events came from.
+
+The reason the dead toplevel was still being deactivated sits in Greenfield's
+`Seat`. It remembers the keyboard-focused desktop surface and drops it when
+that surface's *`wl_surface`* is destroyed. sommelier, when an X window
+unmaps, destroys only the role objects (`xdg_toplevel`, `xdg_surface`) and
+keeps the `wl_surface`. The seat went on holding the dialog, and activating
+XChat's main window ran the dialog's `loseFocus()`. The fix is a few lines
+in the vendored bundle: the toplevel's resource destroy listener now tells
+the seat to forget it, without sending anything.
+
+With that in place, XChat's main window maps, joins `#lobby`, and talks in
+both directions, DMs included:
+
+![XChat on #lobby: Eric's welcome, "XChat says hi to the room", "Buzz says hi back to XChat", and ">Eric< DM from XChat to Buzz"](assets/2026-10-14-four-clients-one-room/xchat-lobby.png)
+
+![Buzz's #lobby window showing "root: XChat says hi to the room"](assets/2026-10-14-four-clients-one-room/buzz-sees-xchat.png)
+
+![XChat's Eric query tab: "DM from Buzz to XChat"](assets/2026-10-14-four-clients-one-room/xchat-dm.png)
+
+The ring buffer stays in the tree behind
+`localStorage["yore.linux.wlTrace"]="1"`.
+
+### The other crash in the repro
+
+One of the XChat runs blue-screened the desktop with `irc: identity not
+ready`. That was the IRC proxy, not X. When a guest hung up while its session
+was still in `acquireBridge`, `onClose` found no release function yet and
+nulled the identity. `acquireBridge` then finished and left a session in the
+bridge's set whose `identity` getter threw, and the guest heartbeat called it
+every 15 seconds. The OSCAR session had the same shape. Both sessions now
+release the bridge themselves if the client left mid-registration, and
+`acquireBridge` takes a session back out when announcing it fails. Six raw
+sockets that register and hang up within a few milliseconds reproduce it on
+the old code (two throws, one per heartbeat) and run clean on the new.
+
 ## The scorecard
 
 | From → To | Room | DM |
@@ -203,7 +290,7 @@ there would have hidden the radio buttons inside every group box.
 | Buzz → mIRC / Wallops | ✓ / ✓ | ✓ / ✓ |
 | Wallops → Buzz / mIRC | ✓ / ✓ (needed the fix) | ✓ / ✓ |
 | mIRC → Buzz | ✓ (after the RichEdit fix) | ✓ |
-| XChat | ✗ (crashes at main window) | ✗ |
+| XChat → Buzz / Buzz → XChat | ✓ / ✓ (after the Greenfield fix) | ✓ / ✓ |
 
 Two cosmetic gaps showed up as well. The proxy doesn't relay a guest's `JOIN`
 to other local IRC sessions, so mIRC's nicklist never listed `wallops`. It also
@@ -211,6 +298,14 @@ answers mIRC's `USERHOST` and `MODE` with `421 Unknown command`.
 
 ## Lessons
 
+- **A client's error message names the receiver it *thinks* it has.**
+  `enter(o)` on an object nobody sends `enter` to meant the server and the
+  client disagreed about what lived at an id, and that pointed at events
+  sent through destroyed resources whose ids had been reused.
+- **When a shared server dies, every client reports its own symptom.**
+  XChat said "Fatal IO error 11"; the cause was two processes away, in a log
+  the guest kept all along. Running a second client (xeyes) beside the first
+  showed it was the server.
 - **When a program keeps its own idea of state, watch that variable.** A
   write watch on mIRC's "active window" showed it was set once and never
   again, which no amount of tracing the emulator's messages would have.

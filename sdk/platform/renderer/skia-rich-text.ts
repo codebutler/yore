@@ -1131,6 +1131,14 @@ export class SkiaRichText {
     switch (action.type) {
       case "read-html":
         return { type: "string", value: this.#presented().current.source };
+      case "checkpoint-document":
+        return {
+          type: "document-snapshot-task",
+          value: this.#owner.flush().then((snapshot) => {
+            this.#check();
+            return { html: snapshot.current.source, tree: snapshot.current.root };
+          }),
+        };
       case "checkpoint-tree":
         return {
           type: "tree-task",

@@ -248,6 +248,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
+- `checkpointDocument()` → `gui/content.RichTextEditor.checkpointDocument` — `checkpointDocument() as RichTextDocumentSnapshot`. One accepted revision for both the interoperable HTML channel and tree.
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML for collaboration; theme colours stay theme colours.
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
@@ -513,6 +514,13 @@ Admitted document tree shared by editing workers and host projections. HTML sour
 - `nodeType` — `nodeType as Num`. 1 = element, 3 = text. Anything else is skipped (comments, etc.).
 - `data` — `data as String or Null`. Text nodes only — the character data.
 - `tagName` — `tagName as String or Null`. Elements only — UPPERCASE for HTML elements, as the DOM reports it.
+
+## RichTextDocumentSnapshot (value, import "gui/content")
+
+HTML and structural tree captured from one accepted editor revision.
+
+- `html` — `html as String`. HTML projection for interoperability with existing Page peers.
+- `tree` — `tree as RichTextTreeNode`. Renderer-neutral admitted document tree.
 
 ## RichTextHistory (value, import "gui/content")
 

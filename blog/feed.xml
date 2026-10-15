@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-15T03:38:30Z</updated>
+  <updated>2026-10-15T10:16:37Z</updated>
+  <entry>
+    <title>A folder is a selection</title>
+    <id>2026-10-15-a-folder-is-a-selection</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-15-a-folder-is-a-selection.md"/>
+    <published>2026-10-15T10:16:37Z</published>
+    <updated>2026-10-15T10:16:37Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="yorefs"/>
+    <category term="uploads"/>
+    <summary>Connecting Surf&#39;s folder picker to YoreFS meant preserving a tree across two runtimes while letting Gecko own the browser-facing FileList and form.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1743" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-15-a-folder-is-a-selection.md"/>
+  </entry>
   <entry>
     <title>The Drag Only One Renderer Knew</title>
     <id>2026-10-15-the-drag-only-one-renderer-knew</id>

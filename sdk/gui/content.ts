@@ -113,6 +113,7 @@ export type {
 
 export { RichTextFailure } from "./internal/rich-text-failure.ts";
 export type {
+  RichTextDocumentSnapshot,
   RichTextHistory,
   RichTextHistoryStep,
   RichTextTreeNode,

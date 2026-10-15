@@ -3512,6 +3512,11 @@ function richTextCommand(
   const profile = attachment.richTextProfile;
   if (!surface || !profile) throw new Error("rich-text command requires a rich-text attachment");
   switch (action.type) {
+    case "checkpoint-document":
+      return {
+        type: "rich-text",
+        result: { type: "document-snapshot-task", value: surface.checkpointDocument() },
+      };
     case "checkpoint-html":
       return {
         type: "rich-text",

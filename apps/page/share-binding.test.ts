@@ -262,3 +262,120 @@ test("remote failure retains identity through push and awaited retirement", asyn
     doc.destroy();
   }
 });
+
+test("a new host publishes paired HTML and tree while an old peer edits only HTML", async () => {
+  const host = new Y.Doc();
+  const oldPeer = new Y.Doc();
+  let current = "<p>Host</p>";
+  const binding = createPageBinding(
+    host,
+    {
+      collabRead: () => current,
+      collabCheckpoint: async () => {
+        throw new Error("new Page must capture HTML and tree together");
+      },
+      collabCheckpointDocument: async () => ({ html: current, treeBody: `tree:${current}` }),
+      collabWrite: (html) => {
+        current = html;
+      },
+    },
+    applyTextDiff,
+  );
+  try {
+    await binding.seed();
+    const html = host.getText("html");
+    const tree = host.getMap<{ html: string; treeBody: string }>("page-tree-v1");
+    expect(html.toString()).toBe("<p>Host</p>");
+    expect(tree.get("snapshot")).toEqual({ html: "<p>Host</p>", treeBody: "tree:<p>Host</p>" });
+
+    // An older peer has no tree capability and sees the unchanged HTML root.
+    Y.applyUpdate(oldPeer, Y.encodeStateAsUpdate(host));
+    expect(oldPeer.getText("html").toString()).toBe("<p>Host</p>");
+    binding.observe();
+    oldPeer.getText("html").delete(0, oldPeer.getText("html").length);
+    oldPeer.getText("html").insert(0, "<p>Old edit</p>");
+    Y.applyUpdate(host, Y.encodeStateAsUpdate(oldPeer, Y.encodeStateVector(host)));
+    await binding.push(); // await the remote receipt
+    expect(current).toBe("<p>Old edit</p>");
+    expect(tree.get("snapshot")?.html).toBe("<p>Host</p>");
+    expect(tree.get("snapshot")?.html).not.toBe(html.toString());
+
+    // A later new-client publication refreshes both roots; old peers still
+    // receive the HTML edit through the original Y.Text field.
+    current = "<p>New edit</p>";
+    await binding.push();
+    expect(tree.get("snapshot")).toEqual({
+      html: "<p>New edit</p>",
+      treeBody: "tree:<p>New edit</p>",
+    });
+    Y.applyUpdate(oldPeer, Y.encodeStateAsUpdate(host, Y.encodeStateVector(oldPeer)));
+    expect(oldPeer.getText("html").toString()).toBe("<p>New edit</p>");
+  } finally {
+    await binding.unobserve();
+    host.destroy();
+    oldPeer.destroy();
+  }
+});
+
+test("HTML observers see the matching tree snapshot in the same Yjs transaction", async () => {
+  const doc = new Y.Doc();
+  let current = "<p>Before</p>";
+  const pairs: Array<{ html: string; treeHtml: string | undefined }> = [];
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => current,
+      collabCheckpoint: async () => current,
+      collabCheckpointDocument: async () => ({ html: current, treeBody: `tree:${current}` }),
+      collabWrite: () => {},
+    },
+    applyTextDiff,
+  );
+  try {
+    await binding.seed();
+    const html = doc.getText("html");
+    const tree = doc.getMap<{ html: string; treeBody: string }>("page-tree-v1");
+    html.observe(() => pairs.push({ html: html.toString(), treeHtml: tree.get("snapshot")?.html }));
+    binding.observe();
+    current = "<p>After</p>";
+    await binding.push();
+    expect(pairs).toEqual([{ html: "<p>After</p>", treeHtml: "<p>After</p>" }]);
+  } finally {
+    await binding.unobserve();
+    doc.destroy();
+  }
+});
+
+test("failed paired capture leaves both peer channels at the previous revision", async () => {
+  const doc = new Y.Doc();
+  const failure = { kind: "tree checkpoint failed" };
+  let current = "<p>Initial</p>";
+  let captures = 0;
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => current,
+      collabCheckpoint: async () => current,
+      collabCheckpointDocument: async () => {
+        if (captures++ > 0) throw failure;
+        return { html: current, treeBody: `tree:${current}` };
+      },
+      collabWrite: () => {},
+    },
+    applyTextDiff,
+  );
+  try {
+    await binding.seed();
+    binding.observe();
+    current = "<p>Unpublished</p>";
+    expect(await binding.push().catch((error) => error)).toBe(failure);
+    expect(doc.getText("html").toString()).toBe("<p>Initial</p>");
+    expect(doc.getMap("page-tree-v1").get("snapshot")).toEqual({
+      html: "<p>Initial</p>",
+      treeBody: "tree:<p>Initial</p>",
+    });
+  } finally {
+    await binding.unobserve();
+    doc.destroy();
+  }
+});

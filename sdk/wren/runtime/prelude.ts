@@ -1189,6 +1189,14 @@ export function formBaseName(formName: string): string {
   return `${formName}__Form_`;
 }
 
+/** A runtime error's text with the run's generated class names read as the
+ *  form they belong to: `Form1__Run_ does not implement 'nope()'` is
+ *  `Form1 does not implement 'nope()'` (a form's run class and base class
+ *  are its own class to the user). */
+export function programErrorText(text: string): string {
+  return text.replace(/\b(\w+?)__(?:Run_|Form_)\b/g, "$1");
+}
+
 /** The run class that makes a form's default copy (`Forms.Detail`). */
 export function runClassName(formName: string): string {
   return `${formName}__Run_`;

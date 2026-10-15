@@ -14,6 +14,8 @@ import {
   type Instance,
 } from "../../bindings/define.ts";
 import type { ServiceBinding } from "../../bindings/define.ts";
+import type { RunPause } from "../runtime.ts";
+import { ProgramFailure } from "./program-failure.ts";
 import { Files } from "../../generated/system/files/Files.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
@@ -166,6 +168,8 @@ export interface FakeTimerFiring {
   readonly result: number;
   /** The program's error messages for a failed firing ("" when it ran clean). */
   readonly error: string;
+  /** Debugged: the stop the program's error was shown at (ProgramFailure). */
+  readonly stop?: RunPause | null;
 }
 
 /** What a program host gives the fakes' terminal while its Main.run() is
@@ -448,8 +452,12 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         else next.due += Math.max(next.ms, 1);
         // A block that fails fails the advance, with the program's error:
         // the same whether a form's advance or Fake.clock's moved the time.
-        const { result, error } = await fireVia(next);
-        if (result !== 0) throw new Error(`advance ${ms} failed: ${error || `result ${result}`}`);
+        const { result, error, stop } = await fireVia(next);
+        if (result !== 0)
+          throw new ProgramFailure(
+            `advance ${ms} failed: ${error || `result ${result}`}`,
+            stop ?? null,
+          );
       }
       nowMs = end;
     },

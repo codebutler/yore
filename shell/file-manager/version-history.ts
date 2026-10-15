@@ -43,6 +43,7 @@ import {
 } from "../../sdk/system/documents/internal/version-groups.ts";
 import { appFaceOf } from "../../sdk/system/documents/internal/app-face.ts";
 import { diffLines, collapseContext } from "../../sdk/std/diff.ts";
+import { documentVersionPair } from "./document-preview.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 
 type Toolkit = typeof ToolkitModule;
@@ -150,6 +151,15 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
       const cur = await readById(entryId);
       currentBody = typeof cur?.body === "string" ? cur.body : "";
     } catch {}
+    if (snapshot.type === "page") {
+      const pair = documentVersionPair("page", snapshot.body, currentBody);
+      if (!pair) {
+        panel.child(note(tk, "Preview unavailable for this Page version."));
+        return;
+      }
+      renderDiff(tk, panel, pair[0], pair[1]);
+      return;
+    }
     renderDiff(tk, panel, snapshot.body, currentBody);
     return;
   }

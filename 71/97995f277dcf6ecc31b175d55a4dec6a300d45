@@ -1,0 +1,56 @@
+sdk/wren/generated/net/testing/FakeSessions.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 13,30,34-39,41,43,49,51
+sdk/wren/generated/net/testing/FakeRooms.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 14,31
+docs/wren/declarations/net/testing.wren
+  s_6a0096c796d23b::t_20fe0a782a2389 6-10,130-132,134-139
+sdk/wren/runtime/test-delivery.ts
+  s_6a0096c796d23b::t_cde090b17fc45a 13-15,20,25,39
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_20fe0a782a2389 5867-5869
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_b9886f7e8083a3 237-239,250-261,284-287,289-290,371-378,662-665,669-673,677-680,684-685,688,690,696-700,714-715,718,720,726,740,743,745,761,823
+  s_6a0096c796d23b::t_cde090b17fc45a 240-241,666-668,762
+  s_6a0096c796d23b::t_b9267455df6380 288
+sdk/net/testing/internal/host.ts
+  s_6a0096c796d23b::t_b9267455df6380 62-65
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_cb831db6fa0ceb 815-816,836-839,1611-1617
+  s_6a0096c796d23b::t_8a0ec485ed5f74 25-32,1619-1621,1633-1635,1637-1638
+  s_6a0096c796d23b::t_cde090b17fc45a 1622-1632,1636,1639
+sdk/wren/generated/net/testing/FakeNet.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 40
+sdk/wren/runtime/test-rooms.ts
+  s_6a0096c796d23b::t_b302c106234b04 43-44,66-67,217-221,230-231,235
+  s_6a0096c796d23b::t_cde090b17fc45a 49-50,215
+sdk/wren/runtime/test-session.ts
+  s_6a0096c796d23b::t_cde090b17fc45a 58-59,172
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 1917,1935,1948-1952,1954-1957,1963-1966,1972,1992,2001-2002,2020,2035-2036,2038,2045-2055,2057,2073-2074,2079-2147
+  s_6a0096c796d23b::t_cde090b17fc45a 1991,2056
+  s_6a0096c796d23b::t_6cf7ff1efc2888 2148
+sdk/net/testing.ts
+  s_6a0096c796d23b::t_411343c6ff610c 16-20,50-57,137,151-152,178-180,314-316,341-342,516-521,526,552,571,576,579-580,597,604
+sdk/wren/runtime/test-chat.ts
+  s_6a0096c796d23b::t_cde090b17fc45a 62-63,190
+sdk/wren/generated/net/testing/host.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 118-121
+sdk/wren/generated/net/testing/FakeChat.ts
+  s_6a0096c796d23b::t_20fe0a782a2389 15,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7197995f277dcf6ecc31b175d55a4dec6a300d45",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

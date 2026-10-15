@@ -1552,9 +1552,16 @@ In a test the program talks to a fake desktop, made fresh for every test.
 - **`Fake.audio`** — `played` lists every tone the program played.
 - **`Fake.printer`** — `pages` counts what the program printed and `text`
   is every line of it.
-- **Random numbers are not faked.** `Random.new()` seeds itself from the
-  real clock. For a test to repeat, let the program take a `Random` and give
-  it one with a seed: the same seed makes the same numbers every run.
+- **`Fake.random`** — the seed every `Random.new()` with no seed follows.
+  A test starts at seed 1, so code that rolls dice rolls the same numbers
+  every run, with nothing to arrange, and a test can expect the exact
+  rolls. Each `Random.new()` still gets a stream of its own, so two dice
+  differ, and a `Random.new(42)` seeded in the code is unaffected.
+  `seed(n)` picks another seed for the program and `current` reads it. The
+  program takes its seed when it starts, so call `seed(n)` before
+  `TestRun.start()`; a program already running keeps its own. The test
+  file's own `Random.new()`s — a project class the test makes itself
+  included — start every test at seed 1, whatever `seed(n)` says.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
@@ -1583,18 +1590,25 @@ Testie.test("Weather") {|it|
 ```wren
 import "random" for Random
 import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
 
-// In the project: the dice take the Random they roll with.
-class Dice {
-  construct new(random) { _random = random }
+// In the project: a die that rolls on a Random of its own, and a form
+// whose roll button shows Die.new().roll() in its result Text.
+class Die {
+  construct new() { _random = Random.new() }
   roll() { _random.int(1, 7) }
 }
 
 Testie.test("Dice") {|it|
-  it.should("roll the same with the same seed") {
-    var first = Dice.new(Random.new(42))
-    var second = Dice.new(Random.new(42))
-    Expect.value(first.roll()).toEqual(second.roll())
+  it.should("roll the same numbers every run") {
+    var die = Die.new()
+    Expect.value([die.roll(), die.roll(), die.roll()]).toEqual([1, 2, 6])
+  }
+  it.should("start the program on another seed") {
+    Fake.random.seed(42)
+    var form = TestRun.start()
+    form.click("roll")
+    Expect.value(form["result"].text).toEqual("4")
   }
 }
 ```

@@ -1,4 +1,5 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
+import { checkRandomSeed } from "./random-seed.ts";
 import { resolveModuleName } from "./module-names.ts";
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import {
@@ -217,11 +218,21 @@ export async function createMainVM(
   modules: Readonly<Record<string, string>> = {},
   mainPath?: string,
   checkAnnotations = false,
+  randomSeed?: number,
 ): Promise<WrenEngine> {
+  if (randomSeed !== undefined) checkRandomSeed(randomSeed);
   const Module = await loadModule();
-  const id = await enqueue(
-    () => Module.ccall("wren_vm_new", "number", ["number"], [checkAnnotations ? 1 : 0]) as number,
-  );
+  const id = await enqueue(() => {
+    const id = Module.ccall(
+      "wren_vm_new",
+      "number",
+      ["number"],
+      [checkAnnotations ? 1 : 0],
+    ) as number;
+    if (id >= 0 && randomSeed !== undefined)
+      Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, randomSeed >>> 0]);
+    return id;
+  });
   if (id < 0) throw new Error("wren: VM table full");
   const h: Host = {
     ...host,
@@ -290,6 +301,19 @@ export async function createMainVM(
         })
           .then(resolve, reject)
           .finally(() => pending.delete(reject));
+      });
+    },
+    setRandomSeed(seed) {
+      if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      try {
+        checkRandomSeed(seed);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      // Queued like an interpret: never under a suspended ASYNCIFY stack.
+      return enqueue(() => {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, seed >>> 0]);
       });
     },
     replaceMethods(target, source) {

@@ -1,6 +1,7 @@
 // Persistent Wren VMs. Host methods and stdlib services stay on the caller's
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
+import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
@@ -104,6 +105,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   if (opts.watchdog && opts.thread !== "worker") {
     throw new Error('wren: a watchdog needs thread: "worker"');
   }
+  if (opts.randomSeed !== undefined) checkRandomSeed(opts.randomSeed);
   const vmRef: {
     interpretLibrary: ((source: string) => Promise<number>) | null;
     disposers: Array<() => void>;
@@ -280,6 +282,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             modules,
             opts.mainPath,
             opts.checkAnnotations === true,
+            opts.randomSeed,
           )
         : await (
             await import("./main.ts")
@@ -291,6 +294,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             modules,
             opts.mainPath,
             opts.checkAnnotations === true,
+            opts.randomSeed,
           );
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;
@@ -376,6 +380,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           : await engine.replaceMethods(className, temp);
         return swapResult(code, detail);
       },
+      setRandomSeed: async (seed) => engine.setRandomSeed(checkRandomSeed(seed)),
       alive: () => engine.alive(),
       ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),
       dispose() {

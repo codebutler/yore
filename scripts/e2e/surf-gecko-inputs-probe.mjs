@@ -375,6 +375,33 @@ try {
         sample.faces,
       );
     }
+    evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+    await until(guestSource("document.title==='Gecko picker probe'"));
+    clickGuest("#directory");
+    await dialog("Type a path");
+    evaluate("void geckoProbeEngine.load('about:blank');true");
+    await until(guestSource("location.href==='about:blank'"));
+    await dialog("Type a path", false);
+    check("folder selection withdraws on navigation", true);
+
+    evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");
+    await until(guestSource("document.title==='Gecko picker probe'"));
+    clickGuest("#directory");
+    await dialog("Type a path");
+    const closePosition = evaluate(
+      `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No Surf close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}node=node.getRootNode().host}throw Error('No Surf window')})()`,
+    );
+    command([
+      "mouse",
+      "move",
+      String(Math.round(closePosition.x)),
+      String(Math.round(closePosition.y)),
+    ]);
+    command(["mouse", "down"]);
+    command(["mouse", "up"]);
+    await until("!geckoProbeEngine.canvas.isConnected");
+    await dialog("Type a path", false);
+    check("closing Surf withdraws its folder selection", true);
   }
 } catch (error) {
   report.errors.push(String(error.stack || error));

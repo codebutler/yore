@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
+import { registerWindowEffects, windowEffects } from "../../../platform/renderer/window-effects.ts";
 import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_BEFORE_CLOSE } from "./window-system-events.ts";
@@ -128,6 +129,40 @@ test("a semantic close action handles a retained window without a browser frame"
     mount.dispose();
     system.dispose();
     release();
+    host.environment.dispose();
+  }
+});
+
+test("close effects capture live content before the app's close action", async () => {
+  const { closeWindow } = await import("../../windows.ts");
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const releaseSystem = bindDesktopWindowSystem(system);
+  const appWindow = new Window();
+  const mount = host.environment.mount(appWindow);
+  appWindow.own(system.register(appWindow).unregister);
+  const events: string[] = [];
+  const releaseEffects = registerWindowEffects({
+    ...windowEffects(),
+    hostsEnabled: () => true,
+    prepareCloseCapture: async () => {
+      events.push("capture");
+      return () => events.push("release");
+    },
+    dissolve: () => events.push("dissolve"),
+  });
+  setWindowCloseAction(appWindow, () => {
+    events.push("app close");
+    return "continue-default";
+  });
+  try {
+    expect(await closeWindow(appWindow)).toBe(true);
+    expect(events).toEqual(["capture", "app close", "dissolve", "release"]);
+  } finally {
+    releaseEffects();
+    mount.dispose();
+    system.dispose();
+    releaseSystem();
     host.environment.dispose();
   }
 });

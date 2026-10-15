@@ -1,6 +1,6 @@
 import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
 import type { KeyboardRegistrationPort } from "./keyboard.ts";
-import type { DesktopPointerSample } from "./input-contract.ts";
+import type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 import { AsyncRetirement } from "./async-retirement.ts";
@@ -66,7 +66,9 @@ export interface UiEnvironmentServices {
   readonly pointerAction?: {
     subscribe(
       listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+      family?: "pointer" | "mouse",
     ): Dispose;
+    contextMenu(listener: (sample: DesktopRightClickSample) => "consume" | void): Dispose;
   };
 }
 

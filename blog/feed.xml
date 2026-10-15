@@ -18,10 +18,27 @@
     <category term="input"/>
     <category term="menus"/>
     <category term="toolkit"/>
-    <summary>Under the Skia renderer, a menu stayed open no matter where you clicked. The DOM renderer got &quot;click outside to close&quot; for free from the browser. Skia had a copy of the same policy, scoped to the wrong thing. The fix moves the policy out of both renderers.</summary>
+    <summary>Under the Skia renderer, a menu stayed open no matter where you clicked, and window effects did nothing. The menu was a policy scoped to the wrong thing, fixed by moving it out of both renderers. The effects were a binding CanvasKit never had, fixed with a small patch to CanvasKit.</summary>
     <link rel="related" href="https://github.com/codebutler/pc/pull/1706" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_511b6311-38d0-46b0-bd4f-766824b73fc3" title="Session"/>
     <content type="text/markdown" src="2026-10-14-menus-that-heard-only-their-own-tree.md"/>
+  </entry>
+  <entry>
+    <title>Every Repro on Both Renderers</title>
+    <id>2026-10-14-every-repro-on-both-renderers</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-14-every-repro-on-both-renderers.md"/>
+    <published>2026-10-14T21:14:24Z</published>
+    <updated>2026-10-14T21:14:24Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="page"/>
+    <category term="skia"/>
+    <category term="native"/>
+    <category term="testing"/>
+    <category term="parity"/>
+    <summary>The goal for Page on Skia asks that every Page repro run against both the browser and the native desktop. Making eight old browser-only repros run on both found three things: the repros had stopped working in the browser, native refused a document the browser opens, and one check was a sub-pixel tie.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1705" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d" title="Session"/>
+    <content type="text/markdown" src="2026-10-14-every-repro-on-both-renderers.md"/>
   </entry>
   <entry>
     <title>Four Clients, One Room</title>

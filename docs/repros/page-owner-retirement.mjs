@@ -1,18 +1,21 @@
-// Programmatic browser owner test; use a ready isolated agent-browser session.
+// Quitting Page saves a queued edit, clears its timer and closes its windows,
+// and calls on the retired owner are safe. Renderer-neutral: the browser runs
+//   (async()=>(await import('/docs/repros/page-owner-retirement.mjs')).probeOwnerRetirement())()
+// and scripts/native/page-repros-gpu.test.ts runs it natively.
 // Uses only /Home/Documents/Page persistence verification.
-(async () => {
-  const apps = await import("/sdk/system/apps.ts");
-  const files = await import("/sdk/system/files.ts");
-  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
-  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
-  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+export async function probeOwnerRetirement() {
+  const apps = await import("../../sdk/system/apps.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
+  const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
+  const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
   const app = await apps.loadAppModule("page");
   const path = "/Home/Documents/Page persistence verification";
   await app.openFile({ path });
   const e = getAllInstanceWindows("page")
     .map((w) => getWindowInstance(w, pageWindowInstanceKey))
     .find((e) => e?.path === path && !e.win.isClosed());
-  e.surface.setHtml("<p>Retirement saves pending text.</p>");
+  await e.surface.receiveHtml("<p>Retirement saves pending text.</p>");
   e.driver.scheduleSave();
   await apps.quitApp("page");
   e.driver.focus();
@@ -24,4 +27,4 @@
     noWindows: apps.appWindows("page").length === 0,
     retiredCallsSafe: true,
   };
-})();
+}

@@ -18,10 +18,14 @@ git -C "$SOURCE" diff --cached --quiet
 [[ $(git -C "$SOURCE/third_party/externals/emsdk" rev-parse HEAD) == "$EMSDK_COMMIT" ]]
 [[ $(shasum -a 256 "$HERE/patches/css-line-height.patch" | cut -d' ' -f1) == 40746d8b083d8269c0e7f3849a9c5ef7e67e3a5eae673246df5fca13e760dd61 ]]
 [[ $(shasum -a 256 "$HERE/patches/memory.patch" | cut -d' ' -f1) == 7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9 ]]
+[[ $(shasum -a 256 "$HERE/patches/mesh.patch" | cut -d' ' -f1) == be8dda7c1495edf83ce668bdf5ad3e09a1419a0c8ba20d847174fe306bd39272 ]]
 git -C "$SOURCE" apply --check "$HERE/patches/css-line-height.patch"
 git -C "$SOURCE" apply --check "$HERE/patches/memory.patch"
 git -C "$SOURCE" apply "$HERE/patches/css-line-height.patch"
 git -C "$SOURCE" apply "$HERE/patches/memory.patch"
+# Applies on top of the line-height patch, which also edits index.d.ts.
+git -C "$SOURCE" apply --check "$HERE/patches/mesh.patch"
+git -C "$SOURCE" apply "$HERE/patches/mesh.patch"
 
 docker run --rm --platform linux/amd64 -v "$SOURCE:/src" -w /src "$IMAGE" \
   bash -lc 'third_party/externals/emsdk/emsdk install 4.0.7 &&

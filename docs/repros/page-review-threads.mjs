@@ -7,6 +7,8 @@
 //                composed, as a real key's does) and reports defaultPrevented;
 //   menu(p, o)   right-clicks paragraph p at text offset o and returns what
 //                the context-menu sample saw (editable, selection, text).
+// open(), state(), instrument() and selectRange() are renderer-neutral; the
+// native half is scripts/native/page-repros-gpu.test.ts.
 let page;
 const deep = (root = document) => {
   let active = root.activeElement;
@@ -24,11 +26,11 @@ function editor(root = document) {
 }
 
 export async function open(html) {
-  const apps = await import('/sdk/system/apps.ts');
-  const files = await import('/sdk/system/files.ts');
-  const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
-  const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
-  const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
+  const apps = await import('../../sdk/system/apps.ts');
+  const files = await import('../../sdk/system/files.ts');
+  const { getAllInstanceWindows } = await import('../../sdk/system/windows/mount.ts');
+  const { getWindowInstance } = await import('../../sdk/system/windows/internal/window-instance.ts');
+  const { pageWindowInstanceKey } = await import('../../apps/page/driver.ts');
   await apps.quitApp('page');
   const path = '/Home/Documents/Review threads';
   const record = await files.write(path, { type: 'page', creator: 'page', body: html });
@@ -50,7 +52,7 @@ export async function state() {
     selection: page.surface.selection(),
     undo: history.undo.length,
     redo: history.redo.length,
-    focused: deep()?.tagName,
+    ...(typeof document === 'undefined' ? {} : { focused: deep()?.tagName }),
   };
 }
 
@@ -80,14 +82,20 @@ export function point(paragraph, offset) {
 
 /** Count both undo routes: Page's window history (`historyAction`) and every
  *  history command the shared owner executes. */
+let counts = null;
 export function instrument() {
-  const counts = { pageHistory: 0 };
+  counts = { pageHistory: 0 };
   const action = page.surface.historyAction.bind(page.surface);
   page.surface.historyAction = (kind) => {
     counts.pageHistory++;
     return action(kind);
   };
   return counts;
+}
+
+/** The counts `instrument()` keeps (a value, so a CDP caller can read it). */
+export function instrumented() {
+  return { ...counts };
 }
 
 /** Select a range through Page's surface and wait for the shared receipt. */

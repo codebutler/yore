@@ -16,6 +16,7 @@ import { createVM } from "../../index.ts";
 import type { TestVM, WrenErrorEvent } from "../../test-vm.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type {
+  InterpretOptions,
   WrenDebugPause,
   WrenDebugger,
   WrenWatchdog,
@@ -363,6 +364,11 @@ export interface ProgramDebugOptions {
    *  when the project compiles; ids the program has no file for (a test
    *  file's) are ignored. Later edits go through `ProgramDebug`. */
   breakpoints(): ReadonlyMap<string, readonly number[]>;
+  /** Asked as each of the program's runs starts (an event, a block, a
+   *  timer, its startup — not the project's compile): true starts it as
+   *  Step Into, so it stops at the first line of the program's own code it
+   *  reaches (Debug Test's Step Into on a driver call). */
+  stepInto?(): boolean;
   /** The debugger is in place, before any of the project's code runs:
    *  breakpoint edits from now on go through `debug`. */
   ready?(debug: ProgramDebug): void;
@@ -1075,6 +1081,18 @@ export async function startProgramHost(
   const stepInto = opts.stepInto;
   if (stepInto && opts.debug) throw new Error("program host: stepInto and debug are exclusive");
   const debugging = opts.debug;
+  /** An interpret's options under Debug Test: every interpret runs under the
+   *  debugger (glue stops only in the program's own lines), and a library
+   *  interpret steps into the program while the test is stepping into a
+   *  driver call. */
+  const debugOptions = (o?: InterpretOptions): InterpretOptions | undefined =>
+    debugging
+      ? {
+          ...o,
+          debug: true,
+          ...(o?.library && debugging.stepInto?.() ? { stepInto: true } : {}),
+        }
+      : o;
   const programApp = `droplet:test-${++nextHost}`;
   const program = makeProgram({
     title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
@@ -1388,8 +1406,7 @@ export async function startProgramHost(
           // desktop); a settle that would wait for it fails (`notNow`).
           blockRun = engine.interpret(
             `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
-            // Debugged, a block's stops are the program's like any interpret's.
-            debugging ? { library: true, debug: true } : { library: true },
+            debugOptions({ library: true }),
           );
           runs.push(blockRun);
         },
@@ -1406,12 +1423,9 @@ export async function startProgramHost(
     // While Main.run() runs, an interpret a driver awaits would queue
     // behind it until the program ends: it is refused at once, naming why
     // (not one of the program's errors). Debugged: every interpret — boot,
-    // events, blocks, verbs — runs under the debugger, as a Run's do (glue
-    // stops only in the program's own lines).
+    // events, blocks, verbs — runs under the debugger (`debugOptions`).
     interpret: (source, options) =>
-      mainRunning
-        ? Promise.reject(notNow())
-        : engine.interpret(source, debugging ? { ...options, debug: true } : options),
+      mainRunning ? Promise.reject(notNow()) : engine.interpret(source, debugOptions(options)),
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -1968,8 +1982,7 @@ export async function startProgramHost(
     const startRun = engine.interpret(
       startSource(startFormId === null ? "main" : { form: startFormId }),
       {
-        ...(debugging ? { debug: true } : {}),
-        library: true,
+        ...debugOptions({ library: true }),
         ...(stepInto ? { debug: true, stepInto: true } : {}),
       },
     );

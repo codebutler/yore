@@ -17,7 +17,11 @@ import { viewport } from "../platform/viewport.ts";
 import { isMobile } from "./environment.ts";
 import { CELL } from "./windows/internal/state.ts";
 import { getObstacleRects } from "./wallpaper/internal/desktop-obstacles.ts";
-import { onDesktopPointer, onDesktopRightClick } from "../platform/input.ts";
+import {
+  onDesktopPointer,
+  onDesktopRightClick,
+  onDesktopContextMenuAction,
+} from "../platform/input.ts";
 import { screenPointerAdapter } from "./screen/internal/pointer.ts";
 import type { MouseButtonName } from "../gui/toolkit.ts";
 import { describeObstacles } from "./screen/internal/obstacles.ts";
@@ -232,6 +236,16 @@ export function onRightClick(
   options: ScreenListenOptions = {},
 ): void {
   const off = onDesktopRightClick(handler);
+  options.signal?.addEventListener("abort", off, { once: true });
+}
+
+/** Conditionally consume a bare-desktop context menu from a TypeScript app. */
+/** @wren-hidden */
+export function onContextMenuAction(
+  handler: (e: ScreenRightClickEvent) => "consume" | void,
+  options: ScreenListenOptions = {},
+): void {
+  const off = onDesktopContextMenuAction(handler);
   options.signal?.addEventListener("abort", off, { once: true });
 }
 

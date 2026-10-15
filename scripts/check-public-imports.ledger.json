@@ -141,7 +141,6 @@
   "apps/machines/screen-host.ts -> sdk/platform/viewport.ts",
   "apps/mail/index.ts -> sdk/platform/lifecycle.ts",
   "apps/mandelbrot/index.ts -> sdk/platform/display.ts",
-  "apps/mandelbrot/index.ts -> sdk/platform/input.ts",
   "apps/mandelbrot/index.ts -> sdk/platform/lifecycle.ts",
   "apps/mandelbrot/index.ts -> sdk/platform/renderer/canvas-values-contract.ts",
   "apps/mandelbrot/index.ts -> sdk/platform/viewport.ts",

@@ -1,5 +1,4 @@
 export { DESKTOP_BACKGROUND_CHROME, isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
-import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // Renderer-neutral browser input capabilities.
 //
 // Applications receive value-shaped samples and flow controls. Native event
@@ -11,12 +10,6 @@ import type { DesktopPointerSample } from "./input-contract.ts";
 export type { DesktopPointerSample } from "./input-contract.ts";
 
 export type Dispose = () => void;
-
-// The page-wide pointer observation below (`onGlobalPointerStream`) is this
-// browser host's own: a sample of the page's pointer events for the code that
-// watches the whole desktop (wallpapers, an engine's release outside its
-// canvas). Widgets take their pointers from `Widget.onPointer`; the public,
-// renderer-neutral desktop route is `sdk/system/screen.ts`'s `onPointer`.
 
 export interface PointerSample {
   readonly pointerId: number;
@@ -84,7 +77,7 @@ export interface KeySample {
  * input; this module owns activity, saver, awareness and desktop policy. */
 export type RawInputSample =
   | {
-      readonly type: "pointer";
+      readonly type: "pointer" | "mouse-pointer";
       readonly sample: DesktopPointerSample;
       readonly movementX: number;
       readonly movementY: number;
@@ -120,6 +113,7 @@ export interface DesktopRightClickSample {
 let inputObservers: InputObservers | null = null;
 const shields = new Set<() => boolean>();
 const desktopRightClicks = new Set<(sample: DesktopRightClickSample) => void>();
+const desktopContextActions = new Set<(sample: DesktopRightClickSample) => "consume" | void>();
 const desktopContextRequests = new Set<
   (point: { readonly x: number; readonly y: number }) => void
 >();
@@ -151,6 +145,15 @@ export function bindInputObservers(host: InputObservers): Dispose {
         return;
       }
       if (input.type === "contextmenu" && input.background) {
+        let handled = false;
+        for (const callback of Array.from(desktopContextActions)) {
+          if (desktopContextActions.has(callback) && callback(input.sample) === "consume")
+            handled = true;
+        }
+        if (handled) {
+          input.consume();
+          return;
+        }
         const callbacks = desktopRightClicks.size ? desktopRightClicks : desktopContextRequests;
         if (callbacks.size) input.consume();
         for (const callback of Array.from(callbacks)) callback(input.sample);
@@ -242,81 +245,11 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
   return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
 }
 
-export function pointerSampleFrom(event: MouseEvent): PointerSample {
-  const pointer = event as PointerEvent;
-  const pointerType =
-    pointer.pointerType === "touch" || pointer.pointerType === "pen"
-      ? pointer.pointerType
-      : "mouse";
-  return {
-    pointerId: typeof pointer.pointerId === "number" ? pointer.pointerId : -1,
-    button: event.button,
-    clientX: event.clientX,
-    clientY: event.clientY,
-    movementX: pointer.movementX || 0,
-    movementY: pointer.movementY || 0,
-    shift: event.shiftKey,
-    alt: event.altKey,
-    ctrl: event.ctrlKey,
-    meta: event.metaKey,
-    detail: event.detail,
-    pointerType,
-    overInteractiveChrome: overInteractiveChrome(event),
-    preventDefault: () => event.preventDefault(),
-    consume: () => {
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  };
-}
-
-const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
-
 /** Observe all key transitions, regardless of which app element has focus. */
 export function onGlobalKeys(fn: (sample: KeySample) => void): Dispose {
   return observe((input) => {
     if (input.type === "key") fn(input.sample);
   });
-}
-
-/** Observe pointer activity that is not owned by one app element. */
-export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
-  const disposers: Dispose[] = [];
-  const bind = (
-    target: Window | Document,
-    type: string,
-    fn: (sample: PointerSample) => void,
-    capture: boolean,
-  ) => {
-    const listener = (event: Event) => fn(pointerSampleFrom(event as MouseEvent));
-    target.addEventListener(type, listener, capture);
-    disposers.push(() => target.removeEventListener(type, listener, capture));
-  };
-  const capturePhase = opts.phase === "capture";
-  const host: Window | Document = capturePhase ? document : window;
-  const mouse = opts.family === "mouse";
-  if (opts.onDown) {
-    const onDown = opts.onDown;
-    bind(
-      host,
-      mouse ? "mousedown" : "pointerdown",
-      (sample) => onDown(sample, NOOP_STREAM_CTL),
-      capturePhase,
-    );
-  }
-  if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
-  if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
-  if (opts.onCancel) bind(host, "pointercancel", opts.onCancel, capturePhase);
-  if (opts.onLeave) {
-    const onLeave = opts.onLeave;
-    document.addEventListener("mouseleave", onLeave, capturePhase);
-    disposers.push(() => document.removeEventListener("mouseleave", onLeave, capturePhase));
-  }
-  if (opts.onClick) bind(document, "click", opts.onClick, true);
-  if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
-  return () => {
-    for (const dispose of disposers) dispose();
-  };
 }
 
 /** Fires when the browser window loses focus, allowing held input to reset. */
@@ -406,9 +339,10 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
  *  suppress a default gesture or consume a transition. */
 export function onDesktopPointer(
   fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+  family: "pointer" | "mouse" = "pointer",
 ): Dispose {
   return observe((input) => {
-    if (input.type !== "pointer") return;
+    if (input.type !== (family === "pointer" ? "pointer" : "mouse-pointer")) return;
     const disposition = fn(input.sample);
     if (disposition === "consume") input.consume?.();
     else if (disposition === "prevent-default") input.preventDefault?.();
@@ -429,6 +363,16 @@ export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => voi
   desktopRightClicks.add(fn);
   return () => {
     desktopRightClicks.delete(fn);
+  };
+}
+
+/** Conditionally handle a bare-desktop context menu before desktop policy. */
+export function onDesktopContextMenuAction(
+  fn: (sample: DesktopRightClickSample) => "consume" | void,
+): Dispose {
+  desktopContextActions.add(fn);
+  return () => {
+    desktopContextActions.delete(fn);
   };
 }
 

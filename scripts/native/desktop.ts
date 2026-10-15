@@ -784,6 +784,7 @@ export async function startNativeDesktop(options: {
     };
     const visibilityObservers = new Set<(hidden: boolean) => void>();
     let previousPointer: { x: number; y: number } | null = null;
+    let clickDown: { x: number; y: number; moved: boolean } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
@@ -1095,9 +1096,50 @@ export async function startNativeDesktop(options: {
                 meta: false,
               },
             });
+          if (buttons && previousPointer)
+            observeInput({
+              type: "mouse-pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "cancel",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
+          if (previousPointer)
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "leave",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
           observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
+          clickDown = null;
           continue;
         }
         if (kind === 11) {
@@ -1112,7 +1154,14 @@ export async function startNativeDesktop(options: {
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: v[2], y: v[3] };
-          observeInput({
+          if (kind === 3 && button === 0) clickDown = { ...at, moved: false };
+          if (
+            kind === 2 &&
+            clickDown &&
+            Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) > 4
+          )
+            clickDown.moved = true;
+          const pointerInput: RawInputSample = {
             type: "pointer",
             movementX: previousPointer ? at.x - previousPointer.x : 0,
             movementY: previousPointer ? at.y - previousPointer.y : 0,
@@ -1127,7 +1176,28 @@ export async function startNativeDesktop(options: {
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
               ...nativeShortcutModifiers(v[8]),
             },
-          });
+          };
+          observeInput(pointerInput);
+          observeInput({ ...pointerInput, type: "mouse-pointer" });
+          let clickConsumed = false;
+          if (
+            kind === 4 &&
+            button === 0 &&
+            clickDown &&
+            !clickDown.moved &&
+            Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) <= 4
+          ) {
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: { ...pointerInput.sample, phase: "click", detail: 1 },
+              consume() {
+                clickConsumed = true;
+              },
+            });
+          }
+          if (kind === 4 && button === 0) clickDown = null;
           previousPointer = at;
           let capture: "confirmed" | "refused" | undefined;
           if (kind === 3) {
@@ -1161,10 +1231,12 @@ export async function startNativeDesktop(options: {
             deltaY: 0,
             sampleCount: 1,
           });
-          router.pointer(
-            { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
-            admission,
-          );
+          if (clickConsumed) router.cancelPointer(1);
+          else
+            router.pointer(
+              { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
+              admission,
+            );
           if (kind === 3 && button === 2)
             observeInput({
               type: "contextmenu",

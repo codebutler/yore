@@ -40,12 +40,12 @@ export const FakeMail = defineClass("FakeMail", {
         docs: 'A watch block that fails fails the test with its error, as\n`form.advance` does.\n\n```wren\nimport "system/testing" for Fake\nvar letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?", "body": "Noon?"})\nSystem.print(letter.envelope.fromName) //> Grace\n```',
       },
     ),
-    folder: method(
-      { name: t.enum(["Inbox", "Outbox", "Sent", "Drafts"]) },
+    list: method(
+      { folder: t.enum(["Inbox", "Outbox", "Sent", "Drafts"]) },
       t.list(t.value(MailItem)),
       "The letters in the folder, newest first.",
       {
-        docs: '```wren\nimport "system/testing" for Fake\nFake.mail.receive({"subject": "One"})\nFake.mail.receive({"subject": "Two"})\nSystem.print(Fake.mail.folder("Inbox").map {|m| m.envelope.subject }.toList) //> [Two, One]\n```',
+        docs: '```wren\nimport "system/testing" for Fake\nFake.mail.receive({"subject": "One"})\nFake.mail.receive({"subject": "Two"})\nSystem.print(Fake.mail.list("Inbox").map {|m| m.envelope.subject }.toList) //> [Two, One]\n```',
       },
     ),
   },

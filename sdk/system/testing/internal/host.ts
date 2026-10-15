@@ -90,7 +90,7 @@ export interface FakeSet {
    *  program has handled it. */
   readonly mail: {
     receive(letter: IncomingLetter): Promise<MailItem>;
-    folder(name: MailFolder): readonly MailItem[];
+    list(folder: MailFolder): readonly MailItem[];
   };
   /** The package catalog and the synced folders (Packages, Sync). */
   readonly shelf: {
@@ -98,7 +98,7 @@ export interface FakeSet {
     shares(): readonly SyncShare[];
     addPackage(id: string, title: string): void;
     setPackageState(id: string, state: "missing" | "current" | "stale"): void;
-    addShare(name: string, folder: string): SyncShare;
+    createShare(name: string, folder: string): SyncShare;
     setSharePaused(id: string, paused: boolean): void;
   };
   /** What the desktop shares. The changes tell the program's on…Change

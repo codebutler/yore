@@ -55,6 +55,9 @@ export interface TestSharing {
   readonly sharedFolders: TestSharingCell<readonly string[]>;
   readonly webServing: TestSharingCell<boolean>;
   readonly shellServing: TestSharingCell<boolean>;
+  /** Renames the desktop to `name`, trimmed, as the program's
+   *  Sharing.setComputerName does; false (and no change) when it is empty. */
+  rename(name: string): boolean;
   /** Shares `path` as the program's Sharing.shareFolder does. */
   shareFolder(path: string): "added" | "duplicate" | "reserved";
   /** Stops sharing `path`. */
@@ -103,6 +106,12 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
     sharedFolders,
     webServing,
     shellServing,
+    rename(next) {
+      const trimmed = next.trim();
+      if (!trimmed) return false;
+      state.name = trimmed;
+      return true;
+    },
     shareFolder(path) {
       if (isReserved(path)) return "reserved";
       if (sharedFolders.get().includes(path)) return "duplicate";
@@ -120,11 +129,7 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
     binding: stub(Sharing, {
       ...real,
       computerName: () => state.name,
-      setComputerName: ({ name: next }) => {
-        if (!next.trim()) return "empty";
-        state.name = next.trim();
-        return "saved";
-      },
+      setComputerName: ({ name: next }) => (state.rename(next) ? "saved" : "empty"),
       setFileSharing: ({ on }) => fileSharing.set(on),
       shareFolder: ({ path }) => state.shareFolder(path),
       unshareFolder: ({ path }) => state.unshareFolder(path),

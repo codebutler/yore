@@ -918,7 +918,7 @@ export class Fake {
    * ```wren
    * import "system/testing" for Fake
    * Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})
-   * System.print(Fake.mail.folder("Inbox").count) //> 1
+   * System.print(Fake.mail.list("Inbox").count) //> 1
    * ```
    */
   static get mail(): FakeMail {
@@ -1440,6 +1440,13 @@ export class FakeMail {
    * var letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?", "body": "Noon?"})
    * System.print(letter.envelope.fromName) //> Grace
    * ```
+   *
+   * @example
+   * ```ts
+   * import { Fake } from "../../sdk/system/testing.ts";
+   * const letter = await Fake.mail.receive({ fromName: "Grace", subject: "Lunch?" });
+   * console.log(letter.envelope.subject); // Lunch?
+   * ```
    */
   receive(letter: IncomingLetter): Promise<MailItem> {
     return this.mail.receive(letter);
@@ -1453,11 +1460,11 @@ export class FakeMail {
    * import "system/testing" for Fake
    * Fake.mail.receive({"subject": "One"})
    * Fake.mail.receive({"subject": "Two"})
-   * System.print(Fake.mail.folder("Inbox").map {|m| m.envelope.subject }.toList) //> [Two, One]
+   * System.print(Fake.mail.list("Inbox").map {|m| m.envelope.subject }.toList) //> [Two, One]
    * ```
    */
-  folder(name: MailFolder): MailItem[] {
-    return [...this.mail.folder(name)];
+  list(folder: MailFolder): MailItem[] {
+    return [...this.mail.list(folder)];
   }
 
   /**
@@ -1470,7 +1477,7 @@ export class FakeMail {
    * ```
    */
   get sent(): MailItem[] {
-    return [...this.mail.folder("Sent")];
+    return [...this.mail.list("Sent")];
   }
 }
 
@@ -1485,7 +1492,7 @@ export class FakeMail {
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.shelf.addShare("Photos", "/Home/Photos")
+ * Fake.shelf.createShare("Photos", "/Home/Photos")
  * System.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]
  * ```
  *
@@ -1562,11 +1569,11 @@ export class FakeShelf {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * System.print(Fake.shelf.addShare("Photos", "/Home/Photos").id) //> share-2
+   * System.print(Fake.shelf.createShare("Photos", "/Home/Photos").id) //> share-2
    * ```
    */
-  addShare(name: string, folder: string): SyncShare {
-    return this.shelf.addShare(name, folder);
+  createShare(name: string, folder: string): SyncShare {
+    return this.shelf.createShare(name, folder);
   }
 
   /**

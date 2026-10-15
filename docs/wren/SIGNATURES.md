@@ -7391,7 +7391,7 @@ The mailbox of a test: deliver letters to the program, and read every folder.
 
 - `sent` → `system/testing.FakeMail.sent` — `sent as List(of MailItem) (read-only)`. The letters the program sent, newest first (its Sent folder).
 - `receive(_)` → `system/testing.FakeMail.receive` — `receive(letter as IncomingLetter) as MailItem`. Delivers a letter to the Inbox, tells every Mail.watch, waits until the program has handled it, and answers it.
-- `folder(_)` → `system/testing.FakeMail.folder` — `folder(name as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The letters in the folder, newest first.
+- `list(_)` → `system/testing.FakeMail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The letters in the folder, newest first.
 
 ## FakeShelf (class, import "system/testing")
 
@@ -7401,7 +7401,7 @@ The packages and synced folders of a test: arrange what the program's Packages a
 - `shares` → `system/testing.FakeShelf.shares` — `shares as List(of SyncShare) (read-only)`. Every synced folder.
 - `addPackage(_,_)` → `system/testing.FakeShelf.addPackage` — `addPackage(id as String, title as String)`. Adds a package to the catalog, not installed, at version "1"; aborts when the id is offered already.
 - `setPackageState(_,_)` → `system/testing.FakeShelf.setPackageState` — `setPackageState(id as String, state as "missing" or "current" or "stale")`. Sets whether the package is installed: "current" (its version), "stale" (an older one; an update is available) or "missing".
-- `addShare(_,_)` → `system/testing.FakeShelf.addShare` — `addShare(name as String, folder as String) as SyncShare`. Adds a folder this desktop syncs, not paused, and answers it.
+- `createShare(_,_)` → `system/testing.FakeShelf.createShare` — `createShare(name as String, folder as String) as SyncShare`. Adds a folder this desktop syncs, not paused, and answers it.
 - `setSharePaused(_,_)` → `system/testing.FakeShelf.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the folder `id`.
 
 ## FakeSharing (class, import "system/testing")

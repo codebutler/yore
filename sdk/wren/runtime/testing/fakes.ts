@@ -642,21 +642,21 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         await settle("Fake.mail.receive");
         return item;
       },
-      folder: (name) => mailbox.folders.get(name) ?? [],
+      list: (folder) => mailbox.folders.get(folder) ?? [],
     },
     shelf: {
       packages: () => shelf.packages,
       shares: () => shelf.shares,
       addPackage: (id, title) => shelf.addPackage(id, title),
       setPackageState: (id, state) => shelf.setPackageState(id, state),
-      addShare: (name, folder) => shelf.addShare(name, folder),
+      createShare: (name, folder) => shelf.createShare(name, folder),
       setSharePaused: (id, paused) => shelf.setSharePaused(id, paused),
     },
     sharing: {
       computerName: () => sharing.name,
       setComputerName(name) {
-        if (!name.trim()) throw new Error("Fake.sharing.setComputerName: the name is empty.");
-        sharing.name = name.trim();
+        if (!sharing.rename(name))
+          throw new Error("Fake.sharing.setComputerName: the name is empty.");
       },
       fileSharing: () => sharing.fileSharing.get(),
       async setFileSharing(on) {

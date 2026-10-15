@@ -11,7 +11,7 @@ export const FakeShelf = defineClass("FakeShelf", {
   wire: "system/testing.FakeShelf",
   description:
     "The packages and synced folders of a test: arrange what the program's Packages and Sync see, and read what it changed.",
-  docs: 'Each test starts with one package, "omnia" (Omnia Reference, not\ninstalled), and one synced folder, "share-1" (Recipes, at\n/Home/Sync/Recipes). The program\'s installs, removals and pauses change\nthem at once; nothing is downloaded.\n\n```wren\nimport "system/testing" for Fake\nFake.shelf.addShare("Photos", "/Home/Photos")\nSystem.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]\n```',
+  docs: 'Each test starts with one package, "omnia" (Omnia Reference, not\ninstalled), and one synced folder, "share-1" (Recipes, at\n/Home/Sync/Recipes). The program\'s installs, removals and pauses change\nthem at once; nothing is downloaded.\n\n```wren\nimport "system/testing" for Fake\nFake.shelf.createShare("Photos", "/Home/Photos")\nSystem.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]\n```',
   props: {
     packages: prop(
       t.list(t.value(PackageInfo)),
@@ -43,12 +43,12 @@ export const FakeShelf = defineClass("FakeShelf", {
         docs: '```wren\nimport "system/testing" for Fake\nFake.shelf.setPackageState("omnia", "stale")\nSystem.print(Fake.shelf.packages[0].state) //> stale\n```',
       },
     ),
-    addShare: method(
+    createShare: method(
       { name: t.string, folder: t.string },
       t.value(SyncShare),
       "Adds a folder this desktop syncs, not paused, and answers it.",
       {
-        docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.shelf.addShare("Photos", "/Home/Photos").id) //> share-2\n```',
+        docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.shelf.createShare("Photos", "/Home/Photos").id) //> share-2\n```',
       },
     ),
     setSharePaused: method(

@@ -205,8 +205,8 @@ export const membersFakeMail = (o: M.FakeMail): ClassImpl<typeof D.FakeMail> => 
     props: { sent: { get: () => [...o.sent] } },
     methods: {
       receive: async (a, _c) => await o.receive(((r) => ({ ...compact(r) }))(a.letter)),
-      folder: (a, _c) => {
-        const r = o.folder(a.name);
+      list: (a, _c) => {
+        const r = o.list(a.folder);
         return [...r];
       },
     },
@@ -227,7 +227,7 @@ export const membersFakeShelf = (o: M.FakeShelf): ClassImpl<typeof D.FakeShelf> 
       setPackageState: (a, _c) => {
         o.setPackageState(a.id, a.state);
       },
-      addShare: (a, _c) => o.addShare(a.name, a.folder),
+      createShare: (a, _c) => o.createShare(a.name, a.folder),
       setSharePaused: (a, _c) => {
         o.setSharePaused(a.id, a.paused);
       },

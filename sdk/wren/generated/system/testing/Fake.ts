@@ -68,7 +68,7 @@ export const Fake = defineValue("Fake", {
       "The test's mailbox: letters to deliver to the program, and what it sent.",
       {
         readOnly: true,
-        docs: '```wren\nimport "system/testing" for Fake\nFake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})\nSystem.print(Fake.mail.folder("Inbox").count) //> 1\n```',
+        docs: '```wren\nimport "system/testing" for Fake\nFake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})\nSystem.print(Fake.mail.list("Inbox").count) //> 1\n```',
       },
     ),
     shelf: prop(

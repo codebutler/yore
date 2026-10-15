@@ -264,7 +264,7 @@ class FakeMail {
   receive(letter as IncomingLetter) as MailItem
 
   // The letters in the folder, newest first.
-  folder(name as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)
+  list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)
 }
 
 // The packages and synced folders of a test: arrange what the program's
@@ -285,7 +285,7 @@ class FakeShelf {
   setPackageState(id as String, state as "missing" or "current" or "stale")
 
   // Adds a folder this desktop syncs, not paused, and answers it.
-  addShare(name as String, folder as String) as SyncShare
+  createShare(name as String, folder as String) as SyncShare
 
   // Pauses or resumes syncing the folder `id`.
   setSharePaused(id as String, paused as Bool)

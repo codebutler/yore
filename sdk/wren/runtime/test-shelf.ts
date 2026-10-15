@@ -22,7 +22,7 @@ export interface TestShelf {
    *  "stale" (an older one) or "missing". */
   setPackageState(id: string, state: "missing" | "current" | "stale"): void;
   /** Adds a synced folder this desktop started, and answers it. */
-  addShare(name: string, folder: string): SyncShare;
+  createShare(name: string, folder: string): SyncShare;
   /** Pauses or resumes syncing the folder `id`. */
   setSharePaused(id: string, paused: boolean): void;
   /** Puts the catalog and the synced folders back as they started (between
@@ -105,7 +105,7 @@ export function createTestShelf(): TestShelf {
               : "0";
       set(id, { state, installedVersion });
     },
-    addShare(name, folder) {
+    createShare(name, folder) {
       shareSeq += 1;
       const made: SyncShare = {
         id: `share-${shareSeq}`,

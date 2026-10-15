@@ -132,6 +132,7 @@ export interface InlineParagraphGeometry {
 }
 
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
+const IDENTITY_PAINT_TRANSFORM: PaintTransform = Object.freeze([1, 0, 0, 1, 0, 0] as const);
 
 /**
  * Retains one private Yoga realization per semantic identity across patches.
@@ -863,18 +864,20 @@ export class SceneLayout {
           bottom: content.bottom + parentTop,
         };
         const style = styles.get(id)!;
-        const transform = paintTransform(style.paint.transform, rect, (value, axis) =>
-          resolveLayoutLength(
-            value,
-            {
-              ...environment.metrics,
-              containingWidth: rect.width,
-              containingHeight: rect.height,
-              fontSize: style.paint.typography!.size as number,
-            },
-            axis,
-          ),
-        );
+        const transform = style.paint.transform
+          ? paintTransform(style.paint.transform, rect, (value, axis) =>
+              resolveLayoutLength(
+                value,
+                {
+                  ...environment.metrics,
+                  containingWidth: rect.width,
+                  containingHeight: rect.height,
+                  fontSize: style.paint.typography!.size as number,
+                },
+                axis,
+              ),
+            )
+          : IDENTITY_PAINT_TRANSFORM;
         let checkRect: Rect | undefined, textRect: Rect | undefined, textClipRect: Rect | undefined;
         if (node.kind === "checkbox" || node.kind === "radio") {
           checkRect = rect;

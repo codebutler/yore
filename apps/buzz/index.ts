@@ -342,6 +342,14 @@ export function create() {
     onOpenPrefs: () => void openPrefsDialog(),
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenRoom: (slug: string) => void openRoomWindow(slug),
+    onRoomContext: (slug: string, point: { x: number; y: number }) => {
+      openContextMenu(
+        point.x,
+        point.y,
+        new Menu().add(new Menu("Topic").onClick(() => void setRoomTopic(slug))),
+        desktopEnvironment(),
+      );
+    },
     onOpenJoinChat: () => void openJoinDialog(),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
     onWarn: (pubkey: string) => void warnAction(pubkey, buddyWin),
@@ -495,6 +503,23 @@ export function create() {
   }
 
   // ── chat-room windows ────────────────────────────────────────────────────
+  async function setRoomTopic(slug: string): Promise<void> {
+    const roomWindow = await openRoomWindow(slug);
+    const room = store.roomConvo(slug).room;
+    const id = currentIdentity();
+    if (!id || !room?.isOp(id.pubkey)) {
+      await alertDialog("Only the room owner or an op can set the topic.", { parent: roomWindow });
+      return;
+    }
+    const next = await promptDialog("Set room topic:", {
+      parent: roomWindow,
+      title: "Topic",
+      defaultValue: room.topic ?? "",
+      trim: false,
+    });
+    if (next !== null) await room.setTopic(next);
+  }
+
   const roomCallbacksFor = (win: WinHandle) => ({
     onOpenIm: (pubkey: string) => void openImWindow(pubkey),
     onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),

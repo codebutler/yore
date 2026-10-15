@@ -1018,14 +1018,18 @@ export class RichTextSurface {
     return received.current.source;
   }
 
-  async receiveTree(root: RichTextTreeNode): Promise<string> {
+  async receiveTree(root: RichTextTreeNode, adoptEquivalentStructure = false): Promise<string> {
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich tree receipt requires a shared owner port");
     const current = this.sharedSnapshot();
     const received = await this.sharedOwner.apply({
       session: this.sharedOwner.session,
       baseRevision: current.state.revision,
-      command: { type: "receive-tree", root },
+      command: {
+        type: "receive-tree",
+        root,
+        ...(adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
+      },
     });
     if (this.disposed) throw this.retiredError;
     return received.current.source;

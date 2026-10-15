@@ -134,24 +134,65 @@ export function receiveRichDocument(
 }
 
 /** Structural remote admission shares HTML's history and selection rules.
- * Equivalent admitted HTML leaves the current document untouched even when
- * the remote tree differs structurally; callers must negotiate a separate
- * structural revision before adopting that case. A changed document establishes
- * a new remote baseline without an HTML parser pass. */
+ * A peer's explicit structural revision may replace a different tree with the
+ * same HTML projection; an equal admitted tree still preserves local history. */
 export function receiveRichTreeDocument(
   state: RichDocumentState,
   root: RichHtmlNode,
   options: RichDocumentOptions,
+  adoptEquivalentStructure = false,
 ): RichDocumentState {
-  return receiveAdmittedDocument(state, createRichDocumentFromTree(root, options), options);
+  return receiveAdmittedDocument(
+    state,
+    createRichDocumentFromTree(root, options),
+    options,
+    adoptEquivalentStructure,
+  );
+}
+
+function sameRecord(
+  left: Readonly<Record<string, string>> | undefined,
+  right: Readonly<Record<string, string>> | undefined,
+): boolean {
+  const a = left ?? {},
+    b = right ?? {};
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+function sameRichTree(left: RichHtmlNode, right: RichHtmlNode): boolean {
+  if (left === right) return true;
+  if (
+    left.nodeType !== right.nodeType ||
+    left.data !== right.data ||
+    left.tagName !== right.tagName ||
+    left.namespace !== right.namespace ||
+    !sameRecord(left.attributes, right.attributes) ||
+    !sameRecord(left.attributeNamespaces, right.attributeNamespaces) ||
+    left.childNodes.length !== right.childNodes.length
+  )
+    return false;
+  if (Boolean(left.templateContent) !== Boolean(right.templateContent)) return false;
+  if (
+    left.templateContent &&
+    right.templateContent &&
+    !sameRichTree(left.templateContent, right.templateContent)
+  )
+    return false;
+  return left.childNodes.every((child, index) => sameRichTree(child, right.childNodes[index]));
 }
 
 function receiveAdmittedDocument(
   state: RichDocumentState,
   received: RichDocumentState,
   options: RichDocumentOptions,
+  adoptEquivalentStructure = false,
 ): RichDocumentState {
-  if (received.current.html === state.current.html) return state;
+  if (
+    received.current.html === state.current.html &&
+    (!adoptEquivalentStructure || sameRichTree(received.current.root, state.current.root))
+  )
+    return state;
   const length = buildOffsetMap(received.current.root, options.offsets).length;
   return Object.freeze({
     ...received,

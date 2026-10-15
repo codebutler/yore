@@ -188,7 +188,12 @@ export class RichEditingSession {
         if (next !== before) typingFont = Object.freeze({});
         break;
       case "receive-tree":
-        next = receiveRichTreeDocument(before, command.root, this.#options);
+        next = receiveRichTreeDocument(
+          before,
+          command.root,
+          this.#options,
+          command.adoptEquivalentStructure,
+        );
         if (next !== before) typingFont = Object.freeze({});
         break;
       case "read-selection-fragment": {

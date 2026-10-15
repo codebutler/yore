@@ -145,11 +145,7 @@ export function create() {
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
         if (format === "html")
           return toHtmlDocument(entry.path, await surface.checkpointStandaloneHtml());
-        // A plain-data read-only view of the content tree — no DOM node
-        // crosses, so no cast is needed (this call carried an
-        // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
-        // export.ts's seam was typed against it).
-        return toMarkdown(await surface.checkpointNodes());
+        return toMarkdown(await surface.checkpointTree());
       },
     },
     extraMenuItems: (win) => {

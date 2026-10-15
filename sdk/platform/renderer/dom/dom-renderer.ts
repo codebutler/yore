@@ -138,7 +138,6 @@ import {
   applyWindowFrameOwner,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
-  dragBlockedBelow,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -280,15 +279,6 @@ function preserveTerminalSurface(attachment: Attachment): void {
     terminalSurfaceLeases.delete(attachment.id);
     current.surface.dispose();
   });
-}
-
-interface DragTrack {
-  readonly attachment: Attachment;
-  readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
-  readonly startX: number;
-  readonly startY: number;
-  lastX: number;
-  lastY: number;
 }
 
 // Native drag details are deliberately confined to this renderer. The
@@ -701,9 +691,7 @@ class DomTree {
   readonly surfaceRoots = new Set<ShadowRoot>();
   readonly listeners: Array<() => void> = [];
   routingDisposers: Array<() => void> | null = null;
-  readonly drags = new Map<number, DragTrack>();
   readonly genericPointerCaptures = new Map<number, { readonly attachment: Attachment }>();
-  readonly suppressedClicks = new Set<WidgetId>();
   readonly nativeButtonPointers = new Map<
     number,
     { attachment: Attachment; operation: number; ready: boolean }
@@ -829,13 +817,10 @@ function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
       from.genericPointerCaptures.delete(pointerId);
       if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
     }
-    for (const [pointerId, track] of from.drags)
-      if (track.attachment === attachment) from.drags.delete(pointerId);
     for (const [pointerId, pending] of from.nativeButtonPointers)
       if (pending.attachment === attachment) from.nativeButtonPointers.delete(pointerId);
     for (const [pointerId, pending] of from.nativeCheckPointers)
       if (pending.attachment === attachment) from.nativeCheckPointers.delete(pointerId);
-    from.suppressedClicks.delete(attachment.id);
     if (attachment.interactions.resize) {
       from.resizeObserver.unobserve(element);
       tree.resizeObserver.observe(element);
@@ -2204,6 +2189,7 @@ function applyContent(
       }
     }
     if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
+    if ("mediaPlaybackRate" in changes) element.playbackRate = changes.mediaPlaybackRate ?? 1;
     if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)
@@ -3382,12 +3368,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
     if (attachment.element.hasPointerCapture(pointerId))
       attachment.element.releasePointerCapture(pointerId);
   }
-  for (const [pointerId, track] of tree.drags) {
-    if (track.attachment !== attachment) continue;
-    tree.drags.delete(pointerId);
-    if (attachment.element.hasPointerCapture(pointerId))
-      attachment.element.releasePointerCapture(pointerId);
-  }
   for (const [pointerId, pending] of tree.nativeButtonPointers) {
     if (pending.attachment === attachment) tree.nativeButtonPointers.delete(pointerId);
   }
@@ -3540,10 +3520,10 @@ function richTextCommand(
           value: surface.checkpointHtml(action.standalone),
         },
       };
-    case "checkpoint-nodes":
+    case "checkpoint-tree":
       return {
         type: "rich-text",
-        result: { type: "nodes-task", value: surface.checkpointNodes() },
+        result: { type: "tree-task", value: surface.checkpointTree() },
       };
     case "read-html":
       return {
@@ -3562,6 +3542,11 @@ function richTextCommand(
       return {
         type: "rich-text",
         result: { type: "string-task", value: surface.loadHtml(action.html) },
+      };
+    case "load-tree":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.loadTree(action.root) },
       };
     case "history-action":
       return {
@@ -3584,7 +3569,7 @@ function richTextCommand(
     case "read-document": {
       return {
         type: "rich-text",
-        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+        result: { type: "document", value: readRichDocument(surface.getTree().childNodes) },
       };
     }
     case "read-offset-text":
@@ -3601,11 +3586,6 @@ function richTextCommand(
       return {
         type: "rich-text",
         result: { type: "number", value: surface.length() },
-      };
-    case "read-nodes":
-      return {
-        type: "rich-text",
-        result: { type: "nodes", value: surface.getNodes() },
       };
     case "read-selection":
       return {
@@ -3847,9 +3827,7 @@ function interactionAttachment(
     const candidate = tree.attachments.get(id);
     if (candidate?.interactions[interaction]) return candidate;
   }
-  return interaction === "drag" || interaction === "pointer"
-    ? desktopBackgroundAttachment(tree, event)
-    : null;
+  return null;
 }
 
 function desktopBackgroundAttachment(tree: DomTree, event: Event): Attachment | null {
@@ -3995,14 +3973,6 @@ function installEventRouting(
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
     const retainedPath = retainedEventPath(tree, event);
-    for (const value of event.composedPath()) {
-      if (!(value instanceof Element)) continue;
-      const id = tree.elements.get(value);
-      if (id === undefined || !tree.suppressedClicks.delete(id)) continue;
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
     // A link in styled text (dom-styled-text.ts) is never a navigation: it
     // reports the owning widget's link event, handled or not.
     const runLink = event
@@ -4520,7 +4490,12 @@ function installEventRouting(
     (phase: "down" | "move" | "up" | "cancel" | "enter" | "leave") =>
     (nativeEvent: Event): void => {
       const event = nativeEvent as PointerEvent;
-      const target = eventAttachment(tree, event);
+      // Under the html-in-canvas compositor the desktop host lets pointers
+      // through, so a press on the bare desktop targets the wallpaper behind
+      // it. That press is still the desktop's (its rubber band starts there).
+      const target =
+        eventAttachment(tree, event) ??
+        (phase === "enter" || phase === "leave" ? null : desktopBackgroundAttachment(tree, event));
       const retainedPath = retainedEventPath(tree, event);
       if (target) {
         let nativeButtonOperation: number | undefined;
@@ -4701,98 +4676,6 @@ function installEventRouting(
             !tree.inputs.userInteractionEligible(pressTarget.id, retainedPath)
           )
             event.preventDefault();
-        }
-      }
-
-      if (phase === "down") {
-        const dragTarget = interactionAttachment(tree, event, "drag");
-        if (dragTarget && !dragBlockedBelow(event.composedPath(), dragTarget.element)) {
-          const track: DragTrack = {
-            attachment: dragTarget,
-            pointerType: pointerType(event.pointerType),
-            startX: event.clientX,
-            startY: event.clientY,
-            lastX: event.clientX,
-            lastY: event.clientY,
-          };
-          tree.drags.set(event.pointerId, track);
-          // Synthetic contract events do not represent an active native pointer
-          // and browsers reject capture for them. Real pointer drags capture so
-          // routing continues after the pointer leaves a narrow source row.
-          try {
-            dragTarget.element.setPointerCapture(event.pointerId);
-          } catch {
-            // The drag still routes while the pointer remains inside the root.
-          }
-          respond(
-            event,
-            tree.events({
-              type: "drag",
-              id: dragTarget.id,
-              phase: "start",
-              pointerId: event.pointerId,
-              pointerType: track.pointerType,
-              startX: track.startX,
-              startY: track.startY,
-              clientX: event.clientX,
-              clientY: event.clientY,
-              deltaX: 0,
-              deltaY: 0,
-              stepX: 0,
-              stepY: 0,
-              bounds: rect(dragTarget.element),
-              modifiers: modifiers(event),
-            }),
-          );
-        }
-      } else {
-        const track = tree.drags.get(event.pointerId);
-        if (track) {
-          const dragPhase =
-            phase === "move"
-              ? "move"
-              : phase === "cancel"
-                ? "cancel"
-                : phase === "up"
-                  ? "end"
-                  : null;
-          if (dragPhase) {
-            respond(
-              event,
-              tree.events({
-                type: "drag",
-                id: track.attachment.id,
-                phase: dragPhase,
-                pointerId: event.pointerId,
-                pointerType: track.pointerType,
-                startX: track.startX,
-                startY: track.startY,
-                clientX: event.clientX,
-                clientY: event.clientY,
-                deltaX: event.clientX - track.startX,
-                deltaY: event.clientY - track.startY,
-                stepX: event.clientX - track.lastX,
-                stepY: event.clientY - track.lastY,
-                bounds: rect(track.attachment.element),
-                modifiers: modifiers(event),
-              }),
-            );
-            track.lastX = event.clientX;
-            track.lastY = event.clientY;
-            if (dragPhase !== "move") {
-              if (
-                dragPhase === "end" &&
-                Math.hypot(event.clientX - track.startX, event.clientY - track.startY) >= 4
-              ) {
-                tree.suppressedClicks.add(track.attachment.id);
-                setTimeout(() => tree.suppressedClicks.delete(track.attachment.id), 0);
-              }
-              if (track.attachment.element.hasPointerCapture(event.pointerId)) {
-                track.attachment.element.releasePointerCapture(event.pointerId);
-              }
-              tree.drags.delete(event.pointerId);
-            }
-          }
         }
       }
     };
@@ -5148,56 +5031,6 @@ export class DomWidgetRenderer
       try {
         if (owner.element.hasPointerCapture(pointerId))
           owner.element.releasePointerCapture(pointerId);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    for (const [pointerId, track] of new Map(tree.drags)) {
-      if (!current()) break;
-      if (!withinScope(track.attachment.element)) continue;
-      try {
-        tree.events({
-          type: "drag",
-          id: track.attachment.id,
-          phase: "cancel",
-          pointerId,
-          pointerType: track.pointerType,
-          startX: track.startX,
-          startY: track.startY,
-          clientX: track.lastX,
-          clientY: track.lastY,
-          deltaX: track.lastX - track.startX,
-          deltaY: track.lastY - track.startY,
-          stepX: 0,
-          stepY: 0,
-          bounds: rect(track.attachment.element),
-          modifiers: { alt: false, ctrl: false, meta: false, shift: false },
-        });
-      } catch (error) {
-        failures.push(error);
-        if (current() && tree.drags.get(pointerId) === track) {
-          tree.drags.delete(pointerId);
-          try {
-            if (
-              !tree.genericPointerCaptures.has(pointerId) &&
-              track.attachment.element.hasPointerCapture(pointerId)
-            )
-              track.attachment.element.releasePointerCapture(pointerId);
-          } catch (cleanupError) {
-            failures.push(cleanupError);
-          }
-        }
-        continue;
-      }
-      if (!current()) break;
-      if (tree.drags.get(pointerId) !== track) continue;
-      tree.drags.delete(pointerId);
-      try {
-        if (
-          !tree.genericPointerCaptures.has(pointerId) &&
-          track.attachment.element.hasPointerCapture(pointerId)
-        )
-          track.attachment.element.releasePointerCapture(pointerId);
       } catch (error) {
         failures.push(error);
       }
@@ -5999,27 +5832,6 @@ export function cancelDomDesktopPointers(): void {
       if (record.attachment.element.hasPointerCapture(id))
         record.attachment.element.releasePointerCapture(id);
     }
-    for (const [pointerId, track] of Array.from(tree.drags)) {
-      tree.drags.delete(pointerId);
-      if (track.attachment.element.hasPointerCapture(pointerId))
-        track.attachment.element.releasePointerCapture(pointerId);
-      tree.events({
-        type: "drag",
-        id: track.attachment.id,
-        phase: "cancel",
-        pointerId,
-        pointerType: track.pointerType,
-        startX: track.startX,
-        startY: track.startY,
-        clientX: track.lastX,
-        clientY: track.lastY,
-        deltaX: track.lastX - track.startX,
-        deltaY: track.lastY - track.startY,
-        stepX: 0,
-        stepY: 0,
-        bounds: rect(track.attachment.element),
-        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-      });
-    }
+    tree.inputs.cancelPointerGestures(null);
   }
 }

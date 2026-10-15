@@ -419,7 +419,7 @@ gpu(
       const browser = (await import("../../docs/repros/page-exports.browser.json")).default;
       const { toMarkdown } = await import("../../apps/page/export.ts");
       const { toRichTextBlocks } = await import("../../sdk/gui/internal/document-blocks.ts");
-      expect(toMarkdown(await page.surface.checkpointNodes())).toBe(browser.markdown);
+      expect(toMarkdown(await page.surface.checkpointTree())).toBe(browser.markdown);
       expect(
         JSON.parse(JSON.stringify(toRichTextBlocks(page.surface.getDocument().blocks))),
       ).toEqual(browser.blocks);

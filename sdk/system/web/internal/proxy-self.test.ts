@@ -8,10 +8,12 @@ import {
   setNetWebForTests,
   setSelfKeyForTests,
   setDocumentRendererForTests,
+  setAppLinkHandlerForTests,
 } from "./proxy.ts";
 import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
+import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
@@ -74,6 +76,7 @@ let fetched: { pubkey: string; path: string }[] = [];
 let servers: { hostname: string; pubkey: string }[] = [];
 
 beforeEach(() => {
+  setAppLinkHandlerForTests(null);
   setDocumentRendererForTests((html) => html);
   fetched = [];
   servers = [{ hostname: "MyPC", pubkey: MY_KEY }];
@@ -95,6 +98,52 @@ beforeEach(() => {
       return servers;
     },
   });
+});
+
+test("app-scheme links dispatch without replacing the peer page", async () => {
+  const opened: string[] = [];
+  setAppLinkHandlerForTests(async (url) => {
+    opened.push(url);
+  });
+  const target = "mail:compose?to=someone";
+  const { conn, out } = connFor(
+    `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+    MY_V6,
+  );
+  await handleConnection(conn);
+  expect(opened).toEqual([target]);
+  expect(out()).toContain("204 No Content");
+  expect(out()).not.toContain("location:");
+  expect(fetched).toHaveLength(0);
+});
+
+test("local pages can dispatch app links through the same gateway", async () => {
+  const table = getProxyTable();
+  const previous = table.get(80);
+  table.set(80, {
+    appId: "surf",
+    identity: "yore",
+    port: 80,
+    protocol: "tcp",
+    dnsZone: "yore.internal",
+    thunk: async () => {
+      throw new Error("unused in this test");
+    },
+  });
+  const opened: string[] = [];
+  setAppLinkHandlerForTests(async (url) => {
+    opened.push(url);
+  });
+  const target = "unknownapp:thing";
+  const { conn, out } = connFor(
+    `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: local.yore.internal\r\n\r\n`,
+    "10.0.2.1",
+  );
+  await handleConnection(conn);
+  expect(opened).toEqual([target]);
+  expect(out()).toContain("204 No Content");
+  if (previous) table.set(80, previous);
+  else table.delete(80);
 });
 
 afterEach(() => {

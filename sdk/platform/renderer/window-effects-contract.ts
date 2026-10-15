@@ -37,6 +37,9 @@ export interface WindowEffectsHost {
     onFrame: (progress: number) => void,
   ) => Promise<boolean>;
   readonly hostsEnabled: () => boolean;
+  /** Capture live window content before a close action can tear down its program.
+   * The returned release discards an unused capture when close is refused. */
+  readonly prepareCloseCapture?: (members: readonly WidgetId[]) => Promise<() => void>;
   readonly flip: (
     windows: readonly WidgetId[],
     target: WindowEffectRect,

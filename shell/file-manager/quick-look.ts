@@ -45,6 +45,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/dom/base-styles.ts";
+import { documentPreview } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -513,16 +514,20 @@ function renderNoPreview(tk: Engine) {
 async function renderDoc(entry: QlEntry, tk: Engine) {
   const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
-  const body = rec?.body || "";
+  const body = typeof rec?.body === "string" ? rec.body : "";
   const wrap = new Box().flexCol().gap(8);
   wrap.child(buildMetaLine(tk, formatSize(byteSize(body))));
-  if (!body.trim()) {
+  const preview = documentPreview(entry.type, body);
+  if (preview === null) {
+    wrap.child(buildEmptyBox(tk, "Preview unavailable"));
+    return wrap;
+  }
+  if (!preview.trim()) {
     wrap.child(buildEmptyBox(tk, "(empty document)"));
   } else {
-    // Plain-text preview. Notes is a textarea app — no rich content —
-    // so textContent + pre-wrap matches what the user sees inside the
-    // editor.
-    wrap.child(buildDocBox(tk, body));
+    // Notes remain plain text. Page reads either historical HTML or a
+    // versioned tree through the shared document admission policy.
+    wrap.child(buildDocBox(tk, preview));
   }
   return wrap;
 }

@@ -67,6 +67,7 @@ if (import.meta.main && process.argv[2] === "driver") {
     library: library!,
     profile,
     bootUser: "Export Test",
+    rtcLibrary: join(profile, "missing-rtc.dylib"),
     trace: (record) => {
       if (process.env.YORE_NATIVE_FILE_DRAG_TRACE && record.kind === "input-received")
         console.error("INPUT", record);

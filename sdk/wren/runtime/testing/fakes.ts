@@ -33,7 +33,7 @@ import { HttpResponse } from "../../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../../gui/printer.ts";
 import { createTestRoomHub, type TestRoomHub } from "../test-rooms.ts";
 import { createTestMailbox, type TestMailbox } from "../test-mail.ts";
-import { createTestNostr } from "../test-nostr.ts";
+import { createTestNostrNetwork, type TestNostr } from "../test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
@@ -155,6 +155,9 @@ export interface FakeTimerHost {
    *  what it started: its result (nonzero when a block it ran failed) and
    *  the program's error text for it. */
   fire(timer: FakeTimer): Promise<FakeTimerFiring>;
+  /** Settle what a fake started in the program (a Mail.watch block, a
+   *  Sharing change's): how it went, as `fire` reports a timer's. */
+  settled(): Promise<FakeTimerFiring>;
 }
 
 /** How one firing of a timer went. */
@@ -206,6 +209,18 @@ export interface FakeOptions {
   readonly strictHttp?: boolean;
 }
 
+/** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
+ *  and Sync, and Sharing. */
+export interface FakeHubs {
+  readonly network: TestRoomHub;
+  readonly mailbox: TestMailbox;
+  readonly nostr: TestNostr;
+  readonly chat: TestChatHub;
+  readonly sessions: TestSessionHub;
+  readonly shelf: TestShelf;
+  readonly sharing: TestSharing;
+}
+
 /** What `Fake.*` in a Wren test reads (FakeSet), and what the runner and
  *  the program host use besides. */
 export interface Fakes extends FakeSet {
@@ -220,8 +235,12 @@ export interface Fakes extends FakeSet {
   readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
   readonly printer: { pages(): readonly PrintedDocument[] };
   readonly timers: FakeTimerTable;
-  /** Fresh state, same bindings (between tests). The network, mail, chat,
-   *  session, shelf and sharing hubs are the caller's and are left alone. */
+  /** The networked services' fakes the bindings run on: the caller's when
+   *  given (FakeOptions), else made here. */
+  readonly hubs: FakeHubs;
+  /** Fresh state, same bindings (between tests). The network, mail, Nostr,
+   *  chat, session, shelf and sharing fakes made here are emptied too; one
+   *  the caller passed in is the caller's and is left alone. */
   reset(): void;
 }
 
@@ -231,6 +250,24 @@ const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
  *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
 export function createFakes(opts: FakeOptions = {}): Fakes {
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+
+  // ── The networked services ───────────────────────────────────────────────
+  // Kept, so a test can drive them and `reset` can empty them: the ones made
+  // here are this object's, a caller's are the caller's.
+  const owned: { reset(): void }[] = [];
+  const own = <T extends { reset(): void }>(given: T | undefined, make: () => T): T => {
+    if (given) return given;
+    const made = make();
+    owned.push(made);
+    return made;
+  };
+  const network = own(opts.network?.hub, createTestRoomHub);
+  const mailbox = own(opts.mailbox, () => createTestMailbox(card));
+  const nostr = own(undefined, () => createTestNostrNetwork(card.pubkey));
+  const chat = own(opts.chat, createTestChatHub);
+  const sessions = own(opts.sessions, createTestSessionHub);
+  const shelf = own(opts.shelf, createTestShelf);
+  const sharing = own(opts.sharing, () => createTestSharing());
 
   // ── Clock and timers ─────────────────────────────────────────────────────
   let nowMs = startInstant();
@@ -246,6 +283,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
       return { result: 0, error: "" };
     },
+    settled: async () => ({ result: 0, error: "" }),
   };
   const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
 
@@ -303,6 +341,16 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       for (let i = timerList.length - 1; i >= 0; i--)
         if (hostOf.get(timerList[i]!) === host) timerList.splice(i, 1);
     },
+  };
+
+  /** After a fake told the program something (a letter, a share): wait
+   *  until every attached program has handled it, and fail as `advance`
+   *  does when its code failed. */
+  const settle = async (what: string) => {
+    for (const host of timerHosts.slice()) {
+      const { result, error } = await host.settled();
+      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
+    }
   };
 
   const clock: FakeClock = {
@@ -552,19 +600,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
     }),
-    (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
-    (opts.mailbox ?? createTestMailbox(card)).binding,
-    createTestNostr(card.pubkey),
-    (opts.chat ?? createTestChatHub()).user({
-      pubkey: card.pubkey,
-      screenName: card.screenName,
-    }),
-    (opts.sessions ?? createTestSessionHub()).user({
-      pubkey: card.pubkey,
-      screenName: card.screenName,
-    }),
-    ...(opts.shelf ?? createTestShelf()).bindings,
-    (opts.sharing ?? createTestSharing()).binding,
+    network.peer(opts.network?.peer ?? "me"),
+    mailbox.binding,
+    nostr.binding,
+    chat.user({ pubkey: card.pubkey, screenName: card.screenName }),
+    sessions.user({ pubkey: card.pubkey, screenName: card.screenName }),
+    ...shelf.bindings,
+    sharing.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {
       me: () => card,
@@ -611,6 +653,48 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     timers,
+    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
+    mail: {
+      async receive(letter) {
+        // A script's record carries null for a field it left out.
+        const fields: Record<string, string> = {};
+        for (const [k, v] of Object.entries(letter)) if (v != null) fields[k] = v;
+        const item = mailbox.receive(fields);
+        await settle("Fake.mail.receive");
+        return item;
+      },
+      list: (folder) => mailbox.folders.get(folder) ?? [],
+    },
+    shelf: {
+      packages: () => shelf.packages,
+      shares: () => shelf.shares,
+      addPackage: (id, title) => shelf.addPackage(id, title),
+      setPackageState: (id, state) => shelf.setPackageState(id, state),
+      createShare: (name, folder) => shelf.createShare(name, folder),
+      setSharePaused: (id, paused) => shelf.setSharePaused(id, paused),
+    },
+    sharing: {
+      computerName: () => sharing.name,
+      setComputerName(name) {
+        if (!sharing.rename(name))
+          throw new Error("Fake.sharing.setComputerName: the name is empty.");
+      },
+      fileSharing: () => sharing.fileSharing.get(),
+      async setFileSharing(on) {
+        sharing.fileSharing.set(on);
+        await settle("Fake.sharing.setFileSharing");
+      },
+      sharedFolders: () => sharing.sharedFolders.get(),
+      async shareFolder(path) {
+        if (sharing.shareFolder(path) === "reserved")
+          throw new Error(`Fake.sharing.shareFolder: ${path} cannot be shared.`);
+        await settle("Fake.sharing.shareFolder");
+      },
+      async unshareFolder(path) {
+        sharing.unshareFolder(path);
+        await settle("Fake.sharing.unshareFolder");
+      },
+    },
     reset() {
       nowMs = startInstant();
       randomSeed = DEFAULT_RANDOM_SEED;
@@ -630,6 +714,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      for (const hub of owned) hub.reset();
     },
   };
 }

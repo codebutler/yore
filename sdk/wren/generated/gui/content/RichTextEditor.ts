@@ -12,10 +12,10 @@ import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
 import { RichTextEmbedInfo } from "./RichTextEmbedInfo.ts";
 import { RichTextFormatState } from "./RichTextFormatState.ts";
 import { RichTextHistory } from "./RichTextHistory.ts";
-import { RichTextHtmlNode } from "./RichTextHtmlNode.ts";
 import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextLinkInfo } from "./RichTextLinkInfo.ts";
 import { RichTextSelection } from "./RichTextSelection.ts";
+import { RichTextTreeNode } from "./RichTextTreeNode.ts";
 import { StyledDocument } from "../styled-document/StyledDocument.ts";
 import { ThemeColor } from "../toolkit/ThemeColor.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -24,7 +24,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
   module: "gui/content",
   wire: "gui/content.RichTextEditor",
   description:
-    "A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.",
+    "A word processor's page: styled text with headings, lists, links, colours and floating embeds, shared as HTML with existing peers. Formatting commands act on the selection. The browser's editing surface stays in the renderer.",
   docs: '```wren\nimport "gui/content" for RichTextEditor\nvar page = RichTextEditor.new("word-processor")\npage.onSelectionChange {|e| System.print(e == null ? "none" : e.from) }\n```',
   extends: Widget,
   constructors: {
@@ -45,15 +45,15 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       t.string,
       "Await the accepted export snapshot, resolving live theme colors in the host.",
     ),
-    checkpointNodes: method(
+    checkpointTree: method(
       {},
-      t.list(t.value(RichTextHtmlNode)),
-      "Await a plain-data tree snapshot for structured export.",
+      t.value(RichTextTreeNode),
+      "Capture the accepted shared document tree for renderer-neutral export.",
     ),
     getHtml: method(
       {},
       t.string,
-      "The content as HTML (Page's file format; theme colours stay theme colours).",
+      "The content as HTML for collaboration; theme colours stay theme colours.",
     ),
     getStandaloneHtml: method(
       {},
@@ -83,7 +83,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     setHtml: method(
       { html: t.string },
       t.void,
-      "Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
+      "Replaces the content with HTML. Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
       { fluent: true },
     ),
     getDocument: method(
@@ -102,11 +102,6 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.num,
       "How many characters the text has (the positions a range counts in).",
-    ),
-    getNodes: method(
-      {},
-      t.list(t.value(RichTextHtmlNode)),
-      "The content's HTML as a tree of nodes (for an exporter that walks it).",
     ),
     selection: method(
       {},

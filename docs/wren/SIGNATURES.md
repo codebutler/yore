@@ -241,25 +241,24 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 
 ## RichTextEditor (class is Widget, import "gui/content")
 
-A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
+A word processor's page: styled text with headings, lists, links, colours and floating embeds, shared as HTML with existing peers. Formatting commands act on the selection. The browser's editing surface stays in the renderer.
 
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
-- `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
-- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
+- `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
+- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML for collaboration; theme colours stay theme colours.
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
 - `receiveHtml(_)` → `gui/content.RichTextEditor.receiveHtml` — `receiveHtml(html as String) as String`. Await remote document admission without resetting an equivalent baseline.
 - `historyAction(_)` → `gui/content.RichTextEditor.historyAction` — `historyAction(action as "undo" or "redo") as String`. Undo or redo one accepted edit and await its presentation.
 - `history()` → `gui/content.RichTextEditor.history` — `history() as RichTextHistory or Null`. Null identifies the legacy browser owner, which does not expose its stack.
-- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html as String)`. Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
+- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html as String)`. Replaces the content with HTML. Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
 - `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() as StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
 - `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document as StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
 - `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() as String`. The content's text, without formatting.
 - `length()` → `gui/content.RichTextEditor.length` — `length() as Num`. How many characters the text has (the positions a range counts in).
-- `getNodes()` → `gui/content.RichTextEditor.getNodes` — `getNodes() as List(of RichTextHtmlNode)`. The content's HTML as a tree of nodes (for an exporter that walks it).
 - `selection()` → `gui/content.RichTextEditor.selection` — `selection() as RichTextSelection or Null`. The selection now, or null when the editor has none.
 - `select(_)` → `gui/content.RichTextEditor.select` — `select(selection as RichTextRange)`. Selects a range of the text.
 - `selectedText()` → `gui/content.RichTextEditor.selectedText` — `selectedText() as String`. The selected text.
@@ -323,6 +322,7 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 - `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
 - `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
 - `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+- `onDownload(_)` → `gui/content.MediaControls.onDownload` — `onDownload(fn as Fn(MediaControlsDownloadEvent))`. Offers a save action for the current media. The app supplies file policy.
 
 ## MediaPlayer (class is Widget, import "gui/content")
 
@@ -332,6 +332,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
 - `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
 - `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
+- `playbackRate` (Wren) — `playbackRate as Num`. Playback speed, from one quarter to four times normal.
+- `playbackRate=(_)` (Wren) — `playbackRate=(value as Num)`. Playback speed, from one quarter to four times normal.
 - `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
 - `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
@@ -340,6 +342,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
 - `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
 - `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.
+- `playbackRate(_)` → `gui/content.MediaPlayer.playbackRate` — `playbackRate(value as Num)`. Playback speed, from one quarter to four times normal.
+- `getPlaybackRate()` → `gui/content.MediaPlayer.getPlaybackRate` — `getPlaybackRate() as Num`. Current playback speed; reactive when read inside an effect.
 - `muted(_)` → `gui/content.MediaPlayer.muted` — `muted(value as Bool)`. Silence playback without changing its volume.
 - `isMuted()` → `gui/content.MediaPlayer.isMuted` — `isMuted() as Bool`. Whether playback is muted; reactive when read inside an effect.
 - `load(_)` → `gui/content.MediaPlayer.load` — `load(url as String)`. Loads an address (the same as `source`), finishing once it is set.
@@ -497,18 +501,18 @@ One line of a console's transcript.
 - `link` — `link as String or Null`. An app-defined target (an error's source line, say). A linked entry is clickable, and `onLinkActivate` reports the entry back.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## RichTextHtmlNode (value, import "gui/content")
+## RichTextTreeNode (value, import "gui/content")
 
-One node of the content's HTML, as plain data (`getNodes`).
+Admitted document tree shared by editing workers and host projections. HTML source is parsed/sanitized at ingress; a host realizes these nodes directly rather than re-importing their serialized markup.
 
-- `nodeType` — `nodeType as Num`. The node's kind: 1 an element, 3 text.
-- `nodeValue` — `nodeValue as String or Null`. A text node's text (null for an element).
-- `tagName` — `tagName as String`. An element's tag (`P`, `STRONG`…).
-- `textContent` — `textContent as String`. All the text inside it.
-- `childNodes` — `childNodes as List(of RichTextHtmlNode)`. Its children, text nodes included.
-- `children` — `children as List(of RichTextHtmlNode)`. Its element children.
-- `attrs` — `attrs as Map(of String, String)`. Its attributes, by name.
-- `outerHTML` — `outerHTML as String`. Its HTML, itself included.
+- `namespace` — `namespace as String or Null`. The element's namespace URI, or null for text and document fragments.
+- `attributes` — `attributes as Map(of String, String)`. Element attributes by qualified name.
+- `childNodes` — `childNodes as List(of RichTextTreeNode)`. Child nodes in document order, including text nodes.
+- `attributeNamespaces` — `attributeNamespaces as Map(of String, String) or Null`. Namespace URI for each namespaced attribute.
+- `templateContent` — `templateContent as RichTextTreeNode or Null`. The content of an HTML template element, when present.
+- `nodeType` — `nodeType as Num`. 1 = element, 3 = text. Anything else is skipped (comments, etc.).
+- `data` — `data as String or Null`. Text nodes only — the character data.
+- `tagName` — `tagName as String or Null`. Elements only — UPPERCASE for HTML elements, as the DOM reports it.
 
 ## RichTextHistory (value, import "gui/content")
 
@@ -863,6 +867,12 @@ What a WebView's Load event carries.
 What a WebView's Message event carries.
 
 - `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## MediaControlsDownloadEvent (value, import "gui/content")
+
+What a MediaControls's Download event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaPlayerLoadedEvent (value, import "gui/content")
@@ -5212,8 +5222,8 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `getScene()` → `gui/vector.VectorCanvas.getScene` — `getScene() as VectorCanvasState`. The scene showing.
 - `measureNode(_)` → `gui/vector.VectorCanvas.measureNode` — `measureNode(key as String) as VectorCanvasBounds or Null`. Where the shape with this key is drawn, in scene units (null: no such shape, or not shown).
 - `exportSvg()` → `gui/vector.VectorCanvas.exportSvg` — `exportSvg() as String`. The artwork as an SVG document (theme colours written as they paint now).
-- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
-- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
+- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
@@ -6954,9 +6964,12 @@ Something standing on the desktop, in pixels from its top-left corner.
 
 The pointer on the desktop, as Screen.onPointer reports it.
 
-- `phase` — `phase as "down" or "up" or "move"`. It went down, moved, or came up.
+- `phase` — `phase as "down" or "move" or "up" or "cancel" or "click" or "leave"`. It went down, moved, came up, clicked, left the desktop, or was cancelled.
 - `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
 - `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `pointerId` — `pointerId as Num`. Stable pointer identity during one gesture.
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. The physical pointer family, if the host reports it.
+- `detail` — `detail as Num`. The host's click count for this transition, or 0 if unavailable.
 - `x` — `x as Num`. Where it is, in pixels from the desktop's left.
 - `y` — `y as Num`. Where it is, in pixels from the desktop's top.
 - `overChrome` — `overChrome as Bool`. Over a window, the taskbar or an icon (what `obstacles` lists) rather than the bare desktop.
@@ -7330,6 +7343,9 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static clipboard` → `system/testing.Fake.clipboard` — `clipboard as FakeClipboard (read-only)`. The test's clipboard.
 - `static audio` → `system/testing.Fake.audio` — `audio as FakeAudio (read-only)`. The test's speakers: the tones the program played.
 - `static printer` → `system/testing.Fake.printer` — `printer as FakePrinter (read-only)`. The test's printer: what the program printed.
+- `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
+- `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
+- `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
 ## FakeFiles (class, import "system/testing")
@@ -7383,6 +7399,37 @@ The printer of a test: what the program printed.
 
 - `pages` → `system/testing.FakePrinter.pages` — `pages as Int (read-only)`. How many pages the program printed, every document's together.
 - `text` → `system/testing.FakePrinter.text` — `text as String (read-only)`. Every line the program printed, in order, one per line.
+
+## FakeMail (class, import "system/testing")
+
+The mailbox of a test: deliver letters to the program, and read every folder.
+
+- `sent` → `system/testing.FakeMail.sent` — `sent as List(of MailItem) (read-only)`. The letters the program sent, newest first (its Sent folder).
+- `receive(_)` → `system/testing.FakeMail.receive` — `receive(letter as IncomingLetter) as MailItem`. Delivers a letter to the Inbox, tells every Mail.watch, waits until the program has handled it, and answers it.
+- `list(_)` → `system/testing.FakeMail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The letters in the folder, newest first.
+
+## FakeShelf (class, import "system/testing")
+
+The packages and synced folders of a test: arrange what the program's Packages and Sync see, and read what it changed.
+
+- `packages` → `system/testing.FakeShelf.packages` — `packages as List(of PackageInfo) (read-only)`. Every package the catalog offers, with whether it is installed.
+- `shares` → `system/testing.FakeShelf.shares` — `shares as List(of SyncShare) (read-only)`. Every synced folder.
+- `addPackage(_,_)` → `system/testing.FakeShelf.addPackage` — `addPackage(id as String, title as String)`. Adds a package to the catalog, not installed, at version "1"; aborts when the id is offered already.
+- `setPackageState(_,_)` → `system/testing.FakeShelf.setPackageState` — `setPackageState(id as String, state as "missing" or "current" or "stale")`. Sets whether the package is installed: "current" (its version), "stale" (an older one; an update is available) or "missing".
+- `createShare(_,_)` → `system/testing.FakeShelf.createShare` — `createShare(name as String, folder as String) as SyncShare`. Adds a folder this desktop syncs, not paused, and answers it.
+- `setSharePaused(_,_)` → `system/testing.FakeShelf.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the folder `id`.
+
+## FakeSharing (class, import "system/testing")
+
+What a test's desktop shares with its neighbors: arrange it, and read what the program changed.
+
+- `computerName` → `system/testing.FakeSharing.computerName` — `computerName as String (read-only)`. The name neighbors see this desktop by.
+- `fileSharing` → `system/testing.FakeSharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see the shared folders.
+- `sharedFolders` → `system/testing.FakeSharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders the desktop shares, in the order they were shared.
+- `setComputerName(_)` → `system/testing.FakeSharing.setComputerName` — `setComputerName(name as String)`. Renames the desktop (trimmed); aborts when the name is empty.
+- `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
+- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+- `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
 
 ## FakeRandom (class, import "system/testing")
 

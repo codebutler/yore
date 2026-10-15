@@ -102,7 +102,6 @@ export type {
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
-  RichTextHtmlNode,
   RichTextInputSample,
   RichTextLinkInfo,
   RichTextPasteSample,
@@ -116,4 +115,5 @@ export { RichTextFailure } from "./internal/rich-text-failure.ts";
 export type {
   RichTextHistory,
   RichTextHistoryStep,
+  RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";

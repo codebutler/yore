@@ -76,10 +76,12 @@ export interface GeckoContextMenuRequest {
 
 export type GeckoPickerRequest =
   | { readonly kind: "color"; readonly title?: string; readonly value: string }
+  | { readonly kind: "folder-confirm"; readonly name: string }
   | {
       readonly kind: "file";
       readonly title?: string;
       readonly multiple: boolean;
+      readonly directory?: boolean;
       readonly accept?: string;
       readonly filters?: readonly { readonly title: string; readonly pattern: string }[];
       readonly filterIndex?: number;
@@ -97,15 +99,32 @@ export type GeckoPickerRequest =
 
 export type GeckoPickerReply =
   | null
+  | { readonly confirmed: true }
   | { readonly value: string }
   | {
       readonly files: readonly {
         readonly name: string;
         readonly type: string;
         readonly lastModified: number;
-        readonly base64: string;
+        readonly source: Blob | GeckoPickerReadSource;
       }[];
+    }
+  | {
+      readonly directory: {
+        readonly name: string;
+        readonly files: readonly {
+          readonly path: string;
+          readonly source: Blob | GeckoPickerReadSource;
+        }[];
+      };
     };
+
+/** A mounted file source may read ranges without materializing its payload. */
+export interface GeckoPickerReadSource {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
 
 export interface GeckoSaveRequest {
   readonly name: string;

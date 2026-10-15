@@ -1,27 +1,30 @@
-// Retained Buzz Console view. Script output and interactive Wren share the
-// toolkit Console's selectable transcript, copy menu, history and prompt.
+// Retained Buzz Console view: one VM at a time, with a resizable VM list,
+// inspector, and interactive transcript.
 
 import {
   Box,
   Console,
-  Select,
+  SplitView,
   StatusBar,
   Text,
-  foregroundColor,
+  Tree,
   windowColor,
+  type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
+import type { WrenDebugVariable } from "../../../sdk/wren/index.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ConsoleViewHandle {
   root: Window;
+  prompt: Console;
   append(text: string, kind: ConsoleEntryKind): void;
   clear(): void;
   setStats(text: string): void;
   continuation(value: boolean): void;
   focusPrompt(): void;
   setScripts(names: string[], selected: string | null): void;
-  setInspector(lines: string[]): void;
+  setInspector(globals: WrenDebugVariable[] | string): void;
   dispose(): void;
 }
 
@@ -31,55 +34,55 @@ export function buildConsoleView(
   onSelect: (name: string) => void = () => {},
 ): ConsoleViewHandle {
   return mountView(window, () => {
-    const picker = new Select()
+    const vms = new Tree()
+      .ariaLabel("Virtual machines")
       .grow()
-      .minW(120)
-      .onChange((value) => {
-        if (value) onSelect(value);
-      });
-    const pickerRow = new Box()
-      .flexRow()
-      .items("center")
-      .gap(8)
-      .padX(8)
-      .padY(5)
-      .children([new Text("All script output").grow(), new Text("Run in VM"), picker]);
+      .minH(0)
+      .onSelect((id) => onSelect(id));
+    const vmPane = new Box()
+      .flexCol()
+      .minW(0)
+      .minH(0)
+      .children([new Text("VMs").style("section").p(8), vms]);
+    const inspector = new Tree().ariaLabel("VM inspector").grow().minH(0);
+    const note = new Text("No VM selected.").p(8);
+    const inspectorPane = new Box()
+      .flexCol()
+      .minW(0)
+      .minH(0)
+      .children([new Text("VM inspector").style("section").p(8), note, inspector]);
     const transcript = new Console({
-      prompt: { placeholder: "Run Wren in Buzz…", language: "wren" },
+      prompt: { placeholder: "Run Wren in this VM…", language: "wren" },
       maxScrollback: 1000,
     })
       .grow()
       .minH(0)
       .onSubmit(({ line }) => onSubmit(line));
-    const inspector = new Text("No VM selected.")
-      .style("codeBlock")
-      .mono()
-      .size(12)
-      .preWrap()
-      .selectable()
-      .scroll()
-      .grow()
-      .minH(0);
-    const inspectorPane = new Box()
+    const consolePane = new Box()
       .flexCol()
-      .w(220)
+      .minW(0)
       .minH(0)
-      .borderLeft(foregroundColor(0.2), 1)
-      .padX(7)
-      .padY(6)
-      .children([new Text("VM inspector").size(12), inspector]);
+      .children([new Text("Console").style("section").p(8), transcript]);
     const stats = new Text().style("inline");
-    window
-      .fill()
-      .background(windowColor())
-      .child(pickerRow)
-      .child(
-        new Box().flexRow().items("stretch").grow().minH(0).children([transcript, inspectorPane]),
-      )
-      .child(new StatusBar().child(stats));
+    const right = new SplitView(inspectorPane, consolePane, {
+      axis: "x",
+      persistKey: "buzz.console.inspector.w",
+      defaultPx: 220,
+      min: 140,
+      max: 500,
+    });
+    const body = new SplitView(vmPane, right, {
+      axis: "x",
+      persistKey: "buzz.console.vms.w",
+      defaultPx: 170,
+      min: 120,
+      max: 360,
+    });
+    window.fill().background(windowColor()).child(body).child(new StatusBar().child(stats));
 
     return {
       root: window,
+      prompt: transcript,
       append(text, kind) {
         transcript.appendEntries({ text, kind });
       },
@@ -96,15 +99,23 @@ export function buildConsoleView(
         transcript.focusPrompt();
       },
       setScripts(names, selected) {
-        picker.entries(
-          names.length
-            ? names.map((name) => ({ value: name, label: name }))
-            : [{ value: "", label: "No loaded scripts" }],
-        );
-        picker.value(selected ?? "");
+        vms
+          .nodes(names.map((name) => ({ id: name, label: name, icon: "terminal" })))
+          .value(selected);
       },
-      setInspector(lines) {
-        inspector.text(lines.length ? lines.join("\n") : "No globals yet.");
+      setInspector(value) {
+        if (typeof value === "string") {
+          note.text(value);
+          inspector.nodes([]);
+          return;
+        }
+        note.text(value.length ? "" : "No globals yet.");
+        const nodes: TreeNode[] = value.map((item, index) => ({
+          id: String(index),
+          label: `${item.name}: ${item.type}`,
+          children: [{ id: `${index}/value`, label: item.value }],
+        }));
+        inspector.nodes(nodes);
       },
     };
   });

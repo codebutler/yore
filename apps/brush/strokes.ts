@@ -66,7 +66,7 @@ export function floodBrushSurface(
   if (floodFill(pixels, x, y, color)) writeBrushPixels(target, pixels);
 }
 
-function bytesFromImageSource(source: string): Uint8Array {
+export function bytesFromImageSource(source: string): Uint8Array {
   const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(source);
   if (!match) throw new Error("Brush image must be an encoded image data URL");
   const binary = atob(match[1]);

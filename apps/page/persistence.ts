@@ -1,13 +1,13 @@
 /** One Page document's ordered save owner. Snapshots are captured by the caller
  * before enqueueing; asynchronous checkpoints are resolved in request order. */
-export function createPagePersistence(write: (html: string) => Promise<unknown>) {
+export function createPagePersistence(write: (body: string) => Promise<unknown>) {
   let tail: Promise<void> = Promise.resolve();
   let saved: string | undefined;
   return {
     /** Seed with the admitted editor projection after a successful read. A
      * no-op save must not rewrite the original persisted HTML into that form. */
-    loaded(html: string): void {
-      saved = html;
+    loaded(body: string): void {
+      saved = body;
     },
     save(snapshot: string | Promise<string>): Promise<void> {
       // Observe a rejected checkpoint immediately even when an earlier write is
@@ -17,10 +17,10 @@ export function createPagePersistence(write: (html: string) => Promise<unknown>)
       const pending = tail
         .catch(() => {})
         .then(async () => {
-          const html = typeof snapshot === "string" ? snapshot : await snapshot;
-          if (html === saved) return;
-          await write(html);
-          saved = html;
+          const body = typeof snapshot === "string" ? snapshot : await snapshot;
+          if (body === saved) return;
+          await write(body);
+          saved = body;
         });
       tail = pending;
       return pending;

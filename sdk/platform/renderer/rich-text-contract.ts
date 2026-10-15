@@ -28,10 +28,15 @@ import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
  * HTML source is parsed/sanitized at ingress; a host realizes these nodes
  * directly rather than re-importing their serialized markup. */
 export interface RichTextTreeNode extends OffsetNode {
+  /** The element's namespace URI, or null for text and document fragments. */
   readonly namespace: string | null;
+  /** Element attributes by qualified name. */
   readonly attributes: Readonly<Record<string, string>>;
+  /** Child nodes in document order, including text nodes. */
   readonly childNodes: readonly RichTextTreeNode[];
+  /** Namespace URI for each namespaced attribute. */
   readonly attributeNamespaces?: Readonly<Record<string, string>>;
+  /** The content of an HTML template element, when present. */
   readonly templateContent?: RichTextTreeNode;
 }
 
@@ -169,26 +174,6 @@ export interface RichTextContextMenuSample {
   readonly editable: boolean;
 }
 
-/** One node of the content's HTML, as plain data (`getNodes`). */
-export interface RichTextHtmlNode {
-  /** The node's kind: 1 an element, 3 text. */
-  readonly nodeType: number;
-  /** A text node's text (null for an element). */
-  readonly nodeValue: string | null;
-  /** An element's tag (`P`, `STRONG`…). */
-  readonly tagName: string;
-  /** All the text inside it. */
-  readonly textContent: string;
-  /** Its children, text nodes included. */
-  readonly childNodes: readonly RichTextHtmlNode[];
-  /** Its element children. */
-  readonly children: readonly RichTextHtmlNode[];
-  /** Its attributes, by name. */
-  readonly attrs: Readonly<Record<string, string>>;
-  /** Its HTML, itself included. */
-  readonly outerHTML: string;
-}
-
 export type RichTextFormatCommand =
   | "bold"
   | "italic"
@@ -247,7 +232,8 @@ export type RichTextAction =
   | { readonly type: "read-html" }
   /** Await edits accepted before this request and return their HTML snapshot. */
   | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
-  | { readonly type: "checkpoint-nodes" }
+  /** The accepted document tree, independent of the host projection. */
+  | { readonly type: "checkpoint-tree" }
   | { readonly type: "read-document" }
   | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
   /** The markup with every theme colour written as the colour it paints now —
@@ -256,13 +242,14 @@ export type RichTextAction =
   | { readonly type: "set-html"; readonly html: string }
   /** Admit and present a document, returning its confirmed persisted HTML. */
   | { readonly type: "load-html"; readonly html: string }
+  /** Admit a structural document directly, without reparsing its HTML projection. */
+  | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "receive-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
   | { readonly type: "history-action"; readonly action: "undo" | "redo" }
   | { readonly type: "read-history" }
   | { readonly type: "read-length" }
-  | { readonly type: "read-nodes" }
   | { readonly type: "read-selection" }
   | { readonly type: "set-selection"; readonly selection: RichTextRange }
   | { readonly type: "read-selected-text" }
@@ -340,14 +327,13 @@ export type RichTextAction =
 export type RichTextResult =
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
-  | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
+  | { readonly type: "tree-task"; readonly value: Promise<RichTextTreeNode> }
   | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "offset"; readonly value: number | null }
   | { readonly type: "boolean"; readonly value: boolean }
-  | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
   | { readonly type: "document"; readonly value: readonly RichTextBlock[] }
   | { readonly type: "selection"; readonly value: RichTextSelection | null }
   | { readonly type: "format-state"; readonly value: RichTextFormatState }

@@ -928,6 +928,50 @@ Testie.test("A") {|it|
     expect(output.join("")).toBe("shown [hello]\nshown []\n");
   });
 
+  test("mail, rooms, chat, Nostr, the shelf and sharing start fresh each test of a file", async () => {
+    const { results } = await run(String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/mail" for Mail
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+import "system/nostr" for Nostr
+import "system/packages" for Packages
+import "system/sync" for Sync
+import "system/sharing" for Sharing
+var State = Fn.new {
+  return [
+    Mail.list("Drafts").count,
+    Rooms.join("lobby").peers(),
+    Chat.join("lounge").history().count,
+    Nostr.query([{"kinds": [1]}]).count,
+    Packages.packages()[0].state,
+    Sync.shares()[0].paused,
+    Sharing.computerName(),
+    Sharing.sharedFolders,
+    Sharing.fileSharing
+  ]
+}
+var Fresh = [0, [], 0, 0, "missing", false, "Ada's Desk", ["/Shared"], true]
+Testie.test("Hubs") {|it|
+  it.test("change everything") {
+    Expect.value(State.call()).toEqual(Fresh)
+    Mail.saveDraft({"subject": "left behind"})
+    Chat.join("lounge").send("hello")
+    Nostr.publish({"kind": 1, "content": "hi"})
+    Packages.install("omnia")
+    Sync.setSharePaused("share-1", true)
+    Sharing.setComputerName("Porch")
+    Sharing.shareFolder("/Home/Pictures")
+    Sharing.setFileSharing(false)
+  }
+  it.test("sees none of it") { Expect.value(State.call()).toEqual(Fresh) }
+}
+`);
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["change everything", "pass", undefined],
+      ["sees none of it", "pass", undefined],
+    ]);
+  });
+
   test("TestRun and Fake reach the test from its own VM only, never page-wide", async () => {
     const before = testingHost();
     // A page-wide provider (another embedder's) whose fakes are told apart by
@@ -1719,6 +1763,146 @@ Testie.test("S") {|it|
   ]);
   expect(sized[0]!.snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);
+
+/** Form1 that follows the mailbox and what the desktop shares, and reads
+ *  the packages, synced folders and computer name when asked. */
+function networkedProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["refresh", 10],
+    ["send", 40],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  for (const [name, y] of [
+    ["inbox", 10],
+    ["shared", 40],
+    ["sharing", 70],
+    ["shelf", 100],
+  ] as const)
+    doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "system/mail" for Mail
+import "system/sharing" for Sharing
+import "system/packages" for Packages
+import "system/sync" for Sync
+class Form1 is Form {
+  Form_Load() {
+    Mail.watch {|change|
+      if (change.kind == "received") {
+        if (change.item.envelope.subject == "boom") Fiber.abort("the watch broke")
+        inbox.text = "%(change.item.envelope.fromName): %(change.item.envelope.subject)"
+      }
+    }
+    Sharing.onSharedFoldersChange {|e| shared.text = e.value.join(",") }
+    Sharing.onFileSharingChange {|e| sharing.text = e.value ? "on" : "off" }
+  }
+  refresh_Click() {
+    var p = Packages.packages()[0]
+    var s = Sync.shares()
+    shelf.text = "%(p.id) %(p.state) %(s.count) %(s[-1].paused) %(Sharing.computerName())"
+  }
+  send_Click() { Mail.send({"to": "${"cd".repeat(32)}", "subject": "Re: Lunch"}) }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("Fake.mail, Fake.shelf and Fake.sharing drive the program; each test starts fresh", async () => {
+  const results = await runWren(
+    networkedProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Networked") {|it|
+  it.should("deliver mail, change the shelf and what is shared") {
+    Fake.shelf.setPackageState("omnia", "current")
+    Fake.shelf.createShare("Photos", "/Home/Photos")
+    Fake.shelf.setSharePaused("share-2", true)
+    Fake.sharing.setComputerName("Porch")
+    var form = TestRun.start()
+    form.click("refresh")
+    Expect.value(form["shelf"].text).toEqual("omnia current 2 true Porch")
+
+    var letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})
+    Expect.value(form["inbox"].text).toEqual("Grace: Lunch?")
+    Expect.value(Fake.mail.list("Inbox")[0].id).toEqual(letter.id)
+
+    form.click("send")
+    Expect.value(Fake.mail.sent.map {|m| m.envelope.subject }.toList).toEqual(["Re: Lunch"])
+
+    Fake.sharing.shareFolder("/Home/Photos")
+    Expect.value(form["shared"].text).toEqual("/Shared,/Home/Photos")
+    Fake.sharing.unshareFolder("/Shared")
+    Expect.value(form["shared"].text).toEqual("/Home/Photos")
+    Fake.sharing.setFileSharing(false)
+    Expect.value(form["sharing"].text).toEqual("off")
+  }
+  it.should("start the next test with a fresh mailbox, shelf and sharing") {
+    Expect.value(Fake.mail.list("Inbox")).toEqual([])
+    Expect.value(Fake.mail.sent).toEqual([])
+    Expect.value(Fake.sharing.sharedFolders).toEqual(["/Shared"])
+    Expect.value(Fake.sharing.fileSharing).toBe(true)
+    var form = TestRun.start()
+    form.click("refresh")
+    Expect.value(form["shelf"].text).toEqual("omnia missing 1 false Ada's Desk")
+  }
+  it.should("fail receive when the program's watch fails") {
+    TestRun.start()
+    Expect.that { Fake.mail.receive({"subject": "boom"}) }.toAbortWith("Fake.mail.receive failed: the watch broke")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["deliver mail, change the shelf and what is shared", "pass", undefined],
+    ["start the next test with a fresh mailbox, shelf and sharing", "pass", undefined],
+    ["fail receive when the program's watch fails", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a handler a finished test registered stays silent in the next test", async () => {
+  // The test VM's own blocks run once the test's fiber gives the VM back, so
+  // each test reads what the one before it heard.
+  const results = await runWren(
+    networkedProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+import "system/mail" for Mail
+import "system/sharing" for Sharing
+class Heard {
+  static count { __count || 0 }
+  static count=(n) { __count = n }
+}
+Testie.test("Handlers") {|it|
+  it.should("register and change things") {
+    Mail.watch {|change| Heard.count = Heard.count + 1 }
+    Sharing.onSharedFoldersChange {|e| Heard.count = Heard.count + 1 }
+    Fake.mail.receive({"subject": "one"})
+    Fake.sharing.shareFolder("/Home/Photos")
+  }
+  it.should("have heard them, then change things again") {
+    Expect.value(Heard.count).toEqual(2)
+    Fake.mail.receive({"subject": "two"})
+    Fake.sharing.shareFolder("/Home/Music")
+    var form = TestRun.start()
+    Fake.mail.receive({"fromName": "Grace", "subject": "three"})
+    Expect.value(form["inbox"].text).toEqual("Grace: three")
+  }
+  it.should("not have heard the second test's changes") {
+    Expect.value(Heard.count).toEqual(2)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["register and change things", "pass", undefined],
+    ["have heard them, then change things again", "pass", undefined],
+    ["not have heard the second test's changes", "pass", undefined],
+  ]);
+}, 20000);
 
 test("Fake.random: every run draws the same numbers; seed(n) changes them; Random.new(n) is its own", async () => {
   const p = blankProject();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // `bun run test`: `bun test --parallel` over the given paths, then a second
-// look at two kinds of failure that say nothing about the code under test.
+// look at failures that say nothing about the code under test.
 //
 // A crashed --parallel worker takes every file queued behind it down with it:
 // Bun marks them "aborted" and the run fails with hundreds of tests that never
@@ -20,7 +20,11 @@
 // stays visible. Any other failure — an assertion, an error outside a test, a
 // failure this script cannot attribute — fails the run at once, unretried.
 //
-// Every `bun test` in the workflows goes through here, so both apply
+// A Bun worker can also spin after a synchronous child exits, never reaching
+// its per-test timeout. Stop the process group after three minutes with no
+// output, then retry the same shard once in a fresh serial process.
+//
+// Every `bun test` in the workflows goes through here, so these checks apply
 // everywhere: `bun run test` (the unit tests, --parallel=2) and
 // `bun run test:renderer` (scripts/renderer/, whose canvas hosts have always
 // run in one process: `--serial` keeps that, and without workers there is no
@@ -29,6 +33,7 @@
 // Usage: bun scripts/test.mjs [--serial] [bun test flags and paths…]
 
 import { appendFileSync, existsSync } from "node:fs";
+import { runWithIdleWatchdog } from "./test-idle-watchdog.mjs";
 import {
   classifyFailures,
   filesOf,
@@ -43,26 +48,18 @@ const PARALLEL = "--parallel=2";
 // Bun does not read a default timeout from bunfig.toml. Apply the same budget
 // on the first pass and any serial rerun; per-test timeout arguments still win.
 const DEFAULT_TIMEOUT = "--timeout=15000";
+// A Bun worker can spin in userspace after a synchronous child exits. Per-test
+// timeouts cannot interrupt it, so stop a shard that produces no output.
+const IDLE_TIMEOUT_MS = Number(process.env.BUN_TEST_IDLE_TIMEOUT_MS ?? 180_000);
 
 /** Runs `bun test` with output streamed through and returns it with the exit code. */
 async function bunTest(args) {
-  const proc = Bun.spawn(["bun", "test", ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
+  return runWithIdleWatchdog("bun", ["test", ...args], {
+    idleTimeoutMs: IDLE_TIMEOUT_MS,
     // The suite shares CPUs across test workers locally as well as in CI.
     // Tests with wall-clock budgets already use CI to log instead of assert.
     env: { ...process.env, CI: process.env.CI ?? "1" },
   });
-  let output = "";
-  const pump = async (stream, sink) => {
-    const decoder = new TextDecoder();
-    for await (const chunk of stream) {
-      sink.write(chunk);
-      output += decoder.decode(chunk, { stream: true });
-    }
-  };
-  await Promise.all([pump(proc.stdout, process.stdout), pump(proc.stderr, process.stderr)]);
-  return { code: await proc.exited, output };
 }
 
 /** A GitHub workflow-command property/message, escaped. */
@@ -105,13 +102,26 @@ async function rerun(extra, files) {
 // `--serial` is ours, not Bun's: the first pass runs without --parallel.
 const serial = process.argv.includes("--serial");
 const args = process.argv.slice(2).filter((a) => a !== "--serial");
-// The flags stay (write them as --flag=value); the paths of a later pass are
-// exactly the files it reruns.
-const flags = args.filter((a) => a.startsWith("-"));
+// The flags stay (write them as --flag=value), except --shard: a retry must
+// run its exact failed files rather than apply a second partition to them.
+const flags = args.filter((a) => a.startsWith("-") && !a.startsWith("--shard="));
 
 const first = await bunTest(
   serial ? [DEFAULT_TIMEOUT, ...args] : [PARALLEL, DEFAULT_TIMEOUT, ...args],
 );
+if (first.idle) {
+  report("bun test shard stopped after no output", [
+    `No output for ${IDLE_TIMEOUT_MS / 1000} seconds; stopped this shard and its child processes.`,
+    "Retrying this shard once in a fresh serial process.",
+  ]);
+  const retry = await bunTest([DEFAULT_TIMEOUT, ...args]);
+  report("bun test shard serial retry", [
+    retry.idle
+      ? `No output for another ${IDLE_TIMEOUT_MS / 1000} seconds; stopped the serial retry.`
+      : `Serial retry ${retry.code === 0 ? "passed" : "failed"}.`,
+  ]);
+  process.exit(retry.idle ? 1 : retry.code);
+}
 // Bun's own verdict wins when it passed: a test that prints `(fail)`-shaped
 // text must not fail a green run.
 if (first.code === 0) process.exit(0);

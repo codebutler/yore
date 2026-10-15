@@ -213,7 +213,14 @@ export async function acquireBridge(handlers: BridgeHandlers): Promise<() => voi
   await wireLobbyOnce();
   proxySessions.add(handlers);
   ensureGuestHeartbeat();
-  await announceGuest(handlers.identity);
+  try {
+    await announceGuest(handlers.identity);
+  } catch (e) {
+    proxySessions.delete(handlers);
+    stopGuestHeartbeatIfIdle();
+    void releaseBuzzService("proxy");
+    throw e;
+  }
   return () => {
     // Capture before callers null out session state / identity getters.
     const id = handlers.identity;

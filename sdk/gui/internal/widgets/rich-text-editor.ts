@@ -3,6 +3,7 @@ import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
 
 import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
+import type { RichTextTreeNode } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
   Rect,
   WidgetEvent,
@@ -13,7 +14,6 @@ import type {
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
-  RichTextHtmlNode,
   RichTextLinkInfo,
   RichTextPasteSample,
   RichTextPasteVerdict,
@@ -57,7 +57,7 @@ export interface RichTextContextMenuRequest extends RightClickSample {
 
 /**
  * A word processor's page: styled text with headings, lists, links, colours
- * and floating embeds, kept as HTML (Page's file format). Formatting commands
+ * and floating embeds, shared as HTML with existing peers. Formatting commands
  * act on the selection. The browser's editing surface stays in the renderer.
  *
  * @example
@@ -130,15 +130,15 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Await a plain-data tree snapshot for structured export. */
-  async checkpointNodes(): Promise<readonly RichTextHtmlNode[]> {
-    const result = this.#result({ type: "checkpoint-nodes" });
-    if (result.type !== "nodes-task")
-      throw new Error("renderer returned no rich-text node checkpoint");
+  /** Capture the accepted shared document tree for renderer-neutral export. */
+  async checkpointTree(): Promise<RichTextTreeNode> {
+    const result = this.#result({ type: "checkpoint-tree" });
+    if (result.type !== "tree-task")
+      throw new Error("renderer returned no rich-text tree checkpoint");
     return result.value;
   }
 
-  /** The content as HTML (Page's file format; theme colours stay theme colours). */
+  /** The content as HTML for collaboration; theme colours stay theme colours. */
   getHtml(): string {
     // Before it is mounted, what setHtml gave it (the renderer loads it then).
     if (this.lifecycle !== "mounted") return this.state.content.richTextHtml ?? "";
@@ -154,6 +154,13 @@ export class RichTextEditor extends Widget {
   /** Await document admission and presentation before establishing a save baseline. */
   async loadHtml(html: string): Promise<string> {
     const result = this.#result({ type: "load-html", html });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
+    return result.value;
+  }
+
+  /** Await direct tree admission and presentation. */
+  async loadTree(root: RichTextTreeNode): Promise<string> {
+    const result = this.#result({ type: "load-tree", root });
     if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
     return result.value;
   }
@@ -180,7 +187,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Replaces the content with HTML (a Page file's). Before the editor is on
+  /** Replaces the content with HTML. Before the editor is on
    *  screen (a form's Load), it is kept and loaded when the editor is. */
   setHtml(html: string): this {
     if (this.lifecycle !== "mounted")
@@ -217,13 +224,6 @@ export class RichTextEditor extends Widget {
   length(): number {
     const result = this.#result({ type: "read-length" });
     if (result.type !== "number") throw new Error("renderer returned no rich-text length");
-    return result.value;
-  }
-
-  /** The content's HTML as a tree of nodes (for an exporter that walks it). */
-  getNodes(): readonly RichTextHtmlNode[] {
-    const result = this.#result({ type: "read-nodes" });
-    if (result.type !== "nodes") throw new Error("renderer returned no rich-text nodes");
     return result.value;
   }
 

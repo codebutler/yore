@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createFakes, type Fakes } from "./fakes.ts";
+import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 
 /** A host that just runs the timer's block, as the headless tests need. */
 function attachTrivial(f: Fakes) {
@@ -9,6 +10,7 @@ function attachTrivial(f: Fakes) {
       t.fn?.({});
       return { result: 0, error: "" };
     },
+    settled: async () => ({ result: 0, error: "" }),
   };
   f.timers.attach(host);
   return host;
@@ -138,6 +140,42 @@ describe("fakes", () => {
     expect(f.files.list("/Home")).toEqual(["/Home/a.sticky", "/Home/b.txt"]);
     expect(f.files.read("/Home/zzz")).toBeNull();
     await f.files.notify("/Home/b.txt");
+  });
+
+  test("the fake Sharing never touches what the desktop really shares", () => {
+    const before = { folders: sharedFolders.get(), on: fileSharing.get() };
+    sharedFolders.set(["/Home/Mine"]);
+    fileSharing.set(false);
+    try {
+      const f = createFakes();
+      const impl = f.hubs.sharing.binding.impl;
+      const cx = {} as never;
+      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared"]);
+      void impl.shareFolder!({ path: "/Home/Pictures" }, cx);
+      void impl.setFileSharing!({ on: true }, cx);
+      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared", "/Home/Pictures"]);
+      expect(sharedFolders.get()).toEqual(["/Home/Mine"]);
+      expect(fileSharing.get()).toBe(false);
+      f.reset();
+      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared"]);
+    } finally {
+      sharedFolders.set(before.folders);
+      fileSharing.set(before.on);
+    }
+  });
+
+  test("reset forgets the YoreLink sessions it made; a caller's hub is left alone", () => {
+    const me = { pubkey: "ab".repeat(32), screenName: "Ada" };
+    const f = createFakes();
+    const invite = f.hubs.sessions.sessions(me).host({ name: "Plan" }).invite;
+    f.reset();
+    expect(() => f.hubs.sessions.sessions(me).join(invite)).toThrow(/not a YoreLink invite/);
+
+    const mine = createFakes().hubs.mailbox;
+    mine.receive({ subject: "kept" });
+    const g = createFakes({ mailbox: mine });
+    g.reset();
+    expect(mine.folders.get("Inbox")!.map((m) => m.envelope.subject)).toEqual(["kept"]);
   });
 
   test("reset clears state but keeps the binding objects", () => {

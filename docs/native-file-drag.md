@@ -62,16 +62,12 @@ substituted for failed content.
 
 ## Explicit limits and remaining acceptance
 
-- **Physical Finder/HID acceptance remains pending.** Earlier OS-queued pointer
-  input successfully exported exact binary bytes to an independent AppKit app and
-  exited naturally with zero tracked resources. That proof preceded the final
-  immutable-promise hardening. The repeatable final OS-input suite still needs an
-  unlocked console; macOS was locked during the final verification period.
-- **Filer is not fully rendered natively.** Import/persistence into its List view
-  passes, but its table columns currently stack vertically. Icon view also reaches
-  unsupported `wordBreak("break-word")` in the paragraph renderer. These are
-  independent shared renderer capabilities, not reasons to invent native Filer UI
-  or weaken its authored layout. The native screenshot records the defect.
+- **Physical Finder/HID acceptance remains pending.** The unlocked-console,
+  OS-queued test now passes binary, empty, cancellation and denied-write cases
+  through an independent AppKit receiver; it is not physical HID evidence.
+- Native Filer now renders imported files in aligned List columns and switches
+  through Icon and Column views in the SDL/Metal test. The test checks exact
+  persisted names, types and bytes before inspecting the rendered rows.
 - Inbound promised/virtual files are not implemented. The pinned SDL Cocoa backend
   accepts existing file paths, not `NSFilePromiseReceiver` materialization.
 - Directories are rejected explicitly. There is no recursive import. If any host
@@ -138,6 +134,16 @@ Renderer/build-recipe checks passed 39 tests; retained/host-read controls passed
 `presentedAt > 0` check failed while the console was locked (GPU completion is
 not physical presentation). That gate and the final OS-gesture cases remain
 pending; neither is represented by the successful direct promise controls.
+
+Verification checkpoint (2026-10-15): the SDL/Metal ingress test passes with
+five imported files in Desktop and Filer and a fresh process verifying the same
+records. The Filer List table's semantic grid, rows and headers have aligned
+geometry; Icon and Column views switch and paint. The OS-queued export suite
+passes all four cases (binary, empty, cancel and permission denial) with an
+independent AppKit receiver, natural Yore shutdown and zero tracked native
+resources. The test receiver exits on its terminal file-promise callback;
+`NSApp stop:` there previously left its run loop parked after a successful
+write. Physical Finder input and physical HID movement remain untested.
 The final rebuilt-library import, AppKit promise, desktop and session subset
 passes **15 tests / 93 assertions**, including fresh-process persistence and
 natural shutdown. These checks do not replace the pending interactive gates.

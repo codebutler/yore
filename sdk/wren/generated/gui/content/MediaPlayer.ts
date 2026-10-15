@@ -23,6 +23,9 @@ export const MediaPlayer = defineClass("MediaPlayer", {
     volume: prop(t.num, "Playback volume, from silent (0) to full (1).", {
       wren: { get: "return this.getVolume()", set: "this.volume(value)" },
     }),
+    playbackRate: prop(t.num, "Playback speed, from one quarter to four times normal.", {
+      wren: { get: "return this.getPlaybackRate()", set: "this.playbackRate(value)" },
+    }),
     muted: prop(t.bool, "Silence playback without changing its volume.", {
       wren: { get: "return this.isMuted()", set: "this.muted(value)" },
     }),
@@ -50,6 +53,17 @@ export const MediaPlayer = defineClass("MediaPlayer", {
       nowait: true,
     }),
     getVolume: method({}, t.num, "Current volume; reactive when read inside an effect."),
+    playbackRate: method(
+      { value: t.num },
+      t.void,
+      "Playback speed, from one quarter to four times normal.",
+      { fluent: true, nowait: true },
+    ),
+    getPlaybackRate: method(
+      {},
+      t.num,
+      "Current playback speed; reactive when read inside an effect.",
+    ),
     muted: method({ value: t.bool }, t.void, "Silence playback without changing its volume.", {
       fluent: true,
       nowait: true,

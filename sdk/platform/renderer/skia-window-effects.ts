@@ -32,6 +32,7 @@ import {
 } from "./window-effects-wobbly-model.ts";
 
 type Snapshot = { image: SkiaImage; rect: WindowEffectRect };
+type CloseCapture = { trees: readonly SkiaTree[]; resolve: (release: () => void) => void };
 type Run = {
   trees: readonly SkiaTree[];
   start: number | null;
@@ -62,6 +63,8 @@ type Wobble = {
 export class SkiaWindowEffects implements WindowEffectsHost {
   readonly #runs = new Set<Run>();
   readonly #minimized = new Map<SkiaTree, Snapshot>();
+  readonly #preparedClose = new Map<SkiaTree, Snapshot>();
+  readonly #closeCaptures = new Set<CloseCapture>();
   readonly #wobbles = new Set<Wobble>();
   #disposed = false;
   readonly #mesh: SkiaTexturedMesh;
@@ -78,6 +81,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   hostsEnabled = (): boolean =>
     !this.#disposed && this.#painted && (this.backend.available?.() ?? true);
+  prepareCloseCapture: NonNullable<WindowEffectsHost["prepareCloseCapture"]> = (ids) => {
+    if (!this.hostsEnabled()) return Promise.resolve(() => {});
+    const trees = this.#members(ids);
+    if (!trees.length) return Promise.resolve(() => {});
+    return new Promise((resolve) => {
+      this.#closeCaptures.add({ trees, resolve });
+      this.invalidate();
+    });
+  };
   get animating(): boolean {
     return this.#runs.size > 0 || this.#wobbles.size > 0;
   }
@@ -96,7 +108,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const run of Array.from(this.#runs))
       if (run.trees.some((tree) => trees.includes(tree))) this.#finish(run, false);
     return new Promise((resolve) => {
-      this.#runs.add({
+      const run: Run = {
         ...spec,
         trees,
         start: null,
@@ -104,7 +116,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         effects: new Map(),
         resolve,
         duration: this.reducedMotion() ? 0 : animationDuration(spec.duration),
-      });
+      };
+      if (spec.kind === "dissolve" && !spec.reverse)
+        for (const tree of trees) {
+          const snapshot = this.#preparedClose.get(tree);
+          if (!snapshot) continue;
+          this.#preparedClose.delete(tree);
+          run.snapshots.set(tree, snapshot);
+        }
+      this.#runs.add(run);
       this.invalidate();
     });
   }
@@ -271,6 +291,30 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ): void {
     this.#painted = true;
     const now = this.now();
+    for (const request of this.#closeCaptures) {
+      this.#closeCaptures.delete(request);
+      const saved = new Map<SkiaTree, Snapshot>();
+      try {
+        for (const tree of request.trees) {
+          if (tree.stopped || !trees.includes(tree)) continue;
+          const previous = this.#preparedClose.get(tree);
+          this.#preparedClose.delete(tree);
+          previous?.image.delete();
+          const snapshot = this.#capture(tree, canvas, scale, paint);
+          this.#preparedClose.set(tree, snapshot);
+          saved.set(tree, snapshot);
+        }
+      } catch (error) {
+        console.error("[skia-effects] Close snapshot failed", error);
+      }
+      request.resolve(() => {
+        for (const [tree, snapshot] of saved)
+          if (this.#preparedClose.get(tree) === snapshot) {
+            this.#preparedClose.delete(tree);
+            snapshot.image.delete();
+          }
+      });
+    }
     for (const [tree, snapshot] of this.#minimized)
       if (!trees.includes(tree)) {
         this.#minimized.delete(tree);
@@ -292,7 +336,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       for (const tree of run.trees) {
         const saved = run.reverse ? this.#minimized.get(tree) : undefined;
         if (saved) this.#minimized.delete(tree);
-        const snapshot = saved ?? this.#capture(tree, canvas, scale, paint);
+        const snapshot =
+          run.snapshots.get(tree) ?? saved ?? this.#capture(tree, canvas, scale, paint);
         if (saved) {
           const live = tree.rect(tree.scene.rootId);
           snapshot.rect = {
@@ -474,12 +519,21 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       } catch (e) {
         errors.push(e);
       }
+    for (const snapshot of this.#preparedClose.values())
+      try {
+        snapshot.image.delete();
+      } catch (e) {
+        errors.push(e);
+      }
+    for (const request of this.#closeCaptures) request.resolve(() => {});
     try {
       this.#mesh.dispose();
     } catch (e) {
       errors.push(e);
     }
     this.#minimized.clear();
+    this.#preparedClose.clear();
+    this.#closeCaptures.clear();
     this.#wobbles.clear();
     if (errors.length) throw new AggregateError(errors, "Window effects teardown failed");
   }

@@ -34,6 +34,17 @@ test("HTTP adaptation retains explicit target in the path when a GET form replac
   expect(gatewayWebUrl("/next.md")).toBe("/next.md");
 });
 
+test("app and unknown schemes use the gateway while web and script links stay unchanged", () => {
+  expect(gatewayWebUrl("mail:compose?to=someone")).toBe(
+    `/.yore/open/${encodeURIComponent("mail:compose?to=someone")}`,
+  );
+  expect(gatewayWebUrl("unknownapp:thing")).toBe(
+    `/.yore/open/${encodeURIComponent("unknownapp:thing")}`,
+  );
+  expect(gatewayWebUrl("https://example.org/")).toBe("https://example.org/");
+  expect(gatewayWebUrl("javascript:void(0)")).toBe("javascript:void(0)");
+});
+
 test("document titles are escaped markup, not stylesheet text", () => {
   const html = renderWebDocument("# Local page", "/note.md", "<My note> & friends");
   expect(html).toContain("<title>&lt;My note&gt; &amp; friends</title>");

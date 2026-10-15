@@ -1,6 +1,7 @@
 import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./internal/tooltips.ts";
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import { ownsPointer } from "./internal/pointer-ownership.ts";
+import { DragGestures } from "./internal/drag-gesture.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -1978,7 +1979,12 @@ export class WidgetNode {
       handlers = { capture: [], bubble: [] };
       this.#handlers.set(type, handlers);
       const interaction = interactionFor(type);
-      this.interactions({ [interaction]: true });
+      // A widget that handles drags owns the press, so a drag-anywhere or
+      // titlebar-less window must not move from it too: it blocks the frame
+      // drag exactly as `noDrag()` and the pointer-owning controls do.
+      this.interactions(
+        type === "drag" ? { [interaction]: true, dragBlock: true } : { [interaction]: true },
+      );
     }
     handlers[phase].push(handler as WidgetEventHandler);
     return this;
@@ -2219,6 +2225,32 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
   readonly #sliderProjectionRevisions = new Map<WidgetId, number>();
   #sliderAdmissionPending = false;
   #windowState: MountedWindowStateController | null = null;
+  /** The drag gesture, recognized here from the reported pointer stream so
+   *  every renderer delivers the same `drag` events. */
+  readonly #drags = new DragGestures({
+    path: (id) =>
+      this.#captureRoute(id).path.map((node) => {
+        const interactions = widgetKernel(node).state.interactions;
+        return {
+          id: node.id,
+          drag: interactions.drag === true,
+          dragBlock: interactions.dragBlock === true,
+        };
+      }),
+    live: (id) => {
+      const node = this.#find(id);
+      return !this.#stopped && node !== null && node.lifecycle === "mounted";
+    },
+    bounds: (id) => {
+      const measured = this.command({ type: "measure", id });
+      return measured.type === "rect"
+        ? measured.rect
+        : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    },
+    capture: (id, pointerId) => void this.command({ type: "capture-pointer", id, pointerId }),
+    release: (id, pointerId) => void this.command({ type: "release-pointer", id, pointerId }),
+    dispatch: (event) => this.#dispatch(event),
+  });
   #windowProjectionIssued = 0;
   #windowProjectionAccepted = 0;
 
@@ -2314,7 +2346,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       this.#inputScope.claimDelivery("direct");
     }
     const eventSink = (event: WidgetEvent): WidgetEventResponse => {
-      return this.#dispatch(event);
+      if (event.type !== "pointer") return this.#dispatch(event);
+      const response = this.#dispatch(event);
+      return this.#stopped ? response : strongerEventResponse(response, this.#drags.pointer(event));
     };
     const inputs: WidgetHostInputSink = {
       tooltip: (observation) => {
@@ -2329,6 +2363,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         );
       },
       event: eventSink,
+      cancelPointerGestures: (pointerId) => this.#drags.cancel(pointerId),
       attachRichEditing: (id, prepare, trace) => this.#attachRichEditing(id, prepare, trace),
       editing: (id, request) => this.editing(id, request),
       prepareEditingNavigation: async (id, session, right, extend) => {
@@ -2621,7 +2656,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     // Legacy renderer input currently supports root/body scopes. A hidden
     // paper header must not cancel body input; its semantic focus/request
     // cleanup is handled by the exact title subtree above.
-    if (rootUnavailable || state.collapsed)
+    if (rootUnavailable || state.collapsed) {
+      // A drag inside the retired window ends, as a stream the host lost.
+      attempt(() => this.#drags.cancel(null));
       attempt(() =>
         this.renderer.releaseWindowLegacyInput(this.#tree, {
           id: this.node.id,
@@ -2629,6 +2666,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           acceptedRevision: this.#windowProjectionAccepted,
         }),
       );
+    }
     if (currentRevision() && this.#inputScope) {
       const focusedBefore = this.#inputScope.focus.current();
       const releaseId =
@@ -4745,6 +4783,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         assertActive();
         return controller.load(source);
       },
+      loadTree: async (root) => {
+        assertActive();
+        return controller.loadTree(root);
+      },
       input: async (command) => {
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;
@@ -4977,6 +5019,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       target.kind !== "radio" &&
       target.kind !== "slider";
     const pathIds = path.map((node) => node.id);
+    // The click a drag ends in is not a click.
+    if (event.type === "press" && this.#drags.takeSuppressedPress(pathIds))
+      return { type: "consume" };
     const routeIsCurrent = (): boolean =>
       pathIsCurrent() && (!genericPress || this.#userInteractionEligible(event.id, pathIds));
     if (!routeIsCurrent()) return genericPress ? { type: "prevent-default" } : { type: "ignored" };
@@ -5136,6 +5181,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
     }
     attempt(() => this.prepareRetirement());
     this.#stopped = true;
+    this.#drags.clear();
     attempt(() => this.#inputScope?.removeOutsidePressRoute(this));
     attempt(() => this.#inputScope?.remove(this));
     this.#focusRequest = null;

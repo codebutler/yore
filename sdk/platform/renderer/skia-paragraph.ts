@@ -910,6 +910,21 @@ export class SkiaParagraphText {
     this.#deleteParagraph(entry.paragraph);
   }
 
+  /** Paragraphs built before a newly registered face keep their old tofu
+   * runs. Retire them so the next measure and frame shape with the new stack. */
+  invalidateFontCaches(): void {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    this.#measured.clear();
+    const errors: unknown[] = [];
+    for (const [key, entry] of this.#drawn)
+      try {
+        this.#evictDraw(key, entry);
+      } catch (error) {
+        errors.push(error);
+      }
+    throwFailures(errors, "Paragraph cache invalidation failed");
+  }
+
   measure(
     value: string,
     style: ParagraphTypography,

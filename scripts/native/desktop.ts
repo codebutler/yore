@@ -28,6 +28,7 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
+import { desktopPointerActionService } from "../../sdk/platform/input.ts";
 import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
@@ -488,6 +489,7 @@ export async function createNativeRenderer(options: {
           assets,
           scheduler,
           keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+          pointerAction: desktopPointerActionService(),
           fonts: {
             async ready(families) {
               fontModule.requireNativeFontRoles(fonts, families);
@@ -1085,6 +1087,26 @@ export async function startNativeDesktop(options: {
           renderer.window.textInput(null);
           renderer.accessibility.update(false);
           externalDrop.cancel();
+          if (buttons && previousPointer)
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "cancel",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
           observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
@@ -1111,6 +1133,9 @@ export async function startNativeDesktop(options: {
               ...at,
               button: kind === 2 ? -1 : button,
               buttons,
+              pointerId: 1,
+              pointerType: "mouse",
+              detail: 0,
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
               ...nativeShortcutModifiers(v[8]),
             },

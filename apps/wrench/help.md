@@ -1705,11 +1705,23 @@ that error and does not stop again; a test that catches the failure with
 Call Stack shows the program's frames with one last row for the test
 waiting on it (`ScoreTest: A › one (waiting on the program)`). That row
 cannot be selected: while the test waits inside a driver call its own
-frames and variables are not available. Step Over, Into and Out work within
-the program's code; a step past the end of a handler lets the test go on to
-its next stop, and stepping from a test line into the form code it runs is
-not available yet (set a breakpoint there instead). **Break** stops the test
-at its next line, not the program.
+frames and variables are not available.
+
+The steps cross between the test and the program as one program would:
+
+- **Step Into** on a test line that drives the program (`TestRun.start()`,
+  `form.click("go")`, `form.type(…)`, `Fake.clock.advance(…)`) stops at the
+  first line of form or module code the call runs — `Form_Load`, the
+  handler, the timer's block. A call that runs none steps to the test's next
+  line, as Step Over would.
+- **Step Over** a driver call runs the code it reaches without stopping,
+  unless a breakpoint there stops it.
+- In the program's code, Step Over, Into and Out work as in a Run. A step
+  past the end of the handler, or **Step Out** of it, goes back to the test
+  and stops on the line after the driver call.
+- **Continue** in the program continues the test too, up to its next
+  breakpoint.
+- **Break** stops the test at its next line, not the program.
 
 Run To Cursor and Set Next Statement are not available while a test is
 being debugged (Output says so). The time limits wait while anything is

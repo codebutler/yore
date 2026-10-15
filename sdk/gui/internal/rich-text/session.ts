@@ -35,6 +35,7 @@ import {
   createRichDocument,
   createRichDocumentFromTree,
   receiveRichDocument,
+  receiveRichTreeDocument,
   markRichDocument,
   pasteRichDocument,
   redoRichDocument,
@@ -143,6 +144,7 @@ export class RichEditingSession {
       readOnly &&
       command.type !== "read" &&
       command.type !== "receive-document" &&
+      command.type !== "receive-tree" &&
       command.type !== "load-document" &&
       command.type !== "load-tree" &&
       command.type !== "read-selection-fragment" &&
@@ -183,6 +185,10 @@ export class RichEditingSession {
         break;
       case "receive-document":
         next = receiveRichDocument(before, command.source, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
+        break;
+      case "receive-tree":
+        next = receiveRichTreeDocument(before, command.root, this.#options);
         if (next !== before) typingFont = Object.freeze({});
         break;
       case "read-selection-fragment": {

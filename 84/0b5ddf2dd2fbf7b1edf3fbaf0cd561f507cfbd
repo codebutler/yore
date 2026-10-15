@@ -1,0 +1,22 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_4fe51599e26cc1 1866-1867,1879,1885-1886,1892-1893,1900-1902
+  s_6a0096c796d23b::t_18fd078ab69987 1821,1830,1843
+  s_6a0096c796d23b::t_485a0ceeba9b80 1864-1865,1868-1878,1880-1884,1887-1891,1894-1899
+  s_6a0096c796d23b::t_aa9b0e186cc381 1903-1904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "840b5ddf2dd2fbf7b1edf3fbaf0cd561f507cfbd",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

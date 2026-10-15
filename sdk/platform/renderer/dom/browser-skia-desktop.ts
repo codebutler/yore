@@ -5,6 +5,7 @@ import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { SkiaText } from "../skia-text.ts";
+import { consoleMissingGlyphSink } from "../skia-paragraph.ts";
 import {
   createSkiaDesktopEnvironment,
   type SkiaDesktopEnvironment,
@@ -27,6 +28,10 @@ import type { EventModifiers } from "../types.ts";
 // window — with DOM pointer, wheel, key and IME composition events adapted
 // into plain samples. Mechanism only: the composition root (shell) routes the
 // samples through the shared DesktopInputRouter and owns every policy.
+
+const CJK_FONT_ID = "browser-noto-sans-cjk";
+const CJK_FONT_PATH = "fonts/NotoSansCJKjp-Regular.otf";
+const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** Where the host delivers adapted input. Each answers whether it was used. */
 export interface BrowserSkiaDesktopInput {
@@ -116,7 +121,29 @@ export async function createBrowserSkiaDesktop(
       },
       { documentFamilies: true },
     );
-    const text = new SkiaText(kit, fonts);
+    let redrawForFont: (() => void) | null = null;
+    let fontLoadedBeforeHost = false;
+    let cjkLoad: Promise<void> | null = null;
+    const text = new SkiaText(kit, fonts, {
+      missingGlyphs(missing) {
+        if (!CJK_SCRIPT.test(String.fromCodePoint(missing.codePoint))) {
+          consoleMissingGlyphSink(missing);
+          return;
+        }
+        // A desktop without system fonts pays for the CJK face only after
+        // text actually needs it. One request serves every script/role.
+        if (cjkLoad) return;
+        cjkLoad = (async () => {
+          const response = await view.fetch(new URL(CJK_FONT_PATH, document.baseURI));
+          if (!response.ok) throw new Error(`Font ${CJK_FONT_PATH}: HTTP ${response.status}`);
+          await text.registerFallbackFont(CJK_FONT_ID, await response.arrayBuffer());
+          if (redrawForFont) redrawForFont();
+          else fontLoadedBeforeHost = true;
+        })().catch((error: unknown) => {
+          console.error("[skia-font] CJK fallback failed", error);
+        });
+      },
+    });
     cleanups.push(async () => {
       await text.layoutsSettled();
       text.dispose();
@@ -248,6 +275,12 @@ export async function createBrowserSkiaDesktop(
       },
     });
     live = host;
+    redrawForFont = () => {
+      view.requestAnimationFrame(() => {
+        if (live && !contextLost) host.drawNow();
+      });
+    };
+    if (fontLoadedBeforeHost) redrawForFont();
     cleanups.push(async () => {
       live = null;
       const failures: unknown[] = [];

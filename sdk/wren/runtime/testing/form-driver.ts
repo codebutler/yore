@@ -21,6 +21,7 @@ import type { FormDriver, FrameData } from "../../../system/testing/internal/hos
 import type { DriverModifiers } from "../../../system/testing.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost } from "./program-host.ts";
+import { ProgramFailure } from "./program-failure.ts";
 
 /** Each running program's drivers, by form name: one form is one driver,
  *  so a test's TestForm for it is one Wren object however it was reached. */
@@ -101,7 +102,10 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
   const added = host.vm.errors().slice(before);
   const runtime = added.filter((e) => e.type === 1);
   const messages = (runtime.length ? runtime : added).map((e) => e.message);
-  throw new Error(`${what} failed: ${messages.join("; ") || `result ${rc}`}`);
+  throw new ProgramFailure(
+    `${what} failed: ${messages.join("; ") || `result ${rc}`}`,
+    host.shownStop(added),
+  );
 }
 
 /** Move the program's clock on; a timer's block that aborts fails the

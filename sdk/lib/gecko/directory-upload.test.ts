@@ -50,6 +50,19 @@ test("invalid or unreadable descendants fail the whole selection", async () => {
   ).rejects.toThrow("read denied");
 });
 
+test("an empty folder produces an empty upload without inventing a file", async () => {
+  expect(
+    await collectDirectoryUpload(
+      "/picked",
+      async () => [],
+      async () => {
+        throw new Error("no file should be read");
+      },
+      new AbortController().signal,
+    ),
+  ).toEqual([]);
+});
+
 test("cancellation stops enumeration before a later read", async () => {
   const controller = new AbortController();
   let reads = 0;

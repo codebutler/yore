@@ -1,0 +1,33 @@
+apps/wrench/debug-model.test.ts
+  s_6a0096c796d23b::t_661c40a6dc6452 83-92
+apps/wrench/debug-model.ts
+  s_6a0096c796d23b::t_e1b5a50936089d 105-109
+apps/wrench/help.md
+  s_67bb21a41a818e::t_68023eb966cf4b 1691-1709,1711
+apps/wrench/index.ts
+  s_6a0096c796d23b::t_341f8d9840d6d3 118-124,1970-1973,2048,2096,2098-2101,2118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "580771c0b7300af0ca954512529d6e32f3ca1abe",
+  "prompts": {},
+  "sessions": {
+    "s_67bb21a41a818e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cb55a5b-e273-4b19-9e79-7ba50a55f67e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

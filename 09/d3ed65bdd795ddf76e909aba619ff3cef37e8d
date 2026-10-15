@@ -1,0 +1,49 @@
+sdk/wren/runtime/testing/fakes.ts
+  s_6a0096c796d23b::t_7b67434b625a64 152-154,277,337-346,636-676
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_7b67434b625a64 13-20,162-172,256-320
+  s_6a0096c796d23b::t_5a9c7eb9d7c4c3 321
+sdk/wren/generated/system/testing/index.ts
+  s_6a0096c796d23b::t_7b67434b625a64 19-21,42-44,52,71-73
+sdk/system/testing/internal/host.ts
+  s_6a0096c796d23b::t_7b67434b625a64 14-17,89-114
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_7b67434b625a64 17-19,49-51,790-792,801-803,913-954,1389-1709
+sdk/wren/runtime/testing/fakes.test.ts
+  s_6a0096c796d23b::t_7b67434b625a64 13
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_7b67434b625a64 808-815,825,827-829
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_7b67434b625a64 1765-1863
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_7b67434b625a64 7332-7334,7388-7417
+  s_6a0096c796d23b::t_0ca1fd5447f4e4 7418
+sdk/wren/generated/system/testing/Fake.ts
+  s_6a0096c796d23b::t_7b67434b625a64 12,14-15,66-89
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_7b67434b625a64 203-263,326-337,347-349
+sdk/wren/runtime/test-shelf.ts
+  s_6a0096c796d23b::t_7b67434b625a64 19-27,70-75,79-124,126
+sdk/wren/generated/system/testing/FakeMail.ts
+  s_6a0096c796d23b::t_6fbacf1da54a1e 1-52
+sdk/wren/generated/system/testing/FakeSharing.ts
+  s_6a0096c796d23b::t_f29ee773a67f0d 1-65
+sdk/wren/generated/system/testing/FakeShelf.ts
+  s_6a0096c796d23b::t_5ac9a0dc4dac0a 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09d3ed65bdd795ddf76e909aba619ff3cef37e8d",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

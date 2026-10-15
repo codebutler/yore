@@ -102,7 +102,6 @@ export type {
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
-  RichTextHtmlNode,
   RichTextInputSample,
   RichTextLinkInfo,
   RichTextPasteSample,

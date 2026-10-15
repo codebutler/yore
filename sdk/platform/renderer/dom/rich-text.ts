@@ -182,20 +182,6 @@ export interface CopySample {
   readonly html: string;
 }
 
-/** A read-only structural view of the editor's content tree, for programs that
- *  must WALK the document rather than re-parse its markup (Page's Markdown
- *  exporter). Plain data — no DOM node crosses. */
-export interface HtmlNode {
-  readonly nodeType: number;
-  readonly nodeValue: string | null;
-  readonly tagName: string;
-  readonly textContent: string;
-  readonly childNodes: readonly HtmlNode[];
-  readonly children: readonly HtmlNode[];
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly outerHTML: string;
-}
-
 /** A context-menu request over the editor, flattened. The caret has already
  *  been moved to the pressed place when that fell outside the selection. */
 export interface ContextMenuSample {
@@ -1074,26 +1060,6 @@ export class RichTextSurface {
     return snapshot.current.source;
   }
 
-  /** Structured export uses a detached projection of the same captured committed
-   * tree. It never reads the live view, which may already show later input. */
-  async checkpointNodes(): Promise<readonly HtmlNode[]> {
-    if (this.disposed) throw this.retiredError;
-    if (!this.sharedOwned) return this.getNodes();
-    if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
-    return this.sharedOwner.checkpoint(async (snapshot, signal) => {
-      if (this.disposed) throw this.retiredError;
-      const projection = await buildRichTextProjection(
-        this.editor.ownerDocument,
-        snapshot.current.root,
-        { signal },
-      );
-      if (this.disposed) throw this.retiredError;
-      const detached = this.editor.ownerDocument.createElement("div");
-      projection.install(detached);
-      return Array.from(detached.childNodes).map(toHtmlNode);
-    });
-  }
-
   /** The committed shared model, without projecting it through DOM nodes. */
   async checkpointTree(): Promise<RichTextTreeNode> {
     if (this.disposed) throw this.retiredError;
@@ -1101,6 +1067,12 @@ export class RichTextSurface {
     const snapshot = await this.sharedOwner.flush();
     if (this.disposed) throw this.retiredError;
     return snapshot.current.root;
+  }
+
+  /** The currently presented immutable shared document tree. */
+  getTree(): RichTextTreeNode {
+    if (this.disposed) throw this.retiredError;
+    return this.sharedSnapshot().current.root;
   }
 
   /** Strip only selection chrome this surface added, preserving authored classes. */
@@ -1201,13 +1173,6 @@ export class RichTextSurface {
   length(): number {
     if (this.sharedOwned) return this.sharedSnapshot().state.text.length;
     return this.map().length;
-  }
-
-  /** A read-only structural walk of the content (Page's Markdown exporter). */
-  getNodes(): readonly HtmlNode[] {
-    return Array.from((this.selectedEmbedClass ? this.cloneContent() : this.editor).childNodes).map(
-      toHtmlNode,
-    );
   }
 
   /** The editor element as a platform handle — for the one seam that still
@@ -2248,24 +2213,4 @@ function textSlices(
     cursor = Math.max(end, cursor + 1);
   }
   return out;
-}
-
-function toHtmlNode(node: ChildNode): HtmlNode {
-  const isElement = node.nodeType === 1;
-  const el = isElement ? (node as Element) : null;
-  const attrs: Record<string, string> = {};
-  if (el) {
-    for (const attr of Array.from(el.attributes)) attrs[attr.name] = attr.value;
-  }
-  const childNodes = Array.from(node.childNodes).map(toHtmlNode);
-  return {
-    nodeType: node.nodeType,
-    nodeValue: node.nodeValue,
-    tagName: el ? el.tagName : "",
-    textContent: node.textContent ?? "",
-    childNodes,
-    children: childNodes.filter((n) => n.nodeType === 1),
-    attrs,
-    outerHTML: el ? el.outerHTML : "",
-  };
 }

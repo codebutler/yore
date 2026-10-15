@@ -395,10 +395,6 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       ...base.methods,
       checkpointHtml: async (_a, _c) => await o.checkpointHtml(),
       checkpointStandaloneHtml: async (_a, _c) => await o.checkpointStandaloneHtml(),
-      checkpointNodes: async (_a, _c) => {
-        const r = await o.checkpointNodes();
-        return r.map((x) => x);
-      },
       checkpointTree: async (_a, _c) => await o.checkpointTree(),
       getHtml: (_a, _c) => o.getHtml(),
       getStandaloneHtml: (_a, _c) => o.getStandaloneHtml(),
@@ -421,10 +417,6 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       },
       plainText: (_a, _c) => o.plainText(),
       length: (_a, _c) => o.length(),
-      getNodes: (_a, _c) => {
-        const r = o.getNodes();
-        return r.map((x) => x);
-      },
       selection: (_a, _c) => {
         const r = o.selection();
         return nul(r);

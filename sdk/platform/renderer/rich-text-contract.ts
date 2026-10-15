@@ -174,26 +174,6 @@ export interface RichTextContextMenuSample {
   readonly editable: boolean;
 }
 
-/** One node of the content's HTML, as plain data (`getNodes`). */
-export interface RichTextHtmlNode {
-  /** The node's kind: 1 an element, 3 text. */
-  readonly nodeType: number;
-  /** A text node's text (null for an element). */
-  readonly nodeValue: string | null;
-  /** An element's tag (`P`, `STRONG`…). */
-  readonly tagName: string;
-  /** All the text inside it. */
-  readonly textContent: string;
-  /** Its children, text nodes included. */
-  readonly childNodes: readonly RichTextHtmlNode[];
-  /** Its element children. */
-  readonly children: readonly RichTextHtmlNode[];
-  /** Its attributes, by name. */
-  readonly attrs: Readonly<Record<string, string>>;
-  /** Its HTML, itself included. */
-  readonly outerHTML: string;
-}
-
 export type RichTextFormatCommand =
   | "bold"
   | "italic"
@@ -252,7 +232,6 @@ export type RichTextAction =
   | { readonly type: "read-html" }
   /** Await edits accepted before this request and return their HTML snapshot. */
   | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
-  | { readonly type: "checkpoint-nodes" }
   /** The accepted document tree, independent of the host projection. */
   | { readonly type: "checkpoint-tree" }
   | { readonly type: "read-document" }
@@ -269,7 +248,6 @@ export type RichTextAction =
   | { readonly type: "history-action"; readonly action: "undo" | "redo" }
   | { readonly type: "read-history" }
   | { readonly type: "read-length" }
-  | { readonly type: "read-nodes" }
   | { readonly type: "read-selection" }
   | { readonly type: "set-selection"; readonly selection: RichTextRange }
   | { readonly type: "read-selected-text" }
@@ -347,7 +325,6 @@ export type RichTextAction =
 export type RichTextResult =
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
-  | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
   | { readonly type: "tree-task"; readonly value: Promise<RichTextTreeNode> }
   | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }
@@ -355,7 +332,6 @@ export type RichTextResult =
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "offset"; readonly value: number | null }
   | { readonly type: "boolean"; readonly value: boolean }
-  | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
   | { readonly type: "document"; readonly value: readonly RichTextBlock[] }
   | { readonly type: "selection"; readonly value: RichTextSelection | null }
   | { readonly type: "format-state"; readonly value: RichTextFormatState }

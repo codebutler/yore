@@ -5,6 +5,7 @@ import {
   onIdleResetActivity,
   onScreensaverPointerActivity,
   onDesktopPointer,
+  desktopPointerActionService,
 } from "../../input.ts";
 
 test("browser awareness preserves pointerdown, keydown, wheel and touchstart activity", () => {
@@ -64,7 +65,7 @@ test("pointer actions prevent host defaults before later listeners", () => {
   const previousElement = globalThis.Element;
   globalThis.Element = class extends EventTarget {} as typeof Element;
   const releaseHost = bindBrowserInput(document);
-  const off = onDesktopPointer(() => "prevent-default");
+  const off = desktopPointerActionService().subscribe(() => "prevent-default");
   try {
     const event = new Event("pointermove", { cancelable: true });
     let preventedAtLaterListener = false;

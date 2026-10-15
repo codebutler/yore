@@ -7,7 +7,6 @@
 import type { MouseButtonName } from "../../../gui/toolkit.ts";
 import type { DesktopPointerSample } from "../../../platform/input.ts";
 import type { ScreenPointerEvent } from "../../screen.ts";
-import type { ScreenPointerDisposition } from "../../screen.ts";
 
 const BUTTON: readonly MouseButtonName[] = ["left", "middle", "right"];
 
@@ -39,10 +38,9 @@ function eventOf(s: DesktopPointerSample): ScreenPointerEvent {
 
 /** A feed for desktop samples that delivers them as ScreenPointerEvents. */
 export function screenPointerAdapter(
-  deliver: (e: ScreenPointerEvent) => ScreenPointerDisposition,
+  deliver: (e: ScreenPointerEvent) => void,
   nextFrame: (fn: () => void) => () => void,
-  immediate = false,
-): (sample: DesktopPointerSample) => ScreenPointerDisposition {
+): (sample: DesktopPointerSample) => void {
   let pending: DesktopPointerSample | null = null;
   let cancel: (() => void) | null = null;
   const flush = () => {
@@ -52,7 +50,7 @@ export function screenPointerAdapter(
     if (move) deliver(eventOf(move));
   };
   return (sample) => {
-    if (sample.phase === "move" && !immediate) {
+    if (sample.phase === "move") {
       pending = sample;
       cancel ??= nextFrame(flush);
       return;
@@ -61,6 +59,6 @@ export function screenPointerAdapter(
       cancel?.();
       flush();
     }
-    return deliver(eventOf(sample));
+    deliver(eventOf(sample));
   };
 }

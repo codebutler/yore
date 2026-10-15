@@ -28,6 +28,7 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
+import { desktopPointerActionService } from "../../sdk/platform/input.ts";
 import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
@@ -488,6 +489,7 @@ export async function createNativeRenderer(options: {
           assets,
           scheduler,
           keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+          pointerAction: desktopPointerActionService(),
           fonts: {
             async ready(families) {
               fontModule.requireNativeFontRoles(fonts, families);

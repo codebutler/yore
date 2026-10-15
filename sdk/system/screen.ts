@@ -181,9 +181,6 @@ export interface ScreenListenOptions {
   readonly signal?: AbortSignal;
 }
 
-/** A desktop pointer handler may stop the host default or consume the transition. */
-export type ScreenPointerDisposition = "prevent-default" | "consume" | void;
-
 /**
  * Calls handler with the pointer's presses, releases and moves anywhere on the desktop, until the program ends.
  *
@@ -210,24 +207,6 @@ export function onPointer(
   const off = onDesktopPointer(
     screenPointerAdapter(handler, (callback) =>
       desktopEnvironment().services.scheduler.frame(callback),
-    ),
-  );
-  options.signal?.addEventListener("abort", off, { once: true });
-}
-
-/** Observe each host pointer transition synchronously when a TypeScript app
- * must stop a default gesture or consume its release. Wren programs use the
- * passive, frame-coalesced `onPointer` above. */
-/** @wren-hidden */
-export function onPointerAction(
-  handler: (e: ScreenPointerEvent) => ScreenPointerDisposition,
-  options: ScreenListenOptions = {},
-): void {
-  const off = onDesktopPointer(
-    screenPointerAdapter(
-      handler,
-      (callback) => desktopEnvironment().services.scheduler.frame(callback),
-      true,
     ),
   );
   options.signal?.addEventListener("abort", off, { once: true });

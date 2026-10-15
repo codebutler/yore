@@ -1,5 +1,6 @@
 import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
 import type { KeyboardRegistrationPort } from "./keyboard.ts";
+import type { DesktopPointerSample } from "./input-contract.ts";
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 import { AsyncRetirement } from "./async-retirement.ts";
@@ -58,6 +59,13 @@ export interface UiEnvironmentServices {
     read(): { readonly x: number; readonly y: number } | null;
     /** The primary pointing device cannot hover precisely. */
     coarse?(): boolean;
+  };
+  /** Synchronous host pointer observation for GUI gestures that must stop a
+   *  default action before the next renderer event. */
+  readonly pointerAction?: {
+    subscribe(
+      listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+    ): Dispose;
   };
 }
 

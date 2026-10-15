@@ -11,6 +11,7 @@ import {
   onContextMenuShield,
   onDesktopRightClick,
   onDesktopPointer,
+  desktopPointerActionService,
   onDesktopContextRequest,
   type RawInputSample,
   type KeySample,
@@ -102,7 +103,7 @@ test("desktop pointer disposition reaches the host before later observers", () =
     isAppInputCaptured: () => false,
   });
   const calls: string[] = [];
-  const first = onDesktopPointer(() => "prevent-default");
+  const first = desktopPointerActionService().subscribe(() => "prevent-default");
   const second = onDesktopPointer(() => "consume");
   const after = onDesktopPointer(() => {
     calls.push("later");

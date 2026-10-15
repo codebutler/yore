@@ -32,7 +32,6 @@ import {
   type CanvasPixels,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { onPointerAction } from "../../sdk/system/screen.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 import {
@@ -722,22 +721,20 @@ export function createWineWorkerDriver(
     // cancels the default, the browser fires no compatibility mouseup, and a
     // guest button (which acts on WM_LBUTTONUP) never clicked.
     let dragging = false;
-    const pointerAbort = new AbortController();
-    onPointerAction(
-      (e) => {
-        if (!dragging) return;
-        if (e.phase === "move") {
-          mouse("move", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
-          return "prevent-default";
-        }
-        if (e.phase === "up" || e.phase === "cancel") {
-          dragging = false;
-          mouse("up", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
-          return "prevent-default";
-        }
-      },
-      { signal: pointerAbort.signal },
-    );
+    const pointerActions = desktopEnvironment().services.pointerAction;
+    if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
+    const offPointer = pointerActions.subscribe((e) => {
+      if (!dragging) return;
+      if (e.phase === "move") {
+        mouse("move", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
+        return "prevent-default";
+      }
+      if (e.phase === "up" || e.phase === "cancel") {
+        dragging = false;
+        mouse("up", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
+        return "prevent-default";
+      }
+    });
 
     cv.onPointer((e) => {
       if (e.phase === "down") {
@@ -785,7 +782,7 @@ export function createWineWorkerDriver(
 
     return () => {
       dragging = false;
-      pointerAbort.abort();
+      offPointer();
     };
   }
 

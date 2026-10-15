@@ -92,21 +92,3 @@ test("a move still waiting is heard before the press that follows it", () => {
   h.frame();
   expect(h.heard).toHaveLength(2);
 });
-
-test("action feed delivers each move synchronously and returns its disposition", () => {
-  const seen: number[] = [];
-  const feed = screenPointerAdapter(
-    (event) => {
-      seen.push(event.x);
-      return event.phase === "up" ? "consume" : "prevent-default";
-    },
-    () => {
-      throw new Error("action feed must not schedule a frame");
-    },
-    true,
-  );
-  expect(feed(sample({ x: 1 }))).toBe("prevent-default");
-  expect(feed(sample({ x: 2 }))).toBe("prevent-default");
-  expect(feed(sample({ phase: "up", x: 3 }))).toBe("consume");
-  expect(seen).toEqual([1, 2, 3]);
-});

@@ -3,7 +3,7 @@ import { applyTextDiff } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
-import { admittedPagePeerTree } from "./peer-snapshot.ts";
+import { admittedPagePeerTree, receivePagePeerStructuralSnapshot } from "./peer-snapshot.ts";
 import { createPageBinding } from "./share-binding.ts";
 
 test("host seed awaits the captured checkpoint and subsequent push diffs from that snapshot", async () => {
@@ -451,5 +451,122 @@ test("new peers receive matching tree, while old-peer edits and malformed trees 
     await binding.unobserve();
     host.destroy();
     receiver.destroy();
+  }
+});
+
+test("map-only structural revisions reach the editor while old HTML edits leave the tree alone", async () => {
+  const doc = new Y.Doc();
+  const policy = richTextDocumentPolicy(() => true);
+  const html = "<p>ab</p>";
+  doc.getText("html").insert(0, html);
+  const admitted = parseRichHtml(html, policy);
+  const paragraph = admitted.root.childNodes[0];
+  const text = paragraph.childNodes[0];
+  const split = {
+    ...admitted.root,
+    childNodes: [
+      {
+        ...paragraph,
+        childNodes: [
+          { ...text, data: "a" },
+          { ...text, data: "b" },
+        ],
+      },
+    ],
+  };
+  const receipts: string[] = [];
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => html,
+      collabCheckpoint: async () => html,
+      collabWrite: () => {
+        throw new Error("equal HTML must not be reloaded");
+      },
+      collabWriteStructuralTree: (snapshot) =>
+        receivePagePeerStructuralSnapshot(snapshot, policy, {
+          receiveTree: async (root, options) => {
+            receipts.push(
+              `${options.adoptEquivalentStructure}:${root.childNodes[0].childNodes.length}`,
+            );
+            return html;
+          },
+        }).then(() => {}),
+    },
+    applyTextDiff,
+  );
+  try {
+    binding.observe();
+    doc.getMap("page-tree-v1").set("snapshot", {
+      html,
+      treeBody: encodeRichTextDocument(split, policy),
+    });
+    await binding.push();
+    expect(receipts).toEqual(["true:2"]);
+
+    // Invalid and mismatched map revisions cannot touch the editor.
+    doc.getMap("page-tree-v1").set("snapshot", { html, treeBody: "YORE-RICH-TEXT\n{bad" });
+    await binding.push();
+    doc.getMap("page-tree-v1").set("snapshot", {
+      html: "<p>stale</p>",
+      treeBody: encodeRichTextDocument(split, policy),
+    });
+    await binding.push();
+    expect(receipts).toEqual(["true:2"]);
+
+    // A legacy peer can change Y.Text without publishing a tree revision.
+    doc.transact(() => {
+      const text = doc.getText("html");
+      text.delete(0, text.length);
+      text.insert(0, html);
+    });
+    await binding.push();
+    expect(receipts).toEqual(["true:2"]);
+  } finally {
+    await binding.unobserve();
+    doc.destroy();
+  }
+});
+
+test("map-only revisions serialize receipts and supersede a pending local capture", async () => {
+  const doc = new Y.Doc();
+  const html = "<p>same</p>";
+  doc.getText("html").insert(0, html);
+  const receipts: string[] = [];
+  let releaseReceipt!: () => void;
+  let releaseCapture!: (snapshot: { html: string; treeBody: string }) => void;
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => html,
+      collabCheckpoint: async () => html,
+      collabCheckpointDocument: () =>
+        new Promise((resolve) => {
+          releaseCapture = resolve;
+        }),
+      collabWrite: () => {},
+      collabWriteStructuralTree: async ({ treeBody }) => {
+        receipts.push(treeBody);
+        if (treeBody === "one") await new Promise<void>((resolve) => (releaseReceipt = resolve));
+      },
+    },
+    applyTextDiff,
+  );
+  try {
+    binding.observe();
+    const pending = binding.push();
+    doc.getMap("page-tree-v1").set("snapshot", { html, treeBody: "one" });
+    doc.getMap("page-tree-v1").set("snapshot", { html, treeBody: "two" });
+    await Promise.resolve();
+    expect(receipts).toEqual(["one"]);
+    releaseCapture({ html, treeBody: "local" });
+    releaseReceipt();
+    expect(await pending.catch((error) => (error as Error).message)).toBe(
+      "Page sharing snapshot superseded by remote edit",
+    );
+    expect(receipts).toEqual(["one", "two"]);
+  } finally {
+    await binding.unobserve();
+    doc.destroy();
   }
 });

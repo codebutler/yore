@@ -309,6 +309,13 @@ export class TestForm {
   /**
    * Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
    *
+   * `button` is the mouse button, "left" when left out. The form holds
+   * buttons down as a mouse does: a "down" holds its button and an "up"
+   * releases it, so release a right press with a right "up". A "move"
+   * reports the buttons held (the handler's `e.buttons`), none for a hover.
+   * A right press runs the control's mouse handlers only; it opens no
+   * context menu.
+   *
    * @example
    * ```wren
    * import "system/testing" for TestRun
@@ -317,11 +324,19 @@ export class TestForm {
    *   form.pointer("canvas", "down", 10, 10)
    *   form.pointer("canvas", "move", 40, 30)
    *   form.pointer("canvas", "up", 40, 30)
+   *   form.pointer("canvas", "down", 10, 10, "right")
+   *   form.pointer("canvas", "up", 10, 10, "right")
    * }
    * ```
    */
-  pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void> {
-    return this.driver.pointer(name, phase, x, y);
+  pointer(
+    name: string,
+    phase: "down" | "move" | "up",
+    x: number,
+    y: number,
+    button?: "left" | "right" | "middle",
+  ): Promise<void> {
+    return this.driver.pointer(name, phase, x, y, button);
   }
 
   /**

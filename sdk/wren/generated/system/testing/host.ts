@@ -43,7 +43,7 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
         await o.drag(a.from, a.to);
       },
       pointer: async (a, _c) => {
-        await o.pointer(a.name, a.phase, a.x, a.y);
+        await o.pointer(a.name, a.phase, a.x, a.y, opt(a.button));
       },
       paint: async (a, _c) => {
         const r = await o.paint(a.name);

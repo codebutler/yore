@@ -151,8 +151,13 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
 
   const pointerEvent = { down: "MouseDown", move: "MouseMove", up: "MouseUp" } as const;
   // Handlers read the button (Reversi's boardMouseDown ignores anything but
-  // the left one); a right button is a follow-up overload.
+  // the left one). `drag` presses the left one.
   const at = (x: number, y: number) => ({ x, y, button: "left" });
+  // The DOM's `buttons` bits of each button, and those `pointer` holds down
+  // now, as a real mouse would: a down holds its button, an up releases it,
+  // and a move reports what is held (nothing: a hover).
+  const BUTTON_BITS = { left: 1, right: 2, middle: 4 } as const;
+  let held = 0;
 
   const driver: FormDriver = {
     name: formName,
@@ -197,9 +202,14 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       await act(`drag ${from}`, () => host.fire(b, "MouseMove", at(1, 1)));
       await act(`drag ${from}`, () => host.fire(b, "MouseUp", at(1, 1)));
     },
-    async pointer(name, phase, x, y) {
+    async pointer(name, phase, x, y, button = "left") {
       const id = reachable(name);
-      await act(`pointer ${name}`, () => host.fire(id, pointerEvent[phase], at(x, y)));
+      const bit = BUTTON_BITS[button];
+      if (bit === undefined) throw new Error(`pointer ${name}: no button "${String(button)}"`);
+      if (phase === "down") held |= bit;
+      else if (phase === "up") held &= ~bit;
+      const data = { x, y, button, buttons: held };
+      await act(`pointer ${name}`, () => host.fire(id, pointerEvent[phase], data));
     },
     async paint(name) {
       const id = idOf(name);

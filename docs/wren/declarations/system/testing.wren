@@ -62,6 +62,10 @@ class TestForm {
   // control.
   pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)
 
+  // Sends one pointer event ("down", "move" or "up") at x, y inside the named
+  // control.
+  pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")
+
   // Runs the named Canvas's Paint handler once, at the canvas's size, and
   // answers what it drew.
   paint(name as String) as TestFrame

@@ -9,6 +9,7 @@
 //   # start a no-store dev server first:  python3 dev-server.py 8000
 //   node scripts/eval/butler-model-eval.mjs [--base http://localhost:8000]
 //                                           [--models Llama-3.2-3B,Qwen3.5-4B]
+//                                           [--context 8192]
 //                                           [--out eval-report.json]
 //
 // On a headless GPU box, wrap with a virtual display + WebGPU flags:
@@ -28,10 +29,13 @@ const arg = (name, def) => {
 const BASE = arg("base", "http://localhost:8000").replace(/\/$/, "");
 const MODEL_FILTER = arg("models", "");
 const OUT = arg("out", "eval-report.json");
+const CONTEXT_WINDOW = Number(arg("context", "8192"));
+if (!Number.isSafeInteger(CONTEXT_WINDOW) || CONTEXT_WINDOW <= 0)
+  throw new Error("--context must be a positive integer");
 
 // This runs INSIDE the page (browser context): load one model, run every
 // scenario, return raw per-scenario results. Kept self-contained.
-async function evalModelInPage({ modelId, filter }) {
+async function evalModelInPage({ modelId, filter, contextWindow }) {
   const load = async (path) => {
     try {
       return await import(path);
@@ -92,7 +96,7 @@ async function evalModelInPage({ modelId, filter }) {
   const extra = modelId.startsWith("Qwen3") ? { extra_body: { enable_thinking: false } } : {};
 
   const t0 = performance.now();
-  await llm.loadModel(modelId, undefined, { contextWindowSize: 8192 });
+  await llm.loadModel(modelId, undefined, { contextWindowSize: contextWindow });
   const loadMs = performance.now() - t0;
   const engine = llm.getRawEngine();
   if (!engine) throw new Error("no engine after load");
@@ -189,7 +193,11 @@ async function main() {
     }
     console.log(`\n[eval] ── ${m.label} (${m.id}) — loading + running…`);
     try {
-      const out = await page.evaluate(evalModelInPage, { modelId: m.id, filter: scenFilter });
+      const out = await page.evaluate(evalModelInPage, {
+        modelId: m.id,
+        filter: scenFilter,
+        contextWindow: CONTEXT_WINDOW,
+      });
       report.push({ ...m, ...out });
       const passed = out.results.filter((r) => r.pass).length;
       console.log(

@@ -39,6 +39,7 @@ Options:
 
 - `--models Llama-3.2-3B,Qwen3.5-4B` — only these (substring match on id/label).
 - `--scenarios tool-compose,tool-continuation` — only these scenario ids.
+- `--context 8192` — KV cache context for tool scenarios (default 8192, matching tools-on; try 4096 to diagnose model loading at the plain-chat setting).
 - `--out report.json` — where to write the full JSON (default `eval-report.json`).
 
 On a **headless GPU box**, wrap with a virtual display + WebGPU flags:

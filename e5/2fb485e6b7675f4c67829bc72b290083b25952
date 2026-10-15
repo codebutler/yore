@@ -1,0 +1,49 @@
+sdk/system/files/internal/vfs-instance.ts
+  s_e94526f07ce98a::t_545454f4b06f4b 917-923
+  s_e94526f07ce98a::t_68b05b29c147a0 1577,1667
+sdk/system/files/internal/backends/guest-9p.ts
+  s_e94526f07ce98a::t_d37f4d2733d145 610-611,621-624
+  s_e94526f07ce98a::t_61434653a3c115 380-407,452,587-609,612-620,625-626
+  s_e94526f07ce98a::t_10379ae65c52f8 627-643
+sdk/lib/gecko/directory-upload.ts
+  s_e94526f07ce98a::t_6bd43e500525f1 10-14
+  s_e94526f07ce98a::t_bce24df7bee9fd 15-16,35,49
+sdk/lib/gecko/pickers.ts
+  s_e94526f07ce98a::t_d347298f23deb2 12-13
+  s_e94526f07ce98a::t_6bd43e500525f1 78,98,101,103
+sdk/system/files/internal/backends/guest-9p.test.ts
+  s_e94526f07ce98a::t_4105b3237ebf32 121-133
+sdk/system/files/internal/open-read-source.ts
+  s_e94526f07ce98a::t_d347298f23deb2 1-6
+sdk/lib/gecko/directory-upload.test.ts
+  s_e94526f07ce98a::t_454b69defc672b 28-30
+sdk/system/files/internal/mount-table.ts
+  s_e94526f07ce98a::t_545454f4b06f4b 35-40
+sdk/platform/vendors/gecko-contract.ts
+  s_e94526f07ce98a::t_6bd43e500525f1 109,117,122-127
+  s_6a0096c796d23b::t_b0b14a48698704 128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e52fb485e6b7675f4c67829bc72b290083b25952",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

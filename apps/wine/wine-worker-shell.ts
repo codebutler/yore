@@ -32,7 +32,7 @@ import {
   type CanvasPixels,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
+import { onPointerAction } from "../../sdk/system/screen.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 import {
@@ -722,19 +722,22 @@ export function createWineWorkerDriver(
     // cancels the default, the browser fires no compatibility mouseup, and a
     // guest button (which acts on WM_LBUTTONUP) never clicked.
     let dragging = false;
-    const disposeGlobalPointer = onGlobalPointerStream({
-      onMove: (e) => {
+    const pointerAbort = new AbortController();
+    onPointerAction(
+      (e) => {
         if (!dragging) return;
-        e.preventDefault();
-        mouse("move", e);
+        if (e.phase === "move") {
+          mouse("move", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
+          return "prevent-default";
+        }
+        if (e.phase === "up" || e.phase === "cancel") {
+          dragging = false;
+          mouse("up", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
+          return "prevent-default";
+        }
       },
-      onUp: (e) => {
-        if (!dragging) return;
-        dragging = false;
-        e.preventDefault();
-        mouse("up", e);
-      },
-    });
+      { signal: pointerAbort.signal },
+    );
 
     cv.onPointer((e) => {
       if (e.phase === "down") {
@@ -782,7 +785,7 @@ export function createWineWorkerDriver(
 
     return () => {
       dragging = false;
-      disposeGlobalPointer();
+      pointerAbort.abort();
     };
   }
 

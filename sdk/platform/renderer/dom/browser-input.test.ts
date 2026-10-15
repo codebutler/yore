@@ -57,3 +57,26 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
     globalThis.Element = previousElement;
   }
 });
+
+test("pointer actions prevent host defaults before later listeners", () => {
+  const view = new EventTarget();
+  const document = { defaultView: view } as unknown as Document;
+  const previousElement = globalThis.Element;
+  globalThis.Element = class extends EventTarget {} as typeof Element;
+  const releaseHost = bindBrowserInput(document);
+  const off = onDesktopPointer(() => "prevent-default");
+  try {
+    const event = new Event("pointermove", { cancelable: true });
+    let preventedAtLaterListener = false;
+    view.addEventListener("pointermove", (later) => {
+      preventedAtLaterListener = later.defaultPrevented;
+    });
+    view.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(preventedAtLaterListener).toBe(true);
+  } finally {
+    off();
+    releaseHost();
+    globalThis.Element = previousElement;
+  }
+});

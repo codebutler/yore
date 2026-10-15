@@ -56,6 +56,11 @@ export function bindBrowserInput(
         type: "pointer",
         movementX: event.movementX || 0,
         movementY: event.movementY || 0,
+        preventDefault: () => event.preventDefault(),
+        consume: () => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
         sample: {
           phase,
           button: phase === "move" ? -1 : event.button,

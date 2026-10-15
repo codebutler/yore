@@ -10,6 +10,7 @@ import {
   onScreensaverPointerActivity,
   onContextMenuShield,
   onDesktopRightClick,
+  onDesktopPointer,
   onDesktopContextRequest,
   type RawInputSample,
   type KeySample,
@@ -87,6 +88,50 @@ test("one physical stream derives activity, awareness, saver motion and position
     check({ type: "blur" }, ["blur"]);
   } finally {
     for (const stop of stops) stop();
+    unbind();
+  }
+});
+
+test("desktop pointer disposition reaches the host before later observers", () => {
+  let emit!: (sample: RawInputSample) => void;
+  const unbind = bindInputObservers({
+    onInput(fn) {
+      emit = fn;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  const calls: string[] = [];
+  const first = onDesktopPointer(() => "prevent-default");
+  const second = onDesktopPointer(() => "consume");
+  const after = onDesktopPointer(() => {
+    calls.push("later");
+  });
+  try {
+    emit({
+      type: "pointer",
+      movementX: 0,
+      movementY: 0,
+      sample: {
+        phase: "up",
+        button: 0,
+        buttons: 0,
+        x: 1,
+        y: 2,
+        overChrome: false,
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+      },
+      preventDefault: () => calls.push("prevent"),
+      consume: () => calls.push("consume"),
+    });
+    expect(calls).toEqual(["prevent", "consume", "later"]);
+  } finally {
+    first();
+    second();
+    after();
     unbind();
   }
 });

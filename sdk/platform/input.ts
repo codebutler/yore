@@ -86,6 +86,8 @@ export type RawInputSample =
       readonly sample: DesktopPointerSample;
       readonly movementX: number;
       readonly movementY: number;
+      preventDefault?(): void;
+      consume?(): void;
     }
   | { readonly type: "wheel" }
   | { readonly type: "touch-start" }
@@ -417,13 +419,17 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
   };
 }
 
-/** Observe the pointer anywhere on the desktop: what an interactive
- *  wallpaper watches through sdk/system/screen.ts's onPointer. Passive
- *  capture listeners: nothing is taken from the windows, icons and taskbar
- *  beneath. */
-export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {
+/** Observe the pointer anywhere on the desktop. Passive Screen.onPointer
+ *  leaves host routing intact; Screen.onPointerAction can synchronously
+ *  suppress a default gesture or consume a transition. */
+export function onDesktopPointer(
+  fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+): Dispose {
   return observe((input) => {
-    if (input.type === "pointer") fn(input.sample);
+    if (input.type !== "pointer") return;
+    const disposition = fn(input.sample);
+    if (disposition === "consume") input.consume?.();
+    else if (disposition === "prevent-default") input.preventDefault?.();
   });
 }
 

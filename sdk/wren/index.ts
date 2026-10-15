@@ -170,11 +170,23 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
-      const result = await methods[name]?.(arg);
+      let result: unknown;
+      try {
+        result = await methods[name]?.(arg);
+      } catch (error) {
+        opts.onCallFailed?.(name, error, errorMessage(error));
+        throw error;
+      }
       return result == null ? "" : String(result);
     },
     async callBin(name, bytes) {
-      const result = await binMethods[name]?.(bytes);
+      let result: unknown;
+      try {
+        result = await binMethods[name]?.(bytes);
+      } catch (error) {
+        opts.onCallFailed?.(name, error, errorMessage(error));
+        throw error;
+      }
       if (result == null) return new Uint8Array(0);
       if (result instanceof Uint8Array) return result;
       if (result instanceof ArrayBuffer) return new Uint8Array(result);

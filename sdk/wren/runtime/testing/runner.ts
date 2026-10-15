@@ -38,7 +38,11 @@
 // shown, and resume, evaluate and children go to whichever VM it is in. A
 // stop in either holds every time limit: the worker clients hold the
 // watchdogs' clocks (a stopped VM, and a VM parked in a host call, are not
-// computing), and the page backstop is cleared until resume.
+// computing), and the page backstop is cleared until resume. Steps cross
+// the boundary: Step Into on a test line starts the program's next runs as
+// Step Into (program-host's `stepInto`), and a program step that runs off
+// its code pauses the test VM, which stops as the driver call returns
+// (wren_host.c polls on a host call's return).
 //
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
 // Nothing the program wrote (a failure message) is ever spliced into Wren
@@ -352,6 +356,20 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  and the end of the interpret, so a test that catches the failure
    *  (`Fiber.try`) and then fails otherwise still stops. */
   let echo: string | null = null;
+  // Stepping across the test/program boundary (one session, two VMs):
+  /** Step Into on a test line: the program's runs start as Step Into until
+   *  either VM stops, so the first line of form code the call reaches stops. */
+  let programStep = false;
+  /** The test VM will stop at its next line of the test file: it was
+   *  resumed with a step, or paused for a program step that ran off the
+   *  end of the program's code (the driver call then returns to the test). */
+  let testArmed = false;
+  /** Continue was chosen in the program while the test was armed: its
+   *  step or pause stop is passed over, so Continue continues the test too. */
+  let skipTestStep = false;
+  const resetStepping = () => {
+    programStep = testArmed = skipTestStep = false;
+  };
   let holdBackstop: (() => void) | null = null;
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
@@ -549,6 +567,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                   d.resume("continue");
                   return;
                 }
+                const skip = skipTestStep && (raw.reason === "step" || raw.reason === "pause");
+                resetStepping();
+                if (skip) {
+                  d.resume("continue");
+                  return;
+                }
                 enterStop({ pause: testPause(raw, file.id), debugger: d, vm: "test" });
               },
             },
@@ -620,6 +644,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       holdBackstop = rearmBackstop = null;
       stoppedAt = null;
       echo = null;
+      resetStepping();
       wake = null;
       if (outcome.kind === "timeout" || outcome.kind === "stopped") vm.dispose().catch(() => {});
       return outcome;
@@ -896,8 +921,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                 ready: (d: ProgramDebug) => {
                   control = d;
                 },
+                stepInto: () => programStep,
                 onPause: (pause: RunPause, d: ProgramDebug) => {
                   echo = null;
+                  programStep = false;
                   enterStop({
                     pause: { ...pause, waiting: label },
                     debugger: d.debugger,
@@ -1058,11 +1085,27 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           // The program's error unwinds now and fails the driver call: the
           // test VM's own stop for that failure is not a second sheet.
           if (stop.origin && stop.pause.reason === "error") shownErrors.add(stop.origin);
+          if (stop.vm === "test") {
+            // Step Into a driver call goes on into the form code it runs.
+            programStep = action === "stepInto";
+            testArmed = action !== "continue";
+            skipTestStep = false;
+          } else if (action === "continue") {
+            // Continue continues the test too, past a step it was armed with.
+            skipTestStep = testArmed;
+          } else if (!testArmed && debugVM?.vm.debugger) {
+            // A step that runs off the end of the program's code returns to
+            // the test: it stops at its next line once the driver call is back.
+            debugVM.vm.debugger.pause();
+            testArmed = true;
+          }
           stop.debugger.resume(action);
           rearmBackstop?.();
         },
         breakNow() {
           if (!debugVM || !interpreting || stoppedAt) return false;
+          // The user's Break: never passed over by a later Continue.
+          skipTestStep = false;
           debugVM.vm.debugger?.pause();
           return true;
         },

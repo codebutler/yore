@@ -356,6 +356,11 @@ export interface ProgramDebugOptions {
    *  when the project compiles; ids the program has no file for (a test
    *  file's) are ignored. Later edits go through `ProgramDebug`. */
   breakpoints(): ReadonlyMap<string, readonly number[]>;
+  /** Asked as each of the program's runs starts (an event, a block, a
+   *  timer, its startup — not the project's compile): true starts it as
+   *  Step Into, so it stops at the first line of the program's own code it
+   *  reaches (Debug Test's Step Into on a driver call). */
+  stepInto?(): boolean;
   /** The debugger is in place, before any of the project's code runs:
    *  breakpoint edits from now on go through `debug`. */
   ready?(debug: ProgramDebug): void;
@@ -1267,7 +1272,12 @@ export async function startProgramHost(
     // Debugged: every interpret — boot, events, blocks, verbs — runs under the
     // debugger, as a Run's do (glue stops only in the program's own lines).
     interpret: debugging
-      ? (source, o) => engine.interpret(source, { ...o, debug: true })
+      ? (source, o) =>
+          engine.interpret(source, {
+            ...o,
+            debug: true,
+            ...(o?.library && debugging.stepInto?.() ? { stepInto: true } : {}),
+          })
       : engine.interpret,
     output: () => chunks.join(""),
     errors: () => errors.slice(),

@@ -142,3 +142,26 @@ It's filed as #1730 instead of patched into this change.
   sample is policy too.
 - **Don't let one variable carry two meanings.** Delivery target and click
   target agreed until they didn't.
+
+## Postscript: two drags from one press
+
+Two loose ends from the PR's known-gaps list got picked up the same session.
+
+The z-order gap turned out to be fixed already: #1736 landed on `main` while
+this branch was open and gave Skia one sibling order for both paint and hit
+testing. After merging `main` in, Help's divider drags from either half on
+Skia.
+
+The other gap: in a titlebar-less or drag-anywhere window (a Wrench form with
+no border, say), a drag on a SplitView divider should resize the panes, not
+move the window. A throwaway window with `noTitlebar: true` and a SplitView
+measured it. One 80px drag on the divider moved the window *and* the divider
+on DOM. On Skia it moved only the window, because Skia's frame drag swallowed
+the moves. So the two renderers were wrong in different ways.
+
+Both renderers already let the frame drag yield to one semantic flag,
+`dragBlock`. `noDrag()` sets it, and the kernel sets it for pointer-owning
+controls. The fix is one more line where that flag is derived: a widget that
+registers an `onDrag` handler gets it too. Now the divider moves and the
+window stays put, on both renderers, and dragging empty pane space still
+moves the window.

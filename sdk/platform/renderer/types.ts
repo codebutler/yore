@@ -1076,6 +1076,7 @@ export interface ContentState {
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaVolume?: number;
+  readonly mediaPlaybackRate?: number;
   readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
@@ -1624,7 +1625,7 @@ export type RenderResult =
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
     }
-  | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
+  | { readonly type: "vector-canvas-png"; readonly bytes: Promise<Uint8Array> }
   /** A print a host finishes later (the native print panel): settles when
    *  it was printed or cancelled. */
   | { readonly type: "print-task"; readonly value: Promise<void> };

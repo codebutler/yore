@@ -458,7 +458,26 @@ step, clearing, and cancellation. The same calendar now backs `promptDate`.
 File selection supports single and multiple files, including empty/binary
 files, MIME types, timestamps, and HTML `accept` hints. Only selected file bytes
 and base names cross into Gecko; Yore filesystem paths stay in the host.
-Directory upload and native save-picker modes are not implemented.
+Directory inputs use the owning window's folder dialog, then require a separate
+upload confirmation. Nested file names, empty/binary contents, and Unicode paths
+retain browser `webkitRelativePath` and multipart form behavior. Selecting an
+empty folder or encountering an unreadable entry shows a picker error and leaves
+the input unchanged. Native save-picker mode is not implemented.
+
+The [folder candidate](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-6326689)
+uses wrapper commit `63266891a3366079ad4ba76b2151665d63ccad99` from
+[build 38687311744](https://github.com/codebutler/firefox-wasm/actions/runs/38687311744).
+The [immutable packaging run](https://github.com/codebutler/pc/actions/runs/38689113247)
+published its exact ISO at 74,514,432 bytes with SHA-256
+`27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861`.
+The pinned agent-browser [published-image report](candidate-27cbb1a-directory.json)
+passes 16/16 checks, including exact multipart bytes over the virtual network,
+native trusted events, prior single/multiple selection, cancellation,
+navigation, and window close. The [live baseline](candidate-27cbb1a-live-baseline.json)
+shows the folder picker missing before this change. Screenshots record the
+[confirmation](candidate-27cbb1a-folder-confirmation.png),
+[dark purple picker](candidate-27cbb1a-folder-dark-purple.png), and
+[light blue picker](candidate-27cbb1a-folder-light-blue.png).
 
 Navigation and engine destruction abort outstanding requests. Blob reading and
 upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a

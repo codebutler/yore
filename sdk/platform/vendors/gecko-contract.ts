@@ -76,10 +76,12 @@ export interface GeckoContextMenuRequest {
 
 export type GeckoPickerRequest =
   | { readonly kind: "color"; readonly title?: string; readonly value: string }
+  | { readonly kind: "folder-confirm"; readonly name: string }
   | {
       readonly kind: "file";
       readonly title?: string;
       readonly multiple: boolean;
+      readonly directory?: boolean;
       readonly accept?: string;
       readonly filters?: readonly { readonly title: string; readonly pattern: string }[];
       readonly filterIndex?: number;
@@ -97,6 +99,7 @@ export type GeckoPickerRequest =
 
 export type GeckoPickerReply =
   | null
+  | { readonly confirmed: true }
   | { readonly value: string }
   | {
       readonly files: readonly {
@@ -105,6 +108,15 @@ export type GeckoPickerReply =
         readonly lastModified: number;
         readonly base64: string;
       }[];
+    }
+  | {
+      readonly directory: {
+        readonly name: string;
+        readonly files: readonly {
+          readonly path: string;
+          readonly base64: string;
+        }[];
+      };
     };
 
 export interface GeckoSaveRequest {

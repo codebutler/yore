@@ -465,12 +465,19 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   });
   if (!target) return;
   try {
-    const body = await entry.view.canvas.exportPng({
+    const bytes = await entry.view.canvas.exportPng({
       scale: 2,
       region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
     });
     const { write: vfsWrite } = await import("../../sdk/system/files.ts");
-    await vfsWrite(target, { type: "image", creator: "burst", body });
+    const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: "image/png" });
+    await vfsWrite(target, {
+      type: "image",
+      creator: "burst",
+      blob,
+      mime: "image/png",
+      size: blob.size,
+    });
   } catch (err) {
     console.error("[burst] slice export failed:", err);
   }

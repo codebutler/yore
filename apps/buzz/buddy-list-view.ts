@@ -29,6 +29,7 @@ export interface BuddyListCallbacks {
   onOpenPrefs: () => void;
   onOpenIm: (pubkey: string) => void;
   onOpenRoom: (slug: string) => void;
+  onRoomContext: (slug: string, point: { x: number; y: number }) => void;
   onOpenJoinChat: () => void;
   onOpenGetInfo: (pubkey: string) => void;
   onWarn: (pubkey: string) => void;
@@ -290,6 +291,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .text(item.count ? "(" + item.count + ")" : ""),
       );
     row.onDoubleClick(() => cb.onOpenRoom(item.slug));
+    row.onRightClick((e) => cb.onRoomContext(item.slug, { x: e.x, y: e.y }));
     return row;
   }
 

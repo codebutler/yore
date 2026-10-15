@@ -641,6 +641,9 @@ progress:not([value])::-webkit-progress-bar {
   z-index: var(--z-vignette);
   background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.07) 100%);
 }
+html[data-skia-desktop] #vignette {
+  display: none;
+}
 
 .subtitle {
   font-family: 'Cairo', sans-serif;

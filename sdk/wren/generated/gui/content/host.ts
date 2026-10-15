@@ -399,6 +399,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         const r = await o.checkpointNodes();
         return r.map((x) => x);
       },
+      checkpointTree: async (_a, _c) => await o.checkpointTree(),
       getHtml: (_a, _c) => o.getHtml(),
       getStandaloneHtml: (_a, _c) => o.getStandaloneHtml(),
       loadHtml: async (a, _c) => await o.loadHtml(a.html),
@@ -622,7 +623,14 @@ export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.Med
         o.player(wrapMediaPlayer.unwrap(a.value));
       },
     },
-    events: { ...base.events },
+    events: {
+      ...base.events,
+      Download: (fire) => {
+        o.onDownload(() => {
+          fire({ e: {} });
+        });
+      },
+    },
   };
 };
 export const wrapMediaControls = handleClass(
@@ -647,6 +655,10 @@ export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPl
         o.volume(a.value);
       },
       getVolume: (_a, _c) => o.getVolume(),
+      playbackRate: (a, _c) => {
+        o.playbackRate(a.value);
+      },
+      getPlaybackRate: (_a, _c) => o.getPlaybackRate(),
       muted: (a, _c) => {
         o.muted(a.value);
       },

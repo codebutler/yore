@@ -25,7 +25,7 @@ import {
   type NativeInputBatch,
 } from "../../sdk/platform/native/native-desktop-value-adapter.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
-import { bindAppRuntime } from "../../sdk/system/apps.ts";
+import { bindAppRuntime, type AppManifest } from "../../sdk/system/apps.ts";
 import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { installSemanticDocumentPolicy } from "../../sdk/system/documents/model.ts";
@@ -133,6 +133,8 @@ export interface NativeDesktopCatalogAcceptanceContext {
 }
 
 export interface NativeDesktopCatalogChildOptions {
+  /** Acceptance tests may add a retired native reference app to the catalog. */
+  readonly catalog?: Readonly<Record<string, AppManifest>>;
   readonly kit: CanvasKit;
   readonly scheduler: ManualUiScheduler;
   readonly text: SkiaDesktopResource<SkiaText>;
@@ -488,7 +490,7 @@ export class NativeDesktopCatalogChild {
   get evidence() {
     const inputDiagnostics = this.#adapter?.diagnostics();
     return Object.freeze({
-      catalogSize: Object.keys(APPS).length,
+      catalogSize: Object.keys(this.#options.catalog ?? APPS).length,
       windows: this.#windows?.windows().length ?? 0,
       buttonCounts: this.#windows?.windows().map((window) => countKind(window, "button")) ?? [],
       roots: this.#host?.rootCount ?? 0,
@@ -849,7 +851,7 @@ export class NativeDesktopCatalogChild {
       const ownedWindows = windows;
       const close = (window: Window) => ownedWindows.close(window);
       runtime = createDesktopAppRuntime({
-        catalog: APPS,
+        catalog: this.#options.catalog ?? APPS,
         vfs: this.#options.vfs,
         events: {
           processesChanged: () => {},

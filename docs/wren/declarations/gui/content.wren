@@ -654,6 +654,9 @@ class RichTextEditor is Widget {
   // Await a plain-data tree snapshot for structured export.
   checkpointNodes() as List(of RichTextHtmlNode)
 
+  // Capture the accepted shared document tree for renderer-neutral export.
+  checkpointTree() as RichTextTreeNode
+
   // The content as HTML (Page's file format; theme colours stay theme
   // colours).
   getHtml() as String
@@ -888,6 +891,9 @@ class MediaControls is Box {
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
   player(value as MediaPlayer) as MediaControls
+
+  // Offers a save action for the current media. The app supplies file policy.
+  onDownload(fn as Fn(MediaControlsDownloadEvent))
 }
 
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
@@ -904,6 +910,12 @@ class MediaPlayer is Widget {
 
   // Playback volume, from silent (0) to full (1).
   volume=(value as Num)
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate as Num
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate=(value as Num)
 
   // Silence playback without changing its volume.
   muted as Bool
@@ -928,6 +940,12 @@ class MediaPlayer is Widget {
 
   // Current volume; reactive when read inside an effect.
   getVolume() as Num
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate(value as Num) as MediaPlayer
+
+  // Current playback speed; reactive when read inside an effect.
+  getPlaybackRate() as Num
 
   // Silence playback without changing its volume.
   muted(value as Bool) as MediaPlayer
@@ -1321,6 +1339,35 @@ class RichTextHtmlNode {
 
   // Its HTML, itself included.
   outerHTML as String
+}
+
+// Admitted document tree shared by editing workers and host projections. HTML
+// source is parsed/sanitized at ingress; a host realizes these nodes directly
+// rather than re-importing their serialized markup.
+class RichTextTreeNode {
+  // The element's namespace URI, or null for text and document fragments.
+  namespace as String or Null
+
+  // Element attributes by qualified name.
+  attributes as Map(of String, String)
+
+  // Child nodes in document order, including text nodes.
+  childNodes as List(of RichTextTreeNode)
+
+  // Namespace URI for each namespaced attribute.
+  attributeNamespaces as Map(of String, String) or Null
+
+  // The content of an HTML template element, when present.
+  templateContent as RichTextTreeNode or Null
+
+  // 1 = element, 3 = text. Anything else is skipped (comments, etc.).
+  nodeType as Num
+
+  // Text nodes only — the character data.
+  data as String or Null
+
+  // Elements only — UPPERCASE for HTML elements, as the DOM reports it.
+  tagName as String or Null
 }
 
 // Accepted edit history, ordered for undo and redo.
@@ -1913,6 +1960,12 @@ class WebViewMessageEvent(of T as WebView) {
   // here.
   message as Any
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a MediaControls's Download event carries.
+class MediaControlsDownloadEvent(of T as MediaControls) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -2,6 +2,7 @@ import { effect, signal } from "../../../std/signal.ts";
 import { SeekBar } from "../../seek-bar.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
+import { Menu } from "../menu-tree.ts";
 import { Slider } from "./slider.ts";
 import { Text } from "./text.ts";
 import { Overlay } from "./overlay.ts";
@@ -30,6 +31,7 @@ function time(seconds: number, showHours: boolean): string {
 export class MediaControls extends Box {
   readonly #player = signal<MediaPlayer | null>(null);
   readonly #presenting = signal(false);
+  readonly #download = signal<(() => Promise<void> | void) | null>(null);
   #closePresentation: (() => void) | null = null;
   /** Controls a player without taking ownership of its lifetime. */
   constructor(player?: MediaPlayer) {
@@ -96,6 +98,33 @@ export class MediaControls extends Box {
       }
       return { type: "stop-propagation" };
     });
+    const speedOptions = [0.5, 0.75, 1, 1.25, 1.5, 2];
+    const speedItems = speedOptions.map((rate) =>
+      new Menu(`${rate}×`).indicator("radio").onClick(() => this.#player.get()?.playbackRate(rate)),
+    );
+    const speed = new Button("1×")
+      .look("tool")
+      .ariaLabel("Playback speed")
+      .tooltip("Playback speed")
+      .menu(new Menu().replaceItems(speedItems))
+      .dropdown()
+      .flexNone();
+    const download = new Button()
+      .look("tool")
+      .icon("download")
+      .ariaLabel("Save media")
+      .tooltip("Save media")
+      .flexNone()
+      .onClick(() => {
+        const save = this.#download.get();
+        if (!save) return;
+        void Promise.resolve()
+          .then(save)
+          .catch((reason: unknown) => {
+            if (this.lifecycle === "disposed") return;
+            error.text(reason instanceof Error ? reason.message : String(reason)).visible(true);
+          });
+      });
     const fullscreen = new Button()
       .look("tool")
       .icon("expand")
@@ -112,7 +141,7 @@ export class MediaControls extends Box {
       .items("center")
       .gap(6)
       .wFull()
-      .children([play, seek, clock, mute, volume, fullscreen]);
+      .children([play, seek, clock, mute, volume, speed, download, fullscreen]);
     this.flexCol()
       .gap(0)
       .wFull()
@@ -142,6 +171,10 @@ export class MediaControls extends Box {
     this.own(
       effect(() => {
         const player = this.#player.get();
+        const rate = player?.getPlaybackRate() ?? 1;
+        speed.text(`${rate}×`).enabled(!!player);
+        speedItems.forEach((item, index) => item.checked(speedOptions[index] === rate));
+        download.visible(!!player && !!this.#download.get());
         fullscreen.visible(player?.mediaType === "video");
         const label = this.#presenting.get() ? "Exit fullscreen" : "Fullscreen";
         fullscreen.ariaLabel(label).tooltip(label);
@@ -172,6 +205,12 @@ export class MediaControls extends Box {
     return this;
   }
 
+  /** Offers a save action for the current media. The app supplies file policy. */
+  onDownload(handler: () => Promise<void> | void): this {
+    this.#download.set(handler);
+    return this;
+  }
+
   #openPresentation(): void {
     const player = this.#player.get();
     const parent = player?.parent;
@@ -191,6 +230,8 @@ export class MediaControls extends Box {
     widgetKernel(placeholder).layout(savedLayout);
     parent.insert(placeholder, parent.childNodes.indexOf(player));
     const controls = new MediaControls(player).flexNone().p(8);
+    const save = this.#download.get();
+    if (save) controls.onDownload(save);
     const stage = new Box().grow().minH(0).wFull();
     const overlay = new Overlay({ dismissOnEscape: true })
       .z(Z_BANDS.dialog)

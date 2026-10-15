@@ -204,10 +204,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   // Firing the injected debounce clock represents a stroke held longer than
   // SAVE_DEBOUNCE_MS. A later mutation must create a newer serialized body,
   // and shutdown/loss must synchronously capture that latest revision.
-  const longStrokeWrites: string[] = [];
+  const longStrokeWrites: Uint8Array[] = [];
   const midStrokeWrite = deferred<void>();
   writeHandler = async (_id, record) => {
-    longStrokeWrites.push((record as { body: string }).body);
+    const blob = (record as { blob: Blob }).blob;
+    longStrokeWrites.push(new Uint8Array(await blob.arrayBuffer()));
     if (longStrokeWrites.length === 1) midStrokeWrite.resolve();
     return {};
   };
@@ -223,14 +224,15 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   await midStrokeWrite.promise;
   pointer("move", [280, 100], 60, 0, 1);
   const afterLateMove = await driver.snapshot();
+  const afterLateMoveBytes = Uint8Array.from(Buffer.from(afterLateMove.split(",")[1], "base64"));
   await driver.flushSave();
   expect(longStrokeWrites).toHaveLength(2);
-  expect(longStrokeWrites[0]).not.toBe(afterLateMove);
-  expect(longStrokeWrites[1]).toBe(afterLateMove);
+  expect(longStrokeWrites[0]).not.toEqual(afterLateMoveBytes);
+  expect(longStrokeWrites[1]).toEqual(afterLateMoveBytes);
   renderer.cancelHostInput(tree, { type: "pointer", pointerId: 60 });
   expect(entry.drawing).toBe(false);
   await driver.flushSave();
-  expect(longStrokeWrites.at(-1)).toBe(afterLateMove);
+  expect(longStrokeWrites.at(-1)).toEqual(afterLateMoveBytes);
 
   // Mouse chords keep the first accepted pointer/button as the owner. The
   // secondary down and release cannot move the origin or switch to bg color.

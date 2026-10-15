@@ -4,6 +4,8 @@ import {
   onAwarenessActivity,
   onIdleResetActivity,
   onScreensaverPointerActivity,
+  onDesktopPointer,
+  desktopPointerActionService,
 } from "../../input.ts";
 
 test("browser awareness preserves pointerdown, keydown, wheel and touchstart activity", () => {
@@ -16,10 +18,12 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
   let awareness = 0;
   let idle = 0;
   let wake = 0;
+  const phases: string[] = [];
   const stops = [
     onAwarenessActivity(() => awareness++),
     onIdleResetActivity(() => idle++),
     onScreensaverPointerActivity({ onMove() {}, onPress: () => wake++ }),
+    onDesktopPointer((sample) => phases.push(sample.phase)),
   ];
   try {
     for (const [type, aware, reset, press] of [
@@ -44,11 +48,35 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
         wake: press,
       });
     }
+    expect(phases).toEqual(["down", "move", "up", "cancel"]);
     for (const stop of stops) stop();
     view.dispatchEvent(new Event("touchstart"));
     expect([awareness, idle, wake]).toEqual([0, 0, 0]);
   } finally {
     for (const stop of stops) stop();
+    releaseHost();
+    globalThis.Element = previousElement;
+  }
+});
+
+test("pointer actions prevent host defaults before later listeners", () => {
+  const view = new EventTarget();
+  const document = { defaultView: view } as unknown as Document;
+  const previousElement = globalThis.Element;
+  globalThis.Element = class extends EventTarget {} as typeof Element;
+  const releaseHost = bindBrowserInput(document);
+  const off = desktopPointerActionService().subscribe(() => "prevent-default");
+  try {
+    const event = new Event("pointermove", { cancelable: true });
+    let preventedAtLaterListener = false;
+    view.addEventListener("pointermove", (later) => {
+      preventedAtLaterListener = later.defaultPrevented;
+    });
+    view.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(preventedAtLaterListener).toBe(true);
+  } finally {
+    off();
     releaseHost();
     globalThis.Element = previousElement;
   }

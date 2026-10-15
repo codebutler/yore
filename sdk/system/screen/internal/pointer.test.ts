@@ -39,6 +39,9 @@ test("a press is heard at once, with its buttons by name", () => {
       phase: "down",
       button: "right",
       buttons: ["right"],
+      pointerId: 1,
+      pointerType: "mouse",
+      detail: 0,
       x: 40,
       y: 50,
       overChrome: false,
@@ -48,6 +51,20 @@ test("a press is heard at once, with its buttons by name", () => {
       meta: false,
     },
   ]);
+});
+
+test("cancellation keeps its pointer identity and is delivered before a waiting move can overtake it", () => {
+  const h = harness();
+  h.feed(sample({ phase: "move", x: 3, pointerId: 7, pointerType: "touch" }));
+  h.feed(
+    sample({ phase: "cancel", button: 0, buttons: 0, x: 5, pointerId: 7, pointerType: "touch" }),
+  );
+  expect(h.heard.map((e) => [e.phase, e.x, e.pointerId, e.pointerType])).toEqual([
+    ["move", 3, 7, "touch"],
+    ["cancel", 5, 7, "touch"],
+  ]);
+  h.frame();
+  expect(h.heard).toHaveLength(2);
 });
 
 test("moves are heard once a frame, the latest one", () => {

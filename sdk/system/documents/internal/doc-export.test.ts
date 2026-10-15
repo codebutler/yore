@@ -15,3 +15,15 @@ test("binary document exports remain byte-for-byte intact", async () => {
   expect(record.origName).toBe("slides.pdf");
   expect(new Uint8Array(await record.blob.arrayBuffer())).toEqual(bytes);
 });
+
+test("new image exports are blob-backed while legacy data URLs decode to the same bytes", async () => {
+  const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const meta = { label: "PNG", ext: "png", mime: "image/png", record: "image" };
+  for (const source of [png, `data:image/png;base64,${Buffer.from(png).toString("base64")}`]) {
+    const record = recordFor(meta, source, "image.png");
+    expect(record).not.toHaveProperty("body");
+    if (!("blob" in record)) throw new Error("expected a blob-backed image record");
+    expect(record.blob.type).toBe("image/png");
+    expect(new Uint8Array(await record.blob.arrayBuffer())).toEqual(png);
+  }
+});

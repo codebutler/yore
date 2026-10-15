@@ -303,6 +303,35 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
   }
 });
 
+test("image URLs follow blob overwrites while legacy data URLs remain readable", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-image-url-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  const path = "/Home/Documents/image.png";
+  try {
+    await vfs.init();
+    const first = await vfs.write(path, {
+      type: "image",
+      blob: new Blob(["first"], { type: "image/png" }),
+      mime: "image/png",
+    });
+    const firstUrl = await vfs.readURL(path);
+    expect(await (await fetch(firstUrl)).text()).toBe("first");
+    await vfs.writeById(first.id!, {
+      type: "image",
+      blob: new Blob(["second"], { type: "image/png" }),
+      mime: "image/png",
+    });
+    const secondUrl = await vfs.readURL(path);
+    expect(secondUrl).not.toBe(firstUrl);
+    expect(await (await fetch(secondUrl)).text()).toBe("second");
+    const legacyUrl = "data:image/png;base64,AA==";
+    await vfs.write("/Home/Documents/legacy.png", { type: "image", body: legacyUrl });
+    expect(await vfs.readURL("/Home/Documents/legacy.png")).toBe(legacyUrl);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
 test("a notification may dispose reentrantly without losing an accepted mount owner", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-instance-reentrant-"));
   const instance = createNativeVfs({ rootDirectory, catalog });

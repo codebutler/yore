@@ -248,6 +248,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
 - `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
+- `checkpointTree()` → `gui/content.RichTextEditor.checkpointTree` — `checkpointTree() as RichTextTreeNode`. Capture the accepted shared document tree for renderer-neutral export.
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
@@ -323,6 +324,7 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 - `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
 - `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
 - `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+- `onDownload(_)` → `gui/content.MediaControls.onDownload` — `onDownload(fn as Fn(MediaControlsDownloadEvent))`. Offers a save action for the current media. The app supplies file policy.
 
 ## MediaPlayer (class is Widget, import "gui/content")
 
@@ -332,6 +334,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
 - `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
 - `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
+- `playbackRate` (Wren) — `playbackRate as Num`. Playback speed, from one quarter to four times normal.
+- `playbackRate=(_)` (Wren) — `playbackRate=(value as Num)`. Playback speed, from one quarter to four times normal.
 - `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
 - `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
@@ -340,6 +344,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
 - `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
 - `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.
+- `playbackRate(_)` → `gui/content.MediaPlayer.playbackRate` — `playbackRate(value as Num)`. Playback speed, from one quarter to four times normal.
+- `getPlaybackRate()` → `gui/content.MediaPlayer.getPlaybackRate` — `getPlaybackRate() as Num`. Current playback speed; reactive when read inside an effect.
 - `muted(_)` → `gui/content.MediaPlayer.muted` — `muted(value as Bool)`. Silence playback without changing its volume.
 - `isMuted()` → `gui/content.MediaPlayer.isMuted` — `isMuted() as Bool`. Whether playback is muted; reactive when read inside an effect.
 - `load(_)` → `gui/content.MediaPlayer.load` — `load(url as String)`. Loads an address (the same as `source`), finishing once it is set.
@@ -509,6 +515,19 @@ One node of the content's HTML, as plain data (`getNodes`).
 - `children` — `children as List(of RichTextHtmlNode)`. Its element children.
 - `attrs` — `attrs as Map(of String, String)`. Its attributes, by name.
 - `outerHTML` — `outerHTML as String`. Its HTML, itself included.
+
+## RichTextTreeNode (value, import "gui/content")
+
+Admitted document tree shared by editing workers and host projections. HTML source is parsed/sanitized at ingress; a host realizes these nodes directly rather than re-importing their serialized markup.
+
+- `namespace` — `namespace as String or Null`. The element's namespace URI, or null for text and document fragments.
+- `attributes` — `attributes as Map(of String, String)`. Element attributes by qualified name.
+- `childNodes` — `childNodes as List(of RichTextTreeNode)`. Child nodes in document order, including text nodes.
+- `attributeNamespaces` — `attributeNamespaces as Map(of String, String) or Null`. Namespace URI for each namespaced attribute.
+- `templateContent` — `templateContent as RichTextTreeNode or Null`. The content of an HTML template element, when present.
+- `nodeType` — `nodeType as Num`. 1 = element, 3 = text. Anything else is skipped (comments, etc.).
+- `data` — `data as String or Null`. Text nodes only — the character data.
+- `tagName` — `tagName as String or Null`. Elements only — UPPERCASE for HTML elements, as the DOM reports it.
 
 ## RichTextHistory (value, import "gui/content")
 
@@ -863,6 +882,12 @@ What a WebView's Load event carries.
 What a WebView's Message event carries.
 
 - `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## MediaControlsDownloadEvent (value, import "gui/content")
+
+What a MediaControls's Download event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaPlayerLoadedEvent (value, import "gui/content")
@@ -5212,8 +5237,8 @@ A vector drawing: rectangles, ellipses, lines, paths, images and text, given as 
 - `getScene()` → `gui/vector.VectorCanvas.getScene` — `getScene() as VectorCanvasState`. The scene showing.
 - `measureNode(_)` → `gui/vector.VectorCanvas.measureNode` — `measureNode(key as String) as VectorCanvasBounds or Null`. Where the shape with this key is drawn, in scene units (null: no such shape, or not shown).
 - `exportSvg()` → `gui/vector.VectorCanvas.exportSvg` — `exportSvg() as String`. The artwork as an SVG document (theme colours written as they paint now).
-- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
-- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
+- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as Bytes`. The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it.
 - `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
 - `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
 - `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
@@ -6954,9 +6979,12 @@ Something standing on the desktop, in pixels from its top-left corner.
 
 The pointer on the desktop, as Screen.onPointer reports it.
 
-- `phase` — `phase as "down" or "up" or "move"`. It went down, moved, or came up.
+- `phase` — `phase as "down" or "move" or "up" or "cancel"`. It went down, moved, came up, or was cancelled by the host.
 - `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
 - `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `pointerId` — `pointerId as Num`. Stable pointer identity during one gesture.
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. The physical pointer family, if the host reports it.
+- `detail` — `detail as Num`. The host's click count for this transition, or 0 if unavailable.
 - `x` — `x as Num`. Where it is, in pixels from the desktop's left.
 - `y` — `y as Num`. Where it is, in pixels from the desktop's top.
 - `overChrome` — `overChrome as Bool`. Over a window, the taskbar or an icon (what `obstacles` lists) rather than the bare desktop.

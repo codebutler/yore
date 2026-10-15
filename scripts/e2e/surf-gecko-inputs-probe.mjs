@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Native input picker/font checks, using only the pinned agent-browser driver.
-// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline]
+// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory]
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { hostAction } from "./gecko-probe-actions.mjs";
 const [base, pointerPath, output, mode] = process.argv.slice(2);
-if (!base || !pointerPath || !output) throw new Error("Expected BASE POINTER OUT [baseline]");
+if (!base || !pointerPath || !output)
+  throw new Error("Expected BASE POINTER OUT [baseline|directory]");
 const out = resolve(output);
 mkdirSync(out, { recursive: true });
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
@@ -14,6 +15,7 @@ const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.met
 const cli = resolve("node_modules/.bin/agent-browser");
 const session = `gecko-inputs-eager-${process.pid}`;
 const report = { session, image: pointer.image, checks: [], errors: [] };
+const uploadPort = 18959;
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -103,6 +105,7 @@ try {
     `(async()=>{const e=globalThis.geckoProbeEngine;return e?.canvas.isConnected && !!e.cmd && await e.evalChrome('document.title')==='Gecko picker probe'})()`,
     120000,
   );
+  const fixtureEngineUrl = guest("location.href");
   const corner = evaluate(
     `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const r=w.getBoundingClientRect();return {x:r.right-3,y:r.bottom-3}}node=node.getRootNode().host}})()`,
   );
@@ -119,56 +122,61 @@ try {
     `Array.from(document.querySelectorAll('input')).map(i=>({id:i.id,value:i.value,shadow:!!i.openOrClosedShadowRoot?.textContent}))`,
   );
   if (mode !== "baseline") {
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    shot("date-picker");
-    check(
-      "date constraints disable out-of-step calendar days",
-      command(["snapshot", "-i"]).includes('"2026-10-06" [disabled'),
-    );
-    hostClick("2026-10-07");
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
-    formEvents("date commits native trusted events", "date");
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    hostClick("Cancel");
-    check("cancel preserves date", guest("document.querySelector('#date').value") === "2026-10-07");
-    clickGuest("#pick-time");
-    await dialog('textbox "Time"');
-    command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#time').value==='10:15'"));
-    formEvents("time commits native trusted events", "time");
-    clickGuest("#pick-datetime");
-    await dialog('textbox "Date and time"');
-    command([
-      "find",
-      "role",
-      "textbox",
-      "fill",
-      "2026-10-09T13:45",
-      "--name",
-      "Date and time",
-      "--exact",
-    ]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#datetime').value==='2026-10-09T13:45'"));
-    formEvents("local date/time commits native trusted events", "datetime");
-    clickGuest("#color");
-    await dialog("Color");
-    shot("color-picker");
-    hostClick("Cancel");
-    check(
-      "color cancellation preserves value and emits no changes",
-      guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
-    );
-    clickGuest("#color");
-    await dialog("Hex color");
-    command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
-    formEvents("color commits native trusted events", "color");
+    if (mode !== "directory") {
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      shot("date-picker");
+      check(
+        "date constraints disable out-of-step calendar days",
+        command(["snapshot", "-i"]).includes('"2026-10-06" [disabled'),
+      );
+      hostClick("2026-10-07");
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
+      formEvents("date commits native trusted events", "date");
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      hostClick("Cancel");
+      check(
+        "cancel preserves date",
+        guest("document.querySelector('#date').value") === "2026-10-07",
+      );
+      clickGuest("#pick-time");
+      await dialog('textbox "Time"');
+      command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#time').value==='10:15'"));
+      formEvents("time commits native trusted events", "time");
+      clickGuest("#pick-datetime");
+      await dialog('textbox "Date and time"');
+      command([
+        "find",
+        "role",
+        "textbox",
+        "fill",
+        "2026-10-09T13:45",
+        "--name",
+        "Date and time",
+        "--exact",
+      ]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#datetime').value==='2026-10-09T13:45'"));
+      formEvents("local date/time commits native trusted events", "datetime");
+      clickGuest("#color");
+      await dialog("Color");
+      shot("color-picker");
+      hostClick("Cancel");
+      check(
+        "color cancellation preserves value and emits no changes",
+        guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
+      );
+      clickGuest("#color");
+      await dialog("Hex color");
+      command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
+      formEvents("color commits native trusted events", "color");
+    }
 
     evaluate(`(async()=>{
       const f=await import('/sdk/system/files.ts');
@@ -177,12 +185,20 @@ try {
       for(const [name,bytes] of [['one.txt',[99,97,102,195,169]],['two.txt',[]],['zzz.bin',[0,255,128,65]]]) {
         await f.writeBlob(folder+'/'+name,new Uint8Array(bytes));
       }
+      for(const path of [folder+'/Upload tree',folder+'/Upload tree/nested',folder+'/Upload tree/日本語']) {
+        if(!await f.stat(path))await f.mkdir(path);
+      }
+      for(const [name,bytes] of [
+        ['same.txt',[65]],['nested/same.txt',[66]],['nested/empty.bin',[]],
+        ['日本語/bytes.bin',[0,255,128,65]],
+      ]) await f.writeBlob(folder+'/Upload tree/'+name,new Uint8Array(bytes));
       globalThis.uploadExpected=await Promise.all(['one.txt','two.txt','zzz.bin'].map(async name=>{
         const e=await f.stat(folder+'/'+name),b=await f.readBlob(folder+'/'+name);
         return {name,type:b.type,size:b.size,lastModified:e.modifiedAt,bytes:[...new Uint8Array(await b.arrayBuffer())]};
       }));
       return true;
     })()`);
+    await until("uploadExpected?.length===3");
     async function browseUploads() {
       await dialog("Type a path");
       hostClick("Icon view");
@@ -238,38 +254,174 @@ try {
       guest("document.querySelector('#multiple').files.length===2 && pickerEvents.at(-1).trusted"),
     );
 
-    command(["set", "media", "dark"]);
-    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    shot("date-picker-dark-purple");
-    evaluate("document.documentElement.setAttribute('data-accent','green');true");
-    shot("date-picker-dark-green");
-    hostClick("Cancel");
-    command(["set", "media", "light"]);
-    evaluate("document.documentElement.setAttribute('data-accent','blue');true");
-    // load() must withdraw a pending native request before queuing navigation.
-    clickGuest("#color");
-    await dialog("Hex color");
-    evaluate("void geckoProbeEngine.load('about:blank');true");
-    await until(guestSource("location.href==='about:blank'"));
-    // Cancellation is synchronous, but a composited sheet finishes its exit
-    // animation asynchronously. Observe its disappearance rather than racing it.
-    const closingStarted = Date.now();
-    await dialog("Hex color", false);
-    check("navigation dismisses the native picker without a late value", true, {
-      afterNavigationMs: Date.now() - closingStarted,
-    });
-    report.fontSamples = [];
-    // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
-    // actual system fallback faces for the same text and generic family.
-    evaluate("void geckoProbeEngine.load('chrome://geckoembed/content/select.xhtml');true");
-    await until(guestSource("location.protocol==='chrome:'"));
-    const samples = Array.from(
-      fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
-      (m) => ({ lang: m[1] || "", text: m[2] }),
-    );
-    report.fontSamples = guest(`(()=>{
+    if (mode === "directory") {
+      evaluate(`import('/scripts/e2e/gecko-upload-guest-endpoint.mjs').then(m=>{
+        globalThis.uploadFixture=m.startUploadReceiver(${uploadPort});return true;
+      })`);
+      await until("!!globalThis.uploadFixture");
+      clickGuest("#directory");
+      await dialog("Type a path");
+      hostClick("Icon view");
+      let snapshot = command(["snapshot", "-i"]);
+      if (!snapshot.includes('gridcell "Picker fixtures"')) {
+        const documents = snapshot
+          .split("\n")
+          .find((line) => line.includes('gridcell "Documents"'));
+        const documentsRef = documents?.match(/ref=(e\d+)/)?.[1];
+        if (!documentsRef) throw new Error("Missing Documents in folder picker");
+        command(["dblclick", `@${documentsRef}`]);
+        await dialog("Picker fixtures");
+        snapshot = command(["snapshot", "-i"]);
+      }
+      let row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
+      let ref = row?.match(/ref=(e\d+)/)?.[1];
+      if (!ref) throw new Error("Missing fixture parent in folder picker");
+      command(["dblclick", `@${ref}`]);
+      await dialog("Upload tree");
+      hostClick("List view");
+      command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
+      shot("folder-picker");
+      hostClick("Upload");
+      await dialog("Upload the folder");
+      shot("folder-upload-confirmation");
+      hostClick("Upload");
+      await until(guestSource("selectedFiles.directory?.length===4"));
+      const uploadedTree =
+        guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
+      name,size,bytes,webkitRelativePath
+    })).sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))`);
+      const expectedTree = [
+        { name: "same.txt", size: 1, bytes: [65], webkitRelativePath: "Upload tree/same.txt" },
+        {
+          name: "same.txt",
+          size: 1,
+          bytes: [66],
+          webkitRelativePath: "Upload tree/nested/same.txt",
+        },
+        {
+          name: "empty.bin",
+          size: 0,
+          bytes: [],
+          webkitRelativePath: "Upload tree/nested/empty.bin",
+        },
+        {
+          name: "bytes.bin",
+          size: 4,
+          bytes: [0, 255, 128, 65],
+          webkitRelativePath: "Upload tree/日本語/bytes.bin",
+        },
+      ].sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+      check(
+        "folder upload preserves nested relative paths and bytes",
+        JSON.stringify(uploadedTree.map((f) => [f.name, f.size, f.bytes, f.webkitRelativePath])) ===
+          JSON.stringify(expectedTree.map((f) => [f.name, f.size, f.bytes, f.webkitRelativePath])),
+        uploadedTree,
+      );
+      formEvents("folder upload commits native trusted events", "directory");
+      check(
+        "FormData contains all folder files",
+        guest("new FormData(document.querySelector('form')).getAll('directory').length") === 4,
+      );
+      guest(`(()=>{
+      window.uploadResult='pending';
+      void fetch('http://127.0.0.1:${uploadPort}/upload',{
+        method:'POST',body:new FormData(document.querySelector('form'))
+      }).then(response=>response.ok?'ok':('HTTP '+response.status))
+        .catch(error=>String(error)).then(result=>window.uploadResult=result);
+      return true;
+    })()`);
+      await until(guestSource("window.uploadResult!=='pending'"), 30000);
+      check(
+        "folder form POST succeeds",
+        guest("window.uploadResult") === "ok",
+        guest("window.uploadResult"),
+      );
+      const receivedRequest = await until("globalThis.uploadFixture?.request");
+      const receivedType = receivedRequest.headers.match(/\r\ncontent-type:\s*([^\r\n]+)/i)?.[1];
+      const receivedForm = await new Request("http://localhost/upload", {
+        method: "POST",
+        headers: { "Content-Type": receivedType },
+        body: new Uint8Array(receivedRequest.body),
+      }).formData();
+      const receivedTree = (
+        await Promise.all(
+          receivedForm.getAll("directory").map(async (file) => ({
+            name: file.name,
+            bytes: [...new Uint8Array(await file.arrayBuffer())],
+          })),
+        )
+      ).sort((a, b) => a.name.localeCompare(b.name));
+      const expectedPost = expectedTree
+        .map(({ webkitRelativePath, bytes }) => ({ name: webkitRelativePath, bytes }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      check(
+        "multipart endpoint receives folder paths and exact bytes",
+        JSON.stringify(receivedTree) === JSON.stringify(expectedPost),
+        receivedTree,
+      );
+      clickGuest("#directory");
+      await dialog("Type a path");
+      hostClick("Cancel");
+      await until(guestSource("pickerEvents.some(e=>e.id==='directory'&&e.type==='cancel')"));
+      check(
+        "folder cancel preserves the previous FileList",
+        guest("document.querySelector('#directory').files.length===4"),
+      );
+      command(["set", "media", "dark"]);
+      evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+      clickGuest("#directory");
+      await dialog("Type a path");
+      shot("folder-picker-dark-purple");
+      check(
+        "folder picker opens under the owner's dark purple theme",
+        evaluate(
+          "matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.getAttribute('data-accent')==='purple'",
+        ),
+      );
+      hostClick("Cancel");
+      await dialog("Type a path", false);
+      command(["set", "media", "light"]);
+      evaluate("document.documentElement.setAttribute('data-accent','blue');true");
+      clickGuest("#directory");
+      await dialog("Type a path");
+      shot("folder-picker-light-blue");
+      hostClick("Cancel");
+      await dialog("Type a path", false);
+    }
+
+    if (mode !== "directory") {
+      command(["set", "media", "dark"]);
+      evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      shot("date-picker-dark-purple");
+      evaluate("document.documentElement.setAttribute('data-accent','green');true");
+      shot("date-picker-dark-green");
+      hostClick("Cancel");
+      command(["set", "media", "light"]);
+      evaluate("document.documentElement.setAttribute('data-accent','blue');true");
+      // load() must withdraw a pending native request before queuing navigation.
+      clickGuest("#color");
+      await dialog("Hex color");
+      evaluate("void geckoProbeEngine.load('about:blank');true");
+      await until(guestSource("location.href==='about:blank'"));
+      // Cancellation is synchronous, but a composited sheet finishes its exit
+      // animation asynchronously. Observe its disappearance rather than racing it.
+      const closingStarted = Date.now();
+      await dialog("Hex color", false);
+      check("navigation dismisses the native picker without a late value", true, {
+        afterNavigationMs: Date.now() - closingStarted,
+      });
+      report.fontSamples = [];
+      // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
+      // actual system fallback faces for the same text and generic family.
+      evaluate("void geckoProbeEngine.load('chrome://geckoembed/content/select.xhtml');true");
+      await until(guestSource("location.protocol==='chrome:'"));
+      const samples = Array.from(
+        fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
+        (m) => ({ lang: m[1] || "", text: m[2] }),
+      );
+      report.fontSamples = guest(`(()=>{
       const samples=${JSON.stringify(samples)};
       return samples.map(sample=>{
         const el=document.createElementNS('http://www.w3.org/1999/xhtml','div');
@@ -280,19 +432,48 @@ try {
         el.remove();return {...sample,faces};
       });
     })()`);
-    for (const sample of report.fontSamples) {
-      check(
-        `offline font fallback: ${sample.lang || sample.text}`,
-        ["el", "uk"].includes(sample.lang)
-          ? sample.faces.length > 0
-          : sample.faces.some((face) => face.family.includes("Noto")),
-        sample.faces,
-      );
+      for (const sample of report.fontSamples) {
+        check(
+          `offline font fallback: ${sample.lang || sample.text}`,
+          ["el", "uk"].includes(sample.lang)
+            ? sample.faces.length > 0
+            : sample.faces.some((face) => face.family.includes("Noto")),
+          sample.faces,
+        );
+      }
+    }
+    if (mode === "directory") {
+      evaluate(`void geckoProbeEngine.load(${JSON.stringify(fixtureEngineUrl)});true`);
+      await until(guestSource("document.title==='Gecko picker probe'"));
+      clickGuest("#directory");
+      await dialog("Type a path");
+      evaluate("void geckoProbeEngine.load('about:blank');true");
+      await until(guestSource("location.href==='about:blank'"));
+      await dialog("Type a path", false);
+      check("folder selection withdraws on navigation", true);
+
+      evaluate(`void geckoProbeEngine.load(${JSON.stringify(fixtureEngineUrl)});true`);
+      await until(guestSource("document.title==='Gecko picker probe'"));
+      clickGuest("#directory");
+      await dialog("Type a path");
+      evaluate(`(async()=>{
+        const apps=await import('/sdk/system/apps.ts');
+        const windows=await import('/sdk/system/windows.ts');
+        return windows.closeWindow(apps.appWindows('surf').at(-1));
+      })()`);
+      await until("!geckoProbeEngine.canvas.isConnected");
+      await dialog("Type a path", false);
+      check("closing Surf withdraws its folder selection", true);
     }
   }
 } catch (error) {
   report.errors.push(String(error.stack || error));
 } finally {
+  if (mode === "directory") {
+    try {
+      evaluate("globalThis.uploadFixture?.close();true");
+    } catch {}
+  }
   try {
     writeFileSync(join(out, "console.txt"), command(["console"]));
   } catch {}

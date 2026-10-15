@@ -760,6 +760,7 @@ export class SkiaPainter {
         throw new Error(`Unsupported Skia paint feature on ${id}`);
       canvas.save();
       let layer: Paint | null = null;
+      let ownOverflowClip = false;
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
@@ -1418,6 +1419,8 @@ export class SkiaPainter {
             item.layout.overflowY === "scroll" ||
             item.layout.overflowY === "auto"
           ) {
+            canvas.save();
+            ownOverflowClip = true;
             const clip = roundedBox(rect, style, "padding");
             canvas.clipRRect(
               [clip.rect.left, clip.rect.top, clip.rect.right, clip.rect.bottom, ...clip.radii],
@@ -1574,6 +1577,12 @@ export class SkiaPainter {
             }
           }
           if (style.outline && style.outline !== "none") {
+            // An outline lies outside this node's overflow box. Keep ancestor
+            // clips, but pop this node's own clip after painting its content.
+            if (ownOverflowClip) {
+              canvas.restore();
+              ownOverflowClip = false;
+            }
             const out = style.outline,
               offset = out.offset + out.width;
             this.#border(
@@ -1594,6 +1603,7 @@ export class SkiaPainter {
           paint.delete();
         }
       } finally {
+        if (ownOverflowClip) canvas.restore();
         if (layer) {
           canvas.restore();
           layer.delete();

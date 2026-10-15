@@ -242,13 +242,22 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
+      const host = effects();
+      const release =
+        host.hostsEnabled() && !isMobile()
+          ? await host.prepareCloseCapture?.(effectMembers(clusterMembers(win)))
+          : undefined;
       // Close actions (an app's onClose, a dialog's cancel, a guest's own
       // close) are semantic policy: prepareClose runs the one stored on the
       // Window, so every renderer honors them.
-      const decision = await windowSystem.prepareClose(win);
-      if (!decision) return false;
-      if (decision.kind === "detach") realizeDetachedClose(decision.operation, opts);
-      return true;
+      try {
+        const decision = await windowSystem.prepareClose(win);
+        if (!decision) return false;
+        if (decision.kind === "detach") realizeDetachedClose(decision.operation, opts);
+        return true;
+      } finally {
+        release?.();
+      }
     };
     // A semantic prompt supersedes the generic native dirty prompt, matching
     // the existing policy order. DesktopWindowSystem executes that prompt and

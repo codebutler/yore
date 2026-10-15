@@ -44,7 +44,7 @@ import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking, routeByTopSegment } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/platform/audio.ts";
-import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
+import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
@@ -250,14 +250,23 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
 
     // Global mouseup (can fire outside the canvas — the classic driver listened
     // on `window` for exactly this).
-    cleanups.push(
-      onGlobalPointerStream({
-        onUp: (p) => {
-          if (p.button < 3) buttons[p.button] = false;
-          sendMouse("mouseup", p, p.button);
-        },
-      }),
+    const releasePointer = new AbortController();
+    onPointer(
+      (p) => {
+        if (p.phase !== "up") return;
+        const button =
+          p.button === "left" ? 0 : p.button === "middle" ? 1 : p.button === "right" ? 2 : -1;
+        if (button < 0) return;
+        buttons[button] = false;
+        sendMouse(
+          "mouseup",
+          { clientX: p.x, clientY: p.y, ctrl: p.ctrl, shift: p.shift, alt: p.alt, meta: p.meta },
+          button,
+        );
+      },
+      { signal: releasePointer.signal },
     );
+    cleanups.push(() => releasePointer.abort());
 
     host.onWheel((w) => {
       const { fx, fy } = frac(w.clientX, w.clientY);

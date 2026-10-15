@@ -30,7 +30,8 @@ import { activeWindowGroup, workingArea } from "../../sdk/system/windows/interna
 import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
-import { onGlobalKeys, onGlobalPointerStream } from "../../sdk/platform/input.ts";
+import { onGlobalKeys } from "../../sdk/platform/input.ts";
+import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
@@ -398,13 +399,16 @@ export function createRootlessCompositor(
     // document-level release fallback for the active guest drag. endDrag is
     // idempotent, so the normal canvas up wins when it arrives and this path
     // only fills the missing-release case.
-    const offGlobalRelease = onGlobalPointerStream({
-      onUp: endDrag,
-      onCancel: endDrag,
-    });
+    const releasePointer = new AbortController();
+    onPointer(
+      (p) => {
+        if (p.phase === "up" || p.phase === "cancel") endDrag({ clientX: p.x, clientY: p.y });
+      },
+      { signal: releasePointer.signal },
+    );
     return () => {
       active = false;
-      offGlobalRelease();
+      releasePointer.abort();
     };
   }
 

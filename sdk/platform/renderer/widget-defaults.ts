@@ -898,7 +898,12 @@ export interface WidgetPaintContext {
 // An explicitly cleared authored field reveals the recipe beneath it, just as
 // removing an inline declaration does in the DOM renderer.
 function defined<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, value]) => value !== undefined)) as T;
+  const result = {} as T;
+  for (const key of Object.keys(value) as (keyof T)[]) {
+    const field = value[key];
+    if (field !== undefined) result[key] = field;
+  }
+  return result;
 }
 
 export function resolveWidgetStyle(

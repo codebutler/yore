@@ -49,6 +49,27 @@ describe("shared widget defaults", () => {
       lineHeight: { unit: "px", value: 18 },
     });
   });
+  test("in-place authored changes are resolved on every call", () => {
+    const layout = { paddingLeft: 1 };
+    const paint = {
+      recipe: "button" as const,
+      background: accent(0.2) as ReturnType<typeof accent> | undefined,
+      typography: { size: 12 },
+    };
+    const first = resolveWidgetStyle(layout, paint);
+    expect(first.layout.paddingLeft).toBe(1);
+    expect(first.paint.background).toEqual(accent(0.2));
+    expect(first.paint.typography?.size).toBe(12);
+
+    layout.paddingLeft = 3;
+    paint.background = undefined;
+    paint.typography.size = 18;
+    const second = resolveWidgetStyle(layout, paint);
+    expect(second.layout.paddingLeft).toBe(3);
+    expect(second.paint.background).toEqual({ token: "button" });
+    expect(second.paint.typography?.size).toBe(18);
+    expect(first.paint.background).toEqual(accent(0.2));
+  });
   test("authored base values outrank recipe states; authored states outrank base", () => {
     expect(
       resolveWidgetStyle({}, { recipe: "button" }, { hovered: true }).paint.background,

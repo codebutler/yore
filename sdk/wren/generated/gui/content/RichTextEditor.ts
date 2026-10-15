@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Rect } from "../toolkit/Rect.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
+import { RichTextDocumentSnapshot } from "./RichTextDocumentSnapshot.ts";
 import { RichTextEditorErrorEvent } from "./RichTextEditorErrorEvent.ts";
 import { RichTextEditorKeysEvent } from "./RichTextEditorKeysEvent.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
@@ -49,6 +50,11 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       {},
       t.value(RichTextTreeNode),
       "Capture the accepted shared document tree for renderer-neutral export.",
+    ),
+    checkpointDocument: method(
+      {},
+      t.value(RichTextDocumentSnapshot),
+      "One accepted revision for both the interoperable HTML channel and tree.",
     ),
     getHtml: method(
       {},

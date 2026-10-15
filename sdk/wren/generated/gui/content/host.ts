@@ -396,6 +396,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       checkpointHtml: async (_a, _c) => await o.checkpointHtml(),
       checkpointStandaloneHtml: async (_a, _c) => await o.checkpointStandaloneHtml(),
       checkpointTree: async (_a, _c) => await o.checkpointTree(),
+      checkpointDocument: async (_a, _c) => await o.checkpointDocument(),
       getHtml: (_a, _c) => o.getHtml(),
       getStandaloneHtml: (_a, _c) => o.getStandaloneHtml(),
       loadHtml: async (a, _c) => await o.loadHtml(a.html),

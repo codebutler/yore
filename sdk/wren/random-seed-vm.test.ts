@@ -1,0 +1,47 @@
+// createVM({ randomSeed }) drives the fork's wrenSetRandomSeed: an unseeded
+// `Random.new()` follows the seed instead of the clock. These tests run the
+// vendored wasm, so they fail if vendor/wren was built from a fork commit
+// without it, or if wren_host.c stops exporting the seam.
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { createTestVM, type TestVM } from "./test-vm.ts";
+
+const DRAWS = `import "random" for Random
+var a = Random.new()
+var b = Random.new()
+System.print("%(a.int(1000000)) %(b.int(1000000)) %(Random.new(5).int(1000000))")
+`;
+
+const vms: TestVM[] = [];
+afterEach(() => {
+  for (const vm of vms.splice(0)) vm.dispose();
+});
+
+describe.each(["main", "worker"] as const)("%s backend", (thread) => {
+  async function draws(randomSeed?: number): Promise<string[]> {
+    const vm = await createTestVM({ thread, ...(randomSeed !== undefined ? { randomSeed } : {}) });
+    vms.push(vm);
+    expect(await vm.interpret(DRAWS)).toBe(0);
+    expect(vm.errors()).toEqual([]);
+    return vm.output().trim().split(" ");
+  }
+
+  test("a seeded VM draws the same numbers every run", async () => {
+    const first = await draws(1);
+    expect(await draws(1)).toEqual(first);
+    // Two unseeded Randoms in one program still differ.
+    expect(first[0]).not.toBe(first[1]);
+  });
+
+  test("another seed draws other numbers; an explicit seed is unaffected", async () => {
+    const one = await draws(1);
+    const two = await draws(2);
+    expect(two[0]).not.toBe(one[0]);
+    expect(two[1]).not.toBe(one[1]);
+    expect(two[2]).toBe(one[2]);
+    // The first unseeded Random is the stream Random.new(seed) gets.
+    expect((await draws(5))[0]).toBe(one[2]);
+    // Unseeded VMs keep the clock, so Random.new(5) is the same there too.
+    expect((await draws())[2]).toBe(one[2]);
+  });
+});

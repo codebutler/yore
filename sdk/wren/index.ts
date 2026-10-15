@@ -280,6 +280,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             modules,
             opts.mainPath,
             opts.checkAnnotations === true,
+            opts.randomSeed,
           )
         : await (
             await import("./main.ts")
@@ -291,6 +292,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             modules,
             opts.mainPath,
             opts.checkAnnotations === true,
+            opts.randomSeed,
           );
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;

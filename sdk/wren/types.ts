@@ -266,6 +266,12 @@ export type VMOptions = {
    *  type parameters and refinements are not. Off by default: Wrench turns
    *  it on for a debug run whose project asks (design § 5.4). */
   checkAnnotations?: boolean;
+  /** Seed every unseeded `Random.new()` from this instead of the clock (the
+   *  fork's wrenSetRandomSeed): the first gets the stream `Random.new(seed)`
+   *  gets, each later one another, so the same program draws the same
+   *  numbers every run. A Random given its own seed is unaffected. Absent,
+   *  the clock seeds them. A test run sets it (Fake.random). */
+  randomSeed?: number;
   /** With `stdlib`: the program this VM runs, as `Program` answers for it
    *  (its title and folder, read at each call, so a renamed script answers
    *  with its new name; `Program.end()` disposes the VM). A `hosts` caller

@@ -184,6 +184,7 @@ scope.onmessage = ({ data }) => {
           data.modules ?? {},
           data.mainPath,
           data.checkAnnotations === true,
+          data.randomSeed,
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");

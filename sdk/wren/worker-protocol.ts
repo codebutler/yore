@@ -17,6 +17,8 @@ export type Request =
       mainPath?: string;
       /** Test annotated parameters and results at run time (VMOptions). */
       checkAnnotations?: boolean;
+      /** Seed unseeded `Random.new()`s from this (VMOptions). */
+      randomSeed?: number;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */

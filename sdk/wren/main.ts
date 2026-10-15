@@ -217,11 +217,20 @@ export async function createMainVM(
   modules: Readonly<Record<string, string>> = {},
   mainPath?: string,
   checkAnnotations = false,
+  randomSeed?: number,
 ): Promise<WrenEngine> {
   const Module = await loadModule();
-  const id = await enqueue(
-    () => Module.ccall("wren_vm_new", "number", ["number"], [checkAnnotations ? 1 : 0]) as number,
-  );
+  const id = await enqueue(() => {
+    const id = Module.ccall(
+      "wren_vm_new",
+      "number",
+      ["number"],
+      [checkAnnotations ? 1 : 0],
+    ) as number;
+    if (id >= 0 && randomSeed !== undefined)
+      Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, randomSeed >>> 0]);
+    return id;
+  });
   if (id < 0) throw new Error("wren: VM table full");
   const h: Host = {
     ...host,

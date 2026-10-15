@@ -63,6 +63,8 @@ export async function createTestVM(
     debug?: VMOptions["debug"];
     /** Run-time annotation checks (createVM's). */
     checkAnnotations?: boolean;
+    /** Seed unseeded `Random.new()`s (createVM's). */
+    randomSeed?: number;
   } = {},
 ): Promise<TestVM> {
   const chunks: string[] = [];
@@ -80,6 +82,7 @@ export async function createTestVM(
     ...(opts.mainPath ? { mainPath: opts.mainPath } : {}),
     ...(opts.debug ? { debug: opts.debug } : {}),
     ...(opts.checkAnnotations ? { checkAnnotations: true } : {}),
+    ...(opts.randomSeed !== undefined ? { randomSeed: opts.randomSeed } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
   });

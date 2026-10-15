@@ -85,7 +85,7 @@ emcc -O2 \
   -sFILESYSTEM=0 \
   -sALLOW_MEMORY_GROWTH=1 \
   -sSTACK_SIZE=1048576 \
-  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_wren_vm_replace_methods,_wren_vm_replace_detail,_wren_watchdog_enable,_malloc,_free,$DEBUG_EXPORTS \
+  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_wren_vm_replace_methods,_wren_vm_replace_detail,_wren_vm_set_random_seed,_wren_watchdog_enable,_malloc,_free,$DEBUG_EXPORTS \
   -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToUTF8,stringToNewUTF8,lengthBytesUTF8
 
 [[ -f "$VENDOR_DIR/wren.mjs"  ]] || die "build produced no wren.mjs"
@@ -133,7 +133,8 @@ frame, value expansion, set next statement and hot-swap compiles on the
 stopped thread (\`wrenEvaluateInFrame\`, \`wrenGetInstanceField\`,
 \`wrenGetMapEntry\`, \`wrenSetFrameLine\`, \`wrenInterpretInHook\`);
 \`wren_watchdog_enable\` installs its interrupt hook (js/wren/watchdog.ts).
-\`wren_vm_replace_*\` drive \`wrenReplaceMethods\` (\`WrenVM.hotSwap\`, edit and continue).
+\`wren_vm_replace_*\` drive \`wrenReplaceMethods\` (\`WrenVM.hotSwap\`, edit and continue);
+\`wren_vm_set_random_seed\` drives \`wrenSetRandomSeed\` (\`createVM({ randomSeed })\`).
 
 Reproduce:
 \`\`\`

@@ -401,10 +401,18 @@ class Form1 is Form {
 
   test("a breakpoint in a handler stops in the form's lines with its locals; a step stays in the form; continue finishes it", async () => {
     const stops: { reason: string; unit: string | null; line: number; n: string | null }[] = [];
+    // Counted only while stopped: a loaded host may judge ordinary boot
+    // compute slow, which is not what this checks.
     let notResponding = 0;
+    let stoppedNow = false;
     const host = await startProgramHost(debugProject(), {
       // A watchdog far shorter than the stop: a stopped program is not computing.
-      watchdog: { budgetMs: 200, onNotResponding: () => void notResponding++ },
+      watchdog: {
+        budgetMs: 200,
+        onNotResponding: () => {
+          if (stoppedNow) notResponding++;
+        },
+      },
       debug: {
         breakpoints: new Map([
           ["f_1", [4]],
@@ -418,8 +426,13 @@ class Form1 is Form {
             line: pause.line,
             n: frame?.variables.find((v) => v.name === "n")?.value ?? null,
           });
-          if (stops.length === 1) setTimeout(() => debug.debugger.resume("stepOver"), 600);
-          else debug.debugger.resume("continue");
+          if (stops.length === 1) {
+            stoppedNow = true;
+            setTimeout(() => {
+              stoppedNow = false;
+              debug.debugger.resume("stepOver");
+            }, 600);
+          } else debug.debugger.resume("continue");
         },
       },
     });

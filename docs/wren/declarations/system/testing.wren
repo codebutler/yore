@@ -10,6 +10,14 @@ record DriverModifiers {
   meta as Bool or Null
 }
 
+record IncomingLetter {
+  from as String or Null
+  fromName as String or Null
+  subject as String or Null
+  body as String or Null
+  kind as String or Null
+}
+
 // Starts the project under test and opens its forms.
 class TestRun {
   // Starts the project at its startup form and answers that form; in one
@@ -151,6 +159,17 @@ class Fake {
 
   // The test's printer: what the program printed.
   static printer as FakePrinter // read-only
+
+  // The test's mailbox: letters to deliver to the program, and what it sent.
+  static mail as FakeMail // read-only
+
+  // The test's packages and synced folders: what the program's Packages and
+  // Sync see.
+  static shelf as FakeShelf // read-only
+
+  // What the test's desktop shares with its neighbors: what the program's
+  // Sharing reads and changes.
+  static sharing as FakeSharing // read-only
 }
 
 // The files of a test: put files there before the program runs, read what it
@@ -232,6 +251,72 @@ class FakePrinter {
 
   // Every line the program printed, in order, one per line.
   text as String // read-only
+}
+
+// The mailbox of a test: deliver letters to the program, and read every
+// folder.
+class FakeMail {
+  // The letters the program sent, newest first (its Sent folder).
+  sent as List(of MailItem) // read-only
+
+  // Delivers a letter to the Inbox, tells every Mail.watch, waits until the
+  // program has handled it, and answers it.
+  receive(letter as IncomingLetter) as MailItem
+
+  // The letters in the folder, newest first.
+  folder(name as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)
+}
+
+// The packages and synced folders of a test: arrange what the program's
+// Packages and Sync see, and read what it changed.
+class FakeShelf {
+  // Every package the catalog offers, with whether it is installed.
+  packages as List(of PackageInfo) // read-only
+
+  // Every synced folder.
+  shares as List(of SyncShare) // read-only
+
+  // Adds a package to the catalog, not installed, at version "1"; aborts when
+  // the id is offered already.
+  addPackage(id as String, title as String)
+
+  // Sets whether the package is installed: "current" (its version), "stale"
+  // (an older one; an update is available) or "missing".
+  setPackageState(id as String, state as "missing" or "current" or "stale")
+
+  // Adds a folder this desktop syncs, not paused, and answers it.
+  addShare(name as String, folder as String) as SyncShare
+
+  // Pauses or resumes syncing the folder `id`.
+  setSharePaused(id as String, paused as Bool)
+}
+
+// What a test's desktop shares with its neighbors: arrange it, and read what
+// the program changed.
+class FakeSharing {
+  // The name neighbors see this desktop by.
+  computerName as String // read-only
+
+  // Whether neighbors see the shared folders.
+  fileSharing as Bool // read-only
+
+  // The folders the desktop shares, in the order they were shared.
+  sharedFolders as List(of String) // read-only
+
+  // Renames the desktop (trimmed); aborts when the name is empty.
+  setComputerName(name as String)
+
+  // Turns file sharing on or off, and waits until the program has heard it.
+  setFileSharing(on as Bool)
+
+  // Shares the folder at path (sharing it again changes nothing), and waits
+  // until the program has heard it; aborts for a folder that cannot be shared
+  // (the Trash, the Desktop, /Home/Library).
+  shareFolder(path as String)
+
+  // Stops sharing the folder at path, and waits until the program has heard
+  // it.
+  unshareFolder(path as String)
 }
 
 // A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint

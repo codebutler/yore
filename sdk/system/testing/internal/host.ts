@@ -11,7 +11,10 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
-import type { DriverModifiers } from "../../testing.ts";
+import type { DriverModifiers, IncomingLetter } from "../../testing.ts";
+import type { MailFolder, MailItem } from "../../mail.ts";
+import type { PackageInfo } from "../../packages.ts";
+import type { SyncShare } from "../../sync.ts";
 import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
 
 /** One frame of a Canvas, as a test reads it (`FormDriver.paint`). */
@@ -82,6 +85,32 @@ export interface FakeSet {
   readonly audio: { played(): readonly Record<string, unknown>[] };
   readonly printer: {
     pages(): readonly { readonly pages: readonly (readonly { readonly text: string }[])[] }[];
+  };
+  /** The mailbox. `receive` tells every Mail.watch and waits until the
+   *  program has handled it. */
+  readonly mail: {
+    receive(letter: IncomingLetter): Promise<MailItem>;
+    folder(name: MailFolder): readonly MailItem[];
+  };
+  /** The package catalog and the synced folders (Packages, Sync). */
+  readonly shelf: {
+    packages(): readonly PackageInfo[];
+    shares(): readonly SyncShare[];
+    addPackage(id: string, title: string): void;
+    setPackageState(id: string, state: "missing" | "current" | "stale"): void;
+    addShare(name: string, folder: string): SyncShare;
+    setSharePaused(id: string, paused: boolean): void;
+  };
+  /** What the desktop shares. The changes tell the program's on…Change
+   *  blocks and wait until it has handled them. */
+  readonly sharing: {
+    computerName(): string;
+    setComputerName(name: string): void;
+    fileSharing(): boolean;
+    setFileSharing(on: boolean): Promise<void>;
+    sharedFolders(): readonly string[];
+    shareFolder(path: string): Promise<void>;
+    unshareFolder(path: string): Promise<void>;
   };
 }
 

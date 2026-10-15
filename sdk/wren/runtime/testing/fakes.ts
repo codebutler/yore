@@ -149,6 +149,9 @@ export interface FakeTimerHost {
    *  what it started: its result (nonzero when a block it ran failed) and
    *  the program's error text for it. */
   fire(timer: FakeTimer): Promise<FakeTimerFiring>;
+  /** Settle what a fake started in the program (a Mail.watch block, a
+   *  Sharing change's): how it went, as `fire` reports a timer's. */
+  settled(): Promise<FakeTimerFiring>;
 }
 
 /** How one firing of a timer went. */
@@ -271,6 +274,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
       return { result: 0, error: "" };
     },
+    settled: async () => ({ result: 0, error: "" }),
   };
   const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
 
@@ -328,6 +332,16 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       for (let i = timerList.length - 1; i >= 0; i--)
         if (hostOf.get(timerList[i]!) === host) timerList.splice(i, 1);
     },
+  };
+
+  /** After a fake told the program something (a letter, a share): wait
+   *  until every attached program has handled it, and fail as `advance`
+   *  does when its code failed. */
+  const settle = async (what: string) => {
+    for (const host of timerHosts.slice()) {
+      const { result, error } = await host.settled();
+      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
+    }
   };
 
   const clock: FakeClock = {
@@ -619,6 +633,47 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     printer: { pages: () => printed },
     timers,
     hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
+    mail: {
+      async receive(letter) {
+        // A script's record carries null for a field it left out.
+        const fields: Record<string, string> = {};
+        for (const [k, v] of Object.entries(letter)) if (v != null) fields[k] = v;
+        const item = mailbox.receive(fields);
+        await settle("Fake.mail.receive");
+        return item;
+      },
+      folder: (name) => mailbox.folders.get(name) ?? [],
+    },
+    shelf: {
+      packages: () => shelf.packages,
+      shares: () => shelf.shares,
+      addPackage: (id, title) => shelf.addPackage(id, title),
+      setPackageState: (id, state) => shelf.setPackageState(id, state),
+      addShare: (name, folder) => shelf.addShare(name, folder),
+      setSharePaused: (id, paused) => shelf.setSharePaused(id, paused),
+    },
+    sharing: {
+      computerName: () => sharing.name,
+      setComputerName(name) {
+        if (!name.trim()) throw new Error("Fake.sharing.setComputerName: the name is empty.");
+        sharing.name = name.trim();
+      },
+      fileSharing: () => sharing.fileSharing.get(),
+      async setFileSharing(on) {
+        sharing.fileSharing.set(on);
+        await settle("Fake.sharing.setFileSharing");
+      },
+      sharedFolders: () => sharing.sharedFolders.get(),
+      async shareFolder(path) {
+        if (sharing.shareFolder(path) === "reserved")
+          throw new Error(`Fake.sharing.shareFolder: ${path} cannot be shared.`);
+        await settle("Fake.sharing.shareFolder");
+      },
+      async unshareFolder(path) {
+        sharing.unshareFolder(path);
+        await settle("Fake.sharing.unshareFolder");
+      },
+    },
     reset() {
       nowMs = startInstant();
       timerSerial = 0;

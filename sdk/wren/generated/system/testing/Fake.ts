@@ -9,7 +9,10 @@ import { FakeClock } from "./FakeClock.ts";
 import { FakeDialogs } from "./FakeDialogs.ts";
 import { FakeFiles } from "./FakeFiles.ts";
 import { FakeHttp } from "./FakeHttp.ts";
+import { FakeMail } from "./FakeMail.ts";
 import { FakePrinter } from "./FakePrinter.ts";
+import { FakeSharing } from "./FakeSharing.ts";
+import { FakeShelf } from "./FakeShelf.ts";
 
 export const Fake = defineValue("Fake", {
   module: "system/testing",
@@ -60,5 +63,29 @@ export const Fake = defineValue("Fake", {
       readOnly: true,
       docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.printer.pages) //> 0\n```',
     }),
+    mail: prop(
+      t.handle(FakeMail),
+      "The test's mailbox: letters to deliver to the program, and what it sent.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nFake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})\nSystem.print(Fake.mail.folder("Inbox").count) //> 1\n```',
+      },
+    ),
+    shelf: prop(
+      t.handle(FakeShelf),
+      "The test's packages and synced folders: what the program's Packages and Sync see.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nFake.shelf.setPackageState("omnia", "current")\nSystem.print(Fake.shelf.packages[0].state) //> current\n```',
+      },
+    ),
+    sharing: prop(
+      t.handle(FakeSharing),
+      "What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.sharing.computerName) //> Ada\'s Desk\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared]\n```',
+      },
+    ),
   },
 });

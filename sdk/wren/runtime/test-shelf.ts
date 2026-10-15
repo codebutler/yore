@@ -16,6 +16,15 @@ export interface TestShelf {
     ReturnType<typeof stub<typeof Packages>>,
     ReturnType<typeof stub<typeof Sync>>,
   ];
+  /** Adds a package the catalog offers, not installed (version "1"). */
+  addPackage(id: string, title: string): void;
+  /** Sets whether package `id` is installed: "current" (this version),
+   *  "stale" (an older one) or "missing". */
+  setPackageState(id: string, state: "missing" | "current" | "stale"): void;
+  /** Adds a synced folder this desktop started, and answers it. */
+  addShare(name: string, folder: string): SyncShare;
+  /** Pauses or resumes syncing the folder `id`. */
+  setSharePaused(id: string, paused: boolean): void;
   /** Puts the catalog and the synced folders back as they started (between
    *  tests), in place: whoever holds `packages` or `shares` sees it. */
   reset(): void;
@@ -58,10 +67,63 @@ export function createTestShelf(): TestShelf {
     const i = at(id);
     packages[i] = { ...packages[i]!, ...patch };
   };
+  const shareAt = (id: string) => {
+    const i = shares.findIndex((x) => x.id === id);
+    if (i < 0) throw new Error(`Sync: no synced folder "${id}".`);
+    return i;
+  };
+  let shareSeq = seedShares.length;
   return {
     packages,
     shares,
+    addPackage(id, title) {
+      if (packages.some((p) => p.id === id))
+        throw new Error(`Packages: "${id}" is already offered.`);
+      packages.push({
+        id,
+        title,
+        icon: "px-book",
+        kind: "disc",
+        bytes: 0,
+        version: "1",
+        state: "missing",
+        installedVersion: null,
+        owner: null,
+        ownerTitle: "—",
+        running: false,
+      });
+    },
+    setPackageState(id, state) {
+      const p = packages[at(id)]!;
+      const installedVersion =
+        state === "missing"
+          ? null
+          : state === "current"
+            ? p.version
+            : p.installedVersion !== null && p.installedVersion !== p.version
+              ? p.installedVersion
+              : "0";
+      set(id, { state, installedVersion });
+    },
+    addShare(name, folder) {
+      shareSeq += 1;
+      const made: SyncShare = {
+        id: `share-${shareSeq}`,
+        name,
+        localRoot: folder,
+        paused: false,
+        lastSyncAt: null,
+        isOwner: true,
+      };
+      shares.push(made);
+      return { ...made };
+    },
+    setSharePaused(id, paused) {
+      const i = shareAt(id);
+      shares[i] = { ...shares[i]!, paused };
+    },
     reset() {
+      shareSeq = seedShares.length;
       packages.splice(0, packages.length, ...seedPackages.map((p) => ({ ...p })));
       shares.splice(0, shares.length, ...seedShares.map((x) => ({ ...x })));
     },

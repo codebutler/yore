@@ -1762,3 +1762,102 @@ Testie.test("S") {|it|
   ]);
   expect(sized[0]!.snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);
+
+/** Form1 that follows the mailbox and what the desktop shares, and reads
+ *  the packages, synced folders and computer name when asked. */
+function networkedProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["refresh", 10],
+    ["send", 40],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  for (const [name, y] of [
+    ["inbox", 10],
+    ["shared", 40],
+    ["sharing", 70],
+    ["shelf", 100],
+  ] as const)
+    doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "system/mail" for Mail
+import "system/sharing" for Sharing
+import "system/packages" for Packages
+import "system/sync" for Sync
+class Form1 is Form {
+  Form_Load() {
+    Mail.watch {|change|
+      if (change.kind == "received") {
+        if (change.item.envelope.subject == "boom") Fiber.abort("the watch broke")
+        inbox.text = "%(change.item.envelope.fromName): %(change.item.envelope.subject)"
+      }
+    }
+    Sharing.onSharedFoldersChange {|e| shared.text = e.value.join(",") }
+    Sharing.onFileSharingChange {|e| sharing.text = e.value ? "on" : "off" }
+  }
+  refresh_Click() {
+    var p = Packages.packages()[0]
+    var s = Sync.shares()
+    shelf.text = "%(p.id) %(p.state) %(s.count) %(s[-1].paused) %(Sharing.computerName())"
+  }
+  send_Click() { Mail.send({"to": "${"cd".repeat(32)}", "subject": "Re: Lunch"}) }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("Fake.mail, Fake.shelf and Fake.sharing drive the program; each test starts fresh", async () => {
+  const results = await runWren(
+    networkedProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Networked") {|it|
+  it.should("deliver mail, change the shelf and what is shared") {
+    Fake.shelf.setPackageState("omnia", "current")
+    Fake.shelf.addShare("Photos", "/Home/Photos")
+    Fake.shelf.setSharePaused("share-2", true)
+    Fake.sharing.setComputerName("Porch")
+    var form = TestRun.start()
+    form.click("refresh")
+    Expect.value(form["shelf"].text).toEqual("omnia current 2 true Porch")
+
+    var letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})
+    Expect.value(form["inbox"].text).toEqual("Grace: Lunch?")
+    Expect.value(Fake.mail.folder("Inbox")[0].id).toEqual(letter.id)
+
+    form.click("send")
+    Expect.value(Fake.mail.sent.map {|m| m.envelope.subject }.toList).toEqual(["Re: Lunch"])
+
+    Fake.sharing.shareFolder("/Home/Photos")
+    Expect.value(form["shared"].text).toEqual("/Shared,/Home/Photos")
+    Fake.sharing.unshareFolder("/Shared")
+    Expect.value(form["shared"].text).toEqual("/Home/Photos")
+    Fake.sharing.setFileSharing(false)
+    Expect.value(form["sharing"].text).toEqual("off")
+  }
+  it.should("start the next test with a fresh mailbox, shelf and sharing") {
+    Expect.value(Fake.mail.folder("Inbox")).toEqual([])
+    Expect.value(Fake.mail.sent).toEqual([])
+    Expect.value(Fake.sharing.sharedFolders).toEqual(["/Shared"])
+    Expect.value(Fake.sharing.fileSharing).toBe(true)
+    var form = TestRun.start()
+    form.click("refresh")
+    Expect.value(form["shelf"].text).toEqual("omnia missing 1 false Ada's Desk")
+  }
+  it.should("fail receive when the program's watch fails") {
+    TestRun.start()
+    Expect.that { Fake.mail.receive({"subject": "boom"}) }.toAbortWith("Fake.mail.receive failed: the watch broke")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["deliver mail, change the shelf and what is shared", "pass", undefined],
+    ["start the next test with a fresh mailbox, shelf and sharing", "pass", undefined],
+    ["fail receive when the program's watch fails", "pass", undefined],
+  ]);
+}, 20000);

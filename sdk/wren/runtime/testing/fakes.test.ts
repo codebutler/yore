@@ -10,6 +10,7 @@ function attachTrivial(f: Fakes) {
       t.fn?.({});
       return { result: 0, error: "" };
     },
+    settled: async () => ({ result: 0, error: "" }),
   };
   f.timers.attach(host);
   return host;

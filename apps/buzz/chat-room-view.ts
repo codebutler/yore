@@ -26,7 +26,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
@@ -63,7 +62,6 @@ interface Internal {
 }
 
 function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
-  // Topic prompt / permission alert belong to this room's window.
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
@@ -393,22 +391,6 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .minH(0)
     .background(accent(0.04))
     .child(
-      new Box()
-        .flexRow()
-        .flexNone()
-        .items("center")
-        .justify("between")
-        .gap(6)
-        .padX(8)
-        .padY(3)
-        .size(12)
-        .uppercase()
-        .letterSpacing(0.08)
-        .foreground(fg(0.7))
-        .borderBottom(accent(0.2))
-        .child(new Text().style("inline").text("In Room")),
-    )
-    .child(
       // grow() so the roster fills the pane's full height — without it the
       // scroll host sizes to its content and the list floats in a short box.
       each(convo.members, memberRow, new Box().flexCol().grow().scrollY().thinScrollbar().minH(0)),
@@ -422,57 +404,10 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     persistKey: "buzz-room-members",
   });
 
-  // ── header ───────────────────────────────────────────────────────────────
-  const topicBtn = new Button()
-    .size(13)
-    .padX(8)
-    .padY(2)
-    .border(accent(0.3))
-    .background(bgButton())
-    .foreground(fg(0.8))
-    .text("Topic")
-    .onClick(async () => {
-      const id = currentIdentity();
-      if (!id || !isOp(id.pubkey)) {
-        await alertDialog("Only the room owner or an op can set the topic.", { parent: cx.window });
-        return;
-      }
-      const cur = convo.room?.topic ?? "";
-      const next = await promptDialog("Set room topic:", {
-        parent: cx.window,
-        title: "Topic",
-        defaultValue: cur,
-        trim: false,
-      });
-      if (next !== null) await convo.room?.setTopic(next);
-    });
-
-  const head = new Box()
-    .flexRow()
-    .items("center")
-    .gap(8)
-    .padX(10)
-    .padY(6)
-    .flexNone()
-    .borderBottom(accent(0.3))
-    .background(accent(0.04))
-    .child(
-      new Text()
-        .style("inline")
-        .grow()
-        .minW(0)
-        .ellipsis()
-        .size(13)
-        .italic()
-        .foreground(fg(0.55))
-        .bindText(computed(() => (convo.topic.get() ? '"' + convo.topic.get() + '"' : ""))),
-    )
-    .child(topicBtn);
-
   effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
   const root = window;
-  root.fill().child(head).child(split);
+  root.fill().child(split);
 
   return {
     root,

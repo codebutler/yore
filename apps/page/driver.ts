@@ -17,7 +17,8 @@ import { pageEditorHistory } from "./editor-history.ts";
 
 import { createPagePersistence } from "./persistence.ts";
 import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
-import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import type { PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
@@ -120,6 +121,7 @@ export interface PageEntry {
   // Consumed by share.ts / find.ts / float.ts:
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
+  collabCheckpointDocument: () => Promise<PagePeerSnapshot>;
   collabWrite: (html: string) => Promise<void>;
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
@@ -775,6 +777,13 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpoint = () => surface.checkpointHtml();
+  entry.collabCheckpointDocument = async () => {
+    const snapshot = await surface.checkpointDocument();
+    return {
+      html: snapshot.html,
+      treeBody: encodeRichTextDocument(snapshot.tree, documentPolicy),
+    };
+  };
   entry.collabWrite = async (html: string) => {
     await surface.receiveHtml(html);
     if (!active()) throw retiredError;

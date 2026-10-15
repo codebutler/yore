@@ -1,8 +1,10 @@
 // Page's collab surface — coarse whole-document sync. Rich text has no
 // fine-grained CRDT here, so the entire serialized editor body is the
-// synced value over a single Y.Text (last-writer-wins on truly concurrent
+// canonical synced value over Y.Text("html") (last-writer-wins on truly concurrent
 // edits; the common case of people working in different spots round-trips
-// fine). Transport is handled by sdk/net/yorelink/internal/yorelink-doc.js.
+// fine). A versioned sibling tree snapshot is published for future peers but
+// no client consumes it yet; old peers continue to read/write only HTML.
+// Transport is handled by sdk/net/yorelink/internal/yorelink-doc.js.
 //
 // The binding reads/writes the editor through callbacks the app stamps on
 // `entry` (collabRead → sanitized HTML string, collabWrite → re-render the

@@ -1,11 +1,18 @@
 import type { Y } from "../../vendor/yjs/yjs.mjs";
 
+/** Optional structural projection beside the authoritative legacy HTML channel. */
+export interface PagePeerSnapshot {
+  readonly html: string;
+  readonly treeBody: string;
+}
+
 // Structural slice of PageEntry (apps/page/driver.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 export interface PageShareEntry {
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
+  collabCheckpointDocument?: () => Promise<PagePeerSnapshot>;
   collabWrite: (html: string) => void | Promise<void>;
 }
 
@@ -16,6 +23,11 @@ export function createPageBinding(
   trace: (...values: unknown[]) => void = () => {},
 ) {
   const yText = ydoc.getText("html");
+  // Existing peers ignore this sibling root. Its HTML key lets a future reader
+  // reject a tree made stale by an old peer's HTML edit.
+  const treeChannel = ydoc.getMap<PagePeerSnapshot>("page-tree-v1");
+  const capture = (): Promise<{ readonly html: string; readonly treeBody?: string }> =>
+    entry.collabCheckpointDocument?.() ?? entry.collabCheckpoint().then((html) => ({ html }));
   let lastSnapshot = entry.collabRead();
   let pendingRemote = 0;
   let remoteTail: Promise<void> = Promise.resolve();
@@ -47,12 +59,13 @@ export function createPageBinding(
   };
   return {
     async seed() {
-      const html = await entry.collabCheckpoint();
-      if (html)
-        ydoc.transact(() => {
-          yText.insert(0, html);
-        }, "local-init");
-      lastSnapshot = html;
+      const snapshot = await capture();
+      ydoc.transact(() => {
+        if (snapshot.html) yText.insert(0, snapshot.html);
+        if (snapshot.treeBody !== undefined)
+          treeChannel.set("snapshot", { html: snapshot.html, treeBody: snapshot.treeBody });
+      }, "local-init");
+      lastSnapshot = snapshot.html;
     },
     push(): Promise<void> {
       if (retired) return Promise.reject(retiredError);
@@ -62,9 +75,9 @@ export function createPageBinding(
       }
       const revision = remoteRevision;
       // Capture at admission, not when an earlier publication finishes.
-      let snapshot: Promise<string>;
+      let snapshot: Promise<{ readonly html: string; readonly treeBody?: string }>;
       try {
-        snapshot = entry.collabCheckpoint();
+        snapshot = capture();
       } catch (error) {
         snapshot = Promise.reject(error);
       }
@@ -78,14 +91,18 @@ export function createPageBinding(
           trace("push superseded", { revision, remoteRevision });
           throw new Error("Page sharing snapshot superseded by remote edit");
         }
-        trace("push", { previous: lastSnapshot.length, next: next.length });
+        trace("push", { previous: lastSnapshot.length, next: next.html.length });
         publishing = true;
         try {
-          applyTextDiff(yText, lastSnapshot, next);
+          ydoc.transact(() => {
+            applyTextDiff(yText, lastSnapshot, next.html);
+            if (next.treeBody !== undefined)
+              treeChannel.set("snapshot", { html: next.html, treeBody: next.treeBody });
+          }, "local");
         } finally {
           publishing = false;
         }
-        lastSnapshot = next;
+        lastSnapshot = next.html;
       });
       tail = work.then(
         () => {},

@@ -7498,7 +7498,7 @@ The terminal of a test: the arguments a terminal program starts with, the lines 
 - `error` → `system/testing.FakeTerminal.error` — `error as String or Null (read-only)`. The program's error when it failed (exit code 1), else null.
 - `setArgs(_)` → `system/testing.FakeTerminal.setArgs` — `setArgs(args as List(of String))`. Sets the arguments the program starts with; aborts once it has started and until it has ended.
 - `type(_)` → `system/testing.FakeTerminal.type` — `type(line as String)`. Types a line into the program's waiting `Terminal.readLine`, and waits until it asks for input again or has ended.
-- `close()` → `system/testing.FakeTerminal.close` — `close()`. Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits as `type` does.
+- `close()` → `system/testing.FakeTerminal.close` — `close()`. Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits until the program reads again (null) or ends.
 
 ## FrameRect (value, import "system/testing")
 

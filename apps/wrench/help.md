@@ -1704,10 +1704,31 @@ program while it runs; once it has ended, it starts it again.
   its message in **`error`**; that does not fail the test by itself, so
   check `exitCode`.
 
-While the program waits for a line it runs nothing else, as on the
-desktop: a timer due then (`Fake.clock.advance`), a letter or a network
-message fails, saying the program is waiting for input. Type a line
+While `Main.run()` runs — waiting for a line included — the program runs
+nothing else. On the desktop a timer that comes due then, a letter or a
+network message waits until `Main.run()` ends. In a test the call that
+delivered it (`Fake.clock.advance`, `Fake.mail.receive`, `FakeNet`, …)
+cannot wait that long, so it fails, saying the program is waiting for
+input; the program still gets it once `Main.run()` ends. Type a line
 first.
+
+A greeter that takes its name as an argument, or asks for it:
+
+```wren
+class Main {
+  static run() {
+    var name = Terminal.args.count > 0 ? Terminal.args[0] : null
+    if (name == null) {
+      Terminal.write("Your name? ")
+      name = Terminal.readLine()
+    }
+    if (name == null || name.trim() == "") name = "world"
+    System.print("Hello, %(name)!")
+  }
+}
+```
+
+and its tests:
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
@@ -1726,10 +1747,11 @@ Testie.test("Greeter") {|it|
     terminal.close()
     Expect.value(terminal.output.endsWith("Hello, world!\n")).toBe(true)
   }
-  it.should("read its arguments") {
-    Fake.terminal.setArgs(["--loud"])
+  it.should("take the name from its arguments without asking") {
+    Fake.terminal.setArgs(["Grace"])
     var terminal = TestRun.terminal()
-    Expect.value(terminal.ended).toBe(false)
+    Expect.value(terminal.ended).toBe(true)
+    Expect.value(terminal.output).toEqual("Hello, Grace!\n")
   }
 }
 ```

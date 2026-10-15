@@ -360,7 +360,7 @@ class FakeTerminal {
   type(line as String)
 
   // Ends the input: the waiting `Terminal.readLine` answers null, as every
-  // later one does; then waits as `type` does.
+  // later one does; then waits until the program reads again (null) or ends.
   close()
 }
 

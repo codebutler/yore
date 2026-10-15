@@ -9,7 +9,7 @@ export const FakeTerminal = defineClass("FakeTerminal", {
   wire: "system/testing.FakeTerminal",
   description:
     "The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.",
-  docs: '`TestRun.terminal()` starts the program and answers this terminal once\nthe program waits for input (`Terminal.readLine`) or has ended. `type`\nanswers its waiting `readLine` with a line and waits again; `close` ends\nthe input, so `readLine` answers null. `output` is all the program wrote,\n`Terminal.write` and `System.print` alike, in order. A program that fails\nends with `exitCode` 1 and its message in `error`: the test does not fail\nby itself, so check `exitCode`. While the program waits for input it runs\nnothing else: a timer, a letter or a network message that reaches it then\nfails, saying it is waiting for input. It starts fresh each test.\n\n```wren\nimport "system/testing" for Fake\nSystem.print(Fake.terminal.output == "") //> true\nSystem.print(Fake.terminal.ended) //> false\n```',
+  docs: '`TestRun.terminal()` starts the program and answers this terminal once\nthe program waits for input (`Terminal.readLine`) or has ended. `type`\nanswers its waiting `readLine` with a line and waits again; `close` ends\nthe input, so `readLine` answers null. `output` is all the program wrote,\n`Terminal.write` and `System.print` alike, in order. A program that fails\nends with `exitCode` 1 and its message in `error`: the test does not fail\nby itself, so check `exitCode`. While Main.run() runs, waiting for input\nincluded, the program runs nothing else: on the desktop a timer, a letter\nor a network message that comes then waits until Main.run() ends, but in\na test the call that delivered it cannot wait that long and fails,\nsaying the program is waiting for input (the program still gets it once\nMain.run() ends). It starts fresh each test.\n\n```wren\nimport "system/testing" for Fake\nSystem.print(Fake.terminal.output == "") //> true\nSystem.print(Fake.terminal.ended) //> false\n```',
   props: {
     args: prop(
       t.list(t.string),
@@ -72,7 +72,7 @@ export const FakeTerminal = defineClass("FakeTerminal", {
     close: method(
       {},
       t.void,
-      "Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits as `type` does.",
+      "Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits until the program reads again (null) or ends.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var terminal = TestRun.terminal()\n  terminal.close()\n  System.print(terminal.ended)\n}\n```',
       },

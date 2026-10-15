@@ -59,7 +59,10 @@ export interface NetFakeSet {
   };
   readonly sessions: {
     join(invite: string, screenName: string): Promise<Session>;
-    host(name: string, screenName: string): Session;
+    host(
+      screenName: string,
+      options: { readonly name?: string; readonly scheme?: string },
+    ): Session;
     invites(): readonly string[];
     sync(): Promise<void>;
   };

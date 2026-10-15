@@ -3,6 +3,11 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record FakeHostOptions {
+  name as String or Null
+  scheme as String or Null
+}
+
 record FakeRoomOptions {
   app as String or Null
 }
@@ -122,13 +127,16 @@ class FakeSessions {
   // session.
   join(invite as String, screenName as String) as Session
 
-  // Hosts a session named `name` as someone named `screenName`, for the
-  // program to join with its invite.
-  host(name as String, screenName as String) as Session
+  // Hosts a session as someone named `screenName`, for the program to join
+  // with its invite.
+  host(screenName as String) as Session
 
-  // Waits until every edit made in the test's sessions, by the test or the
-  // program, has crossed to the others, and the program's `onChange` blocks
-  // have run.
+  // Hosts a session as someone named `screenName`, for the program to join
+  // with its invite.
+  host(screenName as String, options as FakeHostOptions) as Session
+
+  // Waits until the edits the test made on its sessions have reached the
+  // program, and the program's `onChange` blocks have run.
   sync()
 }
 

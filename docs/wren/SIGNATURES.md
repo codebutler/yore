@@ -5864,8 +5864,9 @@ The YoreLink of a test: join the program's sessions as someone else, or host one
 
 - `invites` → `net/testing.FakeSessions.invites` — `invites as List(of String) (read-only)`. The invites of the sessions the program hosted, oldest first.
 - `join(_,_)` → `net/testing.FakeSessions.join` — `join(invite as String, screenName as String) as Session`. Joins the session `invite` as someone named `screenName`, waits until the host has let them in and the program has heard it, and answers their session.
-- `host(_,_)` → `net/testing.FakeSessions.host` — `host(name as String, screenName as String) as Session`. Hosts a session named `name` as someone named `screenName`, for the program to join with its invite.
-- `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until every edit made in the test's sessions, by the test or the program, has crossed to the others, and the program's `onChange` blocks have run.
+- `host(_)` → `net/testing.FakeSessions.host` — `host(screenName as String) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
+- `host(_,_)` → `net/testing.FakeSessions.host` — `host(screenName as String, options as FakeHostOptions) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
+- `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
 
 ## FakeRoomMessage (value, import "net/testing")
 

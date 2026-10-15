@@ -12,14 +12,14 @@ export const FakeChat = defineClass("FakeChat", {
   wire: "net/testing.FakeChat",
   description:
     "The chat of a test: put other people in the program's chat rooms, and read what was said.",
-  docs: 'A room is named as `Chat.join` names it ("#Lounge" is "lounge"). The\nprogram\'s user is the test\'s ("Ada").\n\n```wren\nimport "net/testing" for FakeNet\nFakeNet.chat.join("lounge", "Grace").send("hi all")\nSystem.print(FakeNet.chat.lines("lounge").map {|l| l.screenName }.toList) //> [Grace]\n```',
+  docs: 'A room is named as `Chat.join` names it ("#Lounge" is "lounge"). The\nprogram\'s user, "Ada", is also the test file\'s: its own `Chat` calls\nspeak as the program\'s user. `join(room, "Ada")` brings in someone\nelse who happens to be called Ada, with another public key.\n\n```wren\nimport "net/testing" for FakeNet\nFakeNet.chat.join("lounge", "Grace").send("hi all")\nSystem.print(FakeNet.chat.lines("lounge").map {|l| l.screenName }.toList) //> [Grace]\n```',
   methods: {
     join: method(
       { room: t.string, screenName: t.string },
       t.handle(FakeChatMember),
       "Someone named `screenName` joins the room: the program's `onJoin` and `onMembersChange` blocks hear it, and the call waits until they have run.",
       {
-        docs: 'Joining again as the same name answers the member already there.\n\n```wren\nimport "net/testing" for FakeNet\nvar grace = FakeNet.chat.join("lounge", "Grace")\nSystem.print(grace.screenName) //> Grace\n```',
+        docs: 'Joining again as the same name answers the member already there. A\nmember used after its test has ended aborts.\n\n```wren\nimport "net/testing" for FakeNet\nvar grace = FakeNet.chat.join("lounge", "Grace")\nSystem.print(grace.screenName) //> Grace\n```',
       },
     ),
     lines: method(

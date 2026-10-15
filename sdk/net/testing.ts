@@ -13,9 +13,11 @@
  * `FakeNet.rooms` puts other peers in the program's `Rooms` rooms,
  * `FakeNet.chat` other people in its `Chat` rooms, and `FakeNet.sessions`
  * other members in its `YoreLink` sessions. Every call that reaches the
- * program waits until the program's handlers have run, so a test can
- * check the result on the next line. Each test starts with an empty
- * network.
+ * program waits until the program's handlers have run — and whatever they
+ * set off on the network in turn — so a test can check the result on the
+ * next line. Each test starts with an empty network. The test file itself
+ * is the same desktop as the program: its own `Rooms`, `Chat` and
+ * `YoreLink` calls act as the program's peer "me" and its user "Ada".
  *
  * @example
  * ```wren
@@ -43,6 +45,14 @@ import {
 export interface FakeRoomOptions {
   /** The room's namespace: the program's `app` ("yore-rooms", every program's, when none). */
   readonly app?: string;
+}
+
+/** How the test hosts a session (`FakeNet.sessions.host`), as `YoreLink.host` takes it. */
+export interface FakeHostOptions {
+  /** The session's name, shown to the people who join ("" for none). */
+  readonly name?: string;
+  /** The invite's URL scheme ("yorelink" when absent). */
+  readonly scheme?: string;
 }
 
 /** A message the program sent in a room (`FakeNet.rooms.sent`). */
@@ -124,7 +134,7 @@ export class FakeNet {
    * @example
    * ```wren
    * import "net/testing" for FakeNet
-   * var mine = FakeNet.sessions.host("Board", "Grace")
+   * var mine = FakeNet.sessions.host("Grace", {"name": "Board"})
    * System.print(mine.role) //> host
    * ```
    */
@@ -138,7 +148,8 @@ export class FakeNet {
  *
  * A room is the program's when it has the same name (and `app`) as the
  * one the program joined with `Rooms.join`. The program's own peer id is
- * "me".
+ * "me". The test file is that same desktop: what it sends with its own
+ * `Rooms` is listed in `sent` as the program's.
  *
  * @example
  * ```wren
@@ -163,6 +174,9 @@ export class FakeRooms {
 
   /**
    * Another desktop, with the peer id `peer`, joins the room: the program's `onJoin` blocks hear it, and the call waits until they have run.
+   *
+   * Joining again as a peer still in the room answers the same peer. A peer
+   * used after its test has ended aborts.
    *
    * @example
    * ```wren
@@ -297,7 +311,9 @@ export class FakeRoomPeer {
  * The chat of a test: put other people in the program's chat rooms, and read what was said.
  *
  * A room is named as `Chat.join` names it ("#Lounge" is "lounge"). The
- * program's user is the test's ("Ada").
+ * program's user, "Ada", is also the test file's: its own `Chat` calls
+ * speak as the program's user. `join(room, "Ada")` brings in someone
+ * else who happens to be called Ada, with another public key.
  *
  * @example
  * ```wren
@@ -322,7 +338,8 @@ export class FakeChat {
   /**
    * Someone named `screenName` joins the room: the program's `onJoin` and `onMembersChange` blocks hear it, and the call waits until they have run.
    *
-   * Joining again as the same name answers the member already there.
+   * Joining again as the same name answers the member already there. A
+   * member used after its test has ended aborts.
    *
    * @example
    * ```wren
@@ -496,14 +513,17 @@ export class FakeChatMember {
  * The YoreLink of a test: join the program's sessions as someone else, or host one for it to join.
  *
  * A session a test joins or hosts is a real `Session`: its maps, lists
- * and texts are edited exactly as the program edits them. Edits cross
- * between the members a moment later; `sync()` waits until they have and
- * the program's `onChange` blocks have run.
+ * and texts are edited exactly as the program edits them. An edit the
+ * test makes on such a session crosses to the program a moment later:
+ * call `sync()` before reading the program's side. Everything else — a
+ * form's click, a driver call — waits for the program's edits on its own.
+ * The program's user is also the test file's: a session the test hosts
+ * with its own `YoreLink` is listed in `invites`.
  *
  * @example
  * ```wren
  * import "net/testing" for FakeNet
- * var hosted = FakeNet.sessions.host("Board", "Grace")
+ * var hosted = FakeNet.sessions.host("Grace", {"name": "Board"})
  * var joined = FakeNet.sessions.join(hosted.invite, "Linus")
  * hosted.map("board").set("4", "X")
  * FakeNet.sessions.sync()
@@ -529,7 +549,7 @@ export class FakeSessions {
    * @example
    * ```wren
    * import "net/testing" for FakeNet
-   * var hosted = FakeNet.sessions.host("Board", "Grace")
+   * var hosted = FakeNet.sessions.host("Grace", {"name": "Board"})
    * var linus = FakeNet.sessions.join(hosted.invite, "Linus")
    * System.print(linus.canEdit) //> true
    * ```
@@ -548,16 +568,16 @@ export class FakeSessions {
   }
 
   /**
-   * Hosts a session named `name` as someone named `screenName`, for the program to join with its invite.
+   * Hosts a session as someone named `screenName`, for the program to join with its invite.
    *
    * @example
    * ```wren
    * import "net/testing" for FakeNet
-   * System.print(FakeNet.sessions.host("Board", "Grace").name) //> Board
+   * System.print(FakeNet.sessions.host("Grace", {"name": "Board"}).name) //> Board
    * ```
    */
-  host(name: string, screenName: string): Session {
-    return this.sessions.host(name, screenName);
+  host(screenName: string, options?: FakeHostOptions): Session {
+    return this.sessions.host(screenName, options ?? {});
   }
 
   /**
@@ -574,14 +594,14 @@ export class FakeSessions {
   }
 
   /**
-   * Waits until every edit made in the test's sessions, by the test or the program, has crossed to the others, and the program's `onChange` blocks have run.
+   * Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
    *
    * A block that fails fails the call with its error.
    *
    * @example
    * ```wren
    * import "net/testing" for FakeNet
-   * FakeNet.sessions.host("Board", "Grace").list("moves").add("e4")
+   * FakeNet.sessions.host("Grace", {"name": "Board"}).list("moves").add("e4")
    * FakeNet.sessions.sync()
    * ```
    */

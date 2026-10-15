@@ -10,14 +10,19 @@ export interface Delivery {
   /** Resolves once nothing queued with `later` is left to run: true when
    *  something was. */
   drain(): Promise<boolean>;
+  /** How many deliveries were ever queued: a settle that sees it move
+   *  knows the network is still talking. */
+  count(): number;
 }
 
 export function createDelivery(): Delivery {
   let pending = 0;
+  let queued = 0;
   let waiters: ((had: boolean) => void)[] = [];
   return {
     later(fn) {
       pending += 1;
+      queued += 1;
       queueMicrotask(() => {
         try {
           fn();
@@ -31,6 +36,7 @@ export function createDelivery(): Delivery {
         }
       });
     },
+    count: () => queued,
     drain: () =>
       pending === 0
         ? Promise.resolve(false)

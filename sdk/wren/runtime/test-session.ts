@@ -55,6 +55,8 @@ export interface TestSessionHub {
   /** Resolves once every update, admission and status change set off so
    *  far has crossed. */
   drain(): Promise<boolean>;
+  /** How many deliveries were ever queued. */
+  deliveries(): number;
   /** Forgets every session and its members (between tests). */
   reset(): void;
 }
@@ -167,6 +169,7 @@ export function createTestSessionHub(): TestSessionHub {
 
   return {
     drain: delivery.drain,
+    deliveries: delivery.count,
     hostedBy: (pubkey) =>
       [...rooms.values()].filter((r) => r.host.pubkey === pubkey).map((r) => r.invite),
     reset() {

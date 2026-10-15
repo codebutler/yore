@@ -40,11 +40,14 @@ export interface TestRoomVisitor {
 /** One fake network: rooms by app and name, each with its members. */
 export interface TestRoomHub {
   /** Another desktop, `peer`, joins the room `name` (in `app`; every
-   *  program's when null) with no program behind it. */
+   *  program's when null) with no program behind it; already in it, the
+   *  same visitor. */
   visit(peer: string, name: string, app: string | null): TestRoomVisitor;
   /** Resolves once every message, join and leave set off so far has been
    *  delivered. */
   drain(): Promise<boolean>;
+  /** How many deliveries were ever queued. */
+  deliveries(): number;
   /** The Rooms binding for one peer (one program) on this network. */
   peer(name: string): ReturnType<typeof stub<typeof Rooms>>;
   /** Everything sent, in order: [room, channel, from, to (null: everyone),
@@ -60,6 +63,8 @@ export function createTestRoomHub(): TestRoomHub {
   const sent: TestRoomHub["sent"] = [];
   const delivery = createDelivery();
   const later = delivery.later;
+  /** The visitors in each room, by room key and peer id. */
+  const visitors = new Map<string, TestRoomVisitor>();
   const keyOf = (name: string, app: string | null | undefined) => `${app ?? "yore-rooms"}/${name}`;
 
   /** `peer` comes into the room: the members already there hear it. */
@@ -207,9 +212,13 @@ export function createTestRoomHub(): TestRoomHub {
   return {
     sent,
     drain: delivery.drain,
+    deliveries: delivery.count,
     visit(peer, name, app) {
-      const { me, members } = enter(peer, keyOf(name, app));
-      return {
+      const key = keyOf(name, app);
+      const known = visitors.get(`${key}\n${peer}`);
+      if (known?.joined) return known;
+      const { me, members } = enter(peer, key);
+      const visitor: TestRoomVisitor = {
         peerId: peer,
         get joined() {
           return me.joined;
@@ -218,9 +227,12 @@ export function createTestRoomHub(): TestRoomHub {
         send: (channel, data, to) => sendAs(me, members, name, channel, data, to),
         leave: () => leaveAs(me, members),
       };
+      visitors.set(`${key}\n${peer}`, visitor);
+      return visitor;
     },
     reset() {
       rooms.clear();
+      visitors.clear();
       sent.length = 0;
     },
     peer(peerName) {

@@ -37,7 +37,7 @@ export const FakeNet = defineValue("FakeNet", {
       "The test's YoreLink: other members of the program's sessions.",
       {
         readOnly: true,
-        docs: '```wren\nimport "net/testing" for FakeNet\nvar mine = FakeNet.sessions.host("Board", "Grace")\nSystem.print(mine.role) //> host\n```',
+        docs: '```wren\nimport "net/testing" for FakeNet\nvar mine = FakeNet.sessions.host("Grace", {"name": "Board"})\nSystem.print(mine.role) //> host\n```',
       },
     ),
   },

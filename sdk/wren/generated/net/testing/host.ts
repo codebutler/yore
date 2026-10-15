@@ -115,7 +115,10 @@ export const membersFakeSessions = (o: M.FakeSessions): ClassImpl<typeof D.FakeS
         return wrapSession.wrap(r);
       },
       host: (a, _c) => {
-        const r = o.host(a.name, a.screenName);
+        const r = o.host(
+          a.screenName,
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
         return wrapSession.wrap(r);
       },
       sync: async (_a, _c) => {

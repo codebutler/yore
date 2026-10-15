@@ -11,7 +11,7 @@ export const FakeRooms = defineClass("FakeRooms", {
   wire: "net/testing.FakeRooms",
   description:
     "The rooms of a test: put other peers in the program's rooms, and read what the program sent.",
-  docs: 'A room is the program\'s when it has the same name (and `app`) as the\none the program joined with `Rooms.join`. The program\'s own peer id is\n"me".\n\n```wren\nimport "net/testing" for FakeNet\nvar bob = FakeNet.rooms.join("lounge", "bob")\nbob.send("chat", {"text": "hi"})\nSystem.print(FakeNet.rooms.sent.count) //> 0\n```',
+  docs: 'A room is the program\'s when it has the same name (and `app`) as the\none the program joined with `Rooms.join`. The program\'s own peer id is\n"me". The test file is that same desktop: what it sends with its own\n`Rooms` is listed in `sent` as the program\'s.\n\n```wren\nimport "net/testing" for FakeNet\nvar bob = FakeNet.rooms.join("lounge", "bob")\nbob.send("chat", {"text": "hi"})\nSystem.print(FakeNet.rooms.sent.count) //> 0\n```',
   props: {
     sent: prop(t.list(t.value(FakeRoomMessage)), "Every message the program sent, in order.", {
       readOnly: true,
@@ -28,7 +28,7 @@ export const FakeRooms = defineClass("FakeRooms", {
       t.handle(FakeRoomPeer),
       "Another desktop, with the peer id `peer`, joins the room: the program's `onJoin` blocks hear it, and the call waits until they have run.",
       {
-        docs: '```wren\nimport "net/testing" for FakeNet\nvar bob = FakeNet.rooms.join("lounge", "bob")\nvar eve = FakeNet.rooms.join("lounge", "eve")\nSystem.print(bob.peers()) //> [eve]\n```',
+        docs: 'Joining again as a peer still in the room answers the same peer. A peer\nused after its test has ended aborts.\n\n```wren\nimport "net/testing" for FakeNet\nvar bob = FakeNet.rooms.join("lounge", "bob")\nvar eve = FakeNet.rooms.join("lounge", "eve")\nSystem.print(bob.peers()) //> [eve]\n```',
       },
     ),
   },

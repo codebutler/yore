@@ -10,7 +10,7 @@ export const FakeSessions = defineClass("FakeSessions", {
   wire: "net/testing.FakeSessions",
   description:
     "The YoreLink of a test: join the program's sessions as someone else, or host one for it to join.",
-  docs: 'A session a test joins or hosts is a real `Session`: its maps, lists\nand texts are edited exactly as the program edits them. Edits cross\nbetween the members a moment later; `sync()` waits until they have and\nthe program\'s `onChange` blocks have run.\n\n```wren\nimport "net/testing" for FakeNet\nvar hosted = FakeNet.sessions.host("Board", "Grace")\nvar joined = FakeNet.sessions.join(hosted.invite, "Linus")\nhosted.map("board").set("4", "X")\nFakeNet.sessions.sync()\nSystem.print(joined.map("board").get("4")) //> X\n```',
+  docs: 'A session a test joins or hosts is a real `Session`: its maps, lists\nand texts are edited exactly as the program edits them. An edit the\ntest makes on such a session crosses to the program a moment later:\ncall `sync()` before reading the program\'s side. Everything else — a\nform\'s click, a driver call — waits for the program\'s edits on its own.\nThe program\'s user is also the test file\'s: a session the test hosts\nwith its own `YoreLink` is listed in `invites`.\n\n```wren\nimport "net/testing" for FakeNet\nvar hosted = FakeNet.sessions.host("Grace", {"name": "Board"})\nvar joined = FakeNet.sessions.join(hosted.invite, "Linus")\nhosted.map("board").set("4", "X")\nFakeNet.sessions.sync()\nSystem.print(joined.map("board").get("4")) //> X\n```',
   props: {
     invites: prop(
       t.list(t.string),
@@ -27,23 +27,28 @@ export const FakeSessions = defineClass("FakeSessions", {
       t.handle(Session),
       "Joins the session `invite` as someone named `screenName`, waits until the host has let them in and the program has heard it, and answers their session.",
       {
-        docs: '```wren\nimport "net/testing" for FakeNet\nvar hosted = FakeNet.sessions.host("Board", "Grace")\nvar linus = FakeNet.sessions.join(hosted.invite, "Linus")\nSystem.print(linus.canEdit) //> true\n```',
+        docs: '```wren\nimport "net/testing" for FakeNet\nvar hosted = FakeNet.sessions.host("Grace", {"name": "Board"})\nvar linus = FakeNet.sessions.join(hosted.invite, "Linus")\nSystem.print(linus.canEdit) //> true\n```',
       },
     ),
     host: method(
-      { name: t.string, screenName: t.string },
-      t.handle(Session),
-      "Hosts a session named `name` as someone named `screenName`, for the program to join with its invite.",
       {
-        docs: '```wren\nimport "net/testing" for FakeNet\nSystem.print(FakeNet.sessions.host("Board", "Grace").name) //> Board\n```',
+        screenName: t.string,
+        options: t.optional(
+          t.record({ name: t.optional(t.string), scheme: t.optional(t.string) }, "FakeHostOptions"),
+        ),
+      },
+      t.handle(Session),
+      "Hosts a session as someone named `screenName`, for the program to join with its invite.",
+      {
+        docs: '```wren\nimport "net/testing" for FakeNet\nSystem.print(FakeNet.sessions.host("Grace", {"name": "Board"}).name) //> Board\n```',
       },
     ),
     sync: method(
       {},
       t.void,
-      "Waits until every edit made in the test's sessions, by the test or the program, has crossed to the others, and the program's `onChange` blocks have run.",
+      "Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.",
       {
-        docs: 'A block that fails fails the call with its error.\n\n```wren\nimport "net/testing" for FakeNet\nFakeNet.sessions.host("Board", "Grace").list("moves").add("e4")\nFakeNet.sessions.sync()\n```',
+        docs: 'A block that fails fails the call with its error.\n\n```wren\nimport "net/testing" for FakeNet\nFakeNet.sessions.host("Grace", {"name": "Board"}).list("moves").add("e4")\nFakeNet.sessions.sync()\n```',
       },
     ),
   },

@@ -59,6 +59,8 @@ export interface TestChatHub {
   /** Resolves once every line, join, leave and topic set off so far has
    *  been delivered. */
   drain(): Promise<boolean>;
+  /** How many deliveries were ever queued. */
+  deliveries(): number;
   /** Empties every room, its lines and its users' handlers (between tests). */
   reset(): void;
 }
@@ -185,6 +187,7 @@ export function createTestChatHub(): TestChatHub {
       seq = 0;
     },
     drain: delivery.drain,
+    deliveries: delivery.count,
     visit(name, me) {
       const there = rooms.get(slug(name))?.users.find((u) => u.joined && u.me.pubkey === me.pubkey);
       const { room, user } = there

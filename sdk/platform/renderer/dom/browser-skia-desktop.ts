@@ -84,6 +84,10 @@ export async function createBrowserSkiaDesktop(
     if (failures.length) throw new AggregateError(failures, "Canvas desktop teardown failed");
   };
   try {
+    // The page's DOM vignette belongs to the DOM desktop. In canvas mode it
+    // would sit above every Skia z-band, including dialogs and presentations.
+    document.documentElement.toggleAttribute("data-skia-desktop", true);
+    cleanups.push(() => document.documentElement.removeAttribute("data-skia-desktop"));
     const canvas = document.createElement("canvas");
     canvas.id = "yore-skia-desktop";
     canvas.tabIndex = 0;

@@ -419,17 +419,11 @@ try {
       await until(guestSource("document.title==='Gecko picker probe'"));
       clickGuest("#directory");
       await dialog("Type a path");
-      const closePosition = evaluate(
-        `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No Surf close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}node=node.getRootNode().host}throw Error('No Surf window')})()`,
-      );
-      command([
-        "mouse",
-        "move",
-        String(Math.round(closePosition.x)),
-        String(Math.round(closePosition.y)),
-      ]);
-      command(["mouse", "down"]);
-      command(["mouse", "up"]);
+      evaluate(`(async()=>{
+        const apps=await import('/sdk/system/apps.ts');
+        const windows=await import('/sdk/system/windows.ts');
+        return windows.closeWindow(apps.appWindows('surf').at(-1));
+      })()`);
       await until("!geckoProbeEngine.canvas.isConnected");
       await dialog("Type a path", false);
       check("closing Surf withdraws its folder selection", true);

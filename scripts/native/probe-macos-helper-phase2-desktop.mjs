@@ -377,10 +377,10 @@ try {
     brushMode ? { appId: "brush", instances: 1, mode: brushMode } : { appId: "calc", instances: 2 },
   );
   assert.equal(child.catalog.directAppImport, false);
-  assert.equal(child.catalog.directCalculatorImport, false);
+  assert.equal(child.catalog.directCalculatorImport, !brushMode);
   const live = child.catalog.live;
   const final = child.catalog.final;
-  assert.equal(live.catalogSize, Object.keys(APP_TABLE).length);
+  assert.equal(live.catalogSize, Object.keys(APP_TABLE).length + (brushMode ? 0 : 1));
   assert.equal(live.windows, brushMode ? 1 : 2);
   assert.equal(live.roots, brushMode ? 1 : 2);
   if (brushMode) assert.equal(live.buttonCounts.length, 1);
@@ -533,7 +533,7 @@ try {
       "No window-server screenshot claim",
       brushMode
         ? "Brush uses a private synthetic shared-router stroke; it is not physical input proof"
-        : "Two Calculator instances are a real catalog/runtime acceptance fixture, not full application capability coverage",
+        : "Two Calculator instances use a retired toolkit reference injected only into the acceptance catalog; production Calculator is an installed Wrench project",
     ],
   };
   await bounded(

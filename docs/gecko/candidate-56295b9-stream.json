@@ -1,0 +1,255 @@
+{
+  "session": "gecko-inputs-eager-68555",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503.iso",
+    "bytes": 74514432,
+    "sha256": "56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503"
+  },
+  "checks": [
+    {
+      "name": "binary upload retains name, MIME, bytes and lastModified",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ],
+          "lastModified": 1792046601888,
+          "name": "zzz.bin",
+          "size": 4,
+          "type": "application/octet-stream"
+        }
+      ]
+    },
+    {
+      "name": "single upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\zzz.bin"
+        },
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\zzz.bin"
+        }
+      ]
+    },
+    {
+      "name": "file input exposes a fake path rather than a Yore filesystem path",
+      "ok": true
+    },
+    {
+      "name": "multiple upload retains both selected files including the empty one",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            99,
+            97,
+            102,
+            195,
+            169
+          ],
+          "lastModified": 1792046601885,
+          "name": "one.txt",
+          "size": 5,
+          "type": "text/plain"
+        },
+        {
+          "bytes": [],
+          "lastModified": 1792046601886,
+          "name": "two.txt",
+          "size": 0,
+          "type": "text/plain"
+        }
+      ]
+    },
+    {
+      "name": "multiple upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\one.txt"
+        },
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\one.txt"
+        }
+      ]
+    },
+    {
+      "name": "FormData contains the real selected files",
+      "ok": true
+    },
+    {
+      "name": "file cancel preserves the previous FileList and emits trusted cancel",
+      "ok": true
+    },
+    {
+      "name": "short.bin retains exact streamed bytes",
+      "ok": true,
+      "detail": {
+        "checksum": 2703007173,
+        "name": "short.bin",
+        "size": 8388608
+      }
+    },
+    {
+      "name": "short.bin crosses the bridge in bounded, serial chunks",
+      "ok": true,
+      "detail": {
+        "active": 0,
+        "calls": 128,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      }
+    },
+    {
+      "name": "large.bin retains exact streamed bytes",
+      "ok": true,
+      "detail": {
+        "checksum": 18652613,
+        "name": "large.bin",
+        "size": 33554432
+      }
+    },
+    {
+      "name": "large.bin crosses the bridge in bounded, serial chunks",
+      "ok": true,
+      "detail": {
+        "active": 0,
+        "calls": 512,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      }
+    },
+    {
+      "name": "bridge message size stays bounded as payload grows",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": 8388608,
+          "maxReplyBytes": 87395,
+          "wasmHeapDelta": 103809024
+        },
+        {
+          "bytes": 33554432,
+          "maxReplyBytes": 87395,
+          "wasmHeapDelta": 103809024
+        }
+      ]
+    },
+    {
+      "name": "midstream read failure preserves the previous FileList and closes the session",
+      "ok": true,
+      "detail": {
+        "active": 0,
+        "calls": 3,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      }
+    },
+    {
+      "name": "closing Surf cancels a staged upload before all chunks are read",
+      "ok": true,
+      "detail": {
+        "active": 0,
+        "calls": 9,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      }
+    }
+  ],
+  "errors": [],
+  "nativeInputs": [
+    {
+      "id": "date",
+      "shadow": false,
+      "value": "2026-10-05"
+    },
+    {
+      "id": "time",
+      "shadow": false,
+      "value": "09:30"
+    },
+    {
+      "id": "datetime",
+      "shadow": false,
+      "value": "2026-10-05T09:30"
+    },
+    {
+      "id": "color",
+      "shadow": false,
+      "value": "#336699"
+    },
+    {
+      "id": "single",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "multiple",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "directory",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "large",
+      "shadow": false,
+      "value": ""
+    }
+  ],
+  "streamMeasurements": [
+    {
+      "name": "short.bin",
+      "bytes": 8388608,
+      "selected": {
+        "checksum": 2703007173,
+        "name": "short.bin",
+        "size": 8388608
+      },
+      "stats": {
+        "active": 0,
+        "calls": 128,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      },
+      "wasmHeapBefore": 877264896,
+      "wasmHeapAfter": 981073920
+    },
+    {
+      "name": "large.bin",
+      "bytes": 33554432,
+      "selected": {
+        "checksum": 18652613,
+        "name": "large.bin",
+        "size": 33554432
+      },
+      "stats": {
+        "active": 0,
+        "calls": 512,
+        "maxActive": 1,
+        "maxReplyBytes": 87395
+      },
+      "wasmHeapBefore": 981073920,
+      "wasmHeapAfter": 1084882944
+    }
+  ]
+}

@@ -26,6 +26,7 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
   let nextOperation = 40;
   const inputs: WidgetHostInputSink = {
     event: () => ignored,
+    cancelPointerGestures: () => {},
     observeFocus,
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),
     wheel: () => false,

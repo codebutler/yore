@@ -60,11 +60,8 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 //   teardown()          — called by the host owner (wallpaper stop / app
 //                         quit) to flush listeners & remove the canvas
 
-import {
-  onGlobalPointerStream,
-  type Dispose,
-  type KeySample,
-} from "../platform/renderer/dom/dom.ts";
+import type { Dispose, KeySample } from "../platform/renderer/dom/dom.ts";
+import { onPointerAction } from "../system/screen.ts";
 import {
   accentColor,
   Box,
@@ -230,14 +227,17 @@ export function makeWallpaperHost({
       return off;
     },
     onClick(fn: (click: ToyClick) => boolean | void): Dispose {
-      // The fullscreen canvas is pointer-events:none so desktop windows stay
-      // draggable — a canvas-scoped listener would see nothing. Listen at the
-      // document instead (the games' historical document-capture click).
-      const off = onGlobalPointerStream({
-        onClick: (sample) => {
-          if (sample.button === 0 && fn({ x: sample.clientX, y: sample.clientY })) sample.consume();
+      // The fullscreen canvas lets desktop windows receive pointers. The
+      // Screen action feed hears the actual click before its target does.
+      const controller = new AbortController();
+      onPointerAction(
+        (event) => {
+          if (event.phase !== "click" || event.button !== "left") return;
+          if (fn({ x: event.x, y: event.y })) return "consume";
         },
-      });
+        { signal: controller.signal },
+      );
+      const off = () => controller.abort();
       cleanups.push(off);
       return off;
     },

@@ -6954,7 +6954,7 @@ Something standing on the desktop, in pixels from its top-left corner.
 
 The pointer on the desktop, as Screen.onPointer reports it.
 
-- `phase` — `phase as "down" or "move" or "up" or "cancel"`. It went down, moved, came up, or was cancelled by the host.
+- `phase` — `phase as "down" or "move" or "up" or "cancel" or "click" or "leave"`. It went down, moved, came up, clicked, left the desktop, or was cancelled.
 - `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
 - `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
 - `pointerId` — `pointerId as Num`. Stable pointer identity during one gesture.

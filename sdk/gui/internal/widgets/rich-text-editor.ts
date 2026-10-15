@@ -183,6 +183,13 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Admit a remote structural tree without resetting equivalent local history. */
+  async receiveTree(root: RichTextTreeNode): Promise<string> {
+    const result = this.#result({ type: "receive-tree", root });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text receipt");
+    return result.value;
+  }
+
   /** Undo or redo one accepted edit and await its presentation. */
   async historyAction(action: "undo" | "redo"): Promise<string> {
     const result = this.#result({ type: "history-action", action });

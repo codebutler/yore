@@ -130,7 +130,27 @@ export function receiveRichDocument(
   source: string,
   options: RichDocumentOptions,
 ): RichDocumentState {
-  const received = createRichDocument(source, options);
+  return receiveAdmittedDocument(state, createRichDocument(source, options), options);
+}
+
+/** Structural remote admission shares HTML's history and selection rules.
+ * Equivalent admitted HTML leaves the current document untouched even when
+ * the remote tree differs structurally; callers must negotiate a separate
+ * structural revision before adopting that case. A changed document establishes
+ * a new remote baseline without an HTML parser pass. */
+export function receiveRichTreeDocument(
+  state: RichDocumentState,
+  root: RichHtmlNode,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  return receiveAdmittedDocument(state, createRichDocumentFromTree(root, options), options);
+}
+
+function receiveAdmittedDocument(
+  state: RichDocumentState,
+  received: RichDocumentState,
+  options: RichDocumentOptions,
+): RichDocumentState {
   if (received.current.html === state.current.html) return state;
   const length = buildOffsetMap(received.current.root, options.offsets).length;
   return Object.freeze({

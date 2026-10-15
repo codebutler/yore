@@ -1874,6 +1874,7 @@ Testie.test("A") {|it|
     timeoutMs?: number;
     project?: ProjectDoc;
     code?: string;
+    onOutput?(text: string, handle: ReturnType<typeof runTests>): void;
     onStop(pause: RunPause, handle: ReturnType<typeof runTests>, seen: Seen[]): void;
   }) {
     const seen: Seen[] = [];
@@ -1888,7 +1889,10 @@ Testie.test("A") {|it|
       ...(opts.filter ? { filter: { file: "t_1", path: ["A", opts.filter] } } : {}),
       ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
       onResult: (r) => results.push(r),
-      onOutput: (t) => output.push(t),
+      onOutput: (t) => {
+        output.push(t);
+        opts.onOutput?.(t, handle);
+      },
       debug: {
         breakpoints: new Map(opts.breakpoints),
         onPause: (pause) => {
@@ -1931,7 +1935,7 @@ Testie.test("A") {|it|
       // The method's closing brace, then off the end of the handler.
       { reason: "step", unit: "f_1", line: 7, waiting: "T: A › one", n: "42" },
       // Back in the test, on the line after form.click("go").
-      { reason: "pause", unit: "t_1", line: 7 },
+      { reason: "step", unit: "t_1", line: 7 },
     ]);
     expect(watched).toBe("82");
     expect(output.join("")).toContain("42");
@@ -2158,12 +2162,14 @@ Testie.test("A") {|it|
     actions: WrenDebugAction[],
     code = STEP_TEST,
     project?: ProjectDoc,
+    onOutput?: (text: string, handle: ReturnType<typeof runTests>) => void,
   ) {
     let n = 0;
     return debugRun({
       breakpoints,
       code,
       ...(project ? { project } : {}),
+      ...(onOutput ? { onOutput } : {}),
       onStop: (_, h) => h.debug!.resume(actions[n++] ?? "continue"),
     });
   }
@@ -2223,6 +2229,162 @@ Testie.test("A") {|it|
     );
     await handle.done;
     expect(places(seen)).toEqual(["t_1:5", "f_1:5"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  const reasons = (seen: Seen[]) => seen.map((s) => `${s.reason}@${s.unit}:${s.line}`);
+
+  test("Continue after a program step still stops at a breakpoint on the test's next line", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["f_1", [5]],
+        ["t_1", [8]],
+      ],
+      ["stepOver", "continue"],
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@f_1:5", "step@f_1:6", "breakpoint@t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a step that crosses back into the test is a step; after Step Out on a test line too", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["t_1", [7]],
+        ["f_1", [5]],
+      ],
+      ["stepOut", "stepOver", "stepOver", "stepOver"],
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual([
+      "breakpoint@t_1:7",
+      "breakpoint@f_1:5",
+      "step@f_1:6",
+      "step@f_1:7",
+      "step@t_1:8",
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a driver call inside a test helper returns to the helper's next line", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["t_1", [12]],
+        ["f_1", [5]],
+      ],
+      ["stepOver", "stepOver", "stepOver", "stepOver"],
+      `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+class Helper {
+  static press(form) {
+    form.click("go")
+    return form.shown
+  }
+}
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    var shown = Helper.press(form)
+    Expect.value(shown).toBe(true)
+  }
+}
+`,
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual([
+      "breakpoint@t_1:12",
+      "breakpoint@f_1:5",
+      "step@f_1:6",
+      "step@f_1:7",
+      "step@t_1:6",
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a Break made while the program runs is kept across program steps and Continue", async () => {
+    // The handler prints first; Break is pressed as that output arrives,
+    // then the program stops at its breakpoint.
+    const p = debugProject();
+    const project = wireByName(
+      replaceForm(
+        p,
+        "f_1",
+        setCode(
+          p.forms[0]!.doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() {
+    System.print("in")
+    var n = 1
+    n = n + 1
+  }
+  bad_Click() { }
+}
+`,
+        ),
+      ),
+    );
+    let broke = false;
+    const { handle, seen, results } = stepRun(
+      [["f_1", [5]]],
+      ["stepOver", "continue"],
+      STEP_TEST,
+      project,
+      (text, h) => {
+        if (!broke && text.includes("in")) broke = h.debug!.breakNow();
+      },
+    );
+    await handle.done;
+    expect(broke).toBe(true);
+    expect(reasons(seen)).toEqual(["breakpoint@f_1:5", "step@f_1:6", "pause@t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Into Fake.clock.advance lands in the timer's block", async () => {
+    const { handle, seen, results } = stepRun(
+      [["t_1", [6]]],
+      ["stepInto"],
+      LOAD_TEST,
+      loadProject(false),
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@t_1:6", "step@f_1:6"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Into form.type lands in the Input handler it raises", async () => {
+    const p = blankProject();
+    let doc = addControl(p.forms[0]!.doc, "Input", {
+      rect: { x: 10, y: 10, width: 120, height: 24 },
+      name: "entry",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  entry_Input(e) {
+    System.print("typed")
+  }
+}
+`,
+    );
+    const { handle, seen, results, output } = stepRun(
+      [["t_1", [6]]],
+      ["stepInto"],
+      `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    form.type("entry", "milk")
+  }
+}
+`,
+      wireByName(replaceForm(p, "f_1", doc)),
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@t_1:6", "step@f_1:4"]);
+    expect(output.join("")).toContain("typed");
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 60000);
 

@@ -360,15 +360,22 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   /** Step Into on a test line: the program's runs start as Step Into until
    *  either VM stops, so the first line of form code the call reaches stops. */
   let programStep = false;
-  /** The test VM will stop at its next line of the test file: it was
-   *  resumed with a step, or paused for a program step that ran off the
-   *  end of the program's code (the driver call then returns to the test). */
-  let testArmed = false;
-  /** Continue was chosen in the program while the test was armed: its
-   *  step or pause stop is passed over, so Continue continues the test too. */
+  /** A stop of the test VM's own is pending: it was resumed with a step,
+   *  or the runner paused it (`returnPause`). */
+  let testPending = false;
+  /** The runner paused the test VM for a step in the program: whichever
+   *  way that step leaves the program's code (off a handler's end, Step
+   *  Out), the test stops as the driver call returns, on the line after
+   *  it — even inside a test helper that made the call. Reported as a step. */
+  let returnPause = false;
+  /** Continue was chosen in the program while a test stop was pending: that
+   *  step or pause stop is passed over, so Continue continues the test too —
+   *  unless the line has a breakpoint, or a Break is pending. */
   let skipTestStep = false;
+  /** The user's Break (breakNow) is pending: never passed over. */
+  let userBreak = false;
   const resetStepping = () => {
-    programStep = testArmed = skipTestStep = false;
+    programStep = testPending = returnPause = skipTestStep = userBreak = false;
   };
   let holdBackstop: (() => void) | null = null;
   let rearmBackstop: (() => void) | null = null;
@@ -567,13 +574,29 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                   d.resume("continue");
                   return;
                 }
-                const skip = skipTestStep && (raw.reason === "step" || raw.reason === "pause");
+                const pause = testPause(raw, file.id);
+                // The pause word outranks a breakpoint in the engine: a stop
+                // on a breakpoint's line is that breakpoint's.
+                const atBreakpoint =
+                  pause.unit === file.id && (breakpoints.get(file.id) ?? []).includes(pause.line);
+                const pending = raw.reason === "step" || raw.reason === "pause";
+                const skip = skipTestStep && pending && !userBreak && !atBreakpoint;
+                const reason =
+                  pending && atBreakpoint
+                    ? "breakpoint"
+                    : raw.reason === "pause" && returnPause && !userBreak
+                      ? "step"
+                      : raw.reason;
                 resetStepping();
                 if (skip) {
                   d.resume("continue");
                   return;
                 }
-                enterStop({ pause: testPause(raw, file.id), debugger: d, vm: "test" });
+                enterStop({
+                  pause: reason === pause.reason ? pause : { ...pause, reason },
+                  debugger: d,
+                  vm: "test",
+                });
               },
             },
           }
@@ -1088,16 +1111,18 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           if (stop.vm === "test") {
             // Step Into a driver call goes on into the form code it runs.
             programStep = action === "stepInto";
-            testArmed = action !== "continue";
-            skipTestStep = false;
+            testPending = action !== "continue";
+            returnPause = skipTestStep = false;
           } else if (action === "continue") {
-            // Continue continues the test too, past a step it was armed with.
-            skipTestStep = testArmed;
-          } else if (!testArmed && debugVM?.vm.debugger) {
-            // A step that runs off the end of the program's code returns to
-            // the test: it stops at its next line once the driver call is back.
-            debugVM.vm.debugger.pause();
-            testArmed = true;
+            // Continue continues the test too, past a stop it had pending.
+            skipTestStep = testPending;
+          } else {
+            // A step in the program: when it leaves the program's code the
+            // test stops as the driver call returns (wren_host.c reads the
+            // pause then), on the line after the call.
+            if (!returnPause) debugVM?.vm.debugger?.pause();
+            returnPause = testPending = true;
+            skipTestStep = false;
           }
           stop.debugger.resume(action);
           rearmBackstop?.();
@@ -1105,7 +1130,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         breakNow() {
           if (!debugVM || !interpreting || stoppedAt) return false;
           // The user's Break: never passed over by a later Continue.
-          skipTestStep = false;
+          userBreak = testPending = true;
           debugVM.vm.debugger?.pause();
           return true;
         },

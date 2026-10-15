@@ -992,6 +992,16 @@ export class RichTextSurface {
     return snapshot.current.source;
   }
 
+  /** Structural load is supported only by the shared owner, whose worker can
+   * admit the tree without a DOMParser round trip. */
+  async loadTree(root: RichTextTreeNode): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwner) throw new Error("Rich tree load requires a shared owner port");
+    const snapshot = await this.sharedOwner.loadTree(root);
+    if (this.disposed) throw this.retiredError;
+    return snapshot.current.source;
+  }
+
   async receiveHtml(source: string): Promise<string> {
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwned) {

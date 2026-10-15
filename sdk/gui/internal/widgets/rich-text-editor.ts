@@ -158,6 +158,13 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Await direct tree admission and presentation. Current callers still save HTML. */
+  async loadTree(root: RichTextTreeNode): Promise<string> {
+    const result = this.#result({ type: "load-tree", root });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
+    return result.value;
+  }
+
   /** Await remote document admission without resetting an equivalent baseline. */
   async receiveHtml(html: string): Promise<string> {
     const result = this.#result({ type: "receive-html", html });

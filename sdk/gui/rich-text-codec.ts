@@ -1,12 +1,20 @@
-/** Renderer-neutral rich-text document codec. Existing Page bodies remain HTML
- * until their readers and the editor's tree-load path migrate together. */
+/** Renderer-neutral rich-text document codec. Historical HTML Page bodies
+ * remain readable alongside the versioned tree format. */
 import type {
   RichTextHtmlPolicy,
   RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";
+export type {
+  RichTextHtmlPolicy,
+  RichTextTreeNode,
+} from "../platform/renderer/rich-text-contract.ts";
 import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text-html.ts";
+import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 
 export { richOuterHtml } from "../platform/renderer/rich-text-html.ts";
+
+/** Public document policy for Page and other word-processing consumers. */
+export const richTextDocumentPolicy = wordProcessorPolicy;
 
 const HEADER = "YORE-RICH-TEXT\n";
 const FORMAT = "yore.rich-text-tree";

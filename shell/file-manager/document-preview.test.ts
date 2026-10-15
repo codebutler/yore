@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
-import { documentPreview } from "./document-preview.ts";
+import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
+import { documentPreview, documentVersionPair } from "./document-preview.ts";
 
 const policy = wordProcessorPolicy(() => false);
 
@@ -32,4 +33,33 @@ test("Notes keep their literal plain-text preview", () => {
   const body = "<p>literal notes</p>\nSecond line";
   expect(documentPreview("note", body)).toBe(body);
   expect(documentPreview(undefined, body)).toBe(body);
+});
+
+test("Filer sidebar excerpt reads versioned Page content and hides malformed records", () => {
+  const body = encodeRichTextDocument(
+    decodeRichTextDocument("<p>Visible note</p>", policy).root,
+    policy,
+  );
+  expect(richTextDocumentExcerpt(body, policy)).toBe("Visible note");
+  expect(richTextDocumentExcerpt("YORE-RICH-TEXT\n{broken", policy)).toBe("Preview unavailable");
+  expect(richTextDocumentExcerpt(body, policy, 7)).toBe("Visible");
+});
+
+test("Version History compares admitted markup across legacy and versioned Page bodies", () => {
+  const older = "<p>Before</p>";
+  const newer = encodeRichTextDocument(decodeRichTextDocument("<p>After</p>", policy).root, policy);
+  expect(documentVersionPair("page", older, newer)).toEqual(["<p>Before</p>", "<p>After</p>"]);
+  const bold = encodeRichTextDocument(
+    decodeRichTextDocument("<p><strong>Before</strong></p>", policy).root,
+    policy,
+  );
+  expect(documentVersionPair("page", older, bold)).toEqual([
+    "<p>Before</p>",
+    "<p><strong>Before</strong></p>",
+  ]);
+  expect(documentVersionPair("page", older, "YORE-RICH-TEXT\n{broken")).toBeNull();
+  expect(documentVersionPair("note", "raw <p>one</p>", "raw <p>two</p>")).toEqual([
+    "raw <p>one</p>",
+    "raw <p>two</p>",
+  ]);
 });

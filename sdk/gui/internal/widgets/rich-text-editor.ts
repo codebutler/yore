@@ -57,7 +57,7 @@ export interface RichTextContextMenuRequest extends RightClickSample {
 
 /**
  * A word processor's page: styled text with headings, lists, links, colours
- * and floating embeds, kept as HTML (Page's file format). Formatting commands
+ * and floating embeds, shared as HTML with existing peers. Formatting commands
  * act on the selection. The browser's editing surface stays in the renderer.
  *
  * @example
@@ -138,7 +138,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** The content as HTML (Page's file format; theme colours stay theme colours). */
+  /** The content as HTML for collaboration; theme colours stay theme colours. */
   getHtml(): string {
     // Before it is mounted, what setHtml gave it (the renderer loads it then).
     if (this.lifecycle !== "mounted") return this.state.content.richTextHtml ?? "";
@@ -158,7 +158,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Await direct tree admission and presentation. Current callers still save HTML. */
+  /** Await direct tree admission and presentation. */
   async loadTree(root: RichTextTreeNode): Promise<string> {
     const result = this.#result({ type: "load-tree", root });
     if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
@@ -187,7 +187,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Replaces the content with HTML (a Page file's). Before the editor is on
+  /** Replaces the content with HTML. Before the editor is on
    *  screen (a form's Load), it is kept and loaded when the editor is. */
   setHtml(html: string): this {
     if (this.lifecycle !== "mounted")

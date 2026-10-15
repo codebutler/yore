@@ -24,7 +24,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
   module: "gui/content",
   wire: "gui/content.RichTextEditor",
   description:
-    "A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.",
+    "A word processor's page: styled text with headings, lists, links, colours and floating embeds, shared as HTML with existing peers. Formatting commands act on the selection. The browser's editing surface stays in the renderer.",
   docs: '```wren\nimport "gui/content" for RichTextEditor\nvar page = RichTextEditor.new("word-processor")\npage.onSelectionChange {|e| System.print(e == null ? "none" : e.from) }\n```',
   extends: Widget,
   constructors: {
@@ -53,7 +53,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     getHtml: method(
       {},
       t.string,
-      "The content as HTML (Page's file format; theme colours stay theme colours).",
+      "The content as HTML for collaboration; theme colours stay theme colours.",
     ),
     getStandaloneHtml: method(
       {},
@@ -83,7 +83,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     setHtml: method(
       { html: t.string },
       t.void,
-      "Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
+      "Replaces the content with HTML. Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
       { fluent: true },
     ),
     getDocument: method(

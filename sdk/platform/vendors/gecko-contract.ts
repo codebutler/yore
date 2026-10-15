@@ -106,7 +106,7 @@ export type GeckoPickerReply =
         readonly name: string;
         readonly type: string;
         readonly lastModified: number;
-        readonly base64: string;
+        readonly blob: Blob;
       }[];
     }
   | {
@@ -114,7 +114,7 @@ export type GeckoPickerReply =
         readonly name: string;
         readonly files: readonly {
           readonly path: string;
-          readonly base64: string;
+          readonly blob: Blob;
         }[];
       };
     };

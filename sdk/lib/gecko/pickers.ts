@@ -14,7 +14,6 @@ import { Color } from "../../std/color.ts";
 import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
-import { blobBase64 } from "../../platform/files.ts";
 import type {
   GeckoPickerReply,
   GeckoPickerRequest,
@@ -75,7 +74,7 @@ export async function handlePicker(
       const files = await collectDirectoryUpload(
         path,
         list,
-        async (file, abort) => blobBase64(await readBlob(file.path!), abort),
+        async (file) => readBlob(file.path!),
         signal,
       );
       if (!files.length) throw new Error("The selected folder contains no files to upload.");
@@ -100,7 +99,7 @@ export async function handlePicker(
         name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
         type: blob.type || entry?.mime || "",
         lastModified: entry?.modifiedAt ?? 0,
-        base64: await blobBase64(blob, signal),
+        blob,
       });
     }
     return signal.aborted ? null : { files };

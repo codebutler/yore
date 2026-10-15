@@ -14,8 +14,9 @@
  * `TestForm`: read a control with `form["name"]` and drive it with `click`,
  * `type`, `press` and the rest; each driver waits until everything the
  * event started has finished. `Fake` is the desktop the program talks to
- * in a test: its files, dialogs, web, clock, clipboard, speakers and
- * printer, which a test arranges before and reads after. Outside a running
+ * in a test: its files, dialogs, web, clock, clipboard, speakers, printer,
+ * mailbox, packages and synced folders, and what it shares, which a test
+ * arranges before and reads after. Outside a running
  * test every member aborts with `NO_TEST`.
  *
  * @example
@@ -45,6 +46,9 @@ import {
   type TestingContext,
 } from "./testing/internal/host.ts";
 import { frameQueries, type FrameQueries } from "./testing/internal/frame.ts";
+import type { MailFolder, MailItem } from "./mail.ts";
+import type { PackageInfo } from "./packages.ts";
+import type { SyncShare } from "./sync.ts";
 
 /** The modifier keys held down for a key press `TestForm.press` sends. */
 export interface DriverModifiers {
@@ -800,6 +804,9 @@ let makeFakeClock: (clock: FakeSet["clock"]) => FakeClock;
 let makeFakeClipboard: (clipboard: FakeSet["clipboard"]) => FakeClipboard;
 let makeFakeAudio: (audio: FakeSet["audio"]) => FakeAudio;
 let makeFakePrinter: (printer: FakeSet["printer"]) => FakePrinter;
+let makeFakeMail: (mail: FakeSet["mail"]) => FakeMail;
+let makeFakeShelf: (shelf: FakeSet["shelf"]) => FakeShelf;
+let makeFakeSharing: (sharing: FakeSet["sharing"]) => FakeSharing;
 let makeFakeRandom: (random: FakeSet["random"]) => FakeRandom;
 
 const filesOf = new WeakMap<TestingContext, FakeFiles>();
@@ -809,6 +816,9 @@ const clockOf = new WeakMap<TestingContext, FakeClock>();
 const clipboardOf = new WeakMap<TestingContext, FakeClipboard>();
 const audioOf = new WeakMap<TestingContext, FakeAudio>();
 const printerOf = new WeakMap<TestingContext, FakePrinter>();
+const mailOf = new WeakMap<TestingContext, FakeMail>();
+const shelfOf = new WeakMap<TestingContext, FakeShelf>();
+const sharingOf = new WeakMap<TestingContext, FakeSharing>();
 const randomOf = new WeakMap<TestingContext, FakeRandom>();
 
 /**
@@ -918,6 +928,48 @@ export class Fake {
    */
   static get printer(): FakePrinter {
     return oneEach(printerOf, (fakes) => makeFakePrinter(fakes.printer));
+  }
+
+  /**
+   * The test's mailbox: letters to deliver to the program, and what it sent.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})
+   * System.print(Fake.mail.list("Inbox").count) //> 1
+   * ```
+   */
+  static get mail(): FakeMail {
+    return oneEach(mailOf, (fakes) => makeFakeMail(fakes.mail));
+  }
+
+  /**
+   * The test's packages and synced folders: what the program's Packages and Sync see.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.shelf.setPackageState("omnia", "current")
+   * System.print(Fake.shelf.packages[0].state) //> current
+   * ```
+   */
+  static get shelf(): FakeShelf {
+    return oneEach(shelfOf, (fakes) => makeFakeShelf(fakes.shelf));
+  }
+
+  /**
+   * What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.sharing.computerName) //> Ada's Desk
+   * System.print(Fake.sharing.sharedFolders) //> [/Shared]
+   * ```
+   */
+  static get sharing(): FakeSharing {
+    return oneEach(sharingOf, (fakes) => makeFakeSharing(fakes.sharing));
   }
 
   /**
@@ -1365,6 +1417,334 @@ export class FakePrinter {
       .pages()
       .flatMap((doc) => doc.pages.flatMap((page) => page.map((line) => line.text)))
       .join("\n");
+  }
+}
+
+/** A letter that arrives in a test's mailbox (`Fake.mail.receive`); a field left out is empty. */
+export interface IncomingLetter {
+  /** The sender's public key. */
+  readonly from?: string;
+  /** The sender's name. */
+  readonly fromName?: string;
+  /** The subject line. */
+  readonly subject?: string;
+  /** The body text. */
+  readonly body?: string;
+  /** What it is, for the program that will read it (Calendar's "calendar-invite"). */
+  readonly kind?: string;
+}
+
+/**
+ * The mailbox of a test: deliver letters to the program, and read every folder.
+ *
+ * It starts empty each test. A letter the program sends to its own
+ * address arrives in its Inbox, as on a desktop.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * var letter = Fake.mail.receive({"subject": "Hello"})
+ * System.print(letter.envelope.subject) //> Hello
+ * System.print(Fake.mail.sent.count) //> 0
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeMail {
+  static {
+    makeFakeMail = (mail) => new FakeMail(mail);
+  }
+
+  private readonly mail: FakeSet["mail"];
+
+  private constructor(mail: FakeSet["mail"]) {
+    this.mail = mail;
+  }
+
+  /**
+   * Delivers a letter to the Inbox, tells every Mail.watch, waits until the program has handled it, and answers it.
+   *
+   * A watch block that fails fails the test with its error, as
+   * `form.advance` does.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * var letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?", "body": "Noon?"})
+   * System.print(letter.envelope.fromName) //> Grace
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Fake } from "../../sdk/system/testing.ts";
+   * const letter = await Fake.mail.receive({ fromName: "Grace", subject: "Lunch?" });
+   * console.log(letter.envelope.subject); // Lunch?
+   * ```
+   */
+  receive(letter: IncomingLetter): Promise<MailItem> {
+    return this.mail.receive(letter);
+  }
+
+  /**
+   * The letters in the folder, newest first.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.mail.receive({"subject": "One"})
+   * Fake.mail.receive({"subject": "Two"})
+   * System.print(Fake.mail.list("Inbox").map {|m| m.envelope.subject }.toList) //> [Two, One]
+   * ```
+   */
+  list(folder: MailFolder): MailItem[] {
+    return [...this.mail.list(folder)];
+  }
+
+  /**
+   * The letters the program sent, newest first (its Sent folder).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.mail.sent) //> []
+   * ```
+   */
+  get sent(): MailItem[] {
+    return [...this.mail.list("Sent")];
+  }
+}
+
+/**
+ * The packages and synced folders of a test: arrange what the program's Packages and Sync see, and read what it changed.
+ *
+ * Each test starts with one package, "omnia" (Omnia Reference, not
+ * installed), and one synced folder, "share-1" (Recipes, at
+ * /Home/Sync/Recipes). The program's installs, removals and pauses change
+ * them at once; nothing is downloaded.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.shelf.createShare("Photos", "/Home/Photos")
+ * System.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeShelf {
+  static {
+    makeFakeShelf = (shelf) => new FakeShelf(shelf);
+  }
+
+  private readonly shelf: FakeSet["shelf"];
+
+  private constructor(shelf: FakeSet["shelf"]) {
+    this.shelf = shelf;
+  }
+
+  /**
+   * Every package the catalog offers, with whether it is installed.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.shelf.packages[0].state) //> missing
+   * ```
+   */
+  get packages(): PackageInfo[] {
+    return this.shelf.packages().map((p) => ({ ...p }));
+  }
+
+  /**
+   * Every synced folder.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.shelf.shares[0].localRoot) //> /Home/Sync/Recipes
+   * ```
+   */
+  get shares(): SyncShare[] {
+    return this.shelf.shares().map((x) => ({ ...x }));
+  }
+
+  /**
+   * Adds a package to the catalog, not installed, at version "1"; aborts when the id is offered already.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.shelf.addPackage("atlas", "Atlas Maps")
+   * System.print(Fake.shelf.packages.count) //> 2
+   * ```
+   */
+  addPackage(id: string, title: string): void {
+    this.shelf.addPackage(id, title);
+  }
+
+  /**
+   * Sets whether the package is installed: "current" (its version), "stale" (an older one; an update is available) or "missing".
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.shelf.setPackageState("omnia", "stale")
+   * System.print(Fake.shelf.packages[0].state) //> stale
+   * ```
+   */
+  setPackageState(id: string, state: "missing" | "current" | "stale"): void {
+    this.shelf.setPackageState(id, state);
+  }
+
+  /**
+   * Adds a folder this desktop syncs, not paused, and answers it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.shelf.createShare("Photos", "/Home/Photos").id) //> share-2
+   * ```
+   */
+  createShare(name: string, folder: string): SyncShare {
+    return this.shelf.createShare(name, folder);
+  }
+
+  /**
+   * Pauses or resumes syncing the folder `id`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.shelf.setSharePaused("share-1", true)
+   * System.print(Fake.shelf.shares[0].paused) //> true
+   * ```
+   */
+  setSharePaused(id: string, paused: boolean): void {
+    this.shelf.setSharePaused(id, paused);
+  }
+}
+
+/**
+ * What a test's desktop shares with its neighbors: arrange it, and read what the program changed.
+ *
+ * Each test starts as "Ada's Desk", with file sharing on and /Shared
+ * shared. Changing file sharing or the folders tells the program's
+ * `Sharing.onFileSharingChange` / `onSharedFoldersChange` blocks and waits
+ * until they have run. The desktop's real sharing is never touched.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * Fake.sharing.shareFolder("/Home/Photos")
+ * System.print(Fake.sharing.sharedFolders) //> [/Shared, /Home/Photos]
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeSharing {
+  static {
+    makeFakeSharing = (sharing) => new FakeSharing(sharing);
+  }
+
+  private readonly sharing: FakeSet["sharing"];
+
+  private constructor(sharing: FakeSet["sharing"]) {
+    this.sharing = sharing;
+  }
+
+  /**
+   * The name neighbors see this desktop by.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.sharing.computerName) //> Ada's Desk
+   * ```
+   */
+  get computerName(): string {
+    return this.sharing.computerName();
+  }
+
+  /**
+   * Renames the desktop (trimmed); aborts when the name is empty.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.sharing.setComputerName("Porch")
+   * System.print(Fake.sharing.computerName) //> Porch
+   * ```
+   */
+  setComputerName(name: string): void {
+    this.sharing.setComputerName(name);
+  }
+
+  /**
+   * Whether neighbors see the shared folders.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.sharing.fileSharing) //> true
+   * ```
+   */
+  get fileSharing(): boolean {
+    return this.sharing.fileSharing();
+  }
+
+  /**
+   * Turns file sharing on or off, and waits until the program has heard it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.sharing.setFileSharing(false)
+   * System.print(Fake.sharing.fileSharing) //> false
+   * ```
+   */
+  setFileSharing(on: boolean): Promise<void> {
+    return this.sharing.setFileSharing(on);
+  }
+
+  /**
+   * The folders the desktop shares, in the order they were shared.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.sharing.sharedFolders) //> [/Shared]
+   * ```
+   */
+  get sharedFolders(): string[] {
+    return [...this.sharing.sharedFolders()];
+  }
+
+  /**
+   * Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.sharing.shareFolder("/Home/Photos")
+   * System.print(Fake.sharing.sharedFolders.count) //> 2
+   * ```
+   */
+  shareFolder(path: string): Promise<void> {
+    return this.sharing.shareFolder(path);
+  }
+
+  /**
+   * Stops sharing the folder at path, and waits until the program has heard it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.sharing.unshareFolder("/Shared")
+   * System.print(Fake.sharing.sharedFolders) //> []
+   * ```
+   */
+  unshareFolder(path: string): Promise<void> {
+    return this.sharing.unshareFolder(path);
   }
 }
 

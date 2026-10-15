@@ -48,6 +48,8 @@ export interface TestSessionHub {
     host(options?: { name?: string; scheme?: string }): Session;
     join(invite: string): Session;
   };
+  /** Forgets every session and its members (between tests). */
+  reset(): void;
 }
 
 export function createTestSessionHub(): TestSessionHub {
@@ -151,6 +153,10 @@ export function createTestSessionHub(): TestSessionHub {
   }
 
   return {
+    reset() {
+      rooms.clear();
+      seq = 0;
+    },
     user(me) {
       return stub(YoreLink, {
         host: ({ options }, { signal }) =>

@@ -200,6 +200,67 @@ export const membersFakePrinter = (o: M.FakePrinter): ClassImpl<typeof D.FakePri
   };
 };
 export const wrapFakePrinter = handleClass(D.FakePrinter, M.FakePrinter, membersFakePrinter);
+export const membersFakeMail = (o: M.FakeMail): ClassImpl<typeof D.FakeMail> => {
+  return {
+    props: { sent: { get: () => [...o.sent] } },
+    methods: {
+      receive: async (a, _c) => await o.receive(((r) => ({ ...compact(r) }))(a.letter)),
+      list: (a, _c) => {
+        const r = o.list(a.folder);
+        return [...r];
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeMail = handleClass(D.FakeMail, M.FakeMail, membersFakeMail);
+export const membersFakeShelf = (o: M.FakeShelf): ClassImpl<typeof D.FakeShelf> => {
+  return {
+    props: {
+      packages: { get: () => o.packages.map((x) => x) },
+      shares: { get: () => o.shares.map((x) => x) },
+    },
+    methods: {
+      addPackage: (a, _c) => {
+        o.addPackage(a.id, a.title);
+      },
+      setPackageState: (a, _c) => {
+        o.setPackageState(a.id, a.state);
+      },
+      createShare: (a, _c) => o.createShare(a.name, a.folder),
+      setSharePaused: (a, _c) => {
+        o.setSharePaused(a.id, a.paused);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeShelf = handleClass(D.FakeShelf, M.FakeShelf, membersFakeShelf);
+export const membersFakeSharing = (o: M.FakeSharing): ClassImpl<typeof D.FakeSharing> => {
+  return {
+    props: {
+      computerName: { get: () => o.computerName },
+      fileSharing: { get: () => o.fileSharing },
+      sharedFolders: { get: () => [...o.sharedFolders] },
+    },
+    methods: {
+      setComputerName: (a, _c) => {
+        o.setComputerName(a.name);
+      },
+      setFileSharing: async (a, _c) => {
+        await o.setFileSharing(a.on);
+      },
+      shareFolder: async (a, _c) => {
+        await o.shareFolder(a.path);
+      },
+      unshareFolder: async (a, _c) => {
+        await o.unshareFolder(a.path);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeSharing = handleClass(D.FakeSharing, M.FakeSharing, membersFakeSharing);
 export const membersFakeRandom = (o: M.FakeRandom): ClassImpl<typeof D.FakeRandom> => {
   return {
     props: { current: { get: () => o.current } },
@@ -274,6 +335,18 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.printer;
         return wrapFakePrinter.wrap(r);
       },
+      mail: () => {
+        const r = M.Fake.mail;
+        return wrapFakeMail.wrap(r);
+      },
+      shelf: () => {
+        const r = M.Fake.shelf;
+        return wrapFakeShelf.wrap(r);
+      },
+      sharing: () => {
+        const r = M.Fake.sharing;
+        return wrapFakeSharing.wrap(r);
+      },
       random: () => {
         const r = M.Fake.random;
         return wrapFakeRandom.wrap(r);
@@ -287,5 +360,8 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeClipboard, {}),
   constructorsOf(D.FakeAudio, {}),
   constructorsOf(D.FakePrinter, {}),
+  constructorsOf(D.FakeMail, {}),
+  constructorsOf(D.FakeShelf, {}),
+  constructorsOf(D.FakeSharing, {}),
   constructorsOf(D.FakeRandom, {}),
 ];

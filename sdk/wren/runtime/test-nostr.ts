@@ -40,6 +40,18 @@ function matches(n: NostrNote, f: ScriptFilter): boolean {
 
 /** The Nostr binding over one in-memory network, as the account `pubkey`. */
 export function createTestNostr(pubkey: string): ReturnType<typeof stub<typeof Nostr>> {
+  return createTestNostrNetwork(pubkey).binding;
+}
+
+/** One in-memory Nostr network, as the account `pubkey`. */
+export interface TestNostr {
+  readonly binding: ReturnType<typeof stub<typeof Nostr>>;
+  /** Forgets every note, DM, subscription and DM watch (between tests). */
+  reset(): void;
+}
+
+/** The Nostr binding over one in-memory network, and a way to empty it. */
+export function createTestNostrNetwork(pubkey: string): TestNostr {
   const events: NostrNote[] = [];
   const subs = new Set<{ filters: readonly ScriptFilter[]; fn: (n: NostrNote) => void }>();
   const dms: DirectMessage[] = [];
@@ -67,7 +79,7 @@ export function createTestNostr(pubkey: string): ReturnType<typeof stub<typeof N
     typeof stub<typeof Nostr>
   >["impl"];
 
-  return stub(Nostr, {
+  const binding = stub(Nostr, {
     ...real,
     account: () => ({ pubkey, npub: "npub1" + pubkey.slice(0, 58), mock: true }),
     publish: ({ event }) => {
@@ -113,4 +125,14 @@ export function createTestNostr(pubkey: string): ReturnType<typeof stub<typeof N
     uploads: () => [],
     verifyNip05: () => "verified",
   });
+  return {
+    binding,
+    reset() {
+      events.length = 0;
+      subs.clear();
+      dms.length = 0;
+      dmWatches.clear();
+      seq = 0;
+    },
+  };
 }

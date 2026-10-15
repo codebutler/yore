@@ -807,6 +807,14 @@ export async function startProgramHost(
   let blockRun: Promise<number> = Promise.resolve(0);
   // This host runs the timers the fakes keep: a due timer's block fires in
   // the form whose code made it, and its interpret is awaited.
+  /** Settle what was queued, with the program's errors since `before`. */
+  const settledFrom = async (before: number) => {
+    const result = await settled();
+    if (result === 0) return { result, error: "" };
+    const added = vm.errors().slice(before);
+    const runtime = added.filter((e) => e.type === 1);
+    return { result, error: (runtime.length ? runtime : added).map((e) => e.message).join("; ") };
+  };
   const timerHost: FakeTimerHost = {
     currentForm: () => currentForm,
     async fire(t) {
@@ -816,12 +824,11 @@ export async function startProgramHost(
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
       blockForm = null;
       // Its block's interpret is queued with the rest (callbacks.fire).
-      const result = await settled();
-      if (result === 0) return { result, error: "" };
-      const added = vm.errors().slice(before);
-      const runtime = added.filter((e) => e.type === 1);
-      return { result, error: (runtime.length ? runtime : added).map((e) => e.message).join("; ") };
+      return settledFrom(before);
     },
+    // A fake's callbacks (a Mail.watch block) were queued the same way, just
+    // before this call; their interprets have not run yet.
+    settled: () => settledFrom(vm.errors().length),
   };
   fakes.timers.attach(timerHost);
 

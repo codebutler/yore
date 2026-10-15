@@ -1552,6 +1552,25 @@ In a test the program talks to a fake desktop, made fresh for every test.
 - **`Fake.audio`** — `played` lists every tone the program played.
 - **`Fake.printer`** — `pages` counts what the program printed and `text`
   is every line of it.
+- **`Fake.mail`** — the program's mailbox. It starts empty.
+  `receive({"fromName": …, "subject": …, "body": …})` delivers a letter to
+  the Inbox: every `Mail.watch` hears it, and the call returns once the
+  program has handled it. `folder("Inbox")` (or `"Drafts"`, `"Sent"`,
+  `"Outbox"`) reads a folder, newest first, and `sent` is what the program
+  sent. A letter the program sends to its own address arrives in its Inbox.
+- **`Fake.shelf`** — what `Packages` and `Sync` see: one package, `omnia`,
+  not installed, and one synced folder, `share-1` (Recipes). `packages` and
+  `shares` read them, with whatever the program installed, removed or
+  paused. `setPackageState(id, "current" | "stale" | "missing")`,
+  `addPackage(id, title)`, `addShare(name, folder)` and
+  `setSharePaused(id, paused)` arrange them.
+- **`Fake.sharing`** — what the desktop shares: it starts as "Ada's Desk",
+  with file sharing on and `/Shared` shared. `computerName`, `fileSharing`
+  and `sharedFolders` read it, with the program's own changes;
+  `setComputerName(name)`, `setFileSharing(on)`, `shareFolder(path)` and
+  `unshareFolder(path)` change it, as a user in Settings would: the
+  program's `Sharing.on…Change` blocks run before the call returns. Your
+  desktop's real sharing is never touched.
 - **Random numbers are not faked.** `Random.new()` seeds itself from the
   real clock. For a test to repeat, let the program take a `Random` and give
   it one with a seed: the same seed makes the same numbers every run.

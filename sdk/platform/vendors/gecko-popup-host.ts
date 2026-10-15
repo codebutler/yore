@@ -4,7 +4,6 @@
 // vendor never hands a canvas or a widget to sdk/gui or to an application;
 // only semantic input and lifecycle callbacks cross this boundary.
 
-import { onGlobalPointerStream } from "../renderer/dom/dom.ts";
 import { Z_LAYERS } from "../z-bands.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
 
@@ -247,20 +246,19 @@ export function createPopupHost(opts: {
     const disposeInput = bindInput(popup);
     let outsideCleanup: (() => void) | null = null;
     const timer = setTimeout(() => {
-      outsideCleanup = onGlobalPointerStream({
-        phase: "capture",
-        onDown: (event) => {
-          const bounds = surface.getBoundingClientRect();
-          if (
-            event.clientX < bounds.left ||
-            event.clientX >= bounds.right ||
-            event.clientY < bounds.top ||
-            event.clientY >= bounds.bottom
-          ) {
-            rollup();
-          }
-        },
-      });
+      const onDown = (event: PointerEvent) => {
+        const bounds = surface.getBoundingClientRect();
+        if (
+          event.clientX < bounds.left ||
+          event.clientX >= bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY >= bounds.bottom
+        ) {
+          rollup();
+        }
+      };
+      document.addEventListener("pointerdown", onDown, true);
+      outsideCleanup = () => document.removeEventListener("pointerdown", onDown, true);
     }, 0);
     const unregister =
       opts.keyboardHandler?.("gecko-popup", (event) => {

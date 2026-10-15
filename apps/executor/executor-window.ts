@@ -56,7 +56,7 @@ import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { createPcmPlayer } from "../../sdk/platform/audio.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
-import { onGlobalPointerStream } from "../../sdk/platform/input.ts";
+import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
@@ -406,13 +406,32 @@ export function createExecutorDriver(
     // Release rides the WINDOW regardless of where the pointer physically is
     // (drag release outside the canvas) — the original bound "mouseup" to
     // `window`, not the canvas.
-    const disposeUp = onGlobalPointerStream({
-      onUp: (p) => {
+    const releasePointer = new AbortController();
+    onPointer(
+      (p) => {
+        if (p.phase !== "up") return;
         if (!active) return;
-        if (p.button < 3) buttons[p.button] = false;
-        sendMouse("mouseup", p, p.button, p.button === lastPress.button ? clickCount : 0);
+        const button =
+          p.button === "left" ? 0 : p.button === "middle" ? 1 : p.button === "right" ? 2 : -1;
+        if (button < 0) return;
+        buttons[button] = false;
+        sendMouse(
+          "mouseup",
+          {
+            clientX: p.x,
+            clientY: p.y,
+            button,
+            ctrl: p.ctrl,
+            shift: p.shift,
+            alt: p.alt,
+            meta: p.meta,
+          },
+          button,
+          button === lastPress.button ? clickCount : 0,
+        );
       },
-    });
+      { signal: releasePointer.signal },
+    );
 
     // Keyboard is delegated from the focused retained Canvas. keepFocused()
     // restores focus after window-chrome interaction, preserving the old
@@ -438,7 +457,7 @@ export function createExecutorDriver(
 
     return () => {
       active = false;
-      disposeUp();
+      releasePointer.abort();
     };
   }
 

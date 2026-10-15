@@ -2189,6 +2189,7 @@ function applyContent(
       }
     }
     if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
+    if ("mediaPlaybackRate" in changes) element.playbackRate = changes.mediaPlaybackRate ?? 1;
     if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)
@@ -3519,10 +3520,10 @@ function richTextCommand(
           value: surface.checkpointHtml(action.standalone),
         },
       };
-    case "checkpoint-nodes":
+    case "checkpoint-tree":
       return {
         type: "rich-text",
-        result: { type: "nodes-task", value: surface.checkpointNodes() },
+        result: { type: "tree-task", value: surface.checkpointTree() },
       };
     case "read-html":
       return {
@@ -3563,7 +3564,7 @@ function richTextCommand(
     case "read-document": {
       return {
         type: "rich-text",
-        result: { type: "document", value: readRichDocument(surface.getNodes()) },
+        result: { type: "document", value: readRichDocument(surface.getTree().childNodes) },
       };
     }
     case "read-offset-text":
@@ -3580,11 +3581,6 @@ function richTextCommand(
       return {
         type: "rich-text",
         result: { type: "number", value: surface.length() },
-      };
-    case "read-nodes":
-      return {
-        type: "rich-text",
-        result: { type: "nodes", value: surface.getNodes() },
       };
     case "read-selection":
       return {

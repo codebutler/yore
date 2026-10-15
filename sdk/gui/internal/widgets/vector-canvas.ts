@@ -203,8 +203,8 @@ export class VectorCanvas extends Widget {
     );
   }
 
-  /** The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it. */
-  exportPng(options: VectorCanvasPngOptions = {}): Promise<string> {
+  /** The artwork as PNG bytes, at `scale` pixels per unit, optionally one region of it. */
+  exportPng(options: VectorCanvasPngOptions = {}): Promise<Uint8Array> {
     const result = this.#command({
       type: "rasterize",
       scale: options.scale ?? 1,
@@ -213,7 +213,7 @@ export class VectorCanvas extends Widget {
     if (result?.type !== "vector-canvas-png") {
       return Promise.reject(new Error("VectorCanvas must be mounted before it can be exported"));
     }
-    return result.dataUrl;
+    return result.bytes;
   }
 
   /**

@@ -1,0 +1,69 @@
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_443a35786de80d::t_831cf8150dca06 171
+  s_443a35786de80d::t_464ebf1e2ecb86 15,169-170,172-179
+  s_443a35786de80d::t_163e98971af97d 180-195
+sdk/platform/renderer/skia-renderer.ts
+  s_443a35786de80d::t_40553385f65274 1094-1105
+blog/2026-10-15-buzz-lines-in-two-renderers.md
+  s_443a35786de80d::t_5ea43392448763 26,28-29,31-32
+  s_443a35786de80d::t_d2a3157e62cd30 30
+  s_443a35786de80d::t_f02043990deab4 1-25,27,33-38
+sdk/platform/renderer/scene-layout.ts
+  s_443a35786de80d::t_65ec8d602cc10b 67-75,101-104,121-131
+  s_443a35786de80d::t_539abaaa58220b 167,294,297,415-436,438-439,807,1015-1016,1018-1020,1024,1032,1416-1417
+  s_443a35786de80d::t_bf0b7c874f5f05 401-402
+  s_443a35786de80d::t_b47c7378ab5847 398-400,403-405,407-410,437
+  s_443a35786de80d::t_9cf675ad59a2f3 406
+  s_443a35786de80d::t_8662d3f93252e4 298,304-307
+  s_443a35786de80d::t_d0f6c3f242cfe6 132,1478,1480-1498
+  s_443a35786de80d::t_1aafa133243157 1193
+  s_443a35786de80d::t_d62c86e12ec436 1456-1477
+  s_443a35786de80d::t_5e4980968ca498 1115
+  s_443a35786de80d::t_7feacb3d680a3f 411-414
+  s_443a35786de80d::t_02ef40476fd73c 1039-1094,1096-1102,1112-1114,1116-1154,1157-1158,1164-1192,1194-1233
+  s_443a35786de80d::t_1c515979faa2f2 751-759,761-762,764
+  s_443a35786de80d::t_ecf917c9c22fbd 15-19,168,201-202,1155-1156,1159-1163
+  s_443a35786de80d::t_646b90fa0ff390 1026-1027
+  s_443a35786de80d::t_a7afdded28a0aa 169-171,253,289,1014,1017,1028-1029,1418
+  s_443a35786de80d::t_f15ace87c10f7a 1095,1103-1111
+  s_443a35786de80d::t_de42165d8275c6 133
+  s_443a35786de80d::t_7104ad8c4fa384 1479
+sdk/platform/renderer/scene-layout.test.ts
+  s_0cf5f5584533b9::t_9a2d001d9181d2 67
+  s_443a35786de80d::t_2e21a105aea485 7,37-66
+sdk/platform/renderer/skia-painter.ts
+  s_443a35786de80d::t_3d14efa255e678 1377-1408
+  s_443a35786de80d::t_d2237f3983016e 1309-1313
+sdk/platform/renderer/skia-inline-paragraph-layout.test.ts
+  s_443a35786de80d::t_71a2f130aa22c5 96-101,103
+  s_443a35786de80d::t_7f4cb0a663952d 1-70,75-88,92-95,104-109
+  s_443a35786de80d::t_ecf917c9c22fbd 71-73,89-91
+  s_443a35786de80d::t_472a8b6cbbf770 102
+  s_443a35786de80d::t_7fa14f6679a024 74
+sdk/platform/renderer/skia-paragraph.ts
+  s_443a35786de80d::t_40553385f65274 31,1720-1725
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5c903a41851fb8b5295bd63d852583c53cc59f6",
+  "prompts": {},
+  "sessions": {
+    "s_0cf5f5584533b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f82-da6c-72d3-81da-1ceb32eff628",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_443a35786de80d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f99-3426-70e3-9d4f-c4a94d1f2050",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

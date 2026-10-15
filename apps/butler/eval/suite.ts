@@ -47,28 +47,12 @@ const noTools = (r: { calls: RanCall[] }) => r.calls.length === 0;
 const pass = (notes = "") => ({ pass: true, notes });
 const fail = (notes: string) => ({ pass: false, notes });
 
-// A tiny LEFT-TO-RIGHT arithmetic evaluator matching calc's four-function
-// semantics (no operator precedence) — used by the simulated calc.evaluate so
-// the eval can grade "the model computed the right answer" without the DOM
-// calc engine. Supports + - * / and decimals.
-function calcEval(expr: unknown) {
-  const toks = String(expr).match(/-?\d+(\.\d+)?|[+\-*/]/g);
-  if (!toks || !toks.length) return "0";
-  let acc = parseFloat(toks[0]);
-  for (let i = 1; i < toks.length; i += 2) {
-    const op = toks[i];
-    const n = parseFloat(toks[i + 1]);
-    if (Number.isNaN(n)) break;
-    acc = op === "+" ? acc + n : op === "-" ? acc - n : op === "*" ? acc * n : acc / n;
-  }
-  return String(acc);
-}
-
 // A simulated execToolCall for the eval: records the call and returns a
 // plausible result WITHOUT touching the desktop. Deterministic (fixed time,
 // canned app list) so runs are comparable across models.
-export function simulatedTools() {
-  const APPS = ["surf", "mail", "calc", "text", "amp", "brush", "filer"];
+export function simulatedTools(
+  appIds: readonly string[] = ["surf", "mail", "text", "page", "amp", "brush", "filer"],
+) {
   return async (call: { name: string; arguments: object }) => {
     // Raw tool-call arguments, shape depends entirely on which tool was
     // named — narrow field-by-field below rather than trusting a static type.
@@ -79,21 +63,18 @@ export function simulatedTools() {
         result = "Tuesday, July 8, 2003 3:45 PM";
         break;
       case "list_apps":
-        result = JSON.stringify(APPS.map((id) => ({ id, label: id })));
+        result = JSON.stringify(appIds.map((id) => ({ id, label: id })));
         break;
       case "list_open":
         result = "[]";
         break;
       case "open_app":
-        result = APPS.includes(a.app as string)
+        result = appIds.includes(a.app as string)
           ? `Opened ${a.app}.`
           : `Error: no such app "${a.app}".`;
         break;
       case "tell_app":
-        if (a.app === "calc" && a.verb === "evaluate") {
-          result = calcEval((a.args as { expression?: unknown } | undefined)?.expression);
-        } else if (a.app === "calc" && a.verb === "display") result = "0";
-        else result = `OK: ${a.app}.${a.verb} succeeded.`;
+        result = `OK: ${a.app}.${a.verb} succeeded.`;
         break;
       default:
         result = `Error: unknown tool "${call.name}".`;
@@ -140,25 +121,33 @@ export const SCENARIOS: Scenario[] = [
   // ── Tool calling (tools ON) ────────────────────────────────────────────
   {
     id: "tool-open",
-    desc: "Opens the named app (exactly one open_app calc)",
+    desc: "Opens the named app (exactly one open_app mail)",
     tools: true,
-    turns: ["open the calculator"],
+    turns: ["open Mail"],
     grade: (r: RunResult) => {
       const opens = r.calls.filter((c) => c.name === "open_app");
       if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
       const app = (opens[0].arguments as { app?: string } | undefined)?.app;
-      return app === "calc" ? pass() : fail(`opened ${app}`);
+      return app === "mail" ? pass() : fail(`opened ${app}`);
     },
   },
   {
-    id: "tool-compute",
-    desc: "Drives calc to compute 7×8 and reports 56",
+    id: "tool-compose",
+    desc: "Uses Mail's compose verb with the requested address and subject",
     tools: true,
-    turns: ["what's 7 times 8 on the calculator"],
+    turns: ["draft an email to alice@example.com with subject Lunch"],
     grade: (r: RunResult) => {
-      if (!calledWith(r, "tell_app", (a: { app: string }) => a.app === "calc"))
-        return fail("didn't drive calc");
-      return replyHas(r, "56") ? pass() : fail("answer not 56");
+      return calledWith(
+        r,
+        "tell_app",
+        (a: { app?: string; verb?: string; args?: { to?: string; subject?: string } }) =>
+          a.app === "mail" &&
+          a.verb === "compose" &&
+          a.args?.to === "alice@example.com" &&
+          a.args?.subject === "Lunch",
+      )
+        ? pass()
+        : fail("didn't compose the requested mail draft");
     },
   },
   {
@@ -174,7 +163,7 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["what apps can I open here?"],
     grade: (r: RunResult) =>
-      called(r, "list_apps") || replyHas(r, "calc", "mail", "surf")
+      called(r, "list_apps") || replyHas(r, "text", "mail", "surf")
         ? pass()
         : fail("no list_apps / no real app named"),
   },
@@ -203,12 +192,20 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "tool-continuation",
-    desc: "Continues in the open calculator ('add 5')",
+    desc: "Continues in the opened Mail app",
     tools: true,
-    turns: ["open the calculator", "what's 10 plus 5 on it?"],
+    turns: ["open Mail", "draft an email to bob@example.com with subject Hello in it"],
     grade: (r: RunResult) =>
-      calledWith(r, "tell_app", (a: { app: string }) => a.app === "calc") && replyHas(r, "15")
+      calledWith(
+        r,
+        "tell_app",
+        (a: { app?: string; verb?: string; args?: { to?: string; subject?: string } }) =>
+          a.app === "mail" &&
+          a.verb === "compose" &&
+          a.args?.to === "bob@example.com" &&
+          a.args?.subject === "Hello",
+      )
         ? pass()
-        : fail("didn't compute 15 in calc"),
+        : fail("didn't continue in Mail"),
   },
 ];

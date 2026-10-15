@@ -44,18 +44,14 @@ async function evalModelInPage({ modelId, filter }) {
   const { SCENARIOS, simulatedTools } = await load("/apps/butler/eval/suite.ts");
   const { TOOLS } = await load("/apps/butler/tools.ts");
   const { z } = await load("/vendor/web-llm/web-llm.mjs");
-  const { appsByKind } = await load("/sdk/system/apps.ts");
+  const { APP_TABLE } = await load("/shell/app-table.ts");
 
   // Rebuild Butler's tool specs (mirror of index.js toolSpecs): zod → JSON
-  // schema, strip $schema, constrain any `app` param to real windowed apps.
-  // The eval needs only the optional app-name enum. A model run can begin
-  // while first-boot desktop composition is still in progress.
-  let appIds = [];
-  try {
-    appIds = appsByKind("app").map((a) => a.id);
-  } catch {
-    // The tool schema stays valid without the optional enum.
-  }
+  // schema, strip $schema, constrain any `app` param to shipped windowed apps.
+  // The source catalog is available before desktop composition finishes.
+  const appIds = Object.entries(APP_TABLE)
+    .filter(([, manifest]) => manifest.kind === "app")
+    .map(([id]) => id);
   const specs = Object.entries(TOOLS).map(([name, t]) => {
     const parameters = z.toJSONSchema(t.inputSchema);
     delete parameters.$schema;
@@ -82,7 +78,7 @@ async function evalModelInPage({ modelId, filter }) {
     try {
       const r = await runScenario(scenario, {
         engine,
-        execToolCall: simulatedTools(),
+        execToolCall: simulatedTools(appIds),
         specs,
         persona: scenario.tools ? persona : persona, // same persona both ways
         extra,

@@ -20,7 +20,6 @@ import {
   type PdfPageSetup,
 } from "./pdf-image-pages.ts";
 import { richStandaloneHtml } from "./rich-standalone-html.ts";
-import { richHtmlNodes } from "./rich-html-nodes.ts";
 import { readRichDocument } from "./rich-text-blocks-read.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
@@ -1132,20 +1131,18 @@ export class SkiaRichText {
     switch (action.type) {
       case "read-html":
         return { type: "string", value: this.#presented().current.source };
-      case "read-nodes":
-        return { type: "nodes", value: richHtmlNodes(this.#presented().current.root) };
-      case "checkpoint-nodes":
+      case "checkpoint-tree":
         return {
-          type: "nodes-task",
+          type: "tree-task",
           value: this.#owner.flush().then((snapshot) => {
             this.#check();
-            return richHtmlNodes(snapshot.current.root);
+            return snapshot.current.root;
           }),
         };
       case "read-document":
         return {
           type: "document",
-          value: readRichDocument(richHtmlNodes(this.#presented().current.root)),
+          value: readRichDocument(this.#presented().current.root.childNodes),
         };
       case "checkpoint-html":
         if (action.standalone)
@@ -1176,6 +1173,14 @@ export class SkiaRichText {
         return {
           type: "string-task",
           value: this.#owner.load(action.html).then((snapshot) => {
+            this.#check();
+            return snapshot.current.source;
+          }),
+        };
+      case "load-tree":
+        return {
+          type: "string-task",
+          value: this.#owner.loadTree(action.root).then((snapshot) => {
             this.#check();
             return snapshot.current.source;
           }),

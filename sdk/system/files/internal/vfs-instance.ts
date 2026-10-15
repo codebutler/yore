@@ -273,6 +273,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
   // events carry both fromId/toId (same inode) for legacy bandaid code.
   function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
+    // A blob-backed image can be overwritten at the same inode. Revoke its
+    // cached URL before observers request the new version.
+    if (extra.id) {
+      const cached = liveUrls.get(extra.id);
+      if (cached) {
+        if (cached.timer) clearTimeout(cached.timer);
+        URL.revokeObjectURL(cached.url);
+        liveUrls.delete(extra.id);
+      }
+    }
     for (const s of subscribers) {
       if (path.startsWith(s.prefix)) {
         try {
@@ -912,6 +922,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       return res.blob();
     }
     return bodyToBlob(rec);
+  }
+
+  async function openReadSource(path: string) {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (backend?.fs.openReadSource) return backend.fs.openReadSource(subPathFor(backend, path));
+    return readBlob(path);
   }
 
   // Read a named alternate stream from a record's `forks` bag (see the
@@ -1567,6 +1584,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     stat,
     read,
     readBlob,
+    openReadSource,
     readURL,
     readFork,
     isWritablePath,
@@ -1656,6 +1674,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     stat: live(vfs.stat),
     read: live(vfs.read),
     readBlob: live(vfs.readBlob),
+    openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
     isWritablePath: live(vfs.isWritablePath),

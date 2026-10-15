@@ -118,6 +118,29 @@ describe("guest9pFS over the vendored 9P server", () => {
     expect(bytes[199_999]).toBe(7);
   });
 
+  test("range source reads a large guest file in bounded slices and closes", async () => {
+    const { backend } = await makeWorld({ msize: 8192 });
+    const source = await backend.openReadSource("/big.bin");
+    expect(source.size).toBe(200_000);
+    const chunks: Uint8Array[] = [];
+    for (let offset = 0; offset < source.size; offset += 65536)
+      chunks.push(await source.read(offset, Math.min(65536, source.size - offset)));
+    expect(chunks.map((chunk) => chunk.length)).toEqual([65536, 65536, 65536, 3392]);
+    expect(chunks.every((chunk) => chunk.every((byte) => byte === 7))).toBe(true);
+    await source.close();
+    await expect(source.read(0, 1)).rejects.toMatchObject({ code: "EIO" });
+  });
+
+  test("closing one range reader leaves another guest upload active", async () => {
+    const { backend } = await makeWorld({ msize: 8192 });
+    const first = await backend.openReadSource("/big.bin");
+    const second = await backend.openReadSource("/big.bin");
+    expect((await first.read(0, 3)).length).toBe(3);
+    await first.close();
+    expect(Array.from(await second.read(199_997, 3))).toEqual([7, 7, 7]);
+    await second.close();
+  });
+
   test("readdir pagination: directory bigger than one Rreaddir", async () => {
     const { fs, backend } = await makeWorld({ msize: 2048 });
     for (let i = 0; i < 60; i++) {

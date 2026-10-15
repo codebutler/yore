@@ -108,12 +108,14 @@ import {
   validateWindowFrameSnapshotGeometry,
   type WindowFrameLength,
 } from "./window-frame-contract.ts";
-import { RetainedScene } from "./retained-scene.ts";
+import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import {
   validateGridAutoFillLayoutInput,
   validateGridAutoFillSnapshot,
 } from "./layout-contract.ts";
-import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { plainClone, plainEqual } from "./plain-equal.ts";
+import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -385,6 +387,7 @@ export class SkiaTree {
     },
   });
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
+  readonly reportedImageErrors = new Set<SkiaImageSource>();
   readonly progressStarts = new Map<WidgetId, number>();
   progressReducedMotion: boolean | undefined;
   stopped = false;
@@ -723,6 +726,7 @@ export class SkiaTree {
         return target.assets.read(source, signal);
       },
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+      target.assets?.rasterizeSvg,
     );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;
@@ -846,6 +850,10 @@ export class SkiaTree {
             return;
           this.reconcileScrollOffsets();
           if (this.stopped || this.imageJobs.get(node.id) !== job) return;
+          if (result.state === "error" && !this.reportedImageErrors.has(source)) {
+            this.reportedImageErrors.add(source);
+            console.error("[skia-images] Unable to paint image", result.error);
+          }
           this.events({
             type: result.state === "ready" ? "image-load" : "image-error",
             id: node.id,
@@ -1000,8 +1008,59 @@ export class SkiaTree {
     return created;
   }
 
+  /** Everything the last completed flush laid out from (see `#layoutInputs`). */
+  #flushedInputs: unknown = null;
+
+  /**
+   * Every input a flush reads, as a plain value. Geometry reads (`rect`, a hit
+   * test, the desktop's per-root `measure`) each flush first, so one pointer
+   * move asks many times; when nothing here changed the layout already is
+   * what a flush would make, and it is skipped. Captured by value, so a field
+   * mutated in place still counts as a change. `left`/`top` are what the
+   * flush derived: a direct write to them is undone by the next flush, as
+   * before.
+   */
+  #layoutInputs(expandedOnly: boolean): Record<string, unknown> {
+    return {
+      revision: this.scene.revision,
+      images: this.images.revision,
+      environment: this.target.environment,
+      expandedOnly,
+      authoredLeft: this.authoredLeft,
+      authoredTop: this.authoredTop,
+      effectGeometry: this.effectGeometry,
+      active: this.active,
+      collapsed: this.collapsed,
+      unsaved: this.frameProjectionState?.unsaved ?? false,
+      presentationPath: this.presentationPath,
+      focus: this.focus,
+      focusVisible: this.focusVisible,
+      pressed: this.pressed,
+      keyPressed: this.keyPressed,
+      checkPressed: [...this.checkPressed],
+      sliderActive: [...this.sliderActive],
+      scrollOffsets: [...this.scrollOffsets],
+      left: this.left,
+      top: this.top,
+    };
+  }
+
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
+    const inputs = this.#layoutInputs(expandedOnly);
+    if (this.#flushedInputs !== null && plainEqual(this.#flushedInputs, inputs)) {
+      noteSkippedFlush();
+      return;
+    }
+    // A flush that throws leaves no layout to trust.
+    this.#flushedInputs = null;
+    const started = flushDebugEnabled() ? performance.now() : 0;
+    this.#flush(expandedOnly);
+    this.#flushedInputs = plainClone({ ...inputs, left: this.left, top: this.top });
+    if (started) noteFlush(performance.now() - started, this.layout.size);
+  }
+
+  #flush(expandedOnly: boolean): void {
     const left = resolveWindowFrameLength(
       this.authoredLeft,
       this.target.environment.metrics.containingWidth,
@@ -1109,29 +1168,34 @@ export class SkiaTree {
     const { left, top, width, height } = paddingBoxRect(item.rect, item.paint);
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
-    const extent = (axis: "x" | "y") => {
-      let end = axis === "x" ? left + width : top + height;
-      const visit = (childId: WidgetId) => {
-        const child = this.layout.get(childId);
-        if (child.layout.hidden) return;
-        // Transforms can extend scrollable overflow but cannot shrink its
-        // original layout extent. Project through descendants only: this
-        // scroll container's own transform does not change its local units.
-        const bounds = this.projectedRect(childId, id, true);
-        end = Math.max(
-          end,
-          axis === "x"
-            ? bounds.right + (offset?.left ?? 0) + paddingRight
-            : bounds.bottom + (offset?.top ?? 0) + paddingBottom,
-        );
-        const overflow = axis === "x" ? child.layout.overflowX : child.layout.overflowY;
-        if (overflow && overflow !== "visible") return;
-        for (const descendant of this.scene.get(childId).children) visit(descendant);
-      };
-      for (const child of this.scene.get(id).children) visit(child);
-      return end - (axis === "x" ? left : top);
+    let right = left + width;
+    let bottom = top + height;
+    // Project each descendant once. An axis stops at its own nested scroll
+    // container, but the other axis may still need to visit its children.
+    const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      const child = this.layout.get(childId);
+      if (child.layout.hidden) return;
+      // Transforms can extend scrollable overflow but cannot shrink its
+      // original layout extent. Project through descendants only: this
+      // scroll container's own transform does not change its local units.
+      const bounds = this.projectedRect(childId, id, true);
+      if (x) right = Math.max(right, bounds.right + (offset?.left ?? 0) + paddingRight);
+      if (y) bottom = Math.max(bottom, bounds.bottom + (offset?.top ?? 0) + paddingBottom);
+      const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
+      const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
+      if (childX || childY)
+        for (const descendant of this.scene.get(childId).children)
+          visit(descendant, childX, childY);
     };
-    return { left, top, width, height, scrollWidth: extent("x"), scrollHeight: extent("y") };
+    for (const child of this.scene.get(id).children) visit(child, true, true);
+    return {
+      left,
+      top,
+      width,
+      height,
+      scrollWidth: right - left,
+      scrollHeight: bottom - top,
+    };
   }
 
   reconcileScrollOffsets(): void {
@@ -1139,10 +1203,16 @@ export class SkiaTree {
     const ids = [...this.scrollOffsets.keys()];
     for (const id of ids) {
       if (this.stopped) return;
+      // Released nodes can remain in the scene map until disposal. Following
+      // their parent chain avoids walking the whole scene for each scroller.
       let attached = false;
-      this.scene.walk((node) => {
-        if (node.id === id) attached = true;
-      });
+      for (let current: WidgetId | null = this.scene.has(id) ? id : null; current !== null; ) {
+        if (current === this.scene.rootId) {
+          attached = true;
+          break;
+        }
+        current = this.scene.get(current).parent;
+      }
       if (!attached) this.scrollOffsets.delete(id);
       else {
         const offset = this.scrollOffsets.get(id);
@@ -2090,7 +2160,6 @@ export class SkiaWidgetRenderer
   #eligible(
     tree: SkiaTree,
     id: WidgetId,
-    point?: { x: number; y: number },
     { presentation = false }: { presentation?: boolean } = {},
   ): boolean {
     if (!tree.visible || !tree.scene.has(id)) return false;
@@ -2100,66 +2169,101 @@ export class SkiaWidgetRenderer
       ancestry.push(current);
       current = tree.scene.get(current).parent;
     }
+    // A detached subtree is not laid out: reject it before reading layout.
     if (ancestry.at(-1) !== tree.scene.rootId) return false;
-    for (const ancestor of ancestry.reverse()) {
-      const node = tree.scene.get(ancestor);
-      const item = tree.layout.get(ancestor);
-      if (
-        item.layout.hidden ||
-        item.paint.visibility === "hidden" ||
-        node.state.semantics.inert === true ||
-        (!presentation && node.state.control.enabled === false) ||
-        (point && item.paint.pointerEvents === "none")
-      )
-        return false;
-      if (point) {
-        const parent = node.parent === null ? undefined : tree.scene.get(node.parent);
-        const frameBody =
-          node.kind === "window-body" &&
-          parent?.kind === "application-window" &&
-          parent.children.filter((child) => tree.scene.get(child).kind === "window-body").length ===
-            1;
-        if (frameBody) {
-          const viewport = tree.layout.windowBodyViewport(ancestor);
-          if (
-            point.x < viewport.left ||
-            point.x >= viewport.right ||
-            point.y < viewport.top ||
-            point.y >= viewport.bottom
-          )
-            return false;
-          if (ancestor === id) continue;
-        }
-        if (!(ancestor === id && node.kind === "window-body")) {
-          const local = inverseTransformPoint(item.transform, point);
-          if (!local) return false;
-          point = local;
-        }
-        const { layout } = item;
-        const rect =
-          ancestor === id && node.kind === "window-body"
-            ? tree.layout.windowBodyViewport(id)
-            : ancestor === id
-              ? item.rect
-              : paddingBoxRect(item.rect, item.paint);
-        const clipX = ancestor === id || (layout.overflowX && layout.overflowX !== "visible");
-        const clipY = ancestor === id || (layout.overflowY && layout.overflowY !== "visible");
-        if (clipX && (point.x < rect.left || point.x >= rect.right)) return false;
-        if (clipY && (point.y < rect.top || point.y >= rect.bottom)) return false;
+    return ancestry.every((ancestor) => this.#admits(tree, ancestor, presentation));
+  }
+
+  /** The per-node half of eligibility: what excludes a node and its subtree. */
+  #admits(tree: SkiaTree, id: WidgetId, presentation: boolean): boolean {
+    const node = tree.scene.get(id);
+    const item = tree.layout.get(id);
+    return !(
+      item.layout.hidden ||
+      item.paint.visibility === "hidden" ||
+      node.state.semantics.inert === true ||
+      (!presentation && node.state.control.enabled === false)
+    );
+  }
+
+  /**
+   * The topmost eligible widget under a tree-local point: the last one in
+   * paint (pre-)order. One walk from the root carries the point down through
+   * each ancestor's transform and prunes a subtree at the first ancestor that
+   * rejects it (excluded, `pointerEvents: "none"`, or clipping the point
+   * away), so a hit costs one visit per reachable node rather than a walk of
+   * every node's ancestry.
+   */
+  #pointHit(tree: SkiaTree, x: number, y: number, presentation: boolean): WidgetId | null {
+    if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
+    let found: WidgetId | null = null;
+    const visit = (id: WidgetId, point: { x: number; y: number }) => {
+      if (!this.#admits(tree, id, presentation)) return;
+      const node = tree.scene.get(id);
+      const item = tree.layout.get(id);
+      if (item.paint.pointerEvents === "none") return;
+      const parent = node.parent === null ? undefined : tree.scene.get(node.parent);
+      const frameBody =
+        node.kind === "window-body" &&
+        parent?.kind === "application-window" &&
+        parent.children.filter((child) => tree.scene.get(child).kind === "window-body").length ===
+          1;
+      if (frameBody) {
+        const viewport = tree.layout.windowBodyViewport(id);
         if (
-          clipX &&
-          clipY &&
-          item.paint.radius &&
-          !(ancestor === id && node.kind === "window-body") &&
-          !roundedBoxContains(
-            roundedBox(item.rect, item.paint, ancestor === id ? "border" : "padding"),
-            point,
-          )
+          point.x < viewport.left ||
+          point.x >= viewport.right ||
+          point.y < viewport.top ||
+          point.y >= viewport.bottom
         )
-          return false;
+          return;
       }
+      // As the hit itself: inside its own border box (a window body: its
+      // viewport, untransformed).
+      if (frameBody || this.#containsSelf(tree, node, item, point)) found = id;
+      // As an ancestor: its transform, then its padding box where it clips.
+      if (!node.children.length) return;
+      const local = inverseTransformPoint(item.transform, point);
+      if (!local) return;
+      const { layout } = item;
+      const rect = paddingBoxRect(item.rect, item.paint);
+      const clipX = layout.overflowX && layout.overflowX !== "visible";
+      const clipY = layout.overflowY && layout.overflowY !== "visible";
+      if (clipX && (local.x < rect.left || local.x >= rect.right)) return;
+      if (clipY && (local.y < rect.top || local.y >= rect.bottom)) return;
+      if (
+        clipX &&
+        clipY &&
+        item.paint.radius &&
+        !roundedBoxContains(roundedBox(item.rect, item.paint, "padding"), local)
+      )
+        return;
+      for (const child of tree.scene.paintChildren(id)) visit(child, local);
+    };
+    visit(tree.scene.rootId, { x, y });
+    return found;
+  }
+
+  #containsSelf(
+    tree: SkiaTree,
+    node: SceneNode,
+    item: LaidOutNode,
+    point: { x: number; y: number },
+  ): boolean {
+    if (node.kind === "window-body") {
+      const rect = tree.layout.windowBodyViewport(node.id);
+      return (
+        point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom
+      );
     }
-    return true;
+    const local = inverseTransformPoint(item.transform, point);
+    if (!local) return false;
+    const rect = item.rect;
+    if (local.x < rect.left || local.x >= rect.right) return false;
+    if (local.y < rect.top || local.y >= rect.bottom) return false;
+    return (
+      !item.paint.radius || roundedBoxContains(roundedBox(item.rect, item.paint, "border"), local)
+    );
   }
 
   /** A rich-text projection's shapes retire with the environment's awaited
@@ -2671,17 +2775,17 @@ export class SkiaWidgetRenderer
             type: "vector-canvas-measure",
             bounds: tree.painter.vector.measure(scene, action.key),
           };
-        let dataUrl: Promise<string>;
+        let bytes: Promise<Uint8Array>;
         try {
-          dataUrl = Promise.resolve(
+          bytes = Promise.resolve(
             tree.painter.vector.rasterize(scene, action.scale, action.region, (error) =>
               tree.painter.vectorTextFailed(command.id, error),
             ),
           );
         } catch (error) {
-          dataUrl = Promise.reject(error);
+          bytes = Promise.reject(error);
         }
-        return { type: "vector-canvas-png", dataUrl };
+        return { type: "vector-canvas-png", bytes };
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };
@@ -3033,24 +3137,12 @@ export class SkiaWidgetRenderer
   #hit(tree: SkiaTree, x: number, y: number): WidgetId | null {
     if (!tree.visible) return null;
     tree.flush();
-    let found: WidgetId | null = null;
-    tree.scene.walk((node) => {
-      if (!this.#eligible(tree, node.id, { x: x - tree.left, y: y - tree.top })) return;
-      found = node.id;
-    });
-    return found;
+    return this.#pointHit(tree, x - tree.left, y - tree.top, false);
   }
 
   #presentationHit(tree: SkiaTree, x: number, y: number): WidgetId | null {
     if (!tree.visible) return null;
-    let found: WidgetId | null = null;
-    tree.scene.walk((node) => {
-      if (
-        this.#eligible(tree, node.id, { x: x - tree.left, y: y - tree.top }, { presentation: true })
-      )
-        found = node.id;
-    });
-    return found;
+    return this.#pointHit(tree, x - tree.left, y - tree.top, true);
   }
 
   #preparePointerPresentation(
@@ -3111,8 +3203,7 @@ export class SkiaWidgetRenderer
     for (const { id, phase, node } of boundaries) {
       if (!current()) return;
       if (!node || attachedSceneNode(tree, id) !== node) continue;
-      if (phase === "enter" && !this.#eligible(tree, id, undefined, { presentation: true }))
-        continue;
+      if (phase === "enter" && !this.#eligible(tree, id, { presentation: true })) continue;
       attempt(() => {
         // Cancellation must use already-realized geometry, without flushing
         // host metrics or allowing layout callbacks to replace its snapshot.
@@ -5193,11 +5284,11 @@ export class SkiaWidgetRenderer
             attachedSceneNode(tree, candidate) === contextNodes[index] &&
             contextNodes[index]?.parent === (contextPath[index + 1] ?? null),
         ) &&
-        this.#eligible(tree, contextPath[0], undefined, { presentation: true });
+        this.#eligible(tree, contextPath[0], { presentation: true });
       if (
         contextTarget !== undefined &&
         currentContext() &&
-        this.#eligible(tree, contextTarget, undefined, { presentation: true })
+        this.#eligible(tree, contextTarget, { presentation: true })
       )
         response = strongerRoutingResponse(
           response ?? { type: "ignored" },

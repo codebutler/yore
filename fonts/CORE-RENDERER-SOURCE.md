@@ -196,3 +196,19 @@ back as any missing glyph does. The notice is
 `vendor/wine-assembly/fonts/liberation/LICENSE`, copied as
 `licenses/Liberation-OFL.txt`. "Liberation" is a Reserved Font Name and these
 are subsets; pc already deploys the same subset files for Wine.
+
+## Lazy browser CJK fallback
+
+`NotoSansCJKjp-Regular.otf` is the unmodified language-specific Japanese
+OpenType face from the official Noto Sans CJK repository. It covers Han,
+Hiragana, Katakana, and Hangul in one face. The browser Skia desktop fetches it
+from this repository only after a CJK missing glyph is seen; the native host
+continues to resolve system fonts. It is not part of the desktop's startup
+font load.
+
+- Source commit: `notofonts/noto-cjk@f8d157532fbfaeda587e826d4cd5b21a49186f7c`
+- Source file: `Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf`
+- Source URL: https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf
+- SHA-256: `68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5` (16,467,736 bytes)
+- License: SIL Open Font License 1.1, copied unmodified from `Sans/LICENSE`
+  at that commit into `licenses/NotoSansCJK-OFL.txt`.

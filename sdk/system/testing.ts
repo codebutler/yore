@@ -309,6 +309,15 @@ export class TestForm {
   /**
    * Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
    *
+   * `button` is the mouse button, "left" when left out. The form holds
+   * buttons down as a mouse does: a "down" holds its button and an "up"
+   * releases it. An "up" that names no button releases every held button
+   * and reports the last one pressed; one that names a button releases only
+   * that one. A "move"
+   * reports the buttons held (the handler's `e.buttons`), none for a hover.
+   * A right press runs the control's mouse handlers only; it opens no
+   * context menu.
+   *
    * @example
    * ```wren
    * import "system/testing" for TestRun
@@ -317,11 +326,19 @@ export class TestForm {
    *   form.pointer("canvas", "down", 10, 10)
    *   form.pointer("canvas", "move", 40, 30)
    *   form.pointer("canvas", "up", 40, 30)
+   *   form.pointer("canvas", "down", 10, 10, "right")
+   *   form.pointer("canvas", "up", 10, 10)
    * }
    * ```
    */
-  pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void> {
-    return this.driver.pointer(name, phase, x, y);
+  pointer(
+    name: string,
+    phase: "down" | "move" | "up",
+    x: number,
+    y: number,
+    button?: "left" | "right" | "middle",
+  ): Promise<void> {
+    return this.driver.pointer(name, phase, x, y, button);
   }
 
   /**
@@ -783,6 +800,7 @@ let makeFakeClock: (clock: FakeSet["clock"]) => FakeClock;
 let makeFakeClipboard: (clipboard: FakeSet["clipboard"]) => FakeClipboard;
 let makeFakeAudio: (audio: FakeSet["audio"]) => FakeAudio;
 let makeFakePrinter: (printer: FakeSet["printer"]) => FakePrinter;
+let makeFakeRandom: (random: FakeSet["random"]) => FakeRandom;
 
 const filesOf = new WeakMap<TestingContext, FakeFiles>();
 const httpOf = new WeakMap<TestingContext, FakeHttp>();
@@ -791,6 +809,7 @@ const clockOf = new WeakMap<TestingContext, FakeClock>();
 const clipboardOf = new WeakMap<TestingContext, FakeClipboard>();
 const audioOf = new WeakMap<TestingContext, FakeAudio>();
 const printerOf = new WeakMap<TestingContext, FakePrinter>();
+const randomOf = new WeakMap<TestingContext, FakeRandom>();
 
 /**
  * The fake desktop the program under test talks to: arrange it before, read it after.
@@ -899,6 +918,20 @@ export class Fake {
    */
   static get printer(): FakePrinter {
     return oneEach(printerOf, (fakes) => makeFakePrinter(fakes.printer));
+  }
+
+  /**
+   * The test's random numbers: the seed `Random.new()` follows.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.random.seed(7)
+   * System.print(Fake.random.current) //> 7
+   * ```
+   */
+  static get random(): FakeRandom {
+    return oneEach(randomOf, (fakes) => makeFakeRandom(fakes.random));
   }
 }
 
@@ -1332,5 +1365,79 @@ export class FakePrinter {
       .pages()
       .flatMap((doc) => doc.pages.flatMap((page) => page.map((line) => line.text)))
       .join("\n");
+  }
+}
+
+/**
+ * The random numbers of a test: every `Random.new()` with no seed follows the test's seed.
+ *
+ * A test starts at seed 1, so a program that draws random numbers draws
+ * the same ones every run, with nothing to arrange. Each `Random.new()`
+ * gets a stream of its own: the first one the stream of `Random.new(seed)`,
+ * the next another, and so on. A `Random.new(n)` the code seeds itself is
+ * unaffected.
+ *
+ * The program under test is seeded when it starts, so call `seed(n)` before
+ * `TestRun.start()` or `TestRun.open(…)`; a program already running keeps
+ * the seed it started with. The test file's own `Random.new()`s are seeded
+ * at the start of each test with the seed it starts at (1), whatever
+ * `seed(n)` says.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * System.print(Fake.random.current) //> 1
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeRandom {
+  static {
+    makeFakeRandom = (random) => new FakeRandom(random);
+  }
+
+  private readonly random: FakeSet["random"];
+
+  private constructor(random: FakeSet["random"]) {
+    this.random = random;
+  }
+
+  /**
+   * Sets the seed the program's `Random.new()`s follow: a whole number from 0 to 4294967295.
+   *
+   * Seeds the program that `TestRun.start()` or `TestRun.open(…)` starts
+   * next, so call it first.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.random.seed(42)
+   * System.print(Fake.random.current) //> 42
+   * ```
+   *
+   * @wren-int seed
+   */
+  seed(seed: number): void {
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+      throw new YoreError(
+        `Fake.random.seed takes a whole number from 0 to 4294967295, not ${seed}.`,
+        "EINVAL",
+      );
+    this.random.set(seed);
+  }
+
+  /**
+   * The seed the program's `Random.new()`s follow (1 until `seed` changes it).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.random.current) //> 1
+   * ```
+   *
+   * @wren-int
+   */
+  get current(): number {
+    return this.random.seed();
   }
 }

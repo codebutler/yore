@@ -16,6 +16,7 @@ import { FakeClock } from "./FakeClock.ts";
 import { FakeClipboard } from "./FakeClipboard.ts";
 import { FakeAudio } from "./FakeAudio.ts";
 import { FakePrinter } from "./FakePrinter.ts";
+import { FakeRandom } from "./FakeRandom.ts";
 import { FrameRect } from "./FrameRect.ts";
 import { FrameCircle } from "./FrameCircle.ts";
 import { FrameText } from "./FrameText.ts";
@@ -36,6 +37,7 @@ export {
   FakeClipboard,
   FakeAudio,
   FakePrinter,
+  FakeRandom,
   FrameRect,
   FrameCircle,
   FrameText,
@@ -43,7 +45,7 @@ export {
   FrameSize,
 };
 
-/** `import "system/testing" for TestRun, TestForm, TestFrame, Snapshot, SnapshotMatch, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
+/** `import "system/testing" for TestRun, TestForm, TestFrame, Snapshot, SnapshotMatch, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FakeRandom, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
 export const MODULE = {
   path: "system/testing",
   file: "sdk/system/testing.ts",
@@ -62,6 +64,7 @@ export const MODULE = {
     FakeClipboard,
     FakeAudio,
     FakePrinter,
+    FakeRandom,
     FrameRect,
     FrameCircle,
     FrameText,

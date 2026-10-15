@@ -81,6 +81,11 @@ export const TS_ONLY: readonly NotGenerated[] = [
       "The editor asks whether a link is allowed while it is still inserting it; a script's block answers too late.",
   },
   {
+    entry: "RichTextEditor.loadTree",
+    reason:
+      "An admitted document tree is a recursive worker data structure; Wren loads Page content through HTML until its value format can represent that tree.",
+  },
+  {
     entry: "CodeEditor.collaboration",
     reason:
       "It binds the editor to a live shared-editing document (a Yjs text). A Wren program shares a document through YoreLink's Session instead; sharing a CodeEditor that way comes with G7.3's document sharing.",

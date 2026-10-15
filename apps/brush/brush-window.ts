@@ -27,6 +27,7 @@ import {
   applyStroke,
   clearBrushSurface,
   decodeBrushImage,
+  bytesFromImageSource,
   encodeBrushSurface,
   fillBrushSurface,
   floodBrushSurface,
@@ -133,6 +134,8 @@ export interface BrushDriver {
   pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (collab baseline + exports). */
   snapshot(): Promise<string>;
+  /** Encoded PNG bytes for document export. */
+  snapshotPng(): Uint8Array;
   /** The base canvas's backing-store size in pixels (PDF export page size). */
   canvasSize(): { width: number; height: number };
   /** Collab: normalize to the shared board size, keep the artist's pixels. */
@@ -147,7 +150,7 @@ interface BrushSaveClock {
   clearTimeout(timer: ReturnType<typeof setTimeout>): void;
 }
 
-type BrushSaveEncoder = (surface: CanvasDrawing) => string;
+type BrushSaveEncoder = (surface: CanvasDrawing) => Uint8Array | string;
 
 class BrushResizeRejectedError extends Error {
   constructor(cause: unknown) {
@@ -175,7 +178,7 @@ export function createBrushDriver(
   entry: BrushEntry,
   vfs: AppVfs,
   saveClock: BrushSaveClock = browserSaveClock,
-  encodeSave: BrushSaveEncoder = encodeBrushSurface,
+  encodeSave: BrushSaveEncoder = (surface) => surface.encodePng(),
 ): BrushDriver {
   const view = entry.view;
 
@@ -368,18 +371,20 @@ export function createBrushDriver(
   // ── persistence ───────────────────────────────────────────────────────
   async function loadInto(): Promise<void> {
     let body = "";
+    let bytes: Uint8Array | null = null;
     try {
       const rec = await vfs.readById(entry.id!);
       body = rec.body || "";
+      if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
     } catch {
       body = "";
     }
-    if (!body) return;
+    if (!body && !bytes) return;
     const target = currentBase();
     let image;
     try {
       // Validate the image before publishing any dimension or pixel changes.
-      image = decodeBrushImage(target, body);
+      image = bytes ? target.decodeImage(bytes) : decodeBrushImage(target, body);
     } catch {
       return; // same silence as the classic img.onerror path
     }
@@ -410,12 +415,13 @@ export function createBrushDriver(
     acceptedSaveRevision = revision;
     if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
     const id = entry.id;
-    let body: string;
+    let bytes: Uint8Array;
     try {
       // Snapshot and PNG encoding complete synchronously before the
       // window can release its host-owned surface. The immutable body is then
       // serialized behind every previously accepted write.
-      body = encodeSave(currentBase());
+      const encoded = encodeSave(currentBase());
+      bytes = typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
     } catch (error) {
       // Capturing a newer immutable snapshot failed, but every older accepted
       // write still owns the VFS until it settles. Chain the exact capture
@@ -437,7 +443,12 @@ export function createBrushDriver(
     const previous = saveTail.catch(() => {});
     const accepted = previous
       .then(async () => {
-        await vfs.writeById(id, { type: "image", creator: "brush", body }, { window: entry.win });
+        const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: "image/png" });
+        await vfs.writeById(
+          id,
+          { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
+          { window: entry.win },
+        );
       })
       .then(
         () => {
@@ -748,6 +759,9 @@ export function createBrushDriver(
   function snapshot(): Promise<string> {
     return Promise.resolve(encodeBrushSurface(currentBase()));
   }
+  function snapshotPng(): Uint8Array {
+    return currentBase().encodePng();
+  }
   function canvasSize(): { width: number; height: number } {
     return { width: backingWidth, height: backingHeight };
   }
@@ -884,6 +898,7 @@ export function createBrushDriver(
     loadInto,
     pushUndo,
     snapshot,
+    snapshotPng,
     canvasSize,
     prepCanvas,
     onShareStart,

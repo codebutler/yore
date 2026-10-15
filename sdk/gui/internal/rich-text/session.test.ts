@@ -2,6 +2,8 @@ import { richFontRuns } from "./font-state.ts";
 import { expect, test } from "bun:test";
 import { RichEditingSession, type RichEditingCommand } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
+import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
+import type { RichTextTreeNode } from "../../../platform/renderer/rich-text-contract.ts";
 
 const options = { policy: wordProcessorPolicy(() => false) };
 const apply = (owner: RichEditingSession, command: RichEditingCommand, readOnly = false) => {
@@ -555,6 +557,74 @@ test("explicit load adopts equivalent source bytes and resets selection and hist
   expect(loaded.state.selection).toEqual({ anchor: 0, focus: 0 });
   expect(loaded.state.revision).toBeGreaterThan(before.state.revision);
   expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+});
+
+test("direct tree load preserves structural nodes and establishes an HTML baseline", () => {
+  const owner = new RichEditingSession("<p>old</p>", options);
+  apply(owner, { type: "insert-text", text: "X" });
+  const parsed = parseRichHtml(
+    '<p>New <strong>text</strong></p><svg viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"></circle></svg>',
+    options.policy,
+  );
+  const loaded = apply(owner, { type: "load-tree", root: parsed.root }, true);
+  expect(loaded.document.current.root).toEqual(parsed.root);
+  expect(loaded.document.current.source).toBe(parsed.html);
+  expect(loaded.document.current.html).toBe(parsed.html);
+  expect(loaded.document.undo).toEqual([]);
+  expect(loaded.state.selection).toEqual({ anchor: 0, focus: 0 });
+  expect(apply(owner, { type: "undo" }).document.current.root).toEqual(parsed.root);
+});
+
+test("direct tree load reapplies policy without HTML parser repair", () => {
+  const owner = new RichEditingSession("<p>old</p>", options);
+  const permissive = { ...options.policy, dropTags: [] };
+  const source = parseRichHtml("<script>bad()</script><p>okay</p>", permissive).root;
+  const loaded = apply(owner, { type: "load-tree", root: source });
+  expect(loaded.document.current.html).toBe("<p>okay</p>");
+  expect(loaded.document.current.root.childNodes).toHaveLength(1);
+  const table = parseRichHtml(
+    "<table><tbody><tr><td>cell</td></tr></tbody></table>",
+    options.policy,
+  ).root;
+  const element = table.childNodes[0];
+  const structural: RichTextTreeNode = {
+    ...table,
+    childNodes: [
+      {
+        ...element,
+        childNodes: [
+          { nodeType: 3, namespace: null, attributes: {}, childNodes: [], data: "loose" },
+          ...element.childNodes,
+        ],
+      },
+    ],
+  };
+  const direct = apply(owner, { type: "load-tree", root: structural });
+  expect(direct.document.current.root.childNodes[0].childNodes[0].data).toBe("loose");
+  expect(parseRichHtml(direct.document.current.html, options.policy).root).not.toEqual(
+    direct.document.current.root,
+  );
+});
+
+test("failed direct tree admission leaves the presented document intact", () => {
+  const owner = new RichEditingSession("<p>safe</p>", options);
+  const before = owner.snapshot();
+  const invalid = {
+    ...before.document.current.root,
+    childNodes: [
+      {
+        nodeType: 1,
+        tagName: "bad name",
+        namespace: "http://www.w3.org/1999/xhtml",
+        attributes: {},
+        childNodes: [],
+      },
+    ],
+  };
+  expect(() => apply(owner, { type: "load-tree", root: invalid })).toThrow(
+    "Invalid rich HTML element name",
+  );
+  expect(owner.snapshot().document).toBe(before.document);
 });
 
 test("batch replacement uses original offsets and one exact undo baseline", () => {

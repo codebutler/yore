@@ -9,6 +9,7 @@
 //   # start a no-store dev server first:  python3 dev-server.py 8000
 //   node scripts/eval/butler-model-eval.mjs [--base http://localhost:8000]
 //                                           [--models Llama-3.2-3B,Qwen3.5-4B]
+//                                           [--context 8192]
 //                                           [--out eval-report.json]
 //
 // On a headless GPU box, wrap with a virtual display + WebGPU flags:
@@ -28,20 +29,58 @@ const arg = (name, def) => {
 const BASE = arg("base", "http://localhost:8000").replace(/\/$/, "");
 const MODEL_FILTER = arg("models", "");
 const OUT = arg("out", "eval-report.json");
+const CONTEXT_WINDOW = Number(arg("context", "8192"));
+if (!Number.isSafeInteger(CONTEXT_WINDOW) || CONTEXT_WINDOW <= 0)
+  throw new Error("--context must be a positive integer");
 
 // This runs INSIDE the page (browser context): load one model, run every
 // scenario, return raw per-scenario results. Kept self-contained.
-async function evalModelInPage({ modelId, filter }) {
-  const llm = await import("/apps/butler/llm.ts");
-  const { runScenario } = await import("/apps/butler/eval/run-scenario.ts");
-  const { SCENARIOS, simulatedTools } = await import("/apps/butler/eval/suite.ts");
-  const { TOOLS } = await import("/apps/butler/tools.ts");
-  const { z } = await import("/vendor/web-llm/web-llm.mjs");
-  const { appsByKind } = await import("/sdk/system/apps.ts");
+async function evalModelInPage({ modelId, filter, contextWindow }) {
+  const load = async (path) => {
+    try {
+      return await import(path);
+    } catch (error) {
+      throw new Error(`Cannot load ${path}: ${error instanceof Error ? error.stack : error}`);
+    }
+  };
+  const llm = await load("/apps/butler/llm.ts");
+  const { runScenario } = await load("/apps/butler/eval/run-scenario.ts");
+  const { SCENARIOS, simulatedTools } = await load("/apps/butler/eval/suite.ts");
+  const { TOOLS } = await load("/apps/butler/tools.ts");
+  const { z } = await load("/vendor/web-llm/web-llm.mjs");
+  const { APP_TABLE } = await load("/shell/app-table.ts");
+  const { listDictionaries } = await load("/sdk/system/scripting/dictionary.ts");
 
   // Rebuild Butler's tool specs (mirror of index.js toolSpecs): zod → JSON
-  // schema, strip $schema, constrain any `app` param to real windowed apps.
-  const appIds = appsByKind("app").map((a) => a.id);
+  // schema, strip $schema, constrain any `app` param to shipped windowed apps.
+  // The source catalog is available before desktop composition finishes.
+  const appEntries = Object.entries(APP_TABLE).filter(([, manifest]) => manifest.kind === "app");
+  const appIds = appEntries.map(([id]) => id);
+  const appListing = appEntries.map(([id, manifest]) => ({
+    id,
+    label: manifest.label,
+    description: manifest.description || null,
+    keywords: manifest.keywords || [],
+  }));
+  const dictionaries = listDictionaries(APP_TABLE).map((d) => ({
+    appId: d.appId,
+    label: d.label,
+    description: d.description,
+    verbs: Object.fromEntries(
+      Object.entries(d.verbs).map(([name, decl]) => [
+        name,
+        {
+          description: decl.description,
+          args: Object.fromEntries(
+            Object.entries(decl.args || {}).map(([arg, spec]) => [
+              arg,
+              spec.optional ? `${spec.type}?` : spec.type,
+            ]),
+          ),
+        },
+      ]),
+    ),
+  }));
   const specs = Object.entries(TOOLS).map(([name, t]) => {
     const parameters = z.toJSONSchema(t.inputSchema);
     delete parameters.$schema;
@@ -57,7 +96,7 @@ async function evalModelInPage({ modelId, filter }) {
   const extra = modelId.startsWith("Qwen3") ? { extra_body: { enable_thinking: false } } : {};
 
   const t0 = performance.now();
-  await llm.loadModel(modelId, undefined, { contextWindowSize: 8192 });
+  await llm.loadModel(modelId, undefined, { contextWindowSize: contextWindow });
   const loadMs = performance.now() - t0;
   const engine = llm.getRawEngine();
   if (!engine) throw new Error("no engine after load");
@@ -68,7 +107,7 @@ async function evalModelInPage({ modelId, filter }) {
     try {
       const r = await runScenario(scenario, {
         engine,
-        execToolCall: simulatedTools(),
+        execToolCall: simulatedTools(appIds, dictionaries, appListing),
         specs,
         persona: scenario.tools ? persona : persona, // same persona both ways
         extra,
@@ -93,30 +132,40 @@ async function evalModelInPage({ modelId, filter }) {
 
 async function main() {
   console.log(`[eval] base=${BASE}`);
-  const browser = await chromium.launch({
-    headless: false,
-    args: [
-      "--no-sandbox",
-      "--enable-unsafe-webgpu",
-      "--enable-features=Vulkan",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-    ],
-  });
-  const page = await browser.newPage();
-  page.on("console", (m) => {
-    const t = m.text();
-    if (/\[eval\]|error|failed/i.test(t)) console.log("  page:", t.slice(0, 160));
-  });
-  await page.goto(`${BASE}/?user=eval`, { waitUntil: "domcontentloaded" });
-  // Give the service worker time to take control (needed for .ts transpile).
-  await page.waitForTimeout(3000);
-  const hasGpu = await page.evaluate(() => !!navigator.gpu);
-  if (!hasGpu) {
-    console.error("[eval] navigator.gpu is not available — this machine has no WebGPU. Aborting.");
-    await browser.close();
-    process.exit(2);
+  async function openEvalPage() {
+    const browser = await chromium.launch({
+      headless: false,
+      // Apple Silicon can run inference on its GPU. Forcing SwiftShader there
+      // exposes navigator.gpu but fails when WebLLM allocates a large model.
+      args:
+        process.platform === "darwin"
+          ? []
+          : [
+              "--no-sandbox",
+              "--enable-unsafe-webgpu",
+              "--enable-features=Vulkan",
+              "--use-angle=swiftshader",
+              "--enable-unsafe-swiftshader",
+            ],
+    });
+    const page = await browser.newPage();
+    page.on("console", (m) => {
+      const t = m.text();
+      if (/\[eval\]|error|failed/i.test(t)) console.log("  page:", t.slice(0, 160));
+    });
+    await page.goto(`${BASE}/?user=eval&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
+    // First boot registers the service worker and reloads the page. Importing
+    // app modules before it controls the page would parse raw TypeScript.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {
+      timeout: 60_000,
+    });
+    if (!(await page.evaluate(() => !!navigator.gpu))) {
+      await browser.close();
+      throw new Error("navigator.gpu is not available — this machine has no WebGPU");
+    }
+    return { browser, page };
   }
+  let { browser, page } = await openEvalPage();
 
   // Discover the model list from the app itself.
   let models = await page.evaluate(async () => {
@@ -135,17 +184,27 @@ async function main() {
 
   console.log(`[eval] models: ${models.map((m) => m.label).join(", ")}`);
   const report = [];
-  for (const m of models) {
+  for (const [index, m] of models.entries()) {
+    // A model's worker and GPU allocations do not always release promptly on
+    // unload. Give every candidate a fresh browser process for a fair run.
+    if (index > 0) {
+      await browser.close();
+      ({ browser, page } = await openEvalPage());
+    }
     console.log(`\n[eval] ── ${m.label} (${m.id}) — loading + running…`);
     try {
-      const out = await page.evaluate(evalModelInPage, { modelId: m.id, filter: scenFilter });
+      const out = await page.evaluate(evalModelInPage, {
+        modelId: m.id,
+        filter: scenFilter,
+        contextWindow: CONTEXT_WINDOW,
+      });
       report.push({ ...m, ...out });
       const passed = out.results.filter((r) => r.pass).length;
       console.log(
         `[eval] ${m.label}: ${passed}/${out.results.length} passed, load ${out.loadMs}ms`,
       );
     } catch (e) {
-      console.error(`[eval] ${m.label} FAILED:`, String(e).slice(0, 200));
+      console.error(`[eval] ${m.label} FAILED:`, String(e));
       report.push({ ...m, error: String(e) });
     }
   }

@@ -3,20 +3,20 @@
 The source of record is the codebutler/wren fork. VM changes go there first
 (see `.claude/rules/wren.md`); never patch the VM here or contact wren-lang/wren.
 
-Built by `vendor/wren/build.sh` on 2026-10-01T02:24:51Z.
+Built by `vendor/wren/build.sh` on 2026-10-15T00:48:55Z.
 
 **Do not hand-edit `wren.mjs` / `wren.wasm` — re-run `vendor/wren/build.sh`.**
 The embedder shim `wren_host.c` IS source — edit it, then rebuild.
 
 - Fork:     https://github.com/codebutler/wren.git
-- Commit:   f950b489bba402e7ea495291c18fe8f5933bdf29
-- Ref:      f950b489bba402e7ea495291c18fe8f5933bdf29
+- Commit:   716b136f8c46b0c66b95583947af295b331f1234
+- Ref:      716b136f8c46b0c66b95583947af295b331f1234
 - Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.10-git
 
 Artifacts:
 - wren_host.c  — embedder shim (foreign-function bridge, module loading and resolution, method replacement, debugger and watchdog surface for js/wren/)
 - wren.mjs     (23820 bytes) — Emscripten ES6 glue
-- wren.wasm    (347275 bytes) — VM + shim
+- wren.wasm    (347332 bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory `createWrenModule`),
@@ -31,5 +31,5 @@ stopped thread (`wrenEvaluateInFrame`, `wrenGetInstanceField`,
 
 Reproduce:
 ```
-WREN_REF=f950b489bba402e7ea495291c18fe8f5933bdf29 vendor/wren/build.sh
+WREN_REF=716b136f8c46b0c66b95583947af295b331f1234 vendor/wren/build.sh
 ```

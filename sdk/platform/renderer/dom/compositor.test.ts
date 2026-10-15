@@ -197,6 +197,21 @@ test("drawChild never rewrites an unchanged hit-test transform (no paint→mutat
   expect(source).toContain('const IDENTITY_TRANSFORM = "matrix(1, 0, 0, 1, 0, 0)";');
 });
 
+test("an interactive skip still moves its hit-test transform in the screen composite", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(
+    source.indexOf("function paintScreenHost("),
+    source.indexOf("let _fadeRaf = 0;"),
+  );
+  // A wobbling window is skipped from the composite but must stay clickable
+  // where it was dropped: drawChild (invisibly) is what moves the matrix.
+  // Bailing out with a bare `continue` left it clickable only where the drag
+  // started until the wobble settled.
+  expect(body).toContain('if (host._cbSkipInteractive && host.style.display !== "none")');
+  expect(body).toContain("ctx.globalAlpha = 0;\n            drawChild(ctx, host, x, y);");
+  expect(body).not.toContain("if (host._cbSkipPaint) continue;");
+});
+
 test("presentation is inert without hosts: unhosted content is always presented", async () => {
   const { hostedDescendantPresentation, retainWindowLive, onWindowHostPainted } =
     await import("./compositor.ts");

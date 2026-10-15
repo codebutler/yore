@@ -48,6 +48,8 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
@@ -66,7 +68,6 @@ import {
   createHelpSearch,
   buildIndexEntries,
   filterIndexEntries,
-  fetchText,
   type AppsMap,
   type Outline,
 } from "./store.ts";
@@ -100,10 +101,20 @@ export interface HelpView {
   dispose(): void;
 }
 
-function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
-  const reference = createHelpReference();
+function helpView(
+  cx: ViewCx,
+  content: AppFactoryContext["content"],
+): Omit<HelpView, "dispose"> & { root: Window } {
+  const readText = content.readText;
+  // The generated catalog exceeds the process content reader's text limit.
+  // The mounted UI asset service resolves it in both the browser and native
+  // checkout, and validates the native checkout boundary.
+  const reference = createHelpReference(async (path) => {
+    const bytes = await environmentOf(cx.window).services.assets.read(path);
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  });
   const helpHistory = createHelpHistory();
-  const wren = createWrenCatalog(APPS_RAW, fetchText);
+  const wren = createWrenCatalog(APPS_RAW, readText);
 
   let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
 
@@ -129,7 +140,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const searchStatus = signal("Type a word or two to search every page.");
   const search = createHelpSearch(
     () => outline,
-    (value) => loadSearchText(value, APPS, reference.catalog(), wren),
+    (value) => loadSearchText(value, APPS, reference.catalog(), wren, readText),
   );
 
   const tree = new Tree()
@@ -205,7 +216,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     let md: string;
     const lang = language.get();
     try {
-      md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren);
+      md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren, readText);
     } catch (err) {
       md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
     }
@@ -499,7 +510,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   return { root, navigate, navigateToClass };
 }
 
-export function buildHelpView(window: Window): HelpView {
-  const { navigate, navigateToClass, dispose } = mountView(window, helpView);
+export function buildHelpView(window: Window, content: AppFactoryContext["content"]): HelpView {
+  const { navigate, navigateToClass, dispose } = mountView(window, (cx) => helpView(cx, content));
   return { navigate, navigateToClass, dispose };
 }

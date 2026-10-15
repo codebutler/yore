@@ -16,7 +16,7 @@ export function create(context: AppFactoryContext) {
   const app = toolkitApp<HelpView>(
     context,
     { app: "help", title: "Help", singleton: true, width: 820, height: 560 },
-    (window) => buildHelpView(window),
+    (window) => buildHelpView(window, context.content),
     { onQuit: (view) => view.dispose() },
   );
 

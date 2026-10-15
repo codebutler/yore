@@ -135,56 +135,61 @@ try {
     `Array.from(document.querySelectorAll('input')).map(i=>({id:i.id,value:i.value,shadow:!!i.openOrClosedShadowRoot?.textContent}))`,
   );
   if (mode !== "baseline") {
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    shot("date-picker");
-    check(
-      "date constraints disable out-of-step calendar days",
-      command(["snapshot", "-i"]).includes('"2026-10-06" [disabled'),
-    );
-    hostClick("2026-10-07");
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
-    formEvents("date commits native trusted events", "date");
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    hostClick("Cancel");
-    check("cancel preserves date", guest("document.querySelector('#date').value") === "2026-10-07");
-    clickGuest("#pick-time");
-    await dialog('textbox "Time"');
-    command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#time').value==='10:15'"));
-    formEvents("time commits native trusted events", "time");
-    clickGuest("#pick-datetime");
-    await dialog('textbox "Date and time"');
-    command([
-      "find",
-      "role",
-      "textbox",
-      "fill",
-      "2026-10-09T13:45",
-      "--name",
-      "Date and time",
-      "--exact",
-    ]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#datetime').value==='2026-10-09T13:45'"));
-    formEvents("local date/time commits native trusted events", "datetime");
-    clickGuest("#color");
-    await dialog("Color");
-    shot("color-picker");
-    hostClick("Cancel");
-    check(
-      "color cancellation preserves value and emits no changes",
-      guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
-    );
-    clickGuest("#color");
-    await dialog("Hex color");
-    command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
-    hostClick("OK");
-    await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
-    formEvents("color commits native trusted events", "color");
+    if (mode !== "directory") {
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      shot("date-picker");
+      check(
+        "date constraints disable out-of-step calendar days",
+        command(["snapshot", "-i"]).includes('"2026-10-06" [disabled'),
+      );
+      hostClick("2026-10-07");
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
+      formEvents("date commits native trusted events", "date");
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      hostClick("Cancel");
+      check(
+        "cancel preserves date",
+        guest("document.querySelector('#date').value") === "2026-10-07",
+      );
+      clickGuest("#pick-time");
+      await dialog('textbox "Time"');
+      command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#time').value==='10:15'"));
+      formEvents("time commits native trusted events", "time");
+      clickGuest("#pick-datetime");
+      await dialog('textbox "Date and time"');
+      command([
+        "find",
+        "role",
+        "textbox",
+        "fill",
+        "2026-10-09T13:45",
+        "--name",
+        "Date and time",
+        "--exact",
+      ]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#datetime').value==='2026-10-09T13:45'"));
+      formEvents("local date/time commits native trusted events", "datetime");
+      clickGuest("#color");
+      await dialog("Color");
+      shot("color-picker");
+      hostClick("Cancel");
+      check(
+        "color cancellation preserves value and emits no changes",
+        guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
+      );
+      clickGuest("#color");
+      await dialog("Hex color");
+      command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
+      hostClick("OK");
+      await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
+      formEvents("color commits native trusted events", "color");
+    }
 
     evaluate(`(async()=>{
       const f=await import('/sdk/system/files.ts');
@@ -346,38 +351,39 @@ try {
       );
     }
 
-    command(["set", "media", "dark"]);
-    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
-    clickGuest("#pick-date");
-    await dialog('textbox "Date"');
-    shot("date-picker-dark-purple");
-    evaluate("document.documentElement.setAttribute('data-accent','green');true");
-    shot("date-picker-dark-green");
-    hostClick("Cancel");
-    command(["set", "media", "light"]);
-    evaluate("document.documentElement.setAttribute('data-accent','blue');true");
-    // load() must withdraw a pending native request before queuing navigation.
-    clickGuest("#color");
-    await dialog("Hex color");
-    evaluate("void geckoProbeEngine.load('about:blank');true");
-    await until(guestSource("location.href==='about:blank'"));
-    // Cancellation is synchronous, but a composited sheet finishes its exit
-    // animation asynchronously. Observe its disappearance rather than racing it.
-    const closingStarted = Date.now();
-    await dialog("Hex color", false);
-    check("navigation dismisses the native picker without a late value", true, {
-      afterNavigationMs: Date.now() - closingStarted,
-    });
-    report.fontSamples = [];
-    // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
-    // actual system fallback faces for the same text and generic family.
-    evaluate("void geckoProbeEngine.load('chrome://geckoembed/content/select.xhtml');true");
-    await until(guestSource("location.protocol==='chrome:'"));
-    const samples = Array.from(
-      fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
-      (m) => ({ lang: m[1] || "", text: m[2] }),
-    );
-    report.fontSamples = guest(`(()=>{
+    if (mode !== "directory") {
+      command(["set", "media", "dark"]);
+      evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+      clickGuest("#pick-date");
+      await dialog('textbox "Date"');
+      shot("date-picker-dark-purple");
+      evaluate("document.documentElement.setAttribute('data-accent','green');true");
+      shot("date-picker-dark-green");
+      hostClick("Cancel");
+      command(["set", "media", "light"]);
+      evaluate("document.documentElement.setAttribute('data-accent','blue');true");
+      // load() must withdraw a pending native request before queuing navigation.
+      clickGuest("#color");
+      await dialog("Hex color");
+      evaluate("void geckoProbeEngine.load('about:blank');true");
+      await until(guestSource("location.href==='about:blank'"));
+      // Cancellation is synchronous, but a composited sheet finishes its exit
+      // animation asynchronously. Observe its disappearance rather than racing it.
+      const closingStarted = Date.now();
+      await dialog("Hex color", false);
+      check("navigation dismisses the native picker without a late value", true, {
+        afterNavigationMs: Date.now() - closingStarted,
+      });
+      report.fontSamples = [];
+      // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
+      // actual system fallback faces for the same text and generic family.
+      evaluate("void geckoProbeEngine.load('chrome://geckoembed/content/select.xhtml');true");
+      await until(guestSource("location.protocol==='chrome:'"));
+      const samples = Array.from(
+        fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
+        (m) => ({ lang: m[1] || "", text: m[2] }),
+      );
+      report.fontSamples = guest(`(()=>{
       const samples=${JSON.stringify(samples)};
       return samples.map(sample=>{
         const el=document.createElementNS('http://www.w3.org/1999/xhtml','div');
@@ -388,14 +394,15 @@ try {
         el.remove();return {...sample,faces};
       });
     })()`);
-    for (const sample of report.fontSamples) {
-      check(
-        `offline font fallback: ${sample.lang || sample.text}`,
-        ["el", "uk"].includes(sample.lang)
-          ? sample.faces.length > 0
-          : sample.faces.some((face) => face.family.includes("Noto")),
-        sample.faces,
-      );
+      for (const sample of report.fontSamples) {
+        check(
+          `offline font fallback: ${sample.lang || sample.text}`,
+          ["el", "uk"].includes(sample.lang)
+            ? sample.faces.length > 0
+            : sample.faces.some((face) => face.family.includes("Noto")),
+          sample.faces,
+        );
+      }
     }
     if (mode === "directory") {
       evaluate("void geckoProbeEngine.load('file:///Home/Documents/gecko-probe.html');true");

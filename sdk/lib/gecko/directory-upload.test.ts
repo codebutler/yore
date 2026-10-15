@@ -19,14 +19,15 @@ test("directory upload preserves nested names, duplicate base names and empty fi
   const files = await collectDirectoryUpload(
     "/picked",
     async (path) => entries[path] || [],
-    async (entry) => bytes[entry.path!]!,
+    async (entry) => new Blob([Buffer.from(bytes[entry.path!]!, "base64")]),
     new AbortController().signal,
   );
-  expect(files).toEqual([
-    { path: "one/café.bin", base64: "AP+AQQ==" },
-    { path: "two/café.bin", base64: "AQID" },
-    { path: "empty.bin", base64: "" },
-  ]);
+  expect(files.map((file) => file.path)).toEqual(["one/café.bin", "two/café.bin", "empty.bin"]);
+  expect(
+    await Promise.all(
+      files.map(async (file) => Buffer.from(await file.blob.arrayBuffer()).toString("base64")),
+    ),
+  ).toEqual(["AP+AQQ==", "AQID", ""]);
 });
 
 test("invalid or unreadable descendants fail the whole selection", async () => {
@@ -34,7 +35,7 @@ test("invalid or unreadable descendants fail the whole selection", async () => {
     collectDirectoryUpload(
       "/picked",
       async () => [{ name: "../escape", path: "/elsewhere", type: "file" }],
-      async () => "",
+      async () => new Blob(),
       new AbortController().signal,
     ),
   ).rejects.toThrow("Invalid file entry");
@@ -76,7 +77,7 @@ test("cancellation stops enumeration before a later read", async () => {
       async () => {
         reads++;
         controller.abort(new Error("closed"));
-        return "";
+        return new Blob();
       },
       controller.signal,
     ),

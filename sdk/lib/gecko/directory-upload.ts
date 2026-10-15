@@ -7,7 +7,7 @@ export interface DirectoryEntry {
 
 export interface DirectoryUploadFile {
   readonly path: string;
-  readonly base64: string;
+  readonly blob: Blob;
 }
 
 function safeSegment(name: string): boolean {
@@ -26,7 +26,7 @@ function safeSegment(name: string): boolean {
 export async function collectDirectoryUpload(
   rootPath: string,
   listEntries: (path: string) => Promise<DirectoryEntry[]>,
-  readFile: (entry: DirectoryEntry, signal: AbortSignal) => Promise<string>,
+  readFile: (entry: DirectoryEntry, signal: AbortSignal) => Promise<Blob>,
   signal: AbortSignal,
 ): Promise<DirectoryUploadFile[]> {
   const files: DirectoryUploadFile[] = [];
@@ -40,7 +40,7 @@ export async function collectDirectoryUpload(
         throw new Error(`Invalid file entry: ${entry.name || "unnamed"}`);
       const path = relative ? `${relative}/${name}` : name;
       if (entry.type === "folder") await visit(entryPath, path);
-      else files.push({ path, base64: await readFile(entry, signal) });
+      else files.push({ path, blob: await readFile(entry, signal) });
     }
   }
   await visit(rootPath, "");

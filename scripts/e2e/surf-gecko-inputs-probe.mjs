@@ -350,6 +350,26 @@ try {
         "folder cancel preserves the previous FileList",
         guest("document.querySelector('#directory').files.length===4"),
       );
+      command(["set", "media", "dark"]);
+      evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+      clickGuest("#directory");
+      await dialog("Type a path");
+      shot("folder-picker-dark-purple");
+      check(
+        "folder picker opens under the owner's dark purple theme",
+        evaluate(
+          "matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.getAttribute('data-accent')==='purple'",
+        ),
+      );
+      hostClick("Cancel");
+      await dialog("Type a path", false);
+      command(["set", "media", "light"]);
+      evaluate("document.documentElement.setAttribute('data-accent','blue');true");
+      clickGuest("#directory");
+      await dialog("Type a path");
+      shot("folder-picker-light-blue");
+      hostClick("Cancel");
+      await dialog("Type a path", false);
     }
 
     if (mode !== "directory") {

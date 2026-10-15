@@ -38,7 +38,11 @@
 // shown, and resume, evaluate and children go to whichever VM it is in. A
 // stop in either holds every time limit: the worker clients hold the
 // watchdogs' clocks (a stopped VM, and a VM parked in a host call, are not
-// computing), and the page backstop is cleared until resume.
+// computing), and the page backstop is cleared until resume. Steps cross
+// the boundary: Step Into on a test line starts the program's next runs as
+// Step Into (program-host's `stepInto`), and a program step that runs off
+// its code pauses the test VM, which stops as the driver call returns
+// (wren_host.c polls on a host call's return).
 //
 // The module side is sdk/wren/stdlib/testie/testie.wren + testing-host.wren.
 // Nothing the program wrote (a failure message) is ever spliced into Wren
@@ -352,6 +356,27 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  and the end of the interpret, so a test that catches the failure
    *  (`Fiber.try`) and then fails otherwise still stops. */
   let echo: string | null = null;
+  // Stepping across the test/program boundary (one session, two VMs):
+  /** Step Into on a test line: the program's runs start as Step Into until
+   *  either VM stops, so the first line of form code the call reaches stops. */
+  let programStep = false;
+  /** A stop of the test VM's own is pending: it was resumed with a step,
+   *  or the runner paused it (`returnPause`). */
+  let testPending = false;
+  /** The runner paused the test VM for a step in the program: whichever
+   *  way that step leaves the program's code (off a handler's end, Step
+   *  Out), the test stops as the driver call returns, on the line after
+   *  it — even inside a test helper that made the call. Reported as a step. */
+  let returnPause = false;
+  /** Continue was chosen in the program while a test stop was pending: that
+   *  step or pause stop is passed over, so Continue continues the test too —
+   *  unless the line has a breakpoint, or a Break is pending. */
+  let skipTestStep = false;
+  /** The user's Break (breakNow) is pending: never passed over. */
+  let userBreak = false;
+  const resetStepping = () => {
+    programStep = testPending = returnPause = skipTestStep = userBreak = false;
+  };
   let holdBackstop: (() => void) | null = null;
   let rearmBackstop: (() => void) | null = null;
   /** Whether an interpret is running on the current file's VM. */
@@ -549,7 +574,29 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                   d.resume("continue");
                   return;
                 }
-                enterStop({ pause: testPause(raw, file.id), debugger: d, vm: "test" });
+                const pause = testPause(raw, file.id);
+                // The pause word outranks a breakpoint in the engine: a stop
+                // on a breakpoint's line is that breakpoint's.
+                const atBreakpoint =
+                  pause.unit === file.id && (breakpoints.get(file.id) ?? []).includes(pause.line);
+                const pending = raw.reason === "step" || raw.reason === "pause";
+                const skip = skipTestStep && pending && !userBreak && !atBreakpoint;
+                const reason =
+                  pending && atBreakpoint
+                    ? "breakpoint"
+                    : raw.reason === "pause" && returnPause && !userBreak
+                      ? "step"
+                      : raw.reason;
+                resetStepping();
+                if (skip) {
+                  d.resume("continue");
+                  return;
+                }
+                enterStop({
+                  pause: reason === pause.reason ? pause : { ...pause, reason },
+                  debugger: d,
+                  vm: "test",
+                });
               },
             },
           }
@@ -620,6 +667,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       holdBackstop = rearmBackstop = null;
       stoppedAt = null;
       echo = null;
+      resetStepping();
       wake = null;
       if (outcome.kind === "timeout" || outcome.kind === "stopped") vm.dispose().catch(() => {});
       return outcome;
@@ -896,8 +944,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                 ready: (d: ProgramDebug) => {
                   control = d;
                 },
+                stepInto: () => programStep,
                 onPause: (pause: RunPause, d: ProgramDebug) => {
                   echo = null;
+                  programStep = false;
                   enterStop({
                     pause: { ...pause, waiting: label },
                     debugger: d.debugger,
@@ -1058,11 +1108,29 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           // The program's error unwinds now and fails the driver call: the
           // test VM's own stop for that failure is not a second sheet.
           if (stop.origin && stop.pause.reason === "error") shownErrors.add(stop.origin);
+          if (stop.vm === "test") {
+            // Step Into a driver call goes on into the form code it runs.
+            programStep = action === "stepInto";
+            testPending = action !== "continue";
+            returnPause = skipTestStep = false;
+          } else if (action === "continue") {
+            // Continue continues the test too, past a stop it had pending.
+            skipTestStep = testPending;
+          } else {
+            // A step in the program: when it leaves the program's code the
+            // test stops as the driver call returns (wren_host.c reads the
+            // pause then), on the line after the call.
+            if (!returnPause) debugVM?.vm.debugger?.pause();
+            returnPause = testPending = true;
+            skipTestStep = false;
+          }
           stop.debugger.resume(action);
           rearmBackstop?.();
         },
         breakNow() {
           if (!debugVM || !interpreting || stoppedAt) return false;
+          // The user's Break: never passed over by a later Continue.
+          userBreak = testPending = true;
           debugVM.vm.debugger?.pause();
           return true;
         },

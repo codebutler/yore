@@ -1,9 +1,9 @@
 {
-  "version": "56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503",
+  "version": "a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21",
   "image": {
-    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503.iso",
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21.iso",
     "bytes": 74514432,
-    "sha256": "56295b9b5866a89772b57ddf1bd539a6d708b98cad2d35da596e30791eada503"
+    "sha256": "a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21"
   },
   "provenance": {
     "schema": 1,

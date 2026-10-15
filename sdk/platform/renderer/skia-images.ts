@@ -30,15 +30,36 @@ export class SkiaImages<TKey = WidgetId> {
     /** SVG documents, where the host draws them: an SVG file is an image a
      *  browser shows too (Clipart's picker), which no codec decodes. */
     private readonly svg?: (bytes: Uint8Array) => SkiaSvgDocument,
+    private readonly rasterizeSvg?: (
+      bytes: Uint8Array,
+      signal: AbortSignal,
+      size: "intrinsic",
+    ) => Promise<CanvasPixels>,
   ) {}
 
   /** Decode an image, or draw an SVG document into one at its own size
    * (Chromium's 300×150 default object for one with no size). */
-  #decode(bytes: Uint8Array): Image | null {
+  async #decode(bytes: Uint8Array, signal: AbortSignal): Promise<Image | null> {
     const image = this.kit.MakeImageFromEncoded(bytes);
-    if (image || !this.svg) return image;
-    const head = new TextDecoder().decode(bytes.subarray(0, 512));
+    if (image || (!this.svg && !this.rasterizeSvg)) return image;
+    const head = new TextDecoder().decode(bytes.subarray(0, 1024));
     if (!/<svg[\s>]/.test(head)) return null;
+    if (!this.svg && this.rasterizeSvg) {
+      const pixels = await this.rasterizeSvg(bytes, signal, "intrinsic");
+      signal.throwIfAborted();
+      return this.kit.MakeImage(
+        {
+          width: pixels.width,
+          height: pixels.height,
+          alphaType: this.kit.AlphaType.Unpremul,
+          colorType: this.kit.ColorType.RGBA_8888,
+          colorSpace: this.kit.ColorSpace.SRGB,
+        },
+        pixels.data,
+        pixels.width * 4,
+      );
+    }
+    if (!this.svg) return null;
     const document = this.svg(bytes);
     try {
       const source = new TextDecoder().decode(bytes);
@@ -110,10 +131,18 @@ export class SkiaImages<TKey = WidgetId> {
         const bytes = await this.read(source, entry.abort.signal);
         // A provider may ignore abort; stale completions must never decode or publish.
         if (this.#entries.get(id) !== entry) return;
-        image = this.#decode(bytes);
+        image = await this.#decode(bytes, entry.abort.signal);
+        if (this.#entries.get(id) !== entry) {
+          image?.delete();
+          return;
+        }
         if (!image) throw new Error(`Could not decode image: ${source}`);
       } else if ("encoded" in source) {
-        image = this.#decode(source.encoded);
+        image = await this.#decode(source.encoded, entry.abort.signal);
+        if (this.#entries.get(id) !== entry) {
+          image?.delete();
+          return;
+        }
         if (!image) throw new Error("Could not decode encoded scene image");
       } else {
         const kit = this.kit;

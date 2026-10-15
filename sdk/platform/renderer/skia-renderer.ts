@@ -385,6 +385,7 @@ export class SkiaTree {
     },
   });
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
+  readonly reportedImageErrors = new Set<SkiaImageSource>();
   readonly progressStarts = new Map<WidgetId, number>();
   progressReducedMotion: boolean | undefined;
   stopped = false;
@@ -723,6 +724,7 @@ export class SkiaTree {
         return target.assets.read(source, signal);
       },
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+      target.assets?.rasterizeSvg,
     );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;
@@ -846,6 +848,10 @@ export class SkiaTree {
             return;
           this.reconcileScrollOffsets();
           if (this.stopped || this.imageJobs.get(node.id) !== job) return;
+          if (result.state === "error" && !this.reportedImageErrors.has(source)) {
+            this.reportedImageErrors.add(source);
+            console.error("[skia-images] Unable to paint image", result.error);
+          }
           this.events({
             type: result.state === "ready" ? "image-load" : "image-error",
             id: node.id,

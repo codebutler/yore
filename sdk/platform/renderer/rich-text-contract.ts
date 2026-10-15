@@ -255,6 +255,8 @@ export type RichTextAction =
   /** Admit a structural document directly, without reparsing its HTML projection. */
   | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "receive-html"; readonly html: string }
+  /** Admit a remote tree with receive-html's history and selection rules. */
+  | { readonly type: "receive-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
   | { readonly type: "history-action"; readonly action: "undo" | "redo" }

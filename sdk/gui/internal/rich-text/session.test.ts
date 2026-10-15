@@ -431,6 +431,23 @@ test("equivalent remote markup preserves source, exact selection and history", (
   expect(received.sequence).toBe(before.sequence);
 });
 
+test("remote tree admission preserves equivalent history and resets it on a real change", () => {
+  const owner = new RichEditingSession("<p>abc</p>", options);
+  apply(owner, { type: "insert-text", text: "X" });
+  const before = owner.snapshot();
+  const same = apply(owner, { type: "receive-tree", root: before.document.current.root }, true);
+  expect(same.document).toBe(before.document);
+  expect(same.sequence).toBe(before.sequence);
+
+  const remote = parseRichHtml("<p>Remote <strong>tree</strong></p>", options.policy);
+  const received = apply(owner, { type: "receive-tree", root: remote.root }, true);
+  expect(received.document.current.root).toEqual(remote.root);
+  expect(received.document.current.html).toBe(remote.html);
+  expect(received.document.undo).toEqual([]);
+  expect(received.document.redo).toEqual([]);
+  expect(apply(owner, { type: "undo" }).document.current).toBe(received.document.current);
+});
+
 test("remote snapshots cannot bypass stale revisions or active composition", () => {
   const owner = new RichEditingSession("abc", options);
   const before = owner.snapshot();
@@ -622,6 +639,10 @@ test("failed direct tree admission leaves the presented document intact", () => 
     ],
   };
   expect(() => apply(owner, { type: "load-tree", root: invalid })).toThrow(
+    "Invalid rich HTML element name",
+  );
+  expect(owner.snapshot().document).toBe(before.document);
+  expect(() => apply(owner, { type: "receive-tree", root: invalid }, true)).toThrow(
     "Invalid rich HTML element name",
   );
   expect(owner.snapshot().document).toBe(before.document);

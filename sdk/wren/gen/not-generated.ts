@@ -86,6 +86,11 @@ export const TS_ONLY: readonly NotGenerated[] = [
       "An admitted document tree is a recursive worker data structure; Wren loads Page content through HTML until its value format can represent that tree.",
   },
   {
+    entry: "RichTextEditor.receiveTree",
+    reason:
+      "A remote document tree is a recursive worker data structure; Wren receives Page collaboration through HTML until its value format can represent that tree.",
+  },
+  {
     entry: "CodeEditor.collaboration",
     reason:
       "It binds the editor to a live shared-editing document (a Yjs text). A Wren program shares a document through YoreLink's Session instead; sharing a CodeEditor that way comes with G7.3's document sharing.",

@@ -90,6 +90,7 @@ export type RichEditingCommand =
   | { readonly type: "align-block"; readonly alignment: "left" | "center" | "right" | "justify" }
   | { readonly type: "format-block"; readonly tag: RichParagraphTag }
   | { readonly type: "receive-document"; readonly source: string }
+  | { readonly type: "receive-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "load-document"; readonly source: string }
   | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "read-selection-fragment" }

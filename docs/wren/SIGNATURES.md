@@ -7354,6 +7354,7 @@ Starts the project under test and opens its forms.
 
 - `static start()` → `system/testing.TestRun.start` — `start() as TestForm`. Starts the project at its startup form and answers that form; in one test, the same form again.
 - `static open(_)` → `system/testing.TestRun.open` — `open(form as String) as TestForm`. Starts the project with the form named `form` as its startup form and answers it.
+- `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
 
 ## TestForm (class, import "system/testing")
 
@@ -7422,6 +7423,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
 - `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
 - `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
+- `static terminal` → `system/testing.Fake.terminal` — `terminal as FakeTerminal (read-only)`. The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
 ## FakeFiles (class, import "system/testing")
@@ -7506,6 +7508,20 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
 - `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
+
+## FakeTerminal (class, import "system/testing")
+
+The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.
+
+- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args`.
+- `output` → `system/testing.FakeTerminal.output` — `output as String (read-only)`. Everything the program wrote, with `Terminal.write` and `System.print`, in order.
+- `waiting` → `system/testing.FakeTerminal.waiting` — `waiting as Bool (read-only)`. Whether the program is waiting in `Terminal.readLine` for a line.
+- `ended` → `system/testing.FakeTerminal.ended` — `ended as Bool (read-only)`. Whether the program's Main.run() has returned or failed.
+- `exitCode` → `system/testing.FakeTerminal.exitCode` — `exitCode as Int or Null (read-only)`. How the program ended: 0 when Main.run() returned, 1 when it failed; null while it runs.
+- `error` → `system/testing.FakeTerminal.error` — `error as String or Null (read-only)`. The program's error when it failed (exit code 1), else null.
+- `setArgs(_)` → `system/testing.FakeTerminal.setArgs` — `setArgs(args as List(of String))`. Sets the arguments the program starts with; aborts once it has started and until it has ended.
+- `type(_)` → `system/testing.FakeTerminal.type` — `type(line as String)`. Types a line into the program's waiting `Terminal.readLine`, and waits until it asks for input again or has ended.
+- `close()` → `system/testing.FakeTerminal.close` — `close()`. Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits until the program reads again (null) or ends.
 
 ## FakeRandom (class, import "system/testing")
 

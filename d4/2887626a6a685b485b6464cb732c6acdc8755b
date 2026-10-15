@@ -1,0 +1,93 @@
+apps/wrench/help.md
+  s_6a0096c796d23b::t_9548531756331f 1482-1488,1585-1594,1623,1625-1628,1633-1641
+docs/wren-workers.md
+  s_42c5d095c856b7::t_2ec406e35e889f 35-40
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_03b38d4aeaa558 7285,7336,7421-7427
+docs/wren/declarations/system/testing.wren
+  s_6a0096c796d23b::t_bcd656b69d83ab 73-76,177-179,329-340
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_86f2819ef75708 316-324,333-334,338-345,810,822,974-987,1750-1823
+sdk/system/testing/internal/host.ts
+  s_42c5d095c856b7::t_b84c8dfe810207 46-52,91-92
+sdk/wren/generated/system/testing/Fake.ts
+  s_6a0096c796d23b::t_3b2a7c0ec85d13 14,91-98
+sdk/wren/generated/system/testing/FakeRandom.ts
+  s_42c5d095c856b7::t_9384712c4d5d56 1-33
+sdk/wren/generated/system/testing/TestForm.ts
+  s_42c5d095c856b7::t_c74c47392c4936 89-95,99
+sdk/wren/generated/system/testing/host.ts
+  s_6a0096c796d23b::t_e136126e8f4f0d 46,264-275,350-353,366
+sdk/wren/generated/system/testing/index.ts
+  s_6a0096c796d23b::t_bce4b2509624c5 22,46,54,76
+sdk/wren/index.ts
+  s_42c5d095c856b7::t_e85bf6354ad8d0 4,108,285,297,383
+sdk/wren/main.ts
+  s_42c5d095c856b7::t_ce637363fe0bfd 2,221,223,225-235,306-318
+sdk/wren/random-seed-vm.test.ts
+  s_42c5d095c856b7::t_756e8cd3ee7e9b 1-91
+sdk/wren/random-seed.ts
+  s_42c5d095c856b7::t_4428f61f233852 1-12
+sdk/wren/runtime/testing/fakes.test.ts
+  s_42c5d095c856b7::t_9ebadc6d9adedd 185-186,189
+sdk/wren/runtime/testing/fakes.ts
+  s_42c5d095c856b7::t_e8fb77cae83afe 64-67,229,630-631,641-646,692
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_42c5d095c856b7::t_625537d46fb903 7-9,17-45,91-125
+sdk/wren/runtime/testing/form-driver.ts
+  s_42c5d095c856b7::t_c92dabcdef9794 154,156-163,208,210-219
+sdk/wren/runtime/testing/program-host.ts
+  s_42c5d095c856b7::t_4e73776479872e 381-382,969-971,1192,1397-1405
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_b51987d1c286a3 1905-2005
+sdk/wren/runtime/testing/runner.ts
+  s_42c5d095c856b7::t_1c4b096f488681 65,443-444,684-703
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_42c5d095c856b7::t_10065c74c887a1 172-205
+sdk/wren/test-vm.ts
+  s_42c5d095c856b7::t_431758ec1da1f0 33-34,68-69,87,100
+sdk/wren/types.ts
+  s_42c5d095c856b7::t_7367adcd6a67d5 85-86,128-135,279-284
+sdk/wren/vm-worker.ts
+  s_42c5d095c856b7::t_2deab374d3e8fb 129-134,193
+sdk/wren/worker-client.ts
+  s_42c5d095c856b7::t_a12ae69b1ae1b8 71,449-450,469
+sdk/wren/worker-protocol.ts
+  s_42c5d095c856b7::t_91776d617ca3a7 20-21,44
+vendor/wren-docs/SOURCE.md
+  s_42c5d095c856b7::t_3dc87fcc402639 7
+vendor/wren-docs/fetch.sh
+  s_42c5d095c856b7::t_3679c164cfa87c 22
+vendor/wren/SOURCE.md
+  s_42c5d095c856b7::t_543efbd53ef7a3 6,12-13,18-19,30-31,35
+vendor/wren/build.sh
+  s_42c5d095c856b7::t_605d1879ec5ab3 27,88,136-137
+vendor/wren/wren.mjs
+  s_42c5d095c856b7::t_0de095333ea961 2
+vendor/wren/wren_host.c
+  s_42c5d095c856b7::t_2d2e8be3ae105e 7,414-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d42887626a6a685b485b6464cb732c6acdc8755b",
+  "prompts": {},
+  "sessions": {
+    "s_42c5d095c856b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d1f19ff-c647-41c8-a3c7-86977c863a08",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `22d148ebea30324da21e5a4946c9b67151251926` (2026-10-15).
+- **Vendored snapshot:** fork commit `e2f1e389cb35718c9505d4111b32ad90a5f0e3cf` (2026-10-15).
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.
@@ -62,6 +62,10 @@ issue #594); the shell (`wine-worker-shell.ts`) owns the Yore windows.
   into an owned image list by `ImageList_Add`, after that list releases its
   source bitmap strip. This covers bitmap-backed member icons without a
   pc-local graphics patch.
+- **Fixed GDI mapping.** `SetMapMode` scales the physical modes from their
+  logical units to device pixels and gives them an upward logical Y axis.
+  `MM_TWIPS` paths now map 1,440 units to one inch; `MM_TEXT` retains pixel
+  identity mapping.
 - **Network.** The engine owns Winsock end to end and carries connections as
   vln/1 frames on a virtual LAN wire. `worker/uplink.ts` is pc's side of the
   fork's optional uplink: it claims every address outside the room, resolves

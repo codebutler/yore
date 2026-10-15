@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/window-effects-wobbly.ts
+  s_49e0e8cc7ef7c2::t_407a78a778b1f5 21-23,432-433
+sdk/platform/renderer/dom/compositor.ts
+  s_49e0e8cc7ef7c2::t_79666e8eb827ae 1403-1417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae86bac068f912a1aeb0691623ae1d9fdcc07331",
+  "prompts": {},
+  "sessions": {
+    "s_49e0e8cc7ef7c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3c8830fc-d4ca-4f01-bf59-576976f81cf1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

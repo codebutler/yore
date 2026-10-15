@@ -1,0 +1,42 @@
+ExtApps {
+ templates {
+  NetMeeting {
+   uuid 070D0002-7F4C-D111-8222-444553540000
+   url http://www.microsoft.com/windows/netmeeting/ 
+   exe rundll32.exe 
+   cmd "msconf.dll,CallToProtocolHandler %i" 
+   servercmd c:\progra~1\NetMeeting\conf.exe
+   go1st 1 
+   multiplayer 1 
+   hint "If it takes a long time for your buddy to connect<BR>"
+   hint "to you, disable the following preference in NetMeeting:<BR>"
+   hint "'Log on to a directory server when NetMeeting starts'." 
+  }
+  QuakeII {
+   uuid 07030001-7F4C-D111-8222-444553540000
+   url http://www.idsoftware.com/quake2/index.html
+   regpath Quake2_exe
+   cmd "+set cddir %p\install\data +set basedir %p +set name %n +connect %i" 
+   servercmd "+set cddir %p\install\data +set basedir %p +set deathmatch 1 +set dedicated 1;+set cddir %p\install\data +set basedir %p +set name %n +connect %u" 
+   multiplayer 1 
+   hint "This will start a multiplayer DeathMatch<BR>"
+   hint "between the users by starting a Quake 2<BR>"
+   hint "server on the machine sending the invite."
+  }
+  MSHearts {
+   uuid 07050001-7F4C-D111-8222-444553540000
+   url http://www.microsoft.com
+   exe mshearts.exe
+   cmd "%m"
+   servercmd " "
+   go1st 1
+   multiplayer 1 
+   hint "Both machines must be running Win95<BR>"
+   hint "or Win98 and be on the same local network.<BR>"
+   hint "When you send invite, choose 'I want to be<BR>"
+   hint "dealer' and click on OK *before* buddy<BR>"
+   hint "responds (so act fast). *After* buddy<BR>"
+   hint "responds, press F2 to start game."
+  }
+ }
+}

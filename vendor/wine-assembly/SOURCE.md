@@ -9,7 +9,11 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `e2f1e389cb35718c9505d4111b32ad90a5f0e3cf` (2026-10-15).
+- **Vendored snapshot:** fork commit `bfa6d5920272748d0e8b31112cfe08ec6a0199e0` (2026-10-15).
+- **Since the previous pin:** the fork added `PathFindExtensionA` and
+  `IsDBCSLeadByteEx`, mounted Winsock DLL file stubs, and clamped zero-size
+  framed windows' client rectangles. The last fix lets a Win32 client size its
+  sign-on dialog without a negative client width wrapping to 65530 pixels.
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.

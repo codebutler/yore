@@ -77,6 +77,7 @@ import {
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
+import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
@@ -856,16 +857,6 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
-  // Lazy-bind Oscar hijack matcher (keeps vnet free of a static buzz edge at
-  // module load; first DNS query resolves the leaf).
-  let oscarHijack: ((n: string) => boolean) | null = null;
-  const loadOscarHijack = async () => {
-    if (!oscarHijack) {
-      const m = await import("./chat-proxy/internal/oscar-hosts.ts");
-      oscarHijack = m.isOscarHijackName;
-    }
-    return oscarHijack;
-  };
   return async ({ name, type }: { name: string; type: string }) => {
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
@@ -875,8 +866,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
     // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
     // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
     if (type === "A" || type === "AAAA") {
-      const isHijack = await loadOscarHijack();
-      if (isHijack(name)) {
+      if (isOscarHijackName(name)) {
         const gw4 = parseCidr(cfg.gatewayCidr).ip;
         const gw6 = parseCidr6(cidr6Text).ip;
         const ip = type === "A" ? gw4 : gw6;
@@ -1196,6 +1186,7 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (!enabled || !stack) return null;
   const name = host.trim();
   if (name.toLowerCase() === "localhost") return "127.0.0.1";
+  if (isOscarHijackName(name)) return parseCidr(config.gatewayCidr).ip;
   const yoreAddress = await resolveYoreNetHost(host);
   if (yoreAddress) return yoreAddress;
   const literal = normalizeIpLiteral(name);

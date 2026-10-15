@@ -1168,29 +1168,34 @@ export class SkiaTree {
     const { left, top, width, height } = paddingBoxRect(item.rect, item.paint);
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
-    const extent = (axis: "x" | "y") => {
-      let end = axis === "x" ? left + width : top + height;
-      const visit = (childId: WidgetId) => {
-        const child = this.layout.get(childId);
-        if (child.layout.hidden) return;
-        // Transforms can extend scrollable overflow but cannot shrink its
-        // original layout extent. Project through descendants only: this
-        // scroll container's own transform does not change its local units.
-        const bounds = this.projectedRect(childId, id, true);
-        end = Math.max(
-          end,
-          axis === "x"
-            ? bounds.right + (offset?.left ?? 0) + paddingRight
-            : bounds.bottom + (offset?.top ?? 0) + paddingBottom,
-        );
-        const overflow = axis === "x" ? child.layout.overflowX : child.layout.overflowY;
-        if (overflow && overflow !== "visible") return;
-        for (const descendant of this.scene.get(childId).children) visit(descendant);
-      };
-      for (const child of this.scene.get(id).children) visit(child);
-      return end - (axis === "x" ? left : top);
+    let right = left + width;
+    let bottom = top + height;
+    // Project each descendant once. An axis stops at its own nested scroll
+    // container, but the other axis may still need to visit its children.
+    const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      const child = this.layout.get(childId);
+      if (child.layout.hidden) return;
+      // Transforms can extend scrollable overflow but cannot shrink its
+      // original layout extent. Project through descendants only: this
+      // scroll container's own transform does not change its local units.
+      const bounds = this.projectedRect(childId, id, true);
+      if (x) right = Math.max(right, bounds.right + (offset?.left ?? 0) + paddingRight);
+      if (y) bottom = Math.max(bottom, bounds.bottom + (offset?.top ?? 0) + paddingBottom);
+      const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
+      const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
+      if (childX || childY)
+        for (const descendant of this.scene.get(childId).children)
+          visit(descendant, childX, childY);
     };
-    return { left, top, width, height, scrollWidth: extent("x"), scrollHeight: extent("y") };
+    for (const child of this.scene.get(id).children) visit(child, true, true);
+    return {
+      left,
+      top,
+      width,
+      height,
+      scrollWidth: right - left,
+      scrollHeight: bottom - top,
+    };
   }
 
   reconcileScrollOffsets(): void {
@@ -1198,10 +1203,16 @@ export class SkiaTree {
     const ids = [...this.scrollOffsets.keys()];
     for (const id of ids) {
       if (this.stopped) return;
+      // Released nodes can remain in the scene map until disposal. Following
+      // their parent chain avoids walking the whole scene for each scroller.
       let attached = false;
-      this.scene.walk((node) => {
-        if (node.id === id) attached = true;
-      });
+      for (let current: WidgetId | null = this.scene.has(id) ? id : null; current !== null; ) {
+        if (current === this.scene.rootId) {
+          attached = true;
+          break;
+        }
+        current = this.scene.get(current).parent;
+      }
       if (!attached) this.scrollOffsets.delete(id);
       else {
         const offset = this.scrollOffsets.get(id);

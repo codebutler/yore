@@ -199,32 +199,6 @@ try {
       return true;
     })()`);
     await until("uploadExpected?.length===3");
-    if (mode === "stream") {
-      evaluate(`(async()=>{
-        const f=await import('/sdk/system/files.ts');
-        const chunk=new Uint8Array(65536);
-        for(let i=0;i<chunk.length;i++)chunk[i]=(i*37+19)&255;
-        for(const [name,count] of [['short.bin',128],['large.bin',512]]) {
-          await f.writeBlob('/Home/Documents/Picker fixtures/'+name,
-            new Blob(Array(count).fill(chunk),{type:'application/octet-stream'}));
-        }
-        const module=geckoProbeEngine.mod;
-        if(typeof module?.geckoReadPickerChunk!=='function')throw Error('Missing streamed picker bridge');
-        const original=module.geckoReadPickerChunk;
-        globalThis.streamProbeStats={calls:0,maxReplyBytes:0,maxActive:0,active:0};
-        module.geckoReadPickerChunk=async request=>{
-          const stats=globalThis.streamProbeStats;
-          stats.calls++;stats.active++;stats.maxActive=Math.max(stats.maxActive,stats.active);
-          try {
-            const reply=await original(request);
-            stats.maxReplyBytes=Math.max(stats.maxReplyBytes,reply.value?.byteLength||0);
-            return reply;
-          } finally {stats.active--;}
-        };
-        return true;
-      })()`);
-      await until("!!globalThis.streamProbeStats", 60000);
-    }
     async function browseUploads() {
       await dialog("Type a path");
       hostClick("Icon view");
@@ -281,6 +255,33 @@ try {
     );
 
     if (mode === "stream") {
+      evaluate(`(async()=>{
+        const f=await import('/sdk/system/files.ts');
+        const chunk=new Uint8Array(65536);
+        for(let i=0;i<chunk.length;i++)chunk[i]=(i*37+19)&255;
+        for(const [name,count] of [['short.bin',128],['large.bin',512]]) {
+          await f.writeBlob('/Home/Documents/Picker fixtures/'+name,
+            new Blob(Array(count).fill(chunk),{type:'application/octet-stream'}));
+        }
+        const module=geckoProbeEngine.mod;
+        if(typeof module?.geckoReadPickerChunk!=='function')throw Error('Missing streamed picker bridge');
+        const original=module.geckoReadPickerChunk;
+        globalThis.streamProbeStats={calls:0,maxReplyBytes:0,maxActive:0,active:0};
+        module.geckoReadPickerChunk=async request=>{
+          const stats=globalThis.streamProbeStats;
+          stats.calls++;stats.active++;stats.maxActive=Math.max(stats.maxActive,stats.active);
+          try {
+            if(globalThis.streamProbeDelayMs)
+              await new Promise(resolve=>setTimeout(resolve,globalThis.streamProbeDelayMs));
+            if(globalThis.streamProbeFailAtCall===stats.calls)return {ok:false};
+            const reply=await original(request);
+            stats.maxReplyBytes=Math.max(stats.maxReplyBytes,reply.value?.byteLength||0);
+            return reply;
+          } finally {stats.active--;}
+        };
+        return true;
+      })()`);
+      await until("!!globalThis.streamProbeStats", 60000);
       // Each file repeats the same 64 KiB block; compute the full expected digest
       // without allocating a payload-sized verification buffer.
       const expected = (count) => {
@@ -337,6 +338,39 @@ try {
           maxReplyBytes: m.stats.maxReplyBytes,
           wasmHeapDelta: m.wasmHeapAfter - m.wasmHeapBefore,
         })),
+      );
+      evaluate(
+        "Object.assign(streamProbeStats,{calls:0,maxReplyBytes:0,maxActive:0});streamProbeFailAtCall=3;true",
+      );
+      clickGuest("#large");
+      await browseUploads();
+      command(["find", "role", "cell", "click", "--name", "short.bin", "--exact"]);
+      hostClick("Choose");
+      await until("streamProbeStats.calls>=3 && geckoProbeEngine.pickers.size===0", 30000);
+      check(
+        "midstream read failure preserves the previous FileList and closes the session",
+        guest("document.querySelector('#large').files[0]?.name==='large.bin'") &&
+          evaluate("streamProbeStats.active===0 && geckoProbeEngine.pickers.size===0"),
+        evaluate("({...streamProbeStats})"),
+      );
+      evaluate(
+        "streamProbeFailAtCall=0;streamProbeDelayMs=20;Object.assign(streamProbeStats,{calls:0,maxReplyBytes:0,maxActive:0});true",
+      );
+      clickGuest("#large");
+      await browseUploads();
+      command(["find", "role", "cell", "click", "--name", "short.bin", "--exact"]);
+      hostClick("Choose");
+      await until("streamProbeStats.calls>=5", 30000);
+      evaluate(`(async()=>{
+        const apps=await import('/sdk/system/apps.ts');
+        const windows=await import('/sdk/system/windows.ts');
+        return windows.closeWindow(apps.appWindows('surf').at(-1));
+      })()`);
+      await until("!geckoProbeEngine.canvas.isConnected && streamProbeStats.active===0", 30000);
+      check(
+        "closing Surf cancels a staged upload before all chunks are read",
+        evaluate("streamProbeStats.calls<128 && geckoProbeEngine.pickers.size===0"),
+        evaluate("({...streamProbeStats})"),
       );
     }
 

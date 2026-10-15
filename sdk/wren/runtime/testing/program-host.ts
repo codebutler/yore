@@ -63,6 +63,7 @@ import { resolveLibraries } from "../libraries.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
 import {
   bootSource,
+  programErrorText,
   runnableFormCode,
   exportCallSource,
   verbCallSource,
@@ -1021,7 +1022,7 @@ export async function startProgramHost(
         type,
         module,
         line,
-        message,
+        message: type === 1 ? programErrorText(message) : message,
       };
       errors.push(event);
       // The error an error stop stopped at, recorded as it unwinds.
@@ -1048,7 +1049,10 @@ export async function startProgramHost(
             debug: {
               stopOnErrors: true,
               onPause: (raw: WrenDebugPause) => {
-                const pause = runPauseOf(lines, raw);
+                const pause = runPauseOf(lines, {
+                  ...raw,
+                  ...(raw.message !== undefined ? { message: programErrorText(raw.message) } : {}),
+                });
                 if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
                 else {
                   if (pause.reason === "error") unrecordedErrorStop = pause;

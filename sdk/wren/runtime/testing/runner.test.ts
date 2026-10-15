@@ -2015,6 +2015,31 @@ Testie.test("A") {|it|
     expect(handle.debug!.paused()).toBeNull();
   }, 30000);
 
+  test("a program error names the form, not its generated run class", async () => {
+    const p = debugProject();
+    const doc = setCode(
+      p.forms[0]!.doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() { this.nope() }
+  bad_Click() { }
+}
+`,
+    );
+    const results = await runWren(
+      wireByName(replaceForm(p, "f_1", doc)),
+      `import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") { TestRun.start().click("go") }
+}
+`,
+    );
+    expect(results[0]!.failure!.message).toBe(
+      "click go failed: Form1 does not implement 'nope()'.",
+    );
+  }, 30000);
+
   test("a test that catches the driver's failure and then fails otherwise still stops at its own line", async () => {
     const { handle, seen, results } = debugRun({
       breakpoints: [],

@@ -7,7 +7,7 @@
 // `CamCallbacks.onOverlay`); this file only ever reports a message.
 
 import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
-import { encodePixels, blobToDataUrl } from "../../sdk/lib/images.ts";
+import { encodePixels } from "../../sdk/lib/images.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../sdk/platform/vendors/mediapipe.ts";
 import type { CameraSource, Canvas } from "../../sdk/gui/toolkit.ts";
@@ -199,10 +199,14 @@ export function createCamDriver(
     const pixels = out.readPixels();
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-    const body = await blobToDataUrl(
-      await encodePixels(pixels, { type: "image/jpeg", quality: 0.9 }),
-    );
-    await vfsWrite(filePath, { type: "image", creator: "brush", body });
+    const blob = await encodePixels(pixels, { type: "image/jpeg", quality: 0.9 });
+    await vfsWrite(filePath, {
+      type: "image",
+      creator: "cam",
+      blob,
+      mime: "image/jpeg",
+      size: blob.size,
+    });
     setStatus(`SAVED ${pathBase(filePath)}`);
   }
 

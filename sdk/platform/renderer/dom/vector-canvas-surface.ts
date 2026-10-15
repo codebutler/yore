@@ -122,7 +122,7 @@ export class VectorCanvasSurface {
     action: VectorCanvasAction,
   ):
     | { readonly type: "vector-canvas-measure"; readonly bounds: VectorCanvasBounds | null }
-    | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
+    | { readonly type: "vector-canvas-png"; readonly bytes: Promise<Uint8Array> }
     | { readonly type: "none" } {
     if (this.#disposed) return { type: "none" };
     if (action.type === "focus") {
@@ -143,7 +143,7 @@ export class VectorCanvasSurface {
     const source = vectorCanvasSvg(this.#state, (color) => computedRgb(this.#host, color));
     return {
       type: "vector-canvas-png",
-      dataUrl: this.#rasterize(source, action.scale, action.region),
+      bytes: this.#rasterize(source, action.scale, action.region),
     };
   }
 
@@ -157,7 +157,11 @@ export class VectorCanvasSurface {
     return document.createElementNS(SVG_NAMESPACE, "svg");
   }
 
-  #rasterize(source: string, requestedScale: number, region?: VectorCanvasBounds): Promise<string> {
+  #rasterize(
+    source: string,
+    requestedScale: number,
+    region?: VectorCanvasBounds,
+  ): Promise<Uint8Array> {
     const scale = Number.isFinite(requestedScale) && requestedScale > 0 ? requestedScale : 1;
     const crop = region ?? {
       x: 0,
@@ -167,9 +171,9 @@ export class VectorCanvasSurface {
     };
     const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<Uint8Array>((resolve, reject) => {
       const image = new Image();
-      image.onload = () => {
+      image.onload = async () => {
         try {
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(crop.width * scale));
@@ -187,7 +191,13 @@ export class VectorCanvasSurface {
             canvas.width,
             canvas.height,
           );
-          resolve(canvas.toDataURL("image/png"));
+          const png = await new Promise<Blob>((done, fail) =>
+            canvas.toBlob(
+              (blob) => (blob ? done(blob) : fail(new Error("VectorCanvas PNG encode failed"))),
+              "image/png",
+            ),
+          );
+          resolve(new Uint8Array(await png.arrayBuffer()));
         } catch (error) {
           reject(error);
         } finally {

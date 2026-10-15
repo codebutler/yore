@@ -33,7 +33,8 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
         compressed: disc.compressed,
       };
     },
-    connect: async (host, port) => (await import("../../system/vnet.ts")).hostConnect(host, port),
+    connect: async (host, port, scopeIndex) =>
+      (await import("../../system/vnet.ts")).hostConnect(host, port, scopeIndex),
     zones: () => listProxyDnsZones(),
     async warmGateway() {
       try {

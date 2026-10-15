@@ -1,7 +1,7 @@
 // gecko/transport.ts — Module.tcpTransport adapter onto vnet hostConnect.
 //
 // gecko.js (optional) Module.tcpTransport:
-//   connect(host, port, { onData, onConnected, onEof, onError }) → { send, close }
+//   connect(host, port, { onData, onConnected, onEof, onError }, scopeId) → { send, close }
 //
 // HostSocket is a callback duplex { send, close, onData, onClose }. This module
 // bridges the two shapes. Connect itself returns the handle synchronously; the
@@ -35,10 +35,24 @@ export interface TcpTransportHandle {
   close: () => void;
 }
 
-/** errno-ish code the engine's wisp_set_error understands (ECONNREFUSED). */
-const ECONNREFUSED = 111;
+// The pinned Gecko WasmFS build uses Emscripten's WASI errno ABI. Its socket
+// fixture checks these values against the C sysroot exported by the same image.
+const ECONNREFUSED = 14;
+const EINVAL = 28;
+const ENODEV = 43;
 
-export type ConnectFn = (host: string, port: number) => Promise<GeckoHostSocket>;
+export type ConnectFn = (
+  host: string,
+  port: number,
+  scopeIndex?: number,
+) => Promise<GeckoHostSocket>;
+
+function connectErrno(error: unknown): number {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  if (code === "EINVAL") return EINVAL;
+  if (code === "ENODEV") return ENODEV;
+  return ECONNREFUSED;
+}
 
 /**
  * Build a Module.tcpTransport factory. `connect` defaults to vnet.hostConnect;
@@ -47,21 +61,27 @@ export type ConnectFn = (host: string, port: number) => Promise<GeckoHostSocket>
 export function createTcpTransport(connect: ConnectFn) {
   const transport = ++nextTransportId;
   let nextStream = 0;
-  return function tcpTransport(
+  const tcpTransport = function (
     host: string,
     port: number,
     handlers: TcpTransportHandlers,
+    scopeId = 0,
   ): TcpTransportHandle {
     const stream = ++nextStream;
     const trace = (event: string, detail?: unknown) =>
-      dbg("transport", JSON.stringify({ transport, stream, host, port, event, detail }));
+      dbg("transport", JSON.stringify({ transport, stream, host, port, scopeId, event, detail }));
     let sock: GeckoHostSocket | null = null;
     let closed = false;
     let callbacks: TcpTransportHandlers | null = handlers;
     const pending: Uint8Array[] = [];
 
     trace("connect");
-    void connect(host, port)
+    const scopeIsValid = Number.isInteger(scopeId) && scopeId >= 0 && scopeId <= 0xffffffff;
+    void (
+      scopeIsValid
+        ? connect(host, port, scopeId === 0 ? undefined : scopeId)
+        : Promise.reject({ code: "EINVAL" })
+    )
       .then((s) => {
         trace("connected", { closed });
         if (closed) {
@@ -127,7 +147,7 @@ export function createTcpTransport(connect: ConnectFn) {
             /* ignore */
           }
         }
-        terminal?.onError(ECONNREFUSED);
+        terminal?.onError(connectErrno(error));
       });
 
     return {
@@ -165,4 +185,8 @@ export function createTcpTransport(connect: ConnectFn) {
       },
     };
   };
+  // Nonzero scopes reach this factory only when it explicitly opts in. Older
+  // images keep failing closed in the fork's WasmFS bridge.
+  tcpTransport.supportsScopes = true;
+  return tcpTransport;
 }

@@ -117,6 +117,7 @@ import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./sc
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
+import { skiaScrollbarGeometry, type SkiaScrollbarAxis } from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
@@ -437,6 +438,17 @@ export class SkiaTree {
   readonly pointerSamples = new Map<number, SkiaPointerSample>();
   readonly pointerStreamCaptures = new Map<number, "confirmed" | "refused">();
   readonly pointerLifetimes = new Map<number, SkiaPointerLifetime>();
+  readonly scrollbarPointers = new Map<
+    number,
+    {
+      id: WidgetId;
+      axis: "horizontal" | "vertical";
+      start: number;
+      offset: number;
+      drag: boolean;
+      size: number;
+    }
+  >();
   readonly buttonPointerOperations = new Map<
     number,
     { id: WidgetId; operation: number; bounds: Rect; clicks: number }
@@ -778,6 +790,11 @@ export class SkiaTree {
         makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       },
     );
+    this.painter.scrollMetrics = (id) => ({
+      ...this.scrollMetrics(id),
+      scrollLeft: this.scrollOffsets.get(id)?.left ?? 0,
+      scrollTop: this.scrollOffsets.get(id)?.top ?? 0,
+    });
     this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
@@ -3683,6 +3700,137 @@ export class SkiaWidgetRenderer
     return point;
   }
 
+  #scrollbarPointer(
+    tree: SkiaTree,
+    sample: SkiaPointerSample,
+    pointerId: number,
+    path: readonly WidgetId[],
+  ): boolean {
+    const held = tree.scrollbarPointers.get(pointerId);
+    if (held) {
+      if (
+        sample.type === "move" &&
+        sample.streamCapture !== "lost" &&
+        held.drag &&
+        tree.scene.has(held.id)
+      ) {
+        const point = this.#sliderPoint(tree, held.id, sample);
+        if (point) {
+          const metrics = tree.scrollMetrics(held.id);
+          const item = tree.layout.get(held.id);
+          const geometry = skiaScrollbarGeometry(
+            { ...metrics, scrollLeft: 0, scrollTop: 0 },
+            item.layout.overflowX ?? "visible",
+            item.layout.overflowY ?? "visible",
+            held.size,
+          );
+          const bar = held.axis === "vertical" ? geometry.vertical : geometry.horizontal;
+          if (bar) {
+            const trackLength = held.axis === "vertical" ? bar.track.height : bar.track.width;
+            const thumbLength = held.axis === "vertical" ? bar.thumb.height : bar.thumb.width;
+            const buttonLength = held.axis === "vertical" ? bar.start.height : bar.start.width;
+            const travel = trackLength - buttonLength * 2 - thumbLength;
+            const extent = held.axis === "vertical" ? metrics.scrollHeight : metrics.scrollWidth;
+            const viewport = held.axis === "vertical" ? metrics.height : metrics.width;
+            const coordinate = held.axis === "vertical" ? point.y : point.x;
+            const next =
+              held.offset + ((coordinate - held.start) / Math.max(1, travel)) * (extent - viewport);
+            const previous = tree.scrollOffsets.get(held.id) ?? { left: 0, top: 0 };
+            tree.scrollTo(
+              held.id,
+              held.axis === "horizontal" ? next : previous.left,
+              held.axis === "vertical" ? next : previous.top,
+            );
+          }
+        }
+      }
+      if (sample.type === "up" || sample.type === "cancel" || sample.streamCapture === "lost") {
+        tree.scrollbarPointers.delete(pointerId);
+        tree.pointerStreamCaptures.delete(pointerId);
+        tree.pointerLifetimes.delete(pointerId);
+      }
+      return true;
+    }
+    if (sample.type !== "down" || (sample.button ?? 0) !== 0) return false;
+    const contains = (rect: Rect, x: number, y: number) =>
+      x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+    for (const id of path) {
+      const item = tree.layout.get(id);
+      if (item.paint.scrollbar === "none") continue;
+      const overflowX = item.layout.overflowX ?? "visible";
+      const overflowY = item.layout.overflowY ?? "visible";
+      if (
+        overflowX !== "auto" &&
+        overflowX !== "scroll" &&
+        overflowY !== "auto" &&
+        overflowY !== "scroll"
+      )
+        continue;
+      const point = this.#sliderPoint(tree, id, sample);
+      if (!point) continue;
+      const scope = path
+        .slice(path.indexOf(id))
+        .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
+      const size = item.paint.scrollbar === "thin" || scope ? 10 : 16;
+      const metrics = tree.scrollMetrics(id);
+      const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+      const geometry = skiaScrollbarGeometry(
+        { ...metrics, scrollLeft: offset.left, scrollTop: offset.top },
+        overflowX,
+        overflowY,
+        size,
+      );
+      const hit = (bar: SkiaScrollbarAxis | null, axis: "horizontal" | "vertical") => {
+        if (!bar || !contains(bar.track, point.x, point.y)) return false;
+        const coordinate = axis === "vertical" ? point.y : point.x;
+        const thumbStart = axis === "vertical" ? bar.thumb.top : bar.thumb.left;
+        const thumbEnd = axis === "vertical" ? bar.thumb.bottom : bar.thumb.right;
+        const startButtonEnd = axis === "vertical" ? bar.start.bottom : bar.start.right;
+        const endButtonStart = axis === "vertical" ? bar.end.top : bar.end.left;
+        const viewport = axis === "vertical" ? metrics.height : metrics.width;
+        const current = axis === "vertical" ? offset.top : offset.left;
+        const drag = coordinate >= thumbStart && coordinate < thumbEnd;
+        tree.scrollbarPointers.set(pointerId, {
+          id,
+          axis,
+          start: coordinate,
+          offset: current,
+          drag,
+          size,
+        });
+        if (!drag) {
+          const delta =
+            coordinate < startButtonEnd
+              ? -40
+              : coordinate >= endButtonStart
+                ? 40
+                : coordinate < thumbStart
+                  ? -viewport * 0.875
+                  : viewport * 0.875;
+          tree.scrollTo(
+            id,
+            axis === "horizontal" ? current + delta : offset.left,
+            axis === "vertical" ? current + delta : offset.top,
+          );
+        }
+        return true;
+      };
+      if (hit(geometry.vertical, "vertical") || hit(geometry.horizontal, "horizontal")) return true;
+      if (geometry.corner && contains(geometry.corner, point.x, point.y)) {
+        tree.scrollbarPointers.set(pointerId, {
+          id,
+          axis: "vertical",
+          start: point.y,
+          offset: offset.top,
+          drag: false,
+          size,
+        });
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** A primary press on a PDF page's text starts a selection there, a drag
    *  extends it, and a press anywhere else clears it (as a browser's text
    *  selection does). The press itself goes on to the widgets as usual. */
@@ -4852,6 +5000,11 @@ export class SkiaWidgetRenderer
     );
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
+    if (this.#scrollbarPointer(tree, sample, id, targetWidgets)) {
+      tree.lastPress = null;
+      tree.linkPress = null;
+      return delivered({ type: "consume" });
+    }
     const hit = this.#pointerTarget(tree, targetWidgets);
     const streamHit = this.#pointerStreamTarget(tree, targetWidgets);
     if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
@@ -5456,6 +5609,7 @@ export class SkiaWidgetRenderer
     tree.pointerSamples.delete(pointerId);
     tree.pointerStreamCaptures.delete(pointerId);
     tree.pointerLifetimes.delete(pointerId);
+    tree.scrollbarPointers.delete(pointerId);
     if (tree.pointerId === pointerId) {
       tree.pointerId = null;
       tree.pressed = null;
@@ -6390,6 +6544,7 @@ export class SkiaWidgetRenderer
       }
     } else if (drag?.target?.tree === tree) drag.target = null;
     tree.scrollOffsets.clear();
+    tree.scrollbarPointers.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
     for (const drawing of tree.drawingCanvases.values()) {

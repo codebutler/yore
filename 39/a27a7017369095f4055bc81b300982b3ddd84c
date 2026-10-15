@@ -1,0 +1,25 @@
+blog/2026-10-14-four-clients-one-room.md
+  s_f10a8197877d14::t_d28a7e996a212b 257-269
+docs/linux.md
+  s_f10a8197877d14::t_3c64ac89b15d19 20-22
+vendor/greenfield/SOURCE.md
+  s_f10a8197877d14::t_75705843569a35 10-13,79,88-91,97-102,108,114-115,124,128,141-142,148,161-162,179,228-232,235,269-278
+vendor/greenfield/greenfield.mjs
+  s_f10a8197877d14::t_304bd356e74661 20878,20950,20995-21001
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39a27a7017369095f4055bc81b300982b3ddd84c",
+  "prompts": {},
+  "sessions": {
+    "s_f10a8197877d14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e7486c4-7155-4951-9ec9-698e977db2f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

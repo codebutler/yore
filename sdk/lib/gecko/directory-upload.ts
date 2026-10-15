@@ -25,10 +25,12 @@ export async function collectDirectoryUpload(
     if (signal.aborted) throw signal.reason;
     for (const entry of await listEntries(folder)) {
       if (signal.aborted) throw signal.reason;
-      if (!safeSegment(entry.name || "") || !entry.path)
+      const name = entry.name;
+      const entryPath = entry.path;
+      if (!name || !safeSegment(name) || !entryPath)
         throw new Error(`Invalid file entry: ${entry.name || "unnamed"}`);
-      const path = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.type === "folder") await visit(entry.path, path);
+      const path = relative ? `${relative}/${name}` : name;
+      if (entry.type === "folder") await visit(entryPath, path);
       else files.push({ path, base64: await readFile(entry, signal) });
     }
   }

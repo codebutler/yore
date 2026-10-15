@@ -659,10 +659,6 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           }
           ran = true;
           fakes.reset();
-          // Each test's own Random.new()s count afresh from the default seed,
-          // so a test draws the same numbers whichever tests ran before it.
-          // A VM that died here is reported by the interpret that follows.
-          await vm.setRandomSeed(fakes.random.seed()).catch(() => {});
           const output = new TestOutput();
           const scope = testScope(fakes, timeoutMs, output);
           active = scope;
@@ -685,6 +681,26 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             records = [];
             expectRecord = null;
             timedOut = false;
+            // Each test's own Random.new()s count afresh from the default seed,
+            // so a test draws the same numbers whichever tests ran before it.
+            const unseeded = await vm.setRandomSeed(fakes.random.seed()).then(
+              () => null,
+              (error: unknown) => errorText(error),
+            );
+            if (unseeded !== null) {
+              report({
+                file: file.id,
+                path: t.path,
+                status: "fail",
+                ms: 0,
+                failure: {
+                  message: `Could not seed the test's random numbers: ${unseeded}`,
+                  line: null,
+                },
+                output: output.close(),
+              });
+              continue;
+            }
             const outcome = await guarded(`TestieHost_.run_(${s}, ${t.index})`, true);
             // The interrupted test is not reported: it neither passed nor failed.
             if (outcome.kind === "stopped") return;

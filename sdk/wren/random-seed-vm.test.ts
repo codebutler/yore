@@ -41,8 +41,11 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(two[2]).toBe(one[2]);
     // The first unseeded Random is the stream Random.new(seed) gets.
     expect((await draws(5))[0]).toBe(one[2]);
-    // Unseeded VMs keep the clock, so Random.new(5) is the same there too.
-    expect((await draws())[2]).toBe(one[2]);
+    // A VM never seeded follows the clock: its unseeded Randoms are not
+    // seed 1's (time(NULL) is never 1), while its Random.new(5) is the same.
+    const clock = await draws();
+    expect(clock[0]).not.toBe(one[0]);
+    expect(clock[2]).toBe(one[2]);
   });
 
   test("setRandomSeed reseeds a live VM and counts afresh", async () => {
@@ -74,5 +77,15 @@ System.print([r.int(1, 7), r.int(1, 7), r.int(1, 7)])`;
       expect(await vm.interpret(source)).toBe(0);
       expect(vm.output()).toBe(`${rolls}\n`);
     }
+  });
+
+  test("a seed outside 0..4294967295 is refused, at creation and later", async () => {
+    for (const seed of [-1, 1.5, 2 ** 32, Number.NaN])
+      await expect(createTestVM({ thread, randomSeed: seed })).rejects.toThrow(
+        `a random seed must be a whole number from 0 to 4294967295, not ${seed}`,
+      );
+    const vm = await createTestVM({ thread });
+    vms.push(vm);
+    await expect(vm.setRandomSeed(-1)).rejects.toThrow("not -1");
   });
 });

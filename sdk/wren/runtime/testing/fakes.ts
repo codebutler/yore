@@ -192,7 +192,8 @@ export interface FakeTerminalApi {
   output(): string;
   /** Type one line into the waiting program; resolves once it next waits or has ended. */
   type(line: string): Promise<void>;
-  /** End the input (readLine answers null from now on); resolves as `type` does. */
+  /** End the input (readLine answers null from now on); resolves once the
+   *  program reads again (a null) or has ended. */
   close(): Promise<void>;
   waiting(): boolean;
   ended(): boolean;

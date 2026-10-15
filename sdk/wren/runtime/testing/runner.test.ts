@@ -2258,8 +2258,11 @@ Testie.test("Echo") {|it|
     term.type("tick")
     Expect.value(term.waiting).toBe(true)
     Expect.that { Fake.clock.advance(100) }.toAbortWith("advance 100 failed: the program is waiting for input in Terminal.readLine; type a line (or close the input) first")
-    term.type("quit")
-    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.waiting).toBe(true)
+    // The refusal is not one of the program's errors.
+    term.type("boom")
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("boom!")
   }
   it.should("refuse TestRun.start") {
     Expect.that { TestRun.start() }.toAbortWith("TestRun.start(): this project runs in a terminal and shows no form; start it with TestRun.terminal().")
@@ -2279,7 +2282,7 @@ Testie.test("Echo") {|it|
 
 test("a terminal program that never reads has ended at TestRun.terminal; again starts it afresh", async () => {
   const results = await runWren(
-    terminalOf(`class Main {\n  static run() { System.print("done") }\n}\n`),
+    terminalOf(`class Main {\n  static run() { System.print("args: %(Terminal.args)") }\n}\n`),
     String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun, Fake
 Testie.test("Once") {|it|
@@ -2287,10 +2290,11 @@ Testie.test("Once") {|it|
     var term = TestRun.terminal()
     Expect.value(term.ended).toBe(true)
     Expect.value(term.exitCode).toBe(0)
-    Expect.value(term.output).toEqual("done\n")
+    Expect.value(term.output).toEqual("args: []\n")
     Expect.that { term.close() }.toAbortWith("Fake.terminal.close: the program has ended.")
+    // A second program, with the new arguments; its output starts empty.
     Fake.terminal.setArgs(["x"])
-    Expect.value(TestRun.terminal().output).toEqual("done\n")
+    Expect.value(TestRun.terminal().output).toEqual("args: [x]\n")
   }
 }
 `,
@@ -2340,3 +2344,98 @@ test("Help ▸ Testing's terminal example passes on the Terminal App template", 
     ["pass", undefined],
   ]);
 }, 30000);
+
+test("a terminal program: what it set off while waiting fails the delivering call, never hangs", async () => {
+  const results = await runWren(
+    terminalOf(`import "system/sharing" for Sharing
+import "system/mail" for Mail
+class Main {
+  static run() {
+    Sharing.onFileSharingChange {|e| System.print("sharing %(e.value)") }
+    Mail.watch {|change| System.print("mail") }
+    if (Terminal.args.count > 0) Sharing.setFileSharing(false)
+    System.print("got %(Terminal.readLine())")
+  }
+}
+`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+var WAITING = "the program is waiting for input in Terminal.readLine; type a line (or close the input) first"
+Testie.test("Held") {|it|
+  it.should("refuse a settle over its own queued change") {
+    Fake.terminal.setArgs(["self"])
+    var term = TestRun.terminal()
+    Expect.value(term.waiting).toBe(true)
+    Expect.that { Fake.sharing.setFileSharing(true) }.toAbortWith("Fake.sharing.setFileSharing failed: " + WAITING)
+    term.type("go")
+    Expect.value(term.exitCode).toBe(0)
+    // Held back, then delivered once Main.run() ended.
+    Expect.value(term.output.contains("got go\n")).toBe(true)
+    Expect.value(term.output.contains("sharing false\n")).toBe(true)
+    Expect.value(term.output.contains("sharing true\n")).toBe(true)
+  }
+  it.should("refuse a letter while it waits") {
+    var term = TestRun.terminal()
+    Expect.that { Fake.mail.receive({"subject": "Hi"}) }.toAbortWith("Fake.mail.receive failed: " + WAITING)
+    term.type("go")
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.error).toBe(null)
+    Expect.value(term.output).toEqual("got go\nmail\n")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a settle over its own queued change", "pass", undefined],
+    ["refuse a letter while it waits", "pass", undefined],
+  ]);
+}, 30000);
+
+test("a terminal program that fails before reading, is ended by the watchdog, or reads on past the end of input", async () => {
+  const early = await runWren(
+    terminalOf(`class Main {\n  static run() { Fiber.abort("no input file") }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Early") {|it|
+  it.should("have ended with exit code 1") {
+    var term = TestRun.terminal()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("no input file")
+  }
+}
+`,
+  );
+  expect(early.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const spinning = await runWren(
+    terminalOf(`class Main {\n  static run() {\n    while (true) {}\n  }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Spin") {|it|
+  it.should("be ended by the watchdog") {
+    var term = TestRun.terminal()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("Ended: the script was not responding.")
+  }
+}
+`,
+    { timeoutMs: 3000 },
+  );
+  expect(spinning.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const readsOn = await runWren(
+    terminalOf(`class Main {\n  static run() {\n    while (true) Terminal.readLine()\n  }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Loop") {|it|
+  it.should("return from close though the program reads on") {
+    var term = TestRun.terminal()
+    term.close()
+    Expect.value(term.waiting).toBe(false)
+    Expect.value(term.ended).toBe(false)
+  }
+}
+`,
+  );
+  expect(readsOn.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 60000);

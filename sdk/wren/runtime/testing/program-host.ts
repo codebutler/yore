@@ -479,6 +479,10 @@ interface TestControl {
   formId: string | null;
 }
 
+/** A settle or interpret refused because an attached Main.run() is still
+ *  running (`attachTerminal`): what it waits for could only run after. */
+class WaitingForInputError extends Error {}
+
 /** Compile the project, boot every form, run the startup object (or the
  *  form `opts.startup` names). */
 export async function startProgramHost(
@@ -833,6 +837,8 @@ export async function startProgramHost(
     exitCode = error === null ? 0 : 1;
     exitError = error;
     markMainEnded();
+    // No next read will wake them: the ending already has.
+    parkWaiters.length = 0;
   };
   /** The program's waiting Terminal.readLine's answer, while it waits. */
   let readWaiting: ((line: string | null) => void) | null = null;
@@ -843,10 +849,16 @@ export async function startProgramHost(
   /** The program next waits for input, or Main.run() ends. */
   const nextStop = (): Promise<void> =>
     Promise.race([mainEnded, new Promise<void>((resolve) => parkWaiters.push(resolve))]);
-  /** What a program waiting in readLine cannot run (its VM runs one
-   *  interpret at a time, and Main.run() is parked in that one). */
-  const WAITING_FOR_INPUT =
-    "the program is waiting for input in Terminal.readLine; type a line (or close the input) first";
+  /** Why nothing else can run while Main.run() does: its VM runs one
+   *  interpret at a time, and Main.run() is that one (parked in readLine,
+   *  or still computing). What it set off runs once it ends; a settle that
+   *  would wait for that fails now, naming why, instead of hanging. */
+  const notNow = (): WaitingForInputError =>
+    new WaitingForInputError(
+      readWaiting !== null
+        ? "the program is waiting for input in Terminal.readLine; type a line (or close the input) first"
+        : "the program's Main.run() is still running; what it set off runs once it ends",
+    );
   /** Main.run()'s ending, settled once: what its end queued runs, and a
    *  failure there fails the program as Main.run() failing would. */
   let finishing: Promise<void> | null = null;
@@ -892,7 +904,14 @@ export async function startProgramHost(
   let settledErrors = 0;
   /** Settle what was queued, with the program's errors since `before`. */
   const settledFrom = async (before: number) => {
-    const result = await settled();
+    let result: number;
+    try {
+      result = await settled();
+    } catch (e) {
+      // The fake's call fails with why: `<what> failed: the program is …`.
+      if (e instanceof WaitingForInputError) return { result: 2, error: e.message };
+      throw e;
+    }
     if (result === 0) return { result, error: "" };
     const added = vm.errors().slice(before);
     const runtime = added.filter((e) => e.type === 1);
@@ -1072,7 +1091,12 @@ export async function startProgramHost(
       // Attached, a read waits for the line the test types (`input`).
       "wrench.terminalReadLine": attached
         ? async (): Promise<string> => {
-            if (inputClosed || !mainRunning) return "null";
+            if (inputClosed || !mainRunning) {
+              // A read at the end of input is a stop too: close() returns
+              // even when the program reads on.
+              for (const wake of parkWaiters.splice(0)) wake();
+              return "null";
+            }
             const line = await new Promise<string | null>((resolve) => {
               readWaiting = resolve;
               for (const wake of parkWaiters.splice(0)) wake();
@@ -1266,14 +1290,16 @@ export async function startProgramHost(
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
-          blockRun = vm.interpret(
+          // Queued even while Main.run() runs (behind it, as on the
+          // desktop); a settle that would wait for it fails (`notNow`).
+          blockRun = engine.interpret(
             `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
             { library: true },
           );
           runs.push(blockRun);
         },
-        release: (id) =>
-          void vm.interpret(`Callbacks_.release(${id})`, { library: true }).catch(() => 0),
+        // Queued like a block: while Main.run() runs it is freed once it ends.
+        release: (id) => void engine.interpret(`Callbacks_.release(${id})`, { library: true }),
       },
     },
   }).catch((e: unknown) => {
@@ -1282,13 +1308,11 @@ export async function startProgramHost(
   });
   const vm: ProgramVM = {
     id: engine.id,
-    // While Main.run() waits in readLine, another interpret would queue
-    // behind it until the program ends: it fails at once instead, naming why.
-    interpret: (source, options) => {
-      if (readWaiting === null) return engine.interpret(source, options);
-      errors.push({ type: 1, module: "", line: 0, message: WAITING_FOR_INPUT });
-      return Promise.resolve(2);
-    },
+    // While Main.run() runs, an interpret a driver awaits would queue
+    // behind it until the program ends: it is refused at once, naming why
+    // (not one of the program's errors).
+    interpret: (source, options) =>
+      mainRunning ? Promise.reject(notNow()) : engine.interpret(source, options),
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -1735,6 +1759,7 @@ export async function startProgramHost(
     };
     for (;;) {
       while (runs.length) {
+        if (mainRunning) throw notNow();
         const done = await Promise.all(runs.splice(0));
         rc ||= done.find((r) => r !== 0) ?? 0;
         counted();
@@ -1816,7 +1841,7 @@ export async function startProgramHost(
     // Running before its first host call can come back.
     if (attached) mainRunning = true;
     const before = vm.errors().length;
-    const startRun = vm.interpret(
+    const startRun = engine.interpret(
       startSource(startFormId === null ? "main" : { form: startFormId }),
       {
         library: true,

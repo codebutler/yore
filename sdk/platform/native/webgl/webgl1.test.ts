@@ -22,7 +22,7 @@ const DEFAULT_FBO = 7;
 const RESTORED_FBO = 9;
 const GL_CONTEXT_LOST = 0x0507;
 
-function harness(options: { attributes?: Partial<DrawingBufferAttributes> } = {}) {
+function harness(options: { attributes?: Partial<DrawingBufferAttributes>; version?: 1 | 2 } = {}) {
   const calls: Call[] = [];
   const handlers = new Map<string, Handler>();
   const glErrors: number[] = [];
@@ -80,7 +80,7 @@ function harness(options: { attributes?: Partial<DrawingBufferAttributes> } = {}
     commit: () => !lost,
     dispose() {},
   };
-  const gl = createNativeWebGL(buffer, gles);
+  const gl = createNativeWebGL(buffer, gles, options.version);
   return {
     gl,
     buffer,
@@ -938,5 +938,36 @@ describe("marshalling", () => {
     );
     expect(gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH)).toBe(16);
     expect(h.named("glRenderbufferStorage")).toHaveLength(1);
+  });
+});
+
+describe("WebGL2 core subset", () => {
+  test("an ES 3.0 context reports WebGL 2 and has core vertex arrays", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as WebGL2RenderingContext;
+    expect(gl.getParameter(gl.VERSION)).toBe("WebGL 2.0 (OpenGL ES 3.0 ANGLE)");
+    expect(gl.getParameter(gl.SHADING_LANGUAGE_VERSION)).toContain("GLSL ES 3.00");
+    // What WebGL2 made core is no longer an extension.
+    expect(gl.getExtension("OES_vertex_array_object")).toBeNull();
+    expect(gl.getSupportedExtensions()).toEqual(["WEBGL_lose_context"]);
+    h.clear();
+    const vao = gl.createVertexArray();
+    expect(h.named("glGenVertexArrays")).toHaveLength(1);
+    gl.bindVertexArray(vao);
+    expect(h.named("glBindVertexArray")[0].args).toEqual([100]);
+    expect(gl.isVertexArray(vao)).toBe(true);
+    expect(gl.getParameter(gl.VERTEX_ARRAY_BINDING)).toBe(vao);
+    gl.deleteVertexArray(vao);
+    expect(h.named("glDeleteVertexArrays")).toHaveLength(1);
+    expect(gl.getParameter(gl.VERTEX_ARRAY_BINDING)).toBeNull();
+    gl.enable(gl.RASTERIZER_DISCARD);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+  });
+
+  test("a WebGL 1 context has neither", () => {
+    const { gl } = harness();
+    expect((gl as unknown as { createVertexArray?: unknown }).createVertexArray).toBeUndefined();
+    gl.enable(0x8c89);
+    expect(gl.getError()).toBe(gl.INVALID_ENUM);
   });
 });

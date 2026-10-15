@@ -63,3 +63,39 @@ test("a CanvasKit OffscreenCanvas draws arcs, text and other canvases", async ()
   drawn.getContext("2d").drawImage(image, 0, 0);
   expect(inked(drawn)).toBeGreaterThan(0);
 });
+
+test("conic gradients sweep from their start angle", async () => {
+  const { OffscreenCanvas } = await loadKitCanvasRuntime(root);
+  const canvas = new OffscreenCanvas(40, 40) as unknown as Pixels;
+  const context = canvas.getContext("2d");
+  const gradient = context.createConicGradient(0, 20, 20);
+  gradient.addColorStop(0, "red");
+  gradient.addColorStop(1, "blue");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 40, 40);
+  const pixels = canvas.pixels();
+  const at = (x: number, y: number) => (y * 40 + x) * 4;
+  // Just past the start (east, a little clockwise): red; just before it: blue.
+  expect(pixels[at(38, 21)]).toBeGreaterThan(200);
+  expect(pixels[at(38, 18) + 2]).toBeGreaterThan(200);
+});
+
+test("text follows textAlign", async () => {
+  const { OffscreenCanvas } = await loadKitCanvasRuntime(root);
+  const canvas = new OffscreenCanvas(100, 30) as unknown as Pixels;
+  const context = canvas.getContext("2d");
+  context.font = "bold 20px sans-serif";
+  context.fillStyle = "#000";
+  context.textAlign = "right";
+  context.textBaseline = "middle";
+  expect(context.textAlign).toBe("right");
+  context.fillText("88", 100, 15);
+  const pixels = canvas.pixels();
+  let leftmost = 100;
+  for (let y = 0; y < 30; y++)
+    for (let x = 0; x < 100; x++)
+      if (pixels[(y * 100 + x) * 4 + 3]! > 128) leftmost = Math.min(leftmost, x);
+  // Right-aligned at the edge: the ink sits in the right half, not past it.
+  expect(leftmost).toBeGreaterThan(60);
+  expect(leftmost).toBeLessThan(100);
+});

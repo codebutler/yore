@@ -58,6 +58,7 @@ export const openNativeWorkerWebGL: NativeWorkerWebGLModule["openNativeWorkerWeb
         premultipliedAlpha: attributes.premultipliedAlpha ?? true,
         preserveDrawingBuffer: attributes.preserveDrawingBuffer ?? false,
       },
+      es3: surface.version === 2,
     });
   } catch (error) {
     if (attributes.failIfMajorPerformanceCaveat) return null;
@@ -72,10 +73,12 @@ export const openNativeWorkerWebGL: NativeWorkerWebGLModule["openNativeWorkerWeb
       },
     },
   });
-  const gl = createNativeWebGL(buffer);
+  const version = surface.version ?? 1;
+  const gl = createNativeWebGL(buffer, undefined, version);
   setNativeWebGLRestoreHandler(gl, () => setTimeout(restore, 0));
   return {
     gl,
+    version,
     get width() {
       return drawing.width;
     },

@@ -37,10 +37,72 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
     await fetch(new URL("fonts/LiberationSans-Bold.ttf", root))
   ).arrayBuffer();
 
+  // The emulation keeps fonts in one table for every canvas, but a canvas
+  // frees the faces it loaded when it is disposed. So the faces are loaded
+  // once, on a canvas that lives as long as the runtime.
+  const fonts = kit.MakeCanvas(1, 1);
+  fonts.loadFont(fontBytes, { family: "sans-serif", style: "normal", weight: "400" });
+  fonts.loadFont(boldBytes, { family: "sans-serif", style: "normal", weight: "700" });
+
+  // CSS colours (names included) parsed the way the emulation parses a style.
+  const scratch = fonts.getContext("2d")!;
+  const parseColor = (color: string): Float32Array => {
+    scratch.fillStyle = "#000000";
+    scratch.fillStyle = color;
+    return kit.parseColorString(String(scratch.fillStyle));
+  };
+
   const imageOf = (source: unknown): unknown =>
     source && typeof (source as KitSource).kitImage === "function"
       ? (source as KitSource).kitImage()
       : source;
+
+  // CanvasKit's Canvas2D emulation has no conic gradient. Its styles take any
+  // gradient that answers its (vendor-internal) shader protocol: `pe(matrix)`
+  // makes the shader under the current transform, `ie()` frees it and `oe()`
+  // copies the gradient for save().
+  class KitConicGradient {
+    #stops: { offset: number; color: Float32Array }[] = [];
+    #shader: { delete(): void } | null = null;
+    constructor(
+      readonly start: number,
+      readonly x: number,
+      readonly y: number,
+    ) {}
+    addColorStop(offset: number, color: string): void {
+      if (!(offset >= 0 && offset <= 1)) throw new RangeError("offset must be between 0 and 1");
+      this.#stops = [
+        ...this.#stops.filter((stop) => stop.offset !== offset),
+        {
+          offset,
+          color: parseColor(color),
+        },
+      ].sort((a, b) => a.offset - b.offset);
+    }
+    pe(matrix: number[]) {
+      this.ie();
+      const local = kit.Matrix.multiply(matrix, kit.Matrix.rotated(this.start, this.x, this.y));
+      const stops = this.#stops.length ? this.#stops : [{ offset: 0, color: kit.TRANSPARENT }];
+      this.#shader = kit.Shader.MakeSweepGradient(
+        this.x,
+        this.y,
+        stops.map((stop) => stop.color),
+        stops.map((stop) => stop.offset),
+        kit.TileMode.Clamp,
+        local,
+      );
+      return this.#shader;
+    }
+    ie(): void {
+      this.#shader?.delete();
+      this.#shader = null;
+    }
+    oe(): KitConicGradient {
+      const copy = new KitConicGradient(this.start, this.x, this.y);
+      copy.#stops = [...this.#stops];
+      return copy;
+    }
+  }
 
   class KitImageBitmap implements KitSource {
     constructor(
@@ -72,9 +134,48 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
       this.#make();
       // One context object for the canvas's life, as a browser gives; it
       // forwards to the current backing, which a size change replaces.
+      // The emulation draws text left-aligned on the alphabetic baseline
+      // whatever textAlign and textBaseline say; the facade keeps both (with
+      // save/restore) and moves the text itself.
+      let align = "start";
+      let baseline = "alphabetic";
+      const saved: [string, string][] = [];
+      const placed =
+        (draw: "fillText" | "strokeText") =>
+        (text: string, x: number, y: number, ...rest: number[]) => {
+          const context = this.#context;
+          const width = context.measureText(String(text)).width;
+          const size = Number(/([\d.]+)px/.exec(context.font)?.[1] ?? 10);
+          const dx =
+            align === "center" ? -width / 2 : align === "right" || align === "end" ? -width : 0;
+          const dy =
+            baseline === "middle"
+              ? size * 0.35
+              : baseline === "top" || baseline === "hanging"
+                ? size * 0.8
+                : baseline === "bottom" || baseline === "ideographic"
+                  ? -size * 0.2
+                  : 0;
+          context[draw](String(text), x + dx, y + dy, ...rest);
+        };
       this.#facade = new Proxy({} as CanvasRenderingContext2D, {
         get: (_target, name) => {
           if (name === "canvas") return this;
+          if (name === "textAlign") return align;
+          if (name === "textBaseline") return baseline;
+          if (name === "fillText" || name === "strokeText") return placed(name);
+          if (name === "save")
+            return () => {
+              saved.push([align, baseline]);
+              this.#context.save();
+            };
+          if (name === "restore")
+            return () => {
+              [align, baseline] = saved.pop() ?? [align, baseline];
+              this.#context.restore();
+            };
+          if (name === "createConicGradient")
+            return (start: number, x: number, y: number) => new KitConicGradient(start, x, y);
           if (name === "drawImage")
             return (source: unknown, ...rest: number[]) =>
               (this.#context.drawImage as (...args: unknown[]) => void)(imageOf(source), ...rest);
@@ -82,6 +183,14 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
           return typeof value === "function" ? value.bind(this.#context) : value;
         },
         set: (_target, name, value) => {
+          if (name === "textAlign") {
+            align = String(value);
+            return true;
+          }
+          if (name === "textBaseline") {
+            baseline = String(value);
+            return true;
+          }
           (this.#context as unknown as Record<PropertyKey, unknown>)[name] = value;
           return true;
         },
@@ -91,8 +200,6 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
     #make(): void {
       this.#canvas?.dispose();
       this.#canvas = kit.MakeCanvas(this.#width, this.#height);
-      this.#canvas.loadFont(fontBytes, { family: "sans-serif", style: "normal", weight: "400" });
-      this.#canvas.loadFont(boldBytes, { family: "sans-serif", style: "normal", weight: "700" });
       this.#context = this.#canvas.getContext("2d")!;
     }
 

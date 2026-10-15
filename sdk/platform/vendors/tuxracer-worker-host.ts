@@ -8,7 +8,7 @@
 // (an OffscreenCanvas in a browser, the ANGLE bridge on native), the HUD drawn
 // each frame into a second transferred 2D canvas laid over the game, images
 // decoded in the worker, and HTML5 audio elements whose sound the session
-// plays on the desktop's audio graph. The session exchanges only plain values.
+// plays through the desktop's media transport. The session exchanges only plain values.
 
 /* eslint-disable */
 // @ts-nocheck — compatibility adapter for the vendored Tux Racer build.
@@ -25,7 +25,6 @@ export type TuxracerAudioRequest =
       readonly op: "play";
       readonly id: number;
       readonly offset: number;
-      readonly volume: number;
     }
   | { readonly op: "stop"; readonly id: number };
 
@@ -43,6 +42,10 @@ export interface TuxracerHostOptions {
   readonly width: number;
   readonly height: number;
   onAudio(request: TuxracerAudioRequest): void;
+  /** A trace line (the session's debug flag). */
+  log?(text: string): void;
+  /** A frame threw: the game's loop has stopped. */
+  onFatal(message: string): void;
 }
 
 export interface TuxracerWorkerHost {
@@ -96,6 +99,8 @@ export async function installTuxracerWorkerHost(
   let onHudFrame = noop;
   let running = null;
   let stopped = false;
+  let frames = 0;
+  const log = options.log ?? noop;
 
   if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
   if (!self.location)
@@ -173,7 +178,9 @@ export async function installTuxracerWorkerHost(
   }
 
   // Howler: no AudioContext in a worker, so it takes its HTML5 path; these
-  // elements report what the session's decode found and keep their own clock.
+  // elements report what the session's media found and keep their own clock.
+  // Volume is not carried: the desktop's media transport has none, and the
+  // game plays every sound at full volume.
   delete self.AudioContext;
   delete self.webkitAudioContext;
   const audios = new Map();
@@ -233,7 +240,6 @@ export async function installTuxracerWorkerHost(
         op: "play",
         id: this.#id,
         offset: this.#offset,
-        volume: this.muted ? 0 : Math.max(0, Math.min(1, this.volume)),
       });
       const left = ((this.duration || 0) - this.#offset) / this.playbackRate;
       this.#timer = setTimeout(() => this.#finish(), Math.max(0, left * 1000));
@@ -326,7 +332,14 @@ export async function installTuxracerWorkerHost(
     devicePixelRatio: scale,
     innerWidth: cssWidth,
     innerHeight: cssHeight,
-    navigator: self.navigator ?? { userAgent: "" },
+    // Howler sniffs these; Bun's navigator has only some of them.
+    navigator: {
+      userAgent: self.navigator?.userAgent ?? "",
+      appVersion: self.navigator?.appVersion ?? "",
+      vendor: self.navigator?.vendor ?? "",
+      platform: self.navigator?.platform ?? "",
+      language: self.navigator?.language ?? "en-US",
+    },
   }))
     Object.defineProperty(self, name, { value, configurable: true, writable: true });
   if (typeof self.requestAnimationFrame !== "function") {
@@ -338,8 +351,18 @@ export async function installTuxracerWorkerHost(
   self.requestAnimationFrame = (callback) =>
     frame((time) => {
       if (stopped) return;
-      callback(time);
-      drawHud();
+      frames++;
+      if (frames % 120 === 1) log(`frame ${frames} (${game?.width}x${game?.height})`);
+      try {
+        callback(time);
+        drawHud();
+      } catch (error) {
+        // The game schedules its next frame last, so it has stopped: say so
+        // rather than leave a frozen picture.
+        log(`frame ${frames} threw: ${error?.stack ?? error}`);
+        stopped = true;
+        options.onFatal(error instanceof Error ? error.message : String(error));
+      }
     });
 
   function outlined(context, value, x, y, size, stroke) {
@@ -452,6 +475,8 @@ export async function installTuxracerWorkerHost(
         const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
         webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: false });
         if (!webglView) throw new Error("Tux Racer requires a WebGL2 worker surface");
+        // The game reads GL constants off the global constructor.
+        self.WebGL2RenderingContext = webglView.gl.constructor;
         game = surfaceOf(new NativeWorkerWebGLCanvas(webglView));
         watchCanvasCommits(game, () => {
           if (webglView?.commit()) onCommit();

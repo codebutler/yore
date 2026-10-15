@@ -178,6 +178,10 @@ const GLES = {
   glGenVertexArraysOES: [[I, P], V],
   glDeleteVertexArraysOES: [[I, P], V],
   glBindVertexArrayOES: [[U], V],
+  // ES 3.0 core, used by a WebGL2 context.
+  glGenVertexArrays: [[I, P], V],
+  glDeleteVertexArrays: [[I, P], V],
+  glBindVertexArray: [[U], V],
 } as const satisfies Record<string, readonly [readonly FfiType[], FfiType]>;
 
 /** The GLES2 entry points, by C name. Tests pass a fake table. */
@@ -646,6 +650,21 @@ const PARAMETERS: ReadonlyMap<number, ParameterKind> = new Map([
   ...parameters("int4", [C.SCISSOR_BOX, C.VIEWPORT]),
 ]);
 
+const STRINGS_WEBGL2: ReadonlyMap<number, string> = new Map([
+  [0x1f00, "WebKit"],
+  [0x1f01, "WebKit WebGL"],
+  [0x1f02, "WebGL 2.0 (OpenGL ES 3.0 ANGLE)"],
+  [0x8b8c, "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 ANGLE)"],
+]);
+
+/** What WebGL2 makes core: no extension stands for it any more. */
+const WEBGL2_EXTENSIONS: ReadonlyMap<string, string | null> = new Map([
+  ["WEBGL_lose_context", null],
+]);
+
+/** WebGL2's one capability beyond WebGL 1's. */
+const RASTERIZER_DISCARD = 0x8c89;
+
 const STRINGS: ReadonlyMap<number, string> = new Map([
   [C.VENDOR, "WebKit"],
   [C.RENDERER, "WebKit WebGL"],
@@ -1026,6 +1045,9 @@ type TexSubImage2DArgs =
 class NativeWebGLRenderingContext {
   readonly #buffer: NativeDrawingBuffer;
   readonly #gl: GlesSymbols;
+  /** 2: an ES 3.0 context presented as WebGL2's core subset (vertex array
+   *  objects, GLSL ES 3.00); its other WebGL2 entry points are absent. */
+  readonly #version: 1 | 2;
   #generation = new Generation();
   #lost = false;
   /** CONTEXT_LOST_WEBGL still owed to getError for the current loss. */
@@ -1069,9 +1091,10 @@ class NativeWebGLRenderingContext {
   readonly #outSize = new Int32Array(1);
   readonly #outType = new Uint32Array(1);
 
-  constructor(buffer: NativeDrawingBuffer, gl: GlesSymbols) {
+  constructor(buffer: NativeDrawingBuffer, gl: GlesSymbols, version: 1 | 2 = 1) {
     this.#buffer = buffer;
     this.#gl = gl;
+    this.#version = version;
     this.#loseContext = new NativeWebGLLoseContext(
       () => {
         // A second loseContext while lost would be INVALID_OPERATION, which a
@@ -1120,6 +1143,50 @@ class NativeWebGLRenderingContext {
   }
   static setRestoreHandler(gl: NativeWebGLRenderingContext, handler: (() => void) | null): void {
     gl.#restoreHandler = handler;
+  }
+  /** WebGL2's core vertex array objects. */
+  static vertexArrays(gl: NativeWebGLRenderingContext): VertexArrayOps {
+    return gl.#vertexArrayOps(() => !gl.#lost, true);
+  }
+
+  #extensionTable(): ReadonlyMap<string, string | null> {
+    return this.#version === 2 ? WEBGL2_EXTENSIONS : EXTENSIONS;
+  }
+
+  #capability(cap: number): boolean {
+    return CAPABILITIES.has(cap) || (this.#version === 2 && cap === RASTERIZER_DISCARD);
+  }
+
+  #vertexArrayOps(live: () => boolean, core: boolean): VertexArrayOps {
+    const gl = this.#gl;
+    const generate = (n: number, out: Uint32Array) =>
+      core ? gl.glGenVertexArrays(n, out) : gl.glGenVertexArraysOES(n, out);
+    const remove = (n: number, names: Uint32Array) =>
+      core ? gl.glDeleteVertexArrays(n, names) : gl.glDeleteVertexArraysOES(n, names);
+    const bind = (name: number) =>
+      core ? gl.glBindVertexArray(name) : gl.glBindVertexArrayOES(name);
+    return {
+      create: () => {
+        if (!live()) return null;
+        generate(1, this.#u32);
+        return new NativeWebGLVertexArrayObject(this.#generation, this.#u32[0]);
+      },
+      delete: (array) => {
+        if (!array || !live() || array.deleted) return;
+        if (array.generation !== this.#generation) return this.#error(C.INVALID_OPERATION);
+        array.deleted = true;
+        if (this.#vertexArray === array) this.#vertexArray = null;
+        this.#u32[0] = array.glName;
+        remove(1, this.#u32);
+      },
+      is: (array) => this.#isOwned(array) && array !== null && array.bound,
+      bind: (array) => {
+        if (!live() || (array && !this.#usable(array))) return;
+        bind(array ? array.glName : 0);
+        if (array) array.bound = true;
+        this.#vertexArray = array;
+      },
+    };
   }
 
   /** GL state WebGL defines that a surfaceless ANGLE context does not have. */
@@ -1257,18 +1324,19 @@ class NativeWebGLRenderingContext {
   // --- extensions ------------------------------------------------------------
 
   getSupportedExtensions(): string[] | null {
-    return this.#lost ? null : [...EXTENSIONS.keys()];
+    return this.#lost ? null : [...this.#extensionTable().keys()];
   }
 
   getExtension(name: string): Extension | null {
     if (this.#lost) return null;
     const wanted = String(name).toLowerCase();
-    const canonical = [...EXTENSIONS.keys()].find((key) => key.toLowerCase() === wanted);
+    const table = this.#extensionTable();
+    const canonical = [...table.keys()].find((key) => key.toLowerCase() === wanted);
     if (canonical === undefined) return null;
     if (canonical === "WEBGL_lose_context") return this.#loseContext;
     const enabled = this.#extensions.get(canonical);
     if (enabled) return enabled;
-    const glName = EXTENSIONS.get(canonical);
+    const glName = table.get(canonical);
     if (glName) this.#gl.glRequestExtensionANGLE(cString(glName));
     const extension = this.#createExtension(canonical);
     this.#extensions.set(canonical, extension);
@@ -1300,28 +1368,7 @@ class NativeWebGLRenderingContext {
           },
         });
       case "OES_vertex_array_object":
-        return new NativeOesVertexArrayObject({
-          create: () => {
-            if (!live()) return null;
-            this.#gl.glGenVertexArraysOES(1, this.#u32);
-            return new NativeWebGLVertexArrayObject(this.#generation, this.#u32[0]);
-          },
-          delete: (array) => {
-            if (!array || !live() || array.deleted) return;
-            if (array.generation !== this.#generation) return this.#error(C.INVALID_OPERATION);
-            array.deleted = true;
-            if (this.#vertexArray === array) this.#vertexArray = null;
-            this.#u32[0] = array.glName;
-            this.#gl.glDeleteVertexArraysOES(1, this.#u32);
-          },
-          is: (array) => this.#isOwned(array) && array !== null && array.bound,
-          bind: (array) => {
-            if (!live() || (array && !this.#usable(array))) return;
-            this.#gl.glBindVertexArrayOES(array ? array.glName : 0);
-            if (array) array.bound = true;
-            this.#vertexArray = array;
-          },
-        });
+        return new NativeOesVertexArrayObject(this.#vertexArrayOps(live, false));
       case "EXT_blend_minmax":
         return new NativeExtBlendMinmax();
       case "OES_standard_derivatives":
@@ -1337,7 +1384,7 @@ class NativeWebGLRenderingContext {
 
   getParameter(pname: number): ParameterValue {
     if (this.#lost) return null;
-    const text = STRINGS.get(pname);
+    const text = (this.#version === 2 ? STRINGS_WEBGL2 : STRINGS).get(pname);
     if (text !== undefined) return text;
     const gl = this.#gl;
     switch (pname) {
@@ -1374,7 +1421,8 @@ class NativeWebGLRenderingContext {
         if (this.#extensionEnabled("OES_standard_derivatives")) return this.#integer(pname);
         break;
       case VERTEX_ARRAY_BINDING_OES:
-        if (this.#extensionEnabled("OES_vertex_array_object")) return this.#vertexArray;
+        if (this.#version === 2 || this.#extensionEnabled("OES_vertex_array_object"))
+          return this.#vertexArray;
         break;
     }
     switch (PARAMETERS.get(pname)) {
@@ -1411,7 +1459,7 @@ class NativeWebGLRenderingContext {
 
   isEnabled(cap: number): boolean {
     if (this.#lost) return false;
-    if (!CAPABILITIES.has(cap)) {
+    if (!this.#capability(cap)) {
       this.#error(C.INVALID_ENUM);
       return false;
     }
@@ -2472,12 +2520,12 @@ class NativeWebGLRenderingContext {
   }
   disable(cap: number): void {
     if (this.#lost) return;
-    if (!CAPABILITIES.has(cap)) return this.#error(C.INVALID_ENUM);
+    if (!this.#capability(cap)) return this.#error(C.INVALID_ENUM);
     this.#gl.glDisable(cap);
   }
   enable(cap: number): void {
     if (this.#lost) return;
-    if (!CAPABILITIES.has(cap)) return this.#error(C.INVALID_ENUM);
+    if (!this.#capability(cap)) return this.#error(C.INVALID_ENUM);
     this.#gl.glEnable(cap);
   }
   frontFace(mode: number): void {
@@ -2876,6 +2924,32 @@ for (const [name, value] of Object.entries(WEBGL_CONSTANTS)) {
   Object.defineProperty(NativeWebGLRenderingContext, name, property);
 }
 
+/** WebGL2's core subset over an ES 3.0 context: what WebGL 1 has, vertex
+ *  array objects, and GLSL ES 3.00 shaders (ANGLE compiles those). */
+class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
+  readonly #arrays = NativeWebGLRenderingContext.vertexArrays(this);
+  createVertexArray(): WebGLVertexArrayObject | null {
+    return this.#arrays.create();
+  }
+  deleteVertexArray(array: WebGLVertexArrayObject | null): void {
+    this.#arrays.delete(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+  isVertexArray(array: WebGLVertexArrayObject | null): GLboolean {
+    return this.#arrays.is(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+  bindVertexArray(array: WebGLVertexArrayObject | null): void {
+    this.#arrays.bind(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+}
+Object.defineProperty(NativeWebGL2RenderingContext.prototype, "VERTEX_ARRAY_BINDING", {
+  value: 0x85b5,
+  enumerable: true,
+});
+Object.defineProperty(NativeWebGL2RenderingContext.prototype, "RASTERIZER_DISCARD", {
+  value: RASTERIZER_DISCARD,
+  enumerable: true,
+});
+
 function context(gl: object, caller: string): NativeWebGLRenderingContext {
   if (gl instanceof NativeWebGLRenderingContext) return gl;
   throw new TypeError(`${caller}: not a native WebGL context`);
@@ -2884,12 +2958,18 @@ function context(gl: object, caller: string): NativeWebGLRenderingContext {
 // ---------------------------------------------------------------------------
 // Public API
 
-/** A WebGL 1 context over `buffer`, whose ANGLE context must be current. */
+/** A WebGL context over `buffer`, whose ANGLE context must be current:
+ *  WebGL 1, or (`version` 2, over an ES 3.0 context) WebGL2's core subset. */
 export function createNativeWebGL(
   buffer: NativeDrawingBuffer,
   gles?: GlesSymbols,
+  version: 1 | 2 = 1,
 ): WebGLRenderingContext {
-  const gl = new NativeWebGLRenderingContext(buffer, gles ?? openGles(buffer.glesLibrary));
+  const symbols = gles ?? openGles(buffer.glesLibrary);
+  const gl =
+    version === 2
+      ? new NativeWebGL2RenderingContext(buffer, symbols, 2)
+      : new NativeWebGLRenderingContext(buffer, symbols);
   // The class realizes WebGLRenderingContext; its constants are installed on
   // the prototype at run time, which the type system cannot see.
   return gl as object as WebGLRenderingContext;

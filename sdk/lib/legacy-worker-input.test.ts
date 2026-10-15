@@ -115,3 +115,16 @@ test("desktop release reaches a guest after the pointer leaves its canvas", () =
   );
   stop();
 });
+
+test("a press or key going down reports the user's gesture", () => {
+  const h = harness();
+  let gestures = 0;
+  bindLegacyWorkerInput(h.canvas, h.worker, { release: "capture", onGesture: () => gestures++ });
+  h.events.pointer?.({ phase: "move", pointerId: 1, button: 0, clientX: 0, clientY: 0, modifiers });
+  expect(gestures).toBe(0);
+  h.events.pointer?.({ phase: "down", pointerId: 1, button: 0, clientX: 0, clientY: 0, modifiers });
+  const key = { key: "a", code: "KeyA", keyCode: 65, location: 0, repeat: false, ...modifiers };
+  h.events.key?.({ kind: "down", ...key });
+  h.events.key?.({ kind: "up", ...key });
+  expect(gestures).toBe(2);
+});

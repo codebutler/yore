@@ -42,7 +42,7 @@ export function createNativeWorkerSurfaces(options: {
   return {
     open(width, height, context) {
       if (disposed) throw new Error("Native worker surfaces are disposed");
-      if (context !== "webgl")
+      if (context !== "webgl" && context !== "webgl2")
         throw new Error("Native worker surfaces cannot provide an OffscreenCanvas");
       const surface = s.yw_surface_open(width, height);
       if (!surface) throw failure();
@@ -62,6 +62,7 @@ export function createNativeWorkerSurfaces(options: {
         library: options.library,
         angleDirectory: options.angleDirectory,
         module: REALIZATION,
+        version: context === "webgl2" ? 2 : 1,
       });
       let open = true;
       const close = () => {

@@ -1,7 +1,7 @@
 // A Tux Racer session on a retained Canvas: the vendored game runs in its own
 // module worker, renders WebGL2 into the transferred canvas and draws its HUD
 // into a second, transparent canvas over it; its sounds play on the desktop's
-// audio graph. The same session runs on every renderer and host;
+// audio. The same session runs on every renderer and host;
 // EngineSurface("tuxracer") is its one user.
 import type { Canvas } from "../gui/toolkit.ts";
 import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../gui/canvas-surface.ts";
@@ -9,17 +9,21 @@ import { environmentOf } from "../gui/environment.ts";
 import { postCanvasToWorker } from "./engine-worker.ts";
 import { bindLegacyWorkerInput } from "./legacy-worker-input.ts";
 import { readLocalStorage } from "../platform/storage.ts";
-import { decodeEncodedSound, type EncodedSound, type SoundPlayback } from "../platform/audio.ts";
+import { createAudioMedia, type AudioMedia } from "../platform/media.ts";
+import { primeAudioForGesture } from "../platform/audio.ts";
 import type {
   TuxracerAudioReply,
   TuxracerAudioRequest,
 } from "../platform/vendors/tuxracer-worker-host.ts";
 
-// localStorage["yore.tuxracer.audioDebug"]="1" traces every sound request.
+// localStorage["yore.tuxracer.audioDebug"]="1" traces every sound request;
+// "yore.tuxracer.debug" traces the worker: frames drawn and committed, HUD
+// frames, and errors inside the game's frame callbacks.
 const dbg = (...args: unknown[]) => {
   if (readLocalStorage("yore.tuxracer.audioDebug") === "1")
     console.debug("[tuxracer-audio]", ...args);
 };
+const workerDebug = () => readLocalStorage("yore.tuxracer.debug") === "1";
 
 /** A running Tux Racer. */
 export interface TuxracerSession {
@@ -57,52 +61,43 @@ export async function startTuxracer(
   });
   const base = new URL("../../", import.meta.url).href;
 
-  // Sounds: each decoded once by URL, each element's playback its own.
-  const decoded = new Map<string, Promise<EncodedSound>>();
-  const sounds = new Map<number, Promise<EncodedSound>>();
-  const playing = new Map<number, SoundPlayback>();
-  const stopSound = (id: number) => {
-    playing.get(id)?.stop();
-    playing.delete(id);
+  // Sounds: one desktop media transport per worker audio element. Sources are
+  // site paths, which every host's media realization reads.
+  const media = new Map<number, AudioMedia>();
+  const reply = (value: TuxracerAudioReply) => {
+    if (!disposed) worker.postMessage({ type: "audio", reply: value });
   };
   const audio = (request: TuxracerAudioRequest) => {
     dbg(request.op, request.id, request.op === "load" ? request.url : "");
     if (request.op === "load") {
-      let sound = decoded.get(request.url);
-      if (!sound) {
-        sound = (async () => {
-          const response = await fetch(request.url);
-          if (!response.ok) throw new Error(`${response.status}`);
-          return decodeEncodedSound(new Uint8Array(await response.arrayBuffer()));
-        })();
-        decoded.set(request.url, sound);
-      }
-      sounds.set(request.id, sound);
-      const reply = (value: TuxracerAudioReply) => {
-        if (!disposed) worker.postMessage({ type: "audio", reply: value });
-      };
-      sound.then(
-        (value) => {
-          dbg("loaded", request.id, value.duration);
-          reply({ id: request.id, duration: value.duration });
-        },
-        (error: unknown) => {
-          dbg("failed", request.id, error);
-          reply({ id: request.id, error: String(error) });
-        },
-      );
-    } else if (request.op === "play") {
-      stopSound(request.id);
-      void sounds.get(request.id)?.then((sound) => {
-        if (disposed) return;
-        stopSound(request.id);
-        playing.set(request.id, sound.play({ offset: request.offset, volume: request.volume }));
+      if (!request.url.startsWith(base)) return reply({ id: request.id, error: "not a site file" });
+      media.get(request.id)?.dispose();
+      const sound = createAudioMedia();
+      media.set(request.id, sound);
+      sound.onLoadedMetadata(() => {
+        dbg("loaded", request.id, sound.duration);
+        reply({ id: request.id, duration: sound.duration });
       });
-    } else stopSound(request.id);
+      sound.onError((error) => {
+        dbg("failed", request.id, error);
+        reply({ id: request.id, error: String(error) });
+      });
+      sound.source(request.url.slice(base.length));
+    } else if (request.op === "play") {
+      const sound = media.get(request.id);
+      if (!sound) return;
+      sound.seek(request.offset);
+      sound.play().catch((error: unknown) => dbg("play failed", request.id, error));
+    } else media.get(request.id)?.pause();
   };
 
   let disposed = false;
-  const stopInput = bindLegacyWorkerInput(canvas, worker, { release: "capture" });
+  // The game's sounds start from its worker, outside any gesture: let the
+  // desktop's audio play from the first press or key in the game.
+  const stopInput = bindLegacyWorkerInput(canvas, worker, {
+    release: "capture",
+    onGesture: () => void primeAudioForGesture(),
+  });
   canvas.onResize((sample) => {
     if (!disposed && sample.id === canvas.id)
       worker.postMessage({
@@ -127,7 +122,7 @@ export async function startTuxracer(
       signal.removeEventListener("abort", abort);
       readyReject(new Error("Tux Racer session closed"));
       stopInput();
-      for (const id of playing.keys()) stopSound(id);
+      for (const sound of media.values()) void sound.dispose();
       await new Promise<void>((resolve) => {
         const deadline = setTimeout(resolve, 300);
         quitResolve = () => {
@@ -162,6 +157,9 @@ export async function startTuxracer(
       case "fatal":
         fail(data.text);
         break;
+      case "log":
+        console.debug("[tuxracer]", data.text);
+        break;
     }
   };
   worker.onerror = (event) => {
@@ -176,7 +174,15 @@ export async function startTuxracer(
     postCanvasToWorker(
       worker,
       transfer,
-      { type: "boot", base, width, height, scale, displayPaced: transfer.displayPaced },
+      {
+        type: "boot",
+        base,
+        width,
+        height,
+        scale,
+        displayPaced: transfer.displayPaced,
+        debug: workerDebug(),
+      },
       [],
       { hud: hudTransfer },
     );

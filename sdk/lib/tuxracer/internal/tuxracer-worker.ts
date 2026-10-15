@@ -16,25 +16,33 @@ interface Boot {
   readonly height: number;
   readonly scale: number;
   readonly displayPaced?: boolean;
+  /** Trace the pipeline (yore.tuxracer.debug). */
+  readonly debug?: boolean;
 }
 
 let host: TuxracerWorkerHost | undefined;
 let stopped = false;
 
 async function boot(message: Boot): Promise<void> {
+  const log = message.debug ? (text: string) => self.postMessage({ type: "log", text }) : () => {};
   host = await installTuxracerWorkerHost({
+    log,
     root: message.base,
     scale: message.scale,
     width: message.width,
     height: message.height,
     onAudio: (request) => self.postMessage({ type: "audio", request }),
+    onFatal: (text) => self.postMessage({ type: "fatal", text }),
   });
   if (stopped) return;
   let publishGame: (() => void) | null = null;
   let publishHud: (() => void) | null = null;
   let painted = false;
+  let commits = 0;
+  let hudFrames = 0;
   const game = await host.gameCanvas(message.canvas, () => {
     if (stopped) return;
+    if (++commits % 120 === 1) log(`game commit ${commits}`);
     publishGame?.();
     if (message.displayPaced) self.postMessage({ type: "frame", layer: "game" });
     if (!painted) {
@@ -45,11 +53,14 @@ async function boot(message: Boot): Promise<void> {
   publishGame = workerFramePublisher(message, "canvas", game);
   const hud = host.hudCanvas(message.hud, () => {
     if (stopped) return;
+    if (++hudFrames % 30 === 1) log(`hud frame ${hudFrames}`);
     publishHud?.();
     if (message.displayPaced) self.postMessage({ type: "frame", layer: "hud" });
   });
   publishHud = workerFramePublisher(message, "hud", hud);
+  log(`canvases bound (game ${publishGame ? "published" : "direct"})`);
   await host.start();
+  log("game started");
   self.postMessage({ type: "ready" });
 }
 

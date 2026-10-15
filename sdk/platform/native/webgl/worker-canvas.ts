@@ -49,6 +49,7 @@ export class NativeWorkerWebGLCanvas extends EventTarget {
   }
 
   getContext(kind: string): WebGLRenderingContext | null {
+    if (this.view.version === 2) return kind === "webgl2" ? this.view.gl : null;
     return kind === "webgl" || kind === "experimental-webgl" ? this.view.gl : null;
   }
 

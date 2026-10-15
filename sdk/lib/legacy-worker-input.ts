@@ -67,6 +67,9 @@ export interface LegacyWorkerInputOptions {
   readonly release: "capture" | "desktop";
   readonly clickDetail?: boolean;
   readonly wheelDeltaMode?: boolean;
+  /** A press or key went down: still inside the user's gesture, the moment
+   *  a guest whose sound starts later can be allowed to play it. */
+  readonly onGesture?: () => void;
   readonly onDesktopPointer?: (
     handler: (event: DesktopPointer) => void,
     signal: AbortSignal,
@@ -159,6 +162,7 @@ export function bindLegacyWorkerInput(
     if (!active) return;
     const detail = point.detail ?? 1;
     if (point.phase === "down") {
+      options.onGesture?.();
       canvas.focus();
       if (options.release === "capture") canvas.capturePointer(point.pointerId);
       if (point.button < 3) buttons[point.button] = true;
@@ -217,8 +221,10 @@ export function bindLegacyWorkerInput(
   });
   canvas.onKeyStroke((key) => {
     if (!active) return;
-    if (key.kind === "down") keys.set(key.code, key);
-    else keys.delete(key.code);
+    if (key.kind === "down") {
+      options.onGesture?.();
+      keys.set(key.code, key);
+    } else keys.delete(key.code);
     sendKey(key, key.kind === "down" ? "keydown" : "keyup");
     // The guest owns the keyboard while it has focus: F-keys, Escape and
     // plain chords are its controls, not desktop shortcuts. The platform

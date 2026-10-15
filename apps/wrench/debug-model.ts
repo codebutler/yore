@@ -102,6 +102,11 @@ export function stackRows(pause: RunPause, unitName: (unit: string) => string): 
     }
     rows.push({ id: `f${frame.index}`, label: frameLabel(frame, unitName), frame: frame.index });
   }
+  // Under Debug Test, a stop in the program: the test waiting on it is the
+  // last row. Its frames are not available while it waits inside a driver
+  // call, so the row cannot be selected.
+  if (pause.waiting !== undefined)
+    rows.push({ id: "waiting", label: `${pause.waiting} (waiting on the program)`, frame: null });
   return rows;
 }
 

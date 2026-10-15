@@ -1688,13 +1688,27 @@ A snapshot test compares a picture with one the project keeps:
 ### Debugging tests
 
 **Debug** (on a ▶'s menu or a Tests row's) runs that test under the
-debugger. A breakpoint in the test file stops there, in break mode as in
-Debugging: Locals, Call Stack and Watches show it, and the steps work.
-A failing check stops too, asking End, Debug or Continue first. The forms'
-and modules' own code runs without the debugger, so breakpoints there do not
-stop a test — step over the driver call that runs them and read the result.
+debugger, and the program it drives too. A breakpoint in the test file
+stops there, in break mode as in Debugging: Locals, Call Stack and Watches
+show it, and the steps work. A failing check stops too, asking End, Debug or
+Continue first.
+
+A breakpoint in a form's or module's code stops when the test makes it run —
+a `form.click("go")` that reaches `go_Click`, a `Fake.clock.advance` that
+fires a timer. So does an error in that code, with the same End, Debug or
+Continue sheet as a Run's; after Continue the driver call fails the test
+without stopping again. Locals and Watches read the program then, and the
+Call Stack shows the program's frames with one last row for the test
+waiting on it (`ScoreTest: A › one (waiting on the program)`). That row
+cannot be selected: while the test waits inside a driver call its own
+frames and variables are not available. Step Over, Into and Out work within
+the program's code; a step past the end of a handler lets the test go on to
+its next stop, and stepping from a test line into the form code it runs is
+not available yet (set a breakpoint there instead). **Break** stops the test
+at its next line, not the program.
+
 Run To Cursor and Set Next Statement are not available while a test is
-being debugged (Output says so). The time limit waits while the test is
+being debugged (Output says so). The time limits wait while anything is
 stopped, and **End** ends it.
 
 A window debugs one thing at a time: Debug is not available while the

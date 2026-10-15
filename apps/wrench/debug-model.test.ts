@@ -80,6 +80,16 @@ test("the call stack collapses library frames and names each frame", () => {
   expect(firstUserFrame(PAUSE)).toBe(2);
 });
 
+test("under Debug Test, a stop in the program ends with the waiting test, a row that selects nothing", () => {
+  const rows = stackRows({ ...PAUSE, waiting: "ScoreTest: A › one" }, (u) => names[u]!);
+  expect(rows.at(-1)).toEqual({
+    id: "waiting",
+    label: "ScoreTest: A › one (waiting on the program)",
+    frame: null,
+  });
+  expect(rows.length).toBe(4);
+});
+
 test("a frame in an imported project is a row of its own, but not where a stop shows", () => {
   const imported = {
     path: "/Home/Lib/Contacts.wrench",

@@ -2328,3 +2328,15 @@ Testie.test("Left") {|it|
     ["pass", undefined],
   ]);
 }, 30000);
+
+test("Help ▸ Testing's terminal example passes on the Terminal App template", async () => {
+  const help = readFileSync(new URL("../../../../apps/wrench/help.md", import.meta.url), "utf8");
+  const section = help.slice(help.indexOf("### Testing a terminal program"));
+  const fence = /```wren\n([\s\S]*?)```/.exec(section)![1]!;
+  const results = await runWren(terminalProject(), fence);
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+    ["pass", undefined],
+    ["pass", undefined],
+    ["pass", undefined],
+  ]);
+}, 30000);

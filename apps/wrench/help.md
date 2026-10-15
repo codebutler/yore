@@ -1573,6 +1573,9 @@ In a test the program talks to a fake desktop, made fresh for every test.
   three run the program's `Sharing.onFileSharingChange` /
   `onSharedFoldersChange` blocks before the call returns. Your desktop's
   real sharing is never touched.
+- **`Fake.terminal`** — the terminal of a terminal program: its arguments
+  (`setArgs([…])` before it starts, `args`), the lines typed into it and
+  everything it wrote. See *Testing a terminal program* below.
 - **Random numbers are not faked.** `Random.new()` seeds itself from the
   real clock. For a test to repeat, let the program take a `Random` and give
   it one with a seed: the same seed makes the same numbers every run.
@@ -1674,6 +1677,59 @@ Testie.test("Lounge") {|it|
     linus.map("board").set("4", "X")
     FakeNet.sessions.sync()
     Expect.value(form["cell4"].text).toEqual("X")
+  }
+}
+```
+
+### Testing a terminal program
+
+A terminal project (Project Properties ▸ App ▸ Type: Terminal) shows no
+form, so `TestRun.start()` refuses it. **`TestRun.terminal()`** starts its
+`Main.run()` instead, runs it until it asks for a line
+(`Terminal.readLine`) or ends, and answers its terminal, which is also
+`Fake.terminal`. Calling it again in the same test answers the same
+program while it runs; once it has ended, it starts it again.
+
+- **`setArgs(["a", "b"])`**, before the program starts, sets what
+  `Terminal.args` reads; `args` reads it back. Each test starts with none.
+- **`type(line)`** answers the waiting `readLine` with the line, then waits
+  until the program asks for the next one or ends. **`close()`** ends the
+  input: that `readLine`, and every one after it, answers `null`. Typing
+  into a program that has not started, or has ended, fails the test.
+- **`output`** is everything the program wrote — `Terminal.write` and
+  `System.print` alike — in order, from the start of this run.
+- **`waiting`** is whether it is waiting for a line, **`ended`** whether
+  `Main.run()` has finished, and **`exitCode`** how: `0` when it returned,
+  `1` when it failed, `null` while it runs. A program that fails ends with
+  its message in **`error`**; that does not fail the test by itself, so
+  check `exitCode`.
+
+While the program waits for a line it runs nothing else, as on the
+desktop: a timer due then (`Fake.clock.advance`), a letter or a network
+message fails, saying the program is waiting for input. Type a line
+first.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+
+Testie.test("Greeter") {|it|
+  it.should("ask for a name and greet it") {
+    var terminal = TestRun.terminal()
+    Expect.value(terminal.output).toEqual("Your name? ")
+    terminal.type("Ada")
+    Expect.value(terminal.output).toEqual("Your name? Hello, Ada!\n")
+    Expect.value(terminal.exitCode).toEqual(0)
+  }
+  it.should("greet the world when no name is given") {
+    var terminal = TestRun.terminal()
+    terminal.close()
+    Expect.value(terminal.output.endsWith("Hello, world!\n")).toBe(true)
+  }
+  it.should("read its arguments") {
+    Fake.terminal.setArgs(["--loud"])
+    var terminal = TestRun.terminal()
+    Expect.value(terminal.ended).toBe(false)
   }
 }
 ```

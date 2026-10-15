@@ -1,0 +1,28 @@
+apps/wrench/help.md
+  s_6a0096c796d23b::t_6da3fd1ef042ea 1484-1487
+sdk/system/testing.ts
+  s_6a0096c796d23b::t_6da3fd1ef042ea 314-316,330
+sdk/wren/runtime/testing/form-driver.ts
+  s_6a0096c796d23b::t_6da3fd1ef042ea 158-160,163,208,210-211,214-217
+sdk/wren/runtime/testing/form-driver.test.ts
+  s_6a0096c796d23b::t_6da3fd1ef042ea 110-122
+  s_6a0096c796d23b::t_19edb455d7090e 104
+sdk/wren/generated/system/testing/TestForm.ts
+  s_6a0096c796d23b::t_fa123d8f568fc3 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9fd273aefa5f129c06b751cf062602a89545fc7",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

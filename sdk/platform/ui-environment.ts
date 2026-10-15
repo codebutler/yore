@@ -39,6 +39,7 @@ export interface UiEnvironmentServices {
     rasterizeSvg?(
       bytes: Uint8Array,
       signal?: AbortSignal,
+      size?: "intrinsic",
     ): Promise<{
       width: number;
       height: number;

@@ -109,10 +109,10 @@ assert.equal(vnet.isEnabled(), true);
 calls.length = 0;
 failRoute = failServices = true;
 await assert.rejects(vnet.disable({ persist: false }), error => {
-  assert.deepEqual(error.errors.map(e => e.message), ["route failed", "route failed", "services failed"]);
+  assert.deepEqual(error.errors.map(e => e.message), ["route failed", "route failed", "route failed", "services failed"]);
   return true;
 });
-assert.deepEqual(calls, ["tun", "overlay", "route", "route", "services", "stack"]);
+assert.deepEqual(calls, ["tun", "overlay", "route", "route", "route", "services", "stack"]);
 assert.equal(disposed, 3);
 assert.equal(vnet.isEnabled(), false);
 assert.equal(prefs.get("yore.vnet.enabled"), "1");

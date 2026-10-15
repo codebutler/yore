@@ -3,6 +3,7 @@ title: "One VM at a time in the Wren console"
 date: 2026-10-15T03:04:58Z
 author: "Codex with Eric"
 session: "codex://thread/01a13d72-799d-7593-95ad-6993e9d15f65"
+pr: https://github.com/codebutler/pc/pull/1726
 tags: [buzz, wren, console, toolkit]
 summary: >
   Buzz's Wren console now puts the VM list, an inspector tree, and the selected

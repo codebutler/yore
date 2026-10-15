@@ -50,6 +50,7 @@ function fixture(multipleChecked = false, direct = false, scope?: SemanticGroupS
   const inputs: WidgetHostInputSink = {
     groupNamespace: "skia-radio-test",
     event: () => ignored,
+    cancelPointerGestures: () => {},
     observeFocus: () => {},
     resolveFocus: () => {},
     key: () => ({ handled: false, response: ignored, nativeDefault: "allow" }),

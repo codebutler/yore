@@ -88,6 +88,24 @@ export function createRichDocument(
   options: RichDocumentOptions,
 ): RichDocumentState {
   const parsed = parseRichHtml(source, options.policy);
+  return createRichDocumentFromAdmitted(parsed, source, options);
+}
+
+/** A decoded tree enters the same document baseline without an HTML parser
+ * round trip that could repair or move structural nodes. */
+export function createRichDocumentFromTree(
+  root: RichHtmlNode,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const admitted = admitRichHtmlTree(root, options.policy);
+  return createRichDocumentFromAdmitted(admitted, admitted.html, options);
+}
+
+function createRichDocumentFromAdmitted(
+  parsed: ReturnType<typeof parseRichHtml>,
+  source: string,
+  options: RichDocumentOptions,
+): RichDocumentState {
   const caret = initialRichCaret(parsed.root, options.offsets);
   return Object.freeze({
     revision: 0,

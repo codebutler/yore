@@ -242,6 +242,8 @@ export type RichTextAction =
   | { readonly type: "set-html"; readonly html: string }
   /** Admit and present a document, returning its confirmed persisted HTML. */
   | { readonly type: "load-html"; readonly html: string }
+  /** Admit a structural document directly, without reparsing its HTML projection. */
+  | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "receive-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }

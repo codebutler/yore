@@ -9,6 +9,7 @@ import type { EditingSessionId } from "../../gui/internal/editing-session-contra
 import type {
   RichTextFormatCommand,
   RichTextTreePresentation,
+  RichTextTreeNode,
   RichTextTreeSelection,
 } from "./rich-text-contract.ts";
 
@@ -39,6 +40,7 @@ export interface RichEditingHost {
   readonly presented: RichWorkerSnapshot | null;
   open(source: string): Promise<RichWorkerSnapshot>;
   load(source: string): Promise<RichWorkerSnapshot>;
+  loadTree(root: RichTextTreeNode): Promise<RichWorkerSnapshot>;
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;

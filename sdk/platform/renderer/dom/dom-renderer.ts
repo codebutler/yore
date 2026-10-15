@@ -3564,6 +3564,11 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.loadHtml(action.html) },
       };
+    case "load-tree":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.loadTree(action.root) },
+      };
     case "history-action":
       return {
         type: "rich-text",

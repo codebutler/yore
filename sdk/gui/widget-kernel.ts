@@ -4745,6 +4745,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         assertActive();
         return controller.load(source);
       },
+      loadTree: async (root) => {
+        assertActive();
+        return controller.loadTree(root);
+      },
       input: async (command) => {
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;

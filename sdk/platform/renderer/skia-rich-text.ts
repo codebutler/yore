@@ -1177,6 +1177,14 @@ export class SkiaRichText {
             return snapshot.current.source;
           }),
         };
+      case "load-tree":
+        return {
+          type: "string-task",
+          value: this.#owner.loadTree(action.root).then((snapshot) => {
+            this.#check();
+            return snapshot.current.source;
+          }),
+        };
       case "receive-html": {
         const current = this.#presented();
         return {

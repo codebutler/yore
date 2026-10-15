@@ -91,6 +91,7 @@ export type RichEditingCommand =
   | { readonly type: "format-block"; readonly tag: RichParagraphTag }
   | { readonly type: "receive-document"; readonly source: string }
   | { readonly type: "load-document"; readonly source: string }
+  | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "read-selection-fragment" }
   | { readonly type: "cut-selection" }
   | { readonly type: "paste"; readonly content: ReplaceCommand["content"] }

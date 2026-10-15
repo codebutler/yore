@@ -240,6 +240,28 @@ test("document loading waits for admission and preserves failure identity", asyn
   expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
 });
 
+test("tree loading routes the structural document and awaits its HTML baseline", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  const root = Object.freeze({
+    nodeType: 11,
+    namespace: null,
+    attributes: Object.freeze({}),
+    childNodes: Object.freeze([]),
+  });
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.resolve("<p>admitted</p>") },
+  });
+  expect(await editor.loadTree(root)).toBe("<p>admitted</p>");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "load-tree", root },
+  });
+});
+
 test("editability can be configured before the editor is mounted", () => {
   const editor = new RichTextEditor("word-processor");
   editor.setEditable(false);

@@ -1,0 +1,35 @@
+sdk/platform/renderer/skia-text.ts
+  s_e94526f07ce98a::t_80ee9ec12dd269 105-114
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_e94526f07ce98a::t_283b41e52270dd 8,32-34
+  s_e94526f07ce98a::t_a7a2956b96add4 124-146,278-283
+  s_e94526f07ce98a::t_f98b30f542e187 35
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_e94526f07ce98a::t_ae64f332d78575 84-103
+fonts/CORE-RENDERER-SOURCE.md
+  s_e94526f07ce98a::t_4eb43e51a1cf77 199-214
+fonts/NotoSansCJK-SOURCE.md
+  s_e94526f07ce98a::t_68b0a12591fc2c 1-19
+sdk/platform/renderer/native-font-collection.ts
+  s_e94526f07ce98a::t_b8326c19adf969 114-131
+sdk/platform/renderer/skia-paragraph.ts
+  s_e94526f07ce98a::t_01d54a202d501a 913-927
+fonts/licenses/NotoSansCJK-OFL.txt
+  s_e94526f07ce98a::t_17b67d3f85007a 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca261b8af93532437e765f13b829ff59a31c1fb0",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

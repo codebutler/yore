@@ -1,0 +1,49 @@
+sdk/platform/renderer/scene-layout.ts
+  s_443a35786de80d::t_d62c86e12ec436 1175-1198
+  s_443a35786de80d::t_1c515979faa2f2 681-689,691-692,694
+  s_443a35786de80d::t_b47c7378ab5847 352-369
+sdk/platform/renderer/scene-layout.test.ts
+  s_443a35786de80d::t_2e21a105aea485 7,37-66
+  s_0cf5f5584533b9::t_9a2d001d9181d2 67
+sdk/platform/renderer/skia-painter.ts
+  s_443a35786de80d::t_d2237f3983016e 1309-1313
+apps/buzz/im-window-view.ts
+  s_443a35786de80d::t_682c37bf46e197 24,57-58,63,75,78,143
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_443a35786de80d::t_464ebf1e2ecb86 15,169-170,172-179
+  s_443a35786de80d::t_831cf8150dca06 171
+  s_443a35786de80d::t_163e98971af97d 180-195
+apps/buzz/chat-room-view.ts
+  s_443a35786de80d::t_9f3f4caef85ce2 30-35,127-133,138,150,152,157,159-161,164,201-202,223
+blog/2026-10-15-buzz-lines-in-two-renderers.md
+  s_443a35786de80d::t_f02043990deab4 1-36
+apps/buzz/buzz-window.ts
+  s_443a35786de80d::t_7511e1da2fa398 130-132
+  s_443a35786de80d::t_163e98971af97d 124-127,133
+  s_443a35786de80d::t_263d1b25adfa5d 128-129,134
+  s_443a35786de80d::t_fead66ccb8af33 119-123,135-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "abf29d3b39546983964c30ac3f51727a63acc676",
+  "prompts": {},
+  "sessions": {
+    "s_0cf5f5584533b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f82-da6c-72d3-81da-1ceb32eff628",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_443a35786de80d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f99-3426-70e3-9d4f-c4a94d1f2050",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

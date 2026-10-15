@@ -1,0 +1,65 @@
+sdk/platform/renderer/types.ts
+  s_e94526f07ce98a::t_d1f2f501382523 1627
+apps/brush/brush-window.ts
+  s_e94526f07ce98a::t_ffe1d0e26d1f80 137-138
+  s_e94526f07ce98a::t_bc72a25a0d23cf 30,153,181,374,378,382,387,418,423-424,446-447
+  s_e94526f07ce98a::t_2dbf91e84a6b68 448-451,762-764,901
+sdk/system/documents/internal/doc-export.test.ts
+  s_e94526f07ce98a::t_3c04acf38f5c67 18-29
+sdk/platform/renderer/skia-renderer.ts
+  s_e94526f07ce98a::t_d1f2f501382523 2674,2676,2682,2684
+apps/brush/index.ts
+  s_e94526f07ce98a::t_ffe1d0e26d1f80 129
+sdk/system/files/internal/vfs-instance.test.ts
+  s_e94526f07ce98a::t_00a08fc440e15c 306-334
+apps/cam/cam-window.ts
+  s_e94526f07ce98a::t_3e427d4cd1c33e 10,202-203
+  s_e94526f07ce98a::t_362c61316395df 204-209
+sdk/system/documents/internal/doc-export-record.ts
+  s_e94526f07ce98a::t_3c04acf38f5c67 14-24
+  s_e94526f07ce98a::t_bb28faa77c78bc 25-30
+apps/brush/strokes.ts
+  s_e94526f07ce98a::t_bc72a25a0d23cf 69
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_e94526f07ce98a::t_d1f2f501382523 206-207,216
+apps/brush/brush-window-skia.test.ts
+  s_e94526f07ce98a::t_42374523906cae 207,210-211,227,230-231,235
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_e94526f07ce98a::t_d1f2f501382523 116,123,152
+apps/brush/strokes.test.ts
+  s_e94526f07ce98a::t_9126041b765b8a 116
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_e94526f07ce98a::t_a06872f61943e5 175,177-178
+apps/burst/burst-window.ts
+  s_e94526f07ce98a::t_3e427d4cd1c33e 468,473-474
+  s_e94526f07ce98a::t_3eafcc0e944556 475-480
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_e94526f07ce98a::t_a06872f61943e5 81,131,385,475-479
+sdk/system/files/internal/vfs-instance.ts
+  s_e94526f07ce98a::t_f2a99f9561c00f 276-285
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_e94526f07ce98a::t_d1f2f501382523 125,146,160
+  s_e94526f07ce98a::t_d2973f1e3cfbdd 161-164,174,176,194-200
+docs/wren/SIGNATURES.md
+  s_e94526f07ce98a::t_0651a185ed51c4 5215-5216
+docs/wren/declarations/gui/vector.wren
+  s_e94526f07ce98a::t_7653fd85d15d9e 56-58,60-62
+sdk/wren/generated/gui/vector/VectorCanvas.ts
+  s_e94526f07ce98a::t_f8ae62be7a0537 167-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77c66638da964533ba6932785f3019896a5ba2aa",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

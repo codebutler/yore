@@ -326,6 +326,7 @@ function mechanicalFixture() {
   const inputs: WidgetHostInputSink = {
     groupNamespace: "skia-slider-mechanical",
     event: unexpectedInput,
+    cancelPointerGestures: unexpectedInput,
     observeFocus: unexpectedInput,
     resolveFocus: unexpectedInput,
     key: unexpectedInput,

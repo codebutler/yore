@@ -2373,6 +2373,10 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;
+  /** The host ended a pointer's stream without reporting a final sample
+   *  (focus loss, a cancelled desktop input session). Shared gestures on it,
+   *  such as a drag, end with "cancel". `null` ends every pointer's. */
+  cancelPointerGestures(pointerId: number | null): void;
   /** Tests a current physical retained path before a host performs a user
    * interaction default. `targetWidgets` is nearest target first. */
   userInteractionEligible(ownerId: WidgetId, targetWidgets: readonly WidgetId[]): boolean;

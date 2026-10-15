@@ -20332,6 +20332,13 @@ var Seat = class _Seat {
     desktopSurface.surface.resource.addDestroyListener(this.focusSurfaceDestroyListener);
     this.focusedSurface.gainFocus();
   }
+  forgetDesktopSurface(desktopSurface) {
+    if (this.focusedSurface !== desktopSurface) {
+      return;
+    }
+    desktopSurface.surface.resource.removeDestroyListener(this.focusSurfaceDestroyListener);
+    this.focusedSurface = void 0;
+  }
   activateNextFocus() {
     const nextFocusView = this.session.renderer.topLevelViews.reverse().find((toplevelView) => toplevelView.surface !== this.focusedSurface?.surface);
     this.focusedSurface = void 0;
@@ -20870,6 +20877,12 @@ var XdgToplevel = class _XdgToplevel {
       this.xdgSurface.surface.unmap();
       this.xdgSurface.configureIdle?.();
       this.xdgSurface.configureList = [];
+      // The seat tracks keyboard focus by the wl_surface's destruction, but a
+      // client may destroy only the role (sommelier does when an X window
+      // unmaps) and keep the wl_surface. Forget the dead toplevel here, or the
+      // next focus change "deactivates" it with a configure sent through its
+      // destroyed resources, whose ids the client has already reused.
+      session.globals.seat.forgetDesktopSurface(this.desktopSurface);
       if (this.added) {
         this.desktopSurface.removed();
       }

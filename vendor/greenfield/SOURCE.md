@@ -169,6 +169,24 @@ in cb-windows.
   Connect). `onCommit` now maps whenever `!added`, and only the
   no-buffer case returns before applying state. Apply upstream-side on
   codebutler/greenfield before any rebuild.
+- **Local patch (forget a focused toplevel whose role is destroyed):**
+  `Seat` tracks the keyboard-focused desktop surface (`focusedSurface`) by
+  the *wl_surface*'s destroy listener. A client may destroy only the
+  `xdg_toplevel` + `xdg_surface` and keep the wl_surface; **sommelier -X
+  does exactly that when an X window unmaps**. The seat then kept the dead
+  toplevel as focused, and the next focus change ran its `loseFocus()` →
+  `configureActivated(false)` → a toplevel configure and an
+  `xdg_surface.configure` marshalled through the destroyed resources, whose
+  ids the client had already reused for the next window's `wl_surface` and
+  `xdg_surface`. sommelier's libwayland read the stale xdg_surface configure
+  as `wl_surface.enter` with the serial as the output id (`invalid object
+  (13), type (wl_compositor), message enter(o)`), aborted, and took Xwayland
+  and every X client with it: dismissing XChat's "running IRC as root"
+  dialog killed XChat (`Fatal IO error 11 … on X server :1`) and any xeyes
+  beside it. `XdgToplevel`'s resource destroy listener now calls
+  `seat.forgetDesktopSurface(desktopSurface)`, which drops it from
+  `focusedSurface` (and its wl_surface listener) without sending anything.
+  Apply upstream-side on codebutler/greenfield before any rebuild.
 - **Local patch (CSD-by-default on xdg-decoration bind):**
   `getToplevelDecoration` used to `configure(serverSide)` without
   announcing to the shell. GTK3 headerbar apps bind the protocol to

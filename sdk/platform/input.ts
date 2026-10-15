@@ -105,11 +105,14 @@ export interface InputObservers {
 
 /** One pointer press, release or move anywhere on the desktop. */
 export interface DesktopPointerSample {
-  readonly phase: "down" | "move" | "up";
+  readonly phase: "down" | "move" | "up" | "cancel";
   /** The button that went down or up (0 left, 1 middle, 2 right); -1 for a move. */
   readonly button: number;
   /** The buttons held, as bits (1 left, 2 right, 4 middle). */
   readonly buttons: number;
+  readonly pointerId?: number;
+  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+  readonly detail?: number;
   readonly x: number;
   readonly y: number;
   /** Over a window, the taskbar, an icon or a control, not the bare desktop. */
@@ -364,7 +367,8 @@ export function onUserActivity(handler: () => void): Dispose {
 export function onIdleResetActivity(handler: () => void): Dispose {
   return observe((input) => {
     if (
-      (input.type === "pointer" && input.sample.phase !== "up") ||
+      (input.type === "pointer" &&
+        (input.sample.phase === "down" || input.sample.phase === "move")) ||
       input.type === "wheel" ||
       input.type === "touch-start" ||
       (input.type === "key" && input.sample.kind === "down")

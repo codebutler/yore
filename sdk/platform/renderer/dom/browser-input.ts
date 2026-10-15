@@ -49,6 +49,7 @@ export function bindBrowserInput(
     ["pointerdown", "down"],
     ["pointermove", "move"],
     ["pointerup", "up"],
+    ["pointercancel", "cancel"],
   ] as const)
     listen(type, (event: PointerEvent) =>
       emit({
@@ -59,6 +60,14 @@ export function bindBrowserInput(
           phase,
           button: phase === "move" ? -1 : event.button,
           buttons: event.buttons,
+          pointerId: event.pointerId,
+          pointerType:
+            event.pointerType === "mouse" ||
+            event.pointerType === "touch" ||
+            event.pointerType === "pen"
+              ? event.pointerType
+              : "unknown",
+          detail: event.detail,
           x: event.clientX,
           y: event.clientY,
           overChrome: context.background ? !background(event) : overInteractiveChrome(event),

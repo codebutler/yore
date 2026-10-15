@@ -1073,6 +1073,26 @@ export async function startNativeDesktop(options: {
           renderer.window.textInput(null);
           renderer.accessibility.update(false);
           externalDrop.cancel();
+          if (buttons && previousPointer)
+            observeInput({
+              type: "pointer",
+              movementX: 0,
+              movementY: 0,
+              sample: {
+                phase: "cancel",
+                button: -1,
+                buttons: 0,
+                pointerId: 1,
+                pointerType: "mouse",
+                detail: 0,
+                ...previousPointer,
+                overChrome: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+              },
+            });
           observeInput({ type: "blur" });
           router.recoverGeometry(() => {});
           buttons = 0;
@@ -1099,6 +1119,9 @@ export async function startNativeDesktop(options: {
               ...at,
               button: kind === 2 ? -1 : button,
               buttons,
+              pointerId: 1,
+              pointerType: "mouse",
+              detail: 0,
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
               ...nativeShortcutModifiers(v[8]),
             },

@@ -4,6 +4,7 @@ import {
   onAwarenessActivity,
   onIdleResetActivity,
   onScreensaverPointerActivity,
+  onDesktopPointer,
 } from "../../input.ts";
 
 test("browser awareness preserves pointerdown, keydown, wheel and touchstart activity", () => {
@@ -16,10 +17,12 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
   let awareness = 0;
   let idle = 0;
   let wake = 0;
+  const phases: string[] = [];
   const stops = [
     onAwarenessActivity(() => awareness++),
     onIdleResetActivity(() => idle++),
     onScreensaverPointerActivity({ onMove() {}, onPress: () => wake++ }),
+    onDesktopPointer((sample) => phases.push(sample.phase)),
   ];
   try {
     for (const [type, aware, reset, press] of [
@@ -44,6 +47,7 @@ test("browser awareness preserves pointerdown, keydown, wheel and touchstart act
         wake: press,
       });
     }
+    expect(phases).toEqual(["down", "move", "up", "cancel"]);
     for (const stop of stops) stop();
     view.dispatchEvent(new Event("touchstart"));
     expect([awareness, idle, wake]).toEqual([0, 0, 0]);

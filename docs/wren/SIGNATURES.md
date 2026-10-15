@@ -6954,9 +6954,12 @@ Something standing on the desktop, in pixels from its top-left corner.
 
 The pointer on the desktop, as Screen.onPointer reports it.
 
-- `phase` — `phase as "down" or "up" or "move"`. It went down, moved, or came up.
+- `phase` — `phase as "down" or "move" or "up" or "cancel"`. It went down, moved, came up, or was cancelled by the host.
 - `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
 - `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `pointerId` — `pointerId as Num`. Stable pointer identity during one gesture.
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. The physical pointer family, if the host reports it.
+- `detail` — `detail as Num`. The host's click count for this transition, or 0 if unavailable.
 - `x` — `x as Num`. Where it is, in pixels from the desktop's left.
 - `y` — `y as Num`. Where it is, in pixels from the desktop's top.
 - `overChrome` — `overChrome as Bool`. Over a window, the taskbar or an icon (what `obstacles` lists) rather than the bare desktop.

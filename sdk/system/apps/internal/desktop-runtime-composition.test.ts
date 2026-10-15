@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -89,7 +90,7 @@ function countCurrentKind(node: WidgetNode, kind: WidgetNode["kind"]): number {
   return count;
 }
 
-test("pure desktop and headless network imports install no environment, listener, or timer", () => {
+test("pure desktop and headless network imports install no environment, listener, or timer", async () => {
   const probe = String.raw`
     const originalAdd = EventTarget.prototype.addEventListener;
     const originalTimeout = globalThis.setTimeout;
@@ -128,14 +129,14 @@ test("pure desktop and headless network imports install no environment, listener
       process.exit(1);
     }
   `;
-  const result = spawnSync(process.execPath, ["-e", probe], {
+  // A synchronous child can spin a Bun parallel test worker after the child exits.
+  const { stderr } = await promisify(execFile)(process.execPath, ["-e", probe], {
     cwd: import.meta.dir + "/../../../..",
     encoding: "utf8",
     timeout: 5_000,
+    killSignal: "SIGKILL",
   });
-  expect(result.error).toBeUndefined();
-  expect(result.stderr).toBe("");
-  expect(result.status).toBe(0);
+  expect(stderr).toBe("");
 });
 
 test("the full catalog opens, hides, quits, and recreates Calculator in Recording", async () => {

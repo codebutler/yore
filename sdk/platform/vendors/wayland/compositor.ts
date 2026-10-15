@@ -66,6 +66,45 @@ let sessionPromise: Promise<WaylandCompositor> | null = null;
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
 const wlDebug = typeof window !== "undefined" && getDevHook("__linuxWlDebug") === true;
 
+// Wire trace: `localStorage["yore.linux.wlTrace"]="1"`, then reload. Keeps the
+// last 600 messages each way per guest client in `globalThis.__wlTrace[id]`:
+// time, direction, object id, the SERVER's class for that id, opcode, first
+// argument word, size. When a client dies of "invalid object (N), type (T),
+// message m(o)", find the message whose object the server and the client
+// disagree about (the client's message name says what it thinks the id is).
+const wlTrace = (() => {
+  try {
+    return (
+      typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.wlTrace") === "1"
+    );
+  } catch {
+    return false;
+  }
+})();
+
+function traceWire(
+  clientId: string,
+  dir: "in" | "out",
+  bytes: Uint8Array,
+  objects: Record<number, object | undefined>,
+) {
+  const g = globalThis as { __wlTrace?: Record<string, string[]> };
+  const ring = ((g.__wlTrace ??= {})[clientId] ??= []);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const now = performance.now().toFixed(0);
+  for (let off = 0; off + 8 <= bytes.length; ) {
+    const id = view.getUint32(off, true);
+    const word = view.getUint32(off + 4, true);
+    const size = word >>> 16;
+    if (size < 8) break;
+    const arg = size >= 12 ? view.getUint32(off + 8, true) : "-";
+    const kind = objects[id]?.constructor?.name ?? "?";
+    ring.push(`${now} ${dir} ${id}:${kind} op${word & 0xffff} a0=${arg} size=${size}`);
+    off += size;
+  }
+  if (ring.length > 600) ring.splice(0, ring.length - 600);
+}
+
 /**
  * @property session
  * @property launchWebApp
@@ -1123,6 +1162,7 @@ async function boot(host: WaylandWindowHost) {
         }
       }
       if (!out.length && !fdPayloads.length) return;
+      if (wlTrace) traceWire(key, "out", out, client.connection.wlObjects);
       // Phase 4f: ONE delivery path. EVERY server→client message — replies,
       // xdg_surface.configure, pointer/keyboard, frame callbacks, wl_buffer.release,
       // and server→client fds (the keymap, in `fdPayloads`) — goes over the IN
@@ -1172,6 +1212,8 @@ async function boot(host: WaylandWindowHost) {
     // (a heavier GTK app like gtk3-widget-factory could take the whole desktop down
     // mid-render). A single bad guest wayland message must not crash pc, so catch the
     // promise too (mirrors Greenfield's own `connection.message(...).catch(...)`).
+    if (wlTrace)
+      traceWire(String(clientId), "in", new Uint8Array(u32.buffer), client.connection.wlObjects);
     let result;
     try {
       result = client.connection.message({ buffer: u32, fds: fds || [] });

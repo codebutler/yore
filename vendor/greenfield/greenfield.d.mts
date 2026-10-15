@@ -126,6 +126,8 @@ export interface WireMessage {
 export interface CompositorConnection {
   message(incoming: { buffer: Uint32Array; fds: Array<Uint8Array | number> }): void;
   onFlush?: (outMessages: WireMessage[]) => void;
+  // Object id → the live protocol object at that id (read by the wire trace).
+  wlObjects: Record<number, object | undefined>;
 }
 export interface CompositorClientLowLevel extends CompositorClient {
   connection: CompositorConnection;

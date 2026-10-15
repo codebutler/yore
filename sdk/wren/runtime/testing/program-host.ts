@@ -378,6 +378,8 @@ export interface ProgramVM {
   errors(): WrenErrorEvent[];
   /** Drop captured output and errors, keeping the VM alive. */
   reset(): void;
+  /** Reseed unseeded `Random.new()`s (WrenVM.setRandomSeed). */
+  setRandomSeed(seed: number): Promise<void>;
   /** Settles once the VM's thread is gone. */
   dispose(): Promise<void>;
   /** Present when started with `stepInto`. */
@@ -957,6 +959,9 @@ export async function startProgramHost(
       opts.write?.(text);
     },
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
+    // Fake.random: the program's unseeded Random.new()s follow the seed the
+    // fakes hold when it starts, so a test that draws repeats.
+    randomSeed: fakes.random.seed(),
     ...(stepInto
       ? {
           debug: {
@@ -1177,6 +1182,7 @@ export async function startProgramHost(
       chunks.length = 0;
       errors.length = 0;
     },
+    setRandomSeed: engine.setRandomSeed,
     dispose: engine.dispose,
     ...(engine.debugger ? { debugger: engine.debugger } : {}),
     ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),

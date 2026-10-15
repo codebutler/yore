@@ -79,6 +79,8 @@ export interface FakeSet {
     advance(ms: number): Promise<void>;
   };
   readonly clipboard: { text: string };
+  /** The seed unseeded `Random.new()`s follow (wrenSetRandomSeed). */
+  readonly random: { seed(): number; set(seed: number): void };
   readonly audio: { played(): readonly Record<string, unknown>[] };
   readonly printer: {
     pages(): readonly { readonly pages: readonly (readonly { readonly text: string }[])[] }[];

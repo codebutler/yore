@@ -7329,6 +7329,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static clipboard` → `system/testing.Fake.clipboard` — `clipboard as FakeClipboard (read-only)`. The test's clipboard.
 - `static audio` → `system/testing.Fake.audio` — `audio as FakeAudio (read-only)`. The test's speakers: the tones the program played.
 - `static printer` → `system/testing.Fake.printer` — `printer as FakePrinter (read-only)`. The test's printer: what the program printed.
+- `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
 ## FakeFiles (class, import "system/testing")
 
@@ -7381,6 +7382,13 @@ The printer of a test: what the program printed.
 
 - `pages` → `system/testing.FakePrinter.pages` — `pages as Int (read-only)`. How many pages the program printed, every document's together.
 - `text` → `system/testing.FakePrinter.text` — `text as String (read-only)`. Every line the program printed, in order, one per line.
+
+## FakeRandom (class, import "system/testing")
+
+The random numbers of a test: every `Random.new()` with no seed follows the test's seed.
+
+- `current` → `system/testing.FakeRandom.current` — `current as Int (read-only)`. The seed the program's `Random.new()`s follow (1 until `seed` changes it).
+- `seed(_)` → `system/testing.FakeRandom.seed` — `seed(seed as Int)`. Sets the seed the program's `Random.new()`s follow: a whole number from 0 to 4294967295.
 
 ## FrameRect (value, import "system/testing")
 

@@ -196,7 +196,11 @@ export async function startClassicube(
         else if (request.type === "open-url" && isWebLink(request.url))
           // Only web links: a server or chat message chooses this URL, so it
           // must never reach the desktop's own app schemes.
-          void import("../system/urls.ts").then(({ dispatchUrl }) => dispatchUrl(request.url));
+          void import("../system/urls.ts").then(({ dispatchUrl, fromExternalLink }) => {
+            // The desktop's own web-link form wraps an internal URL; refuse it
+            // too, so what opens is the web page and nothing else.
+            if (!fromExternalLink(request.url)) void dispatchUrl(request.url);
+          });
         else if (request.type === "title") launch.onTitle?.(request.title);
         break;
       }

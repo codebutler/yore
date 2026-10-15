@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-15T02:45:44Z</updated>
+  <updated>2026-10-15T03:36:36Z</updated>
+  <entry>
+    <title>Nineteen relayouts per mouse move</title>
+    <id>2026-10-15-nineteen-relayouts-per-mouse-move</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-15-nineteen-relayouts-per-mouse-move.md"/>
+    <published>2026-10-15T03:36:36Z</published>
+    <updated>2026-10-15T03:36:36Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="performance"/>
+    <category term="wrench"/>
+    <category term="layout"/>
+    <category term="hit-testing"/>
+    <summary>Under the Skia renderer, opening Wrench&#39;s form designer made the whole desktop crawl. Measuring instead of guessing found three stacked costs on every pointer move: a layout flush that never skipped, a scene that counted no-op patches as changes, and a hit test that re-walked every node&#39;s ancestry. A move over the designer went from 135 ms to 4 ms.</summary>
+    <link rel="related" href="8d1f19ff-c647-41c8-a3c7-86977c863a08" title="Session"/>
+    <content type="text/markdown" src="2026-10-15-nineteen-relayouts-per-mouse-move.md"/>
+  </entry>
   <entry>
     <title>An app link should not erase the page</title>
     <id>2026-10-15-surf-app-links-keep-the-page</id>

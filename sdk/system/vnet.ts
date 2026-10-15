@@ -530,6 +530,10 @@ async function enableNow(generation: number) {
 
   if (bridge) {
     await bridge.addAddress(cidr6Text);
+    // tcpip.js creates the bridge's EUI-64 link-local address in lwIP, but
+    // that implicit address does not install a route in its JS route table.
+    // Scoped host connections need this on-link route on the LAN interface.
+    routeHandles.push(netStack.routes.add({ destination: "fe80::/64", via: bridge }));
     const cidr6 = parseCidr6(cidr6Text);
     if (config.routerAdvertisementsEnabled !== false) {
       const prefixes: Array<{

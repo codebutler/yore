@@ -6,7 +6,9 @@ import type { WidgetKind } from "../../platform/renderer/types.ts";
  *  window frame (a drag-anywhere or titlebar-less window) or a widget drag
  *  (a reorderable tab, a draggable header). The kernel marks every widget of
  *  these kinds `interactions.dragBlock`, the same flag `Widget.noDrag()` sets
- *  on any other widget, and each renderer reads only that flag.
+ *  on any other widget, and each renderer reads only that flag. A widget
+ *  with an `onDrag` handler gets it too (widget-kernel.ts `#on`): its drag
+ *  is the press's gesture, so the window does not move along with it.
  *
  *  The DOM renderer used to keep its own selector list
  *  (`input,textarea,button,select,[contenteditable]`) and Skia a kind list

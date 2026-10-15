@@ -1693,11 +1693,15 @@ stops there, in break mode as in Debugging: Locals, Call Stack and Watches
 show it, and the steps work. A failing check stops too, asking End, Debug or
 Continue first.
 
-A breakpoint in a form's or module's code stops when the test makes it run —
-a `form.click("go")` that reaches `go_Click`, a `Fake.clock.advance` that
-fires a timer. So does an error in that code, with the same End, Debug or
-Continue sheet as a Run's; after Continue the driver call fails the test
-without stopping again. Locals and Watches read the program then, and the
+A breakpoint in a form's or module's code stops when the test makes it run:
+`TestRun.start()` running `Form_Load`, a `form.click("go")` that reaches
+`go_Click`, a `Fake.clock.advance` that fires a timer. Breakpoints you set
+while the test is stopped count too, even in a `Form_Load` the next line
+starts. An error in that code stops as well, with the same End, Debug or
+Continue sheet as a Run's. After Continue, the call that ran it
+(`TestRun.start()`, `form.click`, `Fake.clock.advance`) fails the test with
+that error and does not stop again; a test that catches the failure with
+`Fiber.try` and then fails some other way stops there as usual. Locals and Watches read the program then, and the
 Call Stack shows the program's frames with one last row for the test
 waiting on it (`ScoreTest: A › one (waiting on the program)`). That row
 cannot be selected: while the test waits inside a driver call its own

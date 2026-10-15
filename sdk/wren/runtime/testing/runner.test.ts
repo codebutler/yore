@@ -1818,7 +1818,7 @@ import "system/testing" for TestRun, Fake
 Testie.test("Networked") {|it|
   it.should("deliver mail, change the shelf and what is shared") {
     Fake.shelf.setPackageState("omnia", "current")
-    Fake.shelf.addShare("Photos", "/Home/Photos")
+    Fake.shelf.createShare("Photos", "/Home/Photos")
     Fake.shelf.setSharePaused("share-2", true)
     Fake.sharing.setComputerName("Porch")
     var form = TestRun.start()
@@ -1827,7 +1827,7 @@ Testie.test("Networked") {|it|
 
     var letter = Fake.mail.receive({"fromName": "Grace", "subject": "Lunch?"})
     Expect.value(form["inbox"].text).toEqual("Grace: Lunch?")
-    Expect.value(Fake.mail.folder("Inbox")[0].id).toEqual(letter.id)
+    Expect.value(Fake.mail.list("Inbox")[0].id).toEqual(letter.id)
 
     form.click("send")
     Expect.value(Fake.mail.sent.map {|m| m.envelope.subject }.toList).toEqual(["Re: Lunch"])
@@ -1840,7 +1840,7 @@ Testie.test("Networked") {|it|
     Expect.value(form["sharing"].text).toEqual("off")
   }
   it.should("start the next test with a fresh mailbox, shelf and sharing") {
-    Expect.value(Fake.mail.folder("Inbox")).toEqual([])
+    Expect.value(Fake.mail.list("Inbox")).toEqual([])
     Expect.value(Fake.mail.sent).toEqual([])
     Expect.value(Fake.sharing.sharedFolders).toEqual(["/Shared"])
     Expect.value(Fake.sharing.fileSharing).toBe(true)
@@ -1859,5 +1859,46 @@ Testie.test("Networked") {|it|
     ["deliver mail, change the shelf and what is shared", "pass", undefined],
     ["start the next test with a fresh mailbox, shelf and sharing", "pass", undefined],
     ["fail receive when the program's watch fails", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a handler a finished test registered stays silent in the next test", async () => {
+  // The test VM's own blocks run once the test's fiber gives the VM back, so
+  // each test reads what the one before it heard.
+  const results = await runWren(
+    networkedProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+import "system/mail" for Mail
+import "system/sharing" for Sharing
+class Heard {
+  static count { __count || 0 }
+  static count=(n) { __count = n }
+}
+Testie.test("Handlers") {|it|
+  it.should("register and change things") {
+    Mail.watch {|change| Heard.count = Heard.count + 1 }
+    Sharing.onSharedFoldersChange {|e| Heard.count = Heard.count + 1 }
+    Fake.mail.receive({"subject": "one"})
+    Fake.sharing.shareFolder("/Home/Photos")
+  }
+  it.should("have heard them, then change things again") {
+    Expect.value(Heard.count).toEqual(2)
+    Fake.mail.receive({"subject": "two"})
+    Fake.sharing.shareFolder("/Home/Music")
+    var form = TestRun.start()
+    Fake.mail.receive({"fromName": "Grace", "subject": "three"})
+    Expect.value(form["inbox"].text).toEqual("Grace: three")
+  }
+  it.should("not have heard the second test's changes") {
+    Expect.value(Heard.count).toEqual(2)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["register and change things", "pass", undefined],
+    ["have heard them, then change things again", "pass", undefined],
+    ["not have heard the second test's changes", "pass", undefined],
   ]);
 }, 20000);

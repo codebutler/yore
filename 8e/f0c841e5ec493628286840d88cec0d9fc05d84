@@ -1,0 +1,23 @@
+sdk/gui/internal/pointer-ownership.ts
+  s_67bb21a41a818e::t_92b3fd18279205 9-11
+sdk/gui/widget-kernel.ts
+  s_67bb21a41a818e::t_6d3f417603c97c 1982-1987
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_67bb21a41a818e::t_dfcf0805d9a91f 220-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ef0c841e5ec493628286840d88cec0d9fc05d84",
+  "prompts": {},
+  "sessions": {
+    "s_67bb21a41a818e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cb55a5b-e273-4b19-9e79-7ba50a55f67e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

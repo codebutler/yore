@@ -1,0 +1,27 @@
+scripts/native/native-desktop-catalog-child.ts
+  s_e94526f07ce98a::t_207fcb6813d65f 28,136-137,493,854
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_e94526f07ce98a::t_046fd59d95fdd7 380,383,536
+scripts/native/helper-phase2-desktop-child.ts
+  s_e94526f07ce98a::t_3b477a2be928e8 20,366-368,649
+scripts/native/native-desktop-catalog-child.test.ts
+  s_e94526f07ce98a::t_09aab4735fd453 21,193,367,466,536
+  s_e94526f07ce98a::t_d670fedc600ccc 194-195,223,303-304,350-366
+  s_e94526f07ce98a::t_702dc647984762 20,36-39,481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66b056baa910fb728b784651ed3b2ec07327ec28",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

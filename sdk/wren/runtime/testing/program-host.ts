@@ -21,6 +21,8 @@ import type {
   WrenWatchdog,
   WrenWatchdogOptions,
 } from "../../types.ts";
+import type { RunPause } from "../runtime.ts";
+import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { wrenLiteral } from "../../bindings/dispatch.ts";
 import { createFakes, type Fakes, type FakeTimerHost, type PrintedDocument } from "./fakes.ts";
 import type { TestRoomHub } from "../test-rooms.ts";
@@ -338,15 +340,40 @@ export interface TestRun {
   rows(repeater: string): Record<string, string>[];
 }
 
+/** Debugging the program a test drives (Debug Test): the stop's controls. */
+export interface ProgramDebug {
+  /** The program VM's debugger (resume, evaluate, children, pause). */
+  readonly debugger: WrenDebugger;
+  /** Replace the breakpoints, per form or module id (others are ignored). */
+  setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
+}
+
+/** `ProgramHostOptions.debug`. */
+export interface ProgramDebugOptions {
+  /** Breakpoints per form or module id (that file's own lines); ids the
+   *  program has no file for (a test file's) are ignored. */
+  readonly breakpoints: ReadonlyMap<string, readonly number[]>;
+  /** The program stopped — a breakpoint, a step, or an error nothing
+   *  catches — in its files' own lines, as a Run's stop reads. It waits
+   *  until `debug.debugger.resume(…)`. */
+  onPause(pause: RunPause, debug: ProgramDebug): void;
+}
+
 export interface ProgramHostOptions extends TestRunOptions {
   /** The desktop services the program sees (default: fakes of its own, made
    *  from this run's seeds — `answers`, `files`, `web`, the hubs — with
    *  unanswered dialogs and unknown URLs given their defaults). When given,
    *  those seeds are ignored: the caller seeded the fakes. */
   readonly fakes?: Fakes;
-  /** The VM's thread: "worker" by default when `stepInto` or a watchdog is
-   *  given (both need it), else "main". */
+  /** The VM's thread: "worker" by default when `stepInto`, `debug` or a
+   *  watchdog is given (they need it), else "main". */
   readonly thread?: "main" | "worker";
+  /** Debug the program as a Run is debugged: every interpret runs under
+   *  the debugger, so a breakpoint in a form's or module's code stops, and
+   *  so does a runtime error nothing catches (before it fails its step).
+   *  A step that lands in a form's generated base class steps on. Not with
+   *  `stepInto`. */
+  readonly debug?: ProgramDebugOptions;
   /** End or wait on a handler that computes without yielding (a worker VM). */
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
@@ -382,7 +409,7 @@ export interface ProgramVM {
   setRandomSeed(seed: number): Promise<void>;
   /** Settles once the VM's thread is gone. */
   dispose(): Promise<void>;
-  /** Present when started with `stepInto`. */
+  /** Present when started with `stepInto` or `debug`. */
   readonly debugger?: WrenDebugger;
   /** Present when started with a `watchdog`. */
   readonly watchdog?: WrenWatchdog;
@@ -391,6 +418,8 @@ export interface ProgramVM {
 /** A running program, driven as its user would. */
 export interface ProgramHost extends Omit<TestRun, "vm"> {
   readonly vm: ProgramVM;
+  /** Started with `debug`: its stop controls (breakpoints included); else null. */
+  readonly debug: ProgramDebug | null;
   /** The desktop services the program sees. */
   readonly fakes: Fakes;
   /** The name of the control a driver last touched (`click`, `input`,
@@ -918,6 +947,8 @@ export async function startProgramHost(
     };
 
   const stepInto = opts.stepInto;
+  if (stepInto && opts.debug) throw new Error("program host: stepInto and debug are exclusive");
+  const debugging = opts.debug;
   const programApp = `droplet:test-${++nextHost}`;
   const program = makeProgram({
     title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
@@ -947,10 +978,15 @@ export async function startProgramHost(
   /** The generated lines before the project's first unit (the forms' base
    *  classes): a step that lands there steps on, as runtime.ts does. */
   let prefixLines = 0;
+  /** The project's files in its compiled text, for `debug` (set at compile). */
+  let lines: ProgramLines = { units: [], libraries: resolved.libraries };
+  let programDebug: ProgramDebug | null = null;
+  let debugBreakpoints: ReadonlyMap<string, readonly number[]> =
+    debugging?.breakpoints ?? new Map();
   const chunks: string[] = [];
   const errors: WrenErrorEvent[] = [];
   const engine = await createVM({
-    thread: opts.thread ?? (stepInto || opts.watchdog ? "worker" : "main"),
+    thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
@@ -972,7 +1008,18 @@ export async function startProgramHost(
             },
           },
         }
-      : {}),
+      : debugging
+        ? {
+            debug: {
+              stopOnErrors: true,
+              onPause: (raw: WrenDebugPause) => {
+                const pause = runPauseOf(lines, raw);
+                if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
+                else debugging.onPause(pause, programDebug!);
+              },
+            },
+          }
+        : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
@@ -1175,7 +1222,11 @@ export async function startProgramHost(
   });
   const vm: ProgramVM = {
     id: engine.id,
-    interpret: engine.interpret,
+    // Debugged: every interpret — boot, events, blocks, verbs — runs under the
+    // debugger, as a Run's do (glue stops only in the program's own lines).
+    interpret: debugging
+      ? (source, o) => engine.interpret(source, { ...o, debug: true })
+      : engine.interpret,
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -1616,6 +1667,16 @@ export async function startProgramHost(
   }
 
   debug = vm.debugger;
+  if (debugging && debug) {
+    const debuggerApi = debug;
+    programDebug = {
+      debugger: debuggerApi,
+      setBreakpoints(next) {
+        debugBreakpoints = next;
+        debuggerApi.setBreakpoints(breakpointLines(lines, next));
+      },
+    };
+  }
   // Each form's class on its base class, as runtime.ts compiles it.
   const runnable: ProjectDoc = {
     ...p,
@@ -1648,6 +1709,10 @@ export async function startProgramHost(
   try {
     const source = projectSource(runnable);
     prefixLines = source.prefixLines;
+    lines = { units: source.units, libraries: resolved.libraries };
+    // The breakpoints, now that the program's lines are known (nothing of
+    // the project's runs before this compile).
+    programDebug?.setBreakpoints(debugBreakpoints);
     const compiled = await untilEnded(vm.interpret(source.source));
     if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
     const boot: BootForm[] = p.forms.map((f) => {
@@ -1746,6 +1811,7 @@ export async function startProgramHost(
   return {
     document: () => testDocument,
     vm,
+    debug: programDebug,
     fakes,
     focusedControl: () => focused,
     formId: formOf,

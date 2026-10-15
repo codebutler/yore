@@ -1,0 +1,21 @@
+sdk/wren/debug-stopped.test.ts
+  s_6a0096c796d23b::t_4aabd5bb833d50 15-19,30,160-195
+vendor/wren/wren_host.c
+  s_6a0096c796d23b::t_795bb85bc49855 621-623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "215ce61f723937bd78647f8814fac7db653f3a52",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

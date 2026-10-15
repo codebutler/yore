@@ -6,6 +6,17 @@ export interface HostScope {
   readonly index: number;
 }
 
+/** Scope failures retain a portable symbolic code until the embedder maps it to libc. */
+export class HostScopeError extends Error {
+  constructor(
+    message: string,
+    readonly code: "EINVAL" | "ENODEV",
+  ) {
+    super(message);
+    this.name = "HostScopeError";
+  }
+}
+
 // Never reuse an index while this JS process is alive: a saved index from a
 // disposed stack must not silently select an interface on the next stack.
 let nextIndex = 1;
@@ -30,8 +41,13 @@ export class HostScopeRegistry<Interface> {
   }
 
   resolve(index: number): Interface {
+    if (!Number.isInteger(index) || index < 1 || index > 0xffffffff) {
+      throw new HostScopeError(`vnet: invalid scope index ${index}`, "EINVAL");
+    }
     const netInterface = this.#interfaces.get(index);
-    if (!netInterface) throw new Error(`vnet: unknown or stale scope index ${index}`);
+    if (!netInterface) {
+      throw new HostScopeError(`vnet: unknown or stale scope index ${index}`, "ENODEV");
+    }
     return netInterface;
   }
 

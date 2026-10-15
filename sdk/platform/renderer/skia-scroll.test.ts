@@ -18,11 +18,127 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { skiaScrollbarGeometry } from "./skia-scrollbar.ts";
 import { themePalette } from "../theme-palette.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+test("scrollbar geometry shows overflowing axes and moves thumbs with the offsets", () => {
+  const metrics = {
+    left: 0,
+    top: 0,
+    width: 80,
+    height: 80,
+    scrollWidth: 160,
+    scrollHeight: 160,
+    scrollLeft: 0,
+    scrollTop: 0,
+  };
+  const initial = skiaScrollbarGeometry(metrics, "auto", "auto", 16);
+  expect(initial.vertical?.track).toMatchObject({ left: 64, right: 80, bottom: 64 });
+  expect(initial.horizontal?.track).toMatchObject({ top: 64, right: 64, bottom: 80 });
+  expect(initial.corner).toMatchObject({ left: 64, top: 64, right: 80, bottom: 80 });
+  const moved = skiaScrollbarGeometry(
+    { ...metrics, scrollLeft: 80, scrollTop: 80 },
+    "auto",
+    "auto",
+    16,
+  );
+  expect(moved.vertical!.thumb.top).toBeGreaterThan(initial.vertical!.thumb.top);
+  expect(moved.horizontal!.thumb.left).toBeGreaterThan(initial.horizontal!.thumb.left);
+  expect(skiaScrollbarGeometry(metrics, "hidden", "hidden", 16)).toMatchObject({
+    vertical: null,
+    horizontal: null,
+  });
+});
+
+test("Skia paints scrollbars above overflowing content and honors hidden chrome", () => {
+  let contentPresses = 0;
+  const root = new Box()
+    .w(80)
+    .h(80)
+    .scroll()
+    .background(Color.rgb(255, 255, 255));
+  root.child(
+    new Box()
+      .w(160)
+      .h(160)
+      .flexNone()
+      .background(Color.rgb(255, 0, 0))
+      .onClick(() => contentPresses++),
+  );
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const pixel = (x: number, y: number) => {
+    renderer.draw(tree);
+    const image = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    expect(pixel(40, 40)).toEqual([255, 0, 0, 255]);
+    expect(pixel(75, 30)).not.toEqual([255, 0, 0, 255]);
+    expect(pixel(30, 75)).not.toEqual([255, 0, 0, 255]);
+    renderer.pointer(tree, { type: "down", x: 75, y: 55 });
+    renderer.pointer(tree, { type: "up", x: 75, y: 55, buttons: 0 });
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(40);
+    expect(contentPresses).toBe(0);
+    renderer.pointer(tree, { type: "down", x: 55, y: 75 });
+    renderer.pointer(tree, { type: "up", x: 55, y: 75, buttons: 0 });
+    expect(tree.scrollOffsets.get(root.id)?.left).toBe(40);
+    root.scrollTo(0, 0);
+    renderer.pointer(tree, { type: "down", x: 75, y: 20 });
+    renderer.pointer(tree, { type: "move", x: 75, y: 30, buttons: 1 });
+    renderer.pointer(tree, { type: "up", x: 75, y: 30, buttons: 0 });
+    expect(tree.scrollOffsets.get(root.id)?.top).toBeGreaterThan(0);
+    root.thinScrollbar();
+    mounted.flush();
+    expect(pixel(65, 30)).toEqual([255, 0, 0, 255]);
+    expect(pixel(75, 30)).not.toEqual([255, 0, 0, 255]);
+    root.hideScrollbar();
+    mounted.flush();
+    expect(pixel(75, 30)).toEqual([255, 0, 0, 255]);
+    expect(pixel(30, 75)).toEqual([255, 0, 0, 255]);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
 });
 
 test("WindowBody scroll commands use authored content while its public viewport stays fixed", () => {

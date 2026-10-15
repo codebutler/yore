@@ -13,7 +13,7 @@
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
-import { HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
+import { HostScopeError, HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
   DEFAULT_CONFIG,
   parseCidr,
@@ -1296,19 +1296,32 @@ export async function hostConnect(
   const scopedInterface =
     scopeIndex === undefined ? undefined : admittedScopes?.resolve(scopeIndex);
   if (scopeIndex !== undefined && !scopedInterface) {
-    throw new Error(`vnet: unknown or stale scope index ${scopeIndex}`);
+    throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
   }
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
+  if (scopeIndex === undefined && ip.includes(":")) {
+    const address = parseIpv6Text(ip);
+    if (address[0] === 0xfe && (address[1] & 0xc0) === 0x80) {
+      throw new HostScopeError(
+        `vnet: IPv6 link-local destination ${ip} requires a scope`,
+        "EINVAL",
+      );
+    }
+  }
   let liveStack: NetworkStack | null = stack;
   if (scopeIndex !== undefined) {
-    if (!ip.includes(":")) throw new Error("vnet: scope requires an IPv6 destination");
-    if (!enabled || liveStack !== admittedStack || admittedScopes !== hostScopes) {
-      throw new Error("vnet: network changed while resolving scope");
+    if (!ip.includes(":")) {
+      throw new HostScopeError("vnet: scope requires an IPv6 destination", "EINVAL");
     }
-    if (!scopedInterface) throw new Error(`vnet: unknown or stale scope index ${scopeIndex}`);
+    if (!enabled || liveStack !== admittedStack || admittedScopes !== hostScopes) {
+      throw new HostScopeError("vnet: network changed while resolving scope", "ENODEV");
+    }
+    if (!scopedInterface) {
+      throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
+    }
     if (!liveStack.routes.lookupOnInterface(ip, scopedInterface)) {
-      throw new Error(`vnet: no route to ${ip} on scope ${scopeIndex}`);
+      throw new HostScopeError(`vnet: no route to ${ip} on scope ${scopeIndex}`, "ENODEV");
     }
   } else if (!liveStack.routes.lookup(ip)) {
     await ensureDefaultGateway(host);

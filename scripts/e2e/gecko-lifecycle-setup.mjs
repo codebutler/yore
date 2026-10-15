@@ -9,6 +9,7 @@
     holdWasm: false,
     holdProvider: false,
     cleanupErrors: [],
+    importEvents: [],
   });
   const warn = console.warn.bind(console);
   console.warn = (...args) => {
@@ -26,11 +27,12 @@
   globalThis.Worker = class extends NativeWorker {
     constructor(url, options) {
       super(url, options);
-      const row = { url: String(url), terminated: false };
+      const row = { url: String(url), terminated: false, terminatedAt: null };
       probe.workers.push(row);
       const terminate = this.terminate.bind(this);
       this.terminate = () => {
         row.terminated = true;
+        row.terminatedAt = performance.now();
         terminate();
       };
     }
@@ -120,6 +122,7 @@
     mod.Gecko.prototype.destroy = function (...args) {
       const row = probe.instances.find((r) => r.g === this);
       if (row) {
+        row.destroyStartedAt = performance.now();
         row.script ||=
           this.engineUrl ||
           this.mod?.mainScriptUrlOrBlob ||
@@ -129,7 +132,9 @@
         // current heap at teardown, not an earlier wrapper already collected.
         if (heap) row.heap = new WeakRef(heap);
       }
-      return destroy.apply(this, args);
+      const result = destroy.apply(this, args);
+      if (row) row.destroyReturnedAt = performance.now();
+      return result;
     };
   };
   const createURL = URL.createObjectURL.bind(URL),
@@ -137,8 +142,26 @@
   URL.createObjectURL = (blob) => {
     const url = createURL(blob);
     probe.urls.add(url);
-    if (/javascript/.test(blob.type) && blob.size > 100000)
-      import(url).then(instrument).catch(() => {});
+    if (/javascript/.test(blob.type) && blob.size > 100000) {
+      probe.importEvents.push({ stage: "blob", at: performance.now(), bytes: blob.size });
+      console.info("[gecko-import-phase] blob", blob.size, performance.now());
+      import(url)
+        .then((mod) => {
+          probe.importEvents.push({ stage: "module", at: performance.now() });
+          console.info("[gecko-import-phase] module", performance.now());
+          instrument(mod);
+          probe.importEvents.push({ stage: "instrumented", at: performance.now() });
+          console.info("[gecko-import-phase] instrumented", performance.now());
+        })
+        .catch((error) => {
+          probe.importEvents.push({
+            stage: "import failed",
+            at: performance.now(),
+            error: String(error),
+          });
+          console.info("[gecko-import-phase] failed", String(error), performance.now());
+        });
+    }
     return url;
   };
   URL.revokeObjectURL = (url) => {
@@ -157,6 +180,9 @@
     return {
       workers: workers.length,
       aliveWorkers: workers.filter((w) => !w.terminated).length,
+      lastWorkerTerminationAt: Math.max(0, ...workers.map((w) => w.terminatedAt || 0)),
+      destroyStartedAt: r.destroyStartedAt || null,
+      destroyReturnedAt: r.destroyReturnedAt || null,
       module: !!g.mod,
       startingModule: !!g.startingModule,
       scriptUrl: probe.urls.has(script),
@@ -166,8 +192,7 @@
       settled: r.settled,
     };
   };
-  const { ensureDisc } = await import("/sdk/system/packages.ts");
-  const { readURL } = await import("/sdk/system/files.ts");
-  instrument(await import(await readURL((await ensureDisc("gecko")) + "/gecko.js")));
+  // Let real Surf boot trigger the module import. Pre-importing the large
+  // bundle in this setup task can block the browser driver's eval command.
   return true;
 })();

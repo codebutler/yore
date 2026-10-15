@@ -226,7 +226,10 @@ class Form1 is Form {
       });
       let settled = false;
       void booting.catch(() => {}).finally(() => (settled = true));
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // Wait for the boot to reach the Load's host call (its presenter is in
+      // place), not a fixed time: under load the boot takes longer.
+      for (let waited = 0; windowPresenter() === page && !settled && waited < 7000; waited += 25)
+        await new Promise((resolve) => setTimeout(resolve, 25));
       // Still parked in the Load's host call.
       expect(settled).toBe(false);
       expect(windowPresenter()).not.toBe(page);

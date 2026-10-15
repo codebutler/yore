@@ -23,6 +23,7 @@ import { computed, signal } from "../../sdk/std/signal.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
+import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import { post as netPost, reply as netReply, repost as netRepost } from "./service/net.ts";
 import { putMedia } from "./service/store.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
@@ -169,7 +170,12 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
   function mediaSlot(media: MediaPlayer): Box {
     const slot = new Box().flexCol().gap(4).wFull().maxW(240);
     if (media.mediaType === "audio") media.h(0);
-    return slot.child(media).child(new MediaControls(media));
+    return slot.child(media).child(
+      new MediaControls(media).onDownload(() => {
+        const pending = pendingMedia.get();
+        return saveMediaSource(media, `chirp-media.${pending?.mime.split("/")[1] || "bin"}`);
+      }),
+    );
   }
 
   function attach(): void {

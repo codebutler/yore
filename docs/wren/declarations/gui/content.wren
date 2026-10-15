@@ -888,6 +888,9 @@ class MediaControls is Box {
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
   player(value as MediaPlayer) as MediaControls
+
+  // Offers a save action for the current media. The app supplies file policy.
+  onDownload(fn as Fn(MediaControlsDownloadEvent))
 }
 
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
@@ -904,6 +907,12 @@ class MediaPlayer is Widget {
 
   // Playback volume, from silent (0) to full (1).
   volume=(value as Num)
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate as Num
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate=(value as Num)
 
   // Silence playback without changing its volume.
   muted as Bool
@@ -928,6 +937,12 @@ class MediaPlayer is Widget {
 
   // Current volume; reactive when read inside an effect.
   getVolume() as Num
+
+  // Playback speed, from one quarter to four times normal.
+  playbackRate(value as Num) as MediaPlayer
+
+  // Current playback speed; reactive when read inside an effect.
+  getPlaybackRate() as Num
 
   // Silence playback without changing its volume.
   muted(value as Bool) as MediaPlayer
@@ -1913,6 +1928,12 @@ class WebViewMessageEvent(of T as WebView) {
   // here.
   message as Any
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a MediaControls's Download event carries.
+class MediaControlsDownloadEvent(of T as MediaControls) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

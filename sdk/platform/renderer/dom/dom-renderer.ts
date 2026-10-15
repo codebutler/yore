@@ -2204,6 +2204,7 @@ function applyContent(
       }
     }
     if ("mediaVolume" in changes) element.volume = changes.mediaVolume ?? 1;
+    if ("mediaPlaybackRate" in changes) element.playbackRate = changes.mediaPlaybackRate ?? 1;
     if ("mediaMuted" in changes) element.muted = changes.mediaMuted ?? false;
     if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
     if ("mediaPixelated" in changes)

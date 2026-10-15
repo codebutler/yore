@@ -323,6 +323,7 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 - `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
 - `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
 - `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+- `onDownload(_)` → `gui/content.MediaControls.onDownload` — `onDownload(fn as Fn(MediaControlsDownloadEvent))`. Offers a save action for the current media. The app supplies file policy.
 
 ## MediaPlayer (class is Widget, import "gui/content")
 
@@ -332,6 +333,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Plays from this address (null: nothing loaded).
 - `volume` (Wren) — `volume as Num`. Playback volume, from silent (0) to full (1).
 - `volume=(_)` (Wren) — `volume=(value as Num)`. Playback volume, from silent (0) to full (1).
+- `playbackRate` (Wren) — `playbackRate as Num`. Playback speed, from one quarter to four times normal.
+- `playbackRate=(_)` (Wren) — `playbackRate=(value as Num)`. Playback speed, from one quarter to four times normal.
 - `muted` (Wren) — `muted as Bool`. Silence playback without changing its volume.
 - `muted=(_)` (Wren) — `muted=(value as Bool)`. Silence playback without changing its volume.
 - `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
@@ -340,6 +343,8 @@ What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the source address.
 - `volume(_)` → `gui/content.MediaPlayer.volume` — `volume(value as Num)`. Playback volume, from silent (0) to full (1).
 - `getVolume()` → `gui/content.MediaPlayer.getVolume` — `getVolume() as Num`. Current volume; reactive when read inside an effect.
+- `playbackRate(_)` → `gui/content.MediaPlayer.playbackRate` — `playbackRate(value as Num)`. Playback speed, from one quarter to four times normal.
+- `getPlaybackRate()` → `gui/content.MediaPlayer.getPlaybackRate` — `getPlaybackRate() as Num`. Current playback speed; reactive when read inside an effect.
 - `muted(_)` → `gui/content.MediaPlayer.muted` — `muted(value as Bool)`. Silence playback without changing its volume.
 - `isMuted()` → `gui/content.MediaPlayer.isMuted` — `isMuted() as Bool`. Whether playback is muted; reactive when read inside an effect.
 - `load(_)` → `gui/content.MediaPlayer.load` — `load(url as String)`. Loads an address (the same as `source`), finishing once it is set.
@@ -863,6 +868,12 @@ What a WebView's Load event carries.
 What a WebView's Message event carries.
 
 - `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## MediaControlsDownloadEvent (value, import "gui/content")
+
+What a MediaControls's Download event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaPlayerLoadedEvent (value, import "gui/content")

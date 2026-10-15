@@ -1076,6 +1076,7 @@ export interface ContentState {
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaVolume?: number;
+  readonly mediaPlaybackRate?: number;
   readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;

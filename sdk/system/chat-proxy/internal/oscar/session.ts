@@ -88,6 +88,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   let identity: GuestIdentity | null = null;
   let nickMap = new Map<string, NickEntry>();
   let release: (() => void) | null = null;
+  let closed = false;
   const joinedChats = new Map<string, number>(); // slug → room id
   let nextChatId = 1;
   const authKey = new Uint8Array(64);
@@ -219,13 +220,22 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   async function enterBos(name: string, guest: GuestIdentity): Promise<void> {
     screenName = name;
     identity = guest;
+    let releaseBridge: () => void;
     try {
-      release = await acquireBridge(handlers);
+      releaseBridge = await acquireBridge(handlers);
     } catch (e) {
       dbg("BOS acquireBridge failed", e);
       surface.close();
       return;
     }
+    // The client may hang up while the bridge is still coming up; onClose had
+    // no release to call then (see the IRC session).
+    if (closed) {
+      releaseBridge();
+      identity = null;
+      return;
+    }
+    release = releaseBridge;
     authed = true;
     refreshNicks();
 
@@ -579,6 +589,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
   surface.onData((chunk) => parser.push(chunk));
   surface.onClose(() => {
+    closed = true;
     dbg("closed", screenName);
     const slugs = [...joinedChats.keys()];
     joinedChats.clear();
@@ -590,7 +601,10 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
           dbg("leave on close failed", slug, e);
         }
       }
-      release?.();
+      // No release yet means BOS sign-on is still in flight; enterBos
+      // releases the bridge when it lands and needs the identity to do it.
+      if (!release) return;
+      release();
       release = null;
       identity = null;
     })();

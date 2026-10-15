@@ -1,0 +1,38 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_6a0096c796d23b::t_563f778818e276 23,2598,2613-2616,2637,2648,2658-2659,2867-3110
+  s_6a0096c796d23b::t_3773340524aecb 3111
+sdk/wren/runtime/testing/program-host.ts
+  s_6a0096c796d23b::t_563f778818e276 367-371
+  s_6a0096c796d23b::t_1fa58e91d19597 1084-1095
+  s_6a0096c796d23b::t_e461e618d07112 1409,1426,1428,1985
+  s_6a0096c796d23b::t_81379a0c0dbd84 19
+apps/wrench/help.md
+  s_6a0096c796d23b::t_563f778818e276 1868-1888
+sdk/wren/runtime/testing/runner.ts
+  s_6a0096c796d23b::t_563f778818e276 41-45,359-379,577-599,670,951,954,1126-1141,1147-1148
+sdk/wren/debug-stopped.test.ts
+  s_6a0096c796d23b::t_563f778818e276 15-19,30,127-194
+  s_6a0096c796d23b::t_6bf76f032522bc 195
+apps/help/sdk-index.json
+  s_6a0096c796d23b::t_1467b2fc298e51 1
+vendor/wren/SOURCE.md
+  s_6a0096c796d23b::t_a659bd3f227c22 6,19
+vendor/wren/wren_host.c
+  s_6a0096c796d23b::t_086cf3431e1b60 116-118,127,145,614-629
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88498cee55eb8b15e40bb701585391733c71752d",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

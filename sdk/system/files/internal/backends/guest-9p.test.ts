@@ -131,6 +131,16 @@ describe("guest9pFS over the vendored 9P server", () => {
     await expect(source.read(0, 1)).rejects.toMatchObject({ code: "EIO" });
   });
 
+  test("closing one range reader leaves another guest upload active", async () => {
+    const { backend } = await makeWorld({ msize: 8192 });
+    const first = await backend.openReadSource("/big.bin");
+    const second = await backend.openReadSource("/big.bin");
+    expect((await first.read(0, 3)).length).toBe(3);
+    await first.close();
+    expect(Array.from(await second.read(199_997, 3))).toEqual([7, 7, 7]);
+    await second.close();
+  });
+
   test("readdir pagination: directory bigger than one Rreaddir", async () => {
     const { fs, backend } = await makeWorld({ msize: 2048 });
     for (let i = 0; i < 60; i++) {

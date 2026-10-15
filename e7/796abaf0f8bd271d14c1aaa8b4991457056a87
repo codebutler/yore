@@ -1,0 +1,19 @@
+scripts/native/matrix-wallpaper-gpu.test.ts
+  s_0cf5f5584533b9::t_29dbd8727360bf 1-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7796abaf0f8bd271d14c1aaa8b4991457056a87",
+  "prompts": {},
+  "sessions": {
+    "s_0cf5f5584533b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13f82-da6c-72d3-81da-1ceb32eff628",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

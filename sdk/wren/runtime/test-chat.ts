@@ -35,6 +35,8 @@ interface Room {
 export interface TestChatHub {
   /** The Chat binding for one user on this network. */
   user(me: ChatMember): ReturnType<typeof stub<typeof Chat>>;
+  /** Empties every room, its lines and its users' handlers (between tests). */
+  reset(): void;
 }
 
 export function createTestChatHub(): TestChatHub {
@@ -122,6 +124,10 @@ export function createTestChatHub(): TestChatHub {
   }
 
   return {
+    reset() {
+      rooms.clear();
+      seq = 0;
+    },
     user(me) {
       return stub(Chat, {
         ...real,

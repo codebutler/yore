@@ -35,6 +35,8 @@ export interface TestMailbox {
   readonly folders: Map<string, MailItem[]>;
   /** Puts a letter in the Inbox as if it arrived, and tells every watch. */
   receive(fields: Fields): MailItem;
+  /** Empties every folder and drops every watch (between tests). */
+  reset(): void;
 }
 
 export function createTestMailbox(me: { pubkey: string; screenName: string }): TestMailbox {
@@ -144,5 +146,10 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
       });
     },
   });
-  return { binding, folders, receive };
+  const reset = () => {
+    seq = 0;
+    for (const items of folders.values()) items.length = 0;
+    watches.clear();
+  };
+  return { binding, folders, receive, reset };
 }

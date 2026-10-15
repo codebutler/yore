@@ -7343,6 +7343,9 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static clipboard` → `system/testing.Fake.clipboard` — `clipboard as FakeClipboard (read-only)`. The test's clipboard.
 - `static audio` → `system/testing.Fake.audio` — `audio as FakeAudio (read-only)`. The test's speakers: the tones the program played.
 - `static printer` → `system/testing.Fake.printer` — `printer as FakePrinter (read-only)`. The test's printer: what the program printed.
+- `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
+- `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
+- `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
 ## FakeFiles (class, import "system/testing")
@@ -7396,6 +7399,37 @@ The printer of a test: what the program printed.
 
 - `pages` → `system/testing.FakePrinter.pages` — `pages as Int (read-only)`. How many pages the program printed, every document's together.
 - `text` → `system/testing.FakePrinter.text` — `text as String (read-only)`. Every line the program printed, in order, one per line.
+
+## FakeMail (class, import "system/testing")
+
+The mailbox of a test: deliver letters to the program, and read every folder.
+
+- `sent` → `system/testing.FakeMail.sent` — `sent as List(of MailItem) (read-only)`. The letters the program sent, newest first (its Sent folder).
+- `receive(_)` → `system/testing.FakeMail.receive` — `receive(letter as IncomingLetter) as MailItem`. Delivers a letter to the Inbox, tells every Mail.watch, waits until the program has handled it, and answers it.
+- `list(_)` → `system/testing.FakeMail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The letters in the folder, newest first.
+
+## FakeShelf (class, import "system/testing")
+
+The packages and synced folders of a test: arrange what the program's Packages and Sync see, and read what it changed.
+
+- `packages` → `system/testing.FakeShelf.packages` — `packages as List(of PackageInfo) (read-only)`. Every package the catalog offers, with whether it is installed.
+- `shares` → `system/testing.FakeShelf.shares` — `shares as List(of SyncShare) (read-only)`. Every synced folder.
+- `addPackage(_,_)` → `system/testing.FakeShelf.addPackage` — `addPackage(id as String, title as String)`. Adds a package to the catalog, not installed, at version "1"; aborts when the id is offered already.
+- `setPackageState(_,_)` → `system/testing.FakeShelf.setPackageState` — `setPackageState(id as String, state as "missing" or "current" or "stale")`. Sets whether the package is installed: "current" (its version), "stale" (an older one; an update is available) or "missing".
+- `createShare(_,_)` → `system/testing.FakeShelf.createShare` — `createShare(name as String, folder as String) as SyncShare`. Adds a folder this desktop syncs, not paused, and answers it.
+- `setSharePaused(_,_)` → `system/testing.FakeShelf.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the folder `id`.
+
+## FakeSharing (class, import "system/testing")
+
+What a test's desktop shares with its neighbors: arrange it, and read what the program changed.
+
+- `computerName` → `system/testing.FakeSharing.computerName` — `computerName as String (read-only)`. The name neighbors see this desktop by.
+- `fileSharing` → `system/testing.FakeSharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see the shared folders.
+- `sharedFolders` → `system/testing.FakeSharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders the desktop shares, in the order they were shared.
+- `setComputerName(_)` → `system/testing.FakeSharing.setComputerName` — `setComputerName(name as String)`. Renames the desktop (trimmed); aborts when the name is empty.
+- `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
+- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+- `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
 
 ## FakeRandom (class, import "system/testing")
 

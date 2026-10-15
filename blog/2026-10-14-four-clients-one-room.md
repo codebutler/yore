@@ -108,12 +108,24 @@ tab:
 mIRC's own message, never sent. Every Enter left it sitting in the edit box.
 The key does reach Wine's shell: its canvas `onKeyStroke` posts a
 `WM_KEYDOWN` for `VK_RETURN` and then a `WM_CHAR` 13, and consumes the event,
-which is why a document-level listener never saw it. What happens to those
-messages inside the guest wasn't traced. The same synthetic Enter worked in
-Buzz and Wallops, so the input path is probably not the cause, but a real
-keypress in mIRC is the check that would settle it. Until then mIRC is
-receive-only, and the likely home for a fix is the `codebutler/wine-assembly`
-fork.
+which is why a document-level listener never saw it.
+
+The fork's own runner settled where it went. It reproduced the dead Enter
+with no pc in the loop: `/echo hello` typed, Enter, nothing. Tracing the
+messages showed mIRC's subclass taking the `WM_CHAR` and sending its edit
+box `0x45F`, then calling `MessageBeep`. A register dump at that point read
+`ECX=0x74696445`, "Edit" in little-endian bytes: the input box is a
+`RichEdit20A`, and `0x45F` is RichEdit 2.0's `EM_GETTEXTLENGTHEX`. The
+engine's RichEdit had RichEdit 2.0's selection and limit messages but not its
+text readers, so the length came back 0 and mIRC beeped and dropped the line.
+
+The fix went into the `codebutler/wine-assembly` fork: `EM_GETTEXTLENGTHEX`
+and `EM_GETTEXTEX` read the edit buffer through one helper (paragraph breaks
+as CR or CRLF, the selection, UTF-16), with ten checks in the fork's RichEdit
+test. With it re-vendored, mIRC reads the line, clears its box with
+`WM_SETTEXT`, and talks:
+
+![mIRC's #lobby: "<yore> mIRC can talk now 1", "-> *Eric* DM from mIRC 2", Eric's greeting, and "<yore> second line from mIRC 3"](assets/2026-10-14-four-clients-one-room/mirc-sends.png)
 
 **XChat dies once its main window opens.** It connected: Buzz's log shows a
 local guest named `root` signing on. Dismissing the "running IRC as root"
@@ -137,7 +149,7 @@ fixed here.
 |---|---|---|
 | Buzz → mIRC / Wallops | ✓ / ✓ | ✓ / ✓ |
 | Wallops → Buzz / mIRC | ✓ / ✓ (needed the fix) | ✓ / ✓ |
-| mIRC → anyone | ✗ (Enter never submits) | ✗ |
+| mIRC → Buzz | ✓ (after the RichEdit fix) | ✓ |
 | XChat | ✗ (crashes at main window) | ✗ |
 
 Two cosmetic gaps showed up as well. The proxy doesn't relay a guest's `JOIN`

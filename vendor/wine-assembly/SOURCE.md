@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `e6465dc95270170f81ebae087fd4983c8d258148` (2026-10-14).
+- **Vendored snapshot:** fork commit `0c7498656d61670523ea913117392677d6606822` (2026-10-14).
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.
@@ -263,6 +263,11 @@ and each verified with the fork's runner:
 - TreeView items sit where comctl32 puts them (16px rows, 19px columns, the
   9x9 button centred on its line) and `TVS_HASLINES` draws comctl32's grey
   dotted lines, measured on a Windows 98 capture of PuTTY's category tree.
+
+- The RichEdit 2.0 class answers `EM_GETTEXTEX` and `EM_GETTEXTLENGTHEX`
+  (CR or CRLF paragraph breaks, the selection, UTF-16). mIRC's input box is a
+  RichEdit20A read with them on Enter; a zero length made it beep and drop
+  the line, so nothing typed into mIRC could be sent.
 
 ## The second upstream merge (`3ca2e641`)
 

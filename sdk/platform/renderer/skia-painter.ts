@@ -1306,6 +1306,11 @@ export class SkiaPainter {
             const face = field ? style.typography?.family : undefined;
             editor.placeholder = field ? (node.state.control.placeholder ?? null) : null;
             editor.style = {
+              // Inputs and textareas inherit their authored text formatting.
+              // Keeping only face/size/leading silently dropped bold, italic
+              // and underline from live form controls (Buzz's away note and
+              // formatted IM composer).
+              ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
                   ? "mono"
@@ -1369,7 +1374,38 @@ export class SkiaPainter {
               this.richTextFocused(id),
             );
           }
-          if (item.text !== null && !editor) {
+          if (item.inlineParagraph) {
+            canvas.save();
+            try {
+              canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
+              paint.setColor(this.kit.Color(...foreground.rgb, foreground.opacity));
+              this.text.draw(
+                canvas,
+                item.inlineParagraph.text,
+                style.typography!,
+                content.left,
+                content.top,
+                content.width,
+                paint,
+                item.inlineParagraph.styled,
+                {
+                  color: (value) => this.#color(value, foreground),
+                  icon: (name, rect, color) => {
+                    const [r, g, b, a] = color as Float32Array;
+                    this.#icons.draw(
+                      canvas,
+                      name,
+                      { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height },
+                      { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                    );
+                  },
+                },
+              );
+            } finally {
+              canvas.restore();
+            }
+          }
+          if (item.text !== null && !editor && !item.inlineTextPainted) {
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();

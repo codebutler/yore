@@ -1091,6 +1091,18 @@ export class SkiaTree {
         this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
         this.target.text.intrinsic(value, style, styled ? { state: styled } : null),
+      inlineParagraph: (value, style, width, styled, requests) => {
+        const paragraph = this.target.text.editingLayout(value, style, width, undefined, styled);
+        try {
+          return {
+            height: paragraph.height,
+            ranges: requests.map(({ start, end }) => paragraph.ranges(start, end)),
+            placeholders: paragraph.placeholders(),
+          };
+        } finally {
+          paragraph.dispose();
+        }
+      },
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
         return {

@@ -211,6 +211,7 @@ try {
       }));
       return true;
     })()`);
+    await until("uploadExpected?.length===3");
     async function browseUploads() {
       await dialog("Type a path");
       hostClick("Icon view");

@@ -4,6 +4,7 @@ import type { DrawingPicture } from "../platform/drawing/thread.ts";
 import type { DebugMessage } from "./debug-engine.ts";
 import type { WrenDebugVariable } from "./types.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
+import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
 
 export type Request =
   | {
@@ -41,6 +42,10 @@ export type Request =
   | { type: "inspect"; id: number }
   // A Canvas's drawing surface, for the program's Painter (no reply).
   | SurfaceRequest
+  // A recording surface on the worker's own drawing registry (no reply), and
+  // the end of one of its frames: the result carries what it drew.
+  | { type: "record"; surface: number }
+  | { type: "recorded"; id: number; surface: number; frame: number }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 
@@ -54,6 +59,8 @@ export type Response =
       globals?: WrenDebugVariable[];
       /** Drawing surfaces that showed a new frame during the request. */
       committed?: number[];
+      /** What a recording surface's frame drew (a "recorded" request). */
+      recorded?: PainterCommand[];
       /** When the worker started and finished the request, on the shared
        *  wall clock (watchdog-debug.ts); only when init asked for it. */
       ran?: [number, number];

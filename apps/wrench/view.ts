@@ -146,6 +146,7 @@ import {
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import { testMarks, type TestsModel } from "./tests-model.ts";
+import { groupResources } from "./snapshot-review.ts";
 import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
@@ -311,6 +312,13 @@ export interface WrenchViewOpts {
   onTestsOnSave: (on: boolean) => void;
   /** The Tests panel's Stop: end the running test run. */
   onStopTests: () => void;
+  /** The Tests panel's review: keep the picture test row `rowId` drew as
+   *  snapshot `name` (Accept, or a new one's Keep). */
+  onAcceptSnapshot: (rowId: string, name: string) => void;
+  /** The Tests panel's review: throw that picture away (Reject). */
+  onRejectSnapshot: (rowId: string, name: string) => void;
+  /** The Tests panel's Accept All: every snapshot waiting for review. */
+  onAcceptAllSnapshots: () => void;
   /** This window's test results (the Tests panel and the ▶ marks). */
   tests: TestsModel;
   /** The Wren library (core, desktop, app classes) the language service
@@ -3665,6 +3673,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onGoTo: (file, line) => showCodeAt(file, line),
     openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
     onTestsOnSave: (on) => opts.onTestsOnSave(on),
+    onAcceptSnapshot: (row, name) => opts.onAcceptSnapshot(row.id, name),
+    onRejectSnapshot: (row, name) => opts.onRejectSnapshot(row.id, name),
+    onAcceptAllSnapshots: () => opts.onAcceptAllSnapshots(),
     runTestsKey: keyHint("run-tests"),
   });
   let problemsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4340,6 +4351,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const RECORDS_FOLDER = "*records";
   const TESTS_FOLDER = "*tests";
   const RESOURCES_FOLDER = "*resources";
+  const SNAPSHOTS_FOLDER = "*snapshots";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -4376,6 +4388,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const explorerNodes = computed((): TreeNode[] => {
     const p = project.project.get();
     const libs = libraryNodes.get();
+    const resources = groupResources(p.resources ?? []);
     return [
       {
         id: EXPLORER_ROOT,
@@ -4472,17 +4485,35 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
-          ...(p.resources?.length
+          ...(resources.program.length
             ? [
                 {
                   id: RESOURCES_FOLDER,
                   label: "Resources",
                   icon: "folder",
                   renamable: false,
-                  children: p.resources.map((resource) => ({
-                    id: `*resource:${resource.name}`,
-                    label: resource.name,
+                  children: resources.program.map((name) => ({
+                    id: `*resource:${name}`,
+                    label: name,
                     icon: "file-text",
+                    renamable: false,
+                  })),
+                },
+              ]
+            : []),
+          // The tests' picture snapshots: the project keeps them, the
+          // program never reads them (Make App leaves them out).
+          ...(resources.snapshots.length
+            ? [
+                {
+                  id: SNAPSHOTS_FOLDER,
+                  label: "Snapshots",
+                  icon: "folder",
+                  renamable: false,
+                  children: resources.snapshots.map((snap) => ({
+                    id: `*resource:${snap.resource}`,
+                    label: snap.name,
+                    icon: "image",
                     renamable: false,
                   })),
                 },

@@ -77,6 +77,9 @@ function setup() {
     onRestart: () => calls.push("restart"),
     onRunTests: () => calls.push("run-tests"),
     onStopTests: () => calls.push("stop-tests"),
+    onAcceptSnapshot: (rowId, name) => calls.push(`accept-snapshot:${rowId}:${name}`),
+    onRejectSnapshot: (rowId, name) => calls.push(`reject-snapshot:${rowId}:${name}`),
+    onAcceptAllSnapshots: () => calls.push("accept-all-snapshots"),
     onDebugTest: (filter) =>
       calls.push(`debug-test:${filter.file}:${(filter.path ?? []).join("/")}`),
     tests,

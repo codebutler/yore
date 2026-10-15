@@ -592,6 +592,81 @@ export class Label extends Base {
   });
 });
 
+describe("a union of handle classes", () => {
+  test("each is told by its wrapper, a subclass before the class it extends", () => {
+    const root = fixture({
+      "sdk/shapes.ts": service(`/** What the thing is. */
+export function describe(thing: Shape | Picture): string { return String(thing); }
+
+/** Which shape it is. */
+export function which(thing: Circle | Shape): string { return String(thing); }
+
+/** A round shape.
+ * @wren-handle
+ */
+export class Circle extends Shape {
+  /** Makes a circle. */
+  constructor() { super(); }
+}
+
+/** A shape.
+ * @wren-handle
+ */
+export class Shape {
+  /** Makes a shape. */
+  constructor() {}
+  /** Its name. */
+  name(): string { return "shape"; }
+}
+
+/** A picture.
+ * @wren-handle
+ */
+export class Picture {
+  /** Makes a picture. */
+  constructor() {}
+  /** Its title. */
+  title(): string { return "picture"; }
+}
+
+`),
+    });
+    const ir = readProgram(root, ["sdk/shapes.ts"]);
+    const hostOf = (program: typeof ir) =>
+      emitProgram(program).get("sdk/wren/generated/shapes/host.ts")!.replace(/\s+/g, " ");
+    const flat = hostOf(ir);
+    // Whatever order TypeScript lists the union in, the subclass is tested
+    // first: the same adapter with the alternatives reversed.
+    const reversed = {
+      ...ir,
+      modules: ir.modules.map((m) => ({
+        ...m,
+        service: m.service && {
+          ...m.service,
+          functions: m.service.functions.map((f) => ({
+            ...f,
+            params: f.params.map((p) =>
+              p.type.k === "oneOf"
+                ? { ...p, type: { ...p.type, of: [...p.type.of].reverse() } }
+                : p,
+            ),
+          })),
+        },
+      })),
+    };
+    expect(hostOf(reversed)).toContain(
+      "M.which((wrapCircle.is(a.thing) ? wrapCircle.unwrap(a.thing) : wrapShape.unwrap(a.thing)))",
+    );
+    expect(flat).toContain(
+      "M.describe((wrapPicture.is(a.thing) ? wrapPicture.unwrap(a.thing) : wrapShape.unwrap(a.thing)))",
+    );
+    // A Circle is a Shape too: it is tested first.
+    expect(flat).toContain(
+      "M.which((wrapCircle.is(a.thing) ? wrapCircle.unwrap(a.thing) : wrapShape.unwrap(a.thing)))",
+    );
+  });
+});
+
 describe("subscript operators: @wren-operator []", () => {
   test("a TS method has a Wren operator name and keeps its TS call target", () => {
     const parsed = readTags(

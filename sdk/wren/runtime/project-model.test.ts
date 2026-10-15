@@ -715,4 +715,11 @@ describe("tests section", () => {
     expect(withRes.resources).toHaveLength(2);
     expect(serializeProject(made)).not.toContain("tests:");
   });
+  test("isResourceName: relative paths, the rule parseProjectResources applies", () => {
+    for (const ok of ["help.md", "snapshots/empty board.png", "a/b/c.txt"])
+      expect(pm.isResourceName(ok)).toBe(true);
+    for (const bad of ["", "/a.png", "a//b", "../a.png", "a/./b", "a\\b.png", "snapshots/"])
+      expect(pm.isResourceName(bad)).toBe(false);
+    expect(pm.SNAPSHOT_PREFIX).toBe("snapshots/");
+  });
 });

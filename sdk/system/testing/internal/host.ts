@@ -12,6 +12,19 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { DriverModifiers } from "../../testing.ts";
+import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
+
+/** One frame of a Canvas, as a test reads it (`FormDriver.paint`). */
+export interface FrameData {
+  /** What the canvas's Paint handler drew, one value per Painter call. */
+  readonly commands: readonly PainterCommand[];
+  /** The painter's size, in CSS pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** The frame's pixel at (x, y), drawn in the light theme: [r, g, b, a],
+   *  0–255. Throws outside the frame. */
+  pixel(x: number, y: number): Promise<[number, number, number, number]>;
+}
 
 /** One form of the program under test, as the test drives it. */
 export interface FormDriver {
@@ -28,6 +41,13 @@ export interface FormDriver {
   select(name: string, value: string): Promise<void>;
   drag(from: string, to: string): Promise<void>;
   pointer(name: string, phase: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** One frame of the named Canvas: its form's Paint handler run with a
+   *  painter that records, at the canvas's own size. */
+  paint(name: string): Promise<FrameData>;
+  /** The whole form as one frame, at the form's size: its window colour,
+   *  then each shown control's picture (a Canvas's Paint, a Shape's
+   *  figure) at its place, in the designed order. */
+  snapshot(): Promise<FrameData>;
   /** Move the program's clock on: its timers due by then fire, in order. */
   advance(ms: number): Promise<void>;
   close(): Promise<void>;
@@ -72,6 +92,23 @@ export interface TestingContext {
   /** Boot the project with `form` as its startup form and drive it. */
   open(form: string): Promise<FormDriver>;
   readonly fakes: FakeSet;
+  /** Compare `frame` (drawn at 1×, light theme) with the stored snapshot
+   *  `name`: none is stored → it is written (`new`). A new or different
+   *  snapshot is kept with the test's result for review. Throws when the
+   *  name is not a file name or there is nowhere to keep snapshots. */
+  snapshot(frame: FrameData, name: string): Promise<SnapshotComparison>;
+}
+
+/** What comparing one snapshot found (`TestingContext.snapshot`). */
+export interface SnapshotComparison {
+  readonly status: "match" | "new" | "different";
+  /** How many pixels differ (0 when the sizes differ). */
+  readonly differing: number;
+  /** The size of the picture drawn. */
+  readonly width: number;
+  readonly height: number;
+  /** The stored picture's size; null when none was stored. */
+  readonly expected: { readonly width: number; readonly height: number } | null;
 }
 
 let provider: (() => TestingContext | null) | null = null;

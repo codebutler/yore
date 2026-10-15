@@ -155,9 +155,12 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
   const at = (x: number, y: number) => ({ x, y, button: "left" });
   // The DOM's `buttons` bits of each button, and those `pointer` holds down
   // now, as a real mouse would: a down holds its button, an up releases it,
-  // and a move reports what is held (nothing: a hover).
+  // and a move reports what is held (nothing: a hover). An up that names no
+  // button releases them all and reports the last one pressed, so a test
+  // that pressed right and let go without naming it leaves nothing stuck.
   const BUTTON_BITS = { left: 1, right: 2, middle: 4 } as const;
   let held = 0;
+  let lastPressed: keyof typeof BUTTON_BITS = "left";
 
   const driver: FormDriver = {
     name: formName,
@@ -202,12 +205,16 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       await act(`drag ${from}`, () => host.fire(b, "MouseMove", at(1, 1)));
       await act(`drag ${from}`, () => host.fire(b, "MouseUp", at(1, 1)));
     },
-    async pointer(name, phase, x, y, button = "left") {
+    async pointer(name, phase, x, y, given) {
       const id = reachable(name);
+      const releaseAll = phase === "up" && given === undefined;
+      const button = releaseAll ? lastPressed : (given ?? "left");
       const bit = BUTTON_BITS[button];
       if (bit === undefined) throw new Error(`pointer ${name}: no button "${String(button)}"`);
-      if (phase === "down") held |= bit;
-      else if (phase === "up") held &= ~bit;
+      if (phase === "down") {
+        held |= bit;
+        lastPressed = button;
+      } else if (phase === "up") held = releaseAll ? 0 : held & ~bit;
       const data = { x, y, button, buttons: held };
       await act(`pointer ${name}`, () => host.fire(id, pointerEvent[phase], data));
     },

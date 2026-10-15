@@ -311,7 +311,9 @@ export class TestForm {
    *
    * `button` is the mouse button, "left" when left out. The form holds
    * buttons down as a mouse does: a "down" holds its button and an "up"
-   * releases it, so release a right press with a right "up". A "move"
+   * releases it. An "up" that names no button releases every held button
+   * and reports the last one pressed; one that names a button releases only
+   * that one. A "move"
    * reports the buttons held (the handler's `e.buttons`), none for a hover.
    * A right press runs the control's mouse handlers only; it opens no
    * context menu.
@@ -325,7 +327,7 @@ export class TestForm {
    *   form.pointer("canvas", "move", 40, 30)
    *   form.pointer("canvas", "up", 40, 30)
    *   form.pointer("canvas", "down", 10, 10, "right")
-   *   form.pointer("canvas", "up", 10, 10, "right")
+   *   form.pointer("canvas", "up", 10, 10)
    * }
    * ```
    */

@@ -1481,9 +1481,10 @@ left for the next.
   - `pointer(name, "down" | "move" | "up", x, y)` sends one pointer event
     at a point inside the control (a Canvas, say), with the left button.
     `pointer(name, phase, x, y, "right")` (or `"middle"`) uses another
-    button. A down holds its button until an up with the same button
-    releases it, and a move reports the buttons held in `e.buttons` (none
-    for a hover). A right press runs the mouse handlers only; it opens no
+    button. A down holds its button until an up releases it: an up with no
+    button releases every held button (and reports the last one pressed),
+    an up with a button releases only that one. A move reports the buttons
+    held in `e.buttons` (none for a hover). A right press runs the mouse handlers only; it opens no
     context menu.
   - `advance(ms)` moves the program's clock on; the timers due fire in
     order.

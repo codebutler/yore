@@ -101,11 +101,24 @@ describe("FormDriver", () => {
     await form.pointer("pad", "down", 5, 5);
     await form.pointer("pad", "down", 5, 5, "middle");
     await form.pointer("pad", "move", 6, 6);
-    await form.pointer("pad", "up", 6, 6);
+    await form.pointer("pad", "up", 6, 6, "left");
     await form.pointer("pad", "up", 6, 6, "middle");
     expect(log()).toBe(
       "down left [left]; down middle [left, middle]; move null [left, middle]; " +
         "up left [middle]; up middle []; ",
+    );
+    // An up that names no button releases everything held, reporting the
+    // last button pressed.
+    host.type("log", "text", "");
+    await form.pointer("pad", "down", 5, 5, "right");
+    await form.pointer("pad", "up", 5, 5);
+    await form.pointer("pad", "move", 7, 7);
+    await form.pointer("pad", "down", 5, 5);
+    await form.pointer("pad", "down", 5, 5, "middle");
+    await form.pointer("pad", "up", 5, 5);
+    expect(log()).toBe(
+      "down right [right]; up right []; move null []; " +
+        "down left [left]; down middle [left, middle]; up middle []; ",
     );
     await host.dispose();
   });

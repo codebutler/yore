@@ -8,6 +8,23 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-10-14 (**X server died when a dialog closed**).
+> Dismissing XChat's "running IRC as root" dialog killed XChat and every
+> other X client: sommelier -X destroys an unmapped X window's
+> `xdg_toplevel`/`xdg_surface` but keeps its `wl_surface`, and Greenfield's
+> seat (which watched only the wl_surface) still held the dead toplevel as
+> keyboard focus. Activating the next window "deactivated" it through the
+> destroyed resources, whose ids sommelier had already reused, and
+> sommelier aborted on `invalid object (13), type (wl_compositor), message
+> enter(o)` (read it in the guest's `/var/log/sommelier-x.log`; inittab
+> respawns X ~5 s later). Fixed in codebutler/greenfield #13, along with
+> the August Xwayland patches that had only been hand-applied to the bundle;
+> `vendor/greenfield/greenfield.mjs` is now a clean rebuild of the fork
+> (`vendor/greenfield/SOURCE.md`). New instrument:
+> `localStorage["yore.linux.wlTrace"]="1"` keeps the last 600 wire messages
+> each way per guest client in `globalThis.__wlTrace`, labeled with the
+> server's class for each object id.
+>
 > **Last updated:** 2026-09-15 (**activation commit dropped the preseeded `base`**).
 > First boot of a schema-3 image pins `state.base` and rematerializes the
 > ext2 under later CBHD dirties. After the guest exported its boot mirror,

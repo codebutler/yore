@@ -294,6 +294,10 @@ export type VMOptions = {
    *  and its JSON argument. Wrench's designer pulses a binding's cord on
    *  the push its row made. */
   onPost?: (member: string, json: string) => void;
+  /** Observes a host call that failed: its member, what it threw (the same
+   *  object) and the message the script's error carries. A test runner
+   *  tells a failure it has already reported from a new one by identity. */
+  onCallFailed?: (member: string, error: unknown, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;

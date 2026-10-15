@@ -381,3 +381,106 @@ class Form1 is Form {
     }
   });
 });
+
+describe("startProgramHost with debug", () => {
+  // Lines of Form1's own code: go_Click's body is 4–6, bad_Click is 8.
+  function debugProject() {
+    const p = blankProject();
+    let doc = p.forms[0]!.doc;
+    for (const [id, name, y] of [
+      ["c_go", "go", 10],
+      ["c_bad", "bad", 40],
+    ] as const)
+      doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, id, name }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() {
+    var n = 41
+    n = n + 1
+    System.print(n)
+  }
+  bad_Click() { null.count }
+}
+`,
+    );
+    return wireByName(replaceForm(p, "f_1", doc));
+  }
+
+  test("a breakpoint in a handler stops in the form's lines with its locals; a step stays in the form; continue finishes it", async () => {
+    const stops: { reason: string; unit: string | null; line: number; n: string | null }[] = [];
+    // Counted only while stopped: a loaded host may judge ordinary boot
+    // compute slow, which is not what this checks.
+    let notResponding = 0;
+    let stoppedNow = false;
+    const host = await startProgramHost(debugProject(), {
+      // A watchdog far shorter than the stop: a stopped program is not computing.
+      watchdog: {
+        budgetMs: 200,
+        onNotResponding: () => {
+          if (stoppedNow) notResponding++;
+        },
+      },
+      debug: {
+        breakpoints: () =>
+          new Map([
+            ["f_1", [4]],
+            ["t_1", [4]],
+          ]),
+        onPause: (pause, debug) => {
+          const frame = pause.frames.find((f) => !f.library);
+          stops.push({
+            reason: pause.reason,
+            unit: pause.unit,
+            line: pause.line,
+            n: frame?.variables.find((v) => v.name === "n")?.value ?? null,
+          });
+          if (stops.length === 1) {
+            stoppedNow = true;
+            setTimeout(() => {
+              stoppedNow = false;
+              debug.debugger.resume("stepOver");
+            }, 600);
+          } else debug.debugger.resume("continue");
+        },
+      },
+    });
+    expect(host.debug).not.toBeNull();
+    expect(await host.click("go")).toBe(0);
+    expect(stops).toEqual([
+      { reason: "breakpoint", unit: "f_1", line: 4, n: null },
+      { reason: "step", unit: "f_1", line: 5, n: "41" },
+    ]);
+    expect(host.vm.output()).toBe("42\n");
+    expect(notResponding).toBe(0);
+    // Breakpoints follow setBreakpoints: none left, nothing stops.
+    host.debug!.setBreakpoints(new Map());
+    expect(await host.click("go")).toBe(0);
+    expect(stops.length).toBe(2);
+    await host.dispose();
+  }, 20000);
+
+  test("an error nothing catches stops at its line first; continuing fails the step", async () => {
+    const stops: { reason: string; unit: string | null; line: number; message?: string }[] = [];
+    const host = await startProgramHost(debugProject(), {
+      debug: {
+        breakpoints: () => new Map(),
+        onPause: (pause, debug) => {
+          stops.push({
+            reason: pause.reason,
+            unit: pause.unit,
+            line: pause.line,
+            ...(pause.message !== undefined ? { message: pause.message } : {}),
+          });
+          debug.debugger.resume("continue");
+        },
+      },
+    });
+    expect(await host.click("bad")).not.toBe(0);
+    expect(stops).toEqual([
+      { reason: "error", unit: "f_1", line: 8, message: "Null does not implement 'count'." },
+    ]);
+    await host.dispose();
+  }, 20000);
+});

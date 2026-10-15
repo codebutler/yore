@@ -115,7 +115,13 @@ import { formatShortcut } from "../../sdk/gui/view.ts";
 import { createProjectStore, parseTabId, type ProjectStore } from "./project-store.ts";
 import type { TestRunDebug, TestRunHandle } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestFilter } from "../../sdk/wren/runtime/testing/protocol.ts";
-import { testName, testProblemLine, testResultLine, testStdoutLine } from "./tests-output.ts";
+import {
+  testName,
+  testProblemLine,
+  testResultLine,
+  testStdoutLine,
+  unitName,
+} from "./tests-output.ts";
 import {
   createTestsModel,
   TEST_OUTPUT_SEPARATOR,
@@ -1961,9 +1967,10 @@ export function create() {
   }
 
   /** Debug Test: the tests the filter selects, under the debugger in the
-   *  test worker. The window's breakpoints (a test file's F9 marks) stop;
-   *  so does a failure. Break mode shows in Locals, Call Stack and Watches
-   *  as a Run's does; the project's own code runs without the debugger. */
+   *  test worker and in each program a test boots. The window's breakpoints
+   *  stop — a test file's, a form's or a module's — and so does a failure
+   *  or an error in the program's code. Break mode shows in Locals, Call
+   *  Stack and Watches as a Run's does, in whichever VM is stopped. */
   function debugProjectTest(entry: WrenchEntry, filter: TestFilter): Promise<void> {
     if (refuseSession(entry, "debug-test")) return Promise.resolve();
     return runProjectTests(entry, filter, { debug: true });
@@ -2038,7 +2045,7 @@ export function create() {
     /** A Run-time error sheet still up when the run ends goes with it. */
     const sheets = new AbortController();
     try {
-      const [{ runTests, testPause }, libraries] = await Promise.all([
+      const [{ runTests }, libraries] = await Promise.all([
         import("../../sdk/wren/runtime/testing/runner.ts"),
         // The libraries as Make App reads them; the runner reports any that
         // do not resolve.
@@ -2086,10 +2093,12 @@ export function create() {
                 breakpoints: entry.breakpoints.lines.get(),
                 // As a Run's stop: a breakpoint or step enters break mode; a
                 // failing Expect first shows the Run-time error sheet.
-                onPause: (p) => {
+                onPause: (pause) => {
                   if (entry.testRun !== mine) return;
-                  const pause = testPause(p, p.file);
-                  void handleTestStop(pause, (unit) => testName(snapshot, unit) || unit, {
+                  // A test file's stop, or one in the program it drives.
+                  const nameOf = (unit: string) =>
+                    testById(snapshot, unit) ? testName(snapshot, unit) : unitName(snapshot, unit);
+                  void handleTestStop(pause, nameOf, {
                     ask: (message, where) =>
                       askRuntimeError({
                         title: projectTitle(snapshot, entry.path),
@@ -2106,7 +2115,7 @@ export function create() {
                     end: () => {
                       if ("stop" in mine) mine.stop();
                     },
-                    current: () => entry.testRun === mine && handle.debug?.paused() === p,
+                    current: () => entry.testRun === mine && handle.debug?.paused() === pause,
                   });
                 },
               },

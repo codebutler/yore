@@ -1079,6 +1079,15 @@ export class RichTextSurface {
     return snapshot.current.root;
   }
 
+  /** The HTML projection and tree are read from one committed worker revision. */
+  async checkpointDocument(): Promise<{ readonly html: string; readonly tree: RichTextTreeNode }> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwner) throw new Error("Rich document checkpoint requires a shared owner port");
+    const snapshot = await this.sharedOwner.flush();
+    if (this.disposed) throw this.retiredError;
+    return { html: snapshot.current.source, tree: snapshot.current.root };
+  }
+
   /** The currently presented immutable shared document tree. */
   getTree(): RichTextTreeNode {
     if (this.disposed) throw this.retiredError;

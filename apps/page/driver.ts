@@ -16,6 +16,9 @@ import { pageEditorHistory } from "./editor-history.ts";
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
 import { createPagePersistence } from "./persistence.ts";
+import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
+import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import type { PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
@@ -118,6 +121,7 @@ export interface PageEntry {
   // Consumed by share.ts / find.ts / float.ts:
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
+  collabCheckpointDocument: () => Promise<PagePeerSnapshot>;
   collabWrite: (html: string) => Promise<void>;
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
@@ -168,6 +172,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   const sanitizeLinkUrl = (raw: string): string | null =>
     modelSanitizeLinkUrl(raw, customLinkAllowed);
   const surface = view.editor.onCustomLinkPolicy(customLinkAllowed);
+  const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
   entry.surface = surface;
   let retired = false;
   const retiredError = new YoreError("Page editing owner retired", "EDITOR_RETIRED");
@@ -204,7 +209,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (!rec || typeof rec.body !== "string")
       throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
     if (retired) throw retiredError;
-    const admitted = await surface.loadHtml(rec.body);
+    const admitted = await loadPageDocument(rec.body, surface, documentPolicy);
     if (!active()) throw retiredError;
     persistence.loaded(admitted);
     loaded = true;
@@ -226,7 +231,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       entry.isPeer
     )
       return persistence.settled();
-    return persistence.save(surface.checkpointHtml());
+    return persistence.save(checkpointPageDocument(surface, documentPolicy));
   }
 
   function saveInBackground(): void {
@@ -772,6 +777,13 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpoint = () => surface.checkpointHtml();
+  entry.collabCheckpointDocument = async () => {
+    const snapshot = await surface.checkpointDocument();
+    return {
+      html: snapshot.html,
+      treeBody: encodeRichTextDocument(snapshot.tree, documentPolicy),
+    };
+  };
   entry.collabWrite = async (html: string) => {
     await surface.receiveHtml(html);
     if (!active()) throw retiredError;
@@ -782,7 +794,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (!entry.isPeer) {
       if (initial === undefined) await loadInto();
       else {
-        const admitted = await surface.loadHtml(initial);
+        const admitted = await loadPageDocument(initial, surface, documentPolicy);
         if (!active()) throw retiredError;
         persistence.loaded(admitted);
         loaded = true;

@@ -239,7 +239,6 @@ import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import {
-  isLibraryModule,
   locateLibraryLine,
   resolveLibraries,
   type LibraryReader,
@@ -253,6 +252,15 @@ import {
   stat as vfsStat,
   writeById,
 } from "../../system/files.ts";
+import {
+  breakpointLines,
+  libraryFrame as libraryFrameOf,
+  placeLine,
+  runPauseOf,
+  stepsOn,
+  unitLines,
+  type ProgramLines,
+} from "./debug-lines.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
@@ -268,7 +276,6 @@ import {
   STARTUP_MAIN,
   hasMainRun,
   selfPlacingUserControl,
-  locateLine,
   projectSource,
   projectResource,
   type ProjectDoc,
@@ -380,6 +387,10 @@ export interface RunPause {
   readonly frames: readonly RunFrame[];
   /** The project's own top-level variables (modules' `var`s, classes). */
   readonly globals: readonly WrenDebugVariable[];
+  /** Under Debug Test, a stop in the program a test drives: the test that
+   *  waits on it ("ScoreTest: A › one"). It is the Call Stack's last row;
+   *  its own frames are not available while it waits inside a driver call. */
+  readonly waiting?: string;
 }
 
 /** The debugger, for the IDE. Every call is a no-op after the run ends. */
@@ -1253,15 +1264,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return id;
   }
 
+  /** The project's own files' lines, swaps included (debug-lines.ts). */
+  const fileLines: ProgramLines = { units, swaps: swapWindows };
+
   /** A combined-source line as `{ unit, line }` of one form or module. */
   function place(line: number | null): { unit: string; line: number } | null {
-    if (line === null) return null;
-    for (let i = swapWindows.length - 1; i >= 0; i--) {
-      const w = swapWindows[i]!;
-      if (line >= w.start && line < w.end) return { unit: w.unit, line: line - w.start + 1 };
-    }
-    const at = locateLine(units, line);
-    return at ? { unit: at.unit.id, line: at.line } : null;
+    return placeLine(fileLines, line);
   }
 
   // ── Forms: load, show, hide, unload ──────────────────────────────────────
@@ -3406,68 +3414,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  swap run the newest; a call already running when it happened (a stopped
    *  one, most of all) runs an older one to its end. */
   function combinedLines(unit: string, line: number): number[] {
-    const lines: number[] = [];
-    const u = units.find((candidate) => candidate.id === unit);
-    if (u && line >= 1 && line <= u.lineCount) lines.push(u.startLine + line - 1);
-    for (const w of swapWindows)
-      if (w.unit === unit && line >= 1 && line <= w.end - w.start) lines.push(w.start + line - 1);
-    return lines;
+    return unitLines(fileLines, unit, line);
   }
 
   function pushBreakpoints(): void {
-    const lines = new Set<number>();
-    for (const [unit, list] of breakpointsByUnit)
-      for (const line of list) for (const at of combinedLines(unit, line)) lines.add(at);
-    for (const at of cursorStop ?? []) lines.add(at);
-    vm?.debugger?.setBreakpoints([...lines]);
+    vm?.debugger?.setBreakpoints(breakpointLines(fileLines, breakpointsByUnit, cursorStop ?? []));
   }
 
+  /** The program's lines, imported libraries included (set at start). */
+  const programLines = (): ProgramLines =>
+    resolved ? { ...fileLines, libraries: resolved.libraries } : fileLines;
+
   function toRunPause(p: WrenDebugPause): RunPause {
-    const frames = p.frames.map((f, index): RunFrame => {
-      const at = f.library ? null : place(f.line);
-      const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
-      const inLib = lib ? locateLibraryLine(lib, f.line) : null;
-      // A line of the project's text that is no unit's — a form's generated
-      // base class (projectSource's prefix) — is library code to the user.
-      const library = f.library || (!at && !inLib);
-      return {
-        index,
-        function: f.function,
-        unit: at?.unit ?? null,
-        line: inLib?.line ?? at?.line ?? f.line,
-        library,
-        ...(lib && inLib
-          ? {
-              imported: {
-                path: lib.path,
-                title: lib.title,
-                moduleId: inLib.moduleId,
-                module: inLib.module,
-              },
-            }
-          : {}),
-        variables: f.variables,
-      };
-    });
-    const at = place(p.line);
-    return {
-      reason: p.reason,
-      ...(p.message !== undefined ? { message: p.message } : {}),
-      unit: at?.unit ?? null,
-      line: at?.line ?? p.line,
-      frames,
-      globals: p.globals,
-    };
+    return runPauseOf(programLines(), p);
   }
 
   /** "Contacts › Contacts, line 12" when the innermost frame anyone wrote
    *  is in a library, else null. */
   function libraryFrame(frames: readonly WrenDebugFrame[]): string | null {
-    const written = frames.find((f) => f.module === "main" || isLibraryModule(f.module));
-    if (!written || !isLibraryModule(written.module)) return null;
-    const lib = resolved?.libraries.get(written.module);
-    const at = lib ? locateLibraryLine(lib, written.line) : null;
-    return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
+    return libraryFrameOf(programLines(), frames);
   }
 
   /** "addContact(_) in Form1", for the error sheet. */
@@ -3491,7 +3456,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A step that landed in a form's generated base class — lines of the
     // project's text no unit owns — steps on, as the engine does through
     // the bootstrap's lines, until it reaches the program's own.
-    if (next.reason === "step" && next.unit === null && !libraryFrame(raw.frames)) {
+    if (stepsOn(programLines(), raw, next)) {
       vm?.debugger?.resume("stepInto");
       return;
     }

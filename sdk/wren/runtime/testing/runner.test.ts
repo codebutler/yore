@@ -13,11 +13,12 @@ import { addControl, setCode } from "../form-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { setWindowPresenter, windowPresenter } from "../../../gui/internal/window-presenter.ts";
-import { runTests, testPause } from "./runner.ts";
+import { runTests } from "./runner.ts";
 import { createFakes } from "./fakes.ts";
 import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 import type { SnapshotStore } from "./snapshots.ts";
+import type { RunPause } from "../runtime.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 
@@ -720,8 +721,7 @@ Testie.test("A") {|it|
       onResult: (r) => results.push(r),
       debug: {
         breakpoints: new Map(),
-        onPause: (p) => {
-          const pause = testPause(p, p.file);
+        onPause: (pause) => {
           const frame = pause.frames.find((f) => !f.library);
           stops.push({
             reason: pause.reason,
@@ -2282,3 +2282,335 @@ class Form1 is Form {
     ["start the program on another seed", "pass", undefined],
   ]);
 }, 30000);
+
+describe("Debug Test reaches the program's code", () => {
+  // Form1's own lines: go_Click's body is 4–6, bad_Click is 8.
+  function debugProject(): ProjectDoc {
+    const p = blankProject();
+    let doc = p.forms[0]!.doc;
+    for (const [name, y] of [
+      ["go", 10],
+      ["bad", 40],
+    ] as const)
+      doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() {
+    var n = 41
+    n = n + 1
+    System.print(n)
+  }
+  bad_Click() { null.count }
+}
+`,
+    );
+    return wireByName(replaceForm(p, "f_1", doc));
+  }
+  // Test lines: 6 clicks go, 7 checks after it; 10 clicks bad.
+  const TEST = `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    form.click("go")
+    Expect.value(form.shown).toBe(true)
+  }
+  it.test("two") {
+    TestRun.start().click("bad")
+  }
+}
+`;
+
+  interface Seen {
+    reason: string;
+    unit: string | null;
+    line: number;
+    waiting?: string;
+    n?: string;
+  }
+  function debugRun(opts: {
+    breakpoints: [string, number[]][];
+    filter?: string;
+    timeoutMs?: number;
+    project?: ProjectDoc;
+    code?: string;
+    onStop(pause: RunPause, handle: ReturnType<typeof runTests>, seen: Seen[]): void;
+  }) {
+    const seen: Seen[] = [];
+    const results: TestResult[] = [];
+    const output: string[] = [];
+    const problems: string[] = [];
+    let handle!: ReturnType<typeof runTests>;
+    handle = runTests({
+      project: opts.project ?? debugProject(),
+      files: [{ id: "t_1", name: "T", code: opts.code ?? TEST }],
+      onProblem: (p) => problems.push(p.message),
+      ...(opts.filter ? { filter: { file: "t_1", path: ["A", opts.filter] } } : {}),
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+      onResult: (r) => results.push(r),
+      onOutput: (t) => output.push(t),
+      debug: {
+        breakpoints: new Map(opts.breakpoints),
+        onPause: (pause) => {
+          expect(handle.debug!.paused()).toBe(pause);
+          const frame = pause.frames.find((f) => !f.library);
+          const n = frame?.variables.find((v) => v.name === "n")?.value;
+          seen.push({
+            reason: pause.reason,
+            unit: pause.unit,
+            line: pause.line,
+            ...(pause.waiting !== undefined ? { waiting: pause.waiting } : {}),
+            ...(n !== undefined ? { n } : {}),
+          });
+          opts.onStop(pause, handle, seen);
+        },
+      },
+    });
+    return { handle, seen, results, output, problems };
+  }
+
+  test("a breakpoint in a handler stops in the form, waiting test named; watches evaluate there; steps stay in the form, and stepping off its end lets the test finish", async () => {
+    let watched: unknown = null;
+    const { handle, seen, results, output } = debugRun({
+      breakpoints: [["f_1", [4]]],
+      filter: "one",
+      onStop: (pause, h, s) => {
+        if (s.length === 2)
+          void h.debug!.evaluate("n * 2", 0).then((r) => {
+            watched = r.ok ? r.value.value : r.message;
+            h.debug!.resume("stepOver");
+          });
+        else h.debug!.resume("stepOver");
+        expect(pause.frames[0]!.unit).toBe("f_1");
+      },
+    });
+    const summary = await handle.done;
+    expect(seen).toEqual([
+      { reason: "breakpoint", unit: "f_1", line: 4, waiting: "T: A › one" },
+      { reason: "step", unit: "f_1", line: 5, waiting: "T: A › one", n: "41" },
+      { reason: "step", unit: "f_1", line: 6, waiting: "T: A › one", n: "42" },
+      // The method's closing brace, then off the end of the handler.
+      { reason: "step", unit: "f_1", line: 7, waiting: "T: A › one", n: "42" },
+    ]);
+    expect(watched).toBe("82");
+    expect(output.join("")).toContain("42");
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+    expect(summary.passed).toBe(1);
+    expect(handle.debug!.paused()).toBeNull();
+  }, 30000);
+
+  test("a test stop and a program stop share one session: the test's line, then the form's, then the test's", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [
+        ["t_1", [6, 7]],
+        ["f_1", [5]],
+      ],
+      filter: "one",
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line, s.waiting ?? null])).toEqual([
+      ["breakpoint", "t_1", 6, null],
+      ["breakpoint", "f_1", 5, "T: A › one"],
+      ["breakpoint", "t_1", 7, null],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 30000);
+
+  test("setBreakpoints reaches the program: a form breakpoint added while the test is stopped stops it", async () => {
+    const { handle, seen } = debugRun({
+      breakpoints: [["t_1", [6]]],
+      filter: "one",
+      onStop: (pause, h) => {
+        if (pause.unit === "t_1")
+          h.debug!.setBreakpoints(
+            new Map([
+              ["t_1", [6]],
+              ["f_1", [6]],
+            ]),
+          );
+        h.debug!.resume("continue");
+      },
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.unit, s.line])).toEqual([
+      ["t_1", 6],
+      ["f_1", 6],
+    ]);
+  }, 30000);
+
+  test("an error in the form stops there once; Continue fails the test with it, without a second stop", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [],
+      filter: "two",
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen).toEqual([{ reason: "error", unit: "f_1", line: 8, waiting: "T: A › two" }]);
+    expect(results.map((r) => r.status)).toEqual(["fail"]);
+    expect(results[0]!.failure!.message).toContain("Null does not implement 'count'.");
+  }, 30000);
+
+  test("a stop in the form holds every time limit: stopped past the backstop, the test still passes", async () => {
+    const { handle, results } = debugRun({
+      breakpoints: [["f_1", [5]]],
+      filter: "one",
+      // The backstop is budget + 1 s (1.4 s); the watchdogs' budgets are
+      // 400 ms (room for a loaded CI host's ordinary compute). Stopped 2.5 s.
+      timeoutMs: 400,
+      onStop: (_, h) => void setTimeout(() => h.debug!.resume("continue"), 2500),
+    });
+    await handle.done;
+    expect(results.map((r) => [r.status, r.failure?.message ?? null])).toEqual([["pass", null]]);
+  }, 30000);
+
+  test("Stop while the form is stopped ends the run", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [["f_1", [5]]],
+      filter: "one",
+      onStop: (_, h) => h.stop(),
+    });
+    await handle.done;
+    expect(seen.length).toBe(1);
+    expect(results).toEqual([]);
+    expect(handle.debug!.paused()).toBeNull();
+  }, 30000);
+
+  test("a program error names the form, not its generated run class", async () => {
+    const p = debugProject();
+    const doc = setCode(
+      p.forms[0]!.doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() { this.nope() }
+  bad_Click() { }
+}
+`,
+    );
+    const results = await runWren(
+      wireByName(replaceForm(p, "f_1", doc)),
+      `import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") { TestRun.start().click("go") }
+}
+`,
+    );
+    expect(results[0]!.failure!.message).toBe(
+      "click go failed: Form1 does not implement 'nope()'.",
+    );
+  }, 30000);
+
+  test("a test that catches the driver's failure and then fails otherwise still stops at its own line", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [],
+      code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    var error = Fiber.new { form.click("bad") }.try()
+    Expect.value(error).toEqual("nothing")
+  }
+}
+`,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([
+      ["error", "f_1", 8],
+      ["error", "t_1", 7],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fail"]);
+  }, 30000);
+
+  // Form_Load (lines 3–6) arms a timer whose block is lines 5–6, with an
+  // error message full of quotes and backslashes in bad_Click (line 8).
+  function loadProject(loadFails: boolean): ProjectDoc {
+    const p = blankProject();
+    const doc = setCode(
+      addControl(p.forms[0]!.doc, "Button", {
+        rect: { x: 10, y: 10, width: 80, height: 24 },
+        name: "bad",
+      }).doc,
+      `import "gui/form" for Form
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(100) {
+      System.print("tick")
+    }${
+      loadFails
+        ? `
+    Fiber.abort("a \\"quoted\\" \\\\ path")`
+        : ""
+    }
+  }
+}
+`,
+    );
+    return wireByName(replaceForm(p, "f_1", doc));
+  }
+  const LOAD_TEST = `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("A") {|it|
+  it.test("one") {
+    TestRun.start()
+    Fake.clock.advance(200)
+  }
+}
+`;
+
+  test("a breakpoint in Form_Load stops during TestRun.start(); one set while the test is stopped reaches the boot", async () => {
+    const { handle, seen, results } = debugRun({
+      breakpoints: [["t_1", [5]]],
+      project: loadProject(false),
+      code: LOAD_TEST,
+      onStop: (pause, h) => {
+        if (pause.unit === "t_1")
+          h.debug!.setBreakpoints(
+            new Map([
+              ["t_1", [5]],
+              ["f_1", [5]],
+            ]),
+          );
+        h.debug!.resume("continue");
+      },
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line, s.waiting ?? null])).toEqual([
+      ["breakpoint", "t_1", 5, null],
+      ["breakpoint", "f_1", 5, "T: A › one"],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 30000);
+
+  test("a breakpoint in a timer's block stops when Fake.clock.advance fires it", async () => {
+    const { handle, seen, results, output } = debugRun({
+      breakpoints: [["f_1", [6]]],
+      project: loadProject(false),
+      code: LOAD_TEST,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["breakpoint", "f_1", 6]]);
+    expect(output.join("")).toContain("tick");
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 30000);
+
+  test("an error in Form_Load (quotes, backslashes) stops once; Continue fails the test", async () => {
+    const { handle, seen, results, problems } = debugRun({
+      breakpoints: [],
+      project: loadProject(true),
+      code: LOAD_TEST,
+      onStop: (_, h) => h.debug!.resume("continue"),
+    });
+    await handle.done;
+    expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["error", "f_1", 8]]);
+    expect(results.map((r) => r.status)).toEqual(["fail"]);
+    expect(results[0]!.failure!.message).toContain("quoted");
+    expect(problems).toEqual([]);
+  }, 30000);
+});

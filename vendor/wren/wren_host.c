@@ -113,6 +113,9 @@ EM_JS(char*, host_resolve_module, (int id, const char* importer, const char* nam
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
+// Defined with the debugger below: a host call returned to an armed program.
+static void debug_after_host_call(int id);
+
 // ── The one generic foreign method: __Host.call(name, arg) -> String ──────
 static void fn_call(WrenVM* vm) {
   int id = (int)(intptr_t)wrenGetUserData(vm);
@@ -121,6 +124,7 @@ static void fn_call(WrenVM* vm) {
   char* result = g_nested ? host_call_sync(id, name, arg) : host_call(id, name, arg);
   wrenSetSlotString(vm, 0, result ? result : "");
   free(result);
+  if (!g_nested) debug_after_host_call(id);
 }
 
 // ── The binary foreign method: __Host.callBin(name, bytes) -> String ──────
@@ -138,6 +142,7 @@ static void fn_call_bin(WrenVM* vm) {
   else host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
   wrenSetSlotBytes(vm, 0, outBuf ? (const char*)outBuf : "", (size_t)outLen);
   free(outBuf);
+  if (!g_nested) debug_after_host_call(id);
 }
 
 // ── Worker-placed calls: LocalHost_.local(id, a, …) -> value ──────────────
@@ -600,6 +605,19 @@ static void debugInterrupt(WrenVM* vm, int id) {
   if (!debugWantsInterrupt(id)) return;
   Debug* d = &g_debug[id];
   if (d->lineHook) return;
+  if (host_debug_poll(id)) d->pauseRequested = true;
+  if (debug_idle(d)) return;
+  d->poll = POLL_LINES;
+  set_line_hook(id, true);
+}
+
+// A host call can park the program for as long as the page likes (a Dialog,
+// Timers.sleep, a test driving another program). A Break or a breakpoint
+// edit made meanwhile is read here, as the call returns, so it lands on the
+// program's next line instead of whenever the next poll comes round.
+static void debug_after_host_call(int id) {
+  if (!debugWantsInterrupt(id)) return;
+  Debug* d = &g_debug[id];
   if (host_debug_poll(id)) d->pauseRequested = true;
   if (debug_idle(d)) return;
   d->poll = POLL_LINES;

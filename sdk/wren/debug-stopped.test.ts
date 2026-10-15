@@ -119,6 +119,39 @@ describe("evaluate in a stopped frame", () => {
     }
   });
 
+  test("a Break made while the program waits on a host call stops as soon as the call returns", async () => {
+    let answer!: (value: string) => void;
+    let called!: () => void;
+    const parked = new Promise<void>((resolve) => (called = resolve));
+    const s = await session({
+      methods: {
+        wait: () =>
+          new Promise<string>((resolve) => {
+            answer = resolve;
+            called();
+          }),
+      },
+    });
+    try {
+      // No breakpoint and no step: nothing installs the line hook, so only
+      // the call's return reads the Break before the program runs on.
+      const done = s.vm.interpret(`var r = RawHost_.call("wait", "")\nSystem.print(r)\nvar n = 1`, {
+        debug: true,
+      });
+      await parked;
+      s.vm.debugger!.pause();
+      answer("back");
+      const stop = await s.next();
+      // Line 1 still: the call returns into it (the assignment to r).
+      expect([stop.reason, stop.line]).toEqual(["pause", 1]);
+      s.vm.debugger!.resume("continue");
+      expect(await done).toBe(0);
+      expect(s.output()).toBe("back\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
   test("host methods called while stopped are answered", async () => {
     const s = await session({ methods: { twice: (arg) => String(Number(arg) * 2) } });
     try {

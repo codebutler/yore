@@ -13,10 +13,12 @@
  * `TestRun.start()` starts the project at its startup form and answers a
  * `TestForm`: read a control with `form["name"]` and drive it with `click`,
  * `type`, `press` and the rest; each driver waits until everything the
- * event started has finished. `Fake` is the desktop the program talks to
- * in a test: its files, dialogs, web, clock, clipboard, speakers, printer,
- * mailbox, packages and synced folders, and what it shares, which a test
- * arranges before and reads after. Outside a running
+ * event started has finished. A terminal project shows no form:
+ * `TestRun.terminal()` starts it and answers its `FakeTerminal`, which types
+ * lines into it and reads what it wrote. `Fake` is the desktop the program
+ * talks to in a test: its files, dialogs, web, clock, clipboard, speakers,
+ * printer, mailbox, packages and synced folders, what it shares, and the
+ * terminal, which a test arranges before and reads after. Outside a running
  * test every member aborts with `NO_TEST`.
  *
  * @example
@@ -116,6 +118,37 @@ export class TestRun {
    */
   static async open(form: string): Promise<TestForm> {
     return makeTestForm(await currentTest().open(form));
+  }
+
+  /**
+   * Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
+   *
+   * A terminal project shows no form, so `TestRun.start()` refuses it. Set
+   * its arguments with `Fake.terminal.setArgs` before; a program that has
+   * ended is started again, with its output starting empty.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var terminal = TestRun.terminal()
+   *   terminal.type("Ada")
+   *   System.print(terminal.output)
+   * }
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { TestRun } from "../../sdk/system/testing.ts";
+   * const terminal = await TestRun.terminal();
+   * await terminal.type("Ada");
+   * console.log(terminal.output, terminal.exitCode);
+   * ```
+   */
+  static async terminal(): Promise<FakeTerminal> {
+    const cx = currentTest();
+    await cx.terminal();
+    return terminalFor(cx);
   }
 }
 
@@ -774,7 +807,15 @@ export class TestApp {
 
 /** One object per running test for each fake, so `Fake.files` is `Fake.files`. */
 function oneEach<T>(made: WeakMap<TestingContext, T>, make: (fakes: FakeSet) => T): T {
-  const cx = currentTest();
+  return oneEachIn(currentTest(), made, make);
+}
+
+/** `oneEach` for a test read before an `await` (TestRun.terminal). */
+function oneEachIn<T>(
+  cx: TestingContext,
+  made: WeakMap<TestingContext, T>,
+  make: (fakes: FakeSet) => T,
+): T {
   let found = made.get(cx);
   if (!found) made.set(cx, (found = make(cx.fakes)));
   return found;
@@ -790,6 +831,7 @@ let makeFakePrinter: (printer: FakeSet["printer"]) => FakePrinter;
 let makeFakeMail: (mail: FakeSet["mail"]) => FakeMail;
 let makeFakeShelf: (shelf: FakeSet["shelf"]) => FakeShelf;
 let makeFakeSharing: (sharing: FakeSet["sharing"]) => FakeSharing;
+let makeFakeTerminal: (terminal: FakeSet["terminal"]) => FakeTerminal;
 
 const filesOf = new WeakMap<TestingContext, FakeFiles>();
 const httpOf = new WeakMap<TestingContext, FakeHttp>();
@@ -801,6 +843,12 @@ const printerOf = new WeakMap<TestingContext, FakePrinter>();
 const mailOf = new WeakMap<TestingContext, FakeMail>();
 const shelfOf = new WeakMap<TestingContext, FakeShelf>();
 const sharingOf = new WeakMap<TestingContext, FakeSharing>();
+const terminalOf = new WeakMap<TestingContext, FakeTerminal>();
+
+/** The test's one FakeTerminal (Fake.terminal, TestRun.terminal). */
+function terminalFor(cx: TestingContext): FakeTerminal {
+  return oneEachIn(cx, terminalOf, (fakes) => makeFakeTerminal(fakes.terminal));
+}
 
 /**
  * The fake desktop the program under test talks to: arrange it before, read it after.
@@ -951,6 +999,20 @@ export class Fake {
    */
   static get sharing(): FakeSharing {
     return oneEach(sharingOf, (fakes) => makeFakeSharing(fakes.sharing));
+  }
+
+  /**
+   * The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.terminal.setArgs(["--loud"])
+   * System.print(Fake.terminal.args) //> [--loud]
+   * ```
+   */
+  static get terminal(): FakeTerminal {
+    return terminalFor(currentTest());
   }
 }
 
@@ -1712,5 +1774,173 @@ export class FakeSharing {
    */
   unshareFolder(path: string): Promise<void> {
     return this.sharing.unshareFolder(path);
+  }
+}
+
+/**
+ * The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.
+ *
+ * `TestRun.terminal()` starts the program and answers this terminal once
+ * the program waits for input (`Terminal.readLine`) or has ended. `type`
+ * answers its waiting `readLine` with a line and waits again; `close` ends
+ * the input, so `readLine` answers null. `output` is all the program wrote,
+ * `Terminal.write` and `System.print` alike, in order. A program that fails
+ * ends with `exitCode` 1 and its message in `error`: the test does not fail
+ * by itself, so check `exitCode`. While the program waits for input it runs
+ * nothing else: a timer, a letter or a network message that reaches it then
+ * fails, saying it is waiting for input. It starts fresh each test.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * System.print(Fake.terminal.output == "") //> true
+ * System.print(Fake.terminal.ended) //> false
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeTerminal {
+  static {
+    makeFakeTerminal = (terminal) => new FakeTerminal(terminal);
+  }
+
+  private readonly terminal: FakeSet["terminal"];
+
+  private constructor(terminal: FakeSet["terminal"]) {
+    this.terminal = terminal;
+  }
+
+  /**
+   * The command-line arguments the program reads with `Terminal.args`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.terminal.args) //> []
+   * ```
+   */
+  get args(): string[] {
+    return [...this.terminal.args()];
+  }
+
+  /**
+   * Sets the arguments the program starts with; aborts once it has started and until it has ended.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.terminal.setArgs(["report.txt", "--count"])
+   * System.print(Fake.terminal.args.count) //> 2
+   * ```
+   */
+  setArgs(args: string[]): void {
+    this.terminal.setArgs(args);
+  }
+
+  /**
+   * Everything the program wrote, with `Terminal.write` and `System.print`, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var terminal = TestRun.terminal()
+   *   System.print(terminal.output.startsWith("Your name? "))
+   * }
+   * ```
+   */
+  get output(): string {
+    return this.terminal.output();
+  }
+
+  /**
+   * Types a line into the program's waiting `Terminal.readLine`, and waits until it asks for input again or has ended.
+   *
+   * Aborts when the program has not started, has ended, or the line has a
+   * line break in it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var terminal = TestRun.terminal()
+   *   terminal.type("Ada")
+   *   System.print(terminal.output.endsWith("Hello, Ada!\n"))
+   * }
+   * ```
+   */
+  type(line: string): Promise<void> {
+    return this.terminal.type(line);
+  }
+
+  /**
+   * Ends the input: the waiting `Terminal.readLine` answers null, as every later one does; then waits as `type` does.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var terminal = TestRun.terminal()
+   *   terminal.close()
+   *   System.print(terminal.ended)
+   * }
+   * ```
+   */
+  close(): Promise<void> {
+    return this.terminal.close();
+  }
+
+  /**
+   * Whether the program is waiting in `Terminal.readLine` for a line.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.terminal.waiting) //> false
+   * ```
+   */
+  get waiting(): boolean {
+    return this.terminal.waiting();
+  }
+
+  /**
+   * Whether the program's Main.run() has returned or failed.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.terminal().ended)
+   * ```
+   */
+  get ended(): boolean {
+    return this.terminal.ended();
+  }
+
+  /**
+   * How the program ended: 0 when Main.run() returned, 1 when it failed; null while it runs.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.terminal.exitCode) //> null
+   * ```
+   *
+   * @wren-int
+   */
+  get exitCode(): number | null {
+    return this.terminal.exitCode();
+  }
+
+  /**
+   * The program's error when it failed (exit code 1), else null.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.terminal.error) //> null
+   * ```
+   */
+  get error(): string | null {
+    return this.terminal.error();
   }
 }

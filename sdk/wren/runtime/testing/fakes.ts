@@ -164,6 +164,46 @@ export interface FakeTimerFiring {
   readonly error: string;
 }
 
+/** What a program host gives the fakes' terminal while its Main.run() is
+ *  attached to it (a terminal project under the test runner). */
+export interface FakeTerminalHost {
+  /** Answer the program's waiting Terminal.readLine with `line` (null: the
+   *  end of input), then resolve once it next waits for input or has ended.
+   *  Rejects when the program is not waiting. */
+  input(line: string | null): Promise<void>;
+  /** The program is parked in Terminal.readLine. */
+  waiting(): boolean;
+  /** Its Main.run() has returned or failed (or the program was ended). */
+  ended(): boolean;
+  /** 0 when Main.run() returned, 1 when it failed; null while it runs. */
+  exitCode(): number | null;
+  /** The program's error when it failed (exit code 1), else null. */
+  error(): string | null;
+}
+
+/** The terminal a terminal program's test attaches it to: what `Fake.terminal`
+ *  reads and arranges, and what the program host writes and attaches. */
+export interface FakeTerminalApi {
+  args(): readonly string[];
+  /** The command-line arguments the next program reads (Terminal.args);
+   *  refused while a program is attached and running. */
+  setArgs(args: readonly string[]): void;
+  /** Everything the program wrote (Terminal.write and System.print), in order. */
+  output(): string;
+  /** Type one line into the waiting program; resolves once it next waits or has ended. */
+  type(line: string): Promise<void>;
+  /** End the input (readLine answers null from now on); resolves as `type` does. */
+  close(): Promise<void>;
+  waiting(): boolean;
+  ended(): boolean;
+  exitCode(): number | null;
+  error(): string | null;
+  /** A program host's Main.run() is attached from now on: the output starts empty. */
+  attach(host: FakeTerminalHost): void;
+  /** The attached program wrote `text`. */
+  write(text: string): void;
+}
+
 export interface FakeTimerTable {
   make(
     kind: FakeTimer["kind"],
@@ -228,6 +268,7 @@ export interface Fakes extends FakeSet {
   readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
   readonly printer: { pages(): readonly PrintedDocument[] };
   readonly timers: FakeTimerTable;
+  readonly terminal: FakeTerminalApi;
   /** The networked services' fakes the bindings run on: the caller's when
    *  given (FakeOptions), else made here. */
   readonly hubs: FakeHubs;
@@ -746,8 +787,53 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
   };
 
+  // ── Terminal ─────────────────────────────────────────────────────────────
+  let terminalArgs: readonly string[] = [];
+  let terminalOutput = "";
+  let terminalHost: FakeTerminalHost | null = null;
+  /** Hand `line` to the attached program, refusing what a terminal could not do. */
+  const terminalInput = async (what: string, line: string | null): Promise<void> => {
+    const host = terminalHost;
+    if (!host)
+      throw new Error(`${what}: the program has not started; call TestRun.terminal() first.`);
+    if (host.ended()) throw new Error(`${what}: the program has ended.`);
+    if (!host.waiting()) throw new Error(`${what}: the program is not waiting for input.`);
+    await host.input(line);
+  };
+  const terminal: FakeTerminalApi = {
+    args: () => terminalArgs,
+    setArgs(list) {
+      if (terminalHost && !terminalHost.ended())
+        throw new Error(
+          "Fake.terminal.setArgs: the program has already started; set its arguments before TestRun.terminal().",
+        );
+      terminalArgs = [...list];
+    },
+    output: () => terminalOutput,
+    type(line) {
+      if (/[\r\n]/.test(line))
+        return Promise.reject(
+          new Error("Fake.terminal.type: type one line at a time; a line has no line break."),
+        );
+      return terminalInput("Fake.terminal.type", line);
+    },
+    close: () => terminalInput("Fake.terminal.close", null),
+    waiting: () => terminalHost?.waiting() ?? false,
+    ended: () => terminalHost?.ended() ?? false,
+    exitCode: () => terminalHost?.exitCode() ?? null,
+    error: () => terminalHost?.error() ?? null,
+    attach(host) {
+      terminalHost = host;
+      terminalOutput = "";
+    },
+    write(text) {
+      terminalOutput += text;
+    },
+  };
+
   const fakes: Fakes = {
     bindings,
+    terminal,
     net,
     files: filesApi,
     dialogs,
@@ -819,6 +905,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      terminalArgs = [];
+      terminalOutput = "";
+      terminalHost = null;
       for (const hub of owned) hub.reset();
       generation += 1;
     },

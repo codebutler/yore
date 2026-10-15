@@ -41,6 +41,7 @@ test("TestForm.app crosses to Wren and opens another form", async () => {
     snapshot: () => Promise.reject(new Error("no snapshots here")),
     start: async () => start,
     open: (form) => start.open(form),
+    terminal: () => Promise.reject(new Error("no terminal here")),
   };
   setTestingHost(() => cx);
   const vm = await createTestVM({ stdlib: true });
@@ -86,6 +87,7 @@ test("testContextBindings: the VM's own test, NO_TEST when none, every static co
       snapshot: () => Promise.reject(new Error("no snapshots here")),
       start: async () => start,
       open: (form) => start.open(form),
+      terminal: () => Promise.reject(new Error("no terminal here")),
     };
     const rc = await vm.interpret(`import "system/testing" for TestRun, Fake
 import "net/testing" for FakeNet
@@ -141,6 +143,7 @@ test("TestForm.paint crosses as a TestFrame whose queries are values", async () 
     snapshot: () => Promise.reject(new Error("no snapshots here")),
     start: async () => start,
     open: async () => start,
+    terminal: () => Promise.reject(new Error("no terminal here")),
   };
   setTestingHost(() => cx);
   const vm = await createTestVM({ stdlib: true });

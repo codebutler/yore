@@ -781,6 +781,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // still booting too (its start rejects), so nothing it put in place —
     // its VM, its timer host, its window presenter — outlives the test.
     const lifetime = new AbortController();
+    // A terminal project's Main.run() runs attached to the fakes' terminal
+    // (TestRun.terminal); it shows no form, so TestRun.start() refuses it.
+    const terminalProject = opts.project.project.app.kind === "terminal";
     let booting: Promise<ProgramHost> | null = null;
     let disposing: Promise<void> | null = null;
     const boot = (form?: string): Promise<ProgramHost> =>
@@ -792,6 +795,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         ...(opts.libraries ? { libraries: opts.libraries } : {}),
         ...(form !== undefined ? { startup: { form } } : {}),
         endWhenClosed: true,
+        ...(terminalProject ? { attachTerminal: true } : {}),
         watchdog: { budgetMs, onNotResponding: (control) => control.end() },
         write: (text) => {
           output.write("program", text);
@@ -854,6 +858,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         };
       },
       async start(): Promise<FormDriver> {
+        if (terminalProject)
+          throw new Error(
+            "TestRun.start(): this project runs in a terminal and shows no form; start it with TestRun.terminal().",
+          );
         const host = (await running()) ?? (await boot());
         // A Main.run() startup has no startup form: the first form it
         // showed, else the first window code built (spec deviation 11a).
@@ -864,6 +872,13 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         const index = host.windows.findIndex((_, i) => host.windowOpen(i));
         if (index < 0) throw new Error("TestRun.start(): the program showed no window.");
         return createWindowDriver(host, index, raster);
+      },
+      async terminal(): Promise<void> {
+        if (!terminalProject)
+          throw new Error(
+            "TestRun.terminal(): this project does not run in a terminal; start it with TestRun.start().",
+          );
+        if (!(await running())) await boot();
       },
       async open(form: string): Promise<FormDriver> {
         const host = await running();

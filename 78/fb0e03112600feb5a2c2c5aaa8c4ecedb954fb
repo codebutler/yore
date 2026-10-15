@@ -1,0 +1,19 @@
+blog/2026-10-15-one-vm-at-a-time.md
+  s_6cad1a660c4786::t_fa786db2919c90 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78fb0e03112600feb5a2c2c5aaa8c4ecedb954fb",
+  "prompts": {},
+  "sessions": {
+    "s_6cad1a660c4786": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d72-799d-7593-95ad-6993e9d15f65",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

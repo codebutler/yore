@@ -5,7 +5,7 @@ dual-stack DNS, generic routing, and the interface APIs now live in Eric's
 `codebutler/tcpip.js` fork.
 
 `build-js.sh` pins and builds commit
-`db03c2b13a0de4ddf87608f26748bc2bc0250489`; it applies no pc-local patches and
+`d34385040e0f8231b09c983ff019e00383d3af99`; it applies no pc-local patches and
 does not post-process the generated bundle.
 
 See `SOURCE.md` and `build-js.sh` for the reproducible build.

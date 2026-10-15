@@ -13,6 +13,7 @@
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
+import { HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
   DEFAULT_CONFIG,
   parseCidr,
@@ -167,13 +168,18 @@ interface NetworkStack {
     add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
     list(): readonly { destination: string }[];
     lookup(address: string): unknown | null;
+    lookupOnInterface(address: string, netInterface: NetworkInterface): unknown | null;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
     listen(opts: { host?: string; port: number }): Promise<AsyncIterable<StreamPair>>;
-    connect(opts: { host: string; port: number }): Promise<StreamPair>;
+    connect(opts: {
+      host: string;
+      port: number;
+      interface?: NetworkInterface;
+    }): Promise<StreamPair>;
   };
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
@@ -204,6 +210,7 @@ const ENABLED_KEY = "yore.vnet.enabled";
 
 let config = loadConfig();
 let stack: NetworkStack | null = null;
+let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
 // DnsServer handle — never read after creation (dns.serve()'s only role is
@@ -600,6 +607,11 @@ async function enableNow(generation: number) {
   }
 
   checkCurrent();
+  const scopes = new HostScopeRegistry<NetworkInterface>();
+  if (bridge) scopes.add("lan", bridge);
+  scopes.add("yorenet", yoreTun);
+  if (wanTun) scopes.add("wan", wanTun);
+  hostScopes = scopes;
   enabled = true;
 
   // Re-attach any ports registered while disabled.
@@ -654,6 +666,8 @@ async function disableNow() {
   const closingRoutes = routeHandles;
   // Retire public admission before any cleanup callback can reenter the service.
   enabled = false;
+  hostScopes?.retire();
+  hostScopes = null;
   wanHandle = null;
   yoreNetTunHandle = null;
   routeHandles = [];
@@ -1267,17 +1281,51 @@ export function hostAddress(): string | null {
  *  Flynn's default 10s ULP timeout so a healthy connect still wins. */
 const HOST_CONNECT_MS = 15_000;
 
-export async function hostConnect(host: string, port: number): Promise<HostSocket> {
+/** Names persist across rebuilds; indexes do not. A removed uplink has no index. */
+export function getHostScopes(): readonly {
+  name: "lan" | "yorenet" | "wan0";
+  index: number;
+}[] {
+  return (
+    hostScopes?.list().map((scope) => ({
+      name: scope.name === "wan" ? "wan0" : scope.name,
+      index: scope.index,
+    })) ?? []
+  );
+}
+
+export async function hostConnect(
+  host: string,
+  port: number,
+  scopeIndex?: number,
+): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
+  const admittedStack = stack;
+  const admittedScopes = hostScopes;
+  const scopedInterface =
+    scopeIndex === undefined ? undefined : admittedScopes?.resolve(scopeIndex);
+  if (scopeIndex !== undefined && !scopedInterface) {
+    throw new Error(`vnet: unknown or stale scope index ${scopeIndex}`);
+  }
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
-  let liveStack = stack;
-  if (!liveStack.routes.lookup(ip)) {
+  let liveStack: NetworkStack | null = stack;
+  if (scopeIndex !== undefined) {
+    if (!ip.includes(":")) throw new Error("vnet: scope requires an IPv6 destination");
+    if (!enabled || liveStack !== admittedStack || admittedScopes !== hostScopes) {
+      throw new Error("vnet: network changed while resolving scope");
+    }
+    if (!scopedInterface) throw new Error(`vnet: unknown or stale scope index ${scopeIndex}`);
+    if (!liveStack.routes.lookupOnInterface(ip, scopedInterface)) {
+      throw new Error(`vnet: no route to ${ip} on scope ${scopeIndex}`);
+    }
+  } else if (!liveStack.routes.lookup(ip)) {
     await ensureDefaultGateway(host);
     liveStack = stack;
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  const duplexP = liveStack.tcp.connect({ host: ip, port });
+  if (!liveStack) throw new Error("vnet: network is down");
+  const duplexP = liveStack.tcp.connect({ host: ip, port, interface: scopedInterface });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),

@@ -7,6 +7,7 @@ import {
   openFilesDialog,
   openFolderDialog,
   alertDialog,
+  confirmDialog,
 } from "../../system/dialog.ts";
 import { list, readBlob, stat } from "../../system/files.ts";
 import { Color } from "../../std/color.ts";
@@ -27,6 +28,18 @@ export async function handlePicker(
 ): Promise<GeckoPickerReply> {
   if (signal.aborted) return null;
   try {
+    if (request.kind === "folder-confirm") {
+      const confirmed = await confirmDialog(
+        `Upload the folder “${request.name}” and its contents?`,
+        {
+          title: "Confirm Folder Upload",
+          okLabel: "Upload",
+          parent,
+          signal,
+        },
+      );
+      return confirmed && !signal.aborted ? { confirmed: true } : null;
+    }
     if (request.kind === "color") {
       const color = await colorDialog(Color.parse(request.value), {
         title: request.title || "Choose Color",
@@ -65,6 +78,7 @@ export async function handlePicker(
         async (file, abort) => blobBase64(await readBlob(file.path!), abort),
         signal,
       );
+      if (!files.length) throw new Error("The selected folder contains no files to upload.");
       return signal.aborted ? null : { directory: { name: entry.name, files } };
     }
     const options = {

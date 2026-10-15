@@ -458,7 +458,11 @@ step, clearing, and cancellation. The same calendar now backs `promptDate`.
 File selection supports single and multiple files, including empty/binary
 files, MIME types, timestamps, and HTML `accept` hints. Only selected file bytes
 and base names cross into Gecko; Yore filesystem paths stay in the host.
-Directory upload and native save-picker modes are not implemented.
+Directory inputs use the owning window's folder dialog, then require a separate
+upload confirmation. Nested file names, empty/binary contents, and Unicode paths
+retain browser `webkitRelativePath` and multipart form behavior. Selecting an
+empty folder or encountering an unreadable entry shows a picker error and leaves
+the input unchanged. Native save-picker mode is not implemented.
 
 Navigation and engine destruction abort outstanding requests. Blob reading and
 upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a

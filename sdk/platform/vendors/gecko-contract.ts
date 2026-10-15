@@ -76,6 +76,7 @@ export interface GeckoContextMenuRequest {
 
 export type GeckoPickerRequest =
   | { readonly kind: "color"; readonly title?: string; readonly value: string }
+  | { readonly kind: "folder-confirm"; readonly name: string }
   | {
       readonly kind: "file";
       readonly title?: string;
@@ -98,6 +99,7 @@ export type GeckoPickerRequest =
 
 export type GeckoPickerReply =
   | null
+  | { readonly confirmed: true }
   | { readonly value: string }
   | {
       readonly files: readonly {

@@ -272,6 +272,16 @@ try {
       await dialog("Type a path");
       hostClick("Icon view");
       let snapshot = command(["snapshot", "-i"]);
+      if (!snapshot.includes('gridcell "Picker fixtures"')) {
+        const documents = snapshot
+          .split("\n")
+          .find((line) => line.includes('gridcell "Documents"'));
+        const documentsRef = documents?.match(/ref=(e\d+)/)?.[1];
+        if (!documentsRef) throw new Error("Missing Documents in folder picker");
+        command(["dblclick", `@${documentsRef}`]);
+        await dialog("Picker fixtures");
+        snapshot = command(["snapshot", "-i"]);
+      }
       let row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
       let ref = row?.match(/ref=(e\d+)/)?.[1];
       if (!ref) throw new Error("Missing fixture parent in folder picker");
@@ -280,7 +290,10 @@ try {
       hostClick("List view");
       command(["find", "role", "cell", "click", "--name", "Upload tree", "--exact"]);
       shot("folder-picker");
-      hostClick("Choose");
+      hostClick("Upload");
+      await dialog("Confirm Folder Upload");
+      shot("folder-upload-confirmation");
+      hostClick("Upload");
       await until(guestSource("selectedFiles.directory?.length===4"));
       const uploadedTree =
         guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({

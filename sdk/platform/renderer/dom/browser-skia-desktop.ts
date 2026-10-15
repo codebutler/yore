@@ -505,7 +505,23 @@ export async function createBrowserSkiaDesktop(
         const value = pendingCopy;
         pendingCopy = null;
         event.preventDefault();
-        if (value !== null) event.clipboardData?.setData("text/plain", value);
+        if (value !== null) {
+          event.clipboardData?.setData("text/plain", value);
+          return;
+        }
+        // A navigation still shaping can put this chord behind the browser's
+        // cut/copy event. Start the OS write in this gesture and provide the
+        // selected text after the editor's ordered input catches up.
+        const clipboard = view.navigator.clipboard;
+        if (clipboard?.write && typeof ClipboardItem !== "undefined")
+          host.renderer.deferFocusedEditorClipboard(
+            event.type === "cut" ? "cut" : "copy",
+            (text) => {
+              const data = text.then((value) => new Blob([value], { type: "text/plain" }));
+              void data.catch(() => {});
+              return clipboard.write([new ClipboardItem({ "text/plain": data })]);
+            },
+          );
       };
       listen(field, "copy", clipboardOut);
       listen(field, "cut", clipboardOut);

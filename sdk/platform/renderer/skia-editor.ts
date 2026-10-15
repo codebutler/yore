@@ -43,6 +43,7 @@ export class SkiaEditorSurface {
   onHoverPosition?: (offset: number | null) => void;
   onChrome?: (chrome: EditorChrome) => void;
   readonly #inputQueue = new EditorInputQueue();
+  #deferredClipboard: { action: "copy" | "cut"; consumed: boolean } | null = null;
   #replayingInput = false;
   #watchingInput = false;
   #deferLayout = false;
@@ -63,6 +64,73 @@ export class SkiaEditorSurface {
 
   get layoutPending(): boolean {
     return this.#pendingLayout !== null || this.#inputQueue.pending;
+  }
+
+  /** A browser clipboard event must start its OS write before queued layout
+   * input has produced the selected text. Native hosts keep the synchronous
+   * clipboard route. */
+  deferClipboard(
+    action: "copy" | "cut",
+    publish: (text: Promise<string>) => Promise<void>,
+  ): boolean {
+    if (!this.#inputQueue.pending || this.#deferredClipboard) return false;
+    const accepted = this.#applyNow({ type: "read" });
+    const deferred = { action, consumed: false };
+    this.#deferredClipboard = deferred;
+    let copiedAt: EditingPresentation | null = null;
+    const result = this.#inputQueue.result(() => {
+      const current = this.#applyNow({ type: "read" });
+      if (
+        current.session !== accepted.session ||
+        current.replacementIdentity !== accepted.replacementIdentity
+      )
+        return null;
+      const copy = this.#applyNow({ type: "copy" }).result;
+      if (copy?.type !== "string") throw new Error("Editor copy did not return text");
+      copiedAt = current;
+      return copy.value;
+    });
+    const content = result.then((value) => {
+      if (value === null) throw new EditingNavigationCancelled("Clipboard document replaced");
+      return value;
+    });
+    void result
+      .finally(() => {
+        if (this.#deferredClipboard === deferred) this.#deferredClipboard = null;
+      })
+      .catch(() => {});
+    void content.catch(() => {});
+    let publication: Promise<void>;
+    try {
+      publication = publish(content);
+    } catch (error) {
+      publication = Promise.reject(error);
+    }
+    let settled = false;
+    let written = false;
+    const ready = publication.then(
+      () => {
+        settled = true;
+        written = true;
+      },
+      (error: unknown) => {
+        settled = true;
+        console.warn("[skia-editor] clipboard write failed", error);
+      },
+    );
+    if (action === "cut")
+      this.dispatchInput(() => {
+        if (!settled) throw new EditorInputPending(ready);
+        if (!written || !copiedAt) return;
+        const current = this.#applyNow({ type: "read" });
+        if (
+          current.session === copiedAt.session &&
+          current.replacementIdentity === copiedAt.replacementIdentity &&
+          current.state.revision === copiedAt.state.revision
+        )
+          this.#applyNow({ type: "cut" });
+      });
+    return true;
   }
 
   async layoutsSettled(): Promise<void> {
@@ -428,10 +496,16 @@ export class SkiaEditorSurface {
     ) {
       const presentation = this.apply({ type: "key", key, modifiers, platform });
       if (presentation.clipboard) {
-        if (!this.clipboard) throw new Error("Editing clipboard requires a host clipboard service");
-        fulfilEditingClipboard(presentation.clipboard, this.clipboard, (input) =>
-          this.apply(input),
-        );
+        const deferred = this.#deferredClipboard;
+        if (deferred && !deferred.consumed && deferred.action === presentation.clipboard.action)
+          deferred.consumed = true;
+        else {
+          if (!this.clipboard)
+            throw new Error("Editing clipboard requires a host clipboard service");
+          fulfilEditingClipboard(presentation.clipboard, this.clipboard, (input) =>
+            this.apply(input),
+          );
+        }
       }
       return presentation;
     }

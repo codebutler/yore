@@ -28,7 +28,7 @@ const report = {
 };
 function stage(name) {
   const detail = evaluate(
-    "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState})",
+    "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState,importEvents:globalThis.lifecycleProbe?.importEvents||[]})",
   );
   console.log(JSON.stringify({ stage: name, ...detail }));
 }
@@ -140,14 +140,34 @@ async function cleaned(i) {
   );
   // Collection is an extra real-browser assertion, not a byte estimate from JS heap statistics.
   if (evaluate("typeof gc === 'function'")) {
+    const ownerBefore = state(i);
+    const startedAt = Date.now();
+    const attempts = [];
     let collected = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      evaluate("gc(); true");
+    for (let attempt = 1; attempt <= 12; attempt++) {
+      const gc = evaluate(
+        "(()=>{const start=performance.now();gc();return {at:performance.now(),durationMs:performance.now()-start}})()",
+      );
       await pause(250);
-      collected = evaluate(`lifecycleProbe.instances[${i}].heap?.deref() === undefined`);
+      const observation = evaluate(
+        `({at:performance.now(),collected:lifecycleProbe.instances[${i}].heap?.deref() === undefined})`,
+      );
+      collected = observation.collected;
+      attempts.push({
+        attempt,
+        elapsedMs: Date.now() - startedAt,
+        gcDurationMs: gc.durationMs,
+        browserDelayMs: observation.at - gc.at,
+        collected,
+      });
       if (collected) break;
     }
-    check(`instance ${i} releases shared heap for collection`, collected);
+    check(`instance ${i} releases shared heap for collection`, collected, {
+      attempts,
+      elapsedMs: Date.now() - startedAt,
+      ownerBefore,
+      ownerAfter: state(i),
+    });
   }
 }
 try {
@@ -174,6 +194,7 @@ try {
   stage("before open");
   openSurf();
   stage("after open");
+  report.importEvents = evaluate("lifecycleProbe.importEvents");
   await opened(0);
   command(["screenshot", join(out, "open.png")]);
   command(["screenshot", ".yore-window[app=surf]", join(out, "open-window.png")]);
@@ -182,6 +203,8 @@ try {
   await pause(1000);
   if (mode === "baseline") {
     report.baseline = { before, after: state(0) };
+  } else if (mode === "single") {
+    await cleaned(0);
   } else {
     await cleaned(0);
     for (let i = 1; i <= 2; i++) {

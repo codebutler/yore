@@ -228,8 +228,18 @@ export type RichTextBlock =
       readonly rows: readonly (readonly StyledTextState[])[];
     };
 
+/** HTML and structural tree captured from one accepted editor revision. */
+export interface RichTextDocumentSnapshot {
+  /** HTML projection for interoperability with existing Page peers. */
+  readonly html: string;
+  /** Renderer-neutral admitted document tree. */
+  readonly tree: RichTextTreeNode;
+}
+
 export type RichTextAction =
   | { readonly type: "read-html" }
+  /** Capture HTML and its structural tree from the same accepted revision. */
+  | { readonly type: "checkpoint-document" }
   /** Await edits accepted before this request and return their HTML snapshot. */
   | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
   /** The accepted document tree, independent of the host projection. */
@@ -325,6 +335,10 @@ export type RichTextAction =
   | { readonly type: "export-pdf"; readonly page?: PdfPageSetup };
 
 export type RichTextResult =
+  | {
+      readonly type: "document-snapshot-task";
+      readonly value: Promise<RichTextDocumentSnapshot>;
+    }
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
   | { readonly type: "tree-task"; readonly value: Promise<RichTextTreeNode> }

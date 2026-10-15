@@ -3,7 +3,10 @@ import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
 
 import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
-import type { RichTextTreeNode } from "../../../platform/renderer/rich-text-contract.ts";
+import type {
+  RichTextDocumentSnapshot,
+  RichTextTreeNode,
+} from "../../../platform/renderer/rich-text-contract.ts";
 import type {
   Rect,
   WidgetEvent,
@@ -135,6 +138,14 @@ export class RichTextEditor extends Widget {
     const result = this.#result({ type: "checkpoint-tree" });
     if (result.type !== "tree-task")
       throw new Error("renderer returned no rich-text tree checkpoint");
+    return result.value;
+  }
+
+  /** One accepted revision for both the interoperable HTML channel and tree. */
+  async checkpointDocument(): Promise<RichTextDocumentSnapshot> {
+    const result = this.#result({ type: "checkpoint-document" });
+    if (result.type !== "document-snapshot-task")
+      throw new Error("renderer returned no rich-text document checkpoint");
     return result.value;
   }
 

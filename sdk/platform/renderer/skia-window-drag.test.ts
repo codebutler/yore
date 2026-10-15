@@ -217,6 +217,26 @@ test("a semantic no-drag affordance owns its pointer stream inside a titleless f
   }
 });
 
+test("a widget that handles drags owns the press: its drag runs and the titleless frame stays", () => {
+  const f = fixture();
+  const phases: string[] = [];
+  try {
+    f.child.onDrag((event) => {
+      phases.push(event.phase);
+      return { type: "prevent-default" };
+    });
+    expect(f.child.state.interactions.dragBlock).toBe(true);
+    f.root.flush();
+    f.pointer();
+    f.pointer({ type: "move", x: 40, y: 40 });
+    f.pointer({ type: "up", x: 40, y: 40, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+    expect(phases).toEqual(["start", "move", "end"]);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("pointer-owning controls never start a frame drag: the kernel marks them, not a renderer list", () => {
   for (const make of [() => new Button("OK"), () => new Checkbox(), () => new Slider()]) {
     const f = fixture();

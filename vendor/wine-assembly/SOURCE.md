@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `d60a78bdd1f867d44fe77a49415706e1b38e3629` (2026-10-15).
+- **Vendored snapshot:** fork commit `922160c00ad5380ae8e8ef2d571e30e3cbc3ab35` (2026-10-15).
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.
@@ -62,7 +62,10 @@ issue #594); the shell (`wine-worker-shell.ts`) owns the Yore windows.
   vln/1 frames on a virtual LAN wire. `worker/uplink.ts` is pc's side of the
   fork's optional uplink: it claims every address outside the room, resolves
   names to synthetic addresses, and relays each TCP stream to the shell, which
-  opens it by name through Yore's vnet/Wisp seam. UDP does not leave the room.
+  opens it by name through Yore's vnet/Wisp seam. This snapshot shares the
+  Win32 last-error value between Winsock and Kernel32, so a nonblocking
+  `connect` reports WSAEWOULDBLOCK through either getter. UDP does not leave
+  the room.
 - **Identity and focus.** `computerName` answers GetComputerName/gethostname
   with Yore's machine name; `foreground_window` answers "none" while another
   Yore app has the focus. Key events carry the browser's Shift/Ctrl/Alt

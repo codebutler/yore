@@ -1,0 +1,253 @@
+{
+  "session": "gecko-inputs-eager-90722",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/9013e686251a7286bb4626bb70c00152fe4fc7f6d83c6a685d967be4f83e41f7.iso",
+    "bytes": 74514432,
+    "sha256": "9013e686251a7286bb4626bb70c00152fe4fc7f6d83c6a685d967be4f83e41f7"
+  },
+  "checks": [
+    {
+      "name": "binary upload retains name, MIME, bytes and lastModified",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ],
+          "lastModified": 1792043462064,
+          "name": "zzz.bin",
+          "size": 4,
+          "type": "application/octet-stream"
+        }
+      ]
+    },
+    {
+      "name": "single upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\zzz.bin"
+        },
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\zzz.bin"
+        }
+      ]
+    },
+    {
+      "name": "file input exposes a fake path rather than a Yore filesystem path",
+      "ok": true
+    },
+    {
+      "name": "multiple upload retains both selected files including the empty one",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            99,
+            97,
+            102,
+            195,
+            169
+          ],
+          "lastModified": 1792043462061,
+          "name": "one.txt",
+          "size": 5,
+          "type": "text/plain"
+        },
+        {
+          "bytes": [],
+          "lastModified": 1792043462063,
+          "name": "two.txt",
+          "size": 0,
+          "type": "text/plain"
+        }
+      ]
+    },
+    {
+      "name": "multiple upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\one.txt"
+        },
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\one.txt"
+        }
+      ]
+    },
+    {
+      "name": "FormData contains the real selected files",
+      "ok": true
+    },
+    {
+      "name": "file cancel preserves the previous FileList and emits trusted cancel",
+      "ok": true
+    },
+    {
+      "name": "folder upload preserves nested relative paths and bytes",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [],
+          "name": "empty.bin",
+          "size": 0,
+          "webkitRelativePath": "Upload tree/nested/empty.bin"
+        },
+        {
+          "bytes": [
+            66
+          ],
+          "name": "same.txt",
+          "size": 1,
+          "webkitRelativePath": "Upload tree/nested/same.txt"
+        },
+        {
+          "bytes": [
+            65
+          ],
+          "name": "same.txt",
+          "size": 1,
+          "webkitRelativePath": "Upload tree/same.txt"
+        },
+        {
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ],
+          "name": "bytes.bin",
+          "size": 4,
+          "webkitRelativePath": "Upload tree/日本語/bytes.bin"
+        }
+      ]
+    },
+    {
+      "name": "folder upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "directory",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\same.txt"
+        },
+        {
+          "id": "directory",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\same.txt"
+        }
+      ]
+    },
+    {
+      "name": "FormData contains all folder files",
+      "ok": true
+    },
+    {
+      "name": "folder form POST succeeds",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "multipart endpoint receives folder paths and exact bytes",
+      "ok": true,
+      "detail": [
+        {
+          "name": "Upload tree/nested/empty.bin",
+          "bytes": []
+        },
+        {
+          "name": "Upload tree/nested/same.txt",
+          "bytes": [
+            66
+          ]
+        },
+        {
+          "name": "Upload tree/same.txt",
+          "bytes": [
+            65
+          ]
+        },
+        {
+          "name": "Upload tree/日本語/bytes.bin",
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ]
+        }
+      ]
+    },
+    {
+      "name": "folder cancel preserves the previous FileList",
+      "ok": true
+    },
+    {
+      "name": "folder picker opens under the owner's dark purple theme",
+      "ok": true
+    },
+    {
+      "name": "folder selection withdraws on navigation",
+      "ok": true
+    },
+    {
+      "name": "closing Surf withdraws its folder selection",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "nativeInputs": [
+    {
+      "id": "date",
+      "shadow": false,
+      "value": "2026-10-05"
+    },
+    {
+      "id": "time",
+      "shadow": false,
+      "value": "09:30"
+    },
+    {
+      "id": "datetime",
+      "shadow": false,
+      "value": "2026-10-05T09:30"
+    },
+    {
+      "id": "color",
+      "shadow": false,
+      "value": "#336699"
+    },
+    {
+      "id": "single",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "multiple",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "directory",
+      "shadow": false,
+      "value": ""
+    }
+  ]
+}

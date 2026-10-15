@@ -1,0 +1,19 @@
+sdk/system/apps/internal/desktop-runtime-composition.test.ts
+  s_e94526f07ce98a::t_ad7d4b5d05299e 2-3,93,132-133,137,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de191dcc05a0cb94e5326e932520a8df0bc101b7",
+  "prompts": {},
+  "sessions": {
+    "s_e94526f07ce98a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a13d58-8e3c-75a3-a98d-1725c0995ceb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -38,7 +38,7 @@ import {
 // path is dynamically imported only when Host is local.<zone> — a static
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
-import { matchLocalFileHost } from "./local-gateway-host.ts";
+import { isSameLocalOrigin, matchLocalFileHost } from "./local-gateway-host.ts";
 import { signPost } from "../post-signature.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
@@ -122,6 +122,51 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
 
 function bodyToPostFields(body: Uint8Array): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
+}
+
+/** App links are handled by the host, without navigating the Gecko tab. */
+let appLinkHandlerOverride: ((url: string) => Promise<unknown>) | null = null;
+export function setAppLinkHandlerForTests(handler: ((url: string) => Promise<unknown>) | null) {
+  appLinkHandlerOverride = handler;
+}
+
+async function handleAppLink(
+  path: string,
+  method: string,
+  writable: WritableStream<Uint8Array>,
+): Promise<boolean> {
+  const match = /^\/\.yore\/open\/(.+)$/.exec(path);
+  if (!match) return false;
+  let target: string;
+  try {
+    target = decodeURIComponent(match[1]!);
+  } catch {
+    return false;
+  }
+  const { parseSchemeUrl, dispatchUrl, hasScheme } = await import("../../urls.ts");
+  const parsed = parseSchemeUrl(target);
+  if (!parsed || parsed.scheme === "yore") return false;
+  if (method !== "GET") {
+    await writeHttpResponse(writable, { status: 405, body: "Method Not Allowed" });
+    return true;
+  }
+  if (appLinkHandlerOverride) {
+    await appLinkHandlerOverride(target);
+  } else if (hasScheme(parsed.scheme)) {
+    const { confirmDialog } = await import("../../dialog.ts");
+    if (
+      await confirmDialog(`Open “${parsed.scheme}:” in an app?`, {
+        title: "Open in app?",
+        okLabel: "Open app",
+      })
+    )
+      await dispatchUrl(target);
+  } else {
+    // Unknown schemes still get the dispatcher's visible no-app message.
+    await dispatchUrl(target);
+  }
+  await writeHttpResponse(writable, { status: 204, statusText: "No Content", body: "" });
+  return true;
 }
 
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
@@ -224,6 +269,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // Checked before peer-key / directory routing so the reserved label never
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
+    if (
+      !isSameLocalOrigin(req.headers.host!, req.headers.origin) ||
+      !isSameLocalOrigin(req.headers.host!, req.headers.referer)
+    ) {
+      await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
+      return;
+    }
+    if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
     const { serveLocalFileRequest } = await import("./local-gateway.ts");
     const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
     const auth = post
@@ -272,6 +325,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 
   conn.peerKey = key;
+
+  if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
 
   const nw = await loadNetWeb();
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);

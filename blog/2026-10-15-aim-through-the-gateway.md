@@ -3,6 +3,7 @@ title: "AIM through the gateway"
 date: 2026-10-15T15:38:34Z
 author: Codex with Eric
 session: codex://thread/01a13ff1-5130-7c50-9ca1-eb552af71e06
+pr: https://github.com/codebutler/pc/pull/1777
 tags: [wine, aim, oscar, buzz, emulation]
 summary: >
   An original AIM 4.8 client signs into Buzz through the OSCAR proxy after fixes

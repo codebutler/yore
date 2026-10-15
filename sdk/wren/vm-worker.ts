@@ -3,6 +3,8 @@
 import { createMainVM } from "./main.ts";
 import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
+import { registerSurface, unregisterSurface } from "../platform/drawing/surfaces.ts";
+import { RecordingSurface } from "../platform/drawing/recording-surface.ts";
 import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
 import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
@@ -50,10 +52,29 @@ const surfaces = createSurfaceHost({
 });
 
 function surfaceMessage(data: SurfaceRequest): void {
+  // A recording surface is detached here: the surface host never had it.
+  if (data.op === "detach" && recording.has(data.surface)) {
+    recording.delete(data.surface);
+    unregisterSurface(data.surface);
+    return;
+  }
   // A Paint follows an attach: have the Painter's bindings ready for it
   // rather than loading them on its first call.
   if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});
   surfaces.handle(data);
+}
+
+// Recording surfaces (DrawingThread.record): registered here, where the
+// program's Painter looks its surface up, and read back once a Paint ran.
+// No CanvasKit: nothing is drawn.
+const recording = new Map<number, RecordingSurface>();
+
+function recordSurface(surface: number): void {
+  const recorder = new RecordingSurface({ images: "bytes" });
+  recording.set(surface, recorder);
+  registerSurface(surface, recorder);
+  // A Paint follows: have the Painter's bindings ready for it.
+  void local?.load("gui/drawing").catch(() => {});
 }
 
 /** End the frames the request drew: the surfaces that showed a new one. */
@@ -65,6 +86,27 @@ async function committedSurfaces(): Promise<{ committed?: number[] }> {
 scope.onmessage = ({ data }) => {
   if (data.type === "surface") {
     surfaceMessage(data);
+    return;
+  }
+  if (data.type === "record") {
+    recordSurface(data.surface);
+    return;
+  }
+  if (data.type === "recorded") {
+    const recorder = recording.get(data.surface);
+    if (recorder)
+      scope.postMessage({
+        type: "result",
+        id: data.id,
+        result: 0,
+        recorded: [...recorder.end(data.frame)],
+      });
+    else
+      scope.postMessage({
+        type: "result",
+        id: data.id,
+        error: `drawing: no recording surface ${data.surface}`,
+      });
     return;
   }
   if (data.type === "reply") {

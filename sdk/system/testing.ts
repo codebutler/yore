@@ -40,8 +40,11 @@ import {
   currentTest,
   type FakeSet,
   type FormDriver,
+  type FrameData,
+  type SnapshotComparison,
   type TestingContext,
 } from "./testing/internal/host.ts";
+import { frameQueries, type FrameQueries } from "./testing/internal/frame.ts";
 
 /** The modifier keys held down for a key press `TestForm.press` sends. */
 export interface DriverModifiers {
@@ -56,7 +59,13 @@ export interface DriverModifiers {
 }
 
 let makeTestForm: (driver: FormDriver) => TestForm;
+let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
+let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
+
+/** Each TestForm's driver and each TestFrame's frame, for `Snapshot.of`. */
+const driverOfForm = new WeakMap<TestForm, FormDriver>();
+const frameOfTestFrame = new WeakMap<TestFrame, FrameData>();
 
 /**
  * Starts the project under test and opens its forms.
@@ -137,7 +146,10 @@ export class TestForm {
   static {
     makeTestForm = (driver) => {
       let form = formOf.get(driver);
-      if (!form) formOf.set(driver, (form = new TestForm(driver)));
+      if (!form) {
+        formOf.set(driver, (form = new TestForm(driver)));
+        driverOfForm.set(form, driver);
+      }
       return form;
     };
   }
@@ -313,6 +325,26 @@ export class TestForm {
   }
 
   /**
+   * Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
+   *
+   * The handler gets a Painter that records instead of drawing; the frame
+   * answers what was drawn, and its pixels as the light theme paints them.
+   * The form need not be shown: a loaded form's Canvas paints as well.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var frame = TestRun.start().paint("canvas1")
+   *   System.print(frame.rects.count)
+   * }
+   * ```
+   */
+  async paint(name: string): Promise<TestFrame> {
+    return makeTestFrame(await this.driver.paint(name));
+  }
+
+  /**
    * Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
    *
    * @example
@@ -337,6 +369,360 @@ export class TestForm {
   close(): Promise<void> {
     return this.driver.close();
   }
+}
+
+/** A rectangle a frame drew (`drawRect` or `drawRoundRect`), as its Paint handler gave it. */
+export interface FrameRect {
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top edge. */
+  readonly y: number;
+  /** Its width. */
+  readonly width: number;
+  /** Its height. */
+  readonly height: number;
+  /** Its paint's colour, as text (`accent`, `#336699`). */
+  readonly color: string;
+  /** Whether it was stroked (an outline) rather than filled. */
+  readonly stroke: boolean;
+}
+
+/** A circle a frame drew, as its Paint handler gave it. */
+export interface FrameCircle {
+  /** Its centre's x. */
+  readonly x: number;
+  /** Its centre's y. */
+  readonly y: number;
+  /** Its radius. */
+  readonly radius: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** A piece of text a frame drew, as its Paint handler gave it. */
+export interface FrameText {
+  /** The text. */
+  readonly text: string;
+  /** Where its baseline starts: x. */
+  readonly x: number;
+  /** Where its baseline starts: y. */
+  readonly y: number;
+  /** Its font's size (16 when it was drawn with no font). */
+  readonly size: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** A line a frame drew, as its Paint handler gave it. */
+export interface FrameLine {
+  /** Where it starts: x. */
+  readonly x0: number;
+  /** Where it starts: y. */
+  readonly y0: number;
+  /** Where it ends: x. */
+  readonly x1: number;
+  /** Where it ends: y. */
+  readonly y1: number;
+  /** Its paint's colour, as text. */
+  readonly color: string;
+}
+
+/** The size of a frame: its painter's, in pixels. */
+export interface FrameSize {
+  /** How wide. */
+  readonly width: number;
+  /** How tall. */
+  readonly height: number;
+}
+
+/**
+ * One frame of a Canvas: what its Paint handler drew in a test.
+ *
+ * Coordinates are as the handler passed them to its Painter: a translate,
+ * scale or clip around a call is not applied. `pixel` reads the frame as
+ * drawn, in the light theme. Text is placed by a test metric (half its size
+ * wide per character, four fifths of its size tall above its baseline), so
+ * `textAt` is deterministic, not faithful to the font.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var frame = TestRun.start().paint("canvas1")
+ *   System.print(frame.textAt(10, 20))
+ * }
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestFrame {
+  static {
+    makeTestFrame = (frame) => {
+      const made = new TestFrame(frame);
+      frameOfTestFrame.set(made, frame);
+      return made;
+    };
+  }
+
+  private readonly frame: FrameData;
+  private readonly queries: FrameQueries;
+
+  private constructor(frame: FrameData) {
+    this.frame = frame;
+    this.queries = frameQueries(frame.commands);
+  }
+
+  /**
+   * Every Painter call the frame made, in order, as a map of its op and arguments.
+   *
+   * An image's map carries its size in `bytes`, not the bytes.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").commands[0]["op"])
+   * ```
+   *
+   * @wren-type List(of Map)
+   */
+  get commands(): Record<string, JsonValue>[] {
+    const plain = this.frame.commands.map((c) => {
+      if (c.op !== "drawImage") return c;
+      const { encoded: _encoded, ...rest } = c;
+      return rest;
+    });
+    return JSON.parse(JSON.stringify(plain)) as Record<string, JsonValue>[];
+  }
+
+  /**
+   * The rectangles the frame drew (`drawRect` and `drawRoundRect`), in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var r = TestRun.start().paint("canvas1").rects[0]
+   *   System.print([r.x, r.y, r.width, r.height, r.color])
+   * }
+   * ```
+   */
+  get rects(): FrameRect[] {
+    return this.queries.rects.map((r) => ({ ...r }));
+  }
+
+  /**
+   * The circles the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").circles.count)
+   * ```
+   */
+  get circles(): FrameCircle[] {
+    return this.queries.circles.map((c) => ({ ...c }));
+  }
+
+  /**
+   * The text the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").texts.map {|t| t.text }.toList)
+   * ```
+   */
+  get texts(): FrameText[] {
+    return this.queries.texts.map((t) => ({ ...t }));
+  }
+
+  /**
+   * The lines the frame drew, in order.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").lines.count)
+   * ```
+   */
+  get lines(): FrameLine[] {
+    return this.queries.lines.map((l) => ({ ...l }));
+  }
+
+  /**
+   * How many paths the frame drew.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").paths)
+   * ```
+   *
+   * @wren-int
+   */
+  get paths(): number {
+    return this.queries.paths;
+  }
+
+  /**
+   * The text drawn last over the point x, y, or null when none covers it.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").textAt(5, 88))
+   * ```
+   */
+  textAt(x: number, y: number): string | null {
+    return this.queries.textAt(x, y);
+  }
+
+  /**
+   * The colour of the pixel at x, y as the frame is drawn in the light theme: [r, g, b, a], each 0 to 255.
+   *
+   * Aborts when x, y is outside the frame.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.start().paint("canvas1").pixel(0, 0))
+   * ```
+   *
+   * @wren-int x
+   * @wren-int y
+   */
+  async pixel(x: number, y: number): Promise<number[]> {
+    return [...(await this.frame.pixel(x, y))];
+  }
+
+  /**
+   * The frame's size: its painter's width and height, in pixels.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var size = TestRun.start().paint("canvas1").size
+   *   System.print("%(size.width)x%(size.height)")
+   * }
+   * ```
+   */
+  get size(): FrameSize {
+    return { width: this.frame.width, height: this.frame.height };
+  }
+}
+
+/**
+ * Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
+ *
+ * `Snapshot.of(frame).matches("name")` draws the frame at 1× in the light
+ * theme and compares it with the project's resource `snapshots/name.png`.
+ * When there is none yet it is written and the test is marked new; when the
+ * pictures differ the test fails and the Tests panel shows both for review
+ * (Accept keeps the new one).
+ *
+ * `Snapshot.of(form)` is not a screenshot of the form. It draws the form's
+ * background colour (its BackColor, or the window colour), then each shown
+ * Canvas's Paint and each Shape at its place, in the designed order, and
+ * nothing else. Not drawn: buttons, labels, text and input fields,
+ * checkboxes, lists and every other ordinary control; controls a Row or
+ * Column lays out or a container holds in a pane (a SplitView's, a
+ * TabbedPane's); the parts inside a UserControl; and controls the program
+ * creates while it runs. A form with no Canvas or Shape to draw is refused,
+ * so a snapshot never passes on a blank picture: snapshot a Canvas with
+ * `TestForm.paint` instead, and check other controls by reading them
+ * (`form["label1"].text`). A Canvas with a fixed backing is drawn scaled to
+ * its box, as the desktop shows it.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun, Snapshot
+ * if (false) {
+ *   var form = TestRun.start()
+ *   Snapshot.of(form.paint("board")).matches("empty board")
+ *   Snapshot.of(form).matches("start screen")
+ * }
+ * ```
+ */
+export class Snapshot {
+  private constructor() {}
+
+  /**
+   * A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+   *
+   * A form with no Canvas or Shape is refused when `matches` runs: its
+   * other controls are not drawn (see the class's description).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun, Snapshot
+   * if (false) Snapshot.of(TestRun.start()).matches("start screen")
+   * ```
+   */
+  static of(target: TestFrame | TestForm): SnapshotMatch {
+    // Read now, while the call is the test's (`runInTest`): `matches` runs
+    // later, outside it.
+    const cx = currentTest();
+    if (target instanceof TestFrame) {
+      const frame = frameOfTestFrame.get(target)!;
+      return makeSnapshotMatch(cx, async () => frame);
+    }
+    const driver = driverOfForm.get(target)!;
+    return makeSnapshotMatch(cx, () => driver.snapshot());
+  }
+}
+
+/**
+ * A picture a test compares with a stored snapshot (`Snapshot.of`).
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun, Snapshot
+ * if (false) Snapshot.of(TestRun.start()).matches("start screen")
+ * ```
+ *
+ * @wren-handle
+ */
+export class SnapshotMatch {
+  static {
+    makeSnapshotMatch = (cx, picture) => new SnapshotMatch(cx, picture);
+  }
+
+  private readonly cx: TestingContext;
+  private readonly picture: () => Promise<FrameData>;
+
+  private constructor(cx: TestingContext, picture: () => Promise<FrameData>) {
+    this.cx = cx;
+    this.picture = picture;
+  }
+
+  /**
+   * Compares the picture with the project's snapshot `name`: none yet → it is stored and the test is marked new; different → the test fails, for review.
+   *
+   * `name` is a file name: no slash. The snapshot is the project's resource
+   * `snapshots/name.png`.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun, Snapshot
+   * if (false) Snapshot.of(TestRun.start().paint("board")).matches("empty board")
+   * ```
+   */
+  async matches(name: string): Promise<void> {
+    const found = await this.cx.snapshot(await this.picture(), name);
+    if (found.status !== "different") return;
+    throw new Error(snapshotDifference(name, found));
+  }
+}
+
+/** Why a snapshot differs, as the failing test says it. */
+function snapshotDifference(name: string, found: SnapshotComparison): string {
+  const quoted = JSON.stringify(name);
+  const { expected } = found;
+  if (expected && (expected.width !== found.width || expected.height !== found.height))
+    return `Snapshot ${quoted} is ${found.width}×${found.height}, expected ${expected.width}×${expected.height} — review it in the Tests panel.`;
+  const pixels = `${found.differing} ${found.differing === 1 ? "pixel" : "pixels"}`;
+  return `Snapshot ${quoted} differs (${pixels}) — review it in the Tests panel.`;
 }
 
 /**

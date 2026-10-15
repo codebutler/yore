@@ -22,6 +22,7 @@ import {
   dangerColor,
   effect,
   signal,
+  untrack,
   foregroundColor,
   successColor,
   accentColor,
@@ -29,7 +30,10 @@ import {
   type DataTableRow,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { ImageDiffView } from "../../sdk/gui/image-diff.ts";
+import { root as reactiveRoot } from "../../sdk/std/signal.ts";
 import type { Color } from "../../sdk/std/color.ts";
+import type { SnapshotEntry } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestRow, TestRowStatus, TestsModel } from "./tests-model.ts";
 
 export interface TestsViewOptions {
@@ -49,6 +53,12 @@ export interface TestsViewOptions {
   onTestsOnSave(on: boolean): void;
   /** Run Tests' key, as the platform spells it ("Ctrl+;"), or null. */
   runTestsKey: string | null;
+  /** Keep the picture a test drew as its snapshot `name` (a new one's Keep). */
+  onAcceptSnapshot(row: TestRow, name: string): void;
+  /** Throw away the picture a test drew for snapshot `name`. */
+  onRejectSnapshot(row: TestRow, name: string): void;
+  /** Accept every snapshot the run left for review. */
+  onAcceptAllSnapshots(): void;
 }
 
 export interface TestsView {
@@ -143,6 +153,9 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
       computed(() => !busy.get() && model.failed.get().length > 0),
     ),
     tool("stop", "Stop", () => opts.onStop()).bindEnabled(busy),
+    tool("check", "Accept All Snapshots", () => opts.onAcceptAllSnapshots()).bindVisible(
+      computed(() => model.pendingSnapshots.get() > 0),
+    ),
     new Spacer(),
     search,
   ]);
@@ -270,6 +283,73 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .gap(4)
     .children([message, stack, new Box().flexRow().child(goToLine)])
     .bindVisible(computed(() => failure.get() !== null));
+  // Each picture snapshot the test left for review: the stored picture
+  // against the one it drew (a new one alone), with Accept and Reject. The
+  // views are kept by snapshot name while the same test stays selected, so
+  // accepting one leaves the others' mode and zoom as they were; another
+  // test's selection builds its own.
+  const snapshotsBox = new Box().flexCol().gap(10);
+  interface Review {
+    readonly section: Box;
+    readonly caption: Text;
+    readonly view: ImageDiffView;
+    entry: SnapshotEntry;
+    /** Ends the review's reactive root. */
+    readonly dispose: () => void;
+  }
+  let reviews = new Map<string, Review>();
+  let reviewedId: string | null = null;
+  let reviewedRow: TestRow | null = null;
+  // Each review lives in a reactive root of its own: made inside the
+  // effect below, its view's effects would otherwise belong to that effect
+  // and be disposed on its next run (a kept view would stop responding).
+  const reviewOf = (entry: SnapshotEntry): Review =>
+    reactiveRoot((dispose) => {
+      const caption = new Text("").style("section");
+      const view = new ImageDiffView()
+        .onAccept(() => reviewedRow && opts.onAcceptSnapshot(reviewedRow, entry.name))
+        .onReject(() => reviewedRow && opts.onRejectSnapshot(reviewedRow, entry.name))
+        .h(420)
+        .flexNone();
+      const section = new Box().flexCol().gap(4).children([caption, view]);
+      return { section, caption, view, entry, dispose };
+    });
+  const drop = (review: Review) => {
+    review.section.dispose();
+    review.dispose();
+  };
+  const show = (review: Review, entry: SnapshotEntry) => {
+    review.entry = entry;
+    review.caption.text(
+      `Snapshot "${entry.name}" — ${entry.status === "new" ? "new" : "different"}`,
+    );
+    review.view.value(entry).acceptLabel(entry.status === "new" ? "Keep" : "Accept");
+  };
+  snapshotsBox.own(
+    effect(() => {
+      const row = selected.get();
+      // Built untracked: nothing a view reads while it is made re-runs this.
+      untrack(() => {
+        reviewedRow = row;
+        const id = row?.id ?? null;
+        const kept = id === reviewedId ? reviews : new Map<string, Review>();
+        reviewedId = id;
+        const next = new Map<string, Review>();
+        for (const entry of row?.result?.snapshots ?? []) {
+          const review = kept.get(entry.name) ?? reviewOf(entry);
+          if (!kept.has(entry.name) || review.entry !== entry) show(review, entry);
+          next.set(entry.name, review);
+        }
+        snapshotsBox.replaceChildren([...next.values()].map((r) => r.section));
+        for (const [name, review] of reviews) if (next.get(name) !== review) drop(review);
+        reviews = next;
+      });
+    }),
+  );
+  snapshotsBox.own(() => {
+    for (const review of reviews.values()) drop(review);
+    reviews = new Map();
+  });
   const notRun = new Text("Not run yet.")
     .foreground(foregroundColor(0.6))
     .bindVisible(computed(() => selected.get() !== null && !selected.get()!.result));
@@ -290,7 +370,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .minH(0)
     .minW(0)
     .scrollY()
-    .children([header, fileLine, notRun, failureBox, outputBox])
+    .children([header, fileLine, notRun, failureBox, snapshotsBox, outputBox])
     .bindVisible(computed(() => selected.get() !== null));
   const detail = new Box()
     .flexCol()

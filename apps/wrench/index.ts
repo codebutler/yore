@@ -123,6 +123,7 @@ import {
   type TestsModel,
 } from "./tests-model.ts";
 import { testOutline } from "../../sdk/wren/runtime/testing/test-outline.ts";
+import { projectSnapshots, snapshotReview, type SnapshotReview } from "./snapshot-review.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
@@ -206,6 +207,9 @@ interface WrenchEntry {
   testRun: TestRunHandle | TestRunStarting | null;
   /** The Tests panel's rows and the ▶ marks' results. */
   tests: TestsModel;
+  /** Accept / Reject of the snapshots a test run left for review (the
+   *  Tests panel's review); a refusal also goes to Output. */
+  snapshots: SnapshotReview;
   /** Show the live checks' marks and the test failures' (the Tests
    *  model's `failureMarks`) together. */
   showMarks(): void;
@@ -832,7 +836,22 @@ export function create() {
           untrack(() => init.tests.failureMarks.get()),
         ),
       );
+    const review = snapshotReview(store, init.tests);
+    /** A refused review step, said in Output. */
+    const told = (refused: string | null): string | null => {
+      if (refused) view.output({ kind: "error", text: `// ${refused}` });
+      return refused;
+    };
     return {
+      snapshots: {
+        accept: (rowId, name) => told(review.accept(rowId, name)),
+        reject: (rowId, name) => told(review.reject(rowId, name)),
+        acceptAll: () => {
+          const refusals = review.acceptAll();
+          for (const refused of refusals) told(refused);
+          return refusals;
+        },
+      },
       win: init.win,
       view,
       store,
@@ -975,6 +994,9 @@ export function create() {
         );
         entry.tests.testsOnSave.set(on);
       },
+      onAcceptSnapshot: (rowId, name) => void entryOf()?.snapshots.accept(rowId, name),
+      onRejectSnapshot: (rowId, name) => void entryOf()?.snapshots.reject(rowId, name),
+      onAcceptAllSnapshots: () => void entryOf()?.snapshots.acceptAll(),
       onStopTests: () => {
         const entry = entryOf();
         if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();
@@ -2055,6 +2077,9 @@ export function create() {
         onOutput: (text) => show(testStdoutLine(text)),
         onProblem: (p) => show(testProblemLine(snapshot, p)),
         onWaiting: () => model.waiting(),
+        // Each snapshot is the resource snapshots/<name>.png: a new one is
+        // added to the project (and saved with it).
+        snapshots: projectSnapshots(entry.store),
         ...(how.debug
           ? {
               debug: {

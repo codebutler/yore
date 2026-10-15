@@ -132,6 +132,9 @@ export interface HandleWrapper<C extends ClassDesc, O extends object> {
   /** The host object a handle instance stands for (checked at run time: a
    *  class that names itself types its instances by name only). */
   unwrap(instance: Instance<ClassDesc>): O;
+  /** Whether `value` is a handle `unwrap` takes (an argument typed with a
+   *  union of handle classes is told apart by this). */
+  is(value: unknown): boolean;
   /** Run `fn` once, after `member` is next called on `object`'s handle (a
    *  block's reference released when its timer is cancelled). */
   after(object: O, member: string, fn: () => void): void;
@@ -189,6 +192,7 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
       if (!object) throw new Error(`Not a ${desc.name}.`);
       return object;
     },
+    is: (value) => typeof value === "object" && value !== null && objects.has(value),
     after(object, member, fn) {
       let byMember = hooks.get(object);
       if (!byMember) hooks.set(object, (byMember = new Map()));
@@ -235,6 +239,11 @@ export function handleClass<C extends ClassDesc, O extends object>(
       if (!object || !isA(instanceClass(instance), desc)) throw new Error(`Not a ${desc.name}.`);
       return object as O;
     },
+    is: (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      classObjects.has(value) &&
+      isA(instanceClass(value), desc),
     after: exact.after,
   };
 }

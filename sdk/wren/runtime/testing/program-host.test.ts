@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode } from "../form-model.ts";
+import { addControl, setCode, setFormProp } from "../form-model.ts";
 import { blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
@@ -258,4 +258,117 @@ class Form1 is Form {
       if (before) setWindowPresenter(before);
     }
   }, 10000);
+
+  test("formSnapshot: the window colour, each Canvas frame and Shape at its place, hidden ones left out", async () => {
+    const p = blankProject();
+    let doc = addControl(p.forms[0]!.doc, "Box", {
+      rect: { x: 100, y: 50, width: 120, height: 80 },
+      id: "c_box",
+      name: "panel",
+    }).doc;
+    doc = addControl(doc, "Canvas", {
+      rect: { x: 5, y: 6, width: 40, height: 30 },
+      id: "c_cv",
+      name: "board",
+      parent: "c_box",
+    }).doc;
+    doc = addControl(doc, "Shape", {
+      rect: { x: 10, y: 10, width: 20, height: 20 },
+      id: "c_sh",
+      name: "dot",
+    }).doc;
+    doc = addControl(doc, "Shape", {
+      rect: { x: 60, y: 10, width: 20, height: 20 },
+      id: "c_gone",
+      name: "gone",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+import "gui/drawing" for Paint
+class Form1 is Form {
+  Form_Load() { gone.visible = false }
+  board_Paint(e) { e.painter.drawCircle(1, 2, 3, Paint.new()) }
+}
+`,
+    );
+    const host = await startProgramHost(wireByName(replaceForm(p, "f_1", doc)), {
+      thread: "worker",
+      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+    });
+    try {
+      const frame = await host.formSnapshot("Form1");
+      expect([frame.width, frame.height]).toEqual([doc.form.width, doc.form.height]);
+      const ops = frame.commands.map((c) =>
+        c.op === "translate" ? `translate ${c.x},${c.y}` : c.op,
+      );
+      // The form's own colour (none set: the window colour).
+      expect(frame.commands[0]).toEqual({ op: "clear", color: "window" });
+      // In the designed order: the Box's Canvas at the Box's place plus its
+      // own, then the Shape on the form (its rectangle at 20×20); the hidden
+      // Shape not at all.
+      expect(ops.filter((op) => op.startsWith("translate"))).toEqual([
+        "translate 105,56",
+        "translate 10,10",
+      ]);
+      const shape = frame.commands.find((c) => c.op === "drawRect");
+      expect(shape).toMatchObject({ width: 19, height: 19 });
+      expect(frame.commands.find((c) => c.op === "drawCircle")).toMatchObject({
+        x: 1,
+        y: 2,
+        radius: 3,
+      });
+      expect(frame.commands.filter((c) => c.op === "clipRect")).toMatchObject([
+        { x: 0, y: 0, width: 40, height: 30 },
+        { x: 0, y: 0, width: 20, height: 20 },
+      ]);
+    } finally {
+      await host.dispose();
+    }
+  });
+  test("formSnapshot: the form's backColor (a theme colour stays a token); a fixed-backing Canvas scaled to its box", async () => {
+    const p = blankProject();
+    let doc = setFormProp(p.forms[0]!.doc, "backColor", "accent");
+    doc = addControl(doc, "Canvas", {
+      rect: { x: 0, y: 0, width: 80, height: 60 },
+      id: "c_cv",
+      name: "board",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+import "gui/drawing" for Paint
+class Form1 is Form {
+  Form_Load() { board.backing(40, 30) }
+  board_Paint(e) { e.painter.drawCircle(1, 2, 3, Paint.new()) }
+}
+`,
+    );
+    const host = await startProgramHost(wireByName(replaceForm(p, "f_1", doc)), {
+      thread: "worker",
+      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+    });
+    try {
+      const frame = await host.formSnapshot("Form1");
+      expect(frame.commands[0]).toEqual({ op: "clear", color: "accent" });
+      expect(frame.commands.find((c) => c.op === "scale")).toMatchObject({ x: 2, y: 2 });
+      expect(frame.commands.find((c) => c.op === "drawCircle")).toMatchObject({ radius: 3 });
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test("formSnapshot refuses a form with no Canvas or Shape: it would match whatever its other controls show", async () => {
+    const host = await startProgramHost(project(), {
+      thread: "worker",
+      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+    });
+    try {
+      await expect(host.formSnapshot("Form1")).rejects.toThrow(
+        'Form1 has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
+      );
+    } finally {
+      await host.dispose();
+    }
+  });
 });

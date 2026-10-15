@@ -1,0 +1,285 @@
+apps/archiver/view.ts
+  s_6a0096c796d23b::t_301613153f1b6e 29,293-298
+apps/brush/brush-window-skia.test.ts
+  s_6a0096c796d23b::t_b8cea3b96bd688 207,210-211,227,230-231,235
+apps/brush/brush-window.ts
+  s_6a0096c796d23b::t_9fbd1247045ee5 30,137-138,153,181,374,378,382,387,418,423-424,446-451,762-764,901
+apps/brush/index.ts
+  s_6a0096c796d23b::t_628d2d87bc3611 129
+apps/brush/strokes.test.ts
+  s_6a0096c796d23b::t_0103bdb3362895 116
+apps/brush/strokes.ts
+  s_6a0096c796d23b::t_e16ad1a940cfdb 69
+apps/burst/burst-window.ts
+  s_6a0096c796d23b::t_1c7187116a94cc 468,473-480
+apps/butler/eval/run-scenario.ts
+  s_6a0096c796d23b::t_61b13f378fcddc 39-40,53,74-75
+apps/butler/eval/suite.test.ts
+  s_6a0096c796d23b::t_167a83f754b033 30-32,36-56,73-74,79-83,87,89,93,95-96,116,120,128,131-132,134-135,139-143,147,153
+apps/butler/eval/suite.ts
+  s_6a0096c796d23b::t_106a954249fb28 53-78,89,92-104,107-110,113-127,174,176,181,185-186,188,190-200,216,236-242,250,252,254-263,265
+apps/buzz/buddy-list-view.ts
+  s_6a0096c796d23b::t_075f8edf69c793 32,294
+apps/buzz/chat-room-view.ts
+  s_6a0096c796d23b::t_e89c8b6a829e30 410
+apps/buzz/index.ts
+  s_6a0096c796d23b::t_198e810682e73c 345-352,506-522
+apps/cam/cam-window.ts
+  s_6a0096c796d23b::t_df94a269fc5820 10,202-209
+apps/chirp/compose-view.ts
+  s_6a0096c796d23b::t_9d548285dd3f94 26,173-178
+apps/chirp/view.ts
+  s_6a0096c796d23b::t_acb24234b8563b 44,260-266,269,298,301-310
+apps/dosbox/engine.ts
+  s_6a0096c796d23b::t_ae656f0c74caa3 28,275-297,299
+apps/executor/executor-window.ts
+  s_6a0096c796d23b::t_81ed672d55090a 59,409-412,414-431,433-434,460
+apps/executor/rootless-window.ts
+  s_6a0096c796d23b::t_2e6ac189440106 33-34,402-408,411
+apps/help/sdk-index.json
+  s_6a0096c796d23b::t_c1ff67d9a051bf 1
+apps/page/export.test.ts
+  s_6a0096c796d23b::t_abca3041bcd754 1-27
+apps/page/export.ts
+  s_6a0096c796d23b::t_221c74d992031b 8-9,34-35,44-52,71,75,150,157,164-165,186,193-194,204
+apps/page/index.ts
+  s_6a0096c796d23b::t_d3eb30b1ee7c24 148
+apps/tic80/engine.ts
+  s_6a0096c796d23b::t_a78853b501b812 47,253-267,269
+apps/wine/wine-worker-shell.ts
+  s_6a0096c796d23b::t_4ff8754e200e28 724-732,734-736,785
+blog/2026-10-15-media-controls-saved-to-yorefs.md
+  s_6a0096c796d23b::t_0b39568d57915e 1-50
+blog/2026-10-15-nineteen-relayouts-per-mouse-move.md
+  s_6a0096c796d23b::t_59babdf09eb160 1-160
+blog/2026-10-15-surf-app-links-keep-the-page.md
+  s_6a0096c796d23b::t_0ab310742d2b62 1-19
+blog/feed.xml
+  s_6a0096c796d23b::t_cf46421fd627ce 8-51
+docs/gecko/README.md
+  s_6a0096c796d23b::t_e3064d4966421b 461-480
+docs/gecko/candidate-27cbb1a-directory.json
+  s_6a0096c796d23b::t_b82294f9a62e30 1-253
+docs/gecko/candidate-27cbb1a-live-baseline.json
+  s_6a0096c796d23b::t_a2de6a2551271b 1-142
+docs/native-file-drag.md
+  s_6a0096c796d23b::t_1976cadfe8d593 65-70,137-146
+docs/wren/SIGNATURES.md
+  s_6a0096c796d23b::t_8f6c0651f39824 251,327,337-338,347-348,519-531,887-892,5240-5241,6982,6985-6987
+docs/wren/declarations/gui/content.wren
+  s_6a0096c796d23b::t_7b12a8501ef791 657-659,894-896,914-919,944-949,1344-1372,1967-1972
+docs/wren/declarations/gui/vector.wren
+  s_6a0096c796d23b::t_e11229bacdf1db 56-58,60-62
+docs/wren/declarations/system/screen.wren
+  s_6a0096c796d23b::t_184432fd01f202 64-65,73-81
+fonts/CORE-RENDERER-SOURCE.md
+  s_6a0096c796d23b::t_8cc06e3376457b 199-214
+fonts/NotoSansCJK-SOURCE.md
+  s_6a0096c796d23b::t_c34830c42e356b 1-19
+fonts/licenses/NotoSansCJK-OFL.txt
+  s_6a0096c796d23b::t_7f2c861da7c20e 1-92
+package.json
+  s_6a0096c796d23b::t_50761a3d48c544 25
+scripts/e2e/fixtures/gecko-pickers.html
+  s_6a0096c796d23b::t_087c9b7cd5d61e 24,58
+scripts/e2e/gecko-upload-guest-endpoint.mjs
+  s_6a0096c796d23b::t_c9767dd25b9fed 1-51
+scripts/e2e/surf-gecko-inputs-probe.mjs
+  s_6a0096c796d23b::t_49aeb3bc009b24 3,9-10,18,108,125-179,188-194,201,257-424,435-466,472-476
+scripts/eval/README.md
+  s_6a0096c796d23b::t_05b04abf7866e9 9,13-14,18-19,41-42,58,64
+scripts/eval/butler-model-eval.mjs
+  s_6a0096c796d23b::t_09fbf27f3a5cf0 12,32-34,38-52,55-83,99,110,135-166,168,187-193,196-200,207
+scripts/native/build-skia-ffi.mjs
+  s_6a0096c796d23b::t_258c6b7c0fd24d 42,103
+scripts/native/desktop.ts
+  s_6a0096c796d23b::t_fd4bf1375df977 31,492,648-654,781-791,1090-1109,1136-1138,1144-1150,1198
+scripts/native/external-file-drop-gpu.test.ts
+  s_6a0096c796d23b::t_dea4e14f7ad0a3 17-22,169,176,182-185,248,257-258,268,277
+scripts/native/external-file-export-gpu.test.ts
+  s_6a0096c796d23b::t_21f40cb8cfdfa9 70
+scripts/native/file-drag-receiver.test.mm
+  s_6a0096c796d23b::t_44c7a180ae1266 20-22
+scripts/native/helper-phase2-desktop-child.ts
+  s_6a0096c796d23b::t_d3515b57225c29 20,366-368,649
+scripts/native/native-desktop-catalog-child.test.ts
+  s_6a0096c796d23b::t_a95eb99244037c 20-21,36-39,193-195,223,303-304,350-367,466,481,536
+scripts/native/native-desktop-catalog-child.ts
+  s_6a0096c796d23b::t_198627c3cc15e7 28,136-137,493,854
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_6a0096c796d23b::t_4e7cb8364df4db 380,383,536
+scripts/native/screensaver-gpu.test.ts
+  s_6a0096c796d23b::t_21f11d561b3e98 21,34,100,102,104,109-110,115-121,123,131,134,138,140-143,145,148-149,151,153,168-173
+scripts/native/viewer-pdf-gpu.test.ts
+  s_6a0096c796d23b::t_aab50280c56580 1-37
+sdk/gui/content.ts
+  s_6a0096c796d23b::t_be1ed36b450df5 119
+sdk/gui/internal/widgets/media-controls.test.ts
+  s_6a0096c796d23b::t_9f378ac4f7480f 209-230
+sdk/gui/internal/widgets/media-controls.ts
+  s_6a0096c796d23b::t_e9b0845c78bee9 5,34,101-127,144,174-177,208-213,233-234
+sdk/gui/internal/widgets/media-player.ts
+  s_6a0096c796d23b::t_d74e71ecb8e61c 17,27,84-95
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_6a0096c796d23b::t_916ff78bb9945f 200-211
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_6a0096c796d23b::t_ae3be682076953 6,142-149
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_6a0096c796d23b::t_9b543d6febe1ee 175,177-178
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_6a0096c796d23b::t_ac4b3ede417e22 206-207,216
+sdk/gui/rich-text-codec.ts
+  s_6a0096c796d23b::t_1c19b876524c8f 1-2
+sdk/lib/gecko/directory-upload.test.ts
+  s_6a0096c796d23b::t_488af09b6f3fe7 1-85
+sdk/lib/gecko/directory-upload.ts
+  s_6a0096c796d23b::t_2e010e87eb1fde 1-48
+sdk/lib/gecko/pickers.ts
+  s_6a0096c796d23b::t_f337ba168ac2f6 8,10,12,22,31-42,64-83
+sdk/platform/audio-bridge.ts
+  s_6a0096c796d23b::t_f8e71792a973d4 7,105-107
+sdk/platform/input-contract.ts
+  s_6a0096c796d23b::t_42feee3b3e2e4c 1-19
+sdk/platform/input.test.ts
+  s_6a0096c796d23b::t_15a27e5a5c3ea6 13-14,96-139
+sdk/platform/input.ts
+  s_6a0096c796d23b::t_fa6c7353f67bcb 10-11,91-92,354-355,404-409,411-414,418-423
+sdk/platform/native/pdfkit/bridge.mm
+  s_6a0096c796d23b::t_14c2fc54dcfb84 1-183
+sdk/platform/native/pdfkit/engine.test.ts
+  s_6a0096c796d23b::t_6301d84fa16430 1-83
+sdk/platform/native/pdfkit/engine.ts
+  s_6a0096c796d23b::t_7aeb8880d3a34c 1-147
+sdk/platform/native/pdfkit/worker.ts
+  s_6a0096c796d23b::t_926e021c1146c7 1-173
+sdk/platform/pdf.ts
+  s_6a0096c796d23b::t_6dce113489a112 12
+sdk/platform/renderer/dom/base-styles.ts
+  s_6a0096c796d23b::t_a79b3123520118 644-646
+sdk/platform/renderer/dom/browser-input.test.ts
+  s_6a0096c796d23b::t_21243f2834dfd5 7-8,21,26,51,61-83
+sdk/platform/renderer/dom/browser-input.ts
+  s_6a0096c796d23b::t_6429cdbf61c737 52,59-63,68-75
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_6a0096c796d23b::t_8923e2ca12a0bd 8,32-35,92-95,128-150,282-287
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_6a0096c796d23b::t_d168ef27b090d8 7,96,119,125-129,132-134,146
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_6a0096c796d23b::t_48891b5e25e306 2207,3549-3553
+sdk/platform/renderer/dom/rich-text.ts
+  s_6a0096c796d23b::t_cef05709339d43 1097-1105
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_6a0096c796d23b::t_e9969b1965d480 125,146,160-164,174,176,194-200
+sdk/platform/renderer/dom/web-document-policy.ts
+  s_6a0096c796d23b::t_851faeb977b036 7-12
+sdk/platform/renderer/dom/web-document.ts
+  s_6a0096c796d23b::t_67fbdc5131170a 22-28,38-42
+sdk/platform/renderer/native-font-collection.ts
+  s_6a0096c796d23b::t_0cda2b713a3852 114-131
+sdk/platform/renderer/retained-scene.test.ts
+  s_6a0096c796d23b::t_7e5121ff37cee9 83-104
+sdk/platform/renderer/retained-scene.ts
+  s_6a0096c796d23b::t_b0c61a4eae2584 3,50-52,131-146,148-185,188-189
+sdk/platform/renderer/rich-text-contract.ts
+  s_6a0096c796d23b::t_49a2cd68532be8 31,33,35,37,39,256-257,351
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_6a0096c796d23b::t_5e204359244870 172-187
+sdk/platform/renderer/skia-flush-debug.ts
+  s_6a0096c796d23b::t_5acebf0afc9bf3 1-97
+sdk/platform/renderer/skia-flush-skip.test.ts
+  s_6a0096c796d23b::t_1a44e7fb268768 1-85
+sdk/platform/renderer/skia-images.test.ts
+  s_6a0096c796d23b::t_03ba69af4363e7 83-111
+sdk/platform/renderer/skia-images.ts
+  s_6a0096c796d23b::t_b871ee849b95d3 26,34-38,43,45-46,48-63,101-105,140-144,147-151,170,184
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_6a0096c796d23b::t_9843212533b77c 84-105
+sdk/platform/renderer/skia-painter.ts
+  s_6a0096c796d23b::t_bf28ca0e84bd34 763,1422-1423,1580-1585,1606
+sdk/platform/renderer/skia-paragraph.ts
+  s_6a0096c796d23b::t_02b5645a5f05ab 913-927
+sdk/platform/renderer/skia-renderer.ts
+  s_6a0096c796d23b::t_fd54f6ffb6cbd3 111,116-118,390,729,853-856,1011-1047,1050-1063,1171-1197,1206-1207,1209-1215,2172,2174-2212,2214-2217,2219,2221-2257,2259-2266,2778,2780,2786,2788,3140,3145,3206,5287,5291
+sdk/platform/renderer/skia-rich-text.ts
+  s_6a0096c796d23b::t_3a17344cbe67e8 1145-1152
+sdk/platform/renderer/skia-text.ts
+  s_6a0096c796d23b::t_d4da5c3c9b8a01 105-114
+sdk/platform/renderer/skia-vector-canvas.test.ts
+  s_6a0096c796d23b::t_255adf76d9ac0b 81,131,385,475-479
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_6a0096c796d23b::t_875619c843cfdc 116,123,152
+sdk/platform/renderer/skia-window-effects.ts
+  s_6a0096c796d23b::t_267e080810ca2d 35,66-67,84-92,111,119-127,294-317,339-340,522-528,535-536
+sdk/platform/renderer/types.ts
+  s_6a0096c796d23b::t_bcde6664d0e8e1 1079,1628
+sdk/platform/renderer/window-effects-contract.ts
+  s_6a0096c796d23b::t_e2a2e69827c48c 40-42
+sdk/platform/ui-environment.ts
+  s_6a0096c796d23b::t_470f06be6569df 3,43,64-70
+sdk/platform/vendors/gecko-contract.ts
+  s_6a0096c796d23b::t_3416f5798b13e8 79,84,102,111-119
+sdk/platform/vendors/gecko-popup-host.ts
+  s_6a0096c796d23b::t_3455ec392a182e 249-261
+sdk/system/documents/internal/doc-export-record.ts
+  s_6a0096c796d23b::t_928909585e11b1 14-30
+sdk/system/documents/internal/doc-export.test.ts
+  s_6a0096c796d23b::t_466cdb8ff68a36 18-29
+sdk/system/files/internal/vfs-instance.test.ts
+  s_6a0096c796d23b::t_6e5525fc6a7e1c 306-334
+sdk/system/files/internal/vfs-instance.ts
+  s_6a0096c796d23b::t_3646f52fda10c2 276-285
+sdk/system/media-save.ts
+  s_6a0096c796d23b::t_d04e8015b20d97 1-14
+sdk/system/screen.ts
+  s_6a0096c796d23b::t_758f22d51fc6f6 133-134,139-144
+sdk/system/screen/internal/pointer.test.ts
+  s_6a0096c796d23b::t_73e9ec79f683cc 42-44,56-69
+sdk/system/screen/internal/pointer.ts
+  s_6a0096c796d23b::t_e77ebb92af33ae 26-28
+sdk/system/web/document.test.ts
+  s_6a0096c796d23b::t_7b5554e1b3588c 37-47
+sdk/system/web/internal/proxy-self.test.ts
+  s_6a0096c796d23b::t_aa5222a4b4f18a 11,16,79,103-148
+sdk/system/web/internal/proxy.ts
+  s_6a0096c796d23b::t_6e9735095842ca 41,127-171,272-279,300-308,338-339
+sdk/system/windows/internal/desktop-window-binding.test.ts
+  s_6a0096c796d23b::t_138bfbfc506b27 4,136-169
+sdk/system/windows/internal/window-actions.ts
+  s_6a0096c796d23b::t_f77bb01d7f05fe 245-249,253-260
+sdk/wren/generated/gui/content/MediaControls.ts
+  s_6a0096c796d23b::t_af90d5ae34f622 4,7,32-37
+sdk/wren/generated/gui/content/MediaControlsDownloadEvent.ts
+  s_6a0096c796d23b::t_413449a820b4b4 1-15
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_6a0096c796d23b::t_ad0e1705336f2a 26-28,56-66
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_6a0096c796d23b::t_faa2d25a2f88bc 19,54-58
+sdk/wren/generated/gui/content/RichTextTreeNode.ts
+  s_6a0096c796d23b::t_92c2c18de5b2b4 1-41
+sdk/wren/generated/gui/content/host.ts
+  s_6a0096c796d23b::t_ad6d16f72eedd6 402,626-633,658-661
+sdk/wren/generated/gui/content/index.ts
+  s_6a0096c796d23b::t_9939e43e1dc01b 25,67,95,137,146,171,213
+sdk/wren/generated/gui/vector/VectorCanvas.ts
+  s_6a0096c796d23b::t_ad7e1cb57c7e08 167-168
+sdk/wren/generated/system/screen/ScreenPointerEvent.ts
+  s_6a0096c796d23b::t_4ad1b60b9c43a5 13,16-18,28,31-33
+sdk/wren/runtime/testing/program-host.test.ts
+  s_6a0096c796d23b::t_e72a37964afeee 199-208,238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94ff72a9485cb0247610cc64df293ddd2be49d91",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

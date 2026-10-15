@@ -14,6 +14,7 @@ export interface PageShareEntry {
   collabCheckpoint: () => Promise<string>;
   collabCheckpointDocument?: () => Promise<PagePeerSnapshot>;
   collabWrite: (html: string) => void | Promise<void>;
+  collabWriteTree?: (snapshot: PagePeerSnapshot) => void | Promise<void>;
 }
 
 export function createPageBinding(
@@ -37,17 +38,29 @@ export function createPageBinding(
   let observing = false;
   const retiredError = new Error("Page sharing binding retired");
   let tail: Promise<void> = Promise.resolve();
-  const onObserve = () => {
+  const onObserve = (event: Y.YTextEvent) => {
     if (publishing || retired) return;
     remoteRevision++;
     const next = yText.toString();
+    // Yjs delivers observers after the enclosing transaction, so this is the
+    // sibling from the same remote revision when a new peer published both.
+    const sibling = treeChannel.get("snapshot");
     pendingRemote++;
     trace("remote", { revision: remoteRevision, length: next.length });
     remoteTail = remoteTail
       .then(async () => {
         const local = entry.collabRead();
         trace("remote apply", { changes: local !== next, local: local.length, next: next.length });
-        if (local !== next) await entry.collabWrite(next);
+        if (local !== next) {
+          // The transaction's changed roots are complete by the time this
+          // queued receipt runs. An older peer can edit HTML back to the same
+          // string while leaving a matching but stale tree map untouched.
+          const changedParents: ReadonlyMap<unknown, unknown> =
+            event.transaction.changedParentTypes;
+          if (changedParents.has(treeChannel) && sibling?.html === next && entry.collabWriteTree)
+            await entry.collabWriteTree(sibling);
+          else await entry.collabWrite(next);
+        }
         lastSnapshot = next;
       })
       .finally(() => {

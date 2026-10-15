@@ -266,7 +266,27 @@ After this refactor, a fresh native Skia TIC-80 worker still rendered its
 console and answered `help`; this checks boot, input, and rendering but does
 not establish audible PCM output.
 
-This checkpoint is still short of the completion criteria below. DOOM,
+DOOM now runs as an engine session: `sdk/lib/doom.ts` starts the vendored
+PROXY_TO_PTHREAD build in its own module worker drawing into a transferred
+Canvas, with PCM, a live VFS mount for saves and an explicit WebSocket bridge
+for netplay. `EngineSurface` composes a Canvas for any identity the shell
+registers through `sdk/gui/internal/engine-sessions.ts`, so
+`EngineSurface("doom")` and the DOOM app share one runtime and need no renderer
+capability; the DOM-only adapter and the app's global `WebSocket` polyfill are
+deleted. Bringing it up exposed a pre-existing engine crash on every renderer
+(`main` included): emscripten 3.1.69's `<emscripten.h>` includes `<stdbool.h>`,
+so upstream's `doomtype.h` gave `g_game.c`/`d_main.c` a 1-byte `boolean` and
+the rest a 4-byte one, and a new game read a garbage `mo->subsector` in
+`P_PlayerThink`. The vendored source patch now always uses `int` in C, and the
+wasm is rebuilt. Verified journeys: new game, held-key movement and firing on
+DOM, browser Skia and native Skia; F2 save to `/Home/Library/DOOM/savegames`,
+full page reload, F3 load restoring the saved position (browser Skia); a bare
+`EngineSurface("doom")` playing its demo in browser Skia. Focused guest
+canvases now consume plain keys (Command chords stay the desktop's), which is
+what let F2 reach DOOM instead of opening Run. Netplay between two desktops is
+not yet re-verified on the worker socket bridge.
+
+This checkpoint is still short of the completion criteria below.
 ClassiCube, Tux Racer, Gecko, Linux, Flash, and Retro retain browser document
 or renderer integrations and do not have Skia sessions on both hosts. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The

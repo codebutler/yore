@@ -8,9 +8,10 @@ tags: [skia, canvaskit, performance, text, native, vendoring]
 summary: >
   Issue #1557 blamed per-node style work for slow Skia frames. A headless
   profile showed the real cost was CanvasKit building a fresh font collection
-  for every paragraph. Keeping one cut a Sheet scroll step by a third, but it
-  also exposed a Skia cache bug that had been hiding missing-glyph boxes on the
-  native desktop all along.
+  for every paragraph, and a layout pass that ran twice to confirm itself.
+  Fixing both halved a Sheet scroll step, and along the way exposed a Skia
+  cache bug that had been hiding missing-glyph boxes on the native desktop all
+  along.
 ---
 
 Issue #1557 had a clear story. On the Skia desktop, scrolling a Sheet one row a
@@ -181,15 +182,48 @@ render with 0 changed pixels.
 
 ![Sheet on the Skia renderer scrolled to rows 41–55, with toolbar, formula bar, columns A–I, both scrollbars and the status bar](assets/the-font-collection-nobody-kept/sheet-on-skia.png)
 
-## What it doesn't fix
+## The pass that only confirmed
 
-The scene-layout flush is still about 43% of a headless step. Its own loop is
-about 10%, `plainEqual` in Yoga updates about 8%, and object spreads about 5%.
-Caching resolved styles needs a real invalidation design for in-place widget
-state, interaction and parent context, and two earlier attempts rightly declined
-to do it as a small patch. The editing-availability cost from the original
-browser profile never appears in this workload, so it is still unmeasured. #1557
-stays open for both.
+The first version of this post ended here, with #1557 still open. The residual
+was the layout flush, still about 43% of a headless step, which looked like a
+style-cache design problem. Before designing anything, a temporary counter on
+the pass loop asked a simpler question: how many passes does a flush take? The
+answer was **exactly two, every time**: 142 flushes, 284 passes.
+
+`SceneLayout.flush` repeats until the boxes stop moving, and a scroll moves every
+box. So the first pass always looked unstable, and the second recomputed every
+node's style and Yoga input only to confirm that nothing had changed. But a pass
+reads very little from the pass before it: each parent's content-box size, as
+its containing block, plus window-body viewports and inline paragraph heights.
+Flow containers also read positions. If every value a pass read is what that same
+pass produced, running it again computes identical inputs, so it has settled,
+however far the boxes moved. The flush now records those reads and stops there.
+Anything involving a flow container keeps the old whole-rect check.
+
+Stopping early is the kind of change that is right on every test you have and
+wrong on the scene you didn't think of, so it got a stronger check first. A
+temporary build kept running the confirming pass after every early stop and
+threw on any changed rect. All 141 early stops in the benchmark matched, and so
+did every early stop in the renderer and gui suites. Under Skia, 13 apps then
+rendered pixel-identical to the previous revision, apart from the taskbar clock,
+live content and per-profile identity. A unit test pins the behaviour: a scroll
+settles in one pass, and widening the scroller, which changes its rows'
+containing block, still takes two.
+
+The same session measured the issue's other leftover. Editing availability had
+been 16% of a browser frame when #1557 was filed. Profiled now, with a text field
+focused, it is **0.1–0.2%**; later input-routing and no-op-flush work had already
+removed it.
+
+| Sheet scroll | `main` | after |
+|---|---:|---:|
+| Headless step, median | 24.9 ms | ~12 ms |
+| Headless layout flush | 9.5 ms | ~3.9 ms |
+| Browser wheel dispatch, median | 7.09 / 6.54 ms | 3.81 / 3.81 ms |
+
+In the browser profile, layout fell from ~20% to ~12% and is now below drawing.
+Style resolution is ~2%, `plainEqual` ~1.8% and editing availability 0.1%. The
+per-node work no longer dominates the frame.
 
 ## Lessons
 
@@ -203,4 +237,7 @@ stays open for both.
   browser started hitting the same cache.
 - **Fix vendored bugs at the source, in a recorded patch.** A remembered-set shim
   would have passed the test and left native broken.
+- **Count the passes.** A loop that repeats "until stable" can be doing its
+  real work once and its checking work once, every time. The fixed point is in
+  what the pass read, not in whether anything moved.
 - **APFS clones make "copy the 9 GB checkout" free.**

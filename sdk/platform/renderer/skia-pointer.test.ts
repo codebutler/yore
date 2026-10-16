@@ -98,6 +98,42 @@ test("outside presses identify non-interactive content and semantic ancestors", 
   }
 });
 
+test("a pass-through root admits only a child that opts back into pointer input", () => {
+  const app = fixture();
+  try {
+    app.root.pointerEvents("none");
+    app.child.pointerEvents("auto");
+    app.root.flush();
+    expect(app.renderer.pointerHit(app.tree, 5, 5)).toBe(true);
+    expect(app.renderer.pointerHit(app.tree, 50, 50)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("physical relative movement survives a fixed pointer-lock position", () => {
+  const app = fixture();
+  const movements: Array<[number, number]> = [];
+  try {
+    app.child.onPointer((event) => {
+      if (event.phase === "move") movements.push([event.movementX, event.movementY]);
+    });
+    app.root.flush();
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 1 });
+    app.renderer.pointer(app.tree, {
+      type: "move",
+      x: 5,
+      y: 5,
+      pointerId: 1,
+      movementX: 7,
+      movementY: -3,
+    });
+    expect(movements.at(-1)).toEqual([7, -3]);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("generic presses retain disabled physical geometry and revalidate after pointer callbacks", () => {
   const app = fixture();
   let presses = 0;

@@ -20,6 +20,7 @@
 #include <deque>
 #include <cstdio>
 #include <cstdlib>
+#include <unordered_map>
 using namespace yore::skia;
 namespace {
 struct Event {
@@ -50,6 +51,7 @@ struct MetalHost : Host {
   sk_sp<GrDirectContext> context;
   std::vector<Presented> pending;
   std::deque<Event> events;
+  std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
   std::deque<std::shared_ptr<Timing>> timings;
   uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
   int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
@@ -110,6 +112,40 @@ struct MetalHost : Host {
       Event out;
       out.values[1] = e.common.timestamp / 1e6 + eventClockOffset;
       switch (e.type) {
+      case SDL_EVENT_GAMEPAD_ADDED: {
+        if (gamepads.contains(e.gdevice.which))
+          continue;
+        SDL_Gamepad *pad = SDL_OpenGamepad(e.gdevice.which);
+        if (!pad)
+          continue;
+        gamepads[e.gdevice.which] = pad;
+        out.values[0] = 22;
+        out.values[2] = e.gdevice.which;
+        break;
+      }
+      case SDL_EVENT_GAMEPAD_REMOVED: {
+        auto pad = gamepads.find(e.gdevice.which);
+        if (pad != gamepads.end()) {
+          SDL_CloseGamepad(pad->second);
+          gamepads.erase(pad);
+        }
+        out.values[0] = 23;
+        out.values[2] = e.gdevice.which;
+        break;
+      }
+      case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        out.values[0] = 24;
+        out.values[2] = e.gbutton.which;
+        out.values[3] = e.gbutton.button;
+        out.values[4] = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? 1 : 0;
+        break;
+      case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        out.values[0] = 25;
+        out.values[2] = e.gaxis.which;
+        out.values[3] = e.gaxis.axis;
+        out.values[4] = e.gaxis.value;
+        break;
       case SDL_EVENT_QUIT:
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         out.values[0] = 1;
@@ -119,6 +155,8 @@ struct MetalHost : Host {
         out.values[2] = e.motion.x;
         out.values[3] = e.motion.y;
         out.values[5] = e.motion.state;
+        out.values[6] = e.motion.xrel;
+        out.values[7] = e.motion.yrel;
         break;
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
       case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -198,6 +236,9 @@ struct MetalHost : Host {
   }
   ~MetalHost() {
     @autoreleasepool {
+      for (auto &[id, pad] : gamepads)
+        SDL_CloseGamepad(pad);
+      gamepads.clear();
       [accessibilityTree detach];
       accessibilityTree = nil;
       [textAccessibility detach];
@@ -255,7 +296,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
       require(SDL_SetHintWithPriority(SDL_HINT_KEYCODE_OPTIONS, "none",
                                       SDL_HINT_OVERRIDE),
               SDL_GetError());
-      require(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
+      require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
       host->initialized = true;
       require(failStage != 1, "injected SDL initialization failure");
       host->window =
@@ -382,6 +423,13 @@ YORE_EXPORT int ys_host_capture(uint32_t h, int capture) noexcept {
   return boundary<int>(-1, [&] {
     get<MetalHost>(h);
     require(SDL_CaptureMouse(capture), SDL_GetError());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    require(SDL_SetWindowRelativeMouseMode(host->window, enabled != 0), SDL_GetError());
     return 1;
   });
 }

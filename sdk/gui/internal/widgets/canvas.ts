@@ -409,6 +409,9 @@ export class Canvas extends Widget {
     this.#claim("blit");
     return (this.#blit ??= {
       blitPixels: (data, x, y, dirty, dest) => {
+        // Guest frame producers can outlive a closing window by one queued
+        // message. The renderer has already released this surface by then.
+        if (this.lifecycle !== "mounted") return;
         this.#expectNone(
           this.#write({
             type: "blit-pixels",
@@ -430,6 +433,7 @@ export class Canvas extends Widget {
     y: number,
     dirty?: readonly [number, number, number, number],
   ): void {
+    if (this.lifecycle === "disposed") return;
     (this.#blit ??= this.#blitTarget()).blitPixels(data, x, y, dirty);
   }
 

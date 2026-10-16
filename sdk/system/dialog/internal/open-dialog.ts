@@ -8,7 +8,6 @@ import {
 } from "../../windows/internal/window-presentation-state.ts";
 import { setWindowCloseAction } from "../../windows/internal/window-policy-state.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
-import { calculatedLength, environmentLength, px } from "../../../gui/toolkit.ts";
 // The system dialog machinery: one window per dialog (a centered screen
 // modal, or a sheet on its parent), buttons, Enter/Escape, the per-target
 // concurrency slots, and withdrawal when the owner's signal aborts. The public
@@ -339,11 +338,7 @@ export function openDialog({
         // changes already committed live, so there's nothing to cancel).
         const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
         if (mobile) {
-          btnsBox
-            .padT(12)
-            .padX(16)
-            .padB(calculatedLength(px(12), "add", environmentLength("safe-area-inset-bottom")))
-            .gap(10);
+          btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
         }
         if ((mode === "confirm" || mode === "custom") && showCancel) {
           const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });

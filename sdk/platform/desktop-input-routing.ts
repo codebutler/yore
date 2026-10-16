@@ -26,6 +26,9 @@ export interface DesktopPointerSample {
   readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
   readonly primary?: boolean;
   readonly pressure?: number;
+  /** Physical relative motion, required while a browser pointer is locked. */
+  readonly movementX?: number;
+  readonly movementY?: number;
   readonly modifiers?: EventModifiers;
   /** Physical host stream retention, separate from widget logical capture. */
   readonly streamCapture?: "confirmed" | "refused" | "lost";
@@ -84,6 +87,9 @@ export const DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE: DesktopKeyboardIngress = Obje
 export interface DesktopInputFrameReceipt {
   readonly rect: Rect;
   readonly visible: boolean;
+  /** Exact retained hit within the root; a pass-through overlay can occupy
+   * the whole desktop yet admit input only at its interactive children. */
+  hit(x: number, y: number): boolean;
   current(): boolean;
 }
 

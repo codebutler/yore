@@ -59,10 +59,11 @@ export function create(context: AppFactoryContext) {
       }
       await driver?.openFile(entry);
     },
-    onQuit(): void {
-      void driver?.teardown();
+    async onQuit(): Promise<void> {
+      const closing = driver;
       driver = null;
-      app.onQuit();
+      await closing?.teardown();
+      await app.onQuit();
     },
   };
 }

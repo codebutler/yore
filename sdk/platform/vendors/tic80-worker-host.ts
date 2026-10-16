@@ -9,6 +9,11 @@
 // @ts-nocheck — native compatibility adapter for the vendored TIC-80 build.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
+import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
+import { createLegacyScriptProcessor } from "./legacy-worker-script-processor.ts";
+import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
@@ -33,34 +38,23 @@ function fakeAudioContext() {
     destination: {},
     listener: {},
     createScriptProcessor(bufferSize, _inputChannels, outputChannels) {
-      const channels = Math.max(1, outputChannels | 0);
-      const node = { onaudioprocess: null, connect: noop, disconnect: noop, bufferSize };
-      const period = Math.max(4, (bufferSize / sampleRate) * 1000);
-      const timer = setInterval(() => {
-        if (!node.onaudioprocess) return;
-        const planar = Array.from({ length: channels }, () => new Float32Array(bufferSize));
-        const outputBuffer = {
-          numberOfChannels: channels,
-          length: bufferSize,
-          sampleRate,
-          getChannelData: (channel) => planar[channel],
-        };
-        try {
-          node.onaudioprocess({ outputBuffer, playbackTime: 0 });
-        } catch (error) {
+      const driver = createLegacyScriptProcessor({
+        sampleRate,
+        bufferSize,
+        outputChannels,
+        onError: (error) =>
           self.postMessage({
             type: "err",
             text: "audio: " + (error?.message || error),
-          });
-          return;
-        }
-        self.postMessage(
-          { type: "audio", sampleRate, bufferSize, channels: planar },
-          planar.map((samples) => samples.buffer),
-        );
-      }, period);
-      audioDriver = { stop: () => clearInterval(timer) };
-      return node;
+          }),
+        onFrame: (planar) =>
+          self.postMessage(
+            { type: "audio", sampleRate, bufferSize, channels: planar },
+            planar.map((samples) => samples.buffer),
+          ),
+      });
+      audioDriver = driver;
+      return driver.node;
     },
     createBuffer: (channels, length, rate) => ({
       numberOfChannels: channels,
@@ -76,39 +70,8 @@ function fakeAudioContext() {
 }
 
 function inputEvent(kind, data) {
-  const event = new Event(kind, { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    clientX: data.x || 0,
-    clientY: data.y || 0,
-    screenX: data.x || 0,
-    screenY: data.y || 0,
-    pageX: data.x || 0,
-    pageY: data.y || 0,
-    movementX: data.dx || 0,
-    movementY: data.dy || 0,
-    button: data.button || 0,
-    buttons: data.buttons || 0,
-    ctrlKey: !!data.ctrl,
-    shiftKey: !!data.shift,
-    altKey: !!data.alt,
-    metaKey: !!data.meta,
-    detail: 1,
-    view: self.window,
-    relatedTarget: null,
-    key: data.key,
-    code: data.code,
-    keyCode: data.keyCode || 0,
-    which: data.keyCode || 0,
-    charCode: data.charCode || 0,
-    location: data.location || 0,
-    repeat: !!data.repeat,
-    preventDefault: noop,
-    stopPropagation: noop,
-    getModifierState: () => false,
-  });
-  return event;
+  return createLegacyWorkerInputEvent(kind, data, { view: self.window, detail: "one" });
 }
-
 declare const tic80CanvasCapability: unique symbol;
 export interface Tic80CanvasCapability {
   readonly [tic80CanvasCapability]: true;
@@ -186,8 +149,8 @@ export interface Tic80FileSystem {
 export interface Tic80WorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
-  canvas(value: Tic80CanvasTransfer, onCommit?: () => void): Tic80CanvasCapability;
-  loadModule(base: string, config: Tic80ModuleConfig): void;
+  canvas(value: Tic80CanvasTransfer, onCommit?: () => void): Promise<Tic80CanvasCapability>;
+  loadModule(base: string, config: Tic80ModuleConfig): Promise<void>;
   mountLiveFileSystem(factory: (fileSystem: Tic80FileSystem) => Tic80MountDriver): void;
   dispatchInput(data: Tic80Input): void;
   stopAudio(): void;
@@ -196,12 +159,18 @@ export interface Tic80WorkerHost {
 export function installTic80WorkerHost(): Tic80WorkerHost {
   let surface = null;
   let persistDir = null;
+  let webglView = null;
+  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
+  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
 
   const screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
   self.screen = screen;
   self.document = eventSurface({
-    getElementById: () => null,
-    querySelector: () => null,
+    getElementById: (id) => (id === "canvas" || id === "tic80-canvas" ? surface : null),
+    querySelector: (selector) =>
+      selector === "canvas" || selector === "#canvas" || selector === "#tic80-canvas"
+        ? surface
+        : null,
     querySelectorAll: () => [],
     getElementsByClassName: () => [mkElement()],
     getElementsByTagName: () => [mkElement()],
@@ -252,9 +221,27 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
   };
 
   return {
-    canvas(value, onCommit) {
-      surface = value;
-      if (onCommit) watchCanvasCommits(surface, onCommit);
+    async canvas(value, onCommit) {
+      if (value.type === "native-webgl-surface") {
+        const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
+        webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: false });
+        if (!webglView) throw new Error("TIC-80 requires a WebGL worker surface");
+        self.WebGLRenderingContext = webglView.gl.constructor;
+        self.window.WebGLRenderingContext = webglView.gl.constructor;
+        surface = new NativeWorkerWebGLCanvas(webglView);
+        if (onCommit)
+          watchCanvasCommits(surface, () => {
+            if (webglView?.commit()) {
+              onCommit();
+            }
+          });
+      } else {
+        surface =
+          value.type === "native-pixel-surface"
+            ? new SoftwareCanvas(value.width, value.height)
+            : value;
+        if (onCommit) watchCanvasCommits(surface, onCommit);
+      }
       surface.id = "canvas";
       if (!surface.style) surface.style = {};
       surface.getBoundingClientRect = () => ({
@@ -277,9 +264,21 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
       });
       return surface;
     },
-    loadModule(base, config) {
+    async loadModule(base, config) {
       self.Module = config;
-      importScripts(base + "vendor/tic80/tic80.js");
+      const url = base + "vendor/tic80/tic80.js";
+      if (typeof importScripts === "function") importScripts(url);
+      else {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to load TIC-80: ${response.status}`);
+        new Function(
+          "module",
+          "process",
+          "var Module=self.Module;\n" +
+            (await response.text()) +
+            "\nself.Module=Module;self.FS=FS;",
+        ).call(self, undefined, undefined);
+      }
       if (self.specialHTMLTargets)
         for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
           self.specialHTMLTargets[key] = surface;
@@ -315,6 +314,9 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
     stopAudio() {
       audioDriver?.stop();
       audioDriver = null;
+      self.Module?.pauseMainLoop?.();
+      webglView?.dispose();
+      webglView = null;
     },
   };
 }

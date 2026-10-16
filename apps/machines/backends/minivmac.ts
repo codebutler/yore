@@ -20,6 +20,7 @@ import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../sdk/lib/emulator.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { readCatalogAsset } from "./catalog-asset.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // The worker resolves import(engineUrl) against its OWN module URL
@@ -31,14 +32,6 @@ import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 // at root, unlike worker-host.js under js/ which is three). Fully-qualified so
 // the worker's dynamic import(engineUrl) resolves regardless of page base path.
 const ENGINE_URL = new URL("../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
-
-/** Fetch a vendored asset and return its bytes. Relative URLs resolve against
- *  document.baseURI (correct under /pc/). */
-async function bytesOf(url: string): Promise<Uint8Array> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`Failed to load ${url}: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
-}
 
 // The v86 catalog's Profile.config shape (ROM + disk asset URLs) is
 // backend-private per backend-types.ts's contract — narrow to what this
@@ -63,7 +56,7 @@ export const minivmacBackend: Backend = {
       const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;
-      const romBytes = await bytesOf(config.rom);
+      const romBytes = await readCatalogAsset(config.rom);
       // Prefer the durable disks/hda overlay; fall back to a legacy snapshot
       // that was actually a full disk image; else the pristine vendored .dsk.
       let diskBytes: Uint8Array;
@@ -72,7 +65,7 @@ export const minivmacBackend: Backend = {
       } else if (savedState && savedState.size > 0) {
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
       } else {
-        diskBytes = await bytesOf(config.disk);
+        diskBytes = await readCatalogAsset(config.disk);
       }
 
       const activity = createActivityEmitter();
@@ -110,9 +103,12 @@ export const minivmacBackend: Backend = {
           return new Blob([plain]);
         },
         async destroy() {
-          engine.destroy();
-          screen.dispose();
-          releaseSlot("minivmac");
+          try {
+            await engine.destroy();
+          } finally {
+            screen.dispose();
+            releaseSlot("minivmac");
+          }
         },
       };
     } catch (err) {

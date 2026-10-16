@@ -12,6 +12,7 @@ import {
 } from "./basilisk-protocol.ts";
 import { toMacKeyCode } from "./keymap.ts";
 import { createAudioBridge } from "./audio-bridge.ts";
+import { copyPublishedFrame, scheduleFramePoll } from "./shared-framebuffer.ts";
 import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.ts";
 import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
@@ -19,6 +20,7 @@ import { copyText, getClipboardText as getPcClipboardText } from "../../../syste
 import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { workerHost } from "../../../platform/worker-host.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -67,8 +69,7 @@ export async function startBasiliskEngine({
   onAudioActivity,
 }: {
   engineUrl: string;
-  /** Mounted retained guest canvas. Native realization stays in the renderer;
-   *  this host draws through its OffscreenCanvas and receives value events. */
+  /** Mounted retained guest canvas; its renderer owns the backing surface. */
   canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
@@ -112,18 +113,19 @@ export async function startBasiliskEngine({
 
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
 
-  const worker = new Worker(new URL("./basilisk-worker.ts", import.meta.url), {
-    type: "module",
-  });
+  const owner = workerHost().createModuleWorker(new URL("./basilisk-worker.ts", import.meta.url));
+  const worker = owner.worker;
 
   let screenW = 0;
   let screenH = 0;
-  let raf = 0;
+  let cancelPoll: (() => void) | null = null;
+  let lastFrameSeq = 0;
   let alive = true;
   let paused = false;
   let etherMac: string | null = null;
   let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
   let mediaResolve: ((ok: boolean) => void) | null = null;
+  let destruction: Promise<BasiliskExtfsFile[]> | null = null;
 
   worker.onmessage = (e) => {
     const m = e.data;
@@ -218,16 +220,29 @@ export async function startBasiliskEngine({
     if (!alive) return;
     if (etherIrqPending) raiseEtherIrq();
     if (!paused && screenW > 0 && screenH > 0) {
-      if (Atomics.exchange(control, INPUT.frameReady, 0)) {
-        const pixelCount = screenW * screenH * 4;
-        pixelBuf.set(frame.subarray(0, pixelCount));
-        const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        blitCanvasPixels(canvas, img, 0, 0);
+      const pixelCount = screenW * screenH * 4;
+      const sequence = copyPublishedFrame(
+        control,
+        INPUT.frameSeq,
+        lastFrameSeq,
+        frame,
+        pixelBuf,
+        pixelCount,
+      );
+      if (sequence !== null) {
+        lastFrameSeq = sequence;
+        Atomics.store(control, INPUT.frameReady, 0);
+        blitCanvasPixels(
+          canvas,
+          { width: screenW, height: screenH, data: pixelBuf.subarray(0, pixelCount) },
+          0,
+          0,
+        );
       }
     }
-    raf = requestAnimationFrame(tick);
+    cancelPoll = scheduleFramePoll(tick);
   };
-  raf = requestAnimationFrame(tick);
+  cancelPoll = scheduleFramePoll(tick);
 
   // Infinite Mac input queue: coalesce events under the UI lock and retry if
   // the emul holds it. A naive withLock that sets mouseButtonState=-1 on every
@@ -436,31 +451,33 @@ export async function startBasiliskEngine({
     markAudioRunning() {
       Atomics.store(control, INPUT.audioContextRunningFlag, 1);
     },
-    async destroy() {
-      alive = false;
-      cancelAnimationFrame(raf);
-      const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
-        const t = setTimeout(() => {
-          extfsFlushResolve = null;
-          resolve([]);
-        }, 3000);
-        extfsFlushResolve = (files) => {
-          clearTimeout(t);
-          resolve(files);
-        };
-      });
-      Atomics.store(control, INPUT.stopFlag, 1);
-      Atomics.store(control, INPUT.paused, 0);
-      Atomics.notify(control, INPUT.paused);
-      Atomics.notify(control, INPUT.lock);
-      const files = await flushP;
-      Atomics.store(control, INPUT.running, 0);
-      Atomics.notify(control, INPUT.running);
-      if (inputFlushTimer) clearTimeout(inputFlushTimer);
-      inputQueue.length = 0;
-      audio.stop();
-      worker.terminate();
-      return files;
+    destroy() {
+      return (destruction ??= (async () => {
+        alive = false;
+        cancelPoll?.();
+        const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
+          const t = setTimeout(() => {
+            extfsFlushResolve = null;
+            resolve([]);
+          }, 3000);
+          extfsFlushResolve = (files) => {
+            clearTimeout(t);
+            resolve(files);
+          };
+        });
+        Atomics.store(control, INPUT.stopFlag, 1);
+        Atomics.store(control, INPUT.paused, 0);
+        Atomics.notify(control, INPUT.paused);
+        Atomics.notify(control, INPUT.lock);
+        const files = await flushP;
+        Atomics.store(control, INPUT.running, 0);
+        Atomics.notify(control, INPUT.running);
+        if (inputFlushTimer) clearTimeout(inputFlushTimer);
+        inputQueue.length = 0;
+        audio.stop();
+        await owner.dispose();
+        return files;
+      })());
     },
   };
 }

@@ -134,11 +134,6 @@ export const browserDesktopPolicy = Object.freeze({
     const semanticWindow = semanticWindowForHandle(frame);
     if (semanticWindow) desktopWindowSystem().removeFromActiveStack(semanticWindow);
   },
-  setOwner(frame: WindowHandleType, owner: WindowHandleType | null) {
-    const semanticWindow = semanticWindowForHandle(frame);
-    if (!semanticWindow) return;
-    desktopWindowSystem().setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
-  },
 });
 
 /** The window system's side of the browser's DOM window root: its policy

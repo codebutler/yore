@@ -34,6 +34,8 @@ export function decodeNativePointer(value: NativePointerValue): DesktopPointerSa
     pointerType: (["mouse", "touch", "pen", "unknown"] as const)[value.pointerType - 1],
     primary: value.primary,
     pressure: value.pressure,
+    movementX: value.deltaX,
+    movementY: value.deltaY,
     modifiers: nativeInputModifiers(value.modifiers),
     ...(value.capture === 2
       ? { streamCapture: "confirmed" as const }

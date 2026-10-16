@@ -3,8 +3,8 @@
 // compositor, input mapping, guest C:\ — runs HERE, in one dedicated worker,
 // so a busy (or wedged) guest can never jank the Yore desktop. The main-thread
 // shell (wine-worker-shell.ts) owns the Yore windows and talks to us only
-// through worker/protocol.ts messages; every canvas we paint is an
-// OffscreenCanvas the shell transferred (transferControlToOffscreen).
+// through worker/protocol.ts messages; browser canvases are transferred
+// OffscreenCanvases, while native canvases are worker-owned software pixels.
 //
 // This is a straight port of wine-window.ts's boot flow + managed compositor
 // (composeManaged/composeDropdown) + input mapping (wireViewInput) with the
@@ -46,6 +46,9 @@ import {
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../sdk/system/kernel/futex.ts";
 import { watchCanvasCommits } from "../../../sdk/platform/worker-canvas-commits.ts";
+import { workerFramePublisher } from "../../../sdk/lib/worker-frame-publisher.ts";
+import { loadClassicWorkerScripts } from "../../../sdk/lib/classic-worker-scripts.ts";
+import { SoftwareCanvas } from "../../../sdk/std/software-canvas2d.ts";
 import { createUplink, ROOM_LOCAL_IP, type Uplink } from "./uplink.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
@@ -67,6 +70,13 @@ interface WorkerScope {
   postMessage(msg: WorkerToMain, transfer?: Transferable[]): void;
   importScripts(...urls: string[]): void;
   location: { href: string };
+}
+
+function workerCanvas(value: OffscreenCanvas): OffscreenCanvas {
+  const descriptor = value as OffscreenCanvas & { type?: string };
+  return descriptor.type === "native-pixel-surface"
+    ? (new SoftwareCanvas(value.width, value.height) as unknown as OffscreenCanvas)
+    : value;
 }
 
 // ── Structural types for the vendored classic-script globals ───────────────
@@ -1119,6 +1129,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     mode = msg.mode;
     if (msg.hostname) hostname = msg.hostname;
     try {
+      if (typeof OffscreenCanvas === "undefined")
+        (globalThis as unknown as { OffscreenCanvas: typeof SoftwareCanvas }).OffscreenCanvas =
+          SoftwareCanvas;
       // The shim MUST precede importScripts: the vendored classic scripts
       // link through window.* reads (and storage.js snapshots localStorage)
       // at load time.
@@ -1140,7 +1153,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const baseFetch = g.fetch.bind(globalThis);
       g.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
         baseFetch(typeof input === "string" ? new URL(input, msg.vendorBase).href : input, init);
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
+      await loadClassicWorkerScripts(WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1154,7 +1167,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         post({ type: "compiled", module: await W.getWasmModule() });
       }
 
-      dropdownCanvas = msg.dropdownCanvas;
+      dropdownCanvas = workerCanvas(msg.dropdownCanvas);
+      if (msg.dropdownDisplayPaced) {
+        const publishDropdown = workerFramePublisher(msg, "dropdownCanvas", dropdownCanvas);
+        watchCanvasCommits(dropdownCanvas, () => {
+          publishDropdown?.();
+          post({ type: "dropdown-frame" });
+        });
+      }
       dropdownCtx = dropdownCanvas.getContext("2d");
 
       // The renderer's canvas is the guest's virtual screen (nothing
@@ -1361,15 +1381,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function attachCanvas(msg: CanvasMessage): void {
     const view = views.get(msg.hwnd);
     if (!view) return; // guest window died while the canvas was in flight
-    view.canvas = msg.canvas;
+    view.canvas = workerCanvas(msg.canvas);
     // The guest is push-driven: compose() draws whenever Win32 repaints. Under
     // a compositing renderer nothing else reports those frames (measured on
     // Notepad: 26 frames drawn while typing, 1 shown). `view.hwnd` is read at
     // post time because a primary view can be rebound to another hwnd.
     if (msg.displayPaced) {
-      watchCanvasCommits(msg.canvas, () => post({ type: "view-frame", hwnd: view.hwnd }));
+      const publish = workerFramePublisher(msg, "canvas", view.canvas);
+      watchCanvasCommits(view.canvas, () => {
+        publish?.();
+        post({ type: "view-frame", hwnd: view.hwnd });
+      });
     }
-    view.ctx = msg.canvas.getContext("2d");
+    view.ctx = view.canvas.getContext("2d");
     if (view.ctx) view.ctx.imageSmoothingEnabled = false;
     // Guest GDI often paints into `_backCanvas` during CreateWindow / WinHelp
     // *before* the shell's OffscreenCanvas transfer arrives. compose() skips

@@ -1,9 +1,13 @@
 # Ruffle (vendored)
 
-Flash Player emulator (AVM1 + AVM2), compiled to WebAssembly. Used by the
-Flash app (`js/apps/flash/`), which hosts it in a same-origin iframe
-(`js/apps/flash/player.html`) — same pattern as `vendor/emulatorjs/` /
-the Retro app.
+Flash Player emulator (AVM1 + AVM2), compiled to WebAssembly. The Flash app
+plays movies in a worker session (`sdk/lib/flash.ts`): the worker host
+(`sdk/platform/vendors/ruffle-worker-host.ts`) loads the vanilla core chunk
+(`core.ruffle.99037c3e46986c91597b.js`) and its wasm
+(`2ff4ebe4b64161970b9a.wasm`) itself and drives `RuffleInstanceBuilder` /
+`RuffleHandle` directly, without `ruffle.js`'s custom element and page UI.
+`ruffle.js`, the wasm-extensions chunk and its wasm stay vendored as
+published; nothing loads them.
 
 - Upstream: https://github.com/ruffle-rs/ruffle (npm package `@ruffle-rs/ruffle`)
 - Version: **0.3.0**

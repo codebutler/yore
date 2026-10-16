@@ -1,5 +1,5 @@
 diff --git a/configure.ac b/configure.ac
-index ae1320b..ff542d5 100644
+index ae1320b..873afcc 100644
 --- a/configure.ac
 +++ b/configure.ac
 @@ -115,7 +115,7 @@ AS_IF([test "x$with_libpng" != xno], [
@@ -12,10 +12,24 @@ index ae1320b..ff542d5 100644
  CFLAGS="$CFLAGS $SDL_CFLAGS ${SAMPLERATE_CFLAGS:-} ${PNG_CFLAGS:-} $EMFLAGS"
  LDFLAGS="$LDFLAGS $SDL_LIBS ${SAMPLERATE_LIBS:-} ${PNG_LIBS:-} $EMFLAGS -lwebsocket.js"
 diff --git a/src/doomtype.h b/src/doomtype.h
-index 9947a07..9f8df54 100644
+index 9947a07..6f0869c 100644
 --- a/src/doomtype.h
 +++ b/src/doomtype.h
-@@ -108,11 +108,15 @@ typedef bool boolean;
+@@ -100,7 +100,12 @@
+ 
+ #include <inttypes.h>
+ 
+-#if defined(__cplusplus) || defined(__bool_true_false_are_defined)
++// C++ only. Do not switch on __bool_true_false_are_defined: emscripten's
++// <emscripten.h> (em_types.h) includes <stdbool.h>, so the files that include
++// it before this header would get a 1-byte bool while every other file gets a
++// 4-byte int, and every struct with a boolean field (player_t, playeringame[])
++// would have two layouts. New games then read garbage mobj pointers.
++#if defined(__cplusplus)
+ 
+ // Use builtin bool type with C++.
+ 
+@@ -108,11 +113,15 @@ typedef bool boolean;
  
  #else
  

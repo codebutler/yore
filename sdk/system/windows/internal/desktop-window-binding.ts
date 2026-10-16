@@ -1,4 +1,5 @@
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
+import { bindWindowOwnerPolicy } from "../../../gui/internal/widgets/window.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { TOPIC_WINDOW_CLOSED } from "./window-close-events.ts";
@@ -18,11 +19,13 @@ export function desktopWindowSystem(): DesktopWindowSystem {
 export function bindDesktopWindowSystem(system: DesktopWindowSystem): () => void {
   if (selected) throw new Error("Desktop window system is already initialized");
   if (system.disposed) throw new Error("Cannot bind a disposed desktop window system");
+  const unbindOwner = bindWindowOwnerPolicy((child, owner) => system.setOwner(child, owner));
   selected = system;
   let active = true;
   return () => {
     if (!active) return;
     active = false;
+    unbindOwner();
     if (selected === system) {
       selected = null;
     }

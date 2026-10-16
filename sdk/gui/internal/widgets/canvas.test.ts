@@ -71,6 +71,18 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   canvas.dispose();
 });
 
+test("late guest frames are dropped after their Canvas is disposed", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas().backing(1, 1);
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;
+  canvas.mount(renderer, "late-guest-frame");
+  const blit = canvasBlitTarget(canvas);
+  canvas.dispose();
+
+  expect(() => blit.blitPixels(pixels, 0, 0)).not.toThrow();
+  expect(renderer.commands).toHaveLength(0);
+});
+
 test("Canvas routes camera overlays through closed commands", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();

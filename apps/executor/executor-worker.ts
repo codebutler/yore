@@ -2,6 +2,7 @@
 // host compatibility surface lives in sdk/platform/vendors now.
 /* eslint-disable */
 import { installExecutorWorkerHost } from "../../sdk/platform/vendors/executor-worker-host.ts";
+import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 //
 // executor-worker.ts — hosts the Executor engine module OFF the browser main
 // thread, inside this dedicated Web Worker (the Executor leg of the sync-VFS
@@ -64,7 +65,7 @@ function flush(m) {
 // sidecar — git-friendlier than a literal `%` filename). Idempotent overwrite
 // so pack refreshes land on the next boot.
 async function seedAppearancePacks(FS, systemFolder) {
-  const base = new URL("../../../vendor/executor/appearance/", self.location.href);
+  const base = new URL("../../vendor/executor/appearance/", import.meta.url);
   try {
     FS.mkdirTree(systemFolder);
   } catch {
@@ -88,10 +89,17 @@ async function boot(msg) {
   scrapText = msg.scrapText || "";
   // Framed mode draws into the transferred canvas on the engine's own loop:
   // commit only, no frame callbacks. (Rootless mode blits on the main thread.)
+  let publish: (() => void) | null = null;
   const canvas = executorHost.canvas(
     msg.canvas,
-    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+    msg.displayPaced
+      ? () => {
+          publish?.();
+          self.postMessage({ type: "frame" });
+        }
+      : undefined,
   );
+  publish = workerFramePublisher(msg, "canvas", canvas);
 
   // The sync-VFS substrate (Strategy A, docs/vfs-sync-api-plan.md): /mac and
   // /ext are REAL emscripten filesystems (VFSFS mounts) whose node_ops call a
@@ -102,9 +110,9 @@ async function boot(msg) {
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
   const [futex, vfsfs, factoryMod] = await Promise.all([
-    import(new URL("../../sdk/system/kernel/futex.ts", self.location.href).href),
-    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", self.location.href).href),
-    import(new URL("../../vendor/executor/executor.mjs", self.location.href).href),
+    import(new URL("../../sdk/system/kernel/futex.ts", import.meta.url).href),
+    import(new URL("../../sdk/lib/emscripten-vfs-fs.ts", import.meta.url).href),
+    import(new URL("../../vendor/executor/executor.mjs", import.meta.url).href),
   ]);
   const factory = factoryMod.default;
 
@@ -175,16 +183,11 @@ async function boot(msg) {
         const m = config;
         for (const [k, v] of Object.entries(msg.env || {})) m.ENV[k] = v;
 
-        // Persist the instance's System Folder / prefs / cnidmap in IDBFS
-        // (IndexedDB is reachable from a worker). Restore must complete
-        // before main() — hold the runtime on a run dependency until
-        // syncfs(true) finishes. On first run the mount is empty and
-        // Executor self-extracts its System Folder.
+        // Browser workers restore this directory from IDBFS. Native workers
+        // mount it onto the existing host VFS ring below, so its writes are
+        // already durable and need no IndexedDB or syncfs restore.
         m.FS.mkdir(idbfsDir);
-        m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
-        m.addRunDependency("executor-idbfs");
-        m.FS.syncfs(true, (err) => {
-          if (err) console.warn("[executor-worker] IDBFS restore failed:", err);
+        const seedAppearance = () => {
           // Seed --appearance packs (mac.rsrc / windows.rsrc). Upstream's
           // InitPaths only extracts System/Browser/Printer/godata.sav from
           // cmrc; the appearance overlays live in skel and aren't embedded.
@@ -192,12 +195,20 @@ async function boot(msg) {
           // before main() so ROMlib_set_appearance can open them. Vendored
           // under vendor/executor/appearance/ (see that README).
           m.addRunDependency("executor-appearance");
-          m.removeRunDependency("executor-idbfs");
           const systemFolder = (msg.env && msg.env.SystemFolder) || idbfsDir + "/System Folder";
           seedAppearancePacks(m.FS, systemFolder)
             .catch((e) => console.warn("[executor-worker] appearance seed failed:", e))
             .finally(() => m.removeRunDependency("executor-appearance"));
-        });
+        };
+        if (!msg.nativeProfileDir) {
+          m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
+          m.addRunDependency("executor-idbfs");
+          m.FS.syncfs(true, (err) => {
+            if (err) console.warn("[executor-worker] IDBFS restore failed:", err);
+            seedAppearance();
+            m.removeRunDependency("executor-idbfs");
+          });
+        }
 
         // Mount /mac (+ the run-from-anywhere /ext) as live VFSFS views of the
         // desktop VFS. The page's servicer was created BEFORE this worker
@@ -209,13 +220,14 @@ async function boot(msg) {
         // throwing is_regular_file overload kills the emulator pthread with
         // an uncaught filesystem_error (found via yore.executor.vfsDebug).
         for (const prefix of msg.mounts || []) {
-          m.FS.mkdir(prefix);
+          if (prefix !== idbfsDir) m.FS.mkdir(prefix);
           m.FS.mount(
             vfsfs.createVfsFs(m.FS, prefixedClient(prefix), { errno: vfsfs.wasiErrno }),
             {},
             prefix,
           );
         }
+        if (msg.nativeProfileDir) seedAppearance();
 
         // The MacTCP futex ring still lives at a static address inside the
         // wasm SAB (mactcp_bridge.cpp, #711). The page maps it and stands up

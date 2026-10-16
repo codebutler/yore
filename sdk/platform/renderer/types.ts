@@ -1,5 +1,4 @@
 import type { PainterCommand } from "../drawing/recording-surface.ts";
-import type { Wasm4ConsoleState } from "./wasm4-console-contract.ts";
 import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import type {
@@ -51,8 +50,6 @@ import type {
   SliderHostInputContract,
   SliderRendererContract,
 } from "./slider-control-contract.ts";
-import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
-import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
@@ -113,8 +110,6 @@ export type {
   CameraSourceAction,
   DrawableFrame,
 } from "./camera-source-contract.ts";
-export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
-export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 export type {
   InteractiveTerminalState,
   TerminalConsoleState,
@@ -294,9 +289,7 @@ export type WidgetKind =
   | "web-view"
   | "engine-surface"
   | "terminal-surface"
-  | "flash-console"
   | "pdf-page"
-  | "wasm4-console"
   | "vector-canvas";
 
 /** A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content). */
@@ -544,8 +537,9 @@ export interface CanvasSurfaceState {
 /** What a worker binds to a transferred canvas surface. `offscreen` needs a
  *  real OffscreenCanvas (a 2D context, CanvasKit, an engine's own glue);
  *  `webgl` binds only WebGL through `openWorkerWebGL` (sdk/lib/webgl.ts),
- *  which a renderer without OffscreenCanvas can realize on its own surface. */
-export type CanvasWorkerContext = "offscreen" | "webgl";
+ *  which a renderer without OffscreenCanvas can realize on its own surface;
+ *  `webgl2` is the same for a WebGL2 context. */
+export type CanvasWorkerContext = "offscreen" | "webgl" | "webgl2";
 
 export type CanvasSurfaceAction =
   | { readonly type: "begin-drawing"; readonly width: number; readonly height: number }
@@ -1357,9 +1351,6 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly wasm4State?: boolean;
-  readonly flashStatus?: boolean;
-  readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
@@ -1549,16 +1540,6 @@ export type RenderCommand =
       readonly type: "camera-source";
       readonly id: WidgetId;
       readonly action: CameraSourceAction;
-    }
-  | {
-      readonly type: "wasm4-console";
-      readonly id: WidgetId;
-      readonly action: Wasm4ConsoleAction;
-    }
-  | {
-      readonly type: "flash-console";
-      readonly id: WidgetId;
-      readonly action: FlashConsoleAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -2035,17 +2016,6 @@ export type WidgetEvent =
         readonly name: string;
         readonly message: string;
       } | null;
-    }
-  | { readonly type: "wasm4-state"; readonly id: WidgetId; readonly state: Wasm4ConsoleState }
-  | {
-      readonly type: "flash-status";
-      readonly id: WidgetId;
-      readonly message: string;
-    }
-  | {
-      readonly type: "flash-state";
-      readonly id: WidgetId;
-      readonly state: FlashConsoleState;
     }
   | {
       readonly type: "pdf-page-highlight";

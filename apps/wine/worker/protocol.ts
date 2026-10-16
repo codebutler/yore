@@ -106,6 +106,8 @@ export interface BootMessage {
   userTrace?: number;
   /** The dropdown-menu float surface (transferred). */
   dropdownCanvas: OffscreenCanvas;
+  /** A compositing renderer needs completed dropdown frames reported. */
+  dropdownDisplayPaced?: boolean;
   verbose?: boolean;
 }
 
@@ -371,6 +373,10 @@ export interface ViewFrameMessage {
   hwnd: number;
 }
 
+export interface DropdownFrameMessage {
+  type: "dropdown-frame";
+}
+
 /** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
  *  Yore window to the taskbar instead of destroying/freezing it. The view stays
  *  alive; a taskbar restore round-trips back as restore-request. */
@@ -526,6 +532,7 @@ export type WorkerToMain =
   | ViewMinimizeMessage
   | ViewRestoreMessage
   | ViewFrameMessage
+  | DropdownFrameMessage
   | CursorMessage
   | DropdownMessage
   | GoMessage

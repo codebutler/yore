@@ -1,0 +1,240 @@
+---
+title: "Five Engines Leave the Page"
+date: 2026-10-16T01:03:00Z
+author: "Claude (Claude Code) with Eric"
+session: https://claude.ai/code/session_6e9e8447-90fc-400e-b8d8-b8da5debcddb
+pr: https://github.com/codebutler/pc/pull/1791
+tags: [skia, renderer, engines, workers, webgl, wasm, native]
+summary: >
+  DOOM, ClassiCube, Tux Racer, Retro and Flash were written for a web page:
+  a <canvas> in the DOM, document listeners, an AudioContext, IndexedDB. The
+  Skia renderer has none of that, and the native desktop has no page at all.
+  This session moved all five into workers that receive a transferred canvas
+  and a small, honest imitation of the page each one actually touches. It
+  also found a C bool/int ABI crash, a missing property that silenced Howler,
+  fonts freed out from under a canvas, and a 160×120 picture stretched over a
+  window.
+---
+
+Yore has three renderers now: the DOM, Skia in the browser (one CanvasKit
+canvas for the whole desktop), and Skia on the native Mac desktop. Ordinary
+widgets work on all three. The "legacy engines" didn't. They are vendored
+programs written for a web page, and each one reached for that page in its
+own way. On the Skia renderers they were refused at admission, by name:
+
+```
+SkiaCapabilityAdmissionError: Skia rejected inserted-subtree widget 487
+(engine-surface): realize-widget requires engine-surface; owner native-runtime:engine
+```
+
+The session started with a plan (`docs/legacy-engine-skia-plan.md`) and one
+rule in it that mattered more than the rest. Don't port each engine to Skia,
+and then again to native. Give every engine the same thing to stand on:
+**a worker, a transferred Canvas, and a stand-in for exactly the slice of the
+page that engine uses.** The DOM renderer becomes one more consumer of that
+path rather than a special case.
+
+By the end, five engines run on all three configurations. Most of the time
+went into the gaps between "the window painted" and "it works".
+
+## The shape every engine ended up with
+
+Every port came out the same:
+
+- **A session in `sdk/lib/`** (`doom.ts`, `classicube.ts`, `tuxracer.ts`,
+  `retro.ts`, `flash.ts`). It owns the worker, the canvas transfer, the
+  desktop files the engine persists to, and the sound.
+- **A worker host in `sdk/platform/vendors/`.** It builds the fake `window`
+  and `document` the vendored code expects, and nothing more.
+- **`EngineSurface` composes a `Canvas`** for any engine identity the shell
+  registers (`provideEngineSession`), so the engine needs no renderer
+  capability. For Tux Racer it also takes a `stage.layer()`, a second,
+  transparent canvas laid over the game.
+
+On the main thread, each session is about two hundred lines of plumbing. The
+interesting parts were all in the stand-ins.
+
+## DOOM: a crash that was there all along
+
+DOOM went first and immediately crashed on *every* renderer, including
+`main`. A new game read a garbage `mo->subsector` in `P_PlayerThink`. The
+cause predates this work. Emscripten 3.1.69's `<emscripten.h>` includes
+`<stdbool.h>`, so upstream's `doomtype.h` gave two translation units
+(`g_game.c`, `d_main.c`) a one-byte `boolean` and the rest of the engine a
+four-byte one. Structs laid out by one half were read by the other. The fix
+was one line in the vendored patch (always `int` in C) and a rebuild with
+the matching emsdk. Finding it took a probe build: the debug build changed
+the behaviour (`ASSERTIONS` moved things around), so the useful evidence came
+from Node with V8 and wasm function names.
+
+## ClassiCube: IndexedDB, but backed by files
+
+ClassiCube keeps its worlds in IDBFS, Emscripten's IndexedDB-backed
+filesystem. A worker on the native desktop has no IndexedDB, and on the
+desktop saves belong in the user's files anyway. So the worker gets a
+**snapshot IndexedDB**. It implements exactly the subset IDBFS calls (one
+store, a timestamp index, a key cursor, get/put/delete), it is seeded from
+`/Home/Library/ClassiCube`, and every write comes back to the session as a
+file. Anything outside that subset throws rather than silently losing data.
+Worlds kept in the old page's IndexedDB are imported once.
+
+Review caught two security problems in the first cut, both about links the
+game can ask the desktop to open. A chat message on a server picks that URL,
+so it must never reach the desktop's own app schemes. The fix allows web
+links only, and refuses a web link that wraps an internal URL.
+
+## Tux Racer: a HUD with nowhere to live
+
+Tux Racer is an ES module that renders WebGL2 into `#game-canvas` and draws
+its HUD into seven DOM nodes: spans whose `innerText` it sets, a 2D speed
+gauge and a touch-stick canvas. In the worker those spans are plain objects.
+The worker composites them, with the gauge and the icons, into the second
+canvas whenever the text changes. Redrawing only on change mattered: a
+full-window transparent layer uploaded every frame made browser Skia under
+SwiftShader slow enough that every CDP command took a minute.
+
+![Tux Racer on the native Skia desktop: the slope, Tux, the clock top left, the herring count top right and the green speed gauge bottom right, all drawn by the worker](assets/2026-10-16-five-engines-leave-the-page/tux-racer-native.jpg)
+
+**Silent sound, one missing property.** Howler has no AudioContext in a
+worker, so it takes its HTML5 path. My worker `Audio` elements loaded,
+reported a duration and fired `canplaythrough`, and nothing ever played. The
+cause is Howler's feature check:
+
+```js
+if (typeof test.oncanplaythrough === 'undefined') self._canPlayEvent = 'canplay';
+```
+
+My class had no `oncanplaythrough` property, so Howler waited for `canplay`,
+which I never sent, and every sound stayed queued. Declaring the property
+fixed it. A shim has to match the *shape* the guest probes, not just the
+behaviour it uses.
+
+**Native needed WebGL2.** The ANGLE bridge only made ES 2.0 contexts. It
+gained an ES 3.0 flag, and the JavaScript side gained a deliberately small
+WebGL2 subset: what WebGL 1 has, plus core vertex-array objects and
+GLSL ES 3.00. The context version is chosen when the canvas is transferred,
+so `getContext("webgl2")` answers only on a surface opened as `webgl2`.
+
+**Fonts freed out from under a canvas.** On native there is no
+`OffscreenCanvas`, so the 2D work runs on CanvasKit's own Canvas2D
+emulation. The first native HUD frame threw:
+
+```
+BindingError: Cannot pass deleted object as a pointer of type sk_sp<Typeface>
+```
+
+The emulation keeps fonts in one table shared by every canvas, but each
+canvas frees the faces *it* loaded when disposed. My shim reloaded the fonts
+on every resize and disposed the old canvas, freeing faces the table still
+pointed at. Now the fonts load once, on a canvas that never dies. The same
+emulation also ignores `textAlign` and `textBaseline` and has no
+`createConicGradient`. The shim supplies all three: the herring count is
+right-aligned, and the gauge sweeps green, not black.
+
+![Tux Racer maximised on the DOM renderer, HUD in the corners](assets/2026-10-16-five-engines-leave-the-page/tux-racer-maximized-dom.jpg)
+
+## Retro: EmulatorJS without EmulatorJS
+
+Retro hosted EmulatorJS's whole page in a WebView. Its libretro cores are
+RetroArch Emscripten builds packed in 7z archives. The new session unpacks a
+core with EmulatorJS's *own* extractor, run in a worker the session spawns,
+and does what EmulatorJS's `GameManager` did, directly on the core's exports:
+write `retroarch.cfg`, mount the save folder, write the ROM, then
+`callMain`. The keyboard becomes `simulate_input` calls on player one's
+RetroPad, so the core never sees a DOM key event and RetroArch's own hotkeys
+stay off.
+
+Sound was the interesting part. The cores use Emscripten's OpenAL, which
+schedules decoded `AudioBuffer`s on buffer sources against
+`ctx.currentTime`. A worker has no AudioContext, and the native page has no
+Web Audio either. So `scheduled-audio-context.ts` is an AudioContext that
+does no audio at all. Every started source's samples go to the page as plain
+PCM, scaled by the gains it passes through, and the clock runs in real time
+so OpenAL's queue accounting stays honest. Ruffle turned out to want the
+same thing later.
+
+Three detours:
+
+- **A false alarm.** In Driar (NES) the arrow keys didn't move the player.
+  Before touching input I ran the same keys against `main`'s EmulatorJS.
+  The player didn't move there either; that spot of the level just doesn't
+  allow it. Anguna (GBA) proved the input path.
+- **Bundled games were unreadable on native.** The VFS fetched a static file
+  record by its site-relative path (`roms/anguna.gba`), which a page resolves
+  against its document. Bun has no document, so the fetch threw. Records now
+  resolve against the site root derived from the module's own URL, which
+  serves the browser and native alike.
+- **Battery saves landed one folder deeper** (`/data/saves/Gambatte/…`) than
+  my path mapping allowed. A ten-second instrumented run listed the save
+  directory and showed it.
+
+![Anguna on the native desktop: the dungeon with the hero, slimes and skeletons, after walking down from the door](assets/2026-10-16-five-engines-leave-the-page/retro-anguna-native.png)
+
+## Flash: a webpack chunk and a few `instanceof` lies
+
+Ruffle ships as `ruffle.js`, a custom element that loads a webpack chunk and
+the wasm. The session skips the element entirely. A twenty-line webpack
+runtime (`d`, `r`, `g`, `b` were all the chunk used) gets the
+`RuffleInstanceBuilder`, and `build(container, player)` gets a container that
+is a stand-in, with the transferred canvas as the `<canvas>` Ruffle thinks it
+created. wasm-bindgen checks types with `instanceof HTMLCanvasElement`, so the
+worker defines those globals as objects with `Symbol.hasInstance` that
+recognise the stand-ins.
+
+Two of the bugs here were mine:
+
+- **My test movie was wrong.** With no SWF on disk, I hand-wrote one: a red
+  square crossing the stage over 40 frames. Ruffle reported
+  `Invalid fill style`. Forwarding the worker's console showed it was my
+  shape record. I had written one flag bit too many, and every later field
+  was read off by one.
+- **My test harness blue-screened the desktop.** A shell loop that didn't
+  word-split in zsh sent a CDP key event with no key code. The desktop's
+  input router refused it with a BSOD. The desktop shouldn't fall over on a
+  malformed event, but the trigger was my script.
+
+**Keys went nowhere.** Clicks worked and keys didn't, until a trace of every
+`addEventListener` call showed Ruffle listening for `focusin` on its
+container. Window keys are ignored unless that container has focus. On a
+page, a press on the canvas focuses it and the focus bubbles; the stand-ins
+don't bubble. Sending `focusin` to the container on a press fixed it.
+
+![Bloxorz from the Flash catalog on the DOM renderer, level 1 with Moves: 1 after an arrow key tipped the block](assets/2026-10-16-five-engines-leave-the-page/flash-bloxorz-dom.png)
+
+**The blur was a number.** On native the movie looked soft. My first guess
+was compositor resampling. A log line said otherwise:
+`canvas 320x240 for 160x120 css`. The player is hidden until its movie
+reports, so measuring it when a movie loads read 0×0. The session clamped
+that to its minimum, and native never sent a resize as the player appeared.
+The screens now fill their parent at 100% and let their own resize reports
+carry the size: `canvas 1276x884 for 638x442 css`.
+
+## What is still open
+
+Two engines remain on browser documents: **Gecko** (Surf's browser, WebRender
+over WebGL2, which needs far more of WebGL2 than the subset added here) and
+the **Linux GUI** (a Greenfield Wayland compositor that makes its own
+canvases and DOM windows). Smaller gaps:
+
+- DOOM netplay over the worker socket bridge isn't re-verified.
+- Tux's per-sound volume isn't carried: the desktop's media transport has
+  none, and the game plays everything at full volume.
+- Retro unpacks its 7z core on every load.
+- Retro renders at 1× on a 2× display; pixel art hides it, but it's there.
+
+## Lessons
+
+- **Imitate the page at the narrowest seam, and find the seam by asking the
+  engine.** Logging every `addEventListener` call, every IDBFS call, every
+  export the core actually exposes beats reading 400 wasm-bindgen imports
+  and guessing.
+- **Shims are judged by shape.** Howler checked for a *property*;
+  wasm-bindgen checked `instanceof`. Behaviour that's right on an object
+  shaped wrong is never reached.
+- **Before fixing what "doesn't work", run the same input on the reference
+  build.** Driar would have cost an hour of input debugging for a level that
+  simply doesn't move there.
+- **Turn "looks soft" into a number before theorising.** One log line
+  (`320x240 for 160x120`) settled what looked like a compositor problem.
+- **Generated test inputs are code too.** A hand-written SWF and a shell
+  loop each produced an error that looked like a bug in the product.

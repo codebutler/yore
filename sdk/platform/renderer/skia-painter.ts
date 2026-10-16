@@ -114,6 +114,8 @@ export class SkiaPainter {
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
+  /** Guest-owned window chrome suppresses the host body's bottom rule. */
+  clientDecorated: () => boolean = () => false;
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
   pdfOverlay: (id: WidgetId) => readonly PdfOverlayBox[] = () => [];
   hoveredLink: (id: WidgetId) => number | null = () => null;
@@ -1683,6 +1685,7 @@ export class SkiaPainter {
           if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
           if (
             node.kind === "application-window" &&
+            !this.clientDecorated() &&
             !item.frameCollapsed &&
             !node.state.content.windowFrame?.mobile
           ) {

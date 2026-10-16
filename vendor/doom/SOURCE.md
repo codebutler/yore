@@ -29,7 +29,13 @@ Applied to the doom-wasm source tree before building:
   *extra*, stored in `websockets-doom.cfg`, not `default.cfg`, so a runtime cfg
   write wouldn't take — hence the source default.)
 - **`src/doomtype.h`** — `typedef int boolean` (the enum form triggers an
-  alignment fault under pthreads/SharedArrayBuffer + SAFE_HEAP).
+  alignment fault under pthreads/SharedArrayBuffer + SAFE_HEAP), and C uses it
+  unconditionally. Upstream picked `bool` whenever `<stdbool.h>` had been seen;
+  emscripten 3.1.69's `<emscripten.h>` (`em_types.h`) includes it, so
+  `g_game.c`/`d_main.c` compiled `boolean` as a 1-byte `bool` and every other
+  file as a 4-byte `int`. `player_t` and `playeringame[]` then had two layouts
+  and starting a new game crashed in `P_PlayerThink` (out-of-bounds read of
+  `mo->subsector->sector`).
 
 Plus a patch to the **emscripten SDL2 port** (not the doom-wasm tree;
 `vendor/doom/sdl2-audio-pthread.patch`, applied by build.sh): SDL2's

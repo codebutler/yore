@@ -7,9 +7,7 @@ export type SkiaUnsupportedDomainKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "engine-surface"
-  | "flash-console"
-  | "wasm4-console";
+  | "engine-surface";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
@@ -19,9 +17,7 @@ export type SkiaRequiredCapability =
   | "camera-surface"
   | "web-content-surface"
   | "engine-surface"
-  | "terminal-surface"
-  | "flash-surface"
-  | "wasm4-surface";
+  | "terminal-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:canvas"
@@ -31,9 +27,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:camera"
   | "native-runtime:web-content"
   | "native-runtime:engine"
-  | "native-runtime:terminal"
-  | "native-runtime:flash"
-  | "native-runtime:wasm4";
+  | "native-runtime:terminal";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -73,8 +67,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
-  "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
-  "wasm4-console": { required: "wasm4-surface", owner: "native-runtime:wasm4" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -106,9 +98,9 @@ export function admitSkiaSnapshots(
         !canvas ||
         // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
         // until it claims one, so it is admitted.
-        // A worker surface is admitted here; the transfer itself refuses,
-        // visibly, a worker that needs an OffscreenCanvas or a host without
-        // a GPU surface provider.
+        // A worker surface is admitted here; the host provider resolves its
+        // transfer mode (browser OffscreenCanvas or native GPU) and refuses
+        // an unsupported mode explicitly at transfer time.
         (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
@@ -139,8 +131,14 @@ export function admitSkiaSnapshots(
       (snapshot.kind === "rich-text-editor" &&
         (snapshot.state.content.richTextProfile === "word-processor" ||
           snapshot.state.content.richTextProfile === "text-box"));
+    // An engine surface with no engine state composes its engine on a Canvas
+    // child; only the renderer-capability form needs engine-surface support.
+    const composedEngine =
+      snapshot.kind === "engine-surface" && !snapshot.state.content.engineSurface;
     const requirement =
-      snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
+      snapshot.kind === "canvas" || supportedEditor || composedEngine
+        ? null
+        : unsupportedRequirement(snapshot.kind);
     if (requirement) {
       const { required, owner } =
         requirement.kind === "media-player" && snapshot.state.content.cameraSource === true

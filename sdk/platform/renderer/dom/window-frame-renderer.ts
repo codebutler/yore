@@ -411,20 +411,8 @@ html.mobile .yore-dialog .yore-close::after {
 }
 `;
 
-type WindowFrameOwnerBridge = (window: WindowHandle, owner: WindowHandle | null) => void;
-let ownerBridge: WindowFrameOwnerBridge | null = null;
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
 let detachBridge: WindowFrameDetachBridge | null = null;
-
-/** Install the host window manager's ownership policy at the DOM boundary. */
-export function registerWindowFrameOwnerBridge(bridge: WindowFrameOwnerBridge): void {
-  ownerBridge = bridge;
-}
-
-/** Apply ownership without importing shell policy into the renderer. */
-export function applyWindowFrameOwner(window: HTMLElement, owner: HTMLElement | null): void {
-  ownerBridge?.(windowHandle(window), owner ? windowHandle(owner) : null);
-}
 
 /** Install host lifecycle cleanup at the DOM boundary. */
 export function registerWindowFrameDetachBridge(bridge: WindowFrameDetachBridge): void {
@@ -1303,9 +1291,8 @@ export class DomWindowFrameAttachment {
           paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
         return { type: "none" };
       case "set-owner":
-        // Ownership is resolved by the DOM renderer, which has the mounted
-        // semantic-id → native-node table. This attachment only accepts the
-        // command as part of the closed frame protocol.
+        // Window.owner already published ownership to shared desktop policy.
+        // This attachment only accepts the closed frame command.
         return { type: "none" };
       case "detach":
         return { type: "none" };

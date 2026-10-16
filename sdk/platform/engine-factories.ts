@@ -31,7 +31,8 @@ export interface EngineSurfaceEngine {
    *  `unpark` is the matching resume. Optional for engines with none. */
   park?: () => void;
   unpark?: () => void;
-  dispose(): void;
+  /** Settles only after the runtime has stopped using process-wide resources. */
+  dispose(): void | Promise<void>;
 }
 
 export interface EngineFactory {

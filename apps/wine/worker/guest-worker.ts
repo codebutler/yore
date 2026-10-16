@@ -49,7 +49,15 @@ scope.onerror = (e: ErrorEvent) => {
   }
 };
 
-import(new URL("./guest-main.ts", scope.location.href).href)
+// Bun workers do not expose WorkerGlobalScope.location. Their entrypoint is
+// available as Bun.main; keep the classic browser script free of import.meta
+// so it can still be parsed before the dynamic import below.
+const nativeMain = (globalThis as unknown as { Bun?: { main?: string } }).Bun?.main;
+const workerBase =
+  scope.location?.href ?? (nativeMain ? new URL("file://" + nativeMain).href : null);
+if (!workerBase) throw new Error("Wine worker has no script URL");
+
+import(new URL("./guest-main.ts", workerBase).href)
   .then((mod) => {
     const h = mod.createGuestMain(scope);
     handler = h;

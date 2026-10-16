@@ -12,10 +12,7 @@ import type {
   WindowPresentationPeer,
   WindowPresentationRequest,
 } from "../transient-presentation-contract.ts";
-import {
-  registerWindowFrameDetachBridge,
-  registerWindowFrameOwnerBridge,
-} from "./window-frame-renderer.ts";
+import { registerWindowFrameDetachBridge } from "./window-frame-renderer.ts";
 import { hostsEnabled, wrapWindow } from "./compositor.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetId, WidgetRenderer } from "../types.ts";
@@ -50,8 +47,6 @@ export interface DomWindowComposition {
 export interface DomDesktopPolicy {
   /** A frame is about to leave the document. */
   detach(frame: WindowHandle): void;
-  /** A frame was given (or lost) an owner window. */
-  setOwner(frame: WindowHandle, owner: WindowHandle | null): void;
 }
 
 /** DOM destinations and effects; the composition supplies semantic registration. */
@@ -61,7 +56,6 @@ export function createDomWindowRoot(
 ) {
   const { policy } = presentation;
   registerWindowFrameDetachBridge((frame) => policy.detach(frame));
-  registerWindowFrameOwnerBridge((frame, owner) => policy.setOwner(frame, owner));
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination
   // through nested sheets so a child of a screen modal cannot fall behind the

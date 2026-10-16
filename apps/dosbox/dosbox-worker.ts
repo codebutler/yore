@@ -2,7 +2,8 @@ import type {
   DosboxCanvasTransfer,
   DosboxCommandInterface,
   DosboxFileSystem,
-} from "../../sdk/platform/vendors/dosbox-worker-host.ts";
+  DosboxWorkerHost,
+} from "../../sdk/lib/engine-worker.ts";
 // dosbox-worker.js — runs the single-threaded `wdosbox` DOSBox build OFF the
 // browser main thread, inside this dedicated Web Worker (#660, the DOSBox leg
 // of the sync-VFS substrate). Same harness as scummvm-worker.ts; the pieces
@@ -29,9 +30,13 @@ import type {
 // classic script and the platform host must use importScripts() to install it.
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
-const hostReady = import(
-  new URL("../../sdk/platform/vendors/dosbox-worker-host.ts", self.location.href).href
-).then(({ installDosboxWorkerHost }) => installDosboxWorkerHost());
+let hostReady: Promise<DosboxWorkerHost> | null = null;
+function loadHost(base: string): Promise<DosboxWorkerHost> {
+  hostReady ??= import(new URL("sdk/platform/vendors/dosbox-worker-host.ts", base).href).then(
+    ({ installDosboxWorkerHost }) => installDosboxWorkerHost(),
+  );
+  return hostReady;
+}
 
 interface InputMessage {
   readonly type: "input";
@@ -84,26 +89,36 @@ type DosboxMessage =
 let ci: DosboxCommandInterface | null = null; // js-dos command interface once main() runs
 
 async function boot(msg: BootMessage): Promise<void> {
-  const host = await hostReady;
+  const host = await loadHost(msg.base);
+  const { workerFramePublisher } = await import(
+    new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
+  );
   const { base, sab, mount } = msg;
   const program = msg.program;
   // Push-driven, like every emulator here: commit only, no frame callbacks.
+  let publish: (() => void) | null = null;
   const offscreen = host.canvas(
     msg.canvas,
-    msg.displayPaced ? () => self.postMessage({ type: "frame" }) : undefined,
+    msg.displayPaced
+      ? () => {
+          publish?.();
+          self.postMessage({ type: "frame" });
+        }
+      : undefined,
   );
+  publish = workerFramePublisher(msg, "canvas", offscreen);
 
   // Live VFSFS client over the shared SAB (classic worker → dynamic import).
-  const here = self.location.href;
+  const here = msg.base;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
+    import(new URL("sdk/system/kernel/futex.ts", here).href),
+    import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = sab
     ? new SyncVfsClient(sab, { onGo: () => self.postMessage({ type: "go" }) })
     : null;
 
-  const Dos = host.loadDos(base);
+  const Dos = await host.loadDos(base);
   if (!Dos) throw new Error("dosbox: Dos global missing after load");
 
   const dos = Dos(offscreen, {
@@ -176,6 +191,7 @@ self.onmessage = async (e: MessageEvent<DosboxMessage>): Promise<void> => {
       break;
     case "input":
       try {
+        if (!hostReady) return;
         const host = await hostReady;
         host.dispatchInput(m);
       } catch (err) {

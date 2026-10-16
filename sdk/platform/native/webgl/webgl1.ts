@@ -178,6 +178,10 @@ const GLES = {
   glGenVertexArraysOES: [[I, P], V],
   glDeleteVertexArraysOES: [[I, P], V],
   glBindVertexArrayOES: [[U], V],
+  // ES 3.0 core, used by a WebGL2 context.
+  glGenVertexArrays: [[I, P], V],
+  glDeleteVertexArrays: [[I, P], V],
+  glBindVertexArray: [[U], V],
 } as const satisfies Record<string, readonly [readonly FfiType[], FfiType]>;
 
 /** The GLES2 entry points, by C name. Tests pass a fake table. */
@@ -646,6 +650,21 @@ const PARAMETERS: ReadonlyMap<number, ParameterKind> = new Map([
   ...parameters("int4", [C.SCISSOR_BOX, C.VIEWPORT]),
 ]);
 
+const STRINGS_WEBGL2: ReadonlyMap<number, string> = new Map([
+  [0x1f00, "WebKit"],
+  [0x1f01, "WebKit WebGL"],
+  [0x1f02, "WebGL 2.0 (OpenGL ES 3.0 ANGLE)"],
+  [0x8b8c, "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 ANGLE)"],
+]);
+
+/** What WebGL2 makes core: no extension stands for it any more. */
+const WEBGL2_EXTENSIONS: ReadonlyMap<string, string | null> = new Map([
+  ["WEBGL_lose_context", null],
+]);
+
+/** WebGL2's one capability beyond WebGL 1's. */
+const RASTERIZER_DISCARD = 0x8c89;
+
 const STRINGS: ReadonlyMap<number, string> = new Map([
   [C.VENDOR, "WebKit"],
   [C.RENDERER, "WebKit WebGL"],
@@ -781,7 +800,9 @@ abstract class NativeWebGLObject {
   bound = false;
   constructor(
     readonly generation: Generation,
-    readonly name: number,
+    /** Kept separate from guest properties: Emscripten assigns `object.name`
+     * as its own resource ID, which need not match the underlying GL name. */
+    readonly glName: number,
   ) {}
 }
 
@@ -1024,6 +1045,9 @@ type TexSubImage2DArgs =
 class NativeWebGLRenderingContext {
   readonly #buffer: NativeDrawingBuffer;
   readonly #gl: GlesSymbols;
+  /** 2: an ES 3.0 context presented as WebGL2's core subset (vertex array
+   *  objects, GLSL ES 3.00); its other WebGL2 entry points are absent. */
+  readonly #version: 1 | 2;
   #generation = new Generation();
   #lost = false;
   /** CONTEXT_LOST_WEBGL still owed to getError for the current loss. */
@@ -1067,9 +1091,10 @@ class NativeWebGLRenderingContext {
   readonly #outSize = new Int32Array(1);
   readonly #outType = new Uint32Array(1);
 
-  constructor(buffer: NativeDrawingBuffer, gl: GlesSymbols) {
+  constructor(buffer: NativeDrawingBuffer, gl: GlesSymbols, version: 1 | 2 = 1) {
     this.#buffer = buffer;
     this.#gl = gl;
+    this.#version = version;
     this.#loseContext = new NativeWebGLLoseContext(
       () => {
         // A second loseContext while lost would be INVALID_OPERATION, which a
@@ -1118,6 +1143,50 @@ class NativeWebGLRenderingContext {
   }
   static setRestoreHandler(gl: NativeWebGLRenderingContext, handler: (() => void) | null): void {
     gl.#restoreHandler = handler;
+  }
+  /** WebGL2's core vertex array objects. */
+  static vertexArrays(gl: NativeWebGLRenderingContext): VertexArrayOps {
+    return gl.#vertexArrayOps(() => !gl.#lost, true);
+  }
+
+  #extensionTable(): ReadonlyMap<string, string | null> {
+    return this.#version === 2 ? WEBGL2_EXTENSIONS : EXTENSIONS;
+  }
+
+  #capability(cap: number): boolean {
+    return CAPABILITIES.has(cap) || (this.#version === 2 && cap === RASTERIZER_DISCARD);
+  }
+
+  #vertexArrayOps(live: () => boolean, core: boolean): VertexArrayOps {
+    const gl = this.#gl;
+    const generate = (n: number, out: Uint32Array) =>
+      core ? gl.glGenVertexArrays(n, out) : gl.glGenVertexArraysOES(n, out);
+    const remove = (n: number, names: Uint32Array) =>
+      core ? gl.glDeleteVertexArrays(n, names) : gl.glDeleteVertexArraysOES(n, names);
+    const bind = (name: number) =>
+      core ? gl.glBindVertexArray(name) : gl.glBindVertexArrayOES(name);
+    return {
+      create: () => {
+        if (!live()) return null;
+        generate(1, this.#u32);
+        return new NativeWebGLVertexArrayObject(this.#generation, this.#u32[0]);
+      },
+      delete: (array) => {
+        if (!array || !live() || array.deleted) return;
+        if (array.generation !== this.#generation) return this.#error(C.INVALID_OPERATION);
+        array.deleted = true;
+        if (this.#vertexArray === array) this.#vertexArray = null;
+        this.#u32[0] = array.glName;
+        remove(1, this.#u32);
+      },
+      is: (array) => this.#isOwned(array) && array !== null && array.bound,
+      bind: (array) => {
+        if (!live() || (array && !this.#usable(array))) return;
+        bind(array ? array.glName : 0);
+        if (array) array.bound = true;
+        this.#vertexArray = array;
+      },
+    };
   }
 
   /** GL state WebGL defines that a surfaceless ANGLE context does not have. */
@@ -1255,18 +1324,19 @@ class NativeWebGLRenderingContext {
   // --- extensions ------------------------------------------------------------
 
   getSupportedExtensions(): string[] | null {
-    return this.#lost ? null : [...EXTENSIONS.keys()];
+    return this.#lost ? null : [...this.#extensionTable().keys()];
   }
 
   getExtension(name: string): Extension | null {
     if (this.#lost) return null;
     const wanted = String(name).toLowerCase();
-    const canonical = [...EXTENSIONS.keys()].find((key) => key.toLowerCase() === wanted);
+    const table = this.#extensionTable();
+    const canonical = [...table.keys()].find((key) => key.toLowerCase() === wanted);
     if (canonical === undefined) return null;
     if (canonical === "WEBGL_lose_context") return this.#loseContext;
     const enabled = this.#extensions.get(canonical);
     if (enabled) return enabled;
-    const glName = EXTENSIONS.get(canonical);
+    const glName = table.get(canonical);
     if (glName) this.#gl.glRequestExtensionANGLE(cString(glName));
     const extension = this.#createExtension(canonical);
     this.#extensions.set(canonical, extension);
@@ -1298,28 +1368,7 @@ class NativeWebGLRenderingContext {
           },
         });
       case "OES_vertex_array_object":
-        return new NativeOesVertexArrayObject({
-          create: () => {
-            if (!live()) return null;
-            this.#gl.glGenVertexArraysOES(1, this.#u32);
-            return new NativeWebGLVertexArrayObject(this.#generation, this.#u32[0]);
-          },
-          delete: (array) => {
-            if (!array || !live() || array.deleted) return;
-            if (array.generation !== this.#generation) return this.#error(C.INVALID_OPERATION);
-            array.deleted = true;
-            if (this.#vertexArray === array) this.#vertexArray = null;
-            this.#u32[0] = array.name;
-            this.#gl.glDeleteVertexArraysOES(1, this.#u32);
-          },
-          is: (array) => this.#isOwned(array) && array !== null && array.bound,
-          bind: (array) => {
-            if (!live() || (array && !this.#usable(array))) return;
-            this.#gl.glBindVertexArrayOES(array ? array.name : 0);
-            if (array) array.bound = true;
-            this.#vertexArray = array;
-          },
-        });
+        return new NativeOesVertexArrayObject(this.#vertexArrayOps(live, false));
       case "EXT_blend_minmax":
         return new NativeExtBlendMinmax();
       case "OES_standard_derivatives":
@@ -1335,7 +1384,7 @@ class NativeWebGLRenderingContext {
 
   getParameter(pname: number): ParameterValue {
     if (this.#lost) return null;
-    const text = STRINGS.get(pname);
+    const text = (this.#version === 2 ? STRINGS_WEBGL2 : STRINGS).get(pname);
     if (text !== undefined) return text;
     const gl = this.#gl;
     switch (pname) {
@@ -1372,7 +1421,8 @@ class NativeWebGLRenderingContext {
         if (this.#extensionEnabled("OES_standard_derivatives")) return this.#integer(pname);
         break;
       case VERTEX_ARRAY_BINDING_OES:
-        if (this.#extensionEnabled("OES_vertex_array_object")) return this.#vertexArray;
+        if (this.#version === 2 || this.#extensionEnabled("OES_vertex_array_object"))
+          return this.#vertexArray;
         break;
     }
     switch (PARAMETERS.get(pname)) {
@@ -1409,7 +1459,7 @@ class NativeWebGLRenderingContext {
 
   isEnabled(cap: number): boolean {
     if (this.#lost) return false;
-    if (!CAPABILITIES.has(cap)) {
+    if (!this.#capability(cap)) {
       this.#error(C.INVALID_ENUM);
       return false;
     }
@@ -1664,17 +1714,17 @@ class NativeWebGLRenderingContext {
     const object = expect(buffer, NativeWebGLBuffer, "WebGLBuffer");
     if (!this.#deletable(object)) return;
     if (this.#arrayBuffer === object) this.#arrayBuffer = null;
-    this.#deleteName(this.#gl.glDeleteBuffers, object.name);
+    this.#deleteName(this.#gl.glDeleteBuffers, object.glName);
   }
   deleteTexture(texture: WebGLTexture | null): void {
     const object = expect(texture, NativeWebGLTexture, "WebGLTexture");
     if (!this.#deletable(object)) return;
-    this.#deleteName(this.#gl.glDeleteTextures, object.name);
+    this.#deleteName(this.#gl.glDeleteTextures, object.glName);
   }
   deleteFramebuffer(framebuffer: WebGLFramebuffer | null): void {
     const object = expect(framebuffer, NativeWebGLFramebuffer, "WebGLFramebuffer");
     if (!this.#deletable(object)) return;
-    this.#deleteName(this.#gl.glDeleteFramebuffers, object.name);
+    this.#deleteName(this.#gl.glDeleteFramebuffers, object.glName);
     if (this.#framebuffer === object) {
       // GL falls back to name 0, which is no framebuffer here; WebGL's
       // fallback is the drawing buffer.
@@ -1686,18 +1736,18 @@ class NativeWebGLRenderingContext {
     const object = expect(renderbuffer, NativeWebGLRenderbuffer, "WebGLRenderbuffer");
     if (!this.#deletable(object)) return;
     if (this.#renderbuffer === object) this.#renderbuffer = null;
-    this.#deleteName(this.#gl.glDeleteRenderbuffers, object.name);
+    this.#deleteName(this.#gl.glDeleteRenderbuffers, object.glName);
   }
   deleteProgram(program: WebGLProgram | null): void {
     const object = expect(program, NativeWebGLProgram, "WebGLProgram");
     if (!this.#deletable(object)) return;
-    this.#gl.glDeleteProgram(object.name);
+    this.#gl.glDeleteProgram(object.glName);
     if (this.#program !== object) this.#release(object);
   }
   deleteShader(shader: WebGLShader | null): void {
     const object = expect(shader, NativeWebGLShader, "WebGLShader");
     if (!this.#deletable(object)) return;
-    this.#gl.glDeleteShader(object.name);
+    this.#gl.glDeleteShader(object.glName);
   }
 
   isBuffer(buffer: WebGLBuffer | null): boolean {
@@ -1734,7 +1784,7 @@ class NativeWebGLRenderingContext {
       if (!this.#usable(object)) return;
       if (object.target !== 0 && object.target !== target) return this.#error(C.INVALID_OPERATION);
     }
-    this.#gl.glBindBuffer(target, object ? object.name : 0);
+    this.#gl.glBindBuffer(target, object ? object.glName : 0);
     if (object) {
       object.target = target;
       object.bound = true;
@@ -1747,7 +1797,7 @@ class NativeWebGLRenderingContext {
     if (this.#lost) return;
     if (target !== C.FRAMEBUFFER) return this.#error(C.INVALID_ENUM);
     if (object && !this.#usable(object)) return;
-    this.#gl.glBindFramebuffer(target, object ? object.name : this.#buffer.defaultFramebuffer());
+    this.#gl.glBindFramebuffer(target, object ? object.glName : this.#buffer.defaultFramebuffer());
     if (object) object.bound = true;
     this.#framebuffer = object;
   }
@@ -1757,7 +1807,7 @@ class NativeWebGLRenderingContext {
     if (this.#lost) return;
     if (target !== C.RENDERBUFFER) return this.#error(C.INVALID_ENUM);
     if (object && !this.#usable(object)) return;
-    this.#gl.glBindRenderbuffer(target, object ? object.name : 0);
+    this.#gl.glBindRenderbuffer(target, object ? object.glName : 0);
     if (object) object.bound = true;
     this.#renderbuffer = object;
   }
@@ -1771,7 +1821,7 @@ class NativeWebGLRenderingContext {
       if (!this.#usable(object)) return;
       if (object.target !== 0 && object.target !== target) return this.#error(C.INVALID_OPERATION);
     }
-    this.#gl.glBindTexture(target, object ? object.name : 0);
+    this.#gl.glBindTexture(target, object ? object.glName : 0);
     if (object) {
       object.target = target;
       object.bound = true;
@@ -1816,7 +1866,7 @@ class NativeWebGLRenderingContext {
       target,
       attachment,
       renderbuffertarget,
-      object ? object.name : 0,
+      object ? object.glName : 0,
     );
   }
 
@@ -1830,7 +1880,13 @@ class NativeWebGLRenderingContext {
     const object = expect(texture, NativeWebGLTexture, "WebGLTexture");
     if (this.#lost || !this.#attachable(target, attachment)) return;
     if (object && !this.#usable(object)) return;
-    this.#gl.glFramebufferTexture2D(target, attachment, textarget, object ? object.name : 0, level);
+    this.#gl.glFramebufferTexture2D(
+      target,
+      attachment,
+      textarget,
+      object ? object.glName : 0,
+      level,
+    );
   }
 
   renderbufferStorage(target: number, internalformat: number, width: number, height: number): void {
@@ -1873,7 +1929,7 @@ class NativeWebGLRenderingContext {
     if (this.#lost || !this.#programUsable(p) || !this.#shaderUsable(s)) return;
     for (const attached of p.shaders)
       if (attached === s || attached.type === s.type) return this.#error(C.INVALID_OPERATION);
-    this.#gl.glAttachShader(p.name, s.name);
+    this.#gl.glAttachShader(p.glName, s.glName);
     p.shaders.add(s);
     s.attachCount++;
   }
@@ -1883,7 +1939,7 @@ class NativeWebGLRenderingContext {
     const s = required(shader, NativeWebGLShader, "WebGLShader");
     if (this.#lost || !this.#programUsable(p) || !this.#shaderUsable(s)) return;
     if (!p.shaders.has(s)) return this.#error(C.INVALID_OPERATION);
-    this.#gl.glDetachShader(p.name, s.name);
+    this.#gl.glDetachShader(p.glName, s.glName);
     p.shaders.delete(s);
     s.attachCount--;
   }
@@ -1914,14 +1970,14 @@ class NativeWebGLRenderingContext {
     const bytes = cString(s.source);
     const strings = BigUint64Array.of(BigInt(ptr(bytes)));
     const lengths = Int32Array.of(bytes.length - 1);
-    this.#gl.glShaderSource(s.name, 1, strings, lengths);
-    this.#gl.glCompileShader(s.name);
+    this.#gl.glShaderSource(s.glName, 1, strings, lengths);
+    this.#gl.glCompileShader(s.glName);
   }
 
   linkProgram(program: WebGLProgram): void {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
     if (this.#lost || !this.#programUsable(p)) return;
-    this.#gl.glLinkProgram(p.name);
+    this.#gl.glLinkProgram(p.glName);
     p.linkCount++;
     p.uniforms = null;
   }
@@ -1929,11 +1985,11 @@ class NativeWebGLRenderingContext {
   validateProgram(program: WebGLProgram): void {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
     if (this.#lost || !this.#programUsable(p)) return;
-    this.#gl.glValidateProgram(p.name);
+    this.#gl.glValidateProgram(p.glName);
   }
 
   #programInteger(program: NativeWebGLProgram, pname: number): number {
-    this.#gl.glGetProgramiv(program.name, pname, this.#i32);
+    this.#gl.glGetProgramiv(program.glName, pname, this.#i32);
     return this.#i32[0];
   }
 
@@ -1944,7 +2000,7 @@ class NativeWebGLRenderingContext {
       if (!this.#programUsable(p)) return;
       if (!this.#programInteger(p, C.LINK_STATUS)) return this.#error(C.INVALID_OPERATION);
     }
-    this.#gl.glUseProgram(p ? p.name : 0);
+    this.#gl.glUseProgram(p ? p.glName : 0);
     const previous = this.#program;
     this.#program = p;
     if (previous && previous !== p && previous.deleted) this.#release(previous);
@@ -1978,7 +2034,7 @@ class NativeWebGLRenderingContext {
       case C.SHADER_TYPE:
         return s.type;
       case C.COMPILE_STATUS:
-        this.#gl.glGetShaderiv(s.name, pname, this.#i32);
+        this.#gl.glGetShaderiv(s.glName, pname, this.#i32);
         return this.#i32[0] !== 0;
       default:
         this.#error(C.INVALID_ENUM);
@@ -2003,13 +2059,13 @@ class NativeWebGLRenderingContext {
   getShaderInfoLog(shader: WebGLShader): string | null {
     const s = required(shader, NativeWebGLShader, "WebGLShader");
     if (this.#lost || !this.#shaderUsable(s)) return null;
-    return this.#infoLog(s.name, this.#gl.glGetShaderiv, this.#gl.glGetShaderInfoLog);
+    return this.#infoLog(s.glName, this.#gl.glGetShaderiv, this.#gl.glGetShaderInfoLog);
   }
 
   getProgramInfoLog(program: WebGLProgram): string | null {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
     if (this.#lost || !this.#programUsable(p)) return null;
-    return this.#infoLog(p.name, this.#gl.glGetProgramiv, this.#gl.glGetProgramInfoLog);
+    return this.#infoLog(p.glName, this.#gl.glGetProgramiv, this.#gl.glGetProgramInfoLog);
   }
 
   getShaderPrecisionFormat(
@@ -2057,7 +2113,7 @@ class NativeWebGLRenderingContext {
     this.#outLength[0] = 0;
     this.#outSize[0] = 0;
     this.#outType[0] = 0;
-    read(program.name, index, capacity, this.#outLength, this.#outSize, this.#outType, name);
+    read(program.glName, index, capacity, this.#outLength, this.#outSize, this.#outType, name);
     const length = Math.min(this.#outLength[0], capacity);
     return new NativeWebGLActiveInfo(
       DECODER.decode(name.subarray(0, length)),
@@ -2093,13 +2149,13 @@ class NativeWebGLRenderingContext {
   bindAttribLocation(program: WebGLProgram, index: number, name: string): void {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
     if (this.#lost || !this.#programUsable(p)) return;
-    this.#gl.glBindAttribLocation(p.name, index, cString(String(name)));
+    this.#gl.glBindAttribLocation(p.glName, index, cString(String(name)));
   }
 
   getAttribLocation(program: WebGLProgram, name: string): number {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
     if (this.#lost || !this.#programUsable(p)) return -1;
-    return this.#gl.glGetAttribLocation(p.name, cString(String(name)));
+    return this.#gl.glGetAttribLocation(p.glName, cString(String(name)));
   }
 
   /** The program's active uniforms, read once per link. */
@@ -2129,7 +2185,7 @@ class NativeWebGLRenderingContext {
       return null;
     }
     const text = String(name);
-    const location = this.#gl.glGetUniformLocation(p.name, cString(text));
+    const location = this.#gl.glGetUniformLocation(p.glName, cString(text));
     if (location < 0) return null;
     // "a", "a[0]" and "a[3]" all name an array uniform GL lists as "a[0]".
     const base = text.replace(/\[\d+\]$/, "");
@@ -2156,11 +2212,11 @@ class NativeWebGLRenderingContext {
     const [count, kind] = UNIFORM_TYPES.get(l.type) ?? [1, "float"];
     if (kind === "float") {
       this.#f32.fill(0);
-      this.#gl.glGetUniformfv(p.name, l.location, this.#f32);
+      this.#gl.glGetUniformfv(p.glName, l.location, this.#f32);
       return count === 1 ? this.#f32[0] : this.#f32.slice(0, count);
     }
     this.#i32.fill(0);
-    this.#gl.glGetUniformiv(p.name, l.location, this.#i32);
+    this.#gl.glGetUniformiv(p.glName, l.location, this.#i32);
     if (kind === "bool")
       return count === 1 ? this.#i32[0] !== 0 : Array.from(this.#i32.subarray(0, count), Boolean);
     return count === 1 ? this.#i32[0] : this.#i32.slice(0, count);
@@ -2464,12 +2520,12 @@ class NativeWebGLRenderingContext {
   }
   disable(cap: number): void {
     if (this.#lost) return;
-    if (!CAPABILITIES.has(cap)) return this.#error(C.INVALID_ENUM);
+    if (!this.#capability(cap)) return this.#error(C.INVALID_ENUM);
     this.#gl.glDisable(cap);
   }
   enable(cap: number): void {
     if (this.#lost) return;
-    if (!CAPABILITIES.has(cap)) return this.#error(C.INVALID_ENUM);
+    if (!this.#capability(cap)) return this.#error(C.INVALID_ENUM);
     this.#gl.glEnable(cap);
   }
   frontFace(mode: number): void {
@@ -2868,6 +2924,32 @@ for (const [name, value] of Object.entries(WEBGL_CONSTANTS)) {
   Object.defineProperty(NativeWebGLRenderingContext, name, property);
 }
 
+/** WebGL2's core subset over an ES 3.0 context: what WebGL 1 has, vertex
+ *  array objects, and GLSL ES 3.00 shaders (ANGLE compiles those). */
+class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
+  readonly #arrays = NativeWebGLRenderingContext.vertexArrays(this);
+  createVertexArray(): WebGLVertexArrayObject | null {
+    return this.#arrays.create();
+  }
+  deleteVertexArray(array: WebGLVertexArrayObject | null): void {
+    this.#arrays.delete(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+  isVertexArray(array: WebGLVertexArrayObject | null): GLboolean {
+    return this.#arrays.is(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+  bindVertexArray(array: WebGLVertexArrayObject | null): void {
+    this.#arrays.bind(expect(array, NativeWebGLVertexArrayObject, "WebGLVertexArrayObject"));
+  }
+}
+Object.defineProperty(NativeWebGL2RenderingContext.prototype, "VERTEX_ARRAY_BINDING", {
+  value: 0x85b5,
+  enumerable: true,
+});
+Object.defineProperty(NativeWebGL2RenderingContext.prototype, "RASTERIZER_DISCARD", {
+  value: RASTERIZER_DISCARD,
+  enumerable: true,
+});
+
 function context(gl: object, caller: string): NativeWebGLRenderingContext {
   if (gl instanceof NativeWebGLRenderingContext) return gl;
   throw new TypeError(`${caller}: not a native WebGL context`);
@@ -2876,12 +2958,18 @@ function context(gl: object, caller: string): NativeWebGLRenderingContext {
 // ---------------------------------------------------------------------------
 // Public API
 
-/** A WebGL 1 context over `buffer`, whose ANGLE context must be current. */
+/** A WebGL context over `buffer`, whose ANGLE context must be current:
+ *  WebGL 1, or (`version` 2, over an ES 3.0 context) WebGL2's core subset. */
 export function createNativeWebGL(
   buffer: NativeDrawingBuffer,
   gles?: GlesSymbols,
+  version: 1 | 2 = 1,
 ): WebGLRenderingContext {
-  const gl = new NativeWebGLRenderingContext(buffer, gles ?? openGles(buffer.glesLibrary));
+  const symbols = gles ?? openGles(buffer.glesLibrary);
+  const gl =
+    version === 2
+      ? new NativeWebGL2RenderingContext(buffer, symbols, 2)
+      : new NativeWebGLRenderingContext(buffer, symbols);
   // The class realizes WebGLRenderingContext; its constants are installed on
   // the prototype at run time, which the type system cannot see.
   return gl as object as WebGLRenderingContext;

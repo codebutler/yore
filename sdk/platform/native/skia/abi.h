@@ -347,6 +347,7 @@ YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
                               size_t length) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_capture(uint32_t h, int capture) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_close(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h,
                                       uint32_t revision) YORE_NOEXCEPT;

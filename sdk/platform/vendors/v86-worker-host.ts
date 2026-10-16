@@ -5,6 +5,9 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored v86 build.
 
+import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
+
 const noop = () => {};
 
 function rectFor(el) {
@@ -195,7 +198,7 @@ export interface V86EmulatorConfig extends V86ConfigRecord {
   readonly initial_state?: V86ConfigRecord;
 }
 export interface V86WorkerHost {
-  loadV86(url: string): void;
+  loadV86(url: string): Promise<void> | void;
   createCanvas(width: number, height: number): V86CanvasCapability;
   createScreenContainer(canvas: V86CanvasCapability): V86ContainerCapability;
   canvasSize(canvas: V86CanvasCapability): { readonly width: number; readonly height: number };
@@ -204,6 +207,7 @@ export interface V86WorkerHost {
 }
 
 export function installV86WorkerHost(): V86WorkerHost {
+  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
   let canvas = null;
   let rafId = 1;
   const rafCbs = new Map();
@@ -265,8 +269,21 @@ export function installV86WorkerHost(): V86WorkerHost {
   };
 
   return {
-    loadV86(url) {
-      importScripts(url);
+    async loadV86(url) {
+      if (typeof importScripts === "function") importScripts(url);
+      else {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to load v86: ${response.status}`);
+        const source = await response.text();
+        // These explicit parameters keep the browser asset loader selected.
+        // The source is a pinned, local vendored file, never guest content.
+        new Function("process", "module", "XMLHttpRequest", source).call(
+          self,
+          undefined,
+          undefined,
+          FetchXmlHttpRequest,
+        );
+      }
     },
     createCanvas(width, height) {
       canvas = new OffscreenCanvas(width, height);
@@ -279,6 +296,12 @@ export function installV86WorkerHost(): V86WorkerHost {
       return { width: surface.width, height: surface.height };
     },
     captureFrame(surface) {
+      if (surface instanceof SoftwareCanvas)
+        return Promise.resolve({
+          width: surface.width,
+          height: surface.height,
+          pixels: surface.pixels().slice(),
+        });
       return createImageBitmap(surface).then((bitmap) => {
         const width = bitmap.width;
         const height = bitmap.height;

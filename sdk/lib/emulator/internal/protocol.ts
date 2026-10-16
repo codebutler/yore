@@ -20,6 +20,7 @@ export const INPUT = Object.freeze({
   screenW: 11, // worker → host: video dims (from didOpenVideo)
   screenH: 12,
   running: 13, // 1 while the engine main loop is live
+  frameSeq: 14, // odd while worker writes RGBA, even after a complete frame
 });
 
 export const CONTROL_I32_LEN = 16; // round up past the highest index

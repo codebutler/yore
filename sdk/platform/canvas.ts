@@ -7,8 +7,14 @@ import {
   isNativeWorkerSurface,
   type NativeWorkerSurface,
 } from "./renderer/worker-surface-contract.ts";
+import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
+import { pngDataUrlFromRgba } from "./pixels-png.ts";
 
-const workerTransfers = new WeakMap<object, OffscreenCanvas | NativeWorkerSurface>();
+interface WorkerBinding {
+  readonly surface: OffscreenCanvas | NativeWorkerSurface;
+  readonly framePort?: MessagePort;
+}
+const workerTransfers = new WeakMap<object, WorkerBinding>();
 
 export interface CanvasWorkerTarget {
   postMessage(message: object, transfer?: Transferable[]): void;
@@ -18,7 +24,17 @@ export function registerCanvasWorkerTransfer(
   transfer: CanvasWorkerTransfer,
   canvas: OffscreenCanvas,
 ): void {
-  workerTransfers.set(transfer, canvas);
+  workerTransfers.set(transfer, { surface: canvas });
+}
+
+/** Browser Skia receives snapshots over a bounded port while the worker owns
+ * its OffscreenCanvas. The port is private to this platform bridge. */
+export function registerBrowserWorkerSurface(
+  transfer: CanvasWorkerTransfer,
+  canvas: OffscreenCanvas,
+  framePort: MessagePort,
+): void {
+  workerTransfers.set(transfer, { surface: canvas, framePort });
 }
 
 /** A native renderer's worker surface: the worker receives the descriptor
@@ -26,8 +42,9 @@ export function registerCanvasWorkerTransfer(
 export function registerNativeWorkerSurface(
   transfer: CanvasWorkerTransfer,
   surface: NativeWorkerSurface,
+  framePort?: MessagePort,
 ): void {
-  workerTransfers.set(transfer, surface);
+  workerTransfers.set(transfer, { surface, framePort });
 }
 
 /** Allocate a detached worker canvas without exposing the native object. */
@@ -71,23 +88,32 @@ export function postCanvasBindingsToWorker<T extends object>(
   const attached = { ...payload } as T;
   const nativeFields = attached as unknown as Record<string, OffscreenCanvas | NativeWorkerSurface>;
   const transferables = [...extraTransfer];
+  const framePorts: Record<string, MessagePort> = {};
   for (const [key, token] of Object.entries(bindings)) {
-    const canvas = workerTransfers.get(token);
-    if (!canvas) throw new Error(`Canvas worker transfer is no longer available: ${key}`);
-    nativeFields[key] = canvas;
+    const binding = workerTransfers.get(token);
+    if (!binding) throw new Error(`Canvas worker transfer is no longer available: ${key}`);
+    nativeFields[key] = binding.surface;
     // A native surface descriptor is plain data: cloned, never transferred.
-    if (!isNativeWorkerSurface(canvas)) transferables.push(canvas);
+    if (!isNativeWorkerSurface(binding.surface)) transferables.push(binding.surface);
+    if (binding.framePort) {
+      framePorts[key] = binding.framePort;
+      transferables.push(binding.framePort);
+    }
+  }
+  if (Object.keys(framePorts).length) {
+    if (WORKER_FRAME_PORTS in nativeFields)
+      throw new Error("Canvas frame ports conflict with a worker payload field");
+    (attached as Record<string, unknown>)[WORKER_FRAME_PORTS] = framePorts;
   }
   worker.postMessage(attached, transferables);
 }
 
-/** Encode `data` as a `data:` URL via a detached scratch `<canvas>` — for
- *  building a CSS `cursor: url(...)` from a small in-memory bitmap (a
- *  worker-hosted engine's own cursor image — Executor's classic 16×16 Mac
- *  cursor block). `toDataURL` is `HTMLCanvasElement`-only (no OffscreenCanvas
- *  equivalent, and it must be synchronous here), so the scratch canvas stays
- *  native and is never attached to any host. */
+/** Encode a small in-memory bitmap as a synchronous cursor `data:` URL.
+ * Browser hosts use a detached scratch canvas; native hosts encode PNG bytes
+ * directly because they have no document canvas. */
 export function dataUrlFromPixels(data: CanvasPixels): string {
+  if (typeof document === "undefined")
+    return pngDataUrlFromRgba(data.width, data.height, data.data);
   const scratch = document.createElement("canvas");
   scratch.width = data.width;
   scratch.height = data.height;

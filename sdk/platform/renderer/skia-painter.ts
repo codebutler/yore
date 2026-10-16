@@ -129,6 +129,9 @@ export class SkiaPainter {
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
+  /** A window effect's per-widget opacity (the panel build's flicker), on top
+   *  of the widget's own; 0 leaves the widget and its subtree out. */
+  effectOpacity: (id: WidgetId) => number | undefined = () => undefined;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -827,6 +830,9 @@ export class SkiaPainter {
         item = layout.get(id),
         style = item.paint;
       if (item.layout.hidden || style.visibility === "hidden") return;
+      const effectOpacity = this.effectOpacity(id);
+      if (effectOpacity !== undefined && effectOpacity <= 0) return;
+      const opacity = (style.opacity ?? 1) * (effectOpacity ?? 1);
       const rect = item.rect,
         content = item.contentRect;
       const foreground = style.foreground
@@ -850,12 +856,9 @@ export class SkiaPainter {
           const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
           canvas.concat(spinMatrix(style.animation, rect, turn));
         }
-        if (
-          (style.opacity !== undefined && style.opacity !== 1) ||
-          (style.saturation !== undefined && style.saturation !== 1)
-        ) {
+        if (opacity !== 1 || (style.saturation !== undefined && style.saturation !== 1)) {
           layer = new this.kit.Paint();
-          layer.setAlphaf(style.opacity ?? 1);
+          layer.setAlphaf(opacity);
           if (style.saturation !== undefined) {
             const s = style.saturation,
               r = 0.213 * (1 - s),

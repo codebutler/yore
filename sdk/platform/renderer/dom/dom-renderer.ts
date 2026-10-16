@@ -1,3 +1,4 @@
+import { realizeWidget, realizedWidgetId, unrealizeWidget } from "./realized-widgets.ts";
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
@@ -672,8 +673,8 @@ export function setWidgetGlyphProvider(
 }
 
 // Native identity remains private, including lookups across separate mounted
-// roots. Semantic IDs are stable even when native control IDs change.
-const realizedWidgetIds = new WeakMap<Element, WidgetId>();
+// roots (realized-widgets.ts). Semantic IDs are stable even when native
+// control IDs change.
 
 class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
@@ -2749,7 +2750,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
-  realizedWidgetIds.set(attachment.element, snapshot.id);
+  realizeWidget(attachment.element, snapshot.id);
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }
@@ -3326,7 +3327,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.element.remove();
   if (attachment.windowContent) tree.elements.delete(attachment.windowContent);
   tree.elements.delete(attachment.element);
-  realizedWidgetIds.delete(attachment.element);
+  unrealizeWidget(attachment.element);
   tree.attachments.delete(id);
   tree.forwarded.delete(id);
   for (const other of mountedTrees) if (other.forwarded.size) other.forwarded.delete(id);
@@ -4261,7 +4262,7 @@ function installEventRouting(
     const path = nativeEvent.composedPath();
     if (tree.inputBoundary && !path.includes(tree.inputBoundary)) return;
     const targetWidgets = path.flatMap((value) => {
-      const id = value instanceof Element ? realizedWidgetIds.get(value) : undefined;
+      const id = value instanceof Element ? realizedWidgetId(value) : undefined;
       return id === undefined ? [] : [id];
     });
     let press = pointerPresses.get(nativeEvent);

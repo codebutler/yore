@@ -216,15 +216,23 @@ arrival snapshot, the interlace reveals an empty panel, and then each control
 flickers on (stepped opacity 0 → 1 → 0.2 → 1, about 180 ms) in reading order,
 22 ms apart. Past 25 controls the step compresses so the last starts by
 420 ms; at most 48 animate and the rest appear with the last group. Window
-policy (`sdk/system/windows/internal/window-actions.ts`) decides when it runs
-and passes `reveal(members, style, { staggerContents: true })`; restore from
-minimize does not replay it. Controls are chosen generically by element kind
-and role inside the DOM renderer
-(`sdk/platform/renderer/dom/window-effects-flicker.ts`, schedule in the
-renderer-neutral `sdk/platform/renderer/flicker-schedule.ts`). Without hosts
-the stagger follows the CSS fade-in. Skipped under reduced motion and on
-mobile. The Skia renderer does not realize it yet and plays the plain
-arrival.
+policy (`sdk/system/windows/internal/window-actions.ts`) decides when it runs;
+restore from minimize does not replay it. Which controls take part, and in
+what order, is shared policy too (`sdk/gui/internal/panel-build.ts`): it
+walks the window's retained widget tree, takes the outermost leaf kinds and
+containers with a control's role, measures them through the renderer's
+`measure` command and orders them with `flickerSchedule`
+(`sdk/platform/renderer/flicker-schedule.ts`, which also owns the stepped
+keyframes and `flickerOpacity`). Policy hands the renderer a value-only
+`PanelBuild` (`units()` to hold, `steps()` for the sweep) through
+`reveal(members, style, { panelBuild })`. Each renderer only realizes it: the
+DOM renderer marks the widgets' elements and plays CSS keyframes generated
+from the shared steps (`dom/window-effects-flicker.ts`); the Skia renderer
+leaves held widgets out of its paint (the painter's `effectOpacity`) so the
+interlace captures an empty panel, then applies `flickerOpacity` per frame
+(`skia-window-effects.ts`). Without hosts the DOM stagger follows the CSS
+fade-in and the Skia one starts at once. Skipped under reduced motion and on
+mobile.
 
 **Reduced motion for the whole suite.** `sdk/system/appearance/internal/anim-speed.ts`'s `animDuration`
 returns 0 when `prefersReducedMotion()` is true. Every GL effect already

@@ -21,7 +21,7 @@ import type {
   WindowEffectRect,
   WindowEffectsHost,
   WindowRevealEffect,
-  WindowRevealOptions,
+  PanelBuild,
 } from "../window-effects-contract.ts";
 import { runFade } from "../window-effects-fade.ts";
 import { type ContentFlicker, windowContentFlicker } from "./window-effects-flicker.ts";
@@ -393,8 +393,8 @@ function revealRect(member: WindowHandle): WindowEffectRect | null {
 
 /** The panel build for one arriving window, or null when it has no content
  *  to build (or a build of the same content is already running). */
-function contentFlicker(member: WindowHandle): ContentFlicker | null {
-  return windowContentFlicker(native(member), {
+function contentFlicker(member: WindowHandle, build: PanelBuild): ContentFlicker | null {
+  return windowContentFlicker(native(member), build, {
     scale: windowEffectsCompositor.animationDuration,
     onFrame: windowEffectsCompositor.hostsEnabled() ? invalidateHostedDescendant : undefined,
   });
@@ -406,12 +406,16 @@ function contentFlicker(member: WindowHandle): ContentFlicker | null {
  * ends. Held in the next frame, not now — a fresh mount reveals its frame
  * before the app's view is built into it.
  */
-function staggerPlain(members: readonly WindowHandle[]): void {
+function staggerPlain(
+  members: readonly WindowHandle[],
+  builds: ReadonlyMap<WindowHandle, PanelBuild>,
+): void {
   for (const member of members) {
     if (member.flag("minimized")) continue;
     const frame = native(member);
     requestAnimationFrame(() => {
-      const flicker = contentFlicker(member);
+      const build = builds.get(member);
+      const flicker = build ? contentFlicker(member, build) : null;
       if (!flicker) return;
       try {
         flicker.hold();
@@ -440,12 +444,12 @@ function staggerPlain(members: readonly WindowHandle[]): void {
 async function reveal(
   members: readonly WindowHandle[],
   style: WindowRevealEffect = "fade",
-  options: WindowRevealOptions = {},
+  builds: ReadonlyMap<WindowHandle, PanelBuild> = new Map(),
 ): Promise<boolean> {
-  const stagger = options.staggerContents === true;
+  const stagger = builds.size > 0;
   if (!windowEffectsCompositor.hostsEnabled()) {
     revealDbg("abort", { reason: "hosts-off", n: members.length, stagger });
-    if (stagger) staggerPlain(members);
+    if (stagger) staggerPlain(members, builds);
     return false;
   }
   const arriving = members.filter(
@@ -480,7 +484,8 @@ async function reveal(
   const flickers = new Map<WindowHandle, ContentFlicker>();
   if (stagger) {
     for (const member of arriving) {
-      const flicker = contentFlicker(member);
+      const build = builds.get(member);
+      const flicker = build ? contentFlicker(member, build) : null;
       if (!flicker) continue;
       flickers.set(member, flicker);
       try {
@@ -616,7 +621,14 @@ const domWindowEffects: WindowEffectsHost = {
   genieMinimize: (id, target, ids, done) => genieMinimize(frame(id), target, ids.map(frame), done),
   genieRestore: (id, target, ids, done) => genieRestore(frame(id), target, ids.map(frame), done),
   dissolve: (style, ids, origin) => dissolve(style, ids.map(frame), origin),
-  reveal: (ids, style, options) => reveal(ids.map(frame), style, options),
+  reveal: (ids, style, options) => {
+    const builds = new Map<WindowHandle, PanelBuild>();
+    for (const id of ids) {
+      const build = options?.panelBuild?.(id);
+      if (build) builds.set(frame(id), build);
+    }
+    return reveal(ids.map(frame), style, builds);
+  },
   morphResize: (id, apply) => morphResize(frame(id), apply),
   wobble: (ids, grab) => wobble(ids.map(frame), grab),
 };

@@ -29,6 +29,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { panelBuildFor } from "../../../gui/internal/panel-build.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -137,8 +138,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
    *
    * `arrivals` (a subset of `values`) are the windows arriving fresh rather
    * than re-shown. With the interlaced look their controls flicker on one by
-   * one after the frame lands — with or without hosts, on a renderer that
-   * realizes the panel build. A re-show replays the frame's arrival but not
+   * one after the frame lands — with or without hosts, on every renderer. A re-show replays the frame's arrival but not
    * the panel build, and reduced motion skips it.
    * Sheets and genie restores own their own arrival and must not call this.
    */
@@ -165,8 +165,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
     revealDbg("policy-play", { n: values.length, staggered: staggered.length });
     if (plain.length && host.hostsEnabled()) void host.reveal(effectMembers(plain), style);
-    if (staggered.length)
-      void host.reveal(effectMembers(staggered), style, { staggerContents: true });
+    if (staggered.length) {
+      // Which controls build in, and in what order, is decided here from the
+      // retained tree (panel-build.ts); the renderer only realizes it.
+      const builds = new Map(staggered.map((win) => [frameSystem(win).frameId(), win]));
+      void host.reveal(effectMembers(staggered), style, {
+        panelBuild: (member) => {
+          const win = builds.get(member);
+          return win ? panelBuildFor(win) : null;
+        },
+      });
+    }
   }
 
   function requestAttention(value: Window): void {

@@ -1,7 +1,9 @@
 // The Cyber FX panel build: when a window arrives, its controls flicker on
 // one by one in reading order. This is the pure timing half — rectangles in,
-// an ordered start schedule out — so it tests headless; the DOM half lives in
-// dom/window-effects-flicker.ts.
+// an ordered start schedule out, and the opacity of a control at any moment —
+// so it tests headless. Which controls take part is shared window policy
+// (sdk/gui/internal/panel-build.ts); each renderer only realizes the result
+// (dom/window-effects-flicker.ts, skia-window-effects.ts).
 
 /** One control's flicker (opacity 0 → 1 → 0.2 → 1), before animation scaling. */
 export const FLICKER_MS = 180;
@@ -53,8 +55,43 @@ export function flickerSchedule(rects: readonly FlickerRect[]): FlickerSlot[] {
 }
 
 /** When the whole sweep has finished, in unscaled ms (0 for no controls). */
-export function flickerSweepMs(slots: readonly FlickerSlot[]): number {
+export function flickerSweepMs(
+  slots: readonly { readonly delay: number; readonly animate: boolean }[],
+): number {
   let end = 0;
   for (const slot of slots) end = Math.max(end, slot.delay + (slot.animate ? FLICKER_MS : 0));
   return end;
+}
+
+/**
+ * The flicker's stepped keyframes. Each opacity holds from `at` (a fraction
+ * of the flicker's duration) until the next one — a tube catching, not a
+ * fade. Every renderer realizes these same steps (DOM as CSS keyframes, Skia
+ * through `flickerOpacity`).
+ */
+export const FLICKER_KEYFRAMES: readonly { readonly at: number; readonly opacity: number }[] = [
+  { at: 0, opacity: 0 },
+  { at: 0.2, opacity: 1 },
+  { at: 0.55, opacity: 0.2 },
+  { at: 0.75, opacity: 1 },
+];
+
+/**
+ * A control's opacity `elapsed` ms after its window's sweep started. Before
+ * its `delay` it is held at 0; an `animate: false` control (past the cap)
+ * then simply appears; an animated one steps through `FLICKER_KEYFRAMES` over
+ * `duration` and rests at 1. All three times are in the same (scaled) unit.
+ */
+export function flickerOpacity(
+  delay: number,
+  animate: boolean,
+  elapsed: number,
+  duration: number = FLICKER_MS,
+): number {
+  const t = elapsed - delay;
+  if (t < 0) return 0;
+  if (!animate || t >= duration) return 1;
+  let value = 0;
+  for (const frame of FLICKER_KEYFRAMES) if (t >= frame.at * duration) value = frame.opacity;
+  return value;
 }

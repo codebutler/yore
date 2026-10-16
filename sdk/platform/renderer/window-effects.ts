@@ -8,6 +8,8 @@ import type {
   WindowEffectsHost,
   WindowRevealOptions,
   WindowWobbleGesture,
+  PanelBuild,
+  PanelBuildStep,
 } from "./window-effects-contract.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 
@@ -55,4 +57,6 @@ export type {
   WindowEffectsHost,
   WindowRevealOptions,
   WindowWobbleGesture,
+  PanelBuild,
+  PanelBuildStep,
 };

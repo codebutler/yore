@@ -29,9 +29,34 @@ export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
  */
 export type WindowRevealEffect = "fade" | "interlace";
 
+/** One control's place in a window's panel build sweep. */
+export interface PanelBuildStep {
+  /** The control (a widget in the arriving window). */
+  readonly id: WidgetId;
+  /** When it starts, in unscaled ms after the sweep starts. */
+  readonly delay: number;
+  /** False past the cap: it appears at `delay` without flickering. */
+  readonly animate: boolean;
+}
+
+/**
+ * The panel build for one arriving window, decided by shared policy from the
+ * retained widget tree. Values only; the renderer reads each when its
+ * realization reaches that moment.
+ */
+export interface PanelBuild {
+  /** Every control the build brings on. The renderer hides them now, before
+   *  the arrival is captured, so the frame lands as an empty panel. */
+  readonly units: () => readonly WidgetId[];
+  /** The sweep: the controls that show, in reading order with their start
+   *  offsets. Read when the sweep starts (after the arrival), so controls
+   *  built since `units` take part; a held control left out appears at once. */
+  readonly steps: () => readonly PanelBuildStep[];
+}
+
 export interface WindowRevealOptions {
-  /** Hold the window's controls back and flicker them in after the frame. */
-  readonly staggerContents?: boolean;
+  /** The panel build for an arriving member, or null when it has none. */
+  readonly panelBuild?: (member: WidgetId) => PanelBuild | null;
 }
 
 export interface WindowEffectsHost {
@@ -81,13 +106,13 @@ export interface WindowEffectsHost {
    * window played; false when hosts are off or nothing could be captured
    * (the caller has nothing to undo either way).
    *
-   * `staggerContents` is the panel build: the controls inside are held back
-   * so the arrival draws an empty panel, then flicker on one by one in
-   * reading order. Policy decides when it applies (a fresh arrival, the
-   * interlaced look, no reduced motion); a renderer that realizes it also
-   * runs it with hosts off (after the frame's plain fade-in), so a caller may
-   * ask for it whatever `hostsEnabled` says. A renderer that does not realize
-   * it plays the plain arrival and leaves the controls alone.
+   * `panelBuild` is the panel build: the controls inside are held back so
+   * the arrival draws an empty panel, then flicker on one by one in reading
+   * order. Policy decides when it applies (a fresh arrival, the interlaced
+   * look, no reduced motion) and which controls, in what order; the renderer
+   * only hides them and plays `FLICKER_KEYFRAMES` on each. It also runs with
+   * hosts off (after the frame's plain arrival), so a caller may ask for it
+   * whatever `hostsEnabled` says.
    */
   readonly reveal: (
     members: readonly WidgetId[],

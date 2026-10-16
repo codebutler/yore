@@ -4,9 +4,27 @@ import {
   FLICKER_LAST_START_MS,
   FLICKER_MS,
   FLICKER_STEP_MS,
+  flickerOpacity,
   flickerSchedule,
   flickerSweepMs,
 } from "./flicker-schedule.ts";
+
+describe("flickerOpacity", () => {
+  test("held at 0 before its delay, then the stepped 0 → 1 → 0.2 → 1, then 1", () => {
+    const d = 100;
+    expect(flickerOpacity(d, true, 0, FLICKER_MS)).toBe(0);
+    expect(flickerOpacity(d, true, d + 0.1 * FLICKER_MS, FLICKER_MS)).toBe(0);
+    expect(flickerOpacity(d, true, d + 0.3 * FLICKER_MS, FLICKER_MS)).toBe(1);
+    expect(flickerOpacity(d, true, d + 0.6 * FLICKER_MS, FLICKER_MS)).toBe(0.2);
+    expect(flickerOpacity(d, true, d + 0.8 * FLICKER_MS, FLICKER_MS)).toBe(1);
+    expect(flickerOpacity(d, true, d + 5 * FLICKER_MS, FLICKER_MS)).toBe(1);
+  });
+
+  test("past the cap a control just appears at its delay", () => {
+    expect(flickerOpacity(50, false, 49)).toBe(0);
+    expect(flickerOpacity(50, false, 50)).toBe(1);
+  });
+});
 
 function grid(n: number, cols = 4) {
   return Array.from({ length: n }, (_, i) => ({

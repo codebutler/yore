@@ -76,13 +76,30 @@ describe("window-effects platform seam", () => {
     // The flicker plays from a finally, so a failed capture still brings the controls back.
     expect(revealBody).toMatch(/finally \{\s*void flickers\.get\(member\)\?\.play\(\);/);
     // Hosts off still runs the stagger (after the frame's own CSS fade-in).
-    expect(revealBody).toContain("if (stagger) staggerPlain(members)");
+    expect(revealBody).toContain("if (stagger) staggerPlain(members, builds)");
     const actions = readFileSync(
       new URL("../../system/windows/internal/window-actions.ts", import.meta.url),
       "utf8",
     );
     expect(actions).toContain('style === "interlace" && !prefersReducedMotion()');
-    expect(actions).toContain("{ staggerContents: true }");
+    // Which controls and in what order is shared policy, not a renderer's.
+    expect(actions).toContain("panelBuildFor(win)");
+    const flicker = readFileSync(
+      new URL("./dom/window-effects-flicker.ts", import.meta.url),
+      "utf8",
+    );
+    expect(flicker).not.toContain("querySelector");
+    expect(flicker).not.toContain("matches(");
+    expect(flicker).toContain("build.units()");
+    expect(flicker).toContain("build.steps()");
+    // Skia realizes the same plan: held before the capture, swept after the arrival.
+    const skia = readFileSync(new URL("./skia-window-effects.ts", import.meta.url), "utf8");
+    const skiaReveal = skia.slice(skia.indexOf('reveal: WindowEffectsHost["reveal"]'));
+    expect(skiaReveal.indexOf("this.#hold(tree, build)")).toBeLessThan(
+      skiaReveal.indexOf("this.#queue(ids"),
+    );
+    expect(skiaReveal).toContain("this.#sweep(tree)");
+    expect(skia).toContain("flickerOpacity(");
     // Arrival is read before the show writes the frame state.
     const start = actions.indexOf("function showSingleWindow");
     const showSingle = actions.slice(start, actions.indexOf("function minimizeWindow", start));

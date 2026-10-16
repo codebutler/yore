@@ -5,10 +5,14 @@ import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
 import type { SkiaTree } from "./skia-renderer.ts";
 import type { SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type {
+  PanelBuild,
+  PanelBuildStep,
   WindowEffectsHost,
   WindowEffectRect,
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
+import { FLICKER_MS, flickerOpacity, flickerSweepMs } from "./flicker-schedule.ts";
+import { storageHost } from "../storage-host.ts";
 import { SkiaDissolve } from "./skia-dissolve.ts";
 import { BURN_STYLE } from "./window-effects-burn-style.ts";
 import { DUST_STYLE } from "./window-effects-dust-style.ts";
@@ -58,10 +62,45 @@ type Wobble = {
   remainder: number;
 };
 
+/** One window's panel build: held until its arrival lands, then swept in. */
+type Build = {
+  readonly build: PanelBuild;
+  /** The controls hidden while the arrival plays. */
+  readonly held: ReadonlySet<WidgetId>;
+  /** The sweep, once it started (scaled ms from `start`). */
+  steps: ReadonlyMap<WidgetId, PanelBuildStep> | null;
+  start: number;
+  end: number;
+  duration: number;
+  /** A hold that never reaches its sweep gives the controls back by then. */
+  readonly backstop: number;
+  /** The latest reveal of this window; only its arrival starts the sweep. */
+  reveal: number;
+};
+/** How long a hold may wait for its arrival before giving the controls back. */
+const HOLD_BACKSTOP_MS = 3000;
+
+// `localStorage["yore.fx.flickerDebug"]="1"` → each panel build's hold,
+// sweep and end as `[fx-flicker]` lines (a canvas renderer has no DOM to
+// inspect for the held controls).
+function flickerDbg(...args: unknown[]): void {
+  let on = false;
+  try {
+    on = storageHost().local.get("yore.fx.flickerDebug") === "1";
+  } catch {
+    // No storage bound (a headless test): the log stays off.
+  }
+  if (on) console.log("[fx-flicker]", ...args);
+}
+
 /** Window overlays share the desktop's acquired GPU frame and frame clock.
  * A queued capture is admitted only for the exact still-mounted tree. */
 export class SkiaWindowEffects implements WindowEffectsHost {
   readonly #runs = new Set<Run>();
+  readonly #builds = new Map<SkiaTree, Build>();
+  /** The current frame's time, read by the painters' `effectOpacity`. */
+  #clock = 0;
+  #revealToken = 0;
   readonly #minimized = new Map<SkiaTree, Snapshot>();
   readonly #preparedClose = new Map<SkiaTree, Snapshot>();
   readonly #closeCaptures = new Set<CloseCapture>();
@@ -91,7 +130,62 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     });
   };
   get animating(): boolean {
-    return this.#runs.size > 0 || this.#wobbles.size > 0;
+    return this.#runs.size > 0 || this.#wobbles.size > 0 || this.#builds.size > 0;
+  }
+  /** Hide a window's controls now, so the arrival is captured as an empty panel. */
+  #hold(tree: SkiaTree, build: PanelBuild): void {
+    const held = new Set(build.units());
+    const now = this.now();
+    this.#builds.set(tree, {
+      build,
+      held,
+      steps: null,
+      start: now,
+      end: now,
+      duration: 0,
+      backstop: now + animationDuration(HOLD_BACKSTOP_MS),
+      reveal: 0,
+    });
+    tree.painter.effectOpacity = (id) => this.#opacity(tree, id);
+    flickerDbg("hold", tree.scene.rootId, { units: held.size });
+    this.invalidate();
+  }
+  /** Start the sweep: the shared steps, read now that the frame has landed. */
+  #sweep(tree: SkiaTree): void {
+    const value = this.#builds.get(tree);
+    if (!value || value.steps || tree.stopped) return;
+    let steps: readonly PanelBuildStep[] = [];
+    try {
+      steps = value.build.steps();
+    } catch (error) {
+      console.error("[skia-effects] Panel build steps failed", error);
+    }
+    const scaled = steps.map((step) => ({ ...step, delay: animationDuration(step.delay) }));
+    value.steps = new Map(scaled.map((step) => [step.id, step]));
+    value.duration = animationDuration(FLICKER_MS);
+    value.start = this.now();
+    value.end = value.start + animationDuration(flickerSweepMs(steps));
+    flickerDbg("sweep", tree.scene.rootId, {
+      steps: steps.length,
+      order: steps.map((step) => step.id),
+      ms: Math.round(value.end - value.start),
+    });
+    this.invalidate();
+  }
+  #endBuild(tree: SkiaTree): void {
+    if (!this.#builds.delete(tree)) return;
+    tree.painter.effectOpacity = () => undefined;
+    flickerDbg("end", tree.scene.rootId);
+    this.invalidate();
+  }
+  /** A control's flicker opacity this frame, or undefined when it has none. */
+  #opacity(tree: SkiaTree, id: WidgetId): number | undefined {
+    const value = this.#builds.get(tree);
+    if (!value) return undefined;
+    if (!value.steps) return value.held.has(id) ? 0 : undefined;
+    const step = value.steps.get(id);
+    if (!step) return undefined;
+    return flickerOpacity(step.delay, step.animate, this.#clock - value.start, value.duration);
   }
   #members(ids: readonly WidgetId[]): SkiaTree[] {
     return this.trees().filter((tree) => ids.includes(tree.scene.rootId));
@@ -159,12 +253,29 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       origin,
     });
   };
-  // The panel build (`staggerContents`) is not realized here yet: Skia plays
-  // the plain arrival and every control is drawn from the first frame. Policy
-  // asks for the panel build even with hosts off (the DOM realizes it after
-  // its CSS fade-in), so an arrival here still requires the hosts.
-  reveal: WindowEffectsHost["reveal"] = (ids, style = "fade") =>
-    this.hostsEnabled()
+  // The panel build is held on the scene before the arrival's capture (the
+  // painter leaves held controls out, so the interlace opens an empty panel),
+  // then swept in with the shared flicker once the arrival resolves. Policy
+  // asks for it with hosts off too: then there is no arrival to play, and the
+  // sweep starts at once.
+  reveal: WindowEffectsHost["reveal"] = (ids, style = "fade", options) => {
+    const token = ++this.#revealToken;
+    const builds: SkiaTree[] = [];
+    for (const tree of this.#members(ids)) {
+      const held = this.#builds.get(tree);
+      if (!held && options?.panelBuild && !this.#disposed && !this.reducedMotion()) {
+        const build = options.panelBuild(tree.scene.rootId);
+        if (build) this.#hold(tree, build);
+      }
+      // A second reveal of a held window cancels the first one's run: the
+      // sweep then waits for this one's arrival instead.
+      const value = this.#builds.get(tree);
+      if (value && !value.steps) {
+        value.reveal = token;
+        builds.push(tree);
+      }
+    }
+    const played = this.hostsEnabled()
       ? this.#queue(ids, {
           kind: "dissolve",
           style: style === "interlace" ? INTERLACE_STYLE : FADE_STYLE,
@@ -172,6 +283,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           reverse: true,
         })
       : Promise.resolve(false);
+    if (!builds.length) return played;
+    flickerDbg("reveal", ids, { token, hosts: this.hostsEnabled(), held: builds.length });
+    return played.finally(() => {
+      for (const tree of builds) if (this.#builds.get(tree)?.reveal === token) this.#sweep(tree);
+    });
+  };
   morphResize: WindowEffectsHost["morphResize"] = async (id, apply) => {
     if (!this.#members([id]).length || this.#disposed) {
       apply();
@@ -297,6 +414,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ): void {
     this.#painted = true;
     const now = this.now();
+    this.#clock = now;
+    for (const [tree, value] of Array.from(this.#builds)) {
+      if (tree.stopped || !trees.includes(tree)) this.#endBuild(tree);
+      else if (value.steps && now >= value.end) this.#endBuild(tree);
+      else if (!value.steps && now >= value.backstop) this.#sweep(tree);
+    }
     for (const request of this.#closeCaptures) {
       this.#closeCaptures.delete(request);
       const saved = new Map<SkiaTree, Snapshot>();
@@ -512,6 +635,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const tree of Array.from(this.#builds.keys())) this.#endBuild(tree);
     const errors: unknown[] = [];
     for (const run of Array.from(this.#runs))
       try {

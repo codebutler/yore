@@ -295,6 +295,16 @@ export interface WindowFrameIdentity {
   readonly userClosed?: boolean;
 }
 
+/** Limits on a window's content-area size, in pixels: what a guest program
+ *  asks of its own window (a Wayland toplevel's min and max). 0 on an axis
+ *  leaves it unbounded. */
+export interface WindowContentSizeLimits {
+  readonly minWidth: number;
+  readonly minHeight: number;
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+}
+
 /** Renderer-owned appearance and stacking policy for a mounted window. */
 /** How a window's frame and taskbar button look and stack; a field left out stays as it is. */
 export interface WindowFrameAppearance {
@@ -320,6 +330,8 @@ export interface WindowFrameAppearance {
   readonly iconPixels?: CanvasPixels | null;
   /** What its taskbar button says (null: its title). */
   readonly taskLabel?: string | null;
+  /** Limits the frame's resize grip keeps the content area within (null: none). */
+  readonly contentSizeLimits?: WindowContentSizeLimits | null;
 }
 
 /** Complete accepted state projected by the semantic Window owner. */

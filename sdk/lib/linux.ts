@@ -334,7 +334,7 @@ export function createKernelService(
       .then((c) => {
         compositorReady = c;
       })
-      .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
+      .catch(reportGuiUnavailable);
     const attempt = (async () => {
       const mode = opts.mode?.() ?? "mmu";
       reportBootProgress({ stage: "preparing", mode });
@@ -831,9 +831,7 @@ export function createKernelService(
     sessions.add(session);
 
     // Phase 4d — pre-warm Greenfield. Guest daemons/env are image-owned.
-    ensureWaylandProxy().catch((e) =>
-      console.warn("[linux] ensureWaylandProxy failed on console open:", e),
-    );
+    ensureWaylandProxy().catch(reportGuiUnavailable);
 
     return session;
   }
@@ -845,6 +843,14 @@ export function createKernelService(
   // This function loads Greenfield and reserves the control console for
   // `launchGuestApp`. It must not type env or daemons onto an hvc.
   // `.claude/rules/linux.md`.
+  // A host that cannot run the compositor (the native desktop has no page for
+  // Greenfield) refuses GUI windows by name; say so once, not per console.
+  let guiUnavailableReported = false;
+  function reportGuiUnavailable(e: unknown) {
+    if (guiUnavailableReported) return;
+    guiUnavailableReported = true;
+    console.warn("[linux] guest GUI windows unavailable:", e instanceof Error ? e.message : e);
+  }
   function ensureWaylandProxy() {
     if (wlProxyPromise) return wlProxyPromise;
     wlProxyPromise = (async () => {
@@ -854,12 +860,7 @@ export function createKernelService(
       // Greenfield (~12MB) must be loaded before a client speaks Wayland; the
       // boot pre-warm started it, so await the resolved instance here.
       if (!compositorReady) {
-        try {
-          compositorReady = await getWaylandCompositor(waylandWindowHost);
-        } catch (e) {
-          console.error("[linux] Greenfield load failed; Wayland apps unavailable", e);
-          throw e;
-        }
+        compositorReady = await getWaylandCompositor(waylandWindowHost);
       }
     })().catch((e) => {
       // Reset so a later attempt can retry (e.g. transient compositor load fail).

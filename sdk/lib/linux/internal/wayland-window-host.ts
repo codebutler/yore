@@ -1,5 +1,5 @@
 import { mountWindow } from "../../../system/windows/mount.ts";
-import { Canvas } from "../../../gui/toolkit.ts";
+import { Canvas, Surface, type Window } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -7,11 +7,6 @@ import {
   unmaximizeWindow,
 } from "../../../system/windows.ts";
 import { workingArea } from "../../../system/windows/internal/index.ts";
-import {
-  semanticWindowForHandle,
-  semanticWindowHandle,
-  requireSemanticWindow,
-} from "../../../system/windows/internal/semantic-window.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
@@ -21,9 +16,13 @@ import type {
   WaylandKeySample,
   WaylandMountedWindow,
   WaylandPointerSample,
+  WaylandPopupView,
   WaylandSurfaceView,
+  WaylandWindow,
   WaylandWindowHost,
 } from "../../../platform/vendors/wayland/contract.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
+import { desktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
@@ -78,6 +77,81 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   };
 }
 
+/** Guest popups sit above every window (always-on-top ones count up to the
+ *  dock guide) and below modal sheets, the taskbar and dialogs. */
+const POPUP_Z = Z_LAYERS.dockGuide + 1;
+
+/** Each guest window, by the semantic window it is. */
+const semanticOf = new WeakMap<WaylandWindow, Window>();
+
+function windowOf(guest: WaylandWindow): Window {
+  const semantic = semanticOf.get(guest);
+  if (!semantic) throw new Error("Wayland window is not a desktop window");
+  return semantic;
+}
+
+/** The compositor's view of a desktop window: the window system's own
+ *  operations, so every renderer realizes them. */
+function waylandWindowFor(appWindow: Window): WaylandWindow {
+  const guest: WaylandWindow = {
+    label: () => appWindow.label(),
+    setTitle: (title) => void appWindow.title(title),
+    frame() {
+      const { left, top, width, height } = appWindow.rect();
+      return { left, top, width, height };
+    },
+    setFrame: (geometry) => void appWindow.setGeometry(geometry),
+    activate: () => void appWindow.activate(),
+    setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
+    setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
+    onActiveChange: (fn) => void appWindow.onActiveChange(fn),
+    onGeometrySettled: (fn) => void appWindow.onGeometryChange(() => fn()),
+    onContentResize: (fn) =>
+      void appWindow.onResize((sample) => {
+        if (sample.id === appWindow.id) fn(sample.width, sample.height);
+      }),
+  };
+  semanticOf.set(guest, appWindow);
+  return guest;
+}
+
+function popupView(stack: number): WaylandPopupView {
+  const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline();
+  const surface = new Surface({ shadow: false })
+    .fixed()
+    .z(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1))
+    .left(0)
+    .top(0)
+    .w(1)
+    .h(1)
+    .child(canvas)
+    .open(desktopEnvironment());
+  let blit: CanvasBlitTarget | null = null;
+  return {
+    place(rect) {
+      surface.left(rect.left).top(rect.top).w(rect.width).h(rect.height);
+    },
+    blitPixels(pixels) {
+      canvas.backing(pixels.width, pixels.height);
+      (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0);
+    },
+    onPointer(handler) {
+      canvas.onPointer((event) =>
+        handler({
+          phase: event.phase,
+          pointerId: event.pointerId,
+          button: event.button,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        }),
+      );
+    },
+    capturePointer: (pointerId) => void canvas.capturePointer(pointerId),
+    releasePointer: (pointerId) => void canvas.releasePointer(pointerId),
+    dispose: () => surface.close(),
+  };
+}
+
 export const waylandWindowHost: WaylandWindowHost = {
   async mountToplevel(options): Promise<WaylandMountedWindow> {
     const canvas = new Canvas()
@@ -102,33 +176,30 @@ export const waylandWindowHost: WaylandWindowHost = {
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
       setup(appWindow) {
-        const win = semanticWindowHandle(appWindow);
-        if (!win) throw new Error("Wayland window has no native host peer");
-        win.setClientDecorated(options.clientDecorated);
-        mounted = { window: win, surface };
+        appWindow.appearance({ clientDecorated: options.clientDecorated });
+        mounted = { window: waylandWindowFor(appWindow), surface };
       },
     });
-    const nativeWindow = semanticWindowHandle(mountedWindow);
-    if (!nativeWindow) throw new Error("Wayland window has no native host peer");
-    return mounted ?? { window: nativeWindow, surface };
+    return mounted ?? { window: waylandWindowFor(mountedWindow), surface };
   },
-  maximize: (frame) => maximizeWindow(requireSemanticWindow(frame)),
-  unmaximize: (frame) => unmaximizeWindow(requireSemanticWindow(frame)),
-  minimize: (frame) => minimizeWindow(requireSemanticWindow(frame)),
-  close: (frame) => closeWindow(requireSemanticWindow(frame)),
+  mountPopup: ({ stack }) => popupView(stack),
+  maximize: (frame) => maximizeWindow(windowOf(frame)),
+  unmaximize: (frame) => unmaximizeWindow(windowOf(frame)),
+  minimize: (frame) => minimizeWindow(windowOf(frame)),
+  close: (frame) => closeWindow(windowOf(frame)),
   setCloseAction: (frame, action) =>
-    setWindowCloseAction(requireSemanticWindow(frame), action ? () => action() : null),
-  setBodySize: setWaylandWindowBodySize,
-  setTaskButtonHidden: (handle, hidden) => {
-    windowSystem(requireSemanticWindow(handle)).applyFrameState({ taskButtonHidden: hidden });
+    setWindowCloseAction(windowOf(frame), action ? () => action() : null),
+  setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
+  setTaskButtonHidden: (frame, hidden) => {
+    windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
   },
-  frameState: (handle) => {
-    const state = windowSystem(requireSemanticWindow(handle)).frameState();
+  frameState: (frame) => {
+    const state = windowSystem(windowOf(frame)).frameState();
     return { active: state.active, maximized: state.maximized };
   },
-  isResizing: (handle) => {
+  isResizing: (frame) => {
     const resizing = getResizingWindow();
-    return resizing !== null && resizing === semanticWindowForHandle(handle);
+    return resizing !== null && resizing === windowOf(frame);
   },
   workingArea: () => {
     const area = workingArea();

@@ -261,6 +261,20 @@ The only `import.meta.url` references in the bundle are the wasm modules'
 `_scriptDir` (unused — wasm is inlined) and the lazy h264 worker URL (resolved
 to the local sibling file).
 
+## How pc runs it
+
+pc runs the bundle in a module worker
+(`sdk/platform/vendors/wayland/greenfield-worker.ts`), not on the page, so the
+compositor works on every renderer and on the native desktop. The worker gets
+the slice of a page the bundle touches (`greenfield-page.ts`): stand-in
+`document`/`window`/`screen`, canvases backed by OffscreenCanvas (or
+CanvasKit's on native), and a GL for the hidden 1×1 driver scene that accepts
+every call and draws nothing (the DOM-windows shell never presents that
+scene). The web:// app launcher needs iframes and is not used. If a rebuild
+starts reaching for more of a page, the worker fails at boot with the missing
+name ("Wayland compositor failed to start: …"): add it to the stand-ins, or
+fix the fork.
+
 ## Rebuild, do not hand-edit
 
 Per pc's vendoring rule: regenerate from upstream with the command above; never

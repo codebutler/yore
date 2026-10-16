@@ -317,6 +317,9 @@ test("Skia body sizing targets the owned body and preserves collapsed presentati
     frameOf(app.root).translate(0, 0);
     app.root.translate(0, 0).flush();
     app.root.setGeometry({ width: 190, height: 160 }).flush();
+    // A program's own geometry no longer reports a settle, whose handlers
+    // used to lay the tree out as a side effect: lay it out to read it.
+    app.tree.flush();
     expect(app.tree.layout.windowBodyViewport(app.root.id)).toMatchObject({
       width: 190,
       height: 140,
@@ -599,7 +602,9 @@ test("frame placement moves input bounds and collapse preserves authored geometr
     expect(app.root.frame()).toEqual(expanded);
     await app.root.moveTo(48, 50);
     expect(app.root.frame()).toMatchObject({ left: 48, top: 50 });
-    expect(settled).toHaveLength(2);
+    // Only the move settles: a program's setGeometry is not the user settling
+    // the frame (the DOM frame's contract).
+    expect(settled).toHaveLength(1);
     app.root.setGeometry({ width: 210 });
     expect(app.root.frame()).toMatchObject({ left: 48, top: 50, width: 210 });
     app.root.setGeometry({ left: undefined, top: undefined });

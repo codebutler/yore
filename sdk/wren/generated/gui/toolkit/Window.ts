@@ -285,6 +285,12 @@ export const Window = defineClass("Window", {
             icon: t.optional(t.string),
             iconImage: t.optional(t.string),
             taskLabel: t.optional(t.string),
+            contentSizeLimits: t.optional(
+              t.record(
+                { minWidth: t.num, minHeight: t.num, maxWidth: t.num, maxHeight: t.num },
+                "WindowContentSizeLimits",
+              ),
+            ),
           },
           "WindowFrameAppearance",
         ),

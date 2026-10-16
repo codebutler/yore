@@ -8,7 +8,35 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-14 (**X server died when a dialog closed**).
+> **Last updated:** 2026-10-16 (**Greenfield in a worker; GUI apps on native**).
+> Greenfield no longer runs on the page's thread. Its session lives in a
+> module worker (`sdk/platform/vendors/wayland/greenfield-{worker,session}.ts`)
+> behind a message protocol of plain values (`greenfield-protocol.ts`); the
+> shell half (`compositor.ts`) keeps the desktop windows and receives each
+> surface's picture as RGBA pixels. The worker gets the slice of a page
+> Greenfield touches (`greenfield-page.ts`): stand-in canvases (real
+> OffscreenCanvases in a browser, CanvasKit's on native, which also supplies
+> `createImageBitmap` and `ImageData`), a body that measures as the desktop,
+> and a GL for its never-presented driver scene that accepts every call and
+> draws nothing, so guest frames are no longer uploaded to a hidden GPU
+> texture. Guest shm fds are views over the kernel's shared memory and are
+> read in place by the worker. With that, GUI apps run on the native desktop
+> as in the browser (galculator: clicks, keys, menus, resize). A press now
+> sends its position before the button, so a tap with no motion before it
+> (touch, pen, a synthesized click) lands where it is. Guest windows sit on
+> renderer-neutral `WaylandWindow` / `WaylandPopupView` values
+> (`contract.ts`, realized by `sdk/lib/linux/internal/wayland-window-host.ts`),
+> so they run on browser Skia too. The state-disk journal store is a host
+> binding (`sdk/platform/disk-journal-host.ts`: IndexedDB in the browser,
+> files under the profile in `scripts/native/disk-journal.ts`). Gaps: guest
+> cursor images are not shown; copy and paste between a guest app and the
+> desktop never worked (Greenfield reads a selection through a pipe fd, which
+> the guest bridge's `mkfifo` does not provide); and its web:// app launcher
+> (iframes) is gone with the page; the two dev smokes that drove it were
+> deleted. Trace: `localStorage["yore.linux.wlDebug"]="1"` adds every command
+> the worker gets and every push to the guest (`[linux-wl] worker …`).
+>
+> **2026-10-14** (**X server died when a dialog closed**).
 > Dismissing XChat's "running IRC as root" dialog killed XChat and every
 > other X client: sommelier -X destroys an unmapped X window's
 > `xdg_toplevel`/`xdg_surface` but keeps its `wl_surface`, and Greenfield's

@@ -308,8 +308,9 @@ Native gained what it was missing: a WebGL2 core subset (an ES 3.0 ANGLE
 context, core vertex arrays, GLSL ES 3.00) chosen per surface at transfer
 time, and a CanvasKit OffscreenCanvas/Image runtime with conic gradients and
 text alignment. Verified on DOM, browser Skia and native Skia: the course, the
-HUD, keyboard steering and audible sound. Per-sound volume is not carried
-(the media transport has none; the game uses full volume throughout).
+HUD, keyboard steering and audible sound. Per-sound volume (Howler's fades
+at the end of a race) rides the media transport's `volume`, which the browser
+realizes with a gain node and native by scaling decoded samples.
 
 Retro now runs EmulatorJS's prebuilt libretro cores (the RetroArch Emscripten
 builds, unpacked by EmulatorJS's own 7z extractor) without EmulatorJS's page
@@ -335,9 +336,26 @@ for SharedObjects kept in `/Home/Library/Flash/shared-objects.json`. The
 Verified: a catalog game (Bloxorz) renders with mouse, keyboard and sound on
 DOM; a test movie animates on browser Skia and native Skia.
 
+Linux's Wayland presentation is renderer-neutral now: the compositor talks to
+a `WaylandWindow`/`WaylandPopupView` value contract (title, frame, activation,
+settled geometry, client-decorated and content size limits; popups as toolkit
+`Surface`s), so guest windows and their menus run on browser Skia as on DOM.
+Programmatic geometry no longer reports as a settled user resize on Skia (the
+DOM's contract), which had grown a guest window by its shadow margins on every
+configure. On the native desktop the kernel boots to a working shell: the disk
+journal is a host binding (IndexedDB in the browser, files under the profile on
+native), and Greenfield loads lazily so a host without a page refuses GUI
+windows by name. Greenfield then moved into a module worker behind a protocol of plain
+values, with stand-ins for the page it touches (2D canvases from the host —
+OffscreenCanvas or CanvasKit — a body that measures as the desktop, and a
+GL that draws nothing for its never-presented driver scene). Verified on DOM,
+browser Skia and native Skia: galculator renders, takes clicks and keys,
+opens its menus and resizes into Scientific Mode; the native terminal runs
+commands. Gaps: guest cursor images; guest-to-desktop copy (a selection is read through a pipe the guest bridge does not provide).
+
 This checkpoint is still short of the completion criteria below.
-Gecko and Linux retain browser document or renderer integrations and do not
-have Skia sessions on both hosts. WASM-4
+Gecko retains its browser document integration and does not have Skia
+sessions on both hosts. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,
@@ -346,9 +364,6 @@ per-profile persistence, audio, network, secondary-surface, and fault-recovery
 matrix specified in §1 and §8. No application should be marked complete from a
 startup screenshot alone.
 
-The Linux kernel service
-pre-warms a Greenfield compositor that still creates browser canvases and DOM
-windows; a native terminal-only boot would not satisfy its GUI contract.
 Preserve the existing DOM renderer as a supported consumer of those same
 abstractions. A browser Skia port followed by a separate native port of every
 engine would reproduce the duplication this work needs to remove.
@@ -914,6 +929,29 @@ Start a bounded feasibility investigation in the first phase, not at the end:
    export, input/IME, storage, network routing, popup and lifecycle behavior
    before it replaces the default. A separate visible browser window is not
    completion of Surf on Skia.
+
+Inventory (2026-10-15, live channel `a00c548b…`, firefox-wasm `f68ec26`): one
+36 MB `gecko.js` glue plus a zstd wasm. The glue is an Emscripten pthread build
+(`SharedArrayBuffer`, 4 `new Worker` sites, 35 proxy-to-main paths) that takes
+an `HTMLCanvasElement`, transfers it to the render pthread itself
+(`transferControlToOffscreen`; it also accepts an `OffscreenCanvas`), and with
+`forwardInput: true` listens for DOM keys and pointers on that canvas. Host
+input exists only for the pointer (`sendMouse`, `sendWheel`); keys and IME
+need a host entry point in the fork. GPU WebRender uses a broad WebGL 2 surface:
+527 distinct GL/WebGL imports, including vertex arrays, 3D textures
+(`texImage3D`/`texSubImage3D`), `texStorage2D`, uniform blocks
+(`uniformBlockBinding`, `bindBufferBase`), `fenceSync`/`clientWaitSync`,
+`blitFramebuffer`, multisample renderbuffers, `drawBuffers`/`readBuffer`,
+pixel-pack buffers and `invalidateFramebuffer`. So:
+
+- **Browser Skia** is feasible with what exists: run the glue in a module
+  worker on a transferred `OffscreenCanvas` (real WebGL 2), commit frames, and
+  route keys through a new host entry point in codebutler/firefox-wasm.
+- **Native** needs the native WebGL 2 binding to grow from the core subset Tux
+  Racer uses to that list (each a direct ES 3.0 call on ANGLE), plus Emscripten
+  pthreads in Bun workers. The bounded first step is a probe that boots the
+  glue in a Bun worker with GPU off (`GECKO_GPU` unset) to separate the
+  threading question from the WebGL one.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

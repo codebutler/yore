@@ -5,6 +5,8 @@ export interface AudioMediaPeer {
   play(): Promise<void>;
   pause(): void;
   seek(seconds: number): void;
+  /** Output gain, 0 (silent) to 1 (as decoded). */
+  setVolume(volume: number): void;
   dispose(): void | Promise<void>;
 }
 export type AudioMediaFactory = (

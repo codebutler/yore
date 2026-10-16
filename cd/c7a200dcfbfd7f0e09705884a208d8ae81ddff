@@ -1,0 +1,54 @@
+sdk/platform/vendors/wayland/contract.ts
+  s_d1ade63152e0e3::t_a0346cf9c3da93 2-47,74,88,99-104,107-110,114
+docs/wren/declarations/gui/toolkit.wren
+  s_d1ade63152e0e3::t_98e3a9342da35d 211-217,229
+sdk/platform/renderer/window-frame-contract.ts
+  s_d1ade63152e0e3::t_b7e3e9f7b0f0b1 298-307,333-334
+sdk/lib/linux/internal/wayland-window-body-size.test.ts
+  s_d1ade63152e0e3::t_4162f686d38014 21,23,27-31,34-36
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_d1ade63152e0e3::t_d285be3f3ce73d 24,80-82,122
+  s_d1ade63152e0e3::t_ac13b030ad2bed 2,19,21,25,83-86,89-95,97-113,116-121,123-154,179-180,183,185-189,191-194,196-197,200,202
+  s_d1ade63152e0e3::t_66bea26785aebf 87-88,96,114-115
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_d1ade63152e0e3::t_98e3a9342da35d 288-293
+sdk/platform/renderer/window-resize.ts
+  s_d1ade63152e0e3::t_6e804ecc8899f0 29-31
+  s_d1ade63152e0e3::t_b7e3e9f7b0f0b1 1,17-28,32-38
+  s_d1ade63152e0e3::t_4c4a3769a57be4 39-40
+sdk/lib/linux/internal/wayland-window-body-size.ts
+  s_d1ade63152e0e3::t_ac13b030ad2bed 1,3-4
+  s_d1ade63152e0e3::t_66bea26785aebf 5-8
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_d1ade63152e0e3::t_56e35ebd4687e4 513-518,1049-1056
+  s_d1ade63152e0e3::t_dad2c82d8389bd 1-5
+sdk/platform/vendors/wayland/compositor.ts
+  s_d1ade63152e0e3::t_ae0cfe7eadbd45 436,552-553,664,697-699,704,708-709,712-718
+  s_d1ade63152e0e3::t_dcdf8f5ad808c5 74-85,613,646,1518
+  s_d1ade63152e0e3::t_3c53b08829a554 54-60,149,161,194,196-198,226,775-777,782,792-794,796,798,802-804,818-820,823,825,829,834,844,849,851-858,882,893,1070-1071,1417-1418,1422
+  s_d1ade63152e0e3::t_6f1ad26efea27d 1504-1513,1516-1517
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_d1ade63152e0e3::t_412571f7af4b7f 529-531,533,540,551
+sdk/platform/renderer/skia-renderer.ts
+  s_d1ade63152e0e3::t_56e35ebd4687e4 106
+  s_d1ade63152e0e3::t_dee993cc9a457a 3157-3162
+  s_d1ade63152e0e3::t_b7e3e9f7b0f0b1 24-28,359-360,3116,3120-3121,5023-5037
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d1ade63152e0e3::t_98e3a9342da35d 1983-1989
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cdc7a200dcfbfd7f0e09705884a208d8ae81ddff",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

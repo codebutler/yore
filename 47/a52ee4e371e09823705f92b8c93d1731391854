@@ -1,0 +1,24 @@
+sdk/lib/retro.ts
+  s_d1ade63152e0e3::t_ecb54f7899585f 9,161-167,313
+  s_d1ade63152e0e3::t_41008c6fd8cb4b 160
+sdk/platform/vendors/retro-worker-host.ts
+  s_d1ade63152e0e3::t_ecb54f7899585f 41-42,66,118-119,152,239-242,248-251,346-348
+sdk/lib/retro/internal/retro-worker.ts
+  s_d1ade63152e0e3::t_ecb54f7899585f 23,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47a52ee4e371e09823705f92b8c93d1731391854",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

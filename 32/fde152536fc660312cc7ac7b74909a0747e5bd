@@ -1,0 +1,39 @@
+scripts/native/build-skia-dependencies.mjs
+  s_ac29daa494f9df::t_d93156a4773e0d 25-28,36,38,53-57,61-69,79-83,132,205
+scripts/native/build-skia-ffi.mjs
+  s_ac29daa494f9df::t_cafb44c6537609 7,24
+scripts/native/skia-dependencies.test.mjs
+  s_ac29daa494f9df::t_358414fd2d5bfc 8,39,110,116-123
+sdk/platform/renderer/skia-missing-glyph.test.ts
+  s_ac29daa494f9df::t_5c1e30a21552c1 5-6,20-23,25-37,44-60,64-92
+vendor/canvaskit/SOURCE.md
+  s_ac29daa494f9df::t_6be25090732d7e 3,24-34
+vendor/canvaskit/build-source.sh
+  s_ac29daa494f9df::t_66d49e4898ab8d 22,30-32
+vendor/canvaskit/manifest.json
+  s_ac29daa494f9df::t_209db81ea4b0b5 10-11,26
+vendor/canvaskit/patches/paragraph-cache-unresolved.patch
+  s_ac29daa494f9df::t_7c802698d43867 1-34
+vendor/canvaskit/write-source-manifest.mjs
+  s_ac29daa494f9df::t_4eefef7744c14e 19,36
+vendor/skia/SOURCE.md
+  s_ac29daa494f9df::t_e6de6f1c399ba4 6-13,67
+vendor/skia/manifest.json
+  s_ac29daa494f9df::t_79686f8b7586d8 5-12,14-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32fde152536fc660312cc7ac7b74909a0747e5bd",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

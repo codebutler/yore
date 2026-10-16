@@ -1,0 +1,21 @@
+blog/2026-10-16-five-engines-leave-the-page.md
+  s_d1ade63152e0e3::t_dc25cc63eaed35 279-342,344,346-347,349-351,370-375
+docs/legacy-engine-skia-plan.md
+  s_d1ade63152e0e3::t_46fb13f3fb06f9 354-359,392-402,1008-1012
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1faaf07d03c06c6a8d0ae0a2a1fe91db055129b9",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

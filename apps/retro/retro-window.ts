@@ -1,38 +1,27 @@
 // retro-window.ts — the driver for Retro (the multi-system console emulator).
 // The toolkit view (view.ts) builds the toolbar and statusbar chrome and hands
-// this file the retained stage Box. It owns the game gallery and a fresh
-// WebView per ROM (EmulatorJS can't hot-swap), driven through messages.
+// this file the retained stage Box. It owns the game gallery and, per ROM, a
+// Canvas running a console session (sdk/lib/retro.ts: the libretro core in its
+// own worker), which it drives through the session's commands. A core cannot
+// change games in place, so each ROM gets a fresh session and Canvas.
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
-// tsconfig.nodom.json. Its stage, gallery, and frame are direct retained
-// Widget composition. The renderer privately owns iframe creation/removal and
-// verifies both origin and source window before delivering a message value to
-// WebView. The guest document and EmulatorJS glue live under
-// sdk/platform/vendors, wholly below the application boundary.
+// tsconfig.nodom.json.
 
 import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { list, readBlob, stat, watch, type FileEntry } from "../../sdk/system/files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { Box, IconGrid, WebView, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, IconGrid, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
+import { startRetro, type RetroSession } from "../../sdk/lib/retro.ts";
 import type { RetroView } from "./view.ts";
-import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 // One row of the manifest's SYSTEMS table.
 interface SystemDef {
   label: string;
   core: string;
   exts: string[];
-}
-
-function isMessageRecord(value: JsonValue): value is { readonly [key: string]: JsonValue } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof ArrayBuffer)
-  );
 }
 
 const COLORS = ["#3b5dc9", "#b13e53", "#257179", "#7b5e2a", "#5d275d"];
@@ -164,30 +153,45 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   }
   const gamesWatch = watch("/Home/Games", () => void refreshGallery());
 
-  let frame: WebView | null = null;
+  let screen: Canvas | null = null;
+  let session: RetroSession | null = null;
+  let starting: AbortController | null = null;
   let game: Game | null = null;
 
-  function clearFrame(): void {
-    if (!frame) return;
-    stage.remove(frame);
-    frame.dispose();
-    frame = null;
+  /** Ends the running console and removes its screen. */
+  function clearScreen(): void {
+    starting?.abort();
+    starting = null;
+    void session?.dispose();
+    session = null;
+    if (!screen) return;
+    stage.remove(screen);
+    screen.dispose();
+    screen = null;
   }
 
-  function bootFrame(src: string, onMessage: (message: JsonValue) => void): WebView {
-    clearFrame();
-    const next = new WebView()
+  /** A fresh screen filling the stage; a canvas follows its measured box. */
+  function newScreen(): Canvas {
+    clearScreen();
+    const box = stage.measureLayout();
+    const next = new Canvas()
       .absolute()
       .inset(0)
-      .fill()
-      .noBorder()
-      .display("block")
-      .onMessage(onMessage)
-      .source(src);
-    frame = next;
+      .w(box.width)
+      .h(box.height)
+      .opaque()
+      .pixelated()
+      .tabIndex(0)
+      .capturesInput()
+      .keepFocused()
+      .noOutline();
+    screen = next;
     stage.child(next);
     return next;
   }
+  stage.onResize((sample) => {
+    if (sample.id === stage.id) screen?.w(sample.width).h(sample.height);
+  });
 
   function refreshStatus(): void {
     if (!game) {
@@ -201,10 +205,6 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       if (game.muted) bits.push("Muted");
       view.setStatus(bits.join(" — "));
     }
-  }
-
-  function post(msg: JsonValue): void {
-    frame?.postMessage(msg);
   }
 
   async function loadRom(entryVal: unknown): Promise<void> {
@@ -252,30 +252,49 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       }
     }
 
-    // Fresh iframe per load — EmulatorJS can't reload a game in place.
+    // A fresh session per game: a core cannot change games in place.
     gallery.display("none");
 
     game = { name, system, started: false, paused: false, muted: false };
     refreshStatus();
     updateButtons();
 
-    // The handshake (player-ready → load → game-started) is scoped to this
-    // retained frame. Replacing it disposes both its event route and renderer
-    // attachment, so a stale document cannot deliver to the new game.
     const thisGame = game;
-    const thisFrame = bootFrame("sdk/platform/vendors/emulatorjs/player.html", (data) => {
-      if (!isMessageRecord(data)) return;
-      if (data.type === "player-ready") {
-        thisFrame.postMessageWithTransfer(
-          { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
-          [buf],
-        );
-      } else if (data.type === "game-started") {
-        thisGame.started = true;
-        refreshStatus();
-        updateButtons();
+    const canvas = newScreen();
+    const controller = new AbortController();
+    starting = controller;
+    try {
+      const running = await startRetro(canvas, {
+        core: (SYSTEMS as Record<string, SystemDef>)[system].core,
+        rom: new Uint8Array(buf),
+        fileName: entryFilename(entry),
+        signal: controller.signal,
+        onFailure: (message) => {
+          if (game !== thisGame) return;
+          view.setStatus(`${thisGame.name} — stopped: ${message}`);
+        },
+      });
+      if (controller.signal.aborted || game !== thisGame) {
+        void running.dispose();
+        return;
       }
-    });
+      starting = null;
+      session = running;
+      thisGame.started = true;
+      refreshStatus();
+      updateButtons();
+    } catch (error) {
+      if (controller.signal.aborted || game !== thisGame) return;
+      starting = null;
+      view.setStatus(`${thisGame.name} — couldn’t start`);
+      alertDialog(
+        `Couldn’t start “${name}”: ${error instanceof Error ? error.message : String(error)}`,
+        {
+          parent: parentWindow,
+          title: "Retro",
+        },
+      );
+    }
   }
 
   async function openRomPicker(): Promise<void> {
@@ -307,7 +326,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       .ariaLabel(muteLabel);
   };
   buttons.games.onClick(() => {
-    clearFrame();
+    clearScreen();
     game = null;
     gallery.display("flex");
     refreshStatus();
@@ -318,23 +337,25 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   buttons.pause.onClick(() => {
     if (!game) return;
     game.paused = !game.paused;
-    post({ cmd: game.paused ? "pause" : "resume" });
+    if (game.paused) session?.pause();
+    else session?.resume();
     refreshStatus();
     updateButtons();
   });
   buttons.reset.onClick(() => {
     if (!game) return;
+    if (game.paused) session?.resume();
     game.paused = false;
-    post({ cmd: "reset" });
+    session?.reset();
     refreshStatus();
     updateButtons();
   });
-  buttons.save.onClick(() => post({ cmd: "save-state", slot: 1 }));
-  buttons.load.onClick(() => post({ cmd: "load-state", slot: 1 }));
+  buttons.save.onClick(() => session?.saveState(1));
+  buttons.load.onClick(() => session?.loadState(1));
   buttons.mute.onClick(() => {
     if (!game) return;
     game.muted = !game.muted;
-    post({ cmd: "set-muted", muted: game.muted });
+    session?.setMuted(game.muted);
     refreshStatus();
     updateButtons();
   });
@@ -360,7 +381,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     teardown(): void {
       disposed = true;
       gamesWatch.cancel();
-      clearFrame();
+      clearScreen();
       game = null;
     },
   };

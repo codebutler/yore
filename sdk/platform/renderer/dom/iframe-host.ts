@@ -1,28 +1,17 @@
 // sdk/platform/renderer/dom/iframe-host.ts — the same-origin "player iframe" capability
-// (#627 Phase 3 §5 territory, minimally designed per Eric's decision 6: no
-// spec section pre-exists for this one, so this module + its two consumers
-// ARE the design). Retro (EmulatorJS) and Flash (Ruffle) each sandbox a
-// heavy, DOM-injecting third-party emulator inside its own same-origin
-// iframe document (player.html) and drive it entirely over postMessage,
-// swapping in a fresh iframe per ROM/movie load — neither engine can
-// hot-swap content in place (see each app's `*-window.ts` header). This
-// module absorbs the HOST-SIDE half of that pattern: iframe element
-// creation/mount/removal, and the postMessage handshake's origin + source-
-// window verification — so a program-layer driver never names
-// `HTMLIFrameElement`, `Window`, or `MessageEvent`.
+// (#627 Phase 3 §5 territory). Flash (Ruffle) sandboxes a heavy,
+// DOM-injecting third-party player inside its own same-origin iframe document
+// (player.html) and drives it entirely over postMessage, swapping in a fresh
+// iframe per movie. This module absorbs the HOST-SIDE half of that pattern:
+// iframe element creation/mount/removal, and the postMessage handshake's
+// origin + source-window verification — so a program-layer driver never names
+// `HTMLIFrameElement`, `Window`, or `MessageEvent`. (Retro used it too, until
+// its libretro cores moved to a worker session, sdk/lib/retro.ts.)
 //
-// The GUEST side (the scripts that run INSIDE the iframe, e.g. retro's
-// player.ts) gets the bottom-of-file `blockRemoteRequests` /
-// `sendToParent` / `onParentMessage` helpers — the "post a typed message to
-// the parent, guard fetch/XHR against ever leaving pc" boilerplate every
-// player script needs, now written once instead of hand-rolled per engine
-// (it was a byte-identical copy between retro/player.ts and flash/player.ts
-// before this landed). A guest script's engine-specific glue — EmulatorJS's
-// window-global config, Ruffle's `<script>` injection — belongs in a vendor
-// wrapper under `vendors/` for the same reason: retro/player.ts is DOM-free
-// program code now, driving `vendors/emulatorjs.ts` (#627 rule 1 applies to a
-// standalone compilation root as much as to an imported one). Flash's Ruffle
-// glue is still a DOM-typed driver awaiting the same treatment.
+// The GUEST side (the script that runs INSIDE the iframe) gets the
+// bottom-of-file `blockRemoteRequests` / `sendToParent` / `onParentMessage`
+// helpers — the "post a typed message to the parent, guard fetch/XHR against
+// ever leaving pc" boilerplate a player script needs.
 
 import { type Dispose } from "./dom.ts";
 

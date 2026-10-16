@@ -11,7 +11,7 @@ import { bindLegacyWorkerInput } from "./legacy-worker-input.ts";
 import { ensureVfsDir, readVfsTree } from "./wasm-fs.ts";
 import * as vfs from "../system/files.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
-import { readClassicubeLegacyStore } from "../platform/vendors/classicube-legacy-store.ts";
+import { readIdbfsLegacyStore } from "../platform/vendors/idbfs-legacy-store.ts";
 
 const SAVE_DIR = "/Home/Library/ClassiCube";
 /** ClassiCube's own root for everything it saves. */
@@ -67,7 +67,7 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
   if (readLocalStorage(LEGACY_IMPORTED)) return [];
   const files: { path: string; bytes: Uint8Array }[] = [];
   try {
-    for (const file of await readClassicubeLegacyStore()) {
+    for (const file of await readIdbfsLegacyStore("/classicube")) {
       const path = classicubeSavePath(file.key);
       if (!path) continue;
       await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));

@@ -1,22 +1,23 @@
-// ClassiCube used to keep its worlds and options in the page's IndexedDB
-// ("/classicube", store "FILE_DATA", one record per path). The worker session
-// keeps them as desktop files instead; this reads the old store once so a
-// browser that played before keeps its worlds. Hosts without IndexedDB
+// Emscripten's IDBFS keeps a mount's files in the page's IndexedDB: one
+// database named after the mount point, store "FILE_DATA", one record per
+// path. Engines that ran on the page (ClassiCube's worlds, Retro's battery
+// saves) now keep those files as desktop files; this reads an old store once
+// so a browser that played before keeps them. Hosts without IndexedDB
 // (native) have nothing to import.
 
-/** One file the old store held, by ClassiCube's own path. */
-export interface ClassicubeLegacyFile {
+/** One file the old store held, by the engine's own path. */
+export interface IdbfsLegacyFile {
   readonly key: string;
   readonly contents: Uint8Array;
 }
 
-export async function readClassicubeLegacyStore(): Promise<ClassicubeLegacyFile[]> {
+export async function readIdbfsLegacyStore(database: string): Promise<IdbfsLegacyFile[]> {
   const idb = (globalThis as { indexedDB?: IDBFactory }).indexedDB;
   if (!idb?.databases) return [];
   const names = (await idb.databases()).map((db) => db.name);
-  if (!names.includes("/classicube")) return [];
+  if (!names.includes(database)) return [];
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = idb.open("/classicube");
+    const request = idb.open(database);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -32,7 +33,7 @@ export async function readClassicubeLegacyStore(): Promise<ClassicubeLegacyFile[
           }),
       ),
     );
-    const files: ClassicubeLegacyFile[] = [];
+    const files: IdbfsLegacyFile[] = [];
     keys!.forEach((key, at) => {
       const contents = (values![at] as { contents?: unknown } | undefined)?.contents;
       if (typeof key === "string" && contents instanceof Uint8Array) files.push({ key, contents });

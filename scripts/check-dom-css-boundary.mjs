@@ -131,11 +131,7 @@ export function cssViolations(path, source, checker) {
   if (path === "tracker-check.html") return [];
   // A web page the system ships in /System/Web, rendered by Surf's Gecko engine.
   if (path === "web/welcome-to-yorenet.html") return [];
-  if (
-    path === "sdk/platform/vendors/flash/player.html" ||
-    path === "sdk/platform/vendors/emulatorjs/player.html"
-  )
-    return [];
+  if (path === "sdk/platform/vendors/flash/player.html") return [];
   const failures = [];
   const add = (node, reason) =>
     failures.push({

@@ -13,6 +13,7 @@ import {
 } from "../../../platform/vendors/gecko-transport.ts";
 import { workerBitmapForwarder, workerFramePublisher } from "../../worker-frame-publisher.ts";
 import { WORKER_FRAME_PORTS } from "../../../std/worker-frame-protocol.ts";
+import { isNativeWebGLWorkerSurface } from "../../../platform/renderer/worker-surface-contract.ts";
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
 import type {
   GeckoBoot,
@@ -43,6 +44,19 @@ let scopes: readonly { name: string; index: number }[] = [];
 
 const log = (text: string) => {
   if (debug) self.postMessage({ type: "log", text });
+};
+// Debug: frames reaching the canvas each second (changed software frames, or
+// GPU presents), logged while any arrive.
+let framesThisSecond = 0;
+let frameSecond = 0;
+const countFrame = () => {
+  const second = Math.floor(performance.now() / 1000);
+  if (second !== frameSecond) {
+    if (framesThisSecond) log(`frames ${framesThisSecond}/s`);
+    frameSecond = second;
+    framesThisSecond = 0;
+  }
+  framesThisSecond++;
 };
 const emit = (event: GeckoEvent) => self.postMessage({ type: "event", event });
 
@@ -148,9 +162,11 @@ const GPU_ENV: Record<string, string> = {
 
 /** Whether the canvas can carry the GPU path: a browser OffscreenCanvas,
  *  which the renderer either shows itself (a placeholder's) or takes frames
- *  of over a port (the render thread then exports each one). */
+ *  of over a port (the render thread then exports each one), or a native
+ *  WebGL surface the render thread opens and commits. */
 function gpuCapable(message: GeckoBoot): boolean {
   if (message.software) return false;
+  if (isNativeWebGLWorkerSurface(message.canvas)) return true;
   return typeof OffscreenCanvas !== "undefined" && message.canvas instanceof OffscreenCanvas;
 }
 
@@ -165,7 +181,8 @@ function framesOverPort(message: GeckoBoot, binding: string): boolean {
 async function boot(message: GeckoBoot): Promise<void> {
   debug = message.debug;
   const gpu = gpuCapable(message);
-  const exported = gpu && framesOverPort(message, "canvas");
+  const exported =
+    gpu && !isNativeWebGLWorkerSurface(message.canvas) && framesOverPort(message, "canvas");
   log(
     `rendering: ${gpu ? `GPU (WebRender on WebGL 2${exported ? ", frames exported" : ""})` : "software"}`,
   );
@@ -184,6 +201,7 @@ async function boot(message: GeckoBoot): Promise<void> {
     },
     onRenderFrame: forward ?? undefined,
     onCommit: () => {
+      if (debug) countFrame();
       publish?.();
       if (message.displayPaced) self.postMessage({ type: "frame" });
     },
@@ -191,14 +209,15 @@ async function boot(message: GeckoBoot): Promise<void> {
       readText: () => call<string>("clipboard-read", []),
       writeText: (text) => call<void>("clipboard-write", [text]),
     },
+    glTrace: message.glTrace,
+    nativeWebGL: isNativeWebGLWorkerSurface(message.canvas) ? message.canvas.module : undefined,
     log: message.debug ? log : undefined,
   });
-  const { element: canvas, surface } = host.canvas(message.canvas, message.overlay);
+  const { element: canvas, surface, overlay } = host.canvas(message.canvas, message.overlay);
   // Software frames are published from the 2D canvas; GPU frames come from
   // the render thread (or need nothing where the renderer shows the canvas).
   const publish = gpu ? null : workerFramePublisher(message, "canvas", surface);
-  if (gpu && message.overlay)
-    publishOverlay = workerFramePublisher(message, "overlay", message.overlay);
+  if (gpu && overlay) publishOverlay = workerFramePublisher(message, "overlay", overlay);
   const { Gecko } = (await import(/* @vite-ignore */ engineUrl)) as { Gecko: GeckoConstructor };
   if (stopped) return;
   const lookupScope = createScopeIndexLookup(() => scopes);

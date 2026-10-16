@@ -17,6 +17,8 @@ export interface GeckoBoot {
   readonly overlay?: unknown;
   /** Render in software even where the GPU path could run. */
   readonly software: boolean;
+  /** Log the WebGL calls the native binding does not answer (bring-up). */
+  readonly glTrace: boolean;
   /** Keep the profile in the worker's own storage (OPFS) or the desktop's
    *  files (over the session's port) where a worker has no OPFS. */
   readonly profile: "opfs" | "host";

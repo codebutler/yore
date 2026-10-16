@@ -21,6 +21,7 @@
 // @ts-nocheck — compatibility adapter for the vendored Gecko embedding.
 
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { isNativeWebGLWorkerSurface } from "../renderer/worker-surface-contract.ts";
 
 export interface GeckoHostOptions {
   /** The engine module's location; workers without one get it as theirs. */
@@ -39,6 +40,12 @@ export interface GeckoHostOptions {
   /** A frame the render thread presented (GPU mode where the renderer takes
    *  frames over a port rather than showing the canvas itself). */
   onRenderFrame?(bitmap: ImageBitmap): void;
+  /** Log every WebGL call on the render thread that the native binding does
+   *  not answer, every getParameter and getExtension (native GPU bring-up). */
+  readonly glTrace?: boolean;
+  /** Native GPU: the module that opens the native WebGL surface, which every
+   *  pthread preloads (whichever becomes the render thread opens it). */
+  readonly nativeWebGL?: string;
   /** The desktop clipboard. */
   readonly clipboard: {
     readText(): Promise<string>;
@@ -55,7 +62,7 @@ export interface GeckoWorkerHost {
   canvas(
     value: unknown,
     overlay?: unknown,
-  ): { readonly element: unknown; readonly surface: unknown };
+  ): { readonly element: unknown; readonly surface: unknown; readonly overlay?: unknown };
   /** The render thread presented a frame (GPU mode). */
   presented(): void;
   /** One DOM-shaped input event from the session. */
@@ -105,7 +112,12 @@ export class GeckoDecoyCanvas {
 
 /** Drop stand-ins a runtime cannot transfer from a transfer list. */
 export function transferable(list: unknown): unknown {
-  return Array.isArray(list) ? list.filter((item) => !(item instanceof GeckoDecoyCanvas)) : list;
+  // A native WebGL surface is a plain descriptor: it is cloned, not moved.
+  return Array.isArray(list)
+    ? list.filter(
+        (item) => !(item instanceof GeckoDecoyCanvas) && !isNativeWebGLWorkerSurface(item),
+      )
+    : list;
 }
 
 /** What a worker needs before the glue can tell it is a worker. */
@@ -190,6 +202,8 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
               engineUrl: options.engineUrl,
               source: blobs.get(String(url)),
               frames: channel?.port2,
+              glTrace: !!options.glTrace,
+              nativeWebGL: options.nativeWebGL,
             },
             channel ? [channel.port2] : [],
           );
@@ -409,8 +423,12 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     };
     parent.appendChild(canvas);
 
-    // The popup overlay: what the wrapper paints popups into.
-    const target = overlay ?? new OffscreenCanvas(1, 1);
+    // The popup overlay: what the wrapper paints popups into (on native, a
+    // pixel canvas the session publishes).
+    const target =
+      overlay?.type === "native-pixel-surface"
+        ? new SoftwareCanvas(overlay.width, overlay.height)
+        : (overlay ?? new OffscreenCanvas(1, 1));
     const context = target.getContext("2d");
     const putImageData = context.putImageData.bind(context);
     context.putImageData = (image, x, y) => {
@@ -439,7 +457,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       },
       getContext: (kind) => (kind === "2d" ? context : null),
     };
-    return { element: canvas, surface };
+    return { element: canvas, surface, overlay: target };
   };
 
   const host: GeckoWorkerHost = {

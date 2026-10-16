@@ -215,7 +215,13 @@ export async function startGecko(
   const box = canvas.measureLayout();
   let width = Math.max(1, Math.round(box.width));
   let height = Math.max(1, Math.round(box.height));
-  const transfer = transferCanvasToWorker(canvas, width, height);
+  // GPU WebRender asks for a WebGL 2 surface: a browser gives an
+  // OffscreenCanvas either way; the native desktop opens an ANGLE surface the
+  // render thread draws into. Software rendering needs a pixel surface.
+  const software = readLocalStorage("yore.gecko.software") === "1";
+  const transfer = transferCanvasToWorker(canvas, width, height, {
+    context: software ? "offscreen" : "webgl2",
+  });
   // Popups (menus, <select> lists) when the GPU path draws the page.
   const popups = launch.popupLayer
     ? transferCanvasToWorker(launch.popupLayer, width, height)
@@ -660,7 +666,8 @@ export async function startGecko(
       wasm,
       compressed: disc.compressed,
       env: engineEnv(),
-      software: readLocalStorage("yore.gecko.software") === "1",
+      software,
+      glTrace: readLocalStorage("yore.gecko.glTrace") === "1",
       profile: typeof navigator !== "undefined" && "storage" in navigator ? "opfs" : "host",
       debug: debug(),
     };

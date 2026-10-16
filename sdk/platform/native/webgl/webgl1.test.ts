@@ -971,3 +971,83 @@ describe("WebGL2 core subset", () => {
     expect(gl.getError()).toBe(gl.INVALID_ENUM);
   });
 });
+
+// The WebGL2 entry points WebRender (Gecko's GPU path) needs on native.
+describe("WebGL2 beyond the core subset", () => {
+  const READ_FRAMEBUFFER = 0x8ca8,
+    DRAW_FRAMEBUFFER = 0x8ca9,
+    PIXEL_UNPACK_BUFFER = 0x88ec,
+    RED = 0x1903,
+    R8 = 0x8229,
+    UNSIGNED_BYTE = 0x1401,
+    UNPACK_ROW_LENGTH = 0x0cf2,
+    TEXTURE_2D = 0x0de1;
+  type Gl2 = WebGL2RenderingContext;
+
+  test("binds read and draw framebuffers apart; reads use the read one", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(DRAW_FRAMEBUFFER, fb);
+    expect(gl.getParameter(gl.FRAMEBUFFER_BINDING)).toBe(fb);
+    expect(gl.getParameter(0x8caa)).toBe(null);
+    h.clear();
+    gl.blitFramebuffer(0, 0, 4, 4, 0, 0, 4, 4, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // The read framebuffer is the drawing buffer: resolved around the blit.
+    expect(h.calls.map((c) => c.name)).toEqual(["readBegin", "glBlitFramebuffer", "readEnd"]);
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    // WebGL 1 refuses the targets.
+    const one = harness();
+    one.gl.bindFramebuffer(READ_FRAMEBUFFER, null);
+    expect(one.gl.getError()).toBe(one.gl.INVALID_ENUM);
+  });
+
+  test("uploads RED bytes with a row length, and from a pixel unpack buffer", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    gl.texStorage2D(TEXTURE_2D, 1, R8, 8, 8);
+    gl.pixelStorei(UNPACK_ROW_LENGTH, 16);
+    // 3 rows of a 16-wide image: 2 full rows + 4 pixels.
+    gl.texSubImage2D(TEXTURE_2D, 0, 0, 0, 4, 3, RED, UNSIGNED_BYTE, new Uint8Array(36));
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    gl.texSubImage2D(TEXTURE_2D, 0, 0, 0, 4, 3, RED, UNSIGNED_BYTE, new Uint8Array(35));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    // An offset is a source only while a PIXEL_UNPACK_BUFFER is bound.
+    gl.texSubImage2D(
+      TEXTURE_2D,
+      0,
+      0,
+      0,
+      4,
+      3,
+      RED,
+      UNSIGNED_BYTE,
+      64 as unknown as ArrayBufferView,
+    );
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.bindBuffer(PIXEL_UNPACK_BUFFER, gl.createBuffer());
+    h.clear();
+    gl.texSubImage2D(
+      TEXTURE_2D,
+      0,
+      0,
+      0,
+      4,
+      3,
+      RED,
+      UNSIGNED_BYTE,
+      64 as unknown as ArrayBufferView,
+    );
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    expect(h.named("glTexSubImage2D")[0].args[8]).toBe(64);
+    expect(h.named("glTexStorage2D").length).toBe(0); // cleared above
+  });
+
+  test("names the drawing buffer's attachments when invalidating it", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [0x1800, 0x1801]); // COLOR, DEPTH
+    const [call] = h.named("glInvalidateFramebuffer");
+    expect([...(call.args[2] as Uint32Array)]).toEqual([0x8ce0, 0x8d00]);
+  });
+});

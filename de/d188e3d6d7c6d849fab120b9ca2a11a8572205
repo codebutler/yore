@@ -1,0 +1,51 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_c66145142c0dc7::t_c62ef14ff433e9 821-824,3912-3914
+  s_c66145142c0dc7::t_c98f5081d900ae 2,3915-3916
+sdk/platform/renderer/types.ts
+  s_c66145142c0dc7::t_0b480f055116d5 459-461,471
+sdk/platform/theme-palette.ts
+  s_c66145142c0dc7::t_0b480f055116d5 169
+  s_c66145142c0dc7::t_79bc1237c5df65 200
+sdk/platform/renderer/scrollbar-defaults.ts
+  s_c66145142c0dc7::t_116b0d9c3ab935 1-29,36-43
+  s_c66145142c0dc7::t_c62ef14ff433e9 30-35
+sdk/platform/renderer/dom/css-color.ts
+  s_c66145142c0dc7::t_0b480f055116d5 32
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_c66145142c0dc7::t_e8dc68cd9d3889 33
+docs/wren/SIGNATURES.md
+  s_c66145142c0dc7::t_e8dc68cd9d3889 3786
+sdk/platform/renderer/dom/scrollbar-art.ts
+  s_c66145142c0dc7::t_ab19dbbc0b9e11 1-2,4,8
+docs/wren/declarations/gui/toolkit.wren
+  s_c66145142c0dc7::t_e8dc68cd9d3889 3630
+sdk/platform/renderer/dom/base-styles.ts
+  s_c66145142c0dc7::t_57c093df80dc90 717-719
+  s_c66145142c0dc7::t_9443f7f5819b52 55,685-688
+sdk/platform/renderer/skia-painter.ts
+  s_c66145142c0dc7::t_c98f5081d900ae 57,208,212,214,217,219,225,227,239-241,243-247,249-253,262-264
+  s_c66145142c0dc7::t_c62ef14ff433e9 123-126,209-211,255,1580-1584
+  s_c66145142c0dc7::t_78c89206094b16 238
+sdk/platform/renderer/dom/app-styles.ts
+  s_c66145142c0dc7::t_91c5e1228aa492 1,3-10
+  s_c66145142c0dc7::t_e124bf28eee0a9 16
+sdk/platform/renderer/dom/scrollbar-css.ts
+  s_c66145142c0dc7::t_ab19dbbc0b9e11 1-27,33-80,96
+  s_c66145142c0dc7::t_e124bf28eee0a9 28-32,81-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ded188e3d6d7c6d849fab120b9ca2a11a8572205",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1190,9 +1190,9 @@ test("glyph range hit testing identifies both halves of a painted glyph and excl
 
 test("styled ranges retain inherited numeric font weight and exact caret geometry", () => {
   const { fonts, text } = makeText();
-  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const make = kit.ParagraphBuilder.MakeFromFontCollection;
   const weights: number[] = [];
-  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+  kit.ParagraphBuilder.MakeFromFontCollection = (...args) => {
     const builder = make(...args);
     const push = builder.pushStyle.bind(builder);
     builder.pushStyle = (style) => {
@@ -1246,7 +1246,7 @@ test("styled ranges retain inherited numeric font weight and exact caret geometr
       }
     }
   } finally {
-    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    kit.ParagraphBuilder.MakeFromFontCollection = make;
     text.dispose();
     fonts.dispose();
   }
@@ -1254,9 +1254,9 @@ test("styled ranges retain inherited numeric font weight and exact caret geometr
 
 test("Skia range slants distinguish oblique, italic and an explicit normal reset", () => {
   const { fonts, text } = makeText();
-  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const make = kit.ParagraphBuilder.MakeFromFontCollection;
   const slants: unknown[] = [];
-  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+  kit.ParagraphBuilder.MakeFromFontCollection = (...args) => {
     const builder = make(...args),
       push = builder.pushStyle.bind(builder);
     builder.pushStyle = (style) => {
@@ -1289,7 +1289,7 @@ test("Skia range slants distinguish oblique, italic and an explicit normal reset
       }
     }
   } finally {
-    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    kit.ParagraphBuilder.MakeFromFontCollection = make;
     text.dispose();
     fonts.dispose();
   }

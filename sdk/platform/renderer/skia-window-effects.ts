@@ -160,14 +160,18 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     });
   };
   // The panel build (`staggerContents`) is not realized here yet: Skia plays
-  // the plain arrival and every control is drawn from the first frame.
+  // the plain arrival and every control is drawn from the first frame. Policy
+  // asks for the panel build even with hosts off (the DOM realizes it after
+  // its CSS fade-in), so an arrival here still requires the hosts.
   reveal: WindowEffectsHost["reveal"] = (ids, style = "fade") =>
-    this.#queue(ids, {
-      kind: "dissolve",
-      style: style === "interlace" ? INTERLACE_STYLE : FADE_STYLE,
-      duration: style === "interlace" ? 350 : 500,
-      reverse: true,
-    });
+    this.hostsEnabled()
+      ? this.#queue(ids, {
+          kind: "dissolve",
+          style: style === "interlace" ? INTERLACE_STYLE : FADE_STYLE,
+          duration: style === "interlace" ? 350 : 500,
+          reverse: true,
+        })
+      : Promise.resolve(false);
   morphResize: WindowEffectsHost["morphResize"] = async (id, apply) => {
     if (!this.#members([id]).length || this.#disposed) {
       apply();

@@ -1,0 +1,19 @@
+blog/2026-10-16-five-engines-leave-the-page.md
+  s_d1ade63152e0e3::t_598b3ec9b22630 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2bef5f69fee790d3df9f7493dd3128f41824f81e",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

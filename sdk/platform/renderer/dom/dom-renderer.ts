@@ -13,7 +13,7 @@ import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
-import { isBoldWeight } from "../../font-assets.ts";
+import { isBoldWeight, WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
 import {
   borderRadius,
@@ -61,6 +61,7 @@ import {
   TINT_BUTTON_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
   TOOLBAR_DEFAULTS,
+  WINDOW_FOREGROUND,
 } from "../widget-defaults.ts";
 
 import type {
@@ -4774,6 +4775,19 @@ function windowTitleLabelCommand(
   element.focus();
 }
 
+/** The type and ink every root on a mount target inherits when no widget
+ *  names its own: the same `WINDOW_TYPOGRAPHY` a Skia scene starts its
+ *  layout from and the `WINDOW_FOREGROUND` its painter seeds. Written on the
+ *  target so window bodies in shadow roots inherit it through their hosts. */
+function applyRootDefaults(target: HTMLElement): void {
+  const style = target.style;
+  style.fontFamily = domFontFamily(WINDOW_TYPOGRAPHY.family)!;
+  style.fontSize = `${WINDOW_TYPOGRAPHY.size}px`;
+  style.letterSpacing = `${WINDOW_TYPOGRAPHY.letterSpacing}em`;
+  style.color = color(WINDOW_FOREGROUND);
+  setFauxBoldFace(style, WINDOW_TYPOGRAPHY.family);
+}
+
 export class DomWidgetRenderer
   implements
     WidgetRenderer<EventRouteRoot | ModalHost, DomTree>,
@@ -4826,6 +4840,7 @@ export class DomWidgetRenderer
     validateWindowFrameSnapshotGeometry(admittedRoot);
     validateGridAutoFillSnapshot(admittedRoot);
     const nativeTarget = target instanceof ModalHost ? modalHostElement(target) : target;
+    applyRootDefaults(nativeTarget);
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
     nativeTarget.append(styleElement);

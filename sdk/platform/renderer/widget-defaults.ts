@@ -10,8 +10,9 @@ import type {
 } from "./types.ts";
 
 /** The colour text and icons inherit when no widget names one: the desktop's
- *  foreground at 90%. DOM sets it on the document (`html, body`); a raster
- *  renderer seeds its scene walk with it, so both start from the same ink. */
+ *  foreground at 90%. The DOM renderer writes it on each mount target; a
+ *  raster renderer seeds its scene walk with it, so both start from the same
+ *  ink. Its type twin is `WINDOW_TYPOGRAPHY` (`font-assets.ts`). */
 export const WINDOW_FOREGROUND = {
   token: "foreground",
   opacity: 0.9,

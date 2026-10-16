@@ -13,7 +13,6 @@ import {
   ICON_LAYOUT_DEFAULTS,
   MENU_CARET,
   MENU_CARET_TRAILING,
-  WINDOW_FOREGROUND,
 } from "../widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
@@ -117,17 +116,6 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  /* Default UI typeface for everything in the desktop chrome. Form
-     controls, buttons, etc. already declare 'VT323' explicitly; this
-     baseline catches any app content that doesn't set its own font
-     (e.g. Glyphs tile names, status bars) so apps don't fall through
-     to the browser default. Apps that want a different typeface (Notes
-     editor, Write's contenteditable, narrative #content paragraphs)
-     override locally. */
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / ${WINDOW_FOREGROUND.opacity});
   background: var(--bg-desktop, var(--bg-button));
   /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
      surface, and a stray double tap on a titlebar or icon must not scale the

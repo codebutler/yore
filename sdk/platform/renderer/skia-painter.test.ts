@@ -540,3 +540,52 @@ for (const pattern of ["dashed", "dotted"] as const) {
     }
   });
 }
+
+test("text no widget colours inherits the window foreground at 90%, as on the DOM", () => {
+  // DOM sets `html, body { color: fg / 0.9 }`; Skia once seeded its scene
+  // walk with the opaque foreground, so every tree row, label and icon that
+  // inherits its colour painted brighter than the DOM's.
+  const label = new Text("MMMM").style("inline").nowrap();
+  const scene = new RetainedScene(label.snapshot());
+  const layout = new SceneLayout();
+  const text = new SkiaText(kit, { ui: face });
+  const painter = new SkiaPainter(kit, text, palette);
+  const surface = kit.MakeSurface(240, 80)!;
+  try {
+    layout.flush(scene, {
+      typography: { family: "ui", size: 60, lineHeight: 1 },
+      measureText: (content, style, width) => text.measure(content, style, width),
+      metrics: {
+        viewportWidth: 240,
+        viewportHeight: 80,
+        containingWidth: 240,
+        containingHeight: 80,
+        fontSize: 60,
+        characterWidth: 30,
+        safeArea: { top: 0, left: 0, bottom: 0, right: 0 },
+      },
+    });
+    surface.getCanvas().clear(kit.WHITE);
+    painter.paint(surface.getCanvas(), scene, layout);
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 240,
+        height: 80,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      let darkest = 255;
+      for (let i = 0; i < pixels.length; i += 4) darkest = Math.min(darkest, pixels[i]);
+      // Black at 90% over white is 255 * 0.1.
+      expect(darkest).toBeGreaterThanOrEqual(24);
+      expect(darkest).toBeLessThanOrEqual(28);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    surface.dispose();
+  }
+});

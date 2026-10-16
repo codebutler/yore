@@ -37,6 +37,10 @@ export class SkiaIcons {
       rasterizeSvg?: (bytes: Uint8Array, signal: AbortSignal) => Promise<CanvasPixels>;
       makeSvg?: (bytes: Uint8Array) => SkiaSvgDocument;
     } = {},
+    /** Device pixels per canvas unit. Packed artwork snaps its edges to this
+     *  grid, as the DOM's icon canvases snap to `devicePixelRatio`; snapping
+     *  to whole canvas units instead leaves uneven strokes at 2x. */
+    private readonly rasterScale: () => number = () => 1,
   ) {}
   get resourceCount(): number {
     return this.#paths.size + this.#artwork.size;
@@ -173,7 +177,7 @@ export class SkiaIcons {
             canvas,
             rect,
             (source) => canvas.drawPath(this.#path(source), pathPaint),
-            1,
+            this.rasterScale(),
           );
         }
       } finally {

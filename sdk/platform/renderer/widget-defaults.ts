@@ -6,7 +6,16 @@ import type {
   PaintRecipe,
   PaintRefinementState,
   PaintState,
+  ThemeColor,
 } from "./types.ts";
+
+/** The colour text and icons inherit when no widget names one: the desktop's
+ *  foreground at 90%. DOM sets it on the document (`html, body`); a raster
+ *  renderer seeds its scene walk with it, so both start from the same ink. */
+export const WINDOW_FOREGROUND = {
+  token: "foreground",
+  opacity: 0.9,
+} as const satisfies ThemeColor;
 
 export const ICON_LAYOUT_DEFAULTS = {
   width: { unit: "em", value: 1 },

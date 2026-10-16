@@ -1,0 +1,30 @@
+{
+  "session": "reload-0ace9427e658-43356",
+  "mode": "fresh",
+  "candidateChannel": true,
+  "startupDiagnostics": true,
+  "reloadMethod": "location.reload",
+  "reloads": [],
+  "driver": "agent-browser 0.38.2",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.iso",
+    "bytes": 70582272,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "ok": true,
+      "worstHeartbeatMs": 290.7849999964237,
+      "workers": 2
+    }
+  ],
+  "errors": [],
+  "phase": "complete",
+  "installed": {
+    "bytes": 70582272,
+    "fetchNative": false,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d",
+    "version": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  }
+}

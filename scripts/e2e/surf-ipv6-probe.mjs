@@ -62,13 +62,8 @@ async function until(fn, timeout = 45000) {
   }
   throw Error("Timed out waiting for page or peer");
 }
-// The renderer's shadow tree is not addressable by agent-browser screenshot
-// selectors. Read the actual 2D canvas pixels through that same driver for
-// publishable content-only evidence; retain full desktop screenshots locally.
-function captureContent(name) {
-  const png = ev(reader, "geckoProbeEngine.canvas.toDataURL('image/png').split(',')[1]");
-  writeFileSync(join(output, name), Buffer.from(png, "base64"));
-}
+// The worker session paints into a transferred canvas, which the page cannot
+// read back, so the evidence is the desktop screenshot of each page.
 function click(selector) {
   const rect = doc(
     `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
@@ -167,7 +162,7 @@ try {
   report.raw = ev(
     reader,
     `(async()=>{
-    const socket=await(await import('/sdk/net/socket.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
+    const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
     return await new Promise((resolve,reject)=>{
       let text='';const timer=setTimeout(()=>{socket.close();reject(Error('HTTP timeout'))},10000);
       socket.onData=bytes=>text+=new TextDecoder().decode(bytes);
@@ -218,7 +213,6 @@ try {
       );
       check(`${kind}: font subresource loads`, true);
       cmd(reader, ["screenshot", join(output, `${kind}.png`)]);
-      captureContent(`${kind}-content.png`);
       click("#relative");
       await until(() =>
         doc("document.querySelector('#request')?.textContent==='Request: relative'"),
@@ -234,9 +228,16 @@ try {
         doc("location.href") === `${root}ipv6-probe/next.md?case=form`,
       );
     } catch (error) {
-      check(`${kind}: renders within deadline`, false, String(error));
+      let state = null;
+      try {
+        state = doc(
+          "({href:location.href,ready:document.readyState,request:document.querySelector('#request')?.textContent,fonts:Array.from(document.fonts).map(f=>f.family+':'+f.status)})",
+        );
+      } catch (stateError) {
+        state = String(stateError);
+      }
+      check(`${kind}: renders within deadline`, false, { error: String(error), state });
       cmd(reader, ["screenshot", join(output, `${kind}-failure.png`)]);
-      captureContent(`${kind}-failure-content.png`);
     }
   }
 } catch (error) {
@@ -244,6 +245,12 @@ try {
 } finally {
   try {
     writeFileSync(join(output, "console.txt"), cmd(reader, ["console"]));
+  } catch {}
+  try {
+    writeFileSync(
+      join(output, "sockets.json"),
+      ev(reader, "JSON.stringify(globalThis.geckoProbeSockets ?? [])"),
+    );
   } catch {}
   writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
   for (const target of new Set([publisher, reader])) {

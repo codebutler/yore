@@ -1,0 +1,107 @@
+{
+  "candidate": {
+    "version": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d",
+    "wrapper": "4b7af3b52006a6a63215e42a39eb58963a73c64d"
+  },
+  "control": {
+    "version": "a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21",
+    "wrapper": "f68ec26c5974d1043f3e1e8aad54382dfd6817d1",
+    "note": "the live image, run through the same harness on the same server"
+  },
+  "environment": {
+    "server": "python3 dev-server.py (production-shaped path)",
+    "host": "pc main 8053c1aaa + this branch's probe changes",
+    "driver": "agent-browser 0.38.2, headless Chromium",
+    "network": "mocknet; peer runs use real signaling and WebRTC between two profiles on one host (not cross-NAT)",
+    "engine": "worker engine session (#1793), default GPU path"
+  },
+  "runs": {
+    "ipv6 peers (YORE_PROBE_PEERS=1)": {
+      "candidate": {
+        "passed": 18,
+        "checks": 18,
+        "errors": []
+      },
+      "control": {
+        "passed": 18,
+        "checks": 18,
+        "errors": []
+      }
+    },
+    "socket errors and scopes": {
+      "candidate": {
+        "passed": 5,
+        "checks": 5,
+        "errors": []
+      },
+      "control": {
+        "passed": 5,
+        "checks": 5,
+        "errors": []
+      }
+    },
+    "pickers, uploads and fonts": {
+      "candidate": {
+        "passed": 33,
+        "checks": 33,
+        "errors": []
+      },
+      "control": {
+        "passed": 33,
+        "checks": 33,
+        "errors": []
+      }
+    },
+    "native scrollbars": {
+      "candidate": {
+        "passed": 14,
+        "checks": 14,
+        "errors": ["Error: Timed out waiting for scrollbar state"]
+      },
+      "control": {
+        "passed": 14,
+        "checks": 14,
+        "errors": ["Error: Timed out waiting for scrollbar state"]
+      },
+      "note": "both stop at the same probe step (Timed out waiting for scrollbar state) after identical passes"
+    },
+    "ipv6 self-loopback (single browser)": {
+      "candidate": {
+        "connections": 30,
+        "stalledAfterHeaders": 5
+      },
+      "control": {
+        "connections": 35,
+        "stalledAfterHeaders": 7
+      },
+      "note": "pc vnet defect reproduced without Gecko: https://github.com/codebutler/pc/issues/1799"
+    },
+    "upgrade from live + six reloads": {
+      "candidate": {
+        "rounds": 7,
+        "errors": [],
+        "installed": {
+          "bytes": 70582272,
+          "fetchNative": false,
+          "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d",
+          "version": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+        }
+      }
+    },
+    "fresh install": {
+      "candidate": {
+        "rounds": 1,
+        "errors": [],
+        "installed": {
+          "bytes": 70582272,
+          "fetchNative": false,
+          "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d",
+          "version": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+        }
+      }
+    }
+  },
+  "notRerun": {
+    "saves, repaint, lifecycle, stream-mode uploads": "these probes read engine internals (the save map, the Emscripten module, frame hooks) that now live in the session worker; not yet ported. The wrapper diff f68ec26..4b7af3b touches only socket/WasmFS code (wisp-net.js, wisp_*.h, getaddrinfo/if_nametoindex patches) and the tcpTransport/scopeIndex options."
+  }
+}

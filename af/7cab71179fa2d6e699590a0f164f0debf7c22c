@@ -1,0 +1,21 @@
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_4b46f3b2e76537::t_4d3108db4702d2 154
+sdk/platform/vendors/gecko-worker-host.ts
+  s_4b46f3b2e76537::t_26966500dbccfc 272-281,296,304,444
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af7cab71179fa2d6e699590a0f164f0debf7c22c",
+  "prompts": {},
+  "sessions": {
+    "s_4b46f3b2e76537": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9951002c-3f26-4485-9886-e0f2582d387d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

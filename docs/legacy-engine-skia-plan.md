@@ -351,7 +351,12 @@ OffscreenCanvas or CanvasKit — a body that measures as the desktop, and a
 GL that draws nothing for its never-presented driver scene). Verified on DOM,
 browser Skia and native Skia: galculator renders, takes clicks and keys,
 opens its menus and resizes into Scientific Mode; the native terminal runs
-commands. Gaps: guest cursor images; guest-to-desktop copy (a selection is read through a pipe the guest bridge does not provide).
+commands. Guest cursors now show on every renderer and host (the toolkit's
+cursor value; the native desktop realizes it through SDL), and text copy and
+paste between guest apps and the desktop works both ways over virtio-wl pipes
+(codebutler/nix-wasm#249), crossing only while a Linux window is active.
+Verified with gnome-calculator on DOM (paste in, Copy out), with the cursor
+on DOM, browser Skia and native. Gaps: the clipboard carries text only.
 
 Gecko (Surf's browser engine) now runs as an engine session too
 (`sdk/lib/gecko/session.ts`): the gecko.js embedding wrapper runs in its own
@@ -384,14 +389,17 @@ process idles at about 4% of one core with a page open. Bringing it up fixed
 a Skia renderer bug: a press a text editor, rich text, scrollbar or vector
 canvas consumed kept its pointer lifetime after release, so the window's
 next `capturePointer` crashed the desktop (`window-policy-skia.test.ts`).
-Gaps: software rendering scrolls a heavy page (240 gradient-and-shadow
-paragraphs and a 480-cell table, 20 wheel steps a second) at about 12
-changed frames a second on DOM and on browser Skia, where the page-hosted
-GPU WebRender path presented about 33 a second for the same input (both
-measured headless on SwiftShader, so absolute numbers on real hardware
-differ; the paint rate, 33 or 48 a second, did not move it, so the limit is
-the engine's main-thread scroll, not the transport); it renders at 1× (the
-GPU path did too); the manual disc-candidate probes in
+GPU WebRender is back wherever the canvas can carry it: on DOM the
+worker's placeholder-linked OffscreenCanvas goes on to the render pthread
+(WebGL 2, implicit present); on browser Skia the render pthread exports
+each presented frame as an `ImageBitmap` over a per-pthread port
+(`gecko-pthread.ts`, one in flight), and `<select>` popups draw on an
+overlay layer. A heavy page (240 gradient-and-shadow paragraphs and a
+480-cell table, 20 wheel steps a second) scrolls at 18.5 changed frames a
+second on the GPU against 12.1 in software on browser Skia (headless,
+SwiftShader). `localStorage["yore.gecko.software"]="1"` forces software.
+Gaps: native Gecko renders in software (its WebGL 2 binding covers the core
+subset only); it renders at 1×; the manual disc-candidate probes in
 `scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
 `gecko-probe-setup.mjs` and need porting to the worker before the next
 candidate is validated; IME composition is not carried (as before).
@@ -997,10 +1005,11 @@ pixel-pack buffers and `invalidateFramebuffer`. So:
 Outcome (2026-10-16): the GPU-off probe booted in a Bun worker in about a
 second and rendered a page correctly, so software mode became the session's
 renderer on every host and the WebGL 2 bridge was not needed. Keys needed no
-fork entry point (see the implementation checkpoint above). GPU WebRender for
-compositing hosts remains a possible follow-up: it needs the render pthread
-to publish its frames (a firefox-wasm change to `gl-present.js`), not a
-native WebGL 2 binding.
+fork entry point (see the implementation checkpoint above). GPU WebRender
+then returned on DOM and browser Skia without a firefox-wasm change: the
+render pthread's frames are published from pc's pthread bootstrap, which
+snapshots the WebGL 2 canvas when the wrapper reports a present. Native GPU
+still needs the WebGL 2 binding to grow to what WebRender calls at run time.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

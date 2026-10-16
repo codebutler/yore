@@ -276,17 +276,79 @@ with it.
 
 ![galculator in Scientific Mode on the native desktop, showing 27 after clicking 7 + 2 = and typing *3 Enter](assets/2026-10-16-five-engines-leave-the-page/galculator-native.jpg)
 
+**Cursors and the clipboard.** Two Linux gaps were left after the move.
+Greenfield shows a guest's cursor by drawing it into a canvas and setting
+`document.body.style.cursor` to that canvas's `toDataURL()`. In the worker,
+the stand-in canvas now hands out a token as its "data URL", and the stand-in
+body's style reads the token back as pixels plus a hotspot. That value crosses
+to the shell, which puts it on the surface's canvas as a toolkit
+`cursorImage`. The native desktop had never shown any cursor but the arrow,
+so it now realizes the toolkit's cursor value through SDL: named cursors as
+system cursors, pictures as colour cursors. Browser Skia read the cursor only
+on pointer events, but a guest changes its cursor *after* the motion that
+caused it, so the I-beam showed up one move late. It now re-reads after
+every presented frame.
+
+The clipboard had never worked, which I first misreported as a regression.
+Greenfield moves a selection through pipes: to read a guest's copy it calls
+`mkfifo()`, hands the write end to the guest in `wl_data_source.send` and
+reads the other end. Our guest bridge threw `mkfifo unsupported`. The guest
+kernel's virtio_wl driver already handled pipes; only the JavaScript device
+model (in nix-wasm) didn't. It now carries them both ways. A guest pipe passed
+in `wl_data_offer.receive` crosses as `{ pipe }`, and the host writes the
+paste into it and hangs it up. A host pipe handed to the guest gets a vfd id
+with a bit of its own (`HOST | PIPE | n`), so the guest's writes come back as
+pipe data instead of being parsed as Wayland messages.
+
+Review caught two problems in that first version. A guest pipe's id is the
+guest's own and is reused once the pipe closes, so a paste written late could
+land in whatever vfd took the id next, including a Wayland connection. The
+host now writes only into pipes it has seen open, and it drops anything still
+queued when one closes. Second, Greenfield reads the clipboard at start-up and
+accepts a selection from any client, focused or not. So the desktop answers
+only while a Linux window is the active window.
+
+![gnome-calculator on the DOM desktop with 7*6 pasted from the desktop clipboard into its entry](assets/2026-10-16-five-engines-leave-the-page/linux-paste-dom.jpg)
+
+## Gecko: software first, then the GPU where it fits
+
+Gecko (Surf's browser engine) was the last engine on a page. Its package is an
+Emscripten pthread build with 20 threads whose WebRender uses a broad slice
+of WebGL 2. The plan's bounded first step was to boot the glue in a Bun
+worker with the GPU off. That worked in about a second, so software mode
+(RenderDocument plus a blit into the transferred canvas) became the session's
+renderer everywhere, and the page-hosted adapter was deleted.
+
+Software was slower. A heavy test page (240 gradient-and-shadow paragraphs
+and a 480-cell table, scrolled 20 wheel steps a second) changed about 12
+frames a second, where the old GPU path managed about 33. So the GPU came back
+wherever the canvas can carry it.
+
+- **DOM.** The worker gets an OffscreenCanvas linked to a placeholder.
+  Emscripten's `pthread_create` transfers it again to the render thread, which
+  draws with WebGL 2 and presents implicitly. The worker-side stand-in had to
+  look enough like an `HTMLCanvasElement` for that transfer
+  (`transferControlToOffscreen`, a parent to wrap it in, a second canvas for
+  the `<select>` popup overlay). The first GPU run put every click at (0, 0),
+  because the transferred surface reports width 0 and input was scaled by it.
+- **Browser Skia.** Nothing shows a placeholder there; frames must be handed
+  over. The render pthread now exports its own: its WebGL context is created
+  with `preserveDrawingBuffer`, and on each present
+  (`geckoOnPresent`, which the wrapper already posts) it snapshots the canvas
+  with `createImageBitmap` and sends it over a per-pthread port, one in
+  flight. Measured on the heavy page (headless, SwiftShader): **18.5 changed
+  frames a second on the GPU against 12.1 in software.**
+- **Native** stays in software for now: its WebGL 2 binding covers the core
+  subset Tux Racer needs, not WebRender's.
+
 ## What is still open
 
-**Gecko** (Surf's browser) is still on a browser document. Its package is an
-Emscripten pthread build whose WebRender uses far more of WebGL 2 (3D
-textures, uniform blocks, fences, multisample renderbuffers) than the subset
-added here. Smaller gaps:
-
+- **Native Gecko on the GPU** needs the native WebGL 2 binding to grow from the
+  core subset towards what WebRender actually calls.
 - DOOM netplay over the worker socket bridge isn't re-verified.
-- Linux guest cursor images aren't shown. Copying between a guest app and
-  the desktop never worked: Greenfield reads a selection through a pipe the
-  guest's virtio_wl bridge does not carry.
+- The Linux clipboard carries text only (no images or other MIME types).
+- The guest pipe work lives on codebutler/nix-wasm#249. pc vendors it from
+  that branch until it merges.
 
 ## Lessons
 
@@ -305,6 +367,12 @@ added here. Smaller gaps:
 - **Generated test inputs are code too.** A hand-written SWF, a shell loop
   and a key press with the wrong native code each produced an error that looked
   like a bug in the product.
+- **"It never worked" and "it regressed" need different evidence.** The
+  clipboard looked like something the worker move broke. One look at
+  `mkfifo` showed it had thrown since the bridge was written.
+- **An id the other side allocates is not yours to keep.** Anything you hold
+  across an asynchronous boundary (a vfd, a pipe, a handle) has to be
+  invalidated by the owner's close, not by your own sense of being done.
 - **A stand-in that answers wrong is worse than one that is missing.** A
   missing global fails at boot with its name. A root element that measures 0
   produces negative menus three layers away.

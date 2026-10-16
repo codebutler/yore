@@ -1,0 +1,23 @@
+sdk/platform/renderer/paint-transform.ts
+  s_ac29daa494f9df::t_8468bc03f42176 61-72
+sdk/platform/renderer/scene-layout.ts
+  s_ac29daa494f9df::t_3bfbe6e860a9f0 325,396-397
+sdk/platform/renderer/skia-renderer.ts
+  s_ac29daa494f9df::t_42635e116f9ed2 30,1384-1385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1fba926855acbf9f845721182431636e08fcf01",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

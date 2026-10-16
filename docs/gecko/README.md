@@ -87,6 +87,21 @@ navigation.
 
 ## Live channel
 
+[Promotion run 38950426077](https://github.com/codebutler/pc/actions/runs/38950426077)
+published the [scoped IPv6 candidate](#scoped-ipv6-candidate-4b7af3b) on
+2026-10-16 UTC. The live ISO is
+`a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d`
+(70,582,272 bytes), with wrapper `4b7af3b52006a6a63215e42a39eb58963a73c64d`
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`. After promotion,
+a [fresh installation](./candidate-4b7af3b-live-fresh.json) and an
+[upgrade from `a00c548` plus six reloads](./candidate-4b7af3b-live-upgrade.json)
+went through the real live channel with native fetch and no manifest override,
+and both retained the exact promoted hash. The previous image stays available
+for rollback at
+`history/a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21.json`.
+
+The paragraphs below describe earlier live images and are kept as history.
+
 [Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)
 published the combined native-save and YoreUI scrollbar disc on 2026-10-06 UTC.
 The live ISO is

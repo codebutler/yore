@@ -6,6 +6,7 @@
 // on every renderer and host; the Retro app is its user.
 import type { Canvas } from "../gui/toolkit.ts";
 import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../gui/canvas-surface.ts";
+import { environmentOf } from "../gui/environment.ts";
 import { createPcmStream, postCanvasToWorker } from "./engine-worker.ts";
 import { ensureVfsDir, readVfsTree } from "./wasm-fs.ts";
 import * as vfs from "../system/files.ts";
@@ -156,7 +157,14 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
   const box = canvas.measureLayout();
   const width = Math.max(256, Math.round(box.width));
   const height = Math.max(224, Math.round(box.height));
-  const transfer = transferCanvasToWorker(canvas, width, height, { context: "webgl" });
+  // Drawn at the display's density.
+  const scale = environmentOf(canvas).services.geometry.read().scale || 1;
+  const transfer = transferCanvasToWorker(
+    canvas,
+    Math.round(width * scale),
+    Math.round(height * scale),
+    { context: "webgl" },
+  );
   const worker = new Worker(new URL("./retro/internal/retro-worker.ts", import.meta.url), {
     type: "module",
   });
@@ -302,6 +310,7 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
       {
         type: "boot",
         base,
+        scale,
         displayPaced: transfer.displayPaced,
         records,
         js: core.js,

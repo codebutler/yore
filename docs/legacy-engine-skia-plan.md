@@ -308,8 +308,9 @@ Native gained what it was missing: a WebGL2 core subset (an ES 3.0 ANGLE
 context, core vertex arrays, GLSL ES 3.00) chosen per surface at transfer
 time, and a CanvasKit OffscreenCanvas/Image runtime with conic gradients and
 text alignment. Verified on DOM, browser Skia and native Skia: the course, the
-HUD, keyboard steering and audible sound. Per-sound volume is not carried
-(the media transport has none; the game uses full volume throughout).
+HUD, keyboard steering and audible sound. Per-sound volume (Howler's fades
+at the end of a race) rides the media transport's `volume`, which the browser
+realizes with a gain node and native by scaling decoded samples.
 
 Retro now runs EmulatorJS's prebuilt libretro cores (the RetroArch Emscripten
 builds, unpacked by EmulatorJS's own 7z extractor) without EmulatorJS's page
@@ -350,7 +351,7 @@ OffscreenCanvas or CanvasKit — a body that measures as the desktop, and a
 GL that draws nothing for its never-presented driver scene). Verified on DOM,
 browser Skia and native Skia: galculator renders, takes clicks and keys,
 opens its menus and resizes into Scientific Mode; the native terminal runs
-commands. Gaps: guest cursor images, Greenfield's browser-clipboard sync.
+commands. Gaps: guest cursor images; guest-to-desktop copy (a selection is read through a pipe the guest bridge does not provide).
 
 This checkpoint is still short of the completion criteria below.
 Gecko retains its browser document integration and does not have Skia

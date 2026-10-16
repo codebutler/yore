@@ -275,12 +275,11 @@ textures, uniform blocks, fences, multisample renderbuffers) than the subset
 added here. Smaller gaps:
 
 - DOOM netplay over the worker socket bridge isn't re-verified.
-- Tux's per-sound volume isn't carried: the desktop's media transport has
-  none, and the game plays everything at full volume.
 - Retro unpacks its 7z core on every load.
 - Retro renders at 1× on a 2× display; pixel art hides it, but it's there.
-- Linux guest cursor images aren't shown, and Greenfield's browser-clipboard
-  sync doesn't run in a worker.
+- Linux guest cursor images aren't shown. Copying between a guest app and
+  the desktop never worked: Greenfield reads a selection through a pipe the
+  guest's virtio_wl bridge does not carry.
 
 ## Lessons
 

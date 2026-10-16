@@ -30,6 +30,7 @@ test("source replacement ignores stale events and late play; session awaits ever
         p.paused++;
       },
       seek() {},
+      setVolume() {},
       dispose() {
         p.closed++;
         return p.close.promise;
@@ -78,7 +79,15 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   const emissions: Parameters<AudioMediaFactory>[1][] = [];
   const unbind = bindAudioMedia((_source, emit) => {
     emissions.push(emit);
-    return { currentTime: 0, duration: 0, async play() {}, pause() {}, seek() {}, dispose() {} };
+    return {
+      currentTime: 0,
+      duration: 0,
+      async play() {},
+      pause() {},
+      seek() {},
+      setVolume() {},
+      dispose() {},
+    };
   });
   const media = createAudioMedia();
   try {
@@ -103,6 +112,7 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     async play() {},
     pause() {},
     seek() {},
+    setVolume() {},
     dispose() {
       releases++;
       throw undefined;
@@ -119,6 +129,42 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure.errors.map((e: AggregateError) => e.errors)).toEqual([[undefined], [undefined]]);
   } finally {
+    unbind();
+  }
+});
+
+test("volume reaches the current source and carries over to the next", async () => {
+  const volumes: [string, number][] = [];
+  const unbind = bindAudioMedia((source) => ({
+    currentTime: 0,
+    duration: 0,
+    async play() {},
+    pause() {},
+    seek() {},
+    setVolume(volume) {
+      volumes.push([source, volume]);
+    },
+    dispose() {},
+  }));
+  const media = createAudioMedia();
+  try {
+    media.source("a");
+    media.volume = 0.25;
+    media.volume = 4;
+    media.source("b");
+    expect(volumes).toEqual([
+      ["a", 0.25],
+      ["a", 1],
+    ]);
+    media.volume = 0.5;
+    media.source("c");
+    expect(volumes.slice(2)).toEqual([
+      ["b", 0.5],
+      ["c", 0.5],
+    ]);
+    expect(() => (media.volume = Number.NaN)).toThrow(RangeError);
+  } finally {
+    await media.dispose();
     unbind();
   }
 });

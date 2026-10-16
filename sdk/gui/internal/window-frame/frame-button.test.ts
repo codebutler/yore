@@ -45,15 +45,24 @@ test("WinButton preserves each semantic window-control state", () => {
   }
 });
 
-test("paper close control uses typed accent mixing", () => {
+test("paper close control is a tint of the paper's accent in each colour scheme", () => {
   expect(new WinButton("close", 8, true).snapshot().state.paint).toMatchObject({
     border: { color: { token: "accent", opacity: 0.75 } },
     background: {
-      mix: [
-        { token: "accent", opacity: 1 },
-        { rgb: [255, 255, 255], opacity: 1 },
-      ],
-      ratio: 0.18,
+      light: {
+        mix: [
+          { token: "accent", opacity: 1 },
+          { rgb: [255, 255, 255], opacity: 1 },
+        ],
+        ratio: 0.18,
+      },
+      dark: {
+        mix: [
+          { token: "accent", opacity: 1 },
+          { rgb: [0, 0, 0], opacity: 1 },
+        ],
+        ratio: 0.28,
+      },
     },
   });
 });

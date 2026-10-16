@@ -34,6 +34,7 @@ import type {
 } from "./skia-api.ts";
 import {
   FRAME_CONTROL_PATHS,
+  FRAME_PAPER,
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
@@ -1649,7 +1650,9 @@ export class SkiaPainter {
                 node.kind === "window-close"
                   ? item.frameUnsaved
                     ? FRAME_UNSAVED_CLOSE.mark
-                    : { token: "foreground", opacity: 1 }
+                    : item.framePaper
+                      ? FRAME_PAPER.closeMark
+                      : { token: "foreground", opacity: 1 }
                   : { token: "inherit" },
                 foreground,
               ),

@@ -1,19 +1,16 @@
 import { calculatedLength } from "../widgets/widget.ts";
 import {
-  accentColor,
   buttonColor,
   foregroundColor,
-  mixPaint,
   colorPaint,
   percent,
   px,
-  rgbColor,
   transparentColor,
   viewportHeight,
   viewportWidth,
-  type RepeatingGradientStop,
   type Widget,
 } from "../widgets/widget.ts";
+import { FRAME_PAPER, FRAME_TITLEBAR } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
 import { WinButton } from "./frame-button.ts";
 import {
@@ -147,17 +144,6 @@ export function buildWindowChrome(options: WindowFrameOptions): WindowChrome {
   };
 }
 
-/** The titlebar's pin-stripes: 1px of nothing, then 1px of accent, running
- * up from the bottom of the bar's padding box (above its bottom rule), so the
- * row just above the rule is clear. Every renderer draws them from these
- * stops and that origin. */
-export const TITLEBAR_STRIPES: readonly RepeatingGradientStop[] = [
-  { color: transparentColor(), position: px(0) },
-  { color: transparentColor(), position: px(1) },
-  { color: accentColor(0.25), position: px(1) },
-  { color: accentColor(0.25), position: px(2) },
-];
-
 function buildTitlebar(
   options: WindowFrameOptions,
   isPaper: boolean,
@@ -165,16 +151,19 @@ function buildTitlebar(
 ): WindowTitleBar {
   const height = windowTitlebarHeight(options);
   const touchDialog = !!options.mobile && !!options.dialog && options.dialog !== "floating";
-  const bar = new WindowTitleBar({ drag: !options.noActivate })
+  const bar = new WindowTitleBar({ drag: !options.noActivate });
+  widgetKernel(bar).paint({
+    borderBottom: FRAME_TITLEBAR.rule,
+    repeatingLinearGradient: FRAME_TITLEBAR.stripes,
+  });
+  bar
     .flexRow()
     .justify(isPaper ? "start" : "center")
     .relative()
     .boxBorder()
     .flexNone()
     .h(height)
-    .padX(touchDialog ? 8 : isPaper ? 4 : 6)
-    .borderBottom(accentColor(0.55))
-    .repeatingLinearGradient(0, TITLEBAR_STRIPES);
+    .padX(touchDialog ? 8 : isPaper ? 4 : 6);
   const buttonSize = compact ? 8 : 11;
   const buttonTop = (height - buttonSize) / 2;
   const gap = compact ? 10 : 14;
@@ -201,13 +190,13 @@ function buildTitlebar(
       .padX(isPaper ? 6 : 10)
       .h(compact ? 12 : 18)
       .lineHeight(compact ? "12px" : "18px")
-      .foreground(isPaper ? accentColor() : foregroundColor(0.75)),
+      .foreground(foregroundColor(0.75)),
   )
-    .paint({
-      background: isPaper
-        ? mixPaint(accentColor(), 0.22, rgbColor(255, 255, 255))
-        : colorPaint(buttonColor()),
-    })
+    .paint(
+      isPaper
+        ? { background: FRAME_PAPER.title, foreground: FRAME_PAPER.titleText }
+        : { background: colorPaint(buttonColor()) },
+    )
     .maxW(
       isPaper
         ? calculatedLength(percent(100), "subtract", px(32))

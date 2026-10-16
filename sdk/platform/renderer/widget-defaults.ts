@@ -599,6 +599,27 @@ const FIELD_RING = {
   offset: -1,
 } as const;
 
+/** Phone mode (the browser shell's mobile layout): text fields and buttons
+ *  sized for a fingertip. The DOM applies them under its mobile document
+ *  marker; the Skia desktops have no phone mode. */
+export const MOBILE_CONTROL_DEFAULTS = {
+  field: {
+    layout: {
+      padding: { top: 10, right: 12, bottom: 10, left: 12 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: { typography: { size: 18 } },
+  },
+  textArea: { layout: { minHeight: { unit: "px", value: 88 } }, paint: {} },
+  button: {
+    layout: {
+      padding: { top: 10, right: 18, bottom: 10, left: 18 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: { typography: { size: 16, lineHeight: 1 } },
+  },
+} as const satisfies Record<string, { layout: LayoutState; paint: PaintState }>;
+
 /** An empty text field's hint (its placeholder). */
 export const FIELD_PLACEHOLDER = {
   token: "foreground",

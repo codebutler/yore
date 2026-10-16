@@ -15,6 +15,7 @@ import type { LayoutState, PaintRecipe, PaintRefinementState, PaintState } from 
 import {
   BARE_FIELD_DEFAULTS,
   FIELD_PLACEHOLDER,
+  MOBILE_CONTROL_DEFAULTS,
   FILE_DROP_ACTIVE,
   RECIPE_DEFAULTS,
   TEXT_AREA_DEFAULTS,
@@ -168,6 +169,24 @@ export function fileDropActiveCss(): string {
  *  specificity: any recipe or inline value wins. */
 export const NATIVE_CONTROL_RESET_CSS =
   ":where(button, input, textarea, select) { font:inherit; letter-spacing:inherit; color:inherit; }";
+
+/** Phone mode's touch sizes (`MOBILE_CONTROL_DEFAULTS`) under the mobile
+ *  document marker. They outrank recipe defaults, not authored values. */
+export function mobileControlsCss(): string {
+  const rules = (selector: string, value: { layout: LayoutState; paint: PaintState }) =>
+    cssRule(selector, [...layoutDeclarations(value.layout), ...paintDeclarations(value.paint)]);
+  const { field, textArea, button } = MOBILE_CONTROL_DEFAULTS;
+  return [
+    rules(
+      `html.mobile :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select)`,
+      field,
+    ),
+    rules("html.mobile textarea", textArea),
+    rules("html.mobile button", button),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 
 /** An empty text field's hint, in `FIELD_PLACEHOLDER`. */
 export function placeholderCss(): string {

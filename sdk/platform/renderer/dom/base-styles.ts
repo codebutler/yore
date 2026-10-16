@@ -40,6 +40,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 import { absolutizeUrls } from "./css-import.ts";
 import { FRAME_INACTIVE_OPACITY } from "../frame-defaults.ts";
 import { NATIVE_CONTROLS_CSS } from "./native-controls-css.ts";
+import { mobileControlsCss } from "./recipe-css.ts";
 import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 
 // Base URL every relative url() in the embedded text below resolves
@@ -203,38 +204,7 @@ ${NATIVE_CONTROLS_CSS}
   .yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-dark); }
 }
 
-/* ── Mobile defaults ─────────────────────────────────────────────────
-   Inputs/textareas/buttons are sized for a fingertip by default — the
-   buddies sign-on input + button were the reference. Apps that want
-   the desktop compact look on mobile can still override per-scope, but
-   most should just inherit these. */
-html.mobile input[type="text"],
-html.mobile input[type="password"],
-html.mobile input[type="email"],
-html.mobile input[type="search"],
-html.mobile input[type="number"],
-html.mobile input[type="tel"],
-html.mobile input[type="url"],
-html.mobile input[type="date"],
-html.mobile input[type="time"],
-html.mobile input[type="datetime-local"],
-html.mobile input[type="month"],
-html.mobile input[type="week"],
-html.mobile textarea,
-html.mobile select {
-  font-size: 18px;
-  padding: 10px 12px;
-  min-height: 44px;
-}
-html.mobile textarea {
-  min-height: 88px;
-}
-html.mobile button {
-  font-size: 16px;
-  padding: 10px 18px;
-  min-height: 44px;
-  line-height: 1;
-}
+${mobileControlsCss()}
 
 /* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are

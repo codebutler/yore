@@ -25,8 +25,6 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   const players = new Set<{
     close(): void;
     handle: number;
-    /** The player's own level; the stream's gain is the master gain times it. */
-    volume: number;
     rate: number;
     channels: number;
     history: AudioHistory;
@@ -70,14 +68,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     alive();
     if (players.size >= 64) throw new Error("Native audio stream capacity exceeded");
     let closed = false;
-    const owner = {
-      handle: 0,
-      volume: 1,
-      rate: 0,
-      channels: 0,
-      history: new AudioHistory(),
-      close,
-    };
+    const owner = { handle: 0, rate: 0, channels: 0, history: new AudioHistory(), close };
     players.add(owner);
     function close() {
       if (closed) return;
@@ -94,15 +85,6 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       queuedFrames: () => (owner.handle ? driver.queued(owner.handle) / (4 * owner.channels) : 0),
       flush: () => {
         if (owner.handle) driver.flush(owner.handle);
-      },
-      /** This player's level, 0 to 1, under the master gain. */
-      setVolume(value: number) {
-        alive();
-        if (!Number.isFinite(value) || value < 0 || value > 1)
-          throw new RangeError("Invalid volume");
-        if (owner.handle) driver.gain(owner.handle, gain * value);
-        owner.volume = value;
-        analysis.invalidate();
       },
       play(rate: number, channels: Float32Array<ArrayBuffer>[]) {
         alive();
@@ -130,7 +112,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         if (!owner.handle) {
           const handle = driver.open(rate, channels.length);
           try {
-            driver.gain(handle, gain * owner.volume);
+            driver.gain(handle, gain);
           } catch (error) {
             failAfterCleanup(error, () => driver.close(handle));
           }
@@ -220,7 +202,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       for (const player of players)
         if (player.handle) {
           try {
-            driver.gain(player.handle, value * player.volume);
+            driver.gain(player.handle, value);
           } catch (error) {
             failures.push(error);
           }

@@ -64,24 +64,6 @@ test("native PCM owns independent streams, interleaves exact spans, changes queu
   expect(() => b.play(48000, [new Float32Array([1])])).toThrow("disposed");
 });
 
-test("a player's own volume scales its stream under the master gain, before and after it opens", () => {
-  const { host, streams } = fixture();
-  host.setGain(0.5);
-  const quiet = host.createPlayer(),
-    full = host.createPlayer();
-  quiet.setVolume(0.4);
-  quiet.play(48000, [new Float32Array([0.1])]);
-  full.play(48000, [new Float32Array([0.1])]);
-  expect([...streams.values()].map((s) => s.gain)).toEqual([0.2, 0.5]);
-  quiet.setVolume(0);
-  host.setGain(1);
-  expect([...streams.values()].map((s) => s.gain)).toEqual([0, 1]);
-  expect(() => full.setVolume(1.5)).toThrow("volume");
-  quiet.close();
-  full.close();
-  host.dispose();
-});
-
 test("PCM bounds, malformed samples and queued format changes fail explicitly without additional native allocation", () => {
   const { host, streams } = fixture();
   const p = host.createPlayer();

@@ -1,181 +1,291 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { provideEngineBusyNotice, engineOwner, type EngineBusyNotice } from "../engine-services.ts";
+import type { RenderCommand, RenderResult } from "../../../platform/renderer/types.ts";
+import {
+  provideEngineSession,
+  type EngineSession,
+  type EngineSessionEvents,
+  type EngineSessionStage,
+} from "../engine-sessions.ts";
+import type { EngineSurfaceLoad } from "../../../platform/renderer/engine-surface-contract.ts";
+import { admitSkiaSnapshots } from "../../../platform/renderer/skia-capability-admission.ts";
 import { EngineSurface } from "./engine-surface.ts";
+import { Canvas } from "./canvas.ts";
 import { Window } from "./window.ts";
 
-test("EngineSurface keeps injection identity and lifecycle behind closed commands", () => {
-  const renderer = new RecordingRenderer();
-  const surface = new EngineSurface("gecko").park();
-  surface.mount(renderer, "surf");
-
-  expect(surface.snapshot()).toMatchObject({
-    kind: "engine-surface",
-    state: { content: { engineSurface: { kind: "gecko", parked: true } } },
-  });
-
-  surface.unpark().load({ url: "yore://alice/", pubkey: "abcd" }).reload().back().forward();
-  expect(renderer.commands).toEqual([
-    {
-      type: "engine-surface",
-      id: surface.id,
-      action: { type: "load", options: { url: "yore://alice/", pubkey: "abcd" } },
-    },
-    { type: "engine-surface", id: surface.id, action: { type: "reload" } },
-    { type: "engine-surface", id: surface.id, action: { type: "back" } },
-    { type: "engine-surface", id: surface.id, action: { type: "forward" } },
-  ]);
-});
-
-test("EngineSurface reports only value-shaped browser chrome events", () => {
-  const renderer = new RecordingRenderer();
-  const surface = new EngineSurface("gecko");
-  const calls: unknown[] = [];
-  surface
-    .onStatus((message) => calls.push(["status", message]))
-    .onLocation(({ location, change }) => calls.push(["location", location, change]))
-    .onTitle((title) => calls.push(["title", title]))
-    .onNewWindow((url) => calls.push(["window", url]));
-  surface.mount(renderer, "surf");
-
-  renderer.emit({ type: "engine-surface-status", id: surface.id, message: "Done" });
-  renderer.emit({
-    type: "engine-surface-location",
-    id: surface.id,
-    location: { kind: "http", url: "https://example.com/" },
-    change: "navigate",
-  });
-  renderer.emit({ type: "engine-surface-title", id: surface.id, title: "Example" });
-  renderer.emit({
-    type: "engine-surface-new-window",
-    id: surface.id,
-    url: "https://example.com/new",
-  });
-
-  expect(calls).toEqual([
-    ["status", "Done"],
-    ["location", { kind: "http", url: "https://example.com/" }, "navigate"],
-    ["title", "Example"],
-    ["window", "https://example.com/new"],
-  ]);
-});
-
-test("EngineSurface's engine can change until it is realized, no implicit default", () => {
-  const surface = new EngineSurface();
-  expect(surface.getEngine()).toBe("");
-  surface.engine("classicube");
-  expect(surface.getEngine()).toBe("classicube");
-  expect(surface.snapshot()).toMatchObject({
-    state: { content: { engineSurface: { kind: "classicube", parked: false } } },
-  });
-});
-
-test("the composition root resolves only a live surface's semantic owner", () => {
-  const surface = new EngineSurface("test-engine");
-  const window = new Window().child(surface);
-  expect(engineOwner(surface.id)).toBe(window);
-  surface.dispose();
-  expect(engineOwner(surface.id)).toBeNull();
-});
-
-test("boot status composes its overlay only after receiving text", () => {
-  const renderer = new RecordingRenderer();
-  const surface = new EngineSurface("test-engine");
-  surface.mount(renderer, "test");
-  expect(surface.childNodes).toHaveLength(0);
-  for (const message of [null, ""]) {
-    renderer.emit({ type: "engine-surface-overlay", id: surface.id, message });
-    expect(surface.childNodes).toHaveLength(0);
+/** A renderer that answers every layout measurement with a 320×200 box. */
+class MeasuringRenderer extends RecordingRenderer {
+  override command(tree: Parameters<RecordingRenderer["command"]>[0], command: RenderCommand) {
+    if (command.type === "measure-layout") {
+      this.commands.push(command);
+      return {
+        type: "rect",
+        rect: { left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 },
+      } satisfies RenderResult;
+    }
+    return super.command(tree, command);
   }
-  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Starting…" });
-  expect(surface.childNodes).toHaveLength(1);
-  expect(JSON.stringify(surface.snapshot())).toContain("Starting…");
-  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: null });
-  expect(JSON.stringify(surface.snapshot())).not.toContain("Starting…");
-  renderer.emit({ type: "engine-surface-overlay", id: surface.id, message: "Retrying…" });
-  expect(surface.childNodes).toHaveLength(1);
-  expect(JSON.stringify(surface.snapshot())).toContain("Retrying…");
-  surface.dispose();
-});
+}
 
-test("a busy engine reports onBusy and has the desktop tell the user, until the surface goes", () => {
-  const notices: EngineBusyNotice[] = [];
-  provideEngineBusyNotice((notice) => notices.push(notice));
-  try {
-    const renderer = new RecordingRenderer();
-    const busy: unknown[] = [];
-    const surface = new EngineSurface("doom").onBusy((sample) => busy.push(sample));
-    surface.mount(renderer, "doom");
-    renderer.emit({
-      type: "engine-surface-busy",
-      id: surface.id,
-      engine: "DOOM",
-      holder: "ClassiCube",
-    });
-    expect(busy).toEqual([{ engine: "DOOM", holder: "ClassiCube" }]);
-    expect(notices.map(({ engine, holder }) => ({ engine, holder }))).toEqual([
-      { engine: "DOOM", holder: "ClassiCube" },
-    ]);
-    expect(notices[0]!.signal.aborted).toBe(false);
-    surface.dispose();
-    expect(notices[0]!.signal.aborted).toBe(true);
-  } finally {
-    provideEngineBusyNotice(null);
-  }
-});
+const settle = async () => {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+};
 
-test("A session-backed engine composes a Canvas and never asks the renderer for a capability", async () => {
-  const { provideEngineSession } = await import("../engine-sessions.ts");
-  const { Canvas } = await import("./canvas.ts");
-  const { admitSkiaSnapshots } =
-    await import("../../../platform/renderer/skia-capability-admission.ts");
-  const started: { canvas: unknown; url: string }[] = [];
-  let disposed = 0;
-  let finish!: () => void;
-  const stop = provideEngineSession("test-session", {
+interface FakeEngine {
+  readonly starts: { canvas: Canvas; load: EngineSurfaceLoad }[];
+  readonly calls: unknown[];
+  events: EngineSessionEvents | null;
+  stage: EngineSessionStage | null;
+  /** Settles the pending start: a session, or a failure. */
+  finish(error?: Error): void;
+  stop(): void;
+}
+
+/** Registers `kind` with a session that records what the surface asks of it. */
+function fakeEngine(kind: string, options: { ownsStatus?: boolean; sync?: boolean } = {}) {
+  const engine: FakeEngine = {
+    starts: [],
+    calls: [],
+    events: null,
+    stage: null,
+    finish: () => {},
+    stop: () => {},
+  };
+  const session: EngineSession = {
+    dispose: async () => void engine.calls.push(["dispose"]),
+    load: (load) => void engine.calls.push(["load", load.url]),
+    reload: () => void engine.calls.push(["reload"]),
+    back: () => void engine.calls.push(["back"]),
+    forward: () => void engine.calls.push(["forward"]),
+    park: (parked) => void engine.calls.push(["park", parked]),
+    ownsStatus: options.ownsStatus,
+  };
+  engine.stop = provideEngineSession(kind, {
     label: "Test",
-    start(canvas, load, events) {
-      started.push({ canvas, url: load.url });
-      events.title("Hello");
-      return new Promise((resolve) => {
-        finish = () => resolve({ dispose: async () => void (disposed += 1) });
+    start(canvas, load, events, _signal, stage) {
+      engine.starts.push({ canvas, load });
+      engine.events = events;
+      engine.stage = stage;
+      if (options.sync) return Promise.resolve(session);
+      return new Promise((resolve, reject) => {
+        engine.finish = (error) => (error ? reject(error) : resolve(session));
       });
     },
   });
+  return engine;
+}
+
+test("a session-backed engine composes a Canvas and never asks the renderer for a capability", async () => {
+  const engine = fakeEngine("test-session");
   try {
-    const renderer = new RecordingRenderer();
+    const renderer = new MeasuringRenderer();
     const statuses: string[] = [];
-    const titles: string[] = [];
-    const surface = new EngineSurface("test-session")
-      .onStatus((message) => statuses.push(message))
-      .onTitle((title) => titles.push(title));
+    const surface = new EngineSurface("test-session").onStatus((message) => statuses.push(message));
     surface.mount(renderer, "app");
-    expect(surface.snapshot().state.content.engineSurface).toBeUndefined();
     expect(admitSkiaSnapshots([surface.snapshot()], "initial-snapshot").type).toBe(
       "admitted-for-current-checks",
     );
 
-    renderer.commandResults.push({
-      type: "rect",
-      rect: { left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 },
-    });
     surface.load({ url: "test://one" }).load({ url: "test://two" });
-    expect(started).toHaveLength(1); // an engine starts once
-    expect(started[0]!.url).toBe("test://one");
-    expect(started[0]!.canvas).toBeInstanceOf(Canvas);
-    expect(renderer.commands.filter((c) => c.type === "engine-surface")).toEqual([]);
-    const display = started[0]!.canvas as InstanceType<typeof Canvas>;
-    expect(JSON.stringify(display.snapshot().state.layout)).toContain("320");
-    expect(titles).toEqual(["Hello"]);
-    finish();
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(engine.starts).toHaveLength(1); // an engine starts once
+    expect(engine.starts[0]!.load.url).toBe("test://one");
+    expect(engine.starts[0]!.canvas).toBeInstanceOf(Canvas);
+    expect(JSON.stringify(engine.starts[0]!.canvas.snapshot().state.layout)).toContain("320");
+    expect(JSON.stringify(surface.snapshot())).toContain("Loading Test…");
+    engine.finish();
+    await settle();
     expect(statuses).toEqual(["Loading…", "Ready"]);
+    // The load made while it started reaches the session once it is up.
+    expect(engine.calls).toEqual([["load", "test://two"]]);
+    expect(JSON.stringify(surface.snapshot())).not.toContain("Loading Test…");
+
+    surface.load({ url: "test://three" }).reload().back().forward();
+    expect(engine.calls.slice(1)).toEqual([
+      ["load", "test://three"],
+      ["reload"],
+      ["back"],
+      ["forward"],
+    ]);
 
     surface.dispose();
-    await Promise.resolve();
-    expect(disposed).toBe(1);
+    await settle();
+    expect(engine.calls.at(-1)).toEqual(["dispose"]);
   } finally {
-    stop();
+    engine.stop();
   }
+});
+
+test("an unmounted surface holds no load: nothing starts until it is mounted", () => {
+  const engine = fakeEngine("test-unmounted");
+  try {
+    new EngineSurface("test-unmounted").load({ url: "test://x" });
+    expect(engine.starts).toHaveLength(0);
+  } finally {
+    engine.stop();
+  }
+});
+
+test("the session's events reach the surface's handlers as values", async () => {
+  const engine = fakeEngine("test-events", { ownsStatus: true, sync: true });
+  try {
+    const surface = new EngineSurface("test-events");
+    const calls: unknown[] = [];
+    surface
+      .onStatus((message) => calls.push(["status", message]))
+      .onLocation(({ location, change }) => calls.push(["location", location, change]))
+      .onTitle((title) => calls.push(["title", title]))
+      .onNewWindow((url) => calls.push(["window", url]));
+    surface.mount(new MeasuringRenderer(), "surf");
+    surface.load({ url: "https://example.com/" });
+    await settle();
+    calls.length = 0; // "Loading…" from the start
+
+    const events = engine.events!;
+    events.status("Done");
+    events.location({ kind: "http", url: "https://example.com/" }, "navigate");
+    events.title("Example");
+    events.newWindow("https://example.com/new");
+    expect(calls).toEqual([
+      ["status", "Done"],
+      ["location", { kind: "http", url: "https://example.com/" }, "navigate"],
+      ["title", "Example"],
+      ["window", "https://example.com/new"],
+    ]);
+    // A session that owns its status keeps the overlay until it says so.
+    expect(JSON.stringify(surface.snapshot())).toContain("Loading Test…");
+    events.overlay("Retrying…");
+    expect(JSON.stringify(surface.snapshot())).toContain("Retrying…");
+    events.overlay(null);
+    expect(JSON.stringify(surface.snapshot())).not.toContain("Retrying…");
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("a session's stage gives layers over the engine and the surface's window", async () => {
+  const engine = fakeEngine("test-stage", { sync: true });
+  try {
+    const surface = new EngineSurface("test-stage");
+    const window = new Window().child(surface);
+    window.mount(new MeasuringRenderer(), "app");
+    surface.load({ url: "test://x" });
+    await settle();
+    const stage = engine.stage!;
+    expect(stage.owner()).toBe(window);
+    expect(stage.layer()).toBeInstanceOf(Canvas);
+    window.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("park hides the engine and tells the session; unpark shows it again", async () => {
+  const engine = fakeEngine("test-park", { sync: true });
+  try {
+    const surface = new EngineSurface("test-park").park();
+    surface.mount(new MeasuringRenderer(), "app");
+    surface.load({ url: "test://x" });
+    await settle();
+    // A session that starts while its surface is parked starts parked.
+    expect(engine.calls).toEqual([["park", true]]);
+    const stage = surface.childNodes.find((node) =>
+      node.childNodes.includes(engine.starts[0]!.canvas),
+    )!;
+    expect(stage.state.layout.hidden).toBe(true);
+
+    surface.unpark().unpark();
+    expect(engine.calls).toEqual([
+      ["park", true],
+      ["park", false],
+    ]);
+    expect(stage.state.layout.hidden).toBeFalsy();
+    surface.park();
+    expect(engine.calls.at(-1)).toEqual(["park", true]);
+    expect(stage.state.layout.hidden).toBe(true);
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("an engine that fails to start reports the error, and a later load starts it again", async () => {
+  const engine = fakeEngine("test-failing");
+  try {
+    const statuses: string[] = [];
+    const surface = new EngineSurface("test-failing").onStatus((m) => statuses.push(m));
+    surface.mount(new MeasuringRenderer(), "app");
+    surface.load({ url: "test://x" });
+    engine.finish(new Error("disc missing"));
+    await settle();
+    expect(statuses).toEqual(["Loading…", "Error: disc missing"]);
+    expect(JSON.stringify(surface.snapshot())).toContain("Error: disc missing");
+
+    surface.reload();
+    expect(engine.starts).toHaveLength(2);
+    expect(engine.starts[1]!.load.url).toBe("test://x");
+    engine.finish();
+    await settle();
+    expect(statuses.at(-1)).toBe("Ready");
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("a surface for an engine nobody registered says so", () => {
+  const statuses: string[] = [];
+  const surface = new EngineSurface("nonesuch").onStatus((message) => statuses.push(message));
+  surface.mount(new MeasuringRenderer(), "app");
+  surface.load({ url: "nonesuch://x" });
+  expect(statuses).toEqual(['Error: no engine named "nonesuch"']);
+  expect(JSON.stringify(surface.snapshot())).toContain('no engine named \\"nonesuch\\"');
+  surface.dispose();
+});
+
+test("boot status composes its overlay only after receiving text", async () => {
+  const engine = fakeEngine("test-overlay", { ownsStatus: true, sync: true });
+  try {
+    const surface = new EngineSurface("test-overlay");
+    surface.mount(new MeasuringRenderer(), "test");
+    expect(surface.childNodes).toHaveLength(0);
+    surface.load({ url: "test://x" });
+    await settle();
+    const overlays = () => surface.childNodes.length - 1; // less the stage
+    expect(overlays()).toBe(1);
+    engine.events!.overlay(null);
+    expect(JSON.stringify(surface.snapshot())).not.toContain("Loading Test…");
+    engine.events!.overlay("Retrying…");
+    expect(overlays()).toBe(1);
+    expect(JSON.stringify(surface.snapshot())).toContain("Retrying…");
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("EngineSurface's engine can change until it is realized, no implicit default", async () => {
+  const surface = new EngineSurface();
+  expect(surface.getEngine()).toBe("");
+  surface.engine("classicube");
+  expect(surface.getEngine()).toBe("classicube");
+
+  const engine = fakeEngine("test-fixed", { sync: true });
+  try {
+    const started = new EngineSurface("test-fixed");
+    started.mount(new MeasuringRenderer(), "app");
+    started.load({ url: "test://x" });
+    await settle();
+    started.engine("classicube");
+    expect(started.getEngine()).toBe("test-fixed");
+    started.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
+test("onBusy keeps its handler and chains", () => {
+  const surface = new EngineSurface("doom");
+  expect(surface.onBusy(() => {})).toBe(surface);
+  surface.dispose();
 });

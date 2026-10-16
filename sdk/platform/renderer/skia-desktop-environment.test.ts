@@ -526,21 +526,18 @@ test("Skia window metadata and z geometry are closed and transactional", async (
     });
     expect(tree.identity).toEqual({ app: "calc", instanceKey: 2 });
 
-    let nested = false;
+    // A program's geometry is not the user settling the frame (DOM parity:
+    // settles come only from the end of a drag or resize).
+    let settled = 0;
     root.onWindowFrameEvent((event) => {
-      if (event.event.type !== "geometry-settled" || nested) return;
-      nested = true;
-      current.host.renderer.command(tree, {
-        type: "window-frame",
-        id: root.id,
-        command: { type: "set-geometry", geometry: { zIndex: 7 } },
-      });
+      if (event.event.type === "geometry-settled") settled++;
     });
     current.host.renderer.command(tree, {
       type: "window-frame",
       id: root.id,
       command: { type: "set-geometry", geometry: { left: 2, zIndex: 3 } },
     });
+    expect(settled).toBe(0);
     expect(
       current.host.renderer.command(tree, {
         type: "window-frame",
@@ -551,7 +548,7 @@ test("Skia window metadata and z geometry are closed and transactional", async (
       type: "window-frame",
       result: {
         type: "authored-geometry",
-        geometry: { left: 2, zIndex: 7 },
+        geometry: { left: 2, zIndex: 3 },
       },
     });
     expect(current.scheduler.pending).toBeGreaterThan(0);

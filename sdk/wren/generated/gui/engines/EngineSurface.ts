@@ -14,7 +14,7 @@ export const EngineSurface = defineClass("EngineSurface", {
   module: "gui/engines",
   wire: "gui/engines.EngineSurface",
   description:
-    "A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.",
+    "A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies each engine and its services; the engine draws on an ordinary Canvas inside the box.",
   docs: '```wren\nimport "gui/engines" for EngineSurface\nvar game = EngineSurface.new("tuxracer")\ngame.onStatus {|e| System.print(e.message) }\n```',
   extends: Widget,
   constructors: {
@@ -91,7 +91,7 @@ export const EngineSurface = defineClass("EngineSurface", {
     ),
     Busy: event(
       { e: t.value(EngineSurfaceBusySample) },
-      "The engine could not start: another engine is running (the user is told to quit it).",
+      "The engine could not start: another engine is running. Today's engines each run in a worker of their own, so none reports it.",
     ),
     Location: event(
       { e: t.value(EngineSurfaceLocationSample) },

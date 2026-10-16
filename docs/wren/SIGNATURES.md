@@ -1277,7 +1277,7 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies factories and services; the renderer owns native canvas lifetime. Exclusive engines report `onBusy` when another engine holds their shared runtime slot.
+A registered game or browser engine running in a box. Choose its identity with `engine`, then `load` an address. The desktop supplies each engine and its services; the engine draws on an ordinary Canvas inside the box.
 
 - `static new()` (Wren) — `new()`. A surface for a registered engine; an unselected surface cannot load.
 - `static new(_)` (Wren) — `new(kind as String)`. A surface for a registered engine; an unselected surface cannot load.
@@ -1297,7 +1297,7 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
-- `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running (the user is told to quit it).
+- `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running. Today's engines each run in a worker of their own, so none reports it.
 - `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
 - `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
 - `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).

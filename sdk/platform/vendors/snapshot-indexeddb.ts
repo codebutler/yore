@@ -1,14 +1,10 @@
 // The IndexedDB subset Emscripten IDBFS-style stores use (open, one object
-// store with a "timestamp" index, get/put/delete, a key cursor), served from
-// an in-memory snapshot. Engines that persist through IndexedDB run in a
-// worker whose host may have none (native) or whose saves belong in the
-// desktop's files instead; their host seeds the snapshot from the VFS and
-// writes each change back through `onChange`. Anything outside this subset
-// throws so a new caller cannot silently lose data.
-//
-// A transaction completes as a real one does: once none of its requests is
-// pending at the end of a task, `oncomplete` fires. IDBFS waits for it before
-// it reports a restore with anything to restore done.
+// store with a "timestamp" index, get/put/delete, a key cursor, transactions
+// that complete), served from an in-memory snapshot. Engines that persist
+// through IndexedDB run in a worker whose host may have none (native) or whose
+// saves belong in the desktop's files instead; their host seeds the snapshot
+// from the VFS and writes each change back through `onChange`. Anything
+// outside this subset throws so a new caller cannot silently lose data.
 
 /** A stored record: what IDBFS keeps per path. */
 export interface SnapshotRecord {
@@ -27,12 +23,6 @@ export interface SnapshotIndexedDBOptions {
 
 type Handler = ((event: { target: unknown }) => void) | null;
 
-/** What a transaction knows of its requests: one started, one settled. */
-interface Tracker {
-  begin(): void;
-  end(): void;
-}
-
 class Request<T> {
   result: T | undefined;
   error: Error | null = null;
@@ -40,22 +30,46 @@ class Request<T> {
   onerror: Handler = null;
   onupgradeneeded: Handler = null;
   transaction: unknown = null;
-  constructor(private readonly tracker?: Tracker) {}
-  succeed(result: T): void {
-    this.result = result;
-    this.tracker?.begin();
-    queueMicrotask(() => {
-      try {
-        this.onsuccess?.({ target: this });
-      } finally {
-        this.tracker?.end();
-      }
-    });
-  }
 }
 
 function unsupported(what: string): never {
   throw new Error(`snapshot IndexedDB does not support ${what}`);
+}
+
+/** A transaction completes, as IndexedDB's does, once every request made in
+ *  it has delivered its result and those handlers queued no more requests.
+ *  IDBFS reports a sync finished only from `oncomplete`. */
+class Transaction {
+  onerror: Handler = null;
+  onabort: Handler = null;
+  oncomplete: Handler = null;
+  #pending = 0;
+  #complete = false;
+  constructor() {
+    this.#settle();
+  }
+  /** Delivers `result` to `request` a microtask later, inside this transaction. */
+  deliver<T>(request: Request<T>, result: T): void {
+    if (this.#complete) unsupported("a request on a finished transaction");
+    this.#pending++;
+    queueMicrotask(() => {
+      try {
+        request.result = result;
+        request.onsuccess?.({ target: request });
+      } finally {
+        this.#pending--;
+        this.#settle();
+      }
+    });
+  }
+  #settle(): void {
+    // A turn later, so requests a handler makes count first.
+    setTimeout(() => {
+      if (this.#complete || this.#pending) return;
+      this.#complete = true;
+      this.oncomplete?.({ target: this });
+    }, 0);
+  }
 }
 
 export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
@@ -63,41 +77,44 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
   const storeNames = new Set<string>();
   const indexNames = new Set<string>();
 
-  const storeFor = (tracker?: Tracker) => ({
+  const storeIn = (tx: Transaction) => ({
     indexNames: { contains: (name: string) => indexNames.has(name) },
     createIndex(name: string, keyPath: string) {
       if (keyPath !== "timestamp") unsupported(`an index on ${keyPath}`);
       indexNames.add(name);
     },
     get(key: string) {
-      const request = new Request<SnapshotRecord | undefined>(tracker);
-      request.succeed(records.get(key));
+      const request = new Request<SnapshotRecord | undefined>();
+      tx.deliver(request, records.get(key));
       return request;
     },
     put(value: SnapshotRecord, key: string) {
-      const request = new Request<string>(tracker);
+      const request = new Request<string>();
       records.set(key, value);
       options.onChange(key, value);
-      request.succeed(key);
+      tx.deliver(request, key);
       return request;
     },
     delete(key: string) {
-      const request = new Request<undefined>(tracker);
+      const request = new Request<undefined>();
       records.delete(key);
       options.onChange(key, null);
-      request.succeed(undefined);
+      tx.deliver(request, undefined);
       return request;
     },
     index(name: string) {
       if (!indexNames.has(name)) unsupported(`the missing index ${name}`);
       return {
         openKeyCursor() {
-          const request = new Request<unknown>(tracker);
+          // One request whose success fires once per record, then once
+          // with null, as an IndexedDB cursor's does.
+          const request = new Request<unknown>();
           const keys = [...records.keys()].sort();
           let at = 0;
           const step = () => {
             const key = keys[at++];
-            request.succeed(
+            tx.deliver(
+              request,
               key === undefined
                 ? null
                 : { primaryKey: key, key: records.get(key)!.timestamp, continue: step },
@@ -110,35 +127,14 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
     },
   });
   const transaction = () => {
-    let pending = 0;
-    let done = false;
-    const tx = {
-      onerror: null as Handler,
-      // IDBFS assigns it; the snapshot never aborts a transaction.
-      onabort: null as Handler,
-      oncomplete: null as Handler,
+    const tx = new Transaction();
+    const store = storeIn(tx);
+    return Object.assign(tx, {
       objectStore(name: string) {
-        if (done) throw new Error("snapshot IndexedDB transaction has finished");
         if (!storeNames.has(name)) unsupported(`the missing store ${name}`);
         return store;
       },
-    };
-    // Completes at the end of a task in which no request is pending.
-    const settle = () =>
-      setTimeout(() => {
-        if (done || pending) return;
-        done = true;
-        tx.oncomplete?.({ target: tx });
-      });
-    const tracker: Tracker = {
-      begin: () => void pending++,
-      end: () => {
-        if (--pending === 0) settle();
-      },
-    };
-    const store = storeFor(tracker);
-    settle();
-    return tx;
+    });
   };
   const db = {
     onclose: null as Handler,
@@ -146,7 +142,7 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
     createObjectStore(name: string) {
       if (storeNames.size && !storeNames.has(name)) unsupported("a second object store");
       storeNames.add(name);
-      return storeFor();
+      return storeIn(new Transaction());
     },
     transaction(names: string | readonly string[]) {
       for (const name of typeof names === "string" ? [names] : names)

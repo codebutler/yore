@@ -20,19 +20,23 @@ interface Boot extends RetroGame {
   readonly base: string;
   readonly canvas: unknown;
   readonly displayPaced?: boolean;
+  readonly scale?: number;
   readonly records: readonly [string, StoredRecord][];
   readonly debug?: boolean;
 }
 
 let host: RetroWorkerHost | undefined;
 
-/** An error's text. Emscripten's file system throws an ErrnoError, which is
- *  not an Error and has no message: name its errno instead. */
+/** A thrown value's message: Emscripten throws objects that carry one
+ *  without being Errors (ExitStatus). */
 function describe(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === "object" && "errno" in error)
-    return `file system error (errno ${String(error.errno)})`;
-  return String(error);
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message === "string" && message) return message;
+  try {
+    return JSON.stringify(error) ?? String(error);
+  } catch {
+    return String(error);
+  }
 }
 let chunks = 0;
 let debugging = false;
@@ -43,11 +47,12 @@ async function boot(message: Boot): Promise<void> {
   const log = message.debug ? (text: string) => self.postMessage({ type: "log", text }) : () => {};
   host = await installRetroWorkerHost({
     root: message.base,
+    scale: message.scale,
     records: new Map(
       message.records.map(([key, record]) => [
         key,
         {
-          // IDBFS compares timestamps with getTime(): it stores Dates.
+          // IDBFS compares timestamps as Dates.
           timestamp: new Date(record.timestamp),
           mode: record.mode,
           ...(record.contents ? { contents: record.contents } : {}),

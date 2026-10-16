@@ -212,7 +212,7 @@ export async function probeTheme({
     `(()=>{const s=getComputedStyle(document.querySelector('#list option:checked'));return {background:s.backgroundColor,color:s.color};})()`,
   );
   const expectedSelection = evaluate(
-    `import('/sdk/platform/renderer/dom/gecko-theme.ts').then(m=>m.geckoTheme('dark','green','').selection)`,
+    `import('/sdk/platform/vendors/gecko-theme.ts').then(m=>m.geckoTheme('dark','green','').selection)`,
   );
   const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
   check(

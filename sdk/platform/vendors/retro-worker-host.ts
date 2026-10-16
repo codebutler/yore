@@ -38,6 +38,8 @@ export type RetroCommand =
 
 export interface RetroHostOptions {
   readonly root: string;
+  /** Device pixels per CSS pixel: the canvas's backing is its CSS size times this. */
+  readonly scale?: number;
   /** Battery saves, keyed by the core's paths ("/data/saves/x.srm"). */
   readonly records: Map<string, SnapshotRecord>;
   onStore(key: string, record: SnapshotRecord | null): void;
@@ -61,6 +63,7 @@ export interface RetroWorkerHost {
   canvas(value: unknown, onCommit: () => void): Promise<unknown>;
   start(game: RetroGame): Promise<void>;
   command(command: RetroCommand): void;
+  /** The canvas's new CSS size. */
   resize(width: number, height: number): void;
   stop(): void;
 }
@@ -112,6 +115,8 @@ export async function installRetroWorkerHost(options: RetroHostOptions): Promise
   let module = null;
   let saveTimer = 0;
   const resizeObservers = new Set();
+  const scale = options.scale && options.scale > 0 ? options.scale : 1;
+  const css = (pixels) => pixels / scale;
 
   if (!self.location)
     Object.defineProperty(self, "location", {
@@ -144,7 +149,7 @@ export async function installRetroWorkerHost(options: RetroHostOptions): Promise
   for (const [name, value] of Object.entries({
     innerWidth: 1920,
     innerHeight: 1080,
-    devicePixelRatio: 1,
+    devicePixelRatio: scale,
     screen: { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 },
     indexedDB: createSnapshotIndexedDB({ records: options.records, onChange: options.onStore }),
     AudioContext: createScheduledAudioContextClass({ onPcm: options.onPcm }),
@@ -231,16 +236,19 @@ export async function installRetroWorkerHost(options: RetroHostOptions): Promise
         y: 0,
         left: 0,
         top: 0,
-        width: surface.width,
-        height: surface.height,
-        right: surface.width,
-        bottom: surface.height,
+        width: css(surface.width),
+        height: css(surface.height),
+        right: css(surface.width),
+        bottom: css(surface.height),
       });
       for (const [name, dimension] of [
         ["clientWidth", "width"],
         ["clientHeight", "height"],
       ])
-        Object.defineProperty(surface, name, { get: () => surface[dimension], configurable: true });
+        Object.defineProperty(surface, name, {
+          get: () => css(surface[dimension]),
+          configurable: true,
+        });
       surface.focus = noop;
       surface.addEventListener ??= noop;
       surface.removeEventListener ??= noop;
@@ -335,7 +343,9 @@ export async function installRetroWorkerHost(options: RetroHostOptions): Promise
           break;
       }
     },
-    resize(width, height) {
+    resize(cssWidth, cssHeight) {
+      const width = Math.round(cssWidth * scale);
+      const height = Math.round(cssHeight * scale);
       if (!surface || width < 1 || height < 1) return;
       if (surface.width === width && surface.height === height) return;
       surface.width = width;

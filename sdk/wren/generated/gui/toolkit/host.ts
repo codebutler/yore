@@ -1980,7 +1980,13 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         await o.moveTo(a.left, a.top, opt(a.durationMs));
       },
       appearance: (a, _c) => {
-        o.appearance(((r) => ({ ...compact(r) }))(a.appearance));
+        o.appearance(
+          ((r) => ({
+            ...compact(r),
+            contentSizeLimits:
+              r?.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+          }))(a.appearance),
+        );
       },
       setIcon: (a, _c) => {
         o.setIcon(nul(a.icon));

@@ -6,6 +6,8 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
   const element = new Audio();
   element.preload = "metadata";
   let node: MediaElementAudioSourceNode | null = null;
+  let gain: GainNode | null = null;
+  let volume = 1;
   let disposed = false;
   let revision = 0;
   element.onloadedmetadata = () => emit("metadata");
@@ -31,7 +33,10 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
       if (!context) throw new Error("Browser audio unavailable");
       if (!node) {
         node = context.createMediaElementSource(element);
-        node.connect(getMasterGain()!);
+        gain = context.createGain();
+        gain.gain.value = volume;
+        node.connect(gain);
+        gain.connect(getMasterGain()!);
       }
       if (context.state !== "running") {
         if (!primeAudioForGesture()) throw new Error("Audio playback requires user activation");
@@ -48,8 +53,9 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
     seek(seconds) {
       element.currentTime = seconds;
     },
-    volume(value) {
-      element.volume = value;
+    setVolume(value) {
+      volume = value;
+      if (gain) gain.gain.value = value;
     },
     dispose() {
       if (disposed) return;
@@ -60,7 +66,9 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
       element.removeAttribute("src");
       element.load();
       node?.disconnect();
+      gain?.disconnect();
       node = null;
+      gain = null;
     },
   };
 };

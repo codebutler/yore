@@ -18,21 +18,21 @@ test("the keyboard layout covers the RetroPad once per button", () => {
   expect(RETRO_KEYS.ArrowRight).toBe(7);
 });
 
-test("a relaunch's records put each battery save's folder before the save", () => {
+test("retroSaveRecords names every folder above a save before the save", () => {
   const bytes = new Uint8Array([1]);
-  const records = retroSaveRecords(
-    [
-      { path: "mGBA/Anguna.srm", bytes },
-      { path: "mGBA/Other.srm", bytes },
-      { path: "flat.srm", bytes },
-    ],
-    5,
-  );
-  expect(records.map(([key, record]) => [key, record.mode])).toEqual([
-    ["/data/saves/mGBA", 16877],
-    ["/data/saves/mGBA/Anguna.srm", 33206],
-    ["/data/saves/mGBA/Other.srm", 33206],
-    ["/data/saves/flat.srm", 33206],
+  expect(
+    retroSaveRecords(
+      [
+        { path: "mGBA/anguna.srm", bytes },
+        { path: "mGBA/other.srm", bytes },
+        { path: "top.srm", bytes },
+      ],
+      5,
+    ).map(([key, record]) => [key, record.mode.toString(8), record.contents ? 1 : 0]),
+  ).toEqual([
+    ["/data/saves/mGBA", "40755", 0],
+    ["/data/saves/mGBA/anguna.srm", "100666", 1],
+    ["/data/saves/mGBA/other.srm", "100666", 1],
+    ["/data/saves/top.srm", "100666", 1],
   ]);
-  expect(records[0][1].contents).toBeNull();
 });

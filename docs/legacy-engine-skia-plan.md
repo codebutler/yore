@@ -308,8 +308,9 @@ Native gained what it was missing: a WebGL2 core subset (an ES 3.0 ANGLE
 context, core vertex arrays, GLSL ES 3.00) chosen per surface at transfer
 time, and a CanvasKit OffscreenCanvas/Image runtime with conic gradients and
 text alignment. Verified on DOM, browser Skia and native Skia: the course, the
-HUD, keyboard steering and audible sound. Per-sound volume is not carried
-(the media transport has none; the game uses full volume throughout).
+HUD, keyboard steering and audible sound. Per-sound volume (Howler's fades
+at the end of a race) rides the media transport's `volume`, which the browser
+realizes with a gain node and native by scaling decoded samples.
 
 Retro now runs EmulatorJS's prebuilt libretro cores (the RetroArch Emscripten
 builds, unpacked by EmulatorJS's own 7z extractor) without EmulatorJS's page
@@ -335,9 +336,67 @@ for SharedObjects kept in `/Home/Library/Flash/shared-objects.json`. The
 Verified: a catalog game (Bloxorz) renders with mouse, keyboard and sound on
 DOM; a test movie animates on browser Skia and native Skia.
 
-This checkpoint is still short of the completion criteria below.
-Gecko and Linux retain browser document or renderer integrations and do not
-have Skia sessions on both hosts. WASM-4
+Linux's Wayland presentation is renderer-neutral now: the compositor talks to
+a `WaylandWindow`/`WaylandPopupView` value contract (title, frame, activation,
+settled geometry, client-decorated and content size limits; popups as toolkit
+`Surface`s), so guest windows and their menus run on browser Skia as on DOM.
+Programmatic geometry no longer reports as a settled user resize on Skia (the
+DOM's contract), which had grown a guest window by its shadow margins on every
+configure. On the native desktop the kernel boots to a working shell: the disk
+journal is a host binding (IndexedDB in the browser, files under the profile on
+native), and Greenfield loads lazily so a host without a page refuses GUI
+windows by name. Greenfield then moved into a module worker behind a protocol of plain
+values, with stand-ins for the page it touches (2D canvases from the host —
+OffscreenCanvas or CanvasKit — a body that measures as the desktop, and a
+GL that draws nothing for its never-presented driver scene). Verified on DOM,
+browser Skia and native Skia: galculator renders, takes clicks and keys,
+opens its menus and resizes into Scientific Mode; the native terminal runs
+commands. Gaps: guest cursor images; guest-to-desktop copy (a selection is read through a pipe the guest bridge does not provide).
+
+Gecko (Surf's browser engine) now runs as an engine session too
+(`sdk/lib/gecko/session.ts`): the gecko.js embedding wrapper runs in its own
+module worker in **software mode** (RenderDocument + blit) on every renderer,
+painting into the transferred canvas, with stand-ins for the page it expects
+(`sdk/platform/vendors/gecko-worker-host.ts`: a canvas with DOM listeners for
+`forwardInput`, a `<script>` loader, display-paced frames that back off to
+8/s while a page is still, the clipboard). Under Bun the engine's 20
+pthreads start in `gecko-pthread.ts`, which gives them a `WorkerGlobalScope`
+and a name and hides Node from the glue. The page side keeps the DOM
+adapter's navigation (location poll and reports, neterror retry, title),
+the context menu, prompts, pickers, saves, sockets on the virtual network,
+the theme, and a VFS-backed profile where a worker has no OPFS
+(`/Home/Library/Gecko/Profile`). No fork change was needed: keys reach the
+engine through the wrapper's own `forwardInput` listeners. The page-hosted
+DOM adapter (GPU WebRender through an OffscreenCanvas placeholder), its boot
+and popup host are deleted; `<select>` and other XUL popups are composited
+into the software frame. With Gecko moved, no engine used the renderer's
+`engine-surface` capability any more, so it is deleted too: the engine
+factory registry, the DOM adapter and its `EngineSession` class, the
+engine-slot claims, the renderer's engine-surface content, command and six
+events, and Skia's refusal of the kind. `EngineSurface` is now only a
+controller over sessions, the same on every renderer. Verified on browser Skia: first-use disc install,
+the YoreNet welcome page, wheel scrolling, the context menu, a form field
+taking typed text, `alert()` as a desktop dialog, a `<select>` popup, link
+navigation, Back and Forward, two Gecko tabs with switching between them,
+and a window resize. On DOM: the same form journey. On native Skia:
+load, typed text, link navigation and a clean shutdown; the whole native
+process idles at about 4% of one core with a page open. Bringing it up fixed
+a Skia renderer bug: a press a text editor, rich text, scrollbar or vector
+canvas consumed kept its pointer lifetime after release, so the window's
+next `capturePointer` crashed the desktop (`window-policy-skia.test.ts`).
+Gaps: software rendering scrolls a heavy page (240 gradient-and-shadow
+paragraphs and a 480-cell table, 20 wheel steps a second) at about 12
+changed frames a second on DOM and on browser Skia, where the page-hosted
+GPU WebRender path presented about 33 a second for the same input (both
+measured headless on SwiftShader, so absolute numbers on real hardware
+differ; the paint rate, 33 or 48 a second, did not move it, so the limit is
+the engine's main-thread scroll, not the transport); it renders at 1× (the
+GPU path did too); the manual disc-candidate probes in
+`scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
+`gecko-probe-setup.mjs` and need porting to the worker before the next
+candidate is validated; IME composition is not carried (as before).
+
+This checkpoint is still short of the completion criteria below. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,
@@ -346,9 +405,6 @@ per-profile persistence, audio, network, secondary-surface, and fault-recovery
 matrix specified in §1 and §8. No application should be marked complete from a
 startup screenshot alone.
 
-The Linux kernel service
-pre-warms a Greenfield compositor that still creates browser canvases and DOM
-windows; a native terminal-only boot would not satisfy its GUI contract.
 Preserve the existing DOM renderer as a supported consumer of those same
 abstractions. A browser Skia port followed by a separate native port of every
 engine would reproduce the duplication this work needs to remove.
@@ -914,6 +970,37 @@ Start a bounded feasibility investigation in the first phase, not at the end:
    export, input/IME, storage, network routing, popup and lifecycle behavior
    before it replaces the default. A separate visible browser window is not
    completion of Surf on Skia.
+
+Inventory (2026-10-15, live channel `a00c548b…`, firefox-wasm `f68ec26`): one
+36 MB `gecko.js` glue plus a zstd wasm. The glue is an Emscripten pthread build
+(`SharedArrayBuffer`, 4 `new Worker` sites, 35 proxy-to-main paths) that takes
+an `HTMLCanvasElement`, transfers it to the render pthread itself
+(`transferControlToOffscreen`; it also accepts an `OffscreenCanvas`), and with
+`forwardInput: true` listens for DOM keys and pointers on that canvas. Host
+input exists only for the pointer (`sendMouse`, `sendWheel`); keys and IME
+need a host entry point in the fork. GPU WebRender uses a broad WebGL 2 surface:
+527 distinct GL/WebGL imports, including vertex arrays, 3D textures
+(`texImage3D`/`texSubImage3D`), `texStorage2D`, uniform blocks
+(`uniformBlockBinding`, `bindBufferBase`), `fenceSync`/`clientWaitSync`,
+`blitFramebuffer`, multisample renderbuffers, `drawBuffers`/`readBuffer`,
+pixel-pack buffers and `invalidateFramebuffer`. So:
+
+- **Browser Skia** is feasible with what exists: run the glue in a module
+  worker on a transferred `OffscreenCanvas` (real WebGL 2), commit frames, and
+  route keys through a new host entry point in codebutler/firefox-wasm.
+- **Native** needs the native WebGL 2 binding to grow from the core subset Tux
+  Racer uses to that list (each a direct ES 3.0 call on ANGLE), plus Emscripten
+  pthreads in Bun workers. The bounded first step is a probe that boots the
+  glue in a Bun worker with GPU off (`GECKO_GPU` unset) to separate the
+  threading question from the WebGL one.
+
+Outcome (2026-10-16): the GPU-off probe booted in a Bun worker in about a
+second and rendered a page correctly, so software mode became the session's
+renderer on every host and the WebGL 2 bridge was not needed. Keys needed no
+fork entry point (see the implementation checkpoint above). GPU WebRender for
+compositing hosts remains a possible follow-up: it needs the render pthread
+to publish its frames (a firefox-wasm change to `gl-present.js`), not a
+native WebGL 2 binding.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

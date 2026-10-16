@@ -8,9 +8,8 @@ export interface AudioMedia {
   play(): Promise<void>;
   pause(): void;
   seek(seconds: number): void;
-  /** This sound's own level, 0 to 1, under the desktop's master volume. It
-   *  carries over to a later source. */
-  volume(value: number): void;
+  /** Output gain, 0 (silent) to 1 (as decoded); it carries over to a new source. */
+  volume: number;
   onLoadedMetadata(handler: () => void): Dispose;
   onTimeUpdate(handler: () => void): Dispose;
   onEnded(handler: () => void): Dispose;
@@ -70,10 +69,10 @@ export function createAudioMedia(): AudioMedia {
   let peer: AudioMediaPeer | null = null;
   let revision = 0,
     playRevision = 0;
-  let level = 1;
   let disposed = false;
   let failure: { error: unknown } | null = null;
   let disposal: Promise<void> | null = null;
+  let volume = 1;
   const retiring = new Set<Promise<void>>(),
     errors: unknown[] = [];
   const listeners = new Map<MediaEvent, Set<() => void>>();
@@ -169,7 +168,7 @@ export function createAudioMedia(): AudioMedia {
       if (disposed || generation !== revision) retire(acquired);
       else {
         peer = acquired;
-        if (level !== 1) acquired.volume(level);
+        if (volume !== 1) acquired.setVolume(volume);
       }
     },
     get currentTime() {
@@ -177,6 +176,15 @@ export function createAudioMedia(): AudioMedia {
     },
     get duration() {
       return peer?.duration ?? 0;
+    },
+    get volume() {
+      return volume;
+    },
+    set volume(value) {
+      alive();
+      if (!Number.isFinite(value)) throw new RangeError("Invalid volume");
+      volume = Math.min(1, Math.max(0, value));
+      peer?.setVolume(volume);
     },
     async play() {
       alive();
@@ -197,12 +205,6 @@ export function createAudioMedia(): AudioMedia {
       alive();
       if (!Number.isFinite(seconds)) throw new RangeError("Invalid seek time");
       peer?.seek(Math.max(0, seconds));
-    },
-    volume(value) {
-      alive();
-      if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Invalid volume");
-      level = value;
-      peer?.volume(value);
     },
     onLoadedMetadata: (handler) => on("metadata", handler),
     onTimeUpdate: (handler) => on("time", handler),

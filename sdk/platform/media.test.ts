@@ -30,7 +30,7 @@ test("source replacement ignores stale events and late play; session awaits ever
         p.paused++;
       },
       seek() {},
-      volume() {},
+      setVolume() {},
       dispose() {
         p.closed++;
         return p.close.promise;
@@ -85,7 +85,7 @@ test("reentrant event replacement does not notify remaining listeners for the ol
       async play() {},
       pause() {},
       seek() {},
-      volume() {},
+      setVolume() {},
       dispose() {},
     };
   });
@@ -104,40 +104,6 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   }
 });
 
-test("a volume reaches the current source and carries over to the next one", async () => {
-  const levels: { source: string; values: number[] }[] = [];
-  const unbind = bindAudioMedia((source) => {
-    const peer = { source, values: [] as number[] };
-    levels.push(peer);
-    return {
-      currentTime: 0,
-      duration: 0,
-      async play() {},
-      pause() {},
-      seek() {},
-      volume(value) {
-        peer.values.push(value);
-      },
-      dispose() {},
-    };
-  });
-  const media = createAudioMedia();
-  try {
-    media.volume(0.25);
-    media.source("first");
-    media.volume(0.5);
-    media.source("second");
-    expect(levels).toEqual([
-      { source: "first", values: [0.25, 0.5] },
-      { source: "second", values: [0.5] },
-    ]);
-    expect(() => media.volume(2)).toThrow("volume");
-  } finally {
-    await media.dispose();
-    unbind();
-  }
-});
-
 test("cleanup preserves throw undefined and attempts independent owners", async () => {
   let releases = 0;
   const unbind = bindAudioMedia(() => ({
@@ -146,7 +112,7 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     async play() {},
     pause() {},
     seek() {},
-    volume() {},
+    setVolume() {},
     dispose() {
       releases++;
       throw undefined;
@@ -163,6 +129,42 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure.errors.map((e: AggregateError) => e.errors)).toEqual([[undefined], [undefined]]);
   } finally {
+    unbind();
+  }
+});
+
+test("volume reaches the current source and carries over to the next", async () => {
+  const volumes: [string, number][] = [];
+  const unbind = bindAudioMedia((source) => ({
+    currentTime: 0,
+    duration: 0,
+    async play() {},
+    pause() {},
+    seek() {},
+    setVolume(volume) {
+      volumes.push([source, volume]);
+    },
+    dispose() {},
+  }));
+  const media = createAudioMedia();
+  try {
+    media.source("a");
+    media.volume = 0.25;
+    media.volume = 4;
+    media.source("b");
+    expect(volumes).toEqual([
+      ["a", 0.25],
+      ["a", 1],
+    ]);
+    media.volume = 0.5;
+    media.source("c");
+    expect(volumes.slice(2)).toEqual([
+      ["b", 0.5],
+      ["c", 0.5],
+    ]);
+    expect(() => (media.volume = Number.NaN)).toThrow(RangeError);
+  } finally {
+    await media.dispose();
     unbind();
   }
 });

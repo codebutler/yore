@@ -1,6 +1,7 @@
-// Closed semantic contract for an injected engine canvas.
+// The values an EngineSurface and its engine sessions exchange
+// (sdk/gui/internal/engine-sessions.ts).
 
-/** A registered engine factory's identity. The composition root owns registrations. */
+/** A registered engine session's identity. The composition root owns registrations. */
 export type EngineSurfaceKind = string;
 
 /** A file supplied to an engine at launch. */
@@ -35,12 +36,7 @@ export type EngineSurfaceLocation =
 /** How the engine got to a location: the same page, a redirect, a navigation, or the address it was given. */
 export type EngineSurfaceLocationChange = "same" | "redirect" | "navigate" | "seed";
 
-export interface EngineSurfaceState {
-  readonly kind: EngineSurfaceKind;
-  readonly parked: boolean;
-}
-
-/** Launch values interpreted by the registered adapter. */
+/** Launch values interpreted by the registered engine session. */
 export interface EngineSurfaceLoad {
   readonly url: string;
   readonly pubkey?: string | null;
@@ -49,9 +45,3 @@ export interface EngineSurfaceLoad {
   /** When provided, use these files in place of bundled content. */
   readonly files?: readonly EngineFile[];
 }
-
-export type EngineSurfaceAction =
-  | { readonly type: "load"; readonly options: EngineSurfaceLoad }
-  | { readonly type: "reload" }
-  | { readonly type: "back" }
-  | { readonly type: "forward" };

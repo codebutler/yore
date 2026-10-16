@@ -26,6 +26,56 @@ interface KitSource {
 export interface KitCanvasRuntime {
   readonly OffscreenCanvas: new (width: number, height: number) => object;
   readonly Image: new () => object;
+  readonly ImageData: new (
+    data: Uint8ClampedArray | number,
+    width: number,
+    height?: number,
+  ) => KitImageDataShape;
+  /** Decodes pixels (an ImageData, a canvas, a bitmap) or an encoded image
+   *  Blob (PNG, BMP, …) into a bitmap whose RGBA `data` is readable. */
+  readonly createImageBitmap: (
+    source: unknown,
+    sx?: number,
+    sy?: number,
+    sw?: number,
+    sh?: number,
+  ) => Promise<{
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint8ClampedArray;
+  }>;
+}
+
+interface KitImageDataShape {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+
+/** The `sw × sh` rectangle at (sx, sy) of RGBA pixels, transparent outside. */
+function cropPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+): Uint8ClampedArray {
+  if (sx === 0 && sy === 0 && sw === width && sh === height) return new Uint8ClampedArray(data);
+  const out = new Uint8ClampedArray(sw * sh * 4);
+  for (let row = 0; row < sh; row++) {
+    const y = sy + row;
+    if (y < 0 || y >= height) continue;
+    const from = Math.max(0, sx);
+    const to = Math.min(width, sx + sw);
+    if (to <= from) continue;
+    out.set(
+      data.subarray((y * width + from) * 4, (y * width + to) * 4),
+      (row * sw + from - sx) * 4,
+    );
+  }
+  return out;
 }
 
 export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRuntime> {
@@ -301,5 +351,67 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
     }
   }
 
-  return { OffscreenCanvas: KitOffscreenCanvas, Image: KitHtmlImage };
+  class KitImageData implements KitImageDataShape {
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint8ClampedArray;
+    constructor(data: Uint8ClampedArray | number, width: number, height?: number) {
+      if (typeof data === "number") {
+        this.width = data;
+        this.height = width;
+        this.data = new Uint8ClampedArray(data * width * 4);
+      } else {
+        this.width = width;
+        this.height = height ?? data.length / 4 / width;
+        this.data = data;
+      }
+    }
+  }
+
+  const pixelsOf = async (
+    source: unknown,
+  ): Promise<{ width: number; height: number; data: Uint8ClampedArray }> => {
+    if (source instanceof Blob) {
+      const image = kit.MakeImageFromEncoded(new Uint8Array(await source.arrayBuffer()));
+      if (!image)
+        throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+      try {
+        const width = image.width();
+        const height = image.height();
+        const pixels = image.readPixels(0, 0, RGBA(kit, width, height));
+        if (!pixels)
+          throw new DOMException("The source image could not be read.", "InvalidStateError");
+        return { width, height, data: new Uint8ClampedArray(pixels) };
+      } finally {
+        image.delete();
+      }
+    }
+    if (source instanceof KitOffscreenCanvas)
+      return { width: source.width, height: source.height, data: source.pixels() };
+    const shape = source as Partial<KitImageDataShape>;
+    if (shape && shape.data instanceof Uint8ClampedArray && shape.width && shape.height)
+      return { width: shape.width, height: shape.height, data: shape.data };
+    throw new TypeError("createImageBitmap: unsupported source");
+  };
+
+  const createImageBitmap = async (
+    source: unknown,
+    sx?: number,
+    sy?: number,
+    sw?: number,
+    sh?: number,
+  ): Promise<KitImageBitmap> => {
+    const { width, height, data } = await pixelsOf(source);
+    const cropped = sw !== undefined && sh !== undefined;
+    const w = cropped ? sw : width;
+    const h = cropped ? sh : height;
+    return new KitImageBitmap(w, h, cropPixels(data, width, height, sx ?? 0, sy ?? 0, w, h));
+  };
+
+  return {
+    OffscreenCanvas: KitOffscreenCanvas,
+    Image: KitHtmlImage,
+    ImageData: KitImageData,
+    createImageBitmap,
+  };
 }

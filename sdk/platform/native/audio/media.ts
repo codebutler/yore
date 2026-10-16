@@ -23,8 +23,8 @@ export function nativeAudioMedia(
       base = 0,
       submitted = 0;
     let seekRevision = 0;
-    let level = 1;
     let eof = false;
+    let volume = 1;
     let seekTask: Promise<void> = Promise.resolve();
     let disposal: Promise<void> | null = null;
     const ready = (async () => {
@@ -114,6 +114,9 @@ export function nativeAudioMedia(
               producer!.finish();
               return;
             }
+            if (volume !== 1)
+              for (const channel of channels)
+                for (let i = 0; i < channel.length; i++) channel[i]! *= volume;
             target.play(sampleRate, channels);
             submitted += count;
           })
@@ -141,7 +144,6 @@ export function nativeAudioMedia(
       if (disposed || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       player = host.createPlayer();
-      if (level !== 1) player.setVolume(level);
       base = position;
       submitted = 0;
       eof = false;
@@ -163,9 +165,9 @@ export function nativeAudioMedia(
       },
       play,
       pause,
-      volume(value) {
-        level = value;
-        player?.setVolume(value);
+      // Applies from the next decoded block (a fifth of a second is queued).
+      setVolume(value) {
+        volume = value;
       },
       seek(seconds) {
         if (disposed) throw new Error("Audio media disposed");

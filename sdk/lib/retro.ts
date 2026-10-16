@@ -77,23 +77,29 @@ export function retroSavePath(key: string): string | null {
   return `${SAVE_DIR}/${rest.join("/")}`;
 }
 
-/** The IDBFS records a launch starts from: each battery save, and before it
- *  every folder it sits in under /data/saves/ (RetroArch's per-core folder),
- *  since IDBFS restores a record only into a folder that exists. */
+/** The snapshot the core's IDBFS restores from: each saved file, and a
+ *  directory record for every folder above it (RetroArch files saves in a
+ *  folder per core, and IDBFS creates only what its records name). */
 export function retroSaveRecords(
-  files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
+  files: readonly { path: string; bytes: Uint8Array }[],
   timestamp: number,
 ): [string, StoredRecord][] {
-  const records = new Map<string, StoredRecord>();
+  const records: [string, StoredRecord][] = [];
+  const folders = new Set<string>();
   for (const file of files) {
     const parts = file.path.split("/").filter(Boolean);
     for (let depth = 1; depth < parts.length; depth++) {
       const folder = CORE_SAVES + parts.slice(0, depth).join("/");
-      if (!records.has(folder)) records.set(folder, { timestamp, mode: 16877, contents: null });
+      if (folders.has(folder)) continue;
+      folders.add(folder);
+      records.push([folder, { timestamp, mode: 0o40755, contents: null }]);
     }
-    records.set(CORE_SAVES + parts.join("/"), { timestamp, mode: 33206, contents: file.bytes });
+    records.push([
+      CORE_SAVES + parts.join("/"),
+      { timestamp, mode: 0o100666, contents: file.bytes },
+    ]);
   }
-  return [...records];
+  return records;
 }
 
 const LEGACY_IMPORTED = "yore.retro.legacyImported";
@@ -125,47 +131,37 @@ interface UnpackedCore {
   readonly saveExt: string;
 }
 
-/** Cores already unpacked this session, by name. Fetching and unpacking a 7z
- *  core costs a few hundred milliseconds on every launch (mgba: ~480 ms); the
- *  catalog has five cores of a few megabytes each, so every one a launch has
- *  used is kept until the page goes. A failed unpack is dropped so the next
- *  launch tries again. */
-const unpackedCores = new Map<string, Promise<UnpackedCore>>();
+// Unpacking a core's 7z archive takes about two seconds, so the two most
+// recently used cores stay unpacked for the page's life: reopening a game, or
+// going back and forth between two systems, skips it.
+const unpacked = new Map<string, Promise<UnpackedCore>>();
+const KEEP_UNPACKED = 2;
 
-/** The core's glue, wasm and save extension: unpacked once, then shared. The
- *  wasm is a copy the caller may transfer. */
-async function loadCore(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
-  const cached = unpackedCores.get(core);
-  const started = performance.now();
-  const pending = cached ?? startUnpack(base, core);
-  const unpacked = await new Promise<UnpackedCore>((resolve, reject) => {
+/** The core unpacked, with a wasm of its own (it is transferred to the worker). */
+async function coreFor(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
+  const key = `${base}|${core}`;
+  let pending = unpacked.get(key);
+  if (pending) unpacked.delete(key);
+  else {
+    pending = unpackCore(base, core, new AbortController().signal);
+    pending.catch(() => unpacked.delete(key));
+  }
+  unpacked.set(key, pending);
+  for (const stale of [...unpacked.keys()].slice(0, -KEEP_UNPACKED)) unpacked.delete(stale);
+  const ready = await new Promise<UnpackedCore>((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
     pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
-  if (readLocalStorage("yore.retro.debug") === "1")
-    console.debug(
-      "[retro]",
-      `core ${core} ${cached ? "from cache" : "unpacked"} in ${Math.round(performance.now() - started)} ms`,
-    );
-  return { ...unpacked, wasm: unpacked.wasm.slice() };
-}
-
-function startUnpack(base: string, core: string): Promise<UnpackedCore> {
-  const pending = unpackCore(base, core);
-  unpackedCores.set(core, pending);
-  pending.catch(() => {
-    if (unpackedCores.get(core) === pending) unpackedCores.delete(core);
-  });
-  return pending;
+  return { ...ready, wasm: ready.wasm.slice() };
 }
 
 /** The core's glue, wasm and save extension, unpacked from its vendored
- *  archive by EmulatorJS's own extractor. Not tied to one launch's signal:
- *  the result is shared by every launch of the core. */
-async function unpackCore(base: string, core: string): Promise<UnpackedCore> {
+ *  archive by EmulatorJS's own extractor. */
+async function unpackCore(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
   const response = await fetch(
     new URL(`vendor/emulatorjs/data/cores/${core}-legacy-wasm.data`, base),
+    { signal },
   );
   if (!response.ok) throw new Error(`Retro core ${core}: ${response.status}`);
   const archive = new Uint8Array(await response.arrayBuffer());
@@ -176,6 +172,7 @@ async function unpackCore(base: string, core: string): Promise<UnpackedCore> {
   try {
     const files = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
       const found: Record<string, Uint8Array> = {};
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       worker.onerror = (event) => reject(new Error(event.message || "core extraction failed"));
       worker.onmessage = ({ data }) => {
         if (data?.t === 2) found[String(data.file)] = new Uint8Array(data.data);
@@ -203,23 +200,24 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
   signal.throwIfAborted();
   const base = new URL("../../", import.meta.url).href;
   const [core, saved] = await Promise.all([
-    loadCore(base, launch.core, signal),
+    coreFor(base, launch.core, signal),
     readVfsTree(SAVE_DIR, { ensure: true }),
   ]);
   if (!saved.length) saved.push(...(await importLegacySaves()));
   signal.throwIfAborted();
   const records = retroSaveRecords(saved, Date.now());
 
-  // The core draws at the display's density, so a 2x display shows its
-  // pixels sharp instead of a 1x picture scaled up.
   const box = canvas.measureLayout();
-  const scale = environmentOf(canvas).services.geometry.read().scale || 1;
-  const backing = (size: number) => Math.round(size * scale);
   const width = Math.max(256, Math.round(box.width));
   const height = Math.max(224, Math.round(box.height));
-  const transfer = transferCanvasToWorker(canvas, backing(width), backing(height), {
-    context: "webgl",
-  });
+  // Drawn at the display's density.
+  const scale = environmentOf(canvas).services.geometry.read().scale || 1;
+  const transfer = transferCanvasToWorker(
+    canvas,
+    Math.round(width * scale),
+    Math.round(height * scale),
+    { context: "webgl" },
+  );
   const worker = new Worker(new URL("./retro/internal/retro-worker.ts", import.meta.url), {
     type: "module",
   });
@@ -286,8 +284,8 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
     if (!disposed && sample.id === canvas.id)
       worker.postMessage({
         type: "resize",
-        width: backing(sample.width),
-        height: backing(sample.height),
+        width: Math.round(sample.width),
+        height: Math.round(sample.height),
       });
   });
 
@@ -365,6 +363,7 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
       {
         type: "boot",
         base,
+        scale,
         displayPaced: transfer.displayPaced,
         records,
         js: core.js,

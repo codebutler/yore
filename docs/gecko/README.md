@@ -12,6 +12,19 @@ The [two-peer verification report](./candidate-19cd322-yorenet-peers.json) adds
 and WebRTC. Publisher and reader use independent browser profiles and distinct
 identities on one host; this is not a cross-NAT traversal test.
 
+## Engine session (read before validating a candidate)
+
+Since 2026-10-16 Surf runs Gecko in a worker engine session in software mode
+on every renderer (`sdk/lib/gecko/session.ts`; see
+[the Skia migration plan](../legacy-engine-skia-plan.md)). The probes below
+were written for the page-hosted engine: `scripts/e2e/gecko-probe-setup.mjs`
+patches the page's `Gecko` class to publish `globalThis.geckoProbeEngine`,
+and that class no longer runs in the page. Port the probe setup to the
+worker (an instrumented session, or the `yore.gecko.sessionDebug` trace)
+before the next candidate is validated; until then their results do not
+describe the shipped engine. The probes' GPU/WebGL checks no longer apply
+either.
+
 ## Live channel
 
 [Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)

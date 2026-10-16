@@ -24,6 +24,7 @@ interface PointerInput {
 interface WheelInput {
   readonly clientX: number;
   readonly clientY: number;
+  readonly deltaX?: number;
   readonly deltaY: number;
   readonly unit: "pixel" | "line" | "page";
 }
@@ -212,6 +213,7 @@ export function bindLegacyWorkerInput(
       ev: "mouse",
       kind: "wheel",
       ...fraction(wheel.clientX, wheel.clientY),
+      ...(wheel.deltaX ? { deltaX: wheel.deltaX } : {}),
       deltaY: wheel.deltaY,
       ...(options.wheelDeltaMode
         ? { deltaMode: wheel.unit === "line" ? 1 : wheel.unit === "page" ? 2 : 0 }

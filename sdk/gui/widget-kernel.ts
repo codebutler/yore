@@ -464,12 +464,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "word") return "word";
-  if (type === "engine-surface-overlay") return "engineSurfaceOverlay";
-  if (type === "engine-surface-status") return "engineSurfaceStatus";
-  if (type === "engine-surface-location") return "engineSurfaceLocation";
-  if (type === "engine-surface-title") return "engineSurfaceTitle";
-  if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
-  if (type === "engine-surface-busy") return "engineSurfaceBusy";
   if (type === "terminal-data") return "terminalData";
   if (type === "terminal-resize") return "terminalResize";
   if (type === "terminal-ready") return "terminalReady";
@@ -1010,48 +1004,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
-  }
-
-  protected onEngineSurfaceOverlayEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-overlay" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-overlay", handler, phase);
-  }
-
-  protected onEngineSurfaceStatusEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-status", handler, phase);
-  }
-
-  protected onEngineSurfaceLocationEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-location" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-location", handler, phase);
-  }
-
-  protected onEngineSurfaceTitleEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-title" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-title", handler, phase);
-  }
-
-  protected onEngineSurfaceNewWindowEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-new-window" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-new-window", handler, phase);
-  }
-
-  protected onEngineSurfaceBusyEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-busy" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("engine-surface-busy", handler, phase);
   }
 
   protected onTerminalDataEvent(

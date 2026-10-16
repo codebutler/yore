@@ -17,7 +17,6 @@ import { runSaver, isSaverActive, disposeScreensaverRunner } from "./screensaver
 import { pushHandler } from "../sdk/system/keyboard.ts";
 import { providePainterWorkers } from "../sdk/gui/internal/painter-workers.ts";
 import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.ts";
-import { provideEngineBusyNotice } from "../sdk/gui/internal/engine-services.ts";
 import { installEngines } from "./engines.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
 import {
@@ -104,18 +103,6 @@ export async function startDesktop(
     // A Gecko EngineSurface's disc, network and prompts (a program supplies
     // none of them). Each loads the first time a surface asks.
     own(installEngines());
-    // An EngineSurface that cannot start because another classic-glue engine
-    // holds the emscripten slot: a centred alert, gone with the surface.
-    provideEngineBusyNotice(({ engine, holder, signal }) => {
-      void import("../sdk/system/dialog.ts").then(({ alertDialog }) =>
-        alertDialog(`Only one game engine can run at a time. Quit ${holder} first.`, {
-          title: `Can't start ${engine}`,
-          parent: null,
-          signal,
-        }),
-      );
-    });
-    own(() => provideEngineBusyNotice(null));
     // The file picker (a system dialog) shows the file manager's browse view,
     // which is shell chrome; hand it over here instead of the picker importing
     // it. Loaded the first time a picker opens.

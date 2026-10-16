@@ -19,6 +19,7 @@
 // `localStorage["yore.app.surf.tabDebug"]="1"` traces shown / park / load /
 // held as `[surf-tabs]` lines.
 
+import { after } from "../../sdk/std/timers.ts";
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
@@ -98,10 +99,9 @@ export interface SurfTabView {
   dispose(): void;
 }
 
-const twoFrames = () =>
-  new Promise<void>((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-  );
+// About two display frames, on every host (the native desktop has no
+// requestAnimationFrame for a program to call).
+const twoFrames = () => new Promise<void>((resolve) => void after(32, resolve));
 
 export function createSurfTab(options: SurfTabOptions): SurfTabView {
   return untrack(() => root((dispose) => build(options, dispose)));

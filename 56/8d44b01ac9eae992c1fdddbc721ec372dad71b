@@ -1,0 +1,64 @@
+sdk/platform/vendors/wayland/greenfield-page.ts
+  s_d1ade63152e0e3::t_79b3c932b551a9 1-114,138-180,183-198,201-212,214-237,241-292
+  s_d1ade63152e0e3::t_2f0f39ee8fbab3 115-123,126-130,238-240
+  s_d1ade63152e0e3::t_431637d49f0439 199-200,213
+  s_d1ade63152e0e3::t_ef03c733641770 131-137
+  s_d1ade63152e0e3::t_38df0b4d45f790 124-125,181-182
+docs/legacy-engine-skia-plan.md
+  s_d1ade63152e0e3::t_6c574862a6bbbe 347-353,357
+sdk/platform/vendors/wayland/greenfield-page.test.ts
+  s_d1ade63152e0e3::t_f601633863f530 1-6,17-45,52-54,59-66,70-74
+  s_d1ade63152e0e3::t_38df0b4d45f790 7-16,46-51,55-58,67-69
+sdk/platform/vendors/wayland/greenfield-worker.ts
+  s_d1ade63152e0e3::t_9b5943c0b943f9 1-29
+sdk/platform/vendors/wayland/greenfield-protocol.ts
+  s_d1ade63152e0e3::t_fc87eb9f940964 1-17,24,31-44,47-136
+  s_d1ade63152e0e3::t_38df0b4d45f790 18-23,25-30
+  s_d1ade63152e0e3::t_aa94de7e1f9af0 45-46
+sdk/platform/vendors/kit-offscreen-canvas.test.ts
+  s_d1ade63152e0e3::t_f601633863f530 102-104,108-129
+  s_d1ade63152e0e3::t_38df0b4d45f790 105-107
+sdk/platform/vendors/wayland/greenfield-session.ts
+  s_d1ade63152e0e3::t_38df0b4d45f790 24-25,71-72,149,178-180
+  s_d1ade63152e0e3::t_aa94de7e1f9af0 127-130
+  s_d1ade63152e0e3::t_a87f15fbea4b6c 1-23,26-70,73-126,131-148,150-177,181-318
+sdk/platform/vendors/kit-offscreen-canvas.ts
+  s_d1ade63152e0e3::t_414d5bbbc64b36 29-41,47,49-72,77-78,354-375,378-381,384-416
+  s_d1ade63152e0e3::t_38df0b4d45f790 42-46,73-76,376-377,382-383
+  s_d1ade63152e0e3::t_4db849a64c572a 48
+docs/linux.md
+  s_d1ade63152e0e3::t_6c574862a6bbbe 11-36
+sdk/lib/linux/internal/xwayland-client-lifetime.test.ts
+  s_d1ade63152e0e3::t_0e91ee263a9ca2 20,22,26-28
+sdk/platform/vendors/wayland/compositor.ts
+  s_d1ade63152e0e3::t_587a4c0517cba8 498-503,509,535
+  s_d1ade63152e0e3::t_38df0b4d45f790 211-214,752-757,915-920
+  s_d1ade63152e0e3::t_6dce59b572d904 194-198,200-210,216-222,225-262,265-305,307-314
+  s_d1ade63152e0e3::t_85718732b64516 62-65
+  s_d1ade63152e0e3::t_e1441533c1aeff 53-56
+  s_d1ade63152e0e3::t_568ce540dab0b5 51,67,76
+  s_d1ade63152e0e3::t_730a7cec83f5bc 1-2,4-10,12-23,43-50,73-75,114,134,148-149,166
+  s_d1ade63152e0e3::t_aa94de7e1f9af0 66,68,70,263-264,306
+  s_d1ade63152e0e3::t_67dcdbcdbfbcc7 1004,1006-1011,1014-1018,1021-1024,1027-1030,1033,1041-1042,1068-1073,1097,1100-1101,1106-1107
+  s_d1ade63152e0e3::t_1a9e859198c5f6 1092
+  s_d1ade63152e0e3::t_523af8157e513d 328,355-358,360-363,423-424,453-454,457,494,510,514,523-524,536,538,561,569,572,581-583,587,605-606,608,613,623,681-682,687,716,729-730,743,746,805-806,817-818,926
+  s_d1ade63152e0e3::t_c68344ac9ffb84 52
+vendor/greenfield/SOURCE.md
+  s_d1ade63152e0e3::t_64584c62970672 264-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "568d44b01ac9eae992c1fdddbc721ec372dad71b",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

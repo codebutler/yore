@@ -1,0 +1,25 @@
+apps/help/sdk-index.json
+  s_d1ade63152e0e3::t_da6aa9964f3a2f 1
+blog/feed.xml
+  s_d1ade63152e0e3::t_1e198642d5c9a1 8-27
+sdk/platform/engine-session.test.ts
+  s_d1ade63152e0e3::t_bb3a90c3ce4a70 1-168
+sdk/platform/engine-session.ts
+  s_d1ade63152e0e3::t_5e778a5c3d1140 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8af461d13eee190ecf638beb69b40e92c6d42f00",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

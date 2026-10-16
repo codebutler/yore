@@ -6,6 +6,7 @@ import type {
   WindowEffectDirection,
   WindowEffectRect,
   WindowEffectsHost,
+  WindowRevealOptions,
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
@@ -52,5 +53,6 @@ export type {
   WindowEffectDirection,
   WindowEffectRect,
   WindowEffectsHost,
+  WindowRevealOptions,
   WindowWobbleGesture,
 };

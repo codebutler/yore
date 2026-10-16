@@ -1,6 +1,6 @@
 // Public window actions use the exact desktop-owned policy instance.
 import { desktopWindowSystem } from "./windows/internal/desktop-window-binding.ts";
-import { createWindowActions } from "./windows/internal/window-actions.ts";
+import { createWindowActions, type RevealOptions } from "./windows/internal/window-actions.ts";
 function desktopWindowActions() {
   return createWindowActions(desktopWindowSystem());
 }
@@ -38,11 +38,13 @@ export function showWindowGroup(
  * interlaced bands when selected in Appearance — for windows that just became
  * visible (a fresh mount, or a re-show). Under hosts the effects host plays
  * it from a snapshot; elsewhere the frame's own `.fade-in` transition
- * already draws the plain arrival, so this is a no-op.
+ * already draws the plain arrival. `arrivals` are the windows arriving fresh
+ * (a mount, or a reopen after close): with the interlaced look their
+ * controls flicker on one by one after the frame lands.
  * Sheets and genie restores own their own arrival and must not call this.
  */
-export function playRevealEffect(values: readonly Window[]): void {
-  return desktopWindowActions().playRevealEffect(values);
+export function playRevealEffect(values: readonly Window[], options: RevealOptions = {}): void {
+  return desktopWindowActions().playRevealEffect(values, options);
 }
 
 export function requestAttention(value: Window): void {

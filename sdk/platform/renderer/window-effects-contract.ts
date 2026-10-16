@@ -29,6 +29,11 @@ export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
  */
 export type WindowRevealEffect = "fade" | "interlace";
 
+export interface WindowRevealOptions {
+  /** Hold the window's controls back and flicker them in after the frame. */
+  readonly staggerContents?: boolean;
+}
+
 export interface WindowEffectsHost {
   readonly sheet: (
     window: WidgetId,
@@ -75,8 +80,20 @@ export interface WindowEffectsHost {
    * omitted from the composite for the run. Resolves true once at least one
    * window played; false when hosts are off or nothing could be captured
    * (the caller has nothing to undo either way).
+   *
+   * `staggerContents` is the panel build: the controls inside are held back
+   * so the arrival draws an empty panel, then flicker on one by one in
+   * reading order. Policy decides when it applies (a fresh arrival, the
+   * interlaced look, no reduced motion); a renderer that realizes it also
+   * runs it with hosts off (after the frame's plain fade-in), so a caller may
+   * ask for it whatever `hostsEnabled` says. A renderer that does not realize
+   * it plays the plain arrival and leaves the controls alone.
    */
-  readonly reveal: (members: readonly WidgetId[], style?: WindowRevealEffect) => Promise<boolean>;
+  readonly reveal: (
+    members: readonly WidgetId[],
+    style?: WindowRevealEffect,
+    options?: WindowRevealOptions,
+  ) => Promise<boolean>;
   readonly morphResize: (window: WidgetId, apply: () => void) => Promise<void>;
   /**
    * Jelly-mesh live windows for the length of a drag/resize. `windows[0]` is

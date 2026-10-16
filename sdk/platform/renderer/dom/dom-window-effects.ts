@@ -6,6 +6,7 @@ import { captureDesktopHost } from "./compositor.ts";
 
 import {
   captureWindow,
+  invalidateHostedDescendant,
   primeWindowHost,
   setWindowHostAlpha,
   stampHostShadow,
@@ -20,8 +21,10 @@ import type {
   WindowEffectRect,
   WindowEffectsHost,
   WindowRevealEffect,
+  WindowRevealOptions,
 } from "../window-effects-contract.ts";
 import { runFade } from "../window-effects-fade.ts";
+import { type ContentFlicker, windowContentFlicker } from "./window-effects-flicker.ts";
 import { runGenie } from "./window-effects-genie.ts";
 import { runDust } from "./window-effects-dust.ts";
 import { runInterlace } from "../window-effects-interlace.ts";
@@ -388,12 +391,61 @@ function revealRect(member: WindowHandle): WindowEffectRect | null {
   return revealPlacement(member.screenRect(), member.styleRect());
 }
 
+/** The panel build for one arriving window, or null when it has no content
+ *  to build (or a build of the same content is already running). */
+function contentFlicker(member: WindowHandle): ContentFlicker | null {
+  return windowContentFlicker(native(member), {
+    scale: windowEffectsCompositor.animationDuration,
+    onFrame: windowEffectsCompositor.hostsEnabled() ? invalidateHostedDescendant : undefined,
+  });
+}
+
+/**
+ * The panel build without hosts: the frame's own `.fade-in` transition draws
+ * the arrival, so hold the controls while it runs and flicker them in once it
+ * ends. Held in the next frame, not now — a fresh mount reveals its frame
+ * before the app's view is built into it.
+ */
+function staggerPlain(members: readonly WindowHandle[]): void {
+  for (const member of members) {
+    if (member.flag("minimized")) continue;
+    const frame = native(member);
+    requestAnimationFrame(() => {
+      const flicker = contentFlicker(member);
+      if (!flicker) return;
+      try {
+        flicker.hold();
+      } catch (err) {
+        flicker.cancel();
+        throw err;
+      }
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        frame.removeEventListener("transitionend", onEnd);
+        clearTimeout(fallback);
+        void flicker.play();
+      };
+      const onEnd = (event: TransitionEvent) => {
+        if (event.target === frame && event.propertyName === "opacity") start();
+      };
+      frame.addEventListener("transitionend", onEnd);
+      // A re-shown window that was already opaque never transitions.
+      const fallback = setTimeout(start, windowEffectsCompositor.animationDuration(REVEAL_MS) + 50);
+    });
+  }
+}
+
 async function reveal(
   members: readonly WindowHandle[],
   style: WindowRevealEffect = "fade",
+  options: WindowRevealOptions = {},
 ): Promise<boolean> {
+  const stagger = options.staggerContents === true;
   if (!windowEffectsCompositor.hostsEnabled()) {
-    revealDbg("abort", { reason: "hosts-off", n: members.length });
+    revealDbg("abort", { reason: "hosts-off", n: members.length, stagger });
+    if (stagger) staggerPlain(members);
     return false;
   }
   const arriving = members.filter(
@@ -421,6 +473,24 @@ async function reveal(
   // used to fade a transparent snapshot (the window then popped in). Two
   // frames is what produced a non-zero snapshot in the revealDebug log.
   await nextFrame();
+  // The panel build holds the controls between the two frames: after the
+  // first, a fresh mount's view has been built (setup runs after the frame
+  // reveals); before the second, so the paint the capture reads is the
+  // empty panel. Every run below plays its window's flicker on the way out.
+  const flickers = new Map<WindowHandle, ContentFlicker>();
+  if (stagger) {
+    for (const member of arriving) {
+      const flicker = contentFlicker(member);
+      if (!flicker) continue;
+      flickers.set(member, flicker);
+      try {
+        flicker.hold();
+      } catch (err) {
+        revealDbg("flicker-hold-throw", member.name(), err);
+        flicker.cancel();
+      }
+    }
+  }
   await nextFrame();
   for (const member of arriving) primeWindowHost(native(member));
   const release = (member: WindowHandle, played: boolean) => {
@@ -430,7 +500,7 @@ async function reveal(
     if (played) setWindowHostAlpha(native(member), 1);
     windowEffectsCompositor.skip(member, false);
   };
-  const runs = arriving.map(async (member) => {
+  const revealOne = async (member: WindowHandle): Promise<boolean> => {
     let frame = revealRect(member);
     if (!frame) {
       await nextFrame();
@@ -499,6 +569,13 @@ async function reveal(
     revealDbg(`${style}-done`, member.name(), { ok, duration });
     release(member, ok);
     return ok;
+  };
+  const runs = arriving.map(async (member) => {
+    try {
+      return await revealOne(member);
+    } finally {
+      void flickers.get(member)?.play();
+    }
   });
   return (await Promise.all(runs)).some(Boolean);
 }
@@ -539,7 +616,7 @@ const domWindowEffects: WindowEffectsHost = {
   genieMinimize: (id, target, ids, done) => genieMinimize(frame(id), target, ids.map(frame), done),
   genieRestore: (id, target, ids, done) => genieRestore(frame(id), target, ids.map(frame), done),
   dissolve: (style, ids, origin) => dissolve(style, ids.map(frame), origin),
-  reveal: (ids, style) => reveal(ids.map(frame), style),
+  reveal: (ids, style, options) => reveal(ids.map(frame), style, options),
   morphResize: (id, apply) => morphResize(frame(id), apply),
   wobble: (ids, grab) => wobble(ids.map(frame), grab),
 };

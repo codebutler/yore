@@ -10,6 +10,7 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, openEffect, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { prefersReducedMotion } from "../../../platform/preferences.ts";
 import type { WidgetId } from "../../../gui/widget-kernel.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {
@@ -37,6 +38,18 @@ const FADE_MS = 150;
 /** A closing window's fade-out (half of SHOW_HIDE_MS — see the compositor's
  *  WINDOW_FADE_OUT_MS and the frame CSS); the frame is removed when it ends. */
 const CLOSE_MS = 250;
+
+/** What `playRevealEffect` is told about the windows it reveals. */
+export interface RevealOptions {
+  /** The subset arriving fresh (first show, or a reopen after close) rather
+   *  than re-shown; only these get the panel build. */
+  readonly arrivals?: readonly Window[];
+}
+
+/** Windows that have been on screen at least once (a mount that starts
+ *  minimized has not). Module-level because `sdk/system/windows.ts` builds a
+ *  fresh actions object per call. */
+const everShown = new WeakSet<Window>();
 
 export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function clusterMembers(win: Window): readonly Window[] {
@@ -92,10 +105,27 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function showWindowGroup(value: Window, { bringToFront: shouldBringToFront = true } = {}): void {
     const lead = value;
+    // Read before the show writes the members' frame state.
+    const arrivals = clusterMembers(lead).filter(
+      (member) => !isWindowUserClosed(member) && isArrival(member),
+    );
     const shown = windowSystem.show(lead, { bringToFront: shouldBringToFront });
-    playRevealEffect(shown);
+    playRevealEffect(shown, { arrivals });
     const group = frameSystem(lead).group();
     if (group) import("./cluster.ts").then((module) => module.reflowCluster(group));
+  }
+
+  /**
+   * Whether showing `win` now is an ARRIVAL — its first time on screen, or a
+   * reopen after it was closed (a tray app's window) — rather than a re-show
+   * of a window that was minimized or is already up. Read before the show
+   * writes its frame state.
+   */
+  function isArrival(win: Window): boolean {
+    const seen = everShown.has(win);
+    const { closed } = frameSystem(win).frameState();
+    revealDbg("arrival?", frameSystem(win).frameId(), { seen, closed });
+    return !seen || closed;
   }
 
   /**
@@ -103,22 +133,40 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
    * selected interlaced bands — for windows that just became
    * visible (a fresh mount, or a re-show). Under hosts the effects host plays
    * it from a snapshot; elsewhere the frame's own `.fade-in` transition
-   * already draws the plain arrival, so this is a no-op.
+   * already draws the plain arrival.
+   *
+   * `arrivals` (a subset of `values`) are the windows arriving fresh rather
+   * than re-shown. With the interlaced look their controls flicker on one by
+   * one after the frame lands — with or without hosts, on a renderer that
+   * realizes the panel build. A re-show replays the frame's arrival but not
+   * the panel build, and reduced motion skips it.
    * Sheets and genie restores own their own arrival and must not call this.
    */
-  function playRevealEffect(values: readonly Window[]): void {
+  function playRevealEffect(
+    values: readonly Window[],
+    { arrivals = [] }: RevealOptions = {},
+  ): void {
+    for (const win of values) if (!frameSystem(win).frameState().minimized) everShown.add(win);
     if (values.length) busEmit(TOPIC_WINDOW_REVEALED, values);
     if (!values.length || isMobile()) {
       if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
       return;
     }
     const host = effects();
-    if (!host.hostsEnabled()) {
+    const style = openEffect();
+    const staggered =
+      style === "interlace" && !prefersReducedMotion()
+        ? values.filter((win) => arrivals.includes(win))
+        : [];
+    const plain = values.filter((win) => !staggered.includes(win));
+    if (!host.hostsEnabled() && !staggered.length) {
       revealDbg("policy-skip", { reason: "hosts-off", n: values.length });
       return;
     }
-    revealDbg("policy-play", { n: values.length });
-    void host.reveal(effectMembers(values), openEffect());
+    revealDbg("policy-play", { n: values.length, staggered: staggered.length });
+    if (plain.length && host.hostsEnabled()) void host.reveal(effectMembers(plain), style);
+    if (staggered.length)
+      void host.reveal(effectMembers(staggered), style, { staggerContents: true });
   }
 
   function requestAttention(value: Window): void {
@@ -277,8 +325,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function showSingleWindow(value: Window): void {
     const win = value;
+    const arrival = isArrival(win);
     if (!windowSystem.showMember(win)) return;
-    playRevealEffect([win]);
+    playRevealEffect([win], { arrivals: arrival ? [win] : [] });
     const group = frameSystem(win).group();
     if (group) {
       saveClusterOpenState(group);
@@ -361,6 +410,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     {
       const host = effects();
       const members = clusterMembers(win).filter((member) => !isWindowUserClosed(member));
+      // A restore is on screen from here on — a later show is not an arrival.
+      for (const member of members) everShown.add(member);
       for (const member of members) setAnimating(member, true);
       bringToFront(win, windowSystem);
       const expected = new Map(

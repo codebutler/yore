@@ -159,6 +159,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       origin,
     });
   };
+  // The panel build (`staggerContents`) is not realized here yet: Skia plays
+  // the plain arrival and every control is drawn from the first frame.
   reveal: WindowEffectsHost["reveal"] = (ids, style = "fade") =>
     this.#queue(ids, {
       kind: "dissolve",

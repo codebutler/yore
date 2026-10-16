@@ -60,9 +60,36 @@ describe("window-effects platform seam", () => {
     expect(start).toBeGreaterThan(-1);
     const showSingle = actions.slice(start, actions.indexOf("function minimizeWindow", start));
     const show = showSingle.indexOf("if (!windowSystem.showMember(win)) return;");
-    const play = showSingle.indexOf("playRevealEffect([win])");
+    const play = showSingle.indexOf("playRevealEffect([win]");
     expect(show).toBeGreaterThan(-1);
     expect(play).toBeGreaterThan(show);
+  });
+
+  test("the panel build holds controls before the arrival capture and always plays", () => {
+    const effects = readFileSync(new URL("./dom/dom-window-effects.ts", import.meta.url), "utf8");
+    const reveal = effects.slice(effects.indexOf("async function reveal"));
+    const revealBody = reveal.slice(0, reveal.indexOf("async function morphResize"));
+    const hold = revealBody.indexOf("flicker.hold()");
+    expect(hold).toBeGreaterThan(revealBody.indexOf("await nextFrame()"));
+    expect(hold).toBeLessThan(revealBody.lastIndexOf("await nextFrame();\n  for (const member"));
+    expect(hold).toBeLessThan(revealBody.indexOf("captureWindow"));
+    // The flicker plays from a finally, so a failed capture still brings the controls back.
+    expect(revealBody).toMatch(/finally \{\s*void flickers\.get\(member\)\?\.play\(\);/);
+    // Hosts off still runs the stagger (after the frame's own CSS fade-in).
+    expect(revealBody).toContain("if (stagger) staggerPlain(members)");
+    const actions = readFileSync(
+      new URL("../../system/windows/internal/window-actions.ts", import.meta.url),
+      "utf8",
+    );
+    expect(actions).toContain('style === "interlace" && !prefersReducedMotion()');
+    expect(actions).toContain("{ staggerContents: true }");
+    // Arrival is read before the show writes the frame state.
+    const start = actions.indexOf("function showSingleWindow");
+    const showSingle = actions.slice(start, actions.indexOf("function minimizeWindow", start));
+    expect(showSingle.indexOf("isArrival(win)")).toBeGreaterThan(-1);
+    expect(showSingle.indexOf("isArrival(win)")).toBeLessThan(
+      showSingle.indexOf("windowSystem.showMember(win)"),
+    );
   });
 
   test("window-manager policy starts wobble on drag and resize", () => {
@@ -74,5 +101,7 @@ describe("window-effects platform seam", () => {
     expect(wm).toContain("windowEffects().wobble");
     expect(wm).toContain('"drag-start"');
     expect(wm).toContain('"resize-start"');
+    // Wobble is physics, not a timed animation: shared policy skips it under reduced motion.
+    expect(wm).toContain('fxEnabled("wobbly") && !prefersReducedMotion()');
   });
 });

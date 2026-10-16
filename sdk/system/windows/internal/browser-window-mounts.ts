@@ -175,7 +175,8 @@ async function completeBrowserNormalWindow(
   const sheet = !!request.sheet;
   void state.dependencies.root.revealReady().then(
     () => {
-      if (reveal.reveal(sheet)) playRevealEffect([appWindow]);
+      // A mount is always an arrival (its controls build in).
+      if (reveal.reveal(sheet)) playRevealEffect([appWindow], { arrivals: [appWindow] });
     },
     (error: unknown) => {
       console.error("[mountWindow] the desktop could not ready its fonts:", error);

@@ -1,0 +1,51 @@
+docs/gecko/candidate-4b7af3b-errors.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-120
+scripts/e2e/surf-gecko-errors-probe.mjs
+  s_9d9b90514e62b5::t_60549ebe87f34c 103-104,107,111,115
+  s_9d9b90514e62b5::t_8745db9f4672ff 98-101
+  s_9d9b90514e62b5::t_3dabd0de0fa5fa 1-80,82-94,105,108,110,112,117-125,128-135,137-162
+  s_9d9b90514e62b5::t_d2639a0bf85c88 95-97,102,106,109,113-114,116,126-127,136
+  s_9d9b90514e62b5::t_4e0fe77e45a245 81
+docs/gecko/candidate-4b7af3b-parity.json
+  s_9d9b90514e62b5::t_cd4492270d639d 59,64
+  s_9d9b90514e62b5::t_13f8b2a41101fa 1-58,60-63,65-107
+docs/gecko/candidate-4b7af3b-inputs.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-97,99-132,134-753
+  s_9d9b90514e62b5::t_cd4492270d639d 98,133
+docs/gecko/README.md
+  s_9d9b90514e62b5::t_cd4492270d639d 17-86
+scripts/e2e/surf-gecko-inputs-probe.mjs
+  s_9d9b90514e62b5::t_a41f10a2fd967e 174-175
+  s_9d9b90514e62b5::t_c1d800ad8465fd 525,531
+scripts/e2e/gecko-probe-setup.mjs
+  s_9d9b90514e62b5::t_e44b2febc70637 253-255,257,263-264,267-270,314,335
+docs/gecko/candidate-4b7af3b-ipv6-peers.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-29,31-51,53-73,75-95,97-126
+  s_9d9b90514e62b5::t_cd4492270d639d 30,52,74,96
+docs/gecko/candidate-4b7af3b-fresh-install-local.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-30
+docs/gecko/candidate-4b7af3b.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-57
+docs/gecko/candidate-4b7af3b-upgrade-local.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-102
+blog/2026-10-16-promoting-gecko-past-a-page.md
+  s_9d9b90514e62b5::t_299aa4d5e2eb9f 1-156
+docs/gecko/candidate-4b7af3b-errors-live-control.json
+  s_9d9b90514e62b5::t_150068f2d4666c 1-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbf84e09eb02c152ca684b74ef805e3c144a38c9",
+  "prompts": {},
+  "sessions": {
+    "s_9d9b90514e62b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "028e451c-cded-469d-9c17-c16f56d0b363",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

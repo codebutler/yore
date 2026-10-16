@@ -48,3 +48,32 @@ test("IDBFS reads its snapshot through the key cursor and writes through onChang
   expect(changes).toEqual([["/classicube/c", entry]]);
   expect(() => db.transaction(["OTHER"])).toThrow(/missing store/);
 });
+
+test("a transaction completes once no request is pending, as IDBFS's restore waits for", async () => {
+  const records = new Map<string, SnapshotRecord>([
+    ["/data/saves/mGBA", { timestamp: new Date(1), mode: 16877 }],
+  ]);
+  const idb = createSnapshotIndexedDB({ records, onChange: () => {} });
+  const db = await openDb(idb);
+  const order: string[] = [];
+  const tx = db.transaction(["FILE_DATA"], "readwrite");
+  const done = new Promise<void>((resolve) => {
+    tx.oncomplete = () => {
+      order.push("complete");
+      resolve();
+    };
+  });
+  const store = tx.objectStore("FILE_DATA");
+  const get = store.get("/data/saves/mGBA");
+  get.onsuccess = () => {
+    order.push("get");
+    // A request made from a success handler keeps the transaction open.
+    const put = store.put({ timestamp: new Date(2), mode: 33206 }, "/data/saves/mGBA/x.srm");
+    put.onsuccess = () => order.push("put");
+  };
+  await done;
+  expect(order).toEqual(["get", "put", "complete"]);
+
+  const empty = db.transaction("FILE_DATA");
+  await new Promise<void>((resolve) => (empty.oncomplete = () => resolve()));
+});

@@ -25,6 +25,15 @@ interface Boot extends RetroGame {
 }
 
 let host: RetroWorkerHost | undefined;
+
+/** An error's text. Emscripten's file system throws an ErrnoError, which is
+ *  not an Error and has no message: name its errno instead. */
+function describe(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "errno" in error)
+    return `file system error (errno ${String(error.errno)})`;
+  return String(error);
+}
 let chunks = 0;
 let debugging = false;
 let stopped = false;
@@ -38,7 +47,8 @@ async function boot(message: Boot): Promise<void> {
       message.records.map(([key, record]) => [
         key,
         {
-          timestamp: record.timestamp,
+          // IDBFS compares timestamps with getTime(): it stores Dates.
+          timestamp: new Date(record.timestamp),
           mode: record.mode,
           ...(record.contents ? { contents: record.contents } : {}),
         },
@@ -83,7 +93,7 @@ self.onmessage = ({ data }) => {
     void boot(data).catch((error: unknown) =>
       self.postMessage({
         type: "fatal",
-        text: error instanceof Error ? error.message : String(error),
+        text: describe(error),
       }),
     );
   else if (data.type === "command") {
@@ -94,7 +104,7 @@ self.onmessage = ({ data }) => {
     } catch (error) {
       self.postMessage({
         type: "warn",
-        text: error instanceof Error ? error.message : String(error),
+        text: describe(error),
       });
     }
   } else if (data.type === "resize") host?.resize(data.width, data.height);

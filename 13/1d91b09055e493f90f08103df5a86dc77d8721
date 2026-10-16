@@ -1,0 +1,24 @@
+docs/gecko/README.md
+  s_4b46f3b2e76537::t_87ef2a61af29e0 15-27
+blog/2026-10-16-gecko-without-a-page.md
+  s_4b46f3b2e76537::t_8492a04746bd5d 166-173
+docs/legacy-engine-skia-plan.md
+  s_4b46f3b2e76537::t_8492a04746bd5d 387-394
+  s_4b46f3b2e76537::t_87ef2a61af29e0 1000-1003
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "131d91b09055e493f90f08103df5a86dc77d8721",
+  "prompts": {},
+  "sessions": {
+    "s_4b46f3b2e76537": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9951002c-3f26-4485-9886-e0f2582d387d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

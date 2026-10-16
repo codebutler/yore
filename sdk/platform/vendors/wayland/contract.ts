@@ -127,4 +127,9 @@ export interface WaylandWindowHost {
     readonly width: number;
     readonly height: number;
   };
+  /** The desktop's clipboard text, or null when there is none it may give
+   *  (a guest pastes it). */
+  readonly readClipboard: () => Promise<string | null>;
+  /** Replaces the desktop's clipboard text (a guest copied it). */
+  readonly writeClipboard: (text: string) => Promise<void>;
 }

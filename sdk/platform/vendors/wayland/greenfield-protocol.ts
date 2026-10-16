@@ -30,6 +30,13 @@ export interface WaylandSurfaceContent {
   };
 }
 
+/** A file descriptor crossing between the guest and the compositor: a shm
+ *  region (a live view over guest memory, or the bytes of a server→client fd
+ *  such as the keymap), or a pipe. From the guest, `{ pipe }` names a guest
+ *  pipe the compositor writes into (wl_data_offer.receive); toward the guest,
+ *  a host pipe the guest writes into (wl_data_source.send). */
+export type WaylandGuestFd = Uint8Array | { readonly pipe: number };
+
 export interface WaylandSizeLimits {
   readonly minWidth: number;
   readonly minHeight: number;
@@ -88,8 +95,15 @@ export type GreenfieldEvent =
       readonly type: "push-in";
       readonly clientId: string;
       readonly bytes: Uint8Array;
-      readonly fds?: Uint8Array[];
-    };
+      readonly fds?: WaylandGuestFd[];
+    }
+  /** Bytes for a guest pipe (a paste into the guest), then its end. */
+  | { readonly type: "guest-pipe-write"; readonly pipe: number; readonly bytes: Uint8Array }
+  | { readonly type: "guest-pipe-close"; readonly pipe: number }
+  /** Greenfield asks for the desktop's clipboard text (answered by
+   *  `clipboard-text` with the same id) or replaces it. */
+  | { readonly type: "clipboard-read"; readonly id: number }
+  | { readonly type: "clipboard-write"; readonly text: string };
 
 /** Shell → worker. */
 export type GreenfieldCommand =
@@ -133,8 +147,14 @@ export type GreenfieldCommand =
       readonly type: "feed";
       readonly clientId: string;
       readonly buffer: Uint32Array;
-      readonly fds: Uint8Array[];
-    };
+      readonly fds: WaylandGuestFd[];
+    }
+  /** What the guest wrote into a host pipe, then its end (a copy out of the
+   *  guest). */
+  | { readonly type: "host-pipe-data"; readonly pipe: number; readonly bytes: Uint8Array }
+  | { readonly type: "host-pipe-close"; readonly pipe: number }
+  /** The desktop's clipboard text (null when it has none to give). */
+  | { readonly type: "clipboard-text"; readonly id: number; readonly text: string | null };
 
 export type GreenfieldCursor =
   | { readonly name: string }

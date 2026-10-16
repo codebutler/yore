@@ -124,7 +124,9 @@ export interface WireMessage {
   bufferOffset: number;
 }
 export interface CompositorConnection {
-  message(incoming: { buffer: Uint32Array; fds: Array<Uint8Array | number> }): void;
+  // An inbound fd is whatever the client's `inputOutput.wrapFD` understands:
+  // an shm view, a raw fd number, or a host-defined handle (a guest pipe).
+  message(incoming: { buffer: Uint32Array; fds: Array<Uint8Array | number | object> }): void;
   onFlush?: (outMessages: WireMessage[]) => void;
   // Object id → the live protocol object at that id (read by the wire trace).
   wlObjects: Record<number, object | undefined>;

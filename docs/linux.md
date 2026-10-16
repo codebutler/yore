@@ -8,7 +8,24 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-16 (**Greenfield in a worker; GUI apps on native**).
+> **Last updated:** 2026-10-16 (**guest cursors and the clipboard**).
+> Guest cursors now show on every renderer and host: Greenfield's cursor (a
+> picture with a hotspot, or a name) leaves the worker as a value and the
+> window host applies it to the surface (`Canvas.cursorImage` / `cursor`);
+> the native desktop realizes cursors through SDL (`sdk/platform/native/
+> cursor/sdl.ts`). Copy and paste between guest apps and the desktop works
+> in both directions over virtio-wl pipes (nix-wasm#249, vendored in
+> `runtime/virtio/wl-device.js`): a paste into the guest writes the guest's
+> `wl_data_offer.receive` pipe (`pipeWrite`/`pipeClose`); a copy out of it
+> hands the guest a host pipe (`{ pipe: n }` in a push-in fd) whose bytes
+> come back as `onPipeData`/`onPipeClose`. The Greenfield worker's
+> `navigator.clipboard` is text-only and answered by the desktop's clipboard
+> (`readSystemClipboard`, falling back to the desktop's last copy where the
+> browser refuses), read when a Linux window is activated. Verified with
+> gnome-calculator: a desktop copy pastes into its entry, and Select All +
+> Copy there lands on the desktop clipboard. Only text crosses (no images).
+>
+> **2026-10-16** (**Greenfield in a worker; GUI apps on native**).
 > Greenfield no longer runs on the page's thread. Its session lives in a
 > module worker (`sdk/platform/vendors/wayland/greenfield-{worker,session}.ts`)
 > behind a message protocol of plain values (`greenfield-protocol.ts`); the
@@ -28,10 +45,8 @@
 > (`contract.ts`, realized by `sdk/lib/linux/internal/wayland-window-host.ts`),
 > so they run on browser Skia too. The state-disk journal store is a host
 > binding (`sdk/platform/disk-journal-host.ts`: IndexedDB in the browser,
-> files under the profile in `scripts/native/disk-journal.ts`). Gaps: guest
-> cursor images are not shown; copy and paste between a guest app and the
-> desktop never worked (Greenfield reads a selection through a pipe fd, which
-> the guest bridge's `mkfifo` does not provide); and its web:// app launcher
+> files under the profile in `scripts/native/disk-journal.ts`). Gaps (cursors
+> and the clipboard since fixed, above): its web:// app launcher
 > (iframes) is gone with the page; the two dev smokes that drove it were
 > deleted. Trace: `localStorage["yore.linux.wlDebug"]="1"` adds every command
 > the worker gets and every push to the guest (`[linux-wl] worker …`).

@@ -13,6 +13,7 @@ import { setWindowCloseAction } from "../../../system/windows/internal/window-po
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import { dataUrlFromPixels } from "../../../platform/canvas.ts";
+import { copyText, getClipboardText, readSystemClipboard } from "../../../system/clipboard.ts";
 import type {
   WaylandCursor,
   WaylandKeySample,
@@ -258,4 +259,9 @@ export const waylandWindowHost: WaylandWindowHost = {
     const area = workingArea();
     return { width: area.width, height: area.height };
   },
+  // A paste into the guest reads the system clipboard, or, where the host will
+  // not give it up (no permission yet), what this desktop last copied.
+  readClipboard: async () =>
+    (await readSystemClipboard().catch(() => null)) ?? (getClipboardText() || null),
+  writeClipboard: (text) => copyText(text),
 };

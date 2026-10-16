@@ -34,6 +34,17 @@ export interface GreenfieldPage {
   setOutputSize(width: number, height: number): void;
   /** RGBA pixels of a bitmap Greenfield decoded (`width × height`). */
   pixels(bitmap: unknown, width: number, height: number): Uint8ClampedArray;
+  /** The clipboard `navigator.clipboard` stands for (text only, so Greenfield
+   *  takes its text selection path). `readText` resolves null when there is
+   *  nothing it may give. */
+  setClipboard(clipboard: GreenfieldPageClipboard): void;
+  /** The page gains focus: `window`'s focus listeners run. */
+  focus(): void;
+}
+
+export interface GreenfieldPageClipboard {
+  readText(): Promise<string | null>;
+  writeText(text: string): void;
 }
 
 const RECT = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
@@ -168,6 +179,24 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       },
     });
   }
+  // The clipboard: Greenfield reads the page's when the page gains focus and
+  // writes it when a client sets a selection. A worker's navigator has none.
+  let clipboard: GreenfieldPageClipboard | null = null;
+  Object.defineProperty(scope.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      async readText() {
+        const text = clipboard ? await clipboard.readText() : null;
+        // Code 0 is the refusal Greenfield ignores (nothing to offer).
+        if (text === null) throw Object.assign(new Error("No clipboard text"), { code: 0 });
+        return text;
+      },
+      async writeText(text: string) {
+        clipboard?.writeText(text);
+      },
+    },
+  });
+  const windowListeners = new Map<string, Set<(event: unknown) => void>>();
   // The scene watches its driver canvas for layout changes; the stand-in
   // is never laid out, so its observer never reports.
   scope.ResizeObserver ??= class {
@@ -313,8 +342,14 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
     get innerHeight() {
       return output.height;
     },
-    addEventListener(): void {},
-    removeEventListener(): void {},
+    addEventListener(type: string, listener: (event: unknown) => void): void {
+      let set = windowListeners.get(type);
+      if (!set) windowListeners.set(type, (set = new Set()));
+      set.add(listener);
+    },
+    removeEventListener(type: string, listener: (event: unknown) => void): void {
+      windowListeners.get(type)?.delete(listener);
+    },
   };
 
   // Reading a decoded bitmap back: the native one carries its pixels; a
@@ -353,5 +388,17 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       output.height = height;
     },
     pixels,
+    setClipboard(value) {
+      clipboard = value;
+    },
+    focus() {
+      // A copy: a listener may remove itself.
+      for (const listener of Array.from(windowListeners.get("focus") ?? []))
+        try {
+          listener({ type: "focus" });
+        } catch (error) {
+          console.warn("[wayland] focus listener failed", error);
+        }
+    },
   };
 }

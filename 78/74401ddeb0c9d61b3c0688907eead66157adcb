@@ -1,0 +1,74 @@
+sdk/platform/renderer/dom/recipe-css.ts
+  s_c66145142c0dc7::t_120cc7adb891ad 95,139-147
+  s_c66145142c0dc7::t_37465964d8e20e 122
+sdk/platform/renderer/skia-painter.ts
+  s_c66145142c0dc7::t_513243d5460551 1260-1262,1360
+  s_c66145142c0dc7::t_5af5b49f461980 1057,1059-1062
+  s_c66145142c0dc7::t_37465964d8e20e 126
+  s_c66145142c0dc7::t_2145e011ad5312 13
+shell/desktop-session.ts
+  s_c66145142c0dc7::t_64f7faca783aee 4,97-98
+sdk/platform/renderer/dom/base-styles.ts
+  s_c66145142c0dc7::t_26976db1cf0cd3 196-199
+  s_c66145142c0dc7::t_1878b2e749a306 41,131-132,135,159,162
+  s_c66145142c0dc7::t_1f94e48a0e96fd 42
+  s_c66145142c0dc7::t_513243d5460551 194
+  s_c66145142c0dc7::t_37465964d8e20e 1
+sdk/platform/renderer/slider-defaults.ts
+  s_c66145142c0dc7::t_513243d5460551 17-18
+shell/desktop/vignette.ts
+  s_c66145142c0dc7::t_64f7faca783aee 1-28
+sdk/platform/renderer/glyph-layout.ts
+  s_c66145142c0dc7::t_5af5b49f461980 13-14
+sdk/platform/renderer/scene-layout.ts
+  s_c66145142c0dc7::t_120cc7adb891ad 393-394
+sdk/platform/renderer/dom/style-declarations.ts
+  s_c66145142c0dc7::t_37465964d8e20e 154-157,184-187,204-205,288-289,322-324,445-448
+sdk/platform/renderer/dom/glyph-painter.ts
+  s_c66145142c0dc7::t_f8c85eb2d8883e 1-4,7-17,19-28,35,38,61-73,75-76,81,83-87,92-110,112-132
+  s_c66145142c0dc7::t_37465964d8e20e 77-80
+  s_c66145142c0dc7::t_3b141a5a192f7f 29-34,36-37,39-59
+sdk/platform/renderer/check-control-defaults.ts
+  s_c66145142c0dc7::t_513243d5460551 12-16
+sdk/platform/renderer/dom/styles/yore-ambience.css
+  s_c66145142c0dc7::t_1878b2e749a306 2
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_2145e011ad5312 64
+  s_c66145142c0dc7::t_5af5b49f461980 453,1446,1448
+  s_c66145142c0dc7::t_3b141a5a192f7f 125,184,461,1424,2036
+  s_c66145142c0dc7::t_37465964d8e20e 18-19,28,450
+  s_c66145142c0dc7::t_59c24d90cf79f9 357-367,395
+sdk/platform/renderer/dom/native-controls-css.ts
+  s_c66145142c0dc7::t_3f2453342d3ac5 1-95,110,117-135,138-144
+  s_c66145142c0dc7::t_1f94e48a0e96fd 96-109,111-116,136-137
+sdk/platform/renderer/dom/scrollbar-css.ts
+  s_c66145142c0dc7::t_37465964d8e20e 16-18,23-25
+sdk/platform/renderer/widget-defaults.ts
+  s_c66145142c0dc7::t_120cc7adb891ad 76-78,139-142,909-910
+  s_c66145142c0dc7::t_37465964d8e20e 603-606
+  s_c66145142c0dc7::t_1270a4bf66e7ff 996-998
+sdk/platform/renderer/dom/screen-ambience.ts
+  s_c66145142c0dc7::t_1878b2e749a306 4
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_c66145142c0dc7::t_fed0cfa2ddbdf2 216-233
+sdk/platform/renderer/dom/compositor.test.ts
+  s_c66145142c0dc7::t_504b05355d6fd6 130
+sdk/platform/renderer/dom/compositor.ts
+  s_c66145142c0dc7::t_64f7faca783aee 1749
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7874401ddeb0c9d61b3c0688907eead66157adcb",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

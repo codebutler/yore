@@ -1,0 +1,19 @@
+blog/2026-10-16-the-font-collection-nobody-kept.md
+  s_ac29daa494f9df::t_d03fa57cc28c10 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "225bb08b48afa6273adc47ad485b26289d57f9c8",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

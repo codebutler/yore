@@ -6,6 +6,7 @@ import { windowAnimationState } from "./window-state.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
+import { prefersReducedMotion } from "../../../platform/preferences.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import { installDesktopArea } from "../../../platform/desktop-area.ts";
@@ -207,7 +208,11 @@ export function bindWindowGestures(semanticWindow: Window): void {
     wobble = null;
   });
   frameSystem(semanticWindow).onFrameEvent((event: WindowFrameEvent) => {
-    if (event.type === "drag-start" && fxEnabled("wobbly")) {
+    // Wobble is a physics decoration, not a timed animation, so the
+    // reduced-motion floor in animDuration() cannot slow it; every renderer
+    // skips it outright when the user prefers reduced motion.
+    const wobbly = fxEnabled("wobbly") && !prefersReducedMotion();
+    if (event.type === "drag-start" && wobbly) {
       wobble?.cancel();
       wobble = windowEffects().wobble(
         (dragCompanions?.(semanticWindow) ?? [semanticWindow]).map((member) =>
@@ -216,7 +221,7 @@ export function bindWindowGestures(semanticWindow: Window): void {
         event.gesture.pointer,
       );
     }
-    if (event.type === "resize-start" && fxEnabled("wobbly")) {
+    if (event.type === "resize-start" && wobbly) {
       wobble?.cancel();
       wobble = windowEffects().wobble([frameSystem(semanticWindow).frameId()], null);
     }

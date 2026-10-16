@@ -1,0 +1,317 @@
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 560-576
+blog/2026-10-15-buzz-lines-in-two-renderers.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-38
+sdk/platform/vendors/gecko-boot.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 59-60,148-149,170
+sdk/platform/renderer/skia-rich-text.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1212-1231
+sdk/system/testing/internal/host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 123-135,144-147
+sdk/wren/runtime/testing/program-host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 19,29-36,367-371,401-410,529-532,870-943,950-951,954-961,982-985,1084-1095,1148,1200-1224,1405-1407,1409,1413-1414,1423-1428,1472-1473,1514-1515,1860-1866,1868-1889,1979-1985,1987,1989-1994,1996-2015
+sdk/system/chat-proxy/internal/oscar/icbm.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-95
+sdk/net/testing/internal/host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-87
+sdk/wren/runtime/testing/runner.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 10,23,1009,1035,1909-2443,2598,2613-2616,2637,2648,2658-2659,2867-3110
+  s_d1ade63152e0e3::t_93e201974179a9 3111
+sdk/system/vnet/internal/host-connect.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 31-43,84-200
+  s_d1ade63152e0e3::t_72d0ab28e4a602 201
+docs/gecko/candidate-27cbb1a-lifecycle-lazy.json
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-1378
+sdk/wren/debug-stopped.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 15-19,30,127-194
+  s_d1ade63152e0e3::t_491fc491f063d9 195
+sdk/platform/renderer/widget-defaults.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 901-906
+sdk/wren/generated/system/testing/index.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 22,47,56,78
+blog/2026-10-15-the-desktop-needed-a-clock.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-28
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 186-195
+apps/page/peer-snapshot.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-49
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 15,169-195
+sdk/wren/generated/net/testing/FakeRoomPeer.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-48
+blog/2026-10-15-aim-through-the-gateway.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-57
+sdk/gui/internal/rich-text/session.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 434-481,676,678
+  s_d1ade63152e0e3::t_911c8ae164b755 677,679
+apps/page/share-binding.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 4-6,385-572
+sdk/wren/generated/net/testing/FakeSessions.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-55
+sdk/platform/vendors/gecko-contract.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 149-151
+sdk/wren/generated/index.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 33,98
+apps/help/wren-examples.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 186
+apps/buzz/store.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 284-295
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 197-226
+sdk/lib/gecko/scope-catalogue.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-33
+.gitattributes
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 2
+sdk/wren/generated/net/testing/index.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-35
+sdk/wren/generated/system/testing/FakeTerminal.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-81
+sdk/platform/renderer/dom/compositor.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 200-214
+sdk/platform/renderer/rich-text-contract.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 258-263
+sdk/wren/runtime/test-chat.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 12-13,35-45,50-63,71-72,83-130,132-143,165,169,189-212,217
+sdk/wren/runtime/test-session.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 21,40,53-59,67-68,129-134,171-174
+sdk/platform/renderer/rich-editing-contract.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 93-97
+docs/repros/page-blocks.mjs
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 46,49
+sdk/wren/generated/host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 31,88
+blog/feed.xml
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 8-73
+sdk/platform/renderer/dom/dom.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 674-688
+apps/page/peer-snapshot.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-53
+sdk/wren/generated/system/testing/Fake.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 17,92-97
+  s_d1ade63152e0e3::t_debdf994306e53 98-99
+sdk/system/chat-proxy/internal/irc/framing.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 2,12-22
+  s_d1ade63152e0e3::t_258e3729217b92 23-24
+sdk/wren/generated/net/testing/FakeNet.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-44
+apps/wine/catalog-local.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 64-153,155-165
+apps/wrench/help.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1582-1584,1649-1781,1868-1888
+sdk/platform/renderer/skia-paragraph.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 31,1720-1725
+sdk/system/vnet/internal/scope-registry.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-58
+sdk/platform/renderer/dom/window-effects-wobbly.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 21-23,432-433
+scripts/native/matrix-wallpaper-gpu.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-83
+sdk/wren/runtime/testing/fakes.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 42-43,175-215,281,285-292,301-312,335-341,422-429,716-847,850,852-853,869-870,931-933,935,938-939
+sdk/wren/runtime/testing/testing-bindings.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 10-11,44,75,78,82-84,90,93,97-98,102,146
+sdk/system/vnet.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 16,80,172,179-183,214,533-536,615-619,674-675,873,1193,1279-1296,1298-1304,1307-1330,1335-1336
+apps/help/asset-reader.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-32
+apps/page/export.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-2
+sdk/platform/renderer/skia-painter.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 51,131,187-258,825,1385-1389,1453-1484,1550,1554-1572
+apps/help/index.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 19
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 50,108,138-140,297-318,322,344-354,371-381,391,395,404,421,443-476,480-517,529-539,610-620,622
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 3523-3530,4111-4114,4119-4124
+sdk/platform/renderer/scene-layout.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 15-19,67-75,103-106,123-135,137,170-174,204-205,256,292,297,300-301,307-310,407-448,771-779,781-782,784,827,886-899,1036-1042,1046,1048-1051,1054,1061-1255,1438-1440,1478-1519
+  s_d1ade63152e0e3::t_b57ad138b5e470 1520
+sdk/system/testing.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 16-21,122-152,827-835,851,864-869,1023-1036,1813-1982
+  s_d1ade63152e0e3::t_275267dfe9d2b5 1983
+sdk/gui/internal/rich-text/session.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 38,147,190-196
+  s_d1ade63152e0e3::t_fde444f69a79e2 197-198
+sdk/gui/rich-text-export.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-27
+sdk/gui/internal/rich-text/document.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 133-195
+blog/2026-10-15-the-scrollbars-outside-the-scene.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-64
+docs/renderer-boundary-audit.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 291-295,328-334
+apps/page/driver.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 21,127-128,795-804
+scripts/e2e/gecko-lifecycle-setup.mjs
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 12,30,35,125,135-137,145-164,183-185,195-196
+sdk/platform/renderer/skia-editor.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 46,69-135,499-508
+sdk/platform/vendors/gecko-transport.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 96-143
+sdk/gui/rich-text-export.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-192
+sdk/platform/renderer/dom/compositor.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 436-439,1406-1420
+sdk/wren/runtime/test-rooms.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 14,29-39,42-50,64-68,70-71,86-116,123-124,196,199,214-232,235,240
+sdk/system/chat-proxy/internal/irc/framing.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 43-48,53-56,65-71
+sdk/wren/runtime/testing/context-bindings.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-4,11-12,30,36
+sdk/lib/gecko/controller.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 9,37-42
+sdk/platform/renderer/skia-inline-paragraph-layout.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-109
+sdk/wren/generated/net/testing/FakeChatMember.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-75
+docs/repros/page-checkpoint.mjs
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 72,83
+docs/wren/SIGNATURES.md
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 5831-5898,7357,7426,7512-7524
+  s_d1ade63152e0e3::t_d223a5fd3ef3aa 7525
+sdk/platform/renderer/dom/pdf-raster.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 5,191-192,194-195,200-208,210-214,216
+sdk/wren/generated/net/testing/host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-165
+sdk/platform/renderer/skia-window-motion.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-115
+scripts/e2e/surf-gecko-lifecycle-probe.mjs
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 31,143-145,147-150,152-162,165-170,197,206-207
+scripts/native/help-gpu.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-61
+sdk/lib/gecko/scope-catalogue.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-16
+sdk/wren/gen/not-generated.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 89-92
+  s_d1ade63152e0e3::t_ec31d244ae2bbd 88
+sdk/net/testing.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-611
+sdk/wren/gen/not-generated.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 29
+sdk/platform/renderer/dom/rich-text.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1021-1035
+  s_d1ade63152e0e3::t_4941d4ca7900de 1019-1020
+sdk/platform/vendors/gecko-transport.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 4,38-42,44-55,64,68,72,79-84,150,188-191
+sdk/wren/generated/system/testing/host.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 264-288,314-317,379-382,399
+sdk/platform/renderer/scene-layout.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 7,37-84
+  s_d1ade63152e0e3::t_5175a000bb4279 85
+sdk/system/vnet/internal/lifecycle-disposal.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 112,115
+sdk/wren/generated/net/testing/FakeChat.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-45
+sdk/platform/renderer/skia-text-clipboard.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 88-221
+apps/page/index.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 148-149,151-153
+docs/wren/declarations/net/testing.wren
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-159
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 271-290
+sdk/platform/renderer/skia-renderer.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 121,176-179,459-469,488,813-817,1136-1147,3002-3048,3146,3150-3153,3821-3951,5121-5125,5730,5773-5785,6658,6683
+sdk/wren/generated/system/testing/TestRun.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 6,33-38
+  s_d1ade63152e0e3::t_6fb88af4a8e693 39-40
+scripts/native/page-blocks-gpu.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 420,422
+sdk/platform/renderer/widget-defaults.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 52-72
+sdk/wren/runtime/test-delivery.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-56
+sdk/wren/generated/net/testing/FakeRooms.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-35
+apps/help/view.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 51-52,104-115,117,143,219,513-514
+sdk/platform/renderer/skia-scroll.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 21,29-142
+  s_d1ade63152e0e3::t_20b66f44ed006a 143
+sdk/platform/renderer/dom/word-at-point.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-27
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 46-47,82-83,94,96
+sdk/system/chat-proxy/internal/oscar/icbm.test.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-83
+docs/wren/declarations/system/testing.wren
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 30-34,183-186,338-371
+  s_d1ade63152e0e3::t_09ac203e7d495f 372-373
+sdk/wren/runtime/testing/runner.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 41-45,359-379,577-599,670,923-925,940,951,954,1027-1030,1042-1048,1126-1141,1147-1148
+apps/help/store.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 143-147,279,316,318,329,333
+sdk/platform/renderer/skia-scrollbar.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-94
+sdk/wren/generated/net/testing/FakeRoomMessage.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 1-26
+apps/page/share-binding.ts
+  s_d1ade63152e0e3::t_df28fd7b7bb6aa 17-18,42,44-47,50-52,59-64,131,137
+apps/help/sdk-index.json
+  s_d1ade63152e0e3::t_e0915683af9879 1
+vendor/tcpip/JS-PATCH.md
+  s_d1ade63152e0e3::t_0ad2eac38dee37 8
+vendor/tcpip/SOURCE.md
+  s_d1ade63152e0e3::t_2ed1848bf81004 3
+vendor/tcpip/WASM-PATCH.md
+  s_d1ade63152e0e3::t_cf29c8eb616c0c 7
+vendor/tcpip/build-js.sh
+  s_d1ade63152e0e3::t_140e43696be79b 12
+vendor/tcpip/build-wasm.sh
+  s_d1ade63152e0e3::t_79b9f36e229a02 13,29-32,37,40
+vendor/tcpip/tcpip.mjs
+  s_d1ade63152e0e3::t_66a13f7becb242 3
+vendor/wine-assembly/SOURCE.md
+  s_d1ade63152e0e3::t_47fa0177e4ec49 12-15,64-71
+vendor/wine-assembly/fetch.sh
+  s_d1ade63152e0e3::t_8ceccebc37cc70 19
+vendor/wine-assembly/lib/dll-registry.js
+  s_d1ade63152e0e3::t_81dab1079dedcd 104-106
+vendor/wine-assembly/lib/host-window.js
+  s_d1ade63152e0e3::t_357da90684b418 710
+vendor/wine-assembly/lib/process-boot.js
+  s_d1ade63152e0e3::t_cc3d6a62b837e1 46-47,152-154,157-158,260-271,927
+vendor/wine-assembly/lib/renderer.js
+  s_d1ade63152e0e3::t_5b04f5d50204e0 541
+vendor/wine-assembly/src/api_table.json
+  s_d1ade63152e0e3::t_d2c8c8ba75ce19 38994-39009
+vendor/wine-demos/README.md
+  s_d1ade63152e0e3::t_ae6d5e5e930c76 10-11
+vendor/wine-demos/aim/README.md
+  s_d1ade63152e0e3::t_4e719298fd88f4 1-12
+vendor/wine-demos/aim/aim.odl
+  s_d1ade63152e0e3::t_146faa9e884eb7 1-152
+vendor/wine-demos/aim/aim95.CNT
+  s_d1ade63152e0e3::t_300b9e482a131d 1-219
+vendor/wine-demos/aim/icbmftvc.lst
+  s_d1ade63152e0e3::t_5eae7df3268418 1-46
+vendor/wine-demos/aim/licens32.txt
+  s_d1ade63152e0e3::t_8e109232f2cff2 1-49
+vendor/wine-demos/aim/netwait.odl
+  s_d1ade63152e0e3::t_381f297a781825 1-151
+vendor/wine-demos/aim/rvappstm.lst
+  s_d1ade63152e0e3::t_67747c4e998519 1-42
+vendor/wine-demos/aim/unwise32.ini
+  s_d1ade63152e0e3::t_c3fa1f03ea7d6e 1-42
+vendor/wren/SOURCE.md
+  s_d1ade63152e0e3::t_dcd2ba4982bcbd 6,19
+vendor/wren/wren_host.c
+  s_d1ade63152e0e3::t_3b07fa33b1058c 116-118,127,145,614-629
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a1f98fe8199f6cc0b686a61e54c5d542906a199",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

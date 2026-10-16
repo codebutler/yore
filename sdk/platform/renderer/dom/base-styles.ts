@@ -1,5 +1,4 @@
 import { SLIDER_DEFAULTS } from "../slider-defaults.ts";
-import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "../check-control-defaults.ts";
 import {
   GLYPH_BADGE_ASSETS,
@@ -236,47 +235,8 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 #content > * { pointer-events: auto; }
 #content.fonts-loaded { opacity: 1; }
 
-/* Form controls — global defaults so every app gets the same look.
-   Apps can override with their own classes when they need to. We use
-   color-scheme so native UI (caret, autofill highlight, datepicker)
-   matches the theme too. */
+/* Native UI (caret, autofill highlight, date picker) follows the theme. */
 :root { color-scheme: light dark; }
-
-input[type="text"],
-input[type="password"],
-input[type="email"],
-input[type="search"],
-input[type="number"],
-input[type="tel"],
-input[type="url"],
-input[type="date"],
-input[type="time"],
-input[type="datetime-local"],
-input[type="month"],
-input[type="week"],
-textarea,
-select {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / 0.9);
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  padding: 4px 6px;
-  box-sizing: border-box;
-}
-/* Apps with body-text textareas (Stickies/Notes-style editors) opt into
-   a different face themselves; the global default keeps VT323 in sync
-   with the rest of the form chrome. */
-input::placeholder, textarea::placeholder { color: rgb(var(--c-fg) / 0.4); }
-input:focus, textarea:focus, select:focus {
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
-  outline-offset: -1px;
-}
-input:disabled, textarea:disabled, select:disabled {
-  opacity: 0.55;
-  cursor: var(--cursor-not-allowed);
-}
 
 /* Checkbox + radio — the native UA box is replaced (appearance:none) with a
    square that matches the form chrome: bordered box on --bg-input, accent fill
@@ -429,81 +389,6 @@ input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-thumb {
 input[type="range"][data-yore-orientation="vertical"]::-moz-range-thumb {
   width: ${SLIDER_DEFAULTS.thumbHeight}px;
   height: ${SLIDER_DEFAULTS.thumbWidth}px;
-}
-
-/* Buttons get a sensible default; the yore-window apps that want a
-   plain look can use .filter-btn or their own. */
-button {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.05em;
-  color: rgb(var(--c-fg) / 0.9);
-  background: var(--bg-button);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  padding: 3px 12px;
-  line-height: 18px;
-  cursor: var(--cursor-pointer);
-}
-button:hover  { background: rgb(var(--c-accent) / 0.1); }
-button:active { background: rgb(var(--c-accent) / 0.18); }
-button:disabled { opacity: 0.45; cursor: var(--cursor-not-allowed); background: var(--bg-button); }
-
-/* Flat retro progress bar — accent-tinted track and value. Mirrors the
-   network module's div-based bar but works on real <progress> elements
-   so a11y semantics stay intact. Apps can override width/height locally
-   (the wire library tagged-bar is 140×8, transfer rows are 100%×8). */
-progress {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 8px;
-  background: rgb(var(--c-accent) / 0.08);
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  border-radius: 0;
-  overflow: hidden;
-  vertical-align: middle;
-}
-progress::-webkit-progress-bar { background: rgb(var(--c-accent) / 0.08); }
-progress::-webkit-progress-value {
-  background: rgb(var(--c-accent) / 0.55);
-  transition: width 0.2s linear;
-}
-progress::-moz-progress-bar { background: rgb(var(--c-accent) / 0.55); }
-/* Indeterminate progress (no \`value\`) — a diagonal hatch that marches in one
-   direction. A custom-styled <progress> (appearance:none above) loses the
-   browser's native indeterminate animation, so we drive our own. The hatch is a
-   single fixed-size tile (background-size) that repeats, and the animation
-   translates by exactly one tile width — so the march is perfectly seamless at
-   any angle. (Both the webkit track pseudo and the element background are styled
-   so it animates in Chromium and Firefox.) */
-@property --yore-progress-phase {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-progress:not([value]),
-progress:not([value])::-webkit-progress-bar {
-  background-color: rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.trackOpacity});
-  background-image: linear-gradient(
-    ${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg,
-    rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%,
-    transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%,
-    rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%,
-    transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%
-  );
-  background-position: var(--yore-progress-phase) 0;
-  background-size: ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px;
-}
-progress:not([value]) {
-  animation: var(--yore-progress-animation, yore-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite);
-}
-progress:not([value])::-webkit-progress-bar {
-  animation: none;
-}
-@keyframes yore-progress-march {
-  to {
-    --yore-progress-phase: ${PROGRESS_INDETERMINATE_RECIPE.travelX}px;
-  }
 }
 
 /* Scroll fade-in */

@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 import type { WidgetId } from "../types.ts";
 import {
-  buttonRecipeCss,
   claimPreservedSubtree,
   capabilityFocusRequestResult,
-  scrollbarWidthStyleValue,
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
+import { scrollbarWidthStyleValue } from "./style-declarations.ts";
 
 test("realizing a widget on its own tree cancels a pending preserve of that tree", () => {
   const tree = { name: "same" };
@@ -27,12 +26,6 @@ test("realizing a widget on its own tree cancels a pending preserve of that tree
 test("an unready capability focus stays pending instead of rejecting Tab", () => {
   expect(capabilityFocusRequestResult(false)).toBe("pending");
   expect(capabilityFocusRequestResult(true)).toBe("confirmed");
-});
-
-test("standard buttons retain the classic keyboard-only focus ring", () => {
-  expect(buttonRecipeCss()).toContain(
-    '[data-yore-recipe="button"]:focus-visible { outline:2px solid rgb(var(--c-accent) / 1); outline-offset:-2px; }',
-  );
 });
 
 test("window-control lowering keeps the four frame host classes exact", () => {

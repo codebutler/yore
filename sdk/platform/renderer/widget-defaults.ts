@@ -592,6 +592,9 @@ const FIELD_RING = {
   offset: -1,
 } as const;
 
+/** An empty text field's hint (its placeholder). */
+export const FIELD_PLACEHOLDER = { token: "foreground", opacity: 0.4 } as const satisfies ThemeColor;
+
 /** A one-line text field (`Input`). */
 export const INPUT_DEFAULTS = {
   layout: {
@@ -630,10 +633,9 @@ export const TEXT_AREA_DEFAULTS = {
   focused: { border: FIELD_BORDER, outline: FIELD_RING },
 } as const satisfies WidgetRecipeDefaults;
 
-/** A bare text field or area (`bare-input`) as the browser paints one: no
- *  recipe rule, so the base sheet's form-control rule (`input[type=text]`,
- *  `textarea`) frames it, rings it while focused and dims it disabled. A
- *  caller that wants no frame (SearchField) clears it explicitly. */
+/** A bare text field or area (`bare-input`): the plain form-control frame,
+ *  ringed while focused and dimmed disabled. A caller that wants no frame
+ *  (SearchField) clears it explicitly. */
 export const BARE_FIELD_DEFAULTS = {
   layout: {
     boxSizing: "border-box",

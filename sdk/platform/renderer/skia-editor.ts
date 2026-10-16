@@ -20,6 +20,7 @@ import type { EditingInput, EditingPresentation, EditingRequest } from "./editin
 import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
 import type { CodeEditorTestMark } from "./code-editor-contract.ts";
+import { FIELD_PLACEHOLDER } from "./widget-defaults.ts";
 import type { SkiaText } from "./skia-text.ts";
 
 const pendingEditorLayout = Symbol("Pending editor layout");
@@ -1335,7 +1336,7 @@ export class SkiaEditorSurface {
       // An empty field shows its hint where its text would start, in the
       // form controls' placeholder colour.
       if (this.placeholder && !geometry.view.document && !this.composing) {
-        paint.setColor(this.colorFor?.({ token: "foreground", opacity: 0.4 }) ?? color);
+        paint.setColor(this.colorFor?.(FIELD_PLACEHOLDER) ?? color);
         this.text.draw(
           canvas,
           this.placeholder,

@@ -311,9 +311,33 @@ text alignment. Verified on DOM, browser Skia and native Skia: the course, the
 HUD, keyboard steering and audible sound. Per-sound volume is not carried
 (the media transport has none; the game uses full volume throughout).
 
+Retro now runs EmulatorJS's prebuilt libretro cores (the RetroArch Emscripten
+builds, unpacked by EmulatorJS's own 7z extractor) without EmulatorJS's page
+(`sdk/lib/retro.ts`): one core per module worker on a transferred WebGL
+canvas, the GameManager's boot and commands done on the core's exports,
+OpenAL's scheduled buffers turned into PCM by a worker AudioContext
+(`scheduled-audio-context.ts`) and played with `createPcmStream`, battery
+saves through the snapshot IndexedDB to `/Home/Library/Retro/saves`, and the
+keyboard as player one's RetroPad in EmulatorJS's layout. Verified: all five
+cores boot with sound (NES, SNES, Game Boy, GBA, Genesis); RetroPad input,
+quick save/load state, pause/resume and a battery save on DOM; Anguna playing
+on browser Skia and on native Skia with audible output. Getting the bundled
+games onto native also fixed a VFS gap: static file records now resolve
+against the site root, not the document.
+
+Flash now plays movies in a Ruffle worker session (`sdk/lib/flash.ts`): the
+vanilla core chunk and wasm, driven through `RuffleInstanceBuilder` and
+`RuffleHandle` without ruffle.js, given small stand-ins for the container and
+elements it makes, the transferred canvas as its `<canvas>`, DOM-shaped input
+with the focus a press gives, the scheduled AudioContext, and a localStorage
+for SharedObjects kept in `/Home/Library/Flash/shared-objects.json`. The
+`flash-console` renderer kind and the player-iframe host are deleted.
+Verified: a catalog game (Bloxorz) renders with mouse, keyboard and sound on
+DOM; a test movie animates on browser Skia and native Skia.
+
 This checkpoint is still short of the completion criteria below.
-Gecko, Linux, Flash, and Retro retain browser document or renderer
-integrations and do not have Skia sessions on both hosts. WASM-4
+Gecko and Linux retain browser document or renderer integrations and do not
+have Skia sessions on both hosts. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,

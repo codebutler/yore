@@ -1,0 +1,32 @@
+sdk/platform/vendors/snapshot-indexeddb.ts
+  s_d1ade63152e0e3::t_d258697707dc60 2-7,39-74,80,88,95,102,109-110,116-117,129-138,145
+sdk/lib/retro/internal/retro-worker.ts
+  s_d1ade63152e0e3::t_e0200eed35b347 29-40,55-56,101,112
+sdk/lib/retro.test.ts
+  s_d1ade63152e0e3::t_c4da6fb912d09e 20-37
+  s_d1ade63152e0e3::t_a308799c58ea56 2
+  s_d1ade63152e0e3::t_a52ff259a73005 38
+sdk/platform/vendors/snapshot-indexeddb.test.ts
+  s_d1ade63152e0e3::t_c0b6945b51665c 51-54,58-59,61-62,64-81,83-84,86-94
+  s_d1ade63152e0e3::t_cfe9ec14c70e33 55-57
+  s_d1ade63152e0e3::t_b693636f392e86 60,63,82,85
+sdk/lib/retro.ts
+  s_d1ade63152e0e3::t_a308799c58ea56 97-100
+  s_d1ade63152e0e3::t_c4da6fb912d09e 80-96,101-104,128-158,161,203,208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "085b62d09ee549bf2379b3f3368416630e7749e6",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

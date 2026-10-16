@@ -8,7 +8,22 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-14 (**X server died when a dialog closed**).
+> **Last updated:** 2026-10-15 (**Skia renderers and the native desktop**).
+> Guest windows no longer reach the DOM `WindowHandle`: the compositor talks
+> to `WaylandWindow` / `WaylandPopupView` values (`sdk/platform/vendors/wayland/contract.ts`)
+> that `sdk/lib/linux/internal/wayland-window-host.ts` realizes with the semantic
+> `Window` (content size limits and client decorations are window appearance)
+> and toolkit `Surface`s for popups, so GUI apps and their menus run on browser
+> Skia (`?renderer=skia`). On the native desktop the kernel boots to a shell:
+> the state-disk journal store is a host binding
+> (`sdk/platform/disk-journal-host.ts`; IndexedDB in the browser, files under
+> the profile in `scripts/native/disk-journal.ts`), and Greenfield is imported
+> lazily, so a host without a page reports "guest GUI windows unavailable"
+> once. Native GUI windows need Greenfield in a worker (its WebGL driver
+> scene, `createImageBitmap` buffer decode and `document.body` cursors are
+> page-bound) — see `docs/legacy-engine-skia-plan.md`.
+>
+> **2026-10-14** (**X server died when a dialog closed**).
 > Dismissing XChat's "running IRC as root" dialog killed XChat and every
 > other X client: sommelier -X destroys an unmapped X window's
 > `xdg_toplevel`/`xdg_surface` but keeps its `wl_surface`, and Greenfield's

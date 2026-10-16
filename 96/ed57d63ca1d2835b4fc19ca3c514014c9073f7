@@ -1,0 +1,31 @@
+sdk/platform/vendors/wayland/compositor.ts
+  s_d1ade63152e0e3::t_0927fc22cf16c8 283
+  s_d1ade63152e0e3::t_4f8cf32002d00f 281-282
+  s_d1ade63152e0e3::t_f8c5fd480509f9 284-290,334-336,338,344-347
+docs/linux.md
+  s_d1ade63152e0e3::t_7c17670d0fa660 24-28
+vendor/linux-wasm/SOURCE.md
+  s_d1ade63152e0e3::t_f0f7ad485ffc0e 143
+vendor/linux-wasm/runtime/kernel-host.js
+  s_d1ade63152e0e3::t_39d8ff3162dcce 605-608
+vendor/linux-wasm/runtime/kernel-worker.js
+  s_d1ade63152e0e3::t_6c9745108be2ad 548-550
+vendor/linux-wasm/runtime/virtio/wl-device.js
+  s_d1ade63152e0e3::t_f630939d81005e 105,126-129,287-291,293,297-320,324-325,329,617,656-657
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96ed57d63ca1d2835b4fc19ca3c514014c9073f7",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

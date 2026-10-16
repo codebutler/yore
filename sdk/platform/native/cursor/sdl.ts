@@ -60,6 +60,20 @@ const SYSTEM: Readonly<Record<string, number>> = {
 };
 const ABGR8888 = 0x16762004; // RGBA bytes in memory on a little-endian host
 const IMAGES_KEPT = 8;
+/** Cursor images larger than this are refused (an OS cursor is far smaller). */
+const MAX_CURSOR_SIZE = 256;
+const MAX_URL_LENGTH = 1 << 20;
+
+/** Whether a PNG's header names a size a cursor may have; other formats pass
+ *  (the decoder's own result is checked after). */
+function plausibleCursorImage(bytes: Uint8Array): boolean {
+  const png = bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[12] === 0x49;
+  if (!png) return true;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  return width >= 1 && height >= 1 && width <= MAX_CURSOR_SIZE && height <= MAX_CURSOR_SIZE;
+}
 
 /** Straight RGBA pixels of an encoded image, or null when it does not decode. */
 export type CursorImageDecoder = (
@@ -69,6 +83,8 @@ export type CursorImageDecoder = (
 /** The bytes of a `data:` URL, or null for any other address (a native host
  *  does not fetch a cursor image; its fallback name stands in). */
 function dataUrlBytes(url: string): Uint8Array | null {
+  // A cursor is small; refuse a huge address before decoding any of it.
+  if (url.length > MAX_URL_LENGTH) return null;
   const match = /^data:[^,]*?(;base64)?,(.*)$/s.exec(url);
   if (!match) return null;
   if (match[1]) return Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0));
@@ -82,6 +98,7 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
   // Image cursors by URL and hotspot, least recently used first; each keeps
   // its pixels and surface alive for as long as the cursor exists.
   const images = new Map<string, { cursor: number; surface: number; pixels: Uint8Array }>();
+  const refused = new Set<string>();
   let hidden = false;
   let current: string | null = null;
   let disposed = false;
@@ -103,9 +120,20 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
       images.set(key, kept);
       return kept.cursor;
     }
+    if (refused.has(key)) return 0;
     const bytes = dataUrlBytes(image);
-    const decoded = bytes && decode(bytes);
-    if (!decoded) return 0;
+    const decoded = bytes && plausibleCursorImage(bytes) ? decode(bytes) : null;
+    if (
+      !decoded ||
+      decoded.width > MAX_CURSOR_SIZE ||
+      decoded.height > MAX_CURSOR_SIZE ||
+      decoded.data.length !== decoded.width * decoded.height * 4
+    ) {
+      // Remember the refusal so a guest repeating it costs nothing.
+      refused.add(key);
+      if (refused.size > IMAGES_KEPT) refused.delete(refused.values().next().value!);
+      return 0;
+    }
     const pixels = new Uint8Array(decoded.data);
     const surface = s.SDL_CreateSurfaceFrom(
       decoded.width,

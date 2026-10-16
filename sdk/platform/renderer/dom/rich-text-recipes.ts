@@ -42,8 +42,8 @@ const WORD_PROCESSOR_CSS = `
   cursor: var(--cursor-text);
 }
 .write-editor:empty::before {
-  content: 'Start typing…';
-  color: rgb(var(--c-fg) / 0.45);
+  content: ${JSON.stringify(B.placeholder.text)};
+  color: ${cssColor(B.placeholder.color)};
   pointer-events: none;
 }
 .write-editor[aria-readonly="true"] {
@@ -74,14 +74,14 @@ ${(["H1", "H2", "H3"] as const)
   white-space: pre-wrap;
 }
 .write-editor a { color: ${cssColor(B.link)}; text-decoration: underline; cursor: var(--cursor-pointer); }
-.write-editor span.yore-rt-hit { background: rgb(var(--c-accent) / 0.25); border-radius: 1px; }
-.write-editor span.yore-rt-hit.active { background: rgb(var(--c-accent) / 0.5); color: rgb(var(--c-fg)); }
+.write-editor span.yore-rt-hit { background: ${cssColor(B.findMatch)}; border-radius: 1px; }
+.write-editor span.yore-rt-hit.active { background: ${cssColor(B.findActive)}; color: rgb(var(--c-fg)); }
 svg.fancytext { display: inline-block; vertical-align: middle; cursor: var(--cursor-pointer); user-select: none; margin: 0 2px; max-width: 100%; }
-svg.fancytext.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+svg.fancytext.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; max-height: 120px; margin: 0 2px; }
-img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+img.clipart.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 img.picture { display: inline-block; vertical-align: middle; max-width: 100%; margin: 0 2px; }
-img.picture.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+img.picture.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 /* Page's printed typography. The rest of the masking — hiding the window
    chrome, the desktop and every sibling of the printed subtree — is the shared
    job of sdk/platform/renderer/dom/print-styles.ts, keyed on \`.yore-print-target\`; only

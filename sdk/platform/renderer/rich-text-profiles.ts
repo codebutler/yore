@@ -80,4 +80,12 @@ export const RICH_TEXT_PAGE_BLOCKS = {
   link: { token: "accent", opacity: 1 },
   /** A read-only document's wash over the window colour. */
   readOnlyWash: { token: "accent", opacity: 0.04 },
+  /** An empty document's hint. Skia does not draw it yet (#1515). */
+  placeholder: { text: "Start typing…", color: { token: "foreground", opacity: 0.45 } },
+  /** Find's matches, and the current one (whose text takes the foreground). */
+  findMatch: { token: "accent", opacity: 0.25 },
+  findActive: { token: "accent", opacity: 0.5 },
+  /** A selected object (clipart, a picture, fancy text): a dashed ring
+   *  `width` px wide, `offset` px outside the art, corners `radius`. */
+  selectedObject: { width: 2, offset: 2, radius: 2, color: { token: "accent", opacity: 1 } },
 } as const;

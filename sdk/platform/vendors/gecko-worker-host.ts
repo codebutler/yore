@@ -36,6 +36,9 @@ export interface GeckoHostOptions {
   onCommit(): void;
   /** The popup overlay changed (GPU mode). */
   onOverlayCommit?(): void;
+  /** A frame the render thread presented (GPU mode where the renderer takes
+   *  frames over a port rather than showing the canvas itself). */
+  onRenderFrame?(bitmap: ImageBitmap): void;
   /** The desktop clipboard. */
   readonly clipboard: {
     readText(): Promise<string>;
@@ -147,10 +150,12 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
   prepareGeckoWorkerScope(options.engineUrl);
   const isBun = typeof globalThis.Bun !== "undefined";
 
-  // Bun: the engine's pthreads start in a bootstrap that gives them what Bun's
-  // workers lack (gecko-pthread.ts). The glue's own source is the Blob behind
-  // the URL it spawns them with.
-  if (isBun) {
+  // The engine's pthreads start in a bootstrap (gecko-pthread.ts): under Bun,
+  // to give them what Bun's workers lack; where frames go over a port, to
+  // export the render thread's frames. The glue's own source is the Blob
+  // behind the URL it spawns them with.
+  const exportFrames = options.onRenderFrame;
+  if (isBun || exportFrames) {
     const blobs = new Map<string, Blob>();
     const createObjectURL = URL.createObjectURL.bind(URL);
     URL.createObjectURL = (blob) => {
@@ -168,14 +173,27 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     self.Worker = class extends RealWorker {
       constructor(url, init) {
         const pthread = typeof init?.name === "string" && init.name.startsWith("em-pthread");
-        super(pthread ? bootstrap : url, pthread ? undefined : init);
-        if (pthread)
-          super.postMessage({
-            type: "yore-gecko-pthread",
-            name: init.name,
-            engineUrl: options.engineUrl,
-            source: blobs.get(String(url)),
-          });
+        super(pthread ? bootstrap : url, pthread ? { type: "module", name: init.name } : init);
+        if (pthread) {
+          const channel = exportFrames ? new MessageChannel() : null;
+          if (channel) {
+            channel.port1.onmessage = ({ data }) => {
+              if (data?.type === "frame") exportFrames(data.bitmap);
+              else if (data?.type === "error") log(`frame export: ${data.text}`);
+            };
+            channel.port1.start();
+          }
+          super.postMessage(
+            {
+              type: "yore-gecko-pthread",
+              name: init.name,
+              engineUrl: options.engineUrl,
+              source: blobs.get(String(url)),
+              frames: channel?.port2,
+            },
+            channel ? [channel.port2] : [],
+          );
+        }
       }
       postMessage(message, transfer) {
         return super.postMessage(message, transferable(transfer));

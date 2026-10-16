@@ -657,7 +657,7 @@ try {
     assert.equal(await page.evaluate(() => window.__yoreListboxProbe.dismissed), 1);
   });
 
-  await step("Quick Look, shortcut help, and Gecko popup hosts", async () => {
+  await step("Quick Look and shortcut help", async () => {
     await page.evaluate(async () => {
       const vfs = await import("/sdk/system/files.ts");
       const quickLook = await import("/shell/file-manager/quick-look.ts");
@@ -695,50 +695,6 @@ try {
     await help.waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
     await help.waitFor({ state: "detached" });
-
-    await page.evaluate(async () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 400;
-      canvas.height = 300;
-      Object.assign(canvas.style, {
-        position: "fixed",
-        left: "100px",
-        top: "100px",
-        width: "400px",
-        height: "300px",
-      });
-      document.body.appendChild(canvas);
-      window.__yoreGeckoProbe = { rollups: 0 };
-      const { createPopupHost } = await import("/sdk/platform/vendors/gecko-popup-host.ts");
-      const host = createPopupHost({
-        canvas,
-        engineSize: () => ({ w: 400, h: 300 }),
-        engine: () => ({ rollup: () => window.__yoreGeckoProbe.rollups++ }),
-      });
-      host.sync([
-        {
-          id: 7,
-          x: 20,
-          y: 30,
-          w: 24,
-          h: 16,
-          pixels: new Uint8Array(24 * 16 * 4).fill(180),
-        },
-      ]);
-      window.__yoreGeckoHost = host;
-      window.__yoreGeckoCanvas = canvas;
-    });
-    const geckoPopup = page.locator('body > div[style*="z-index: 110000"] > canvas').last();
-    await geckoPopup.waitFor({ state: "visible" });
-    const popupRect = await geckoPopup.boundingBox();
-    assert.ok(popupRect && popupRect.x >= 100 && popupRect.y >= 100);
-    await page.mouse.click(900, 80);
-    await page.waitForFunction(() => window.__yoreGeckoProbe.rollups === 1);
-    await geckoPopup.waitFor({ state: "detached" });
-    await page.evaluate(() => {
-      window.__yoreGeckoHost.destroy();
-      window.__yoreGeckoCanvas.remove();
-    });
   });
 
   await step("Run, Properties, Network, Filer path, and parented sheet flows", async () => {

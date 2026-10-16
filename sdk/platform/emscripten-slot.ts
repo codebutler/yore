@@ -11,8 +11,8 @@
 //   Failed to execute 'querySelector': The provided selector is empty.
 //
 // The engines an app hosts itself (ScummVM, TIC-80, Machines' Basilisk II and
-// Mini vMac) claim it through sdk/lib/emscripten.ts; an EngineSurface claims
-// it for the kinds engine-slots.ts names, so a program never does.
+// Mini vMac) claim it through sdk/lib/emscripten.ts. An EngineSurface's
+// engines run in workers of their own and share no globals, so they never do.
 //
 // Only one of these engines can run at a time, so the slot enforces
 // mutual exclusion by REFUSING a second engine rather than evicting the

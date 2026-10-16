@@ -1,11 +1,57 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import {
+  provideEngineSession,
+  type EngineSessionEvents,
+} from "../../sdk/gui/internal/engine-sessions.ts";
+import type { RenderCommand, RenderResult } from "../../sdk/platform/renderer/types.ts";
 import { createSurfTab } from "./tab-view.ts";
 
-const loads = (renderer: RecordingRenderer) =>
-  renderer.commands.filter(
-    (command) => command.type === "engine-surface" && command.action.type === "load",
-  );
+/** A renderer that answers layout measurements (the engine's canvas reads one). */
+class MeasuringRenderer extends RecordingRenderer {
+  override command(tree: Parameters<RecordingRenderer["command"]>[0], command: RenderCommand) {
+    if (command.type === "measure-layout")
+      return {
+        type: "rect",
+        rect: { left: 0, top: 0, right: 640, bottom: 480, width: 640, height: 480 },
+      } satisfies RenderResult;
+    return super.command(tree, command);
+  }
+}
+
+/** A stand-in Gecko session: every address the surface hands it (the start's
+ *  and later loads), and its navigation and parking. */
+let engine: {
+  loads: { url: string }[];
+  calls: unknown[];
+  events: EngineSessionEvents | null;
+};
+let stopEngine = () => {};
+
+beforeEach(() => {
+  engine = { loads: [], calls: [], events: null };
+  stopEngine = provideEngineSession("gecko", {
+    label: "Gecko",
+    start: async (_canvas, load, events) => {
+      engine.loads.push({ url: load.url });
+      engine.events = events;
+      return {
+        dispose: async () => {},
+        load: (next) => void engine.loads.push({ url: next.url }),
+        back: () => void engine.calls.push("back"),
+        forward: () => void engine.calls.push("forward"),
+        park: (parked) => void engine.calls.push(parked ? "park" : "unpark"),
+        ownsStatus: true,
+      };
+    },
+  });
+});
+afterEach(() => stopEngine());
+
+const loads = () => engine.loads;
+const settle = async () => {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+};
 
 function tab() {
   const opened: string[] = [];
@@ -14,7 +60,7 @@ function tab() {
     openTab: (url) => opened.push(url),
     frames: () => Promise.resolve(),
   });
-  const renderer = new RecordingRenderer();
+  const renderer = new MeasuringRenderer();
   return { view, renderer, opened };
 }
 
@@ -22,19 +68,19 @@ test("a page opened while its tab is hidden loads when the tab is first shown", 
   const { view, renderer } = tab();
   view.pane.mount(renderer, "root");
   await view.navigate("http://example.test/");
-  expect(loads(renderer)).toHaveLength(0);
+  expect(loads()).toHaveLength(0);
   expect(view.loading.get()).toBe(true);
   view.setShown(true);
   await Promise.resolve();
   await Promise.resolve();
-  expect(loads(renderer)).toHaveLength(1);
+  expect(loads()).toHaveLength(1);
 });
 
 test("a shown tab whose pane is not mounted yet holds its load", async () => {
-  const { view, renderer } = tab();
+  const { view } = tab();
   view.setShown(true);
   await view.navigate("http://example.test/");
-  expect(loads(renderer)).toHaveLength(0);
+  expect(loads()).toHaveLength(0);
 });
 
 test("a shown, mounted tab loads straight away; hiding parks the engine", async () => {
@@ -42,11 +88,13 @@ test("a shown, mounted tab loads straight away; hiding parks the engine", async 
   view.pane.mount(renderer, "root");
   view.setShown(true);
   await view.navigate("http://example.test/");
-  expect(loads(renderer)).toHaveLength(1);
-  const engine = view.pane.childNodes[1]!;
-  expect(engine.state.content.engineSurface?.parked).toBe(false);
+  expect(loads()).toHaveLength(1);
+  await settle();
+  expect(engine.calls).toEqual([]);
   view.setShown(false);
-  expect(engine.state.content.engineSurface?.parked).toBe(true);
+  expect(engine.calls).toEqual(["park"]);
+  view.setShown(true);
+  expect(engine.calls).toEqual(["park", "unpark"]);
 });
 
 test("a blank tab reads New Tab, and its title follows the page", async () => {
@@ -71,9 +119,7 @@ test("a bare web domain loads as HTTPS", async () => {
   view.setShown(true);
   await view.navigate("google.com");
   expect(view.currentUrl()).toBe("https://google.com");
-  expect(loads(renderer)[0]).toMatchObject({
-    action: { options: { url: "https://google.com" } },
-  });
+  expect(loads()[0]).toEqual({ url: "https://google.com" });
   view.dispose();
 });
 
@@ -83,6 +129,7 @@ test("history lists a tab's pages and selecting an entry uses engine session nav
   view.setShown(true);
   for (const path of ["one", "two", "three"]) {
     await view.navigate(`https://example.test/${path}`);
+    await settle();
   }
   expect(view.history.get()).toEqual({
     entries: ["one", "two", "three"].map((path) => ({ url: `https://example.test/${path}` })),
@@ -91,18 +138,10 @@ test("history lists a tab's pages and selecting an entry uses engine session nav
   await view.goToHistory(0);
   expect(view.history.get().currentIndex).toBe(0);
   expect(view.currentUrl()).toBe("https://example.test/one");
-  expect(
-    renderer.commands.filter(
-      (command) => command.type === "engine-surface" && command.action.type === "back",
-    ),
-  ).toHaveLength(2);
+  expect(engine.calls.filter((call) => call === "back")).toHaveLength(2);
   await view.goToHistory(2);
   expect(view.history.get().currentIndex).toBe(2);
-  expect(
-    renderer.commands.filter(
-      (command) => command.type === "engine-surface" && command.action.type === "forward",
-    ),
-  ).toHaveLength(2);
+  expect(engine.calls.filter((call) => call === "forward")).toHaveLength(2);
   view.dispose();
 });
 
@@ -111,29 +150,23 @@ test("Gecko location updates preserve the peer key separately from the friendly 
   view.pane.mount(renderer, "root");
   view.setShown(true);
   await view.navigate("https://example.test/");
-  const engine = view.pane.childNodes[1]!;
+  await settle();
+  const events = engine.events!;
   const pubkey = "0123456789abcdef".repeat(4);
   for (const [change, path] of [
     ["seed", "/"],
     ["redirect", "/docs?q=yore#top"],
     ["navigate", "/next"],
   ] as const) {
-    renderer.emit({
-      type: "engine-surface-location",
-      id: engine.id,
+    events.location(
+      { kind: "yore", url: `yore://alice${path}`, hostname: "alice", pubkey, path },
       change,
-      location: { kind: "yore", url: `yore://alice${path}`, hostname: "alice", pubkey, path },
-    });
+    );
     expect(view.address.get()).toBe(`yore://alice${path}`);
     expect(view.editAddress()).toBe(`yore://${pubkey}${path}`);
     expect(view.currentUrl()).toBe(`yore://${pubkey}${path}`);
   }
-  renderer.emit({
-    type: "engine-surface-location",
-    id: engine.id,
-    change: "redirect",
-    location: { kind: "http", url: "https://example.test/away" },
-  });
+  events.location({ kind: "http", url: "https://example.test/away" }, "redirect");
   expect(view.address.get()).toBe("https://example.test/away");
   expect(view.editAddress()).toBe("https://example.test/away");
   view.dispose();

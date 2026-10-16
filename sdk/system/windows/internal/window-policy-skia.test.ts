@@ -358,6 +358,49 @@ test("pressing a window's focused field takes the desktop's focus back from anot
   }
 });
 
+test("a press released on a text field leaves the window's next press capturable", async () => {
+  // Surf's address bar, then its Gecko canvas: the editor took the first
+  // press, and its release must end that pointer's lifetime or the canvas's
+  // capture on the next press finds the pointer inactive.
+  const d = await desktop();
+  try {
+    const { Canvas } = await import("../../../gui/toolkit.ts");
+    const field = new Input().value("file:///Home/Documents/page.html");
+    const canvas = new Canvas().w(200).h(60);
+    const captured: number[] = [];
+    canvas.onPointer((sample) => {
+      if (sample.phase !== "down") return;
+      canvas.capturePointer(sample.pointerId);
+      captured.push(sample.pointerId);
+    });
+    const win = await d.mount("Browser", { body: [field, canvas] });
+    await d.settle();
+    const renderer = d.host.renderer;
+    const tree = renderer.tree(windowSystem(win).frameId());
+    const press = (id: string) => {
+      const box = tree.visualRect(id);
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      for (const type of ["down", "up"] as const)
+        renderer.pointer(tree, {
+          type,
+          ...at,
+          pointerId: 1,
+          pointerType: "mouse",
+          primary: true,
+          button: 0,
+          buttons: type === "down" ? 1 : 0,
+        });
+    };
+    press(field.id);
+    await d.settle();
+    press(canvas.id);
+    await d.settle();
+    expect(captured).toEqual([1]);
+  } finally {
+    d.dispose();
+  }
+});
+
 test("the native desktop's accessibility tree names a window and its controls", async () => {
   const d = await desktop();
   try {

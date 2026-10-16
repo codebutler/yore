@@ -5139,11 +5139,31 @@ export class SkiaWidgetRenderer
       sample.type === "cancel" ? null : sample.y,
     );
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
+    // A press a scrollbar, a text editor, rich text or a vector canvas takes
+    // here never reaches the generic stream below, so its release must end
+    // the pointer's lifetime itself (as the terminal's does). Otherwise the
+    // next press of that pointer in this tree continues a stale lifetime and
+    // is never registered as active: capturing it then fails.
+    const settled = (response: WidgetEventResponse): KeyDeliveryResult => {
+      if (
+        (sample.type === "cancel" || (sample.type === "up" && (sample.buttons ?? 0) === 0)) &&
+        lifetime !== undefined &&
+        tree.pointerLifetimes.get(id) === lifetime &&
+        !lifetime.frameDrag &&
+        !lifetime.frameResize
+      ) {
+        tree.pointerLifetimes.delete(id);
+        tree.pointerStreamCaptures.delete(id);
+        tree.pointerSamples.delete(id);
+        tree.activePointers.delete(id);
+      }
+      return delivered(response);
+    };
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
     if (this.#scrollbarPointer(tree, sample, id, targetWidgets)) {
       tree.lastPress = null;
       tree.linkPress = null;
-      return delivered({ type: "consume" });
+      return settled({ type: "consume" });
     }
     const hit = this.#pointerTarget(tree, targetWidgets);
     const streamHit = this.#pointerStreamTarget(tree, targetWidgets);
@@ -5197,7 +5217,7 @@ export class SkiaWidgetRenderer
             tree.activePointers.delete(id);
           }
         }
-        return delivered({ type: "consume" });
+        return settled({ type: "consume" });
       }
     }
     const richHit = targetWidgets.find((candidate) => tree.isRichText(candidate));
@@ -5217,7 +5237,7 @@ export class SkiaWidgetRenderer
           .richText(richHit)
           .contextMenu(point.x, point.y, sample.x, sample.y, sample.modifiers ?? modifiers)
       )
-        return delivered({ type: "consume" });
+        return settled({ type: "consume" });
     }
     if (
       (sample.type === "down" &&
@@ -5246,7 +5266,7 @@ export class SkiaWidgetRenderer
             );
         else if (sample.type === "up") tree.richText(richId).pointer("cancel", 0, 0, false, 0);
         if (sample.type === "up" || sample.type === "cancel") tree.richDrag = null;
-        return delivered({ type: "consume" });
+        return settled({ type: "consume" });
       }
     }
     const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
@@ -5277,7 +5297,7 @@ export class SkiaWidgetRenderer
               sample.modifiers?.alt ?? false,
             );
         if (sample.type === "up" || sample.type === "cancel") tree.editorDrag = null;
-        return delivered({ type: "consume" });
+        return settled({ type: "consume" });
       }
     }
     const vectorHit = targetWidgets.find(
@@ -5286,7 +5306,7 @@ export class SkiaWidgetRenderer
     if (tree.vectorDrags.has(id) || (vectorHit !== undefined && editingHit === undefined)) {
       const vectorId = tree.vectorDrags.get(id) ?? vectorHit!;
       if (this.#eligible(tree, vectorId) && this.#vectorPointer(tree, vectorId, sample, id))
-        return delivered({ type: "consume" });
+        return settled({ type: "consume" });
     }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;

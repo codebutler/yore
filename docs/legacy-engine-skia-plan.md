@@ -384,8 +384,14 @@ process idles at about 4% of one core with a page open. Bringing it up fixed
 a Skia renderer bug: a press a text editor, rich text, scrollbar or vector
 canvas consumed kept its pointer lifetime after release, so the window's
 next `capturePointer` crashed the desktop (`window-policy-skia.test.ts`).
-Gaps: software rendering is slower than WebRender for heavy pages and
-renders at 1× (the GPU path did too); the manual disc-candidate probes in
+Gaps: software rendering scrolls a heavy page (240 gradient-and-shadow
+paragraphs and a 480-cell table, 20 wheel steps a second) at about 12
+changed frames a second on DOM and on browser Skia, where the page-hosted
+GPU WebRender path presented about 33 a second for the same input (both
+measured headless on SwiftShader, so absolute numbers on real hardware
+differ; the paint rate, 33 or 48 a second, did not move it, so the limit is
+the engine's main-thread scroll, not the transport); it renders at 1× (the
+GPU path did too); the manual disc-candidate probes in
 `scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
 `gecko-probe-setup.mjs` and need porting to the worker before the next
 candidate is validated; IME composition is not carried (as before).
@@ -991,10 +997,10 @@ pixel-pack buffers and `invalidateFramebuffer`. So:
 Outcome (2026-10-16): the GPU-off probe booted in a Bun worker in about a
 second and rendered a page correctly, so software mode became the session's
 renderer on every host and the WebGL 2 bridge was not needed. Keys needed no
-fork entry point (see the implementation checkpoint above). GPU WebRender for compositing hosts
-remains a possible follow-up: it needs the render pthread to publish its
-frames (a firefox-wasm change to `gl-present.js`), not a native WebGL 2
-binding.
+fork entry point (see the implementation checkpoint above). GPU WebRender for
+compositing hosts remains a possible follow-up: it needs the render pthread
+to publish its frames (a firefox-wasm change to `gl-present.js`), not a
+native WebGL 2 binding.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

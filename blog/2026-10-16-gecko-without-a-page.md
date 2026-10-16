@@ -163,8 +163,14 @@ layout and has no such thing on native.
 
 ## What's left
 
-Software rendering is a trade. It is slower than WebRender on heavy pages
-and renders at 1× (so did the GPU path). If it isn't enough, the fix is a
+Software rendering is a trade, and it is now a measured one. On a heavy
+test page (240 paragraphs with gradients and shadows, a 480-cell table)
+scrolled 20 wheel steps a second, software mode changes about 12 frames a
+second on both DOM and browser Skia; the old GPU WebRender path presented
+about 33 for the same input. Doubling or halving the paint rate did not move
+the 12, so the limit is Gecko's main-thread scroll, not the frame transport.
+Both numbers are headless and on SwiftShader, so real hardware will differ.
+It also renders at 1× (so did the GPU path). If it isn't enough, the fix is a
 firefox-wasm change that makes the render thread publish its frames, which
 would bring GPU WebRender back on browser hosts. The manual
 disc-candidate probes in `scripts/e2e/` drive a page-hosted engine and need

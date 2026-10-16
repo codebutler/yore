@@ -1,0 +1,25 @@
+sdk/platform/vendors/gecko-pthread.ts
+  s_d1ade63152e0e3::t_da794c88586b91 1-2,4-9,28,33-70
+sdk/platform/vendors/gecko-worker-host.ts
+  s_d1ade63152e0e3::t_da794c88586b91 39-41,153-158,176-196
+sdk/lib/worker-frame-publisher.ts
+  s_d1ade63152e0e3::t_da794c88586b91 81-124
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_d1ade63152e0e3::t_da794c88586b91 14,149-151,154-158,162,168-173,182,185,197-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ce0c65f67eccd875de9d17a4608c141d7f9c547",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

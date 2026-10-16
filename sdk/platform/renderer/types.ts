@@ -50,7 +50,6 @@ import type {
   SliderHostInputContract,
   SliderRendererContract,
 } from "./slider-control-contract.ts";
-import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfHighlightPlacement, PdfPageState } from "./pdf-page-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage, WebViewSandbox } from "./web-view-contract.ts";
@@ -111,7 +110,6 @@ export type {
   CameraSourceAction,
   DrawableFrame,
 } from "./camera-source-contract.ts";
-export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 export type {
   InteractiveTerminalState,
   TerminalConsoleState,
@@ -291,7 +289,6 @@ export type WidgetKind =
   | "web-view"
   | "engine-surface"
   | "terminal-surface"
-  | "flash-console"
   | "pdf-page"
   | "vector-canvas";
 
@@ -1354,8 +1351,6 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
-  readonly flashStatus?: boolean;
-  readonly flashState?: boolean;
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
@@ -1545,11 +1540,6 @@ export type RenderCommand =
       readonly type: "camera-source";
       readonly id: WidgetId;
       readonly action: CameraSourceAction;
-    }
-  | {
-      readonly type: "flash-console";
-      readonly id: WidgetId;
-      readonly action: FlashConsoleAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -2026,16 +2016,6 @@ export type WidgetEvent =
         readonly name: string;
         readonly message: string;
       } | null;
-    }
-  | {
-      readonly type: "flash-status";
-      readonly id: WidgetId;
-      readonly message: string;
-    }
-  | {
-      readonly type: "flash-state";
-      readonly id: WidgetId;
-      readonly state: FlashConsoleState;
     }
   | {
       readonly type: "pdf-page-highlight";

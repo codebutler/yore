@@ -1,7 +1,8 @@
 // Flash — Ruffle (Flash Player emulator) on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp, the
 // menubar (File / Movie / Help) + statusbar are widgets (view.ts), and the
-// catalog is app UI, and its retained FlashConsole owns the Ruffle iframe.
+// catalog is app UI, and its FlashConsole plays movies in a Flash session
+// (sdk/lib/flash.ts: Ruffle in its own worker, on a Canvas).
 // The app store owns catalog fetching; the driver owns VFS and menus.
 
 import { Menu } from "../../sdk/gui/toolkit.ts";

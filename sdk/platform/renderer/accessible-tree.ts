@@ -128,7 +128,6 @@ const SURFACE_KINDS: ReadonlySet<WidgetKind> = new Set([
   "pdf-page",
   "media-player",
   "web-view",
-  "flash-console",
 ]);
 
 /** Roles whose name is their content's text, exposed as leaves. */

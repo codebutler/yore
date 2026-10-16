@@ -20,7 +20,6 @@ const unsupportedKinds = [
   "media-player",
   "web-view",
   "engine-surface",
-  "flash-console",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {

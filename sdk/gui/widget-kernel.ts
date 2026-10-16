@@ -189,7 +189,6 @@ const KEY_OWNING_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "code-editor",
   "terminal-surface",
   "engine-surface",
-  "flash-console",
   "web-view",
   "media-player",
 ]);
@@ -492,8 +491,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
   if (type === "camera-start-result") return "cameraStartResult";
-  if (type === "flash-status") return "flashStatus";
-  if (type === "flash-state") return "flashState";
   if (type === "pdf-page-highlight") return "pdfPageHighlight";
   if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
@@ -1188,20 +1185,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("camera-start-result", handler, phase);
-  }
-
-  protected onFlashStatusEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-status" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("flash-status", handler, phase);
-  }
-
-  protected onFlashStateEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-state" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("flash-state", handler, phase);
   }
 
   protected onPdfPageHighlightEvent(

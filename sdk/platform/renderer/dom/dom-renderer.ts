@@ -69,7 +69,6 @@ import type {
   ContentState,
   ControlState,
   EngineSurfaceAction,
-  FlashConsoleAction,
   Insets,
   InteractionState,
   LayoutState,
@@ -121,7 +120,6 @@ import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
-import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
@@ -210,7 +208,6 @@ interface Attachment {
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
-  flashConsole: FlashConsoleSurface | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -1222,7 +1219,6 @@ function elementFor(
       return document.createElement("canvas");
     case "engine-surface":
     case "terminal-surface":
-    case "flash-console":
     case "pdf-page":
     case "vector-canvas":
       return document.createElement("div");
@@ -2744,7 +2740,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
-    flashConsole: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -3022,18 +3017,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       { highlight: (placement) => void tree.events({ type: "pdf-page-highlight", id, placement }) },
     );
     attachment.pdfPage = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "flash-console") {
-    const surface = createFlashConsoleSurface(attachment.element, {
-      onStatus: (message) => {
-        tree.events({ type: "flash-status", id: attachment.id, message });
-      },
-      onState: (state) => {
-        tree.events({ type: "flash-state", id: attachment.id, state });
-      },
-    });
-    attachment.flashConsole = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
@@ -3474,12 +3457,6 @@ function cameraSourceCommand(
     },
   );
   return { type: "none" };
-}
-
-function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction): void {
-  const surface = attachment.flashConsole;
-  if (!surface) throw new Error("Flash console command requires a Flash capability");
-  surface.command(action);
 }
 
 function richTextCommand(
@@ -5707,9 +5684,6 @@ export class DomWidgetRenderer
         return current.vectorCanvasSurface.command(command.action);
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
-      case "flash-console":
-        flashConsoleCommand(current, command.action);
-        return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

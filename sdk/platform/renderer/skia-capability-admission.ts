@@ -7,8 +7,7 @@ export type SkiaUnsupportedDomainKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "engine-surface"
-  | "flash-console";
+  | "engine-surface";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
@@ -18,8 +17,7 @@ export type SkiaRequiredCapability =
   | "camera-surface"
   | "web-content-surface"
   | "engine-surface"
-  | "terminal-surface"
-  | "flash-surface";
+  | "terminal-surface";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:canvas"
@@ -29,8 +27,7 @@ export type SkiaCapabilityOwner =
   | "native-runtime:camera"
   | "native-runtime:web-content"
   | "native-runtime:engine"
-  | "native-runtime:terminal"
-  | "native-runtime:flash";
+  | "native-runtime:terminal";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -70,7 +67,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
-  "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(

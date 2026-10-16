@@ -1,0 +1,21 @@
+blog/2026-07-11-seven-bugs-one-error-message.md
+  s_70655b828aeded::t_ab27ce7694c98d 1-2,4-20,23-57,60-90,92-107,110-128,131-168,171,173,175-194,200-245,248-250,253-305
+  s_70655b828aeded::t_b3191819bbdac6 91,129-130
+  s_70655b828aeded::t_ec6ef6cda01a36 3,21-22,58-59,108-109,169-170,172,174,195-199,246-247,251-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b01c110de37dffb0ff94cbcf03d990275ad17529",
+  "prompts": {},
+  "sessions": {
+    "s_70655b828aeded": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b169db-4856-48bf-952d-8b9822a08869",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

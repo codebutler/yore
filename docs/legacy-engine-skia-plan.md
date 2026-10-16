@@ -398,8 +398,20 @@ overlay layer. A heavy page (240 gradient-and-shadow paragraphs and a
 480-cell table, 20 wheel steps a second) scrolls at 18.5 changed frames a
 second on the GPU against 12.1 in software on browser Skia (headless,
 SwiftShader). `localStorage["yore.gecko.software"]="1"` forces software.
-Gaps: native Gecko renders in software (its WebGL 2 binding covers the core
-subset only); it renders at 1×; the manual disc-candidate probes in
+On native the session's WebGL 2 surface is an ANGLE surface: the render
+pthread turns the descriptor in Emscripten's run message into a native
+WebGL 2 canvas and commits it each present. The native binding grew by
+what WebRender actually called, found with `localStorage["yore.gecko.glTrace"]="1"`
+(calls the binding lacks, and calls that raise a GL error): texStorage2D,
+instancing, integer attributes, invalidate and blit, the ES 3.0 limits, and
+WebGL2's targets and formats in the base context. Native scroll of a
+30-box gradient page: 41–45 frames a second on the GPU against 20 in
+software, and an effects page (blur, shadows, rotation, opacity, canvas,
+blend, SVG) matches the software render. Gaps: WebGL2 calls WebRender has
+not made yet (3D textures, uniform blocks, fences, queries, transform
+feedback) are still absent on native and would fail by name; Surf's bundled
+`/System/Web` welcome page answers "Not Found" on the native host in both
+modes; it renders at 1×; the manual disc-candidate probes in
 `scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
 `gecko-probe-setup.mjs` and need porting to the worker before the next
 candidate is validated; IME composition is not carried (as before).
@@ -1009,7 +1021,9 @@ fork entry point (see the implementation checkpoint above). GPU WebRender
 then returned on DOM and browser Skia without a firefox-wasm change: the
 render pthread's frames are published from pc's pthread bootstrap, which
 snapshots the WebGL 2 canvas when the wrapper reports a present. Native GPU
-still needs the WebGL 2 binding to grow to what WebRender calls at run time.
+followed once the native WebGL 2 binding grew to what WebRender calls at
+run time, which turned out to be a handful of entry points, not the 527
+imports the glue declares.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

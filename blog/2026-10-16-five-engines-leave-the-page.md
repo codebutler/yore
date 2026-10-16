@@ -338,13 +338,28 @@ wherever the canvas can carry it.
   with `createImageBitmap` and sends it over a per-pthread port, one in
   flight. Measured on the heavy page (headless, SwiftShader): **18.5 changed
   frames a second on the GPU against 12.1 in software.**
-- **Native** stays in software for now: its WebGL 2 binding covers the core
-  subset Tux Racer needs, not WebRender's.
+- **Native.** The native WebGL binding covered only the WebGL 2 subset Tux
+  Racer needs. The glue references 527 GL imports, and implementing them
+  blind would have taken days. Instead, a flag-gated proxy around the
+  native context logged each call the binding lacked (stubbing it so the
+  run went on) and each call that raised a GL error. The real demand was
+  small: `texStorage2D`, instancing, integer attributes,
+  `invalidateFramebuffer`, then `blitFramebuffer` once a page used a blur.
+  Most of the work was relaxing WebGL 1 validation: read and draw
+  framebuffers, `RED` bytes for the glyph cache, and row-length uploads.
+  Two bugs were mine: Emscripten swaps its message handler after load, so
+  the run message carrying the canvas bypassed my wrapper; and my new
+  bytes-per-pixel table knew `BYTE` but not `UNSIGNED_BYTE`. A gradient
+  page now scrolls at **41–45 frames a second on the GPU against 20 in
+  software**, and an effects page matches the software render.
+
+![An effects test page in Surf on the native desktop, drawn by WebRender on the GPU: a blurred heading, a rotated gradient box, a canvas, a blend-mode strip and an SVG circle](assets/2026-10-16-five-engines-leave-the-page/gecko-native-gpu.jpg)
 
 ## What is still open
 
-- **Native Gecko on the GPU** needs the native WebGL 2 binding to grow from the
-  core subset towards what WebRender actually calls.
+- **Native Gecko on the GPU** covers what WebRender has called so far. 3D
+  textures, uniform blocks, fences and queries are still absent there and
+  would fail by name if a page reached them.
 - DOOM netplay over the worker socket bridge isn't re-verified.
 - The Linux clipboard carries text only (no images or other MIME types).
 - The guest pipe work lives on codebutler/nix-wasm#249. pc vendors it from
@@ -370,6 +385,9 @@ wherever the canvas can carry it.
 - **"It never worked" and "it regressed" need different evidence.** The
   clipboard looked like something the worker move broke. One look at
   `mkfifo` showed it had thrown since the bridge was written.
+- **Size the API you must implement by tracing what is called.** The glue
+  references 527 GL imports. WebRender called about a dozen of them that
+  were missing.
 - **An id the other side allocates is not yours to keep.** Anything you hold
   across an asynchronous boundary (a vfd, a pipe, a handle) has to be
   invalidated by the owner's close, not by your own sense of being done.

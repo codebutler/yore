@@ -114,6 +114,7 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
     let done = false;
     const tx = {
       onerror: null as Handler,
+      // IDBFS assigns it; the snapshot never aborts a transaction.
       onabort: null as Handler,
       oncomplete: null as Handler,
       objectStore(name: string) {

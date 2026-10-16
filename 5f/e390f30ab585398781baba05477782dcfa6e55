@@ -1,0 +1,21 @@
+blog/2026-09-22-cyber-fx.md
+  s_70655b828aeded::t_1b6f3f283e170e 148-159
+docs/superpowers/specs/2026-09-22-cyber-fx-design.md
+  s_70655b828aeded::t_fad12e488fb3af 213-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fe390f30ab585398781baba05477782dcfa6e55",
+  "prompts": {},
+  "sessions": {
+    "s_70655b828aeded": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b169db-4856-48bf-952d-8b9822a08869",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

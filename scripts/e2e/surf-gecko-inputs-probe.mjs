@@ -171,8 +171,8 @@ try {
         guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
       );
       clickGuest("#color");
-      await dialog("Hex color");
-      command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
+      await dialog("Color value");
+      command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Color value", "--exact"]);
       hostClick("OK");
       await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
       formEvents("color commits native trusted events", "color");
@@ -522,13 +522,13 @@ try {
       evaluate("document.documentElement.setAttribute('data-accent','blue');true");
       // load() must withdraw a pending native request before queuing navigation.
       clickGuest("#color");
-      await dialog("Hex color");
+      await dialog("Color value");
       evaluate("void geckoProbeEngine.load('about:blank');true");
       await until(guestSource("location.href==='about:blank'"));
       // Cancellation is synchronous, but a composited sheet finishes its exit
       // animation asynchronously. Observe its disappearance rather than racing it.
       const closingStarted = Date.now();
-      await dialog("Hex color", false);
+      await dialog("Color value", false);
       check("navigation dismisses the native picker without a late value", true, {
         afterNavigationMs: Date.now() - closingStarted,
       });

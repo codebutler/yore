@@ -1,0 +1,126 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.iso",
+    "bytes": 70582272,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  },
+  "peerMode": true,
+  "preflight": false,
+  "checks": [
+    {
+      "name": "reader has no local fixture",
+      "ok": true
+    },
+    {
+      "name": "raw IPv6 HTTP reaches the publisher",
+      "ok": true,
+      "detail": {
+        "page": true,
+        "publisher": true,
+        "status": "HTTP/1.1 200 OK"
+      }
+    },
+    {
+      "name": "named: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://spare-playroom-rig-c74e7ac73dc2a8ec6b585eed07cac948.a9beb6eae05191f63c66b4f14cb5aaeb.yore.internal/ipv6-probe/?case=named",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "named: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "named: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "named: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://c74e7ac73dc2a8ec6b585eed07cac948.a9beb6eae05191f63c66b4f14cb5aaeb.pk.yore.internal/ipv6-probe/?case=keyed",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "keyed: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "keyed: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://[fdcb:0:9:2:c74e:7ac7:3dc2:a8ec]/ipv6-probe/?case=ipv6",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "ipv6: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "ipv6: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "friendly: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://spare-playroom-rig/ipv6-probe/?case=friendly",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "friendly: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "friendly: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "friendly: GET form preserves origin",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "publisher": {
+    "hostname": "SPARE-PLAYROOM-RIG",
+    "ipv6": "fdcb:0:9:2:c74e:7ac7:3dc2:a8ec",
+    "keyed": "http://c74e7ac73dc2a8ec6b585eed07cac948.a9beb6eae05191f63c66b4f14cb5aaeb.pk.yore.internal/",
+    "named": "http://spare-playroom-rig-c74e7ac73dc2a8ec6b585eed07cac948.a9beb6eae05191f63c66b4f14cb5aaeb.yore.internal/",
+    "pubkey": "c74e7ac73dc2a8ec6b585eed07cac948a9beb6eae05191f63c66b4f14cb5aaeb"
+  },
+  "topology": "Independent browser profiles on one host; actual signaling, WebRTC and virtual TCP. Not a cross-NAT test.",
+  "raw": {
+    "page": true,
+    "publisher": true,
+    "status": "HTTP/1.1 200 OK"
+  }
+}

@@ -250,20 +250,24 @@ function instrumentSessions({ env, nojit }) {
   // The first bytes of each chunk, as Latin-1 text: enough to read an HTTP head.
   const head = (bytes) =>
     bytes ? String.fromCharCode(...bytes.subarray(0, Math.min(bytes.byteLength, 240))) : undefined;
-  // The placeholder canvas the session transferred: the largest unclaimed
-  // canvas in a Surf window body. Used only for its on-screen bounds.
+  // The placeholder canvas the session transferred: an unclaimed canvas in a
+  // Surf window body that takes pointer input at its centre (the popup layer
+  // above it does not). Used only for its on-screen position.
   const surfCanvas = () => {
-    let best = null;
+    const found = [];
     for (const win of document.querySelectorAll('.yore-window[app="surf"]')) {
       const root = win.querySelector(".yore-window-body")?.shadowRoot;
       for (const canvas of root?.querySelectorAll("canvas") ?? []) {
         if (claimed.has(canvas)) continue;
         const r = canvas.getBoundingClientRect();
-        if (!best || r.width * r.height > best.area) best = { canvas, area: r.width * r.height };
+        const hit = root.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === canvas;
+        found.push({ canvas, hit, area: r.width * r.height });
       }
     }
-    if (best) claimed.add(best.canvas);
-    return best?.canvas ?? null;
+    found.sort((a, b) => Number(b.hit) - Number(a.hit) || b.area - a.area);
+    const canvas = found[0]?.canvas ?? null;
+    if (canvas) claimed.add(canvas);
+    return canvas;
   };
   const attach = (worker) => {
     const pending = new Map();
@@ -307,6 +311,7 @@ function instrumentSessions({ env, nojit }) {
         else delete merged.GECKO_NOWASMJIT;
         message = { ...message, env: merged };
         engine.opts.env = merged;
+        engine.canvas = surfCanvas();
         globalThis.geckoProbeStart = performance.now();
       } else if (message?.type === "scopes") engine.scopes = message.scopes;
       else if (message?.type === "input" && message.kind === "wheel")
@@ -327,7 +332,7 @@ function instrumentSessions({ env, nojit }) {
         if (data.error !== undefined) reject(new Error(data.error));
         else resolve(data.value);
       } else if (data?.type === "ready") {
-        engine.canvas = surfCanvas();
+        engine.canvas ??= surfCanvas();
         engine.cmd = true;
         globalThis.geckoProbeInitMs = performance.now() - globalThis.geckoProbeStart;
       } else if (data?.type === "call") {

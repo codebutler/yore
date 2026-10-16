@@ -3,6 +3,7 @@ title: "Gecko Without a Page"
 date: 2026-10-16T05:20:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_9951002c-3f26-4485-9886-e0f2582d387d
+pr: https://github.com/codebutler/pc/pull/1793
 tags: [skia, renderer, gecko, surf, workers, wasm, native]
 summary: >
   Surf's browser engine was the last legacy engine still tied to a web page:

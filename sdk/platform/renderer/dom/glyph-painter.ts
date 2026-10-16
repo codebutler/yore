@@ -91,7 +91,9 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
   }
   for (const layer of glyphIconLayers(glyph, bounds)) {
     const icon = document.createElement("span");
-    icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}`;
+    // The role class is a marker for probes; nothing styles it.
+    const role = layer.role === "base" ? "" : ` yore-glyph-${layer.role}`;
+    icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
     place(icon, layer.rect);
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
     if (layer.role === "overlay") {

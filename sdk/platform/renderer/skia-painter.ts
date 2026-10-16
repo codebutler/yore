@@ -18,7 +18,12 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import { drawsMenuCaret, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
+import {
+  drawsMenuCaret,
+  MENU_CARET,
+  MENU_CARET_TRAILING,
+  WINDOW_FOREGROUND,
+} from "./widget-defaults.ts";
 import { roundedBox, paddingBoxRect, spreadRoundedBox, type RoundedBox } from "./box-geometry.ts";
 import type {
   SkiaCanvas as Canvas,
@@ -147,7 +152,7 @@ export class SkiaPainter {
     readonly invalidateIcons: () => void = () => {},
     readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost);
+    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost, rasterScale);
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -1742,7 +1747,13 @@ export class SkiaPainter {
         canvas.restore();
       }
     };
-    if (scene.has(scene.rootId)) visit(scene.rootId, this.#themePalette().foreground);
+    if (scene.has(scene.rootId)) {
+      const palette = this.#themePalette();
+      visit(
+        scene.rootId,
+        resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
+      );
+    }
     for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
     this.#progressAnimating = progressAnimating;
   }

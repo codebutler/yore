@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-16T01:03:00Z</updated>
+  <updated>2026-10-16T05:20:00Z</updated>
+  <entry>
+    <title>Gecko Without a Page</title>
+    <id>2026-10-16-gecko-without-a-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-16-gecko-without-a-page.md"/>
+    <published>2026-10-16T05:20:00Z</published>
+    <updated>2026-10-16T05:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="gecko"/>
+    <category term="surf"/>
+    <category term="workers"/>
+    <category term="wasm"/>
+    <category term="native"/>
+    <summary>Surf&#39;s browser engine was the last legacy engine still tied to a web page: a &lt;canvas&gt; in the DOM, a &lt;script&gt; tag, GPU WebRender presenting through a placeholder. Booting it in a Bun worker with the GPU off took one evening of stand-ins and rendered on the first real try, which turned the hardest item in the Skia migration into the smallest. Then the Gecko canvas found a crash in the Skia renderer that every text field had been setting up.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1793" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_9951002c-3f26-4485-9886-e0f2582d387d" title="Session"/>
+    <content type="text/markdown" src="2026-10-16-gecko-without-a-page.md"/>
+  </entry>
   <entry>
     <title>Five Engines Leave the Page</title>
     <id>2026-10-16-five-engines-leave-the-page</id>

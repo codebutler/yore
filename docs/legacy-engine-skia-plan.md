@@ -404,9 +404,12 @@ WebGL 2 canvas and commits it each present. The native binding grew by
 what WebRender actually called, found with `localStorage["yore.gecko.glTrace"]="1"`
 (calls the binding lacks, and calls that raise a GL error): texStorage2D,
 instancing, integer attributes, invalidate and blit, the ES 3.0 limits, and
-WebGL2's targets and formats in the base context. Native scroll of a
-30-box gradient page: 41–45 frames a second on the GPU against 20 in
-software, and an effects page (blur, shadows, rotation, opacity, canvas,
+WebGL2's targets and formats in the base context. Scrolling a
+30-box gradient page, the GPU path presented 41–45 frames a second for
+the ten seconds of input; software showed 20 changed frames a second for
+the two seconds it took to reach the bottom (the modes scroll differently:
+async pan/zoom on the GPU only), so this is not a like-for-like rate. An
+effects page (blur, shadows, rotation, opacity, canvas,
 blend, SVG) matches the software render. Gaps: WebGL2 calls WebRender has
 not made yet (3D textures, uniform blocks, fences, queries, transform
 feedback) are still absent on native and would fail by name; Surf's bundled

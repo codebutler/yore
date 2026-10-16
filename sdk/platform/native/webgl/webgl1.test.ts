@@ -1051,3 +1051,51 @@ describe("WebGL2 beyond the core subset", () => {
     expect([...(call.args[2] as Uint32Array)]).toEqual([0x8ce0, 0x8d00]);
   });
 });
+
+describe("WebGL2 bounds that keep GL inside the caller's memory", () => {
+  const PIXEL_UNPACK_BUFFER = 0x88ec,
+    RED = 0x1903,
+    UNSIGNED_BYTE = 0x1401,
+    TEXTURE_2D = 0x0de1;
+  type Gl2 = WebGL2RenderingContext;
+
+  test("a deleted unpack buffer no longer makes an offset a source", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(PIXEL_UNPACK_BUFFER, buffer);
+    gl.deleteBuffer(buffer);
+    h.clear();
+    gl.texSubImage2D(
+      TEXTURE_2D,
+      0,
+      0,
+      0,
+      4,
+      4,
+      RED,
+      UNSIGNED_BYTE,
+      64 as unknown as ArrayBufferView,
+    );
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    expect(h.named("glTexSubImage2D").length).toBe(0);
+  });
+
+  test("row lengths and skips count toward the view's size, both ways", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    gl.pixelStorei(0x0cf2, 2); // UNPACK_ROW_LENGTH below the width
+    gl.texSubImage2D(TEXTURE_2D, 0, 0, 0, 4, 1, RED, UNSIGNED_BYTE, new Uint8Array(64));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    gl.pixelStorei(0x0cf2, 0);
+    gl.pixelStorei(0x0d02, 8); // PACK_ROW_LENGTH
+    gl.pixelStorei(0x0d03, 1); // PACK_SKIP_ROWS
+    // 2 rows of 8 RGBA pixels skipped one row: 8*4*2 + 2*4 bytes.
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(71));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+    h.clear();
+    gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(72));
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    expect(h.named("glReadPixels").length).toBe(1);
+  });
+});

@@ -586,7 +586,26 @@ const WEBGL2_TEXTURE_TARGETS: ReadonlySet<number> = new Set([
  *  an upload. */
 const UNPACK_ROW_LENGTH = 0x0cf2,
   UNPACK_SKIP_ROWS = 0x0cf3,
-  UNPACK_SKIP_PIXELS = 0x0cf4;
+  UNPACK_SKIP_PIXELS = 0x0cf4,
+  PACK_ROW_LENGTH = 0x0d02,
+  PACK_SKIP_ROWS = 0x0d03,
+  PACK_SKIP_PIXELS = 0x0d04;
+
+/** The bytes GL touches for a width×height rectangle placed in a larger
+ *  image by a row length and skips (WebGL2), rows padded to `alignment`. */
+function placedImageBytes(
+  width: number,
+  height: number,
+  bpp: number,
+  alignment: number,
+  rowLength: number,
+  skipRows: number,
+  skipPixels: number,
+): number {
+  if (width === 0 || height === 0) return 0;
+  const stride = alignUp((rowLength || width) * bpp, alignment);
+  return stride * (skipRows + height - 1) + (skipPixels + width) * bpp;
+}
 const WEBGL2_PIXEL_STORE: ReadonlySet<number> = new Set([
   UNPACK_ROW_LENGTH,
   UNPACK_SKIP_ROWS,
@@ -860,10 +879,6 @@ function viewMatchesType(view: ArrayBufferView, type: number): boolean {
 const alignUp = (value: number, alignment: number) => Math.ceil(value / alignment) * alignment;
 
 /** GL's client-image size: every row padded to the alignment but the last. */
-function imageBytes(width: number, height: number, bpp: number, alignment: number): number {
-  if (width === 0 || height === 0) return 0;
-  return alignUp(width * bpp, alignment) * (height - 1) + width * bpp;
-}
 
 /** The parts of an ImageData a native worker can upload. */
 interface ImageDataLike {
@@ -1169,6 +1184,9 @@ class NativeWebGLRenderingContext {
   #unpackRowLength = 0;
   #unpackSkipRows = 0;
   #unpackSkipPixels = 0;
+  #packRowLength = 0;
+  #packSkipRows = 0;
+  #packSkipPixels = 0;
   #renderbuffer: NativeWebGLRenderbuffer | null = null;
   #arrayBuffer: NativeWebGLBuffer | null = null;
   #program: NativeWebGLProgram | null = null;
@@ -1237,6 +1255,9 @@ class NativeWebGLRenderingContext {
     gl.#unpackRowLength = 0;
     gl.#unpackSkipRows = 0;
     gl.#unpackSkipPixels = 0;
+    gl.#packRowLength = 0;
+    gl.#packSkipRows = 0;
+    gl.#packSkipPixels = 0;
     gl.#renderbuffer = null;
     gl.#arrayBuffer = null;
     gl.#program = null;
@@ -1844,6 +1865,9 @@ class NativeWebGLRenderingContext {
     const object = expect(buffer, NativeWebGLBuffer, "WebGLBuffer");
     if (!this.#deletable(object)) return;
     if (this.#arrayBuffer === object) this.#arrayBuffer = null;
+    // GL unbinds a deleted buffer; an offset must then never reach GL, which
+    // would read it as a pointer into this process.
+    if (this.#unpackBuffer === object) this.#unpackBuffer = null;
     this.#deleteName(this.#gl.glDeleteBuffers, object.glName);
   }
   deleteTexture(texture: WebGLTexture | null): void {
@@ -2768,6 +2792,9 @@ class NativeWebGLRenderingContext {
           if (pname === UNPACK_ROW_LENGTH) this.#unpackRowLength = value;
           else if (pname === UNPACK_SKIP_ROWS) this.#unpackSkipRows = value;
           else if (pname === UNPACK_SKIP_PIXELS) this.#unpackSkipPixels = value;
+          else if (pname === PACK_ROW_LENGTH) this.#packRowLength = value;
+          else if (pname === PACK_SKIP_ROWS) this.#packSkipRows = value;
+          else if (pname === PACK_SKIP_PIXELS) this.#packSkipPixels = value;
           return;
         }
         this.#error(C.INVALID_ENUM);
@@ -2804,11 +2831,19 @@ class NativeWebGLRenderingContext {
     }
     // WebGL2's row length and skips place the rectangle inside a larger image.
     const rowLength = this.#unpackRowLength || width;
-    const size =
-      width === 0 || height === 0
-        ? 0
-        : alignUp(rowLength * bpp, this.#unpackAlignment) * (this.#unpackSkipRows + height - 1) +
-          (this.#unpackSkipPixels + width) * bpp;
+    if (rowLength < width) {
+      this.#error(C.INVALID_OPERATION);
+      return undefined;
+    }
+    const size = placedImageBytes(
+      width,
+      height,
+      bpp,
+      this.#unpackAlignment,
+      rowLength,
+      this.#unpackSkipRows,
+      this.#unpackSkipPixels,
+    );
     if (pixels.byteLength < size) {
       this.#error(C.INVALID_OPERATION);
       return undefined;
@@ -3122,8 +3157,17 @@ class NativeWebGLRenderingContext {
     if (bpp === 0) return this.#error(C.INVALID_ENUM);
     if (!viewMatchesType(pixels, type)) return this.#error(C.INVALID_OPERATION);
     if (width < 0 || height < 0) return this.#error(C.INVALID_VALUE);
-    if (pixels.byteLength < imageBytes(width, height, bpp, this.#packAlignment))
-      return this.#error(C.INVALID_OPERATION);
+    if (this.#packRowLength && this.#packRowLength < width) return this.#error(C.INVALID_OPERATION);
+    const size = placedImageBytes(
+      width,
+      height,
+      bpp,
+      this.#packAlignment,
+      this.#packRowLength,
+      this.#packSkipRows,
+      this.#packSkipPixels,
+    );
+    if (pixels.byteLength < size) return this.#error(C.INVALID_OPERATION);
     const fromDrawingBuffer = this.#readFramebuffer === null;
     this.#read(() => this.#gl.glReadPixels(x, y, width, height, format, type, pixels));
     // The drawing buffer keeps alpha even when the program asked for none;
@@ -3135,9 +3179,11 @@ class NativeWebGLRenderingContext {
       type === C.UNSIGNED_BYTE
     ) {
       const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-      const stride = alignUp(width * 4, this.#packAlignment);
-      for (let row = 0; row < height; row++)
-        for (let i = row * stride + 3; i < row * stride + width * 4; i += 4) bytes[i] = 255;
+      const stride = alignUp((this.#packRowLength || width) * 4, this.#packAlignment);
+      for (let row = 0; row < height; row++) {
+        const start = (this.#packSkipRows + row) * stride + this.#packSkipPixels * 4;
+        for (let i = start + 3; i < start + width * 4; i += 4) bytes[i] = 255;
+      }
     }
   }
 }

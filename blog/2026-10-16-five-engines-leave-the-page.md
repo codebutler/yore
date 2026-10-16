@@ -349,9 +349,12 @@ wherever the canvas can carry it.
   framebuffers, `RED` bytes for the glyph cache, and row-length uploads.
   Two bugs were mine: Emscripten swaps its message handler after load, so
   the run message carrying the canvas bypassed my wrapper; and my new
-  bytes-per-pixel table knew `BYTE` but not `UNSIGNED_BYTE`. A gradient
-  page now scrolls at **41–45 frames a second on the GPU against 20 in
-  software**, and an effects page matches the software render.
+  bytes-per-pixel table knew `BYTE` but not `UNSIGNED_BYTE`. Scrolling a
+  gradient page, the GPU path presents **41–45 frames a second**. Software
+  showed 20 a second, but only for the two seconds it took to reach the
+  bottom: without async pan/zoom it scrolls in bigger steps, so the two
+  numbers are not a like-for-like comparison. An effects page matches the
+  software render.
 
 ![An effects test page in Surf on the native desktop, drawn by WebRender on the GPU: a blurred heading, a rotated gradient box, a canvas, a blend-mode strip and an SVG circle](assets/2026-10-16-five-engines-leave-the-page/gecko-native-gpu.jpg)
 

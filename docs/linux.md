@@ -29,8 +29,9 @@
 > so they run on browser Skia too. The state-disk journal store is a host
 > binding (`sdk/platform/disk-journal-host.ts`: IndexedDB in the browser,
 > files under the profile in `scripts/native/disk-journal.ts`). Gaps: guest
-> cursor images are not shown, Greenfield's browser-clipboard sync does not
-> run (a worker has no `navigator.clipboard`), and its web:// app launcher
+> cursor images are not shown; copy and paste between a guest app and the
+> desktop never worked (Greenfield reads a selection through a pipe fd, which
+> the guest bridge's `mkfifo` does not provide); and its web:// app launcher
 > (iframes) is gone with the page; the two dev smokes that drove it were
 > deleted. Trace: `localStorage["yore.linux.wlDebug"]="1"` adds every command
 > the worker gets and every push to the guest (`[linux-wl] worker …`).

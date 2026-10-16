@@ -26,7 +26,9 @@ export type TuxracerAudioRequest =
       readonly id: number;
       readonly offset: number;
     }
-  | { readonly op: "stop"; readonly id: number };
+  | { readonly op: "stop"; readonly id: number }
+  /** The element's volume, muted counted as 0. */
+  | { readonly op: "volume"; readonly id: number; readonly volume: number };
 
 /** The session's answer to a sound's "load". */
 export type TuxracerAudioReply =
@@ -195,8 +197,8 @@ export async function installTuxracerWorkerHost(
     readyState = 0;
     paused = true;
     ended = false;
-    volume = 1;
-    muted = false;
+    #volume = 1;
+    #muted = false;
     loop = false;
     playbackRate = 1;
     preload = "auto";
@@ -224,6 +226,23 @@ export async function installTuxracerWorkerHost(
       options.onAudio({ op: "load", id: this.#id, url: new URL(url, root).href });
     }
     load() {}
+    get volume() {
+      return this.#volume;
+    }
+    set volume(value) {
+      this.#volume = Math.min(1, Math.max(0, Number(value) || 0));
+      this.#sendVolume();
+    }
+    get muted() {
+      return this.#muted;
+    }
+    set muted(value) {
+      this.#muted = !!value;
+      this.#sendVolume();
+    }
+    #sendVolume() {
+      options.onAudio({ op: "volume", id: this.#id, volume: this.#muted ? 0 : this.#volume });
+    }
     get currentTime() {
       if (this.paused) return this.#offset;
       const played = ((performance.now() - this.#startedAt) / 1000) * this.playbackRate;

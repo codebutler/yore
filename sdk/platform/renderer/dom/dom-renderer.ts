@@ -5,7 +5,7 @@ import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
-import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
+import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
@@ -73,6 +73,7 @@ import {
   NATIVE_CONTROL_RESET_CSS,
   paintRecipeCss,
   placeholderCss,
+  progressCss,
 } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
@@ -309,11 +310,7 @@ ${SPIN_KEYFRAMES_CSS}
 ${NATIVE_CONTROL_RESET_CSS}
 ${placeholderCss()}
 ${paintRecipeCss()}
-[data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:${PROGRESS_DEFAULTS.height}px; appearance:none; border:1px solid rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.borderOpacity}); border-radius:0; overflow:hidden; background:var(--bg-input); }
-[data-yore-recipe="progress-chunky"] { height:${PROGRESS_DEFAULTS.chunkyHeight}px; border-color:rgb(var(--c-fg) / .4); }
-[data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
-[data-yore-recipe="progress"]::-webkit-progress-value { background:rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.fillOpacity}); transition:width ${PROGRESS_DEFAULTS.transitionMs}ms linear; }
-[data-yore-recipe="progress-chunky"]::-webkit-progress-value { background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.chunkyOpacity}) 0 ${PROGRESS_DEFAULTS.chunkWidth}px, transparent ${PROGRESS_DEFAULTS.chunkWidth}px ${PROGRESS_DEFAULTS.chunkPeriod}px); transition:width ${PROGRESS_DEFAULTS.transitionMs}ms linear; }
+${progressCss()}
 @property --yore-progress-phase { syntax:"<length>"; inherits:true; initial-value:0px; }
 [data-yore-recipe^="progress"]:indeterminate, [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-image:linear-gradient(${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%); background-position:var(--yore-progress-phase) 0; background-size:${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px; }
 [data-yore-recipe^="progress"]:indeterminate { background-color:transparent; }

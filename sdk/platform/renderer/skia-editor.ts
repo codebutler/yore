@@ -19,21 +19,13 @@ import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-cli
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
-import type { CodeEditorTestMark } from "./code-editor-contract.ts";
+import { CODE_EDITOR_TEST_MARK_COLORS, type CodeEditorTestMark } from "./code-editor-contract.ts";
 import { FIELD_PLACEHOLDER } from "./widget-defaults.ts";
 import type { SkiaText } from "./skia-text.ts";
 
 const pendingEditorLayout = Symbol("Pending editor layout");
 
-/** A run mark's ▶ is tinted by the test's last result (the DOM editor's
- *  TEST_MARK_COLORS, as theme colours). */
-const TEST_MARK_COLORS: Record<CodeEditorTestMark["status"], ThemeColor> = {
-  none: { token: "foreground", opacity: 0.5 },
-  pass: { token: "success", opacity: 1 },
-  fail: { token: "danger", opacity: 1 },
-  skip: { token: "foreground", opacity: 0.35 },
-  new: { token: "accent", opacity: 1 },
-};
+const TEST_MARK_COLORS = CODE_EDITOR_TEST_MARK_COLORS;
 
 /** Projection only: the toolkit session supplied through execute owns text,
  * selection, composition and undo. This object owns viewport and shaping. */

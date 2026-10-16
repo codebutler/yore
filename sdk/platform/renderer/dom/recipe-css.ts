@@ -22,6 +22,7 @@ import {
   type WidgetRecipeDefaults,
 } from "../widget-defaults.ts";
 import { cssColor as color } from "./css-color.ts";
+import { PROGRESS_DEFAULTS, progressDefaults } from "../progress-defaults.ts";
 import { type Declaration, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
 
 // Layout keys whose realization depends on the element (renderer-only).
@@ -169,6 +170,33 @@ export function fileDropActiveCss(): string {
  *  specificity: any recipe or inline value wins. */
 export const NATIVE_CONTROL_RESET_CSS =
   ":where(button, input, textarea, select) { font:inherit; letter-spacing:inherit; color:inherit; }";
+
+/** The progress bars' boxes and fills, from `progressDefaults` (which Skia
+ *  lays out and paints too). The fill is the native bar's value part. */
+export function progressCss(): string {
+  const box = (recipe: string, chunky: boolean) => {
+    const { layout, paint } = progressDefaults(chunky);
+    return cssRule(`[data-yore-recipe="${recipe}"]`, [
+      ["appearance", "none"],
+      ...layoutDeclarations(layout),
+      ...paintDeclarations(paint),
+    ]);
+  };
+  const P = PROGRESS_DEFAULTS;
+  const fill = (recipe: string, background: string) =>
+    `[data-yore-recipe="${recipe}"]::-webkit-progress-value { background:${background}; transition:width ${P.transitionMs}ms linear; }`;
+  const accent = (opacity: number) => color({ token: "accent", opacity });
+  return [
+    box("progress", false),
+    box("progress-chunky", true),
+    `[data-yore-recipe^="progress"]::-webkit-progress-bar { background:${color({ token: "input" })}; }`,
+    fill("progress", accent(P.fillOpacity)),
+    fill(
+      "progress-chunky",
+      `repeating-linear-gradient(90deg, ${accent(P.chunkyOpacity)} 0 ${P.chunkWidth}px, transparent ${P.chunkWidth}px ${P.chunkPeriod}px)`,
+    ),
+  ].join("\n");
+}
 
 /** Phone mode's touch sizes (`MOBILE_CONTROL_DEFAULTS`) under the mobile
  *  document marker. They outrank recipe defaults, not authored values. */

@@ -22,6 +22,10 @@ const sourceRoot = join(repository, "vendor/skia");
 const manifestPath = join(sourceRoot, "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const capture = { stdio: ["ignore", "pipe", "pipe"] };
+/** One hash naming the ordered patch set the native source carries. */
+export function patchSetSha256(pin = manifest) {
+  return sha256(JSON.stringify(pin.patches.map((patch) => patch.sha256)));
+}
 const git = (cwd, ...args) =>
   run("git", args, { cwd, ...capture, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
 
@@ -29,9 +33,9 @@ export function verifyNativeSource(skia) {
   if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
     throw new Error("Skia source commit mismatch");
   const modified = git(skia, "diff", "HEAD", "--name-only").split("\n").filter(Boolean).sort();
-  if (JSON.stringify(modified) !== JSON.stringify(Object.keys(manifest.patch.outputs).sort()))
+  if (JSON.stringify(modified) !== JSON.stringify(Object.keys(manifest.outputs).sort()))
     throw new Error("Unexpected Skia source changes");
-  for (const [path, hash] of Object.entries(manifest.patch.outputs))
+  for (const [path, hash] of Object.entries(manifest.outputs))
     verifyBytes(readFileSync(join(skia, path)), hash, path);
   for (const [path, pin] of Object.entries(manifest.dependencies)) {
     const commit = pin.slice(pin.lastIndexOf("@") + 1);
@@ -46,16 +50,23 @@ export function verifyNativeSource(skia) {
 
 function prepare(cache, fetchAllowed) {
   const skia = join(cache, "skia");
-  const patch = join(repository, manifest.patch.path);
-  verifyBytes(readFileSync(patch), manifest.patch.sha256, "CSS line-height patch");
+  const patches = manifest.patches.map(({ path, sha256: hash }) => {
+    const file = join(repository, path);
+    verifyBytes(readFileSync(file), hash, path);
+    return file;
+  });
   const browser = JSON.parse(
     readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
   );
-  // The browser build carries more than one patch (CanvasKit's heap, for one);
-  // native Skia shares only the CSS line-height patch.
-  const browserCssPatch = browser.patches?.["css-line-height.patch"] ?? browser.patchSha256;
-  if (browser.sourceCommit !== manifest.commit || browserCssPatch !== manifest.patch.sha256)
-    throw new Error("Browser/native Skia source or CSS patch mismatch");
+  // The browser build carries more patches (CanvasKit's heap, for one); every
+  // Skia source patch native applies is one of them, byte for byte.
+  if (
+    browser.sourceCommit !== manifest.commit ||
+    manifest.patches.some(
+      ({ path, sha256: hash }) => browser.patches?.[path.split("/").pop()] !== hash,
+    )
+  )
+    throw new Error("Browser/native Skia source or patch mismatch");
   if (!existsSync(join(skia, ".git"))) {
     if (!fetchAllowed) throw new Error("Offline cache lacks Skia sources; use --fetch explicitly");
     mkdirSync(skia, { recursive: true });
@@ -65,10 +76,11 @@ function prepare(cache, fetchAllowed) {
   }
   if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
     throw new Error("Refusing to replace a different Skia checkout");
-  if (!git(skia, "diff", "HEAD", "--name-only")) {
-    run("git", ["apply", "--check", patch], { cwd: skia });
-    run("git", ["apply", patch], { cwd: skia });
-  }
+  if (!git(skia, "diff", "HEAD", "--name-only"))
+    for (const patch of patches) {
+      run("git", ["apply", "--check", patch], { cwd: skia });
+      run("git", ["apply", patch], { cwd: skia });
+    }
   const missing = Object.keys(manifest.dependencies).filter(
     (path) => !existsSync(join(skia, path, ".git")),
   );
@@ -117,7 +129,7 @@ export function verifyArtifacts(cache, evidence) {
     throw new Error("Unsupported native build manifest");
   if (
     evidence.sourceCommit !== manifest.commit ||
-    evidence.patchSha256 !== manifest.patch.sha256 ||
+    evidence.patchSha256 !== patchSetSha256() ||
     evidence.argsSha256 !== manifest.argsSha256
   )
     throw new Error("Native source, patch or build arguments changed");
@@ -190,7 +202,7 @@ function main() {
     kind: "native-skia",
     sourceManifestSha256: sha256(readFileSync(manifestPath)),
     sourceCommit: manifest.commit,
-    patchSha256: manifest.patch.sha256,
+    patchSha256: patchSetSha256(),
     argsSha256: manifest.argsSha256,
     compiler: run("clang++", ["--version"], capture),
     sdk: run("xcrun", ["--show-sdk-version"], capture),

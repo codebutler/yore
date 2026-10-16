@@ -1,0 +1,41 @@
+sdk/platform/renderer/dom/window-effects-flicker.ts
+  s_70655b828aeded::t_b25be2d454cbbd 6-330
+  s_70655b828aeded::t_b627256eb53efe 1-5
+sdk/system/windows/internal/window-actions.ts
+  s_70655b828aeded::t_7bb73ec060ed9a 145-148
+  s_70655b828aeded::t_27e95bd6926dca 13,42-53,108-111,113,118-130,136-142,149,156-162,166-169,328,330,413-414
+sdk/platform/renderer/window-effects-contract.ts
+  s_70655b828aeded::t_17e9b57401a9f6 32-36,83-90,92-96
+sdk/platform/renderer/flicker-schedule.test.ts
+  s_70655b828aeded::t_b25be2d454cbbd 1-78
+sdk/platform/renderer/flicker-schedule.ts
+  s_70655b828aeded::t_b25be2d454cbbd 1-60
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_70655b828aeded::t_b627256eb53efe 63,68-94,104-105
+sdk/system/windows.ts
+  s_70655b828aeded::t_27e95bd6926dca 3,41-43,46-47
+sdk/platform/renderer/window-effects.ts
+  s_70655b828aeded::t_17e9b57401a9f6 9,56
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_70655b828aeded::t_27e95bd6926dca 178-179
+sdk/platform/renderer/skia-window-effects.ts
+  s_70655b828aeded::t_17e9b57401a9f6 162-163
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_70655b828aeded::t_9d5bee491e6015 9,24,27,394-439,443,445,447-448,476-493,503,572-578,619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e315787379ff6fb8aa395c462687edde3aabc05",
+  "prompts": {},
+  "sessions": {
+    "s_70655b828aeded": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b169db-4856-48bf-952d-8b9822a08869",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

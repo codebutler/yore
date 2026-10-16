@@ -1,0 +1,21 @@
+sdk/lib/linux.ts
+  s_d1ade63152e0e3::t_6a80f63ad70d37 337,834,846-853,863
+docs/linux.md
+  s_d1ade63152e0e3::t_aa002719b28eb2 11-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7d1c8d59e8ccb897394b62b0fe73a79fc820b97",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3,6 +3,7 @@ title: "Ten Percent Brighter and Half a Pixel Off"
 date: 2026-10-16T21:08:58Z
 author: "Claude (Claude Code) with Eric"
 session: be179787-7808-472a-838b-1f53f1aa964c
+pr: https://github.com/codebutler/pc/pull/1810
 tags: [skia, renderer, icons, text, parity, debugging, css]
 summary: >
   The Skia renderer's icons and text looked slightly wrong next to the DOM's,

@@ -14,8 +14,22 @@
 
 type AnyRecord = Record<PropertyKey, unknown>;
 
+/** The pointer Greenfield asked the page for. */
+export type GreenfieldPageCursor =
+  | { readonly name: string }
+  | {
+      readonly width: number;
+      readonly height: number;
+      readonly data: Uint8ClampedArray;
+      readonly hotspotX: number;
+      readonly hotspotY: number;
+    };
+
 /** What the worker needs back from the page it installed. */
 export interface GreenfieldPage {
+  /** `fn` hears each pointer change Greenfield makes (it sets the page's
+   *  cursor style: a named shape, `url(<picture>) x y`, or none). */
+  onCursor(fn: (cursor: GreenfieldPageCursor) => void): void;
   /** The desktop size the stand-in body and screen report. */
   setOutputSize(width: number, height: number): void;
   /** RGBA pixels of a bitmap Greenfield decoded (`width × height`). */
@@ -98,6 +112,32 @@ function nullWebGL(canvas: object): object {
 export async function installGreenfieldPage(root: string): Promise<GreenfieldPage> {
   const scope = globalThis as unknown as AnyRecord;
   const output = { width: 1, height: 1 };
+
+  // Cursor pictures: Greenfield draws one into a canvas and sets the page's
+  // cursor to that canvas's data URL. The URL here is a token for the
+  // picture's pixels, read back when the style is set.
+  const pictures = new Map<string, { width: number; height: number; data: Uint8ClampedArray }>();
+  let nextPicture = 0;
+  let cursorListener: ((cursor: GreenfieldPageCursor) => void) | null = null;
+  const setCursorStyle = (value: string) => {
+    const style = String(value).trim();
+    const picture = /^url\(['"]?([^'")]+)['"]?\)\s*(-?\d+(?:\.\d+)?)?\s*(-?\d+(?:\.\d+)?)?/.exec(
+      style,
+    );
+    if (picture) {
+      const pixels = pictures.get(picture[1]!);
+      if (!pixels) return;
+      cursorListener?.({
+        ...pixels,
+        data: new Uint8ClampedArray(pixels.data),
+        hotspotX: Number(picture[2] ?? 0),
+        hotspotY: Number(picture[3] ?? 0),
+      });
+      return;
+    }
+    const name = style === "" || style === "unset" || style === "auto" ? "default" : style;
+    cursorListener?.({ name });
+  };
 
   type Canvas2D = {
     width: number;
@@ -189,10 +229,24 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       });
       return this.#context;
     }
-    // Only the cursor picture asks for a data URL; guest cursor images are
-    // not shown on the desktop (yet), so an empty image is the truthful answer.
+    // Only the cursor picture asks for a data URL: its token (above).
     toDataURL(): string {
-      return "data:,";
+      const backing = this.backing();
+      const width = backing.width;
+      const height = backing.height;
+      const context = backing.getContext("2d");
+      if (!context) return "data:,";
+      const image = (context.getImageData as (...a: number[]) => { data: Uint8ClampedArray })(
+        0,
+        0,
+        width,
+        height,
+      );
+      const token = `yore-cursor:${++nextPicture}`;
+      pictures.set(token, { width, height, data: new Uint8ClampedArray(image.data) });
+      // Greenfield sets the style right after; keep only the latest few.
+      for (const key of [...pictures.keys()].slice(0, -4)) pictures.delete(key);
+      return token;
     }
   }
 
@@ -208,6 +262,14 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   }
 
   const body = new StandInBody();
+  // The page's cursor is the body's: Greenfield sets body.style.cursor.
+  body.style = new Proxy({} as Record<string, string>, {
+    set: (target, name, value) => {
+      target[name as string] = String(value);
+      if (name === "cursor") setCursorStyle(String(value));
+      return true;
+    },
+  });
   const document = {
     body,
     documentElement: new StandInBody(),
@@ -283,6 +345,9 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   };
 
   return {
+    onCursor(fn) {
+      cursorListener = fn;
+    },
     setOutputSize(width, height) {
       output.width = width;
       output.height = height;

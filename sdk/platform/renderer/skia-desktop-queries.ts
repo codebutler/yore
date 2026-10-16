@@ -171,3 +171,20 @@ export function skiaDesktopBackgroundAt(
   }
   return true;
 }
+
+/** The cursor the topmost root under (x, y) asks for, or null for the host's
+ *  own default. Every Skia host realizes it its own way (CSS on the browser's
+ *  canvas, an OS cursor on the native window). */
+export function skiaPointerCursorAt(
+  host: SkiaDesktopEnvironment,
+  x: number,
+  y: number,
+): ReturnType<SkiaDesktopEnvironment["renderer"]["pointerCursor"]> {
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (!root.current()) continue;
+    const { rect, visible } = root.measure();
+    if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+    return host.renderer.pointerCursor(host.renderer.tree(root.rootId));
+  }
+  return null;
+}

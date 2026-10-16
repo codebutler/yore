@@ -30,6 +30,9 @@ export async function startGreenfieldSession(
   const actions = session.userShell.actions;
   const events = session.userShell.events;
   events.notify = (variant, message) => post({ type: "notify", variant, message });
+  page.onCursor((cursor) =>
+    post({ type: "cursor", cursor }, "data" in cursor ? [cursor.data.buffer as ArrayBuffer] : []),
+  );
 
   // initScene needs one driver canvas; its scene is never shown (the shell
   // shows each surface in its own window), so it stays 1×1.

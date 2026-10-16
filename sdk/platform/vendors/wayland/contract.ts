@@ -9,6 +9,13 @@ export interface WaylandRect {
   readonly height: number;
 }
 
+/** The pointer a guest asks for over its surfaces: a named shape (CSS
+ *  cursor names, as Wayland's cursor-shape and the compositor's own resize
+ *  and move use), the guest's own picture with its hotspot, or none. */
+export type WaylandCursor =
+  | { readonly name: string }
+  | { readonly image: CanvasPixels; readonly hotspotX: number; readonly hotspotY: number };
+
 /** A guest toplevel's desktop window, as the compositor drives it: the window
  *  system's own operations, realized the same way by every renderer. The
  *  host owns what stands behind it. */
@@ -43,6 +50,8 @@ export interface WaylandPopupView {
   onPointer(handler: (sample: WaylandPointerSample) => void): void;
   capturePointer(pointerId: number): void;
   releasePointer(pointerId: number): void;
+  /** The pointer shown over the popup. */
+  setCursor(cursor: WaylandCursor): void;
   dispose(): void;
 }
 
@@ -81,6 +90,8 @@ export interface WaylandSurfaceView {
   readonly capturePointer: (pointerId: number) => void;
   readonly releasePointer: (pointerId: number) => void;
   readonly setDragBlocked: (blocked: boolean) => void;
+  /** The pointer shown over the surface. */
+  readonly setCursor: (cursor: WaylandCursor) => void;
   readonly dispose: () => void;
 }
 

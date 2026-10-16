@@ -28,6 +28,7 @@ import {
   skiaControlBounds,
   skiaKeyboardIngress,
   skiaDesktopBackgroundAt,
+  skiaPointerCursorAt,
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
@@ -788,6 +789,37 @@ export async function startNativeDesktop(options: {
     );
     const audio = createSdlAudio(audioManifest.sdl.path);
     cleanups.push(() => audio.dispose());
+    const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
+    const kit = renderer.native.kit;
+    const cursor = createSdlCursor(audioManifest.sdl.path, (bytes) => {
+      const image = kit.MakeImageFromEncoded(bytes);
+      if (!image) return null;
+      try {
+        const width = image.width();
+        const height = image.height();
+        if (width < 1 || height < 1 || width > 256 || height > 256) return null;
+        const surface = kit.MakeSurface(width, height);
+        if (!surface) return null;
+        try {
+          const canvas = surface.getCanvas();
+          canvas.clear(kit.TRANSPARENT);
+          canvas.drawImage(image, 0, 0);
+          const data = canvas.readPixels(0, 0, {
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          });
+          return data instanceof Uint8Array ? { width, height, data } : null;
+        } finally {
+          surface.dispose();
+        }
+      } finally {
+        image.delete();
+      }
+    });
+    cleanups.push(() => cursor.dispose());
     cleanups.push(bindAudioHost(audio));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
@@ -1084,6 +1116,7 @@ export async function startNativeDesktop(options: {
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
     let buttons = 0;
+    let cursorStale = false;
     const pump = () => {
       audio.pump();
       const status = renderer.window.poll();
@@ -1102,7 +1135,8 @@ export async function startNativeDesktop(options: {
         hidden = status.hidden;
         for (const callback of visibilityObservers) callback(hidden);
       }
-      if (status.presentedFrame !== previous.presentedFrame)
+      const presented = status.presentedFrame !== previous.presentedFrame;
+      if (presented)
         options.trace?.({
           kind: "frame-presented",
           time: performance.now(),
@@ -1281,6 +1315,7 @@ export async function startNativeDesktop(options: {
           }
           if (kind === 4 && button === 0) clickDown = null;
           previousPointer = at;
+          cursorStale = true;
           // The raw observer may have just dismissed the saver. Do not also
           // deliver its waking press, release or motion to the restored UI.
           if (isInputShielded()) {
@@ -1406,6 +1441,12 @@ export async function startNativeDesktop(options: {
           event: kind,
           duration: performance.now() - dispatchBegin,
         });
+      }
+      // The cursor under the pointer, re-read after input or a new frame:
+      // content (a guest program's cursor) may change it with no motion.
+      if (previousPointer && !renderer.pointerLocked() && (cursorStale || presented)) {
+        cursorStale = false;
+        cursor.apply(skiaPointerCursorAt(renderer.host, previousPointer.x, previousPointer.y));
       }
       const now = performance.now();
       if (status.inFlight < 2) {

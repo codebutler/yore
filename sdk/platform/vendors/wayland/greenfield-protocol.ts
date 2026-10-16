@@ -42,6 +42,9 @@ export type GreenfieldEvent =
   | { readonly type: "ready" }
   | { readonly type: "failed"; readonly message: string }
   | { readonly type: "notify"; readonly variant: string; readonly message: string }
+  /** The pointer the compositor shows (Greenfield sets one for the whole
+   *  seat; the shell shows it over the surface the pointer is on). */
+  | { readonly type: "cursor"; readonly cursor: GreenfieldCursor }
   /** A trace line from the worker (only when booted with `debug`). */
   | { readonly type: "log"; readonly text: string }
   | { readonly type: "surface-created"; readonly surface: WaylandSurfaceRef }
@@ -131,6 +134,17 @@ export type GreenfieldCommand =
       readonly clientId: string;
       readonly buffer: Uint32Array;
       readonly fds: Uint8Array[];
+    };
+
+export type GreenfieldCursor =
+  | { readonly name: string }
+  | {
+      readonly width: number;
+      readonly height: number;
+      /** RGBA, `width × height`. */
+      readonly data: Uint8ClampedArray;
+      readonly hotspotX: number;
+      readonly hotspotY: number;
     };
 
 export const surfaceKey = (surface: WaylandSurfaceRef): string => `${surface.client}:${surface.id}`;

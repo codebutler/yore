@@ -33,6 +33,7 @@ import {
 import type { WindowGeometry } from "./map-policy.ts";
 import { getDevHook } from "../../dev-hooks.ts";
 import type {
+  WaylandCursor,
   WaylandPopupView,
   WaylandRect,
   WaylandSurfaceView,
@@ -247,6 +248,17 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   let pushIn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null =
     null;
 
+  // The pointer Greenfield shows: one for the seat, shown over the surface
+  // the pointer is on (each view keeps the last one it was given, so moving
+  // to another surface shows it there).
+  let cursor: WaylandCursor = { name: "default" };
+  let cursorTarget: SurfaceRecord | null = null;
+  const viewOf = (record: SurfaceRecord) => record.surface ?? record.popup;
+  const showCursor = (next: WaylandCursor) => {
+    cursor = next;
+    if (cursorTarget && !cursorTarget.destroying) viewOf(cursorTarget)?.setCursor(cursor);
+  };
+
   const ready = new Promise<void>((resolve, reject) => {
     worker.onerror = (event) => {
       event.preventDefault?.();
@@ -260,6 +272,20 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return reject(new Error(`Wayland compositor failed to start: ${data.message}`));
         case "notify":
           return console.warn("[greenfield]", data.variant, data.message);
+        case "cursor":
+          return showCursor(
+            "name" in data.cursor
+              ? { name: data.cursor.name }
+              : {
+                  image: {
+                    width: data.cursor.width,
+                    height: data.cursor.height,
+                    data: data.cursor.data,
+                  },
+                  hotspotX: data.cursor.hotspotX,
+                  hotspotY: data.cursor.hotspotY,
+                },
+          );
         case "log":
           return console.debug("[linux-wl] worker", data.text);
         case "push-in":
@@ -357,9 +383,13 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // resize) follows a press on one of them. A CSD window has no desktop
   // titlebar to drag, so its drag starts here.
   const lastPointer = { x: 0, y: 0 };
-  const notePointer = (ev: { clientX: number; clientY: number }) => {
+  const notePointer = (ev: { clientX: number; clientY: number }, record?: SurfaceRecord) => {
     lastPointer.x = ev.clientX;
     lastPointer.y = ev.clientY;
+    if (record && record !== cursorTarget) {
+      cursorTarget = record;
+      viewOf(record)?.setCursor(cursor);
+    }
   };
 
   // Map a reserved toplevel onto a yore-window. Callers decide WHEN (title
@@ -454,7 +484,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     if (!surface || !ref) return;
     const toButtonCode = (b: number) => (b === 0 || b === 1 || b === 2 ? b : null);
     surface.onPointer((ev) => {
-      notePointer(ev);
+      notePointer(ev, record);
       if (ev.phase === "enter") {
         // Pointer enter is not focus. Keyboard focus follows the pc window's
         // active flag (watchFocus); activating here stole it back on hover.
@@ -743,7 +773,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       send({ type: "pointer-motion", surface: ref, x: p.x, y: p.y });
     };
     popup.onPointer((ev) => {
-      notePointer(ev);
+      notePointer(ev, record);
       if (ev.phase === "move") return motion(ev);
       if (ev.phase !== "down" && ev.phase !== "up") return;
       motion(ev);

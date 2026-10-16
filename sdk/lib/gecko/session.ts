@@ -130,8 +130,13 @@ const CURSORS: Record<string, CanvasCursor> = {
 /** The profile's files in the desktop's VFS, for a worker without OPFS. */
 async function profileOp(op: string, args: unknown[]): Promise<unknown> {
   const files = await import("../../system/files.ts");
-  const at = (path: unknown) =>
-    `${PROFILE_DIR}/${String(path).replace(/^\/+|\/+$/g, "")}`.replace(/\/$/, "");
+  // Paths are relative to the profile; one that would leave it is refused.
+  const at = (path: unknown) => {
+    const parts = String(path).split("/").filter(Boolean);
+    if (parts.some((part) => part === "." || part === ".." || part.includes("\\")))
+      throw new Error(`profile: refused path ${String(path)}`);
+    return parts.length ? `${PROFILE_DIR}/${parts.join("/")}` : PROFILE_DIR;
+  };
   const ensureDir = async (path: string) => {
     let current = "";
     for (const part of path.split("/").filter(Boolean)) {
@@ -275,6 +280,10 @@ export async function startGecko(
     const [a, b, c] = request.args;
     switch (request.method) {
       case "clipboard-read":
+        // Only a paste the user just asked for reads the desktop's clipboard
+        // (the engine pastes on Ctrl/Cmd+V, as the page-hosted engine did).
+        if (performance.now() > pasteArmedUntil) return "";
+        pasteArmedUntil = 0;
         return (await (await import("../../system/clipboard.ts")).readSystemClipboard()) ?? "";
       case "clipboard-write":
         return (await import("../../system/clipboard.ts")).writeSystemClipboardRaw(String(a));
@@ -377,6 +386,8 @@ export async function startGecko(
     if (!parked) void pushScopes();
   }, 2000);
 
+  /** Until when a clipboard read is the user's paste. */
+  let pasteArmedUntil = 0;
   // Where the last right-press was, for the context menu Gecko asks for.
   let menuPoint = { x: 0, y: 0 };
   const owned: Array<() => void> = [];
@@ -600,6 +611,11 @@ export async function startGecko(
 
   // Input: the canvas's pointer, wheel and keys reach the engine as DOM
   // events; a right press also places the context menu Gecko then asks for.
+  // A paste chord on the canvas arms one clipboard read.
+  canvas.onKeyStroke((key) => {
+    if (key.kind === "down" && (key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "v")
+      pasteArmedUntil = performance.now() + 2000;
+  });
   const stopInput = bindLegacyWorkerInput(canvas, worker, {
     release: "capture",
     wheelDeltaMode: true,

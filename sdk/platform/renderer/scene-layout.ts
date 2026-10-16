@@ -322,7 +322,7 @@ export class SceneLayout {
         };
         const interaction = environment.interaction?.(id);
         const siblings = node.parent === null ? [id] : scene.get(node.parent).children;
-        const siblingIndex = siblings.indexOf(id);
+
         const bareCheck =
           (node.kind === "checkbox" || node.kind === "radio") &&
           node.state.content.text === undefined;
@@ -393,8 +393,8 @@ export class SceneLayout {
             semanticSelected: node.state.semantics.selected === true,
             fileDropActive: node.state.interactions.fileDropActive === true,
             multiline: node.kind === "text-area",
-            firstSibling: siblingIndex === 0,
-            lastSibling: siblingIndex === siblings.length - 1,
+            firstSibling: siblings[0] === id,
+            lastSibling: siblings[siblings.length - 1] === id,
             directIconChild:
               node.state.paint.recipe === "tool-button" &&
               node.children.some((child) => {

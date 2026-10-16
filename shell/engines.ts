@@ -1,8 +1,5 @@
 // The desktop owns engine availability and each adapter's service dependencies.
-import { registerEngineFactory } from "../sdk/platform/engine-factories.ts";
-import { createGeckoEngine } from "../sdk/platform/vendors/gecko.ts";
 import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
-import { engineOwner } from "../sdk/gui/internal/engine-services.ts";
 import { provideEngineSession } from "../sdk/gui/internal/engine-sessions.ts";
 
 export function installEngines(): () => void {
@@ -43,14 +40,20 @@ export function installEngines(): () => void {
           onFailure: (message) => events.status(`Error: ${message}`),
         }),
     }),
-    registerEngineFactory("gecko", {
+    // Gecko (Surf's browser engine) navigates: the session takes later loads,
+    // back and forward, and reports its own loading progress.
+    provideEngineSession("gecko", {
       label: "Gecko",
-      create: (canvas, handlers) =>
-        createGeckoEngine(
-          canvas,
-          handlers,
-          createGeckoController(() => engineOwner(handlers.surfaceId)),
-        ),
+      start: async (canvas, load, events, signal, stage) =>
+        (await import("../sdk/lib/gecko/session.ts")).startGecko(canvas, load, {
+          signal,
+          controller: createGeckoController(() => stage.owner()),
+          status: events.status,
+          overlay: events.overlay,
+          title: events.title,
+          location: events.location,
+          newWindow: events.newWindow,
+        }),
     }),
   ];
   return () => {

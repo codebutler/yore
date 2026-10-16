@@ -1,0 +1,278 @@
+// Module worker entrypoint for Gecko: one engine per worker. Its page-shaped
+// environment is the platform host's (gecko-worker-host.ts); this file wires
+// the gecko.js wrapper's options and methods to the session protocol, and
+// turns the wrapper's page callbacks (prompts, pickers, saves, sockets, the
+// clipboard) into requests the page answers.
+import {
+  installGeckoWorkerHost,
+  type GeckoWorkerHost,
+} from "../../../platform/vendors/gecko-worker-host.ts";
+import {
+  createTcpTransport,
+  type GeckoHostSocket,
+} from "../../../platform/vendors/gecko-transport.ts";
+import { workerFramePublisher } from "../../worker-frame-publisher.ts";
+import { createScopeIndexLookup } from "../scope-catalogue.ts";
+import type {
+  GeckoBoot,
+  GeckoCallMethod,
+  GeckoCommand,
+  GeckoEvent,
+  GeckoRemoteSource,
+} from "./protocol.ts";
+
+/** The gecko.js surface this worker drives (a plain JS bundle). */
+interface GeckoInstance {
+  init(): Promise<void>;
+  load(url: string): Promise<void>;
+  resize(width: number, height: number): Promise<void>;
+  destroy(): void;
+  evalChrome(js: string): Promise<string>;
+  save(url: string, options?: { document?: boolean }): Promise<void>;
+  setTheme?(theme: unknown): Promise<void>;
+  readonly firstPaint?: Promise<void>;
+}
+type GeckoConstructor = new (options: Record<string, unknown>) => GeckoInstance;
+
+let host: GeckoWorkerHost | undefined;
+let engine: GeckoInstance | undefined;
+let stopped = false;
+let debug = false;
+let scopes: readonly { name: string; index: number }[] = [];
+
+const log = (text: string) => {
+  if (debug) self.postMessage({ type: "log", text });
+};
+const emit = (event: GeckoEvent) => self.postMessage({ type: "event", event });
+
+// Requests the page answers.
+let nextCall = 1;
+const calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+function call<T>(method: GeckoCallMethod, args: unknown[], signal?: AbortSignal): Promise<T> {
+  const id = nextCall++;
+  return new Promise<T>((resolve, reject) => {
+    calls.set(id, { resolve: resolve as (value: unknown) => void, reject });
+    signal?.addEventListener("abort", () => self.postMessage({ type: "abort", id }), {
+      once: true,
+    });
+    self.postMessage({ type: "call", id, method, args });
+  });
+}
+
+// Sockets the page opened on the desktop's network.
+const sockets = new Map<number, GeckoHostSocket & { early: Uint8Array[] }>();
+async function connect(host: string, port: number, scope?: number): Promise<GeckoHostSocket> {
+  const sid = await call<number>("connect", [host, port, scope]);
+  const early: Uint8Array[] = [];
+  let onData: ((bytes: Uint8Array) => void) | null = null;
+  const socket: GeckoHostSocket & { early: Uint8Array[] } = {
+    early,
+    send: (bytes) => self.postMessage({ type: "sock", sid, op: "send", bytes }),
+    close: () => {
+      sockets.delete(sid);
+      self.postMessage({ type: "sock", sid, op: "close" });
+    },
+    get onData() {
+      return onData;
+    },
+    set onData(handler) {
+      onData = handler;
+      if (handler) for (const bytes of early.splice(0)) handler(bytes);
+    },
+    onClose: null,
+  };
+  sockets.set(sid, socket);
+  return socket;
+}
+
+/** A picker reply's remote sources become readers the engine can pull. */
+function revivePickerReply(reply: unknown): unknown {
+  const revive = (source: unknown) => {
+    if (!source || typeof source !== "object" || !("remote" in source)) return source;
+    const { remote, size } = source as GeckoRemoteSource;
+    return {
+      size,
+      read: (offset: number, length: number) =>
+        call<Uint8Array>("picker-read", [remote, offset, length]),
+      close: () => call<void>("picker-close", [remote]),
+    };
+  };
+  if (!reply || typeof reply !== "object") return reply;
+  const value = reply as Record<string, unknown>;
+  if (Array.isArray(value.files))
+    return {
+      files: value.files.map((file: Record<string, unknown>) => ({
+        ...file,
+        source: revive(file.source),
+      })),
+    };
+  if (value.directory && typeof value.directory === "object") {
+    const directory = value.directory as { name: string; files: Record<string, unknown>[] };
+    return {
+      directory: {
+        name: directory.name,
+        files: directory.files.map((file) => ({ ...file, source: revive(file.source) })),
+      },
+    };
+  }
+  return reply;
+}
+
+/** The profile in the desktop's files, where the worker has no OPFS. */
+function hostProfile() {
+  const op =
+    (name: string) =>
+    (...args: unknown[]) =>
+      call("profile", [name, ...args]);
+  return {
+    stat: op("stat"),
+    readdir: op("readdir"),
+    readFile: op("readFile"),
+    writeFile: op("writeFile"),
+    unlink: op("unlink"),
+    mkdir: op("mkdir"),
+    rename: op("rename"),
+  };
+}
+
+async function boot(message: GeckoBoot): Promise<void> {
+  debug = message.debug;
+  const engineUrl = URL.createObjectURL(message.js);
+  const wasmUrl = URL.createObjectURL(message.wasm);
+  host = installGeckoWorkerHost({
+    engineUrl: import.meta.url,
+    displayPaced: message.displayPaced,
+    onCursor: (cursor) => emit({ name: "cursor", cursor }),
+    onCommit: () => {
+      publish?.();
+      if (message.displayPaced) self.postMessage({ type: "frame" });
+    },
+    clipboard: {
+      readText: () => call<string>("clipboard-read", []),
+      writeText: (text) => call<void>("clipboard-write", [text]),
+    },
+    log,
+  });
+  const { element: canvas, surface } = host.canvas(message.canvas);
+  const publish = workerFramePublisher(message, "canvas", surface);
+  const { Gecko } = (await import(/* @vite-ignore */ engineUrl)) as { Gecko: GeckoConstructor };
+  if (stopped) return;
+  const lookupScope = createScopeIndexLookup(() => scopes);
+  engine = new Gecko({
+    canvas,
+    width: message.width,
+    height: message.height,
+    wasm: { url: wasmUrl, compressed: message.compressed },
+    env: message.env,
+    forwardInput: true,
+    ...(message.profile === "host" ? { profile: hostProfile() } : {}),
+    tcpTransport: createTcpTransport(connect),
+    scopeIndex: (name: string) => lookupScope(name),
+    onFrame: () => {},
+    onLocationChange: (href: string) => emit({ name: "location", href }),
+    onContextMenu: (info: unknown) => emit({ name: "context-menu", info }),
+    onNewWindow: (info: { url: string }) => emit({ name: "new-window", url: info.url }),
+    onPrompt: (request: unknown) => call("prompt", [request]),
+    onPicker: async (request: unknown, { signal }: { signal: AbortSignal }) =>
+      revivePickerReply(await call("picker", [request], signal)),
+    onSave: async (request: unknown, { signal }: { signal: AbortSignal }) => {
+      const target = await call<{ id: number; name: string } | null>("save", [request], signal);
+      if (!target) return null;
+      return {
+        name: target.name,
+        write: (data: Blob) => call<void>("save-write", [target.id, data]),
+        error: (text: string) => call<void>("save-error", [target.id, text]),
+      };
+    },
+    print: (text: string) => log(text),
+    printErr: (text: string) => log(`err: ${text}`),
+  });
+  await engine.init();
+  if (stopped) return;
+  self.postMessage({ type: "ready" });
+}
+
+async function command(message: GeckoCommand): Promise<unknown> {
+  const g = engine;
+  if (!g) throw new Error("Gecko has not started");
+  const [a, b] = message.args;
+  switch (message.op) {
+    case "load":
+      return g.load(String(a));
+    case "eval":
+      return g.evalChrome(String(a));
+    case "save":
+      return g.save(String(a), b as { document?: boolean } | undefined);
+    case "theme":
+      return g.setTheme?.(a);
+    case "resize":
+      return g.resize(Number(a), Number(b));
+    case "first-paint":
+      return g.firstPaint;
+  }
+}
+
+self.onmessage = ({ data }) => {
+  switch (data?.type) {
+    case "boot":
+      void boot(data).catch((error: unknown) =>
+        self.postMessage({
+          type: "fatal",
+          text: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      break;
+    case "cmd":
+      void command(data).then(
+        (value) => self.postMessage({ type: "done", id: data.id, value }),
+        (error: unknown) =>
+          self.postMessage({
+            type: "done",
+            id: data.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      );
+      break;
+    case "reply": {
+      const pending = calls.get(data.id);
+      calls.delete(data.id);
+      if (data.error !== undefined) pending?.reject(new Error(data.error));
+      else pending?.resolve(data.value);
+      break;
+    }
+    case "sock": {
+      const socket = sockets.get(data.sid);
+      if (!socket) break;
+      if (data.op === "data") {
+        if (socket.onData) socket.onData(data.bytes);
+        else socket.early.push(data.bytes);
+      } else if (data.op === "close") {
+        sockets.delete(data.sid);
+        socket.onClose?.(!!data.error);
+      }
+      break;
+    }
+    case "scopes":
+      scopes = data.scopes;
+      break;
+    case "input":
+      host?.dispatchInput(data);
+      break;
+    case "frame-due":
+      host?.frameDue();
+      break;
+    case "park":
+      host?.park(!!data.parked);
+      break;
+    case "quit":
+      stopped = true;
+      host?.stop();
+      try {
+        engine?.destroy();
+      } catch {
+        // Teardown of a half-started engine.
+      }
+      self.postMessage({ type: "quit-done" });
+      break;
+  }
+};

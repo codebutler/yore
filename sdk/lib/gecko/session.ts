@@ -1,0 +1,662 @@
+// A Gecko session on a retained Canvas: the engine runs in its own module
+// worker (internal/gecko-worker.ts), paints its pages into the transferred
+// canvas, and asks the page for what only the desktop has — the disc, the
+// virtual network, dialogs, the context menu, the clipboard and (where the
+// worker has no OPFS) the profile's files. The same session runs on every
+// renderer and host; EngineSurface("gecko") is its one user (Surf's tabs).
+//
+// Navigation keeps the behaviour of the page-hosted engine it replaces: the
+// location poll and the engine's own location reports classify each change,
+// a first load that lands on a network error page is retried once after the
+// gateway is warmed, and the uncovering waits for the first paint.
+//
+// localStorage["yore.gecko.sessionDebug"]="1" traces the worker's log and
+// every command; the engine's own traces keep their flags
+// (yore.gecko.presentDebug, chromeDebug, saveDebug, lifecycleDebug).
+import type { Canvas } from "../../gui/toolkit.ts";
+import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../gui/canvas-surface.ts";
+import { onCanvasWorkerFrameDue } from "../../gui/canvas-surface.ts";
+import { postCanvasToWorker } from "../engine-worker.ts";
+import { bindLegacyWorkerInput } from "../legacy-worker-input.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
+import { connectGeckoTheme, type GeckoTheme } from "../../platform/vendors/gecko-theme.ts";
+import type {
+  GeckoPickerReply,
+  GeckoSaveTarget,
+  GeckoSocket,
+  GeckoSurfaceController,
+} from "../../platform/vendors/gecko-contract.ts";
+import type {
+  EngineSurfaceLoad,
+  EngineSurfaceLocationChange,
+} from "../../platform/renderer/types.ts";
+import {
+  classifyLocationChange,
+  classifyLocationSample,
+  createPollState,
+  EVAL_LOCATION,
+  EVAL_TITLE,
+  noteLoadSettled,
+  noteLoadStarted,
+  noteTitle,
+} from "./poller.ts";
+import { fromEngineUrl, toEngineUrl } from "./url.ts";
+import {
+  displayUrlFromEngine,
+  reverseContextMenuInfo,
+  type GeckoContextMenuInfo,
+} from "./chrome.ts";
+import type { GeckoBoot, GeckoCall, GeckoEvent } from "./internal/protocol.ts";
+
+const debug = () => readLocalStorage("yore.gecko.sessionDebug") === "1";
+const dbg = (...args: unknown[]) => {
+  if (debug()) console.debug("[gecko-session]", ...args);
+};
+
+const POLL_MS = 500;
+/** Where a profile lives when the worker has no OPFS of its own. */
+const PROFILE_DIR = "/Home/Library/Gecko/Profile";
+
+/** A running Gecko. */
+export interface GeckoSession {
+  /** Opens an address (a display URL: http(s)://, yore://, file://). */
+  load(options: EngineSurfaceLoad): void;
+  reload(): void;
+  back(): void;
+  forward(): void;
+  park(parked: boolean): void;
+  dispose(): Promise<void>;
+  readonly ownsStatus: true;
+}
+
+/** What a Gecko session reports and needs besides its canvas. */
+export interface GeckoLaunch {
+  readonly signal: AbortSignal;
+  readonly controller: GeckoSurfaceController;
+  status(message: string): void;
+  overlay(message: string | null): void;
+  title(title: string): void;
+  location(location: ReturnType<typeof fromEngineUrl>, change: EngineSurfaceLocationChange): void;
+  newWindow(url: string): void;
+}
+
+/** Engine environment: the software renderer, plus the opt-in traces. */
+function engineEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  const flag = (key: string) => readLocalStorage(key) === "1";
+  if (flag("yore.gecko.presentDebug")) env.GECKO_PRESENT_DEBUG = "1";
+  if (flag("yore.gecko.chromeDebug")) env.GECKO_SELECT_DEBUG = "1";
+  if (flag("yore.gecko.saveDebug")) env.GECKO_SAVE_DEBUG = "1";
+  if (flag("yore.gecko.lifecycleDebug")) env.GECKO_LIFECYCLE_DEBUG = "1";
+  return env;
+}
+
+/** The toolkit's cursor for one of Gecko's CSS cursor keywords. */
+type CanvasCursor = Parameters<Canvas["cursor"]>[0];
+const CURSORS: Record<string, CanvasCursor> = {
+  auto: "default",
+  default: "default",
+  pointer: "pointer",
+  text: "text",
+  "vertical-text": "text",
+  crosshair: "crosshair",
+  cell: "cell",
+  copy: "copy",
+  alias: "copy",
+  move: "move",
+  "all-scroll": "move",
+  grab: "grab",
+  grabbing: "grabbing",
+  "not-allowed": "not-allowed",
+  "no-drop": "not-allowed",
+  none: "none",
+  "zoom-in": "zoom-in",
+  "col-resize": "col-resize",
+  "row-resize": "row-resize",
+  "e-resize": "ew-resize",
+  "w-resize": "ew-resize",
+  "ew-resize": "ew-resize",
+  "n-resize": "ns-resize",
+  "s-resize": "ns-resize",
+  "ns-resize": "ns-resize",
+  "ne-resize": "nesw-resize",
+  "sw-resize": "nesw-resize",
+  "nesw-resize": "nesw-resize",
+  "nw-resize": "nwse-resize",
+  "se-resize": "nwse-resize",
+  "nwse-resize": "nwse-resize",
+};
+
+/** The profile's files in the desktop's VFS, for a worker without OPFS. */
+async function profileOp(op: string, args: unknown[]): Promise<unknown> {
+  const files = await import("../../system/files.ts");
+  const at = (path: unknown) =>
+    `${PROFILE_DIR}/${String(path).replace(/^\/+|\/+$/g, "")}`.replace(/\/$/, "");
+  const ensureDir = async (path: string) => {
+    let current = "";
+    for (const part of path.split("/").filter(Boolean)) {
+      current += `/${part}`;
+      if (!(await files.stat(current))) await files.mkdir(current);
+    }
+  };
+  switch (op) {
+    case "stat": {
+      const entry = await files.stat(at(args[0]));
+      if (!entry) return null;
+      const isDir = entry.type === "folder";
+      return { size: isDir ? 0 : (entry.size ?? 0), isDir, mtime: entry.modifiedAt };
+    }
+    case "readdir":
+      return (await files.list(at(args[0]))).map((entry) => entry.name);
+    case "readFile":
+      return new Uint8Array(await (await files.readBlob(at(args[0]))).arrayBuffer());
+    case "writeFile": {
+      const path = at(args[0]);
+      await ensureDir(path.slice(0, path.lastIndexOf("/")));
+      const bytes = args[1] as Uint8Array;
+      // A profile is the engine's databases: no version history.
+      await files.write(path, {
+        type: "file",
+        blob: new Blob([bytes as Uint8Array<ArrayBuffer>]),
+        mime: "application/octet-stream",
+        size: bytes.byteLength,
+        origName: path.slice(path.lastIndexOf("/") + 1),
+        versioning: false,
+      });
+      return undefined;
+    }
+    case "unlink":
+      await files.remove(at(args[0]));
+      return undefined;
+    case "mkdir":
+      await ensureDir(at(args[0]));
+      return undefined;
+    case "rename": {
+      const to = at(args[1]);
+      if (await files.stat(to)) await files.remove(to);
+      await files.move(at(args[0]), to);
+      return undefined;
+    }
+  }
+  throw new Error(`profile: unknown operation ${op}`);
+}
+
+/** Starts Gecko in `canvas`; resolves once the engine is up. The first
+ *  address loads after that, reporting its own progress. */
+export async function startGecko(
+  canvas: Canvas,
+  first: EngineSurfaceLoad,
+  launch: GeckoLaunch,
+): Promise<GeckoSession> {
+  const { signal, controller } = launch;
+  signal.throwIfAborted();
+  const progress = (message: string) => {
+    launch.status(message);
+    launch.overlay(message);
+  };
+
+  progress("Installing engine…");
+  const disc = await controller.resources();
+  signal.throwIfAborted();
+  progress("Loading engine…");
+  const [js, wasm] = await Promise.all([
+    fetch(disc.bundleUrl).then((response) => response.blob()),
+    fetch(disc.wasmUrl).then((response) => response.blob()),
+  ]);
+  signal.throwIfAborted();
+
+  const box = canvas.measureLayout();
+  let width = Math.max(1, Math.round(box.width));
+  let height = Math.max(1, Math.round(box.height));
+  const transfer = transferCanvasToWorker(canvas, width, height);
+  const worker = new Worker(new URL("./internal/gecko-worker.ts", import.meta.url), {
+    type: "module",
+    name: "gecko-session",
+  });
+
+  let disposed = false;
+  let ready!: () => void;
+  let failed!: (error: Error) => void;
+  const started = new Promise<void>((resolve, reject) => {
+    ready = resolve;
+    failed = reject;
+  });
+
+  // Engine commands.
+  let nextCommand = 1;
+  const commands = new Map<number, { resolve(value: unknown): void; reject(e: Error): void }>();
+  const command = <T>(op: string, ...args: unknown[]): Promise<T> => {
+    if (disposed) return Promise.reject(new Error("Gecko is closed"));
+    const id = nextCommand++;
+    dbg("cmd", op, typeof args[0] === "string" ? args[0].slice(0, 80) : "");
+    return new Promise<T>((resolve, reject) => {
+      commands.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      worker.postMessage({ type: "cmd", id, op, args });
+    });
+  };
+  const evalChrome = (js: string) => command<string>("eval", js).catch(() => "");
+
+  // Page-side resources the worker borrows.
+  const sockets = new Map<number, GeckoSocket>();
+  let nextSocket = 1;
+  const sources = new Map<
+    number,
+    { read(o: number, l: number): Promise<Uint8Array>; close(): Promise<void> }
+  >();
+  let nextSource = 1;
+  const targets = new Map<number, GeckoSaveTarget>();
+  let nextTarget = 1;
+  const calls = new Map<number, AbortController>();
+
+  const exportPickerReply = (reply: GeckoPickerReply): unknown => {
+    const exportSource = (source: unknown) => {
+      if (source instanceof Blob || !source || typeof source !== "object") return source;
+      const remote = nextSource++;
+      sources.set(remote, source as never);
+      return { remote, size: (source as { size: number }).size };
+    };
+    if (!reply || typeof reply !== "object") return reply;
+    if ("files" in reply)
+      return { files: reply.files.map((file) => ({ ...file, source: exportSource(file.source) })) };
+    if ("directory" in reply)
+      return {
+        directory: {
+          name: reply.directory.name,
+          files: reply.directory.files.map((file) => ({
+            ...file,
+            source: exportSource(file.source),
+          })),
+        },
+      };
+    return reply;
+  };
+
+  const answer = async (request: GeckoCall, abort: AbortSignal): Promise<unknown> => {
+    const [a, b, c] = request.args;
+    switch (request.method) {
+      case "clipboard-read":
+        return (await (await import("../../system/clipboard.ts")).readSystemClipboard()) ?? "";
+      case "clipboard-write":
+        return (await import("../../system/clipboard.ts")).writeSystemClipboardRaw(String(a));
+      case "connect": {
+        const socket = await controller.connect(
+          String(a),
+          Number(b),
+          c === undefined || c === null ? undefined : Number(c),
+        );
+        const sid = nextSocket++;
+        sockets.set(sid, socket);
+        socket.onData = (bytes) => {
+          if (!disposed)
+            worker.postMessage({ type: "sock", sid, op: "data", bytes }, [bytes.buffer]);
+        };
+        socket.onClose = (error) => {
+          sockets.delete(sid);
+          if (!disposed) worker.postMessage({ type: "sock", sid, op: "close", error });
+        };
+        return sid;
+      }
+      case "prompt":
+        return controller.onPrompt?.(a as never, abort) ?? { ok: false };
+      case "picker":
+        return exportPickerReply((await controller.onPicker?.(a as never, abort)) ?? null);
+      case "picker-read":
+        return sources.get(Number(a))?.read(Number(b), Number(c)) ?? new Uint8Array(0);
+      case "picker-close": {
+        const source = sources.get(Number(a));
+        sources.delete(Number(a));
+        return source?.close();
+      }
+      case "save": {
+        const target = await controller.onSave?.(a as never, abort);
+        if (!target) return null;
+        const id = nextTarget++;
+        targets.set(id, target);
+        return { id, name: target.name };
+      }
+      case "save-write": {
+        const target = targets.get(Number(a));
+        targets.delete(Number(a));
+        return target?.write(b as Blob);
+      }
+      case "save-error": {
+        const target = targets.get(Number(a));
+        targets.delete(Number(a));
+        return target?.error(String(b));
+      }
+      case "profile":
+        return profileOp(String(a), request.args.slice(1) as unknown[]);
+    }
+  };
+
+  // Location and title, as the page-hosted engine tracked them.
+  const poll = createPollState();
+  const zones = () => {
+    const z = [...controller.zones()];
+    return z.length ? z : ["yore.internal"];
+  };
+  let lastEngineUrl: string | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let parked = false;
+  const reportLocation = (href: string, kind: EngineSurfaceLocationChange) => {
+    if (kind === "redirect" || kind === "navigate" || kind === "seed")
+      launch.location(fromEngineUrl(href, zones()), kind);
+  };
+  const tickPoll = async () => {
+    if (disposed || !engineUp) return;
+    const revision = poll.revision;
+    const href = await evalChrome(EVAL_LOCATION);
+    if (disposed) return;
+    reportLocation(
+      href,
+      classifyLocationSample(poll, href, revision) as EngineSurfaceLocationChange,
+    );
+    const titleRevision = poll.revision;
+    const title = await evalChrome(EVAL_TITLE);
+    if (!disposed && titleRevision === poll.revision && noteTitle(poll, title)) launch.title(title);
+  };
+  const stopPoll = () => {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+  };
+  const startPoll = () => {
+    stopPoll();
+    if (!parked && !disposed) pollTimer = setInterval(() => void tickPoll(), POLL_MS);
+  };
+
+  // The live L3 scope catalogue the engine looks scoped addresses up in.
+  const pushScopes = async () => {
+    try {
+      const { getHostScopes } = await import("../../system/vnet.ts");
+      if (!disposed) worker.postMessage({ type: "scopes", scopes: getHostScopes() });
+    } catch {
+      // The network stack is optional; without it no scope resolves.
+    }
+  };
+  const scopeTimer = setInterval(() => {
+    if (!parked) void pushScopes();
+  }, 2000);
+
+  // Where the last right-press was, for the context menu Gecko asks for.
+  let menuPoint = { x: 0, y: 0 };
+  const owned: Array<() => void> = [];
+
+  const onEvent = (event: GeckoEvent) => {
+    switch (event.name) {
+      case "location": {
+        const kind = classifyLocationChange(poll, event.href) as EngineSurfaceLocationChange;
+        dbg("location", event.href, kind);
+        reportLocation(event.href, kind);
+        break;
+      }
+      case "new-window":
+        launch.newWindow(displayUrlFromEngine(event.url, zones()));
+        break;
+      case "cursor":
+        canvas.cursor(CURSORS[event.cursor] ?? "default");
+        break;
+      case "context-menu": {
+        const info = reverseContextMenuInfo(event.info as GeckoContextMenuInfo, zones());
+        const engineUrl = (displayUrl: string) =>
+          (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) ||
+          (displayUrl === info.imageUrl ? info.imageEngineUrl : undefined) ||
+          (displayUrl === info.mediaUrl ? info.mediaEngineUrl : undefined) ||
+          (displayUrl === info.pageUrl ? info.pageEngineUrl : undefined) ||
+          displayUrl;
+        const clipboard = () => import("../../system/clipboard.ts");
+        controller.onContextMenu?.(
+          { info: info as never, point: menuPoint },
+          {
+            back: () => void session.back(),
+            forward: () => void session.forward(),
+            reload: () => session.reload(),
+            selectAll: () => void evalChrome('document.execCommand("selectAll"); ""'),
+            copyText: (text) => void clipboard().then((c) => c.writeSystemClipboardRaw(text)),
+            cut: () => void evalChrome('document.execCommand("cut"); ""'),
+            paste: () =>
+              void (async () => {
+                const text = (await (await clipboard()).readSystemClipboard()) ?? "";
+                if (!text) return;
+                const q = JSON.stringify(text);
+                await evalChrome(
+                  `(function(){var t=${q};var s=document.getSelection();if(!s||!s.rangeCount)return"";var r=s.getRangeAt(0);r.deleteContents();r.insertNode(document.createTextNode(t));return""})()`,
+                );
+              })(),
+            navigate: (displayUrl) => void navigate(engineUrl(displayUrl), "Loading…"),
+            newWindow: (displayUrl) => launch.newWindow(displayUrl),
+            saveUrl: (displayUrl, options) =>
+              void command("save", engineUrl(displayUrl), options).catch((error: unknown) => {
+                if (!disposed) void controller.onSaveError?.(String(error), signal);
+              }),
+          },
+        );
+        break;
+      }
+    }
+  };
+
+  let engineUp = false;
+  let quitDone: (() => void) | undefined;
+  worker.onmessage = ({ data }) => {
+    if (data.type === "quit-done") return quitDone?.();
+    if (disposed) return;
+    switch (data.type) {
+      case "frame":
+        commitCanvasWorkerFrame(canvas);
+        break;
+      case "ready":
+        engineUp = true;
+        ready();
+        break;
+      case "fatal":
+        failed(new Error(data.text));
+        launch.status(`Error: ${data.text}`);
+        launch.overlay(`Error: ${data.text}`);
+        break;
+      case "log":
+        console.debug("[gecko]", data.text);
+        break;
+      case "event":
+        onEvent(data.event);
+        break;
+      case "done": {
+        const pending = commands.get(data.id);
+        commands.delete(data.id);
+        if (data.error !== undefined) pending?.reject(new Error(data.error));
+        else pending?.resolve(data.value);
+        break;
+      }
+      case "abort":
+        calls.get(data.id)?.abort();
+        break;
+      case "call": {
+        const request = data as GeckoCall;
+        const abort = new AbortController();
+        calls.set(request.id, abort);
+        answer(request, abort.signal).then(
+          (value) => {
+            calls.delete(request.id);
+            if (!disposed) worker.postMessage({ type: "reply", id: request.id, value });
+          },
+          (error: unknown) => {
+            calls.delete(request.id);
+            if (!disposed)
+              worker.postMessage({
+                type: "reply",
+                id: request.id,
+                error: error instanceof Error ? error.message : String(error),
+              });
+          },
+        );
+        break;
+      }
+      case "sock": {
+        const socket = sockets.get(data.sid);
+        if (data.op === "send") socket?.send(data.bytes);
+        else if (data.op === "close") {
+          sockets.delete(data.sid);
+          socket?.close();
+        }
+        break;
+      }
+    }
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    failed(new Error(event.message || "Gecko's worker failed"));
+  };
+
+  async function navigate(engineUrl: string, label: string): Promise<void> {
+    lastEngineUrl = engineUrl;
+    try {
+      await controller.warmGateway?.();
+      if (disposed) return;
+      noteLoadStarted(poll);
+      progress(label);
+      await command("load", engineUrl);
+      if (disposed) return;
+      // An initial Necko load can land on an error page even though a retry
+      // succeeds; warm the gateway and reload once.
+      const href = await evalChrome(EVAL_LOCATION);
+      if (/about:neterror|about:certerror/i.test(href)) {
+        dbg("neterror after load, retrying once", href.slice(0, 80));
+        await controller.warmGateway?.();
+        if (disposed) return;
+        await command("load", engineUrl);
+      }
+      if (disposed) return;
+      noteLoadSettled(poll);
+      classifyLocationChange(poll, engineUrl);
+      launch.status("Done");
+      launch.overlay(null);
+      if (poll.title) launch.title(poll.title);
+    } catch (error) {
+      if (disposed) return;
+      noteLoadSettled(poll);
+      const message = error instanceof Error ? error.message : String(error);
+      launch.status(`Error: ${message}`);
+      launch.overlay(`Error: ${message}`);
+    }
+  }
+
+  let disposal: Promise<void> | undefined;
+  const dispose = (): Promise<void> =>
+    (disposal ??= (async () => {
+      disposed = true;
+      signal.removeEventListener("abort", abortListener);
+      stopPoll();
+      clearInterval(scopeTimer);
+      for (const stop of owned.splice(0)) stop();
+      for (const abort of calls.values()) abort.abort();
+      calls.clear();
+      for (const pending of commands.values()) pending.reject(new Error("Gecko is closed"));
+      commands.clear();
+      for (const socket of sockets.values()) socket.close();
+      sockets.clear();
+      for (const source of sources.values()) void source.close().catch(() => {});
+      sources.clear();
+      targets.clear();
+      failed(new Error("Gecko session closed"));
+      await new Promise<void>((resolve) => {
+        const deadline = setTimeout(resolve, 1000);
+        quitDone = () => {
+          clearTimeout(deadline);
+          resolve();
+        };
+        worker.postMessage({ type: "quit" });
+      });
+      worker.terminate();
+    })());
+  const abortListener = () => void dispose();
+  signal.addEventListener("abort", abortListener, { once: true });
+
+  const session: GeckoSession = {
+    ownsStatus: true,
+    load(options) {
+      const zone = options.zone || zones()[0]!;
+      void navigate(toEngineUrl(options.url, { zone, pubkey: options.pubkey }), "Loading…");
+    },
+    reload() {
+      if (lastEngineUrl) void navigate(lastEngineUrl, "Reloading…");
+    },
+    back() {
+      void evalChrome('history.back(); ""').then(() => tickPoll());
+    },
+    forward() {
+      void evalChrome('history.forward(); ""').then(() => tickPoll());
+    },
+    park(value) {
+      if (parked === value) return;
+      parked = value;
+      worker.postMessage({ type: "park", parked });
+      if (parked) stopPoll();
+      else if (engineUp) {
+        startPoll();
+        void tickPoll();
+      }
+    },
+    dispose,
+  };
+
+  // Input: the canvas's pointer, wheel and keys reach the engine as DOM
+  // events; a right press also places the context menu Gecko then asks for.
+  const stopInput = bindLegacyWorkerInput(canvas, worker, {
+    release: "capture",
+    wheelDeltaMode: true,
+    clickDetail: true,
+  });
+  owned.push(stopInput);
+  canvas.onRightClick((sample) => {
+    menuPoint = { x: sample.x, y: sample.y };
+    return { type: "prevent-default" };
+  });
+  canvas.onResize((sample) => {
+    if (disposed || sample.id !== canvas.id || !engineUp) return;
+    const w = Math.max(1, Math.round(sample.width));
+    const h = Math.max(1, Math.round(sample.height));
+    if (w === width && h === height) return;
+    width = w;
+    height = h;
+    void command("resize", w, h).catch(() => {});
+  });
+  if (transfer.displayPaced)
+    onCanvasWorkerFrameDue(canvas, () => {
+      if (!disposed) worker.postMessage({ type: "frame-due" });
+    });
+
+  try {
+    await pushScopes();
+    const boot: Omit<GeckoBoot, "canvas"> = {
+      type: "boot",
+      width,
+      height,
+      displayPaced: transfer.displayPaced,
+      js,
+      wasm,
+      compressed: disc.compressed,
+      env: engineEnv(),
+      profile: typeof navigator !== "undefined" && "storage" in navigator ? "opfs" : "host",
+      debug: debug(),
+    };
+    progress("Starting engine…");
+    postCanvasToWorker(worker, transfer, boot, []);
+    await started;
+    signal.throwIfAborted();
+    // The page's form controls, scrollbars and popups in the desktop's look.
+    const theme = connectGeckoTheme((value: GeckoTheme) =>
+      command<void>("theme", value).catch(() => {}),
+    );
+    owned.push(() => theme.dispose());
+    await theme.ready.catch(() => {});
+    startPoll();
+    canvas.focus();
+    void navigate(
+      toEngineUrl(first.url, { zone: first.zone || zones()[0]!, pubkey: first.pubkey }),
+      "Loading…",
+    );
+    return session;
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}

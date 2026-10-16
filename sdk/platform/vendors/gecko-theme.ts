@@ -1,8 +1,8 @@
-import { CORE_FONT_FACES } from "../../font-assets.ts";
-import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../../theme-palette.ts";
-import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
-import { webControlCss } from "./web-theme.ts";
-import { preferences } from "../../preferences.ts";
+import { CORE_FONT_FACES } from "../font-assets.ts";
+import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../renderer/dom/scrollbar-art.ts";
+import { webControlCss } from "../renderer/dom/web-theme.ts";
+import { preferences } from "../preferences.ts";
 
 export interface GeckoTheme {
   readonly contentCss: string;
@@ -82,7 +82,7 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
   let updating: Promise<void> | null = null;
   const appearance = preferences();
   const abort = new AbortController();
-  const font = fetch(new URL(`../../../../${CORE_FONT_FACES.vt323.path}`, import.meta.url), {
+  const font = fetch(new URL(`../../../${CORE_FONT_FACES.vt323.path}`, import.meta.url), {
     signal: abort.signal,
   }).then(async (response) => {
     if (!response.ok) throw new Error(`Could not load Gecko UI font: ${response.status}`);

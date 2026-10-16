@@ -75,6 +75,12 @@ export class EngineSurface extends Widget {
   #overlay: EmptyState | null = null;
   readonly #statusHandlers = new Set<(message: string) => void>();
   readonly #titleHandlers = new Set<(title: string) => void>();
+  readonly #locationHandlers = new Set<(sample: EngineSurfaceLocationSample) => void>();
+  readonly #newWindowHandlers = new Set<(url: string) => void>();
+  /** A load made while the session was still starting. */
+  #pendingLoad: EngineSurfaceLoad | null = null;
+  /** What the session was started with, for a reload after it failed. */
+  #lastLoad: EngineSurfaceLoad | null = null;
   /** Whether it has loaded anything. */
   readonly #loaded = signal(false);
   /** "Not running" until the first `load`. */
@@ -141,13 +147,16 @@ export class EngineSurface extends Widget {
   }
 
   #setState(changes: Partial<EngineSurfaceState>): this {
+    const parked = this.#state.parked;
     this.#state = { ...this.#state, ...changes };
     this.#stage?.hidden(this.#state.parked);
+    if (parked !== this.#state.parked) this.#session?.park?.(this.#state.parked);
     return this.#publish();
   }
 
   #startSession(factory: EngineSessionFactory, options: EngineSurfaceLoad): void {
     if (this.#stage) return; // an engine starts once
+    this.#lastLoad = options;
     // The stage holds the engine's canvases, below the loading overlay.
     const stage = new Box().absolute().inset(0).hidden(this.#state.parked);
     this.#stage = stage;
@@ -162,7 +171,7 @@ export class EngineSurface extends Widget {
       return canvas;
     };
     const canvas = layer().opaque().tabIndex(0).capturesInput().keepFocused().noOutline();
-    const stageApi = { layer: () => layer().noPointer() };
+    const stageApi = { layer: () => layer().noPointer(), owner: () => this.#ownerWindow() };
     const starting = new AbortController();
     this.#starting = starting;
     this.#showOverlay(`Loading ${factory.label}…`);
@@ -172,6 +181,13 @@ export class EngineSurface extends Widget {
       title: (title: string) => {
         for (const handler of this.#titleHandlers) handler(title);
       },
+      overlay: (message: string | null) => this.#showOverlay(message),
+      location: (location: EngineSurfaceLocation, change: EngineSurfaceLocationChange) => {
+        for (const handler of this.#locationHandlers) handler({ location, change });
+      },
+      newWindow: (url: string) => {
+        for (const handler of this.#newWindowHandlers) handler(url);
+      },
     };
     factory.start(canvas, options, events, starting.signal, stageApi).then(
       (session) => {
@@ -180,14 +196,29 @@ export class EngineSurface extends Widget {
           return;
         }
         this.#session = session;
-        this.#showOverlay(null);
-        this.#status("Ready");
+        if (this.#state.parked) session.park?.(true);
+        if (!session.ownsStatus) {
+          this.#showOverlay(null);
+          this.#status("Ready");
+        }
+        const pending = this.#pendingLoad;
+        this.#pendingLoad = null;
+        if (pending) session.load?.(pending);
       },
       (error: unknown) => {
         if (starting.signal.aborted) return;
         const message = `Error: ${error instanceof Error ? error.message : String(error)}`;
         this.#showOverlay(message);
         this.#status(message);
+        // A later load or reload starts it again (a cancelled first-use
+        // install, a disc that failed to download).
+        this.#starting = null;
+        this.#stage?.dispose();
+        this.#stage = null;
+        this.#canvases = [];
+        const pending = this.#pendingLoad;
+        this.#pendingLoad = null;
+        if (pending) this.load(pending);
       },
     );
   }
@@ -235,7 +266,10 @@ export class EngineSurface extends Widget {
     if (this.lifecycle === "mounted") this.#loaded.set(true);
     const factory = engineSessionFactory(this.#state.kind);
     if (factory) {
-      if (this.lifecycle === "mounted") this.#startSession(factory, options);
+      if (this.lifecycle !== "mounted") return this;
+      if (this.#session) this.#session.load?.(options);
+      else if (this.#stage) this.#pendingLoad = options;
+      else this.#startSession(factory, options);
       return this;
     }
     return this.#write({ type: "load", options });
@@ -265,7 +299,8 @@ export class EngineSurface extends Widget {
   /** Loads the current address again. */
   reload(): this {
     if (engineSessionFactory(this.#state.kind)) {
-      this.#session?.reload?.();
+      if (this.#session) this.#session.reload?.();
+      else if (!this.#stage && this.#lastLoad) this.load(this.#lastLoad);
       return this;
     }
     return this.#write({ type: "reload" });
@@ -273,11 +308,19 @@ export class EngineSurface extends Widget {
 
   /** Goes back a page (Gecko). */
   back(): this {
+    if (engineSessionFactory(this.#state.kind)) {
+      this.#session?.back?.();
+      return this;
+    }
     return this.#write({ type: "back" });
   }
 
   /** Goes forward a page (Gecko). */
   forward(): this {
+    if (engineSessionFactory(this.#state.kind)) {
+      this.#session?.forward?.();
+      return this;
+    }
     return this.#write({ type: "forward" });
   }
 
@@ -311,6 +354,7 @@ export class EngineSurface extends Widget {
 
   /** The page's location changed (Gecko). */
   onLocation(handler: (sample: EngineSurfaceLocationSample) => void): this {
+    this.#locationHandlers.add(handler);
     return this.onEngineSurfaceLocationEvent((event) =>
       handler({ location: event.location, change: event.change }),
     );
@@ -324,6 +368,7 @@ export class EngineSurface extends Widget {
 
   /** The page asked for a new window with this address (Gecko). */
   onNewWindow(handler: (url: string) => void): this {
+    this.#newWindowHandlers.add(handler);
     return this.onEngineSurfaceNewWindowEvent((event) => handler(event.url));
   }
 }

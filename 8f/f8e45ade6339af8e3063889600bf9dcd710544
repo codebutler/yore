@@ -1,0 +1,51 @@
+sdk/lib/linux.ts
+  s_d1ade63152e0e3::t_67cf8d9d18a1dd 24,105-107,508-511,562,564-569
+sdk/platform/vendors/wayland/greenfield-session.ts
+  s_d1ade63152e0e3::t_ea969f7e8daecb 11,25-38,123,131,196-197,201-209,303-385,391,393,395-397,423-425
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_d1ade63152e0e3::t_345361b49cce0d 264-265
+  s_d1ade63152e0e3::t_44186118d98a53 16,262-263,266
+sdk/platform/vendors/wayland/compositor.ts
+  s_d1ade63152e0e3::t_035bccd6694737 265-267
+  s_d1ade63152e0e3::t_78faec7a484505 98-103,110,112-118,120-121,268,320-332,1082-1086,1124,1129-1137
+  s_d1ade63152e0e3::t_7ba7adc9c0563b 48,52-53
+sdk/platform/vendors/wayland/greenfield-protocol.ts
+  s_d1ade63152e0e3::t_a40441c494447a 33-39,98-106,150-157
+sdk/platform/vendors/wayland/contract.ts
+  s_d1ade63152e0e3::t_7ba7adc9c0563b 130-134
+sdk/platform/vendors/wayland/greenfield-page.ts
+  s_d1ade63152e0e3::t_768fa6c2047906 37-47,182-199,345-352,391-394,397-402
+  s_d1ade63152e0e3::t_672baaea4fedb2 395-396
+docs/linux.md
+  s_d1ade63152e0e3::t_132847e2d2b474 11-28,48-49
+vendor/greenfield/greenfield.d.mts
+  s_d1ade63152e0e3::t_dad2445d10ff3c 127-129
+vendor/linux-wasm/SOURCE.md
+  s_d1ade63152e0e3::t_c2eb3d91d1f878 141-145
+vendor/linux-wasm/runtime/boot-nix-system.js
+  s_d1ade63152e0e3::t_83b31f361abfd6 30
+vendor/linux-wasm/runtime/boot.js
+  s_d1ade63152e0e3::t_7fdcdcb8ca4b59 72,81-83,169,172-173,212-216,269-272,278-292
+vendor/linux-wasm/runtime/kernel-host.js
+  s_d1ade63152e0e3::t_a6a43927832ee2 507-510,596-612,816-818,823-835
+vendor/linux-wasm/runtime/kernel-worker.js
+  s_d1ade63152e0e3::t_871359575b5003 519-523,539-547
+vendor/linux-wasm/runtime/virtio/wl-device.js
+  s_d1ade63152e0e3::t_508a3c7eb225a4 40,55-67,102-104,228,230-232,278-297,466-472,474-476,492,498,500-501,573-580,583,619-621,629-636,643-648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ff8e45ade6339af8e3063889600bf9dcd710544",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

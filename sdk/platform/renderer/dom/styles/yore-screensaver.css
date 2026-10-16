@@ -11,5 +11,3 @@ html[data-html-canvas-hosts] body.saver-active #yore-screen.yore-screen-host {
   z-index: calc(var(--z-saver) + 1) !important;
 }
 
-/* Saver-config window controls. Uses theme tokens so the window reads
-   correctly in both light and dark modes. */

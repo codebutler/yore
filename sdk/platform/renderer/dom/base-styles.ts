@@ -230,26 +230,13 @@ html[data-html-canvas-hosts] .yore-window.yore-floating-dialog.fade-in.visible:n
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing
-   feels normal. A handful of components are always-copyable display
-   surfaces — .yore-statusbar (footers everywhere), .yore-notify (transient
-   notification toasts), .yore-dialog-body (alert/confirm/prompt copy) — they
-   opt back in here so individual call sites don't have to. Anything
-   else with copyable text (chat logs, mail previews, internals panes)
-   opts in via .yore-selectable. */
+   feels normal; widgets that hold copyable text opt in through the
+   toolkit's selectable-text paint state. */
 * { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
 }
-.yore-statusbar, .yore-statusbar *,
-.yore-notify, .yore-notify *,
-.yore-selectable, .yore-selectable * {
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
-
 #content {
   position: fixed;
   inset: 0;
@@ -260,24 +247,6 @@ canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
 }
 #content > * { pointer-events: auto; }
 #content.fonts-loaded { opacity: 1; }
-
-#content p {
-  border-radius: 0;
-  padding: 10px 10px;
-  font-family: 'Cairo', sans-serif;
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 30px;
-  margin-top: 10px;
-  text-align: left;
-  cursor: var(--cursor-text);
-  color: rgb(var(--c-fg) / 0.65);
-}
-/* The old homepage's section headings (a Cairo, uppercase, dimmed global
-   \`h2\` with dashed dividers) and its footer \`h1\` lived here in the
-   pre-taskbar layout. They are gone: the desktop draws no heading elements
-   of its own, and bare \`h1\`/\`h2\` rules in this layer reached into every
-   window body — Page documents' headings were their only remaining match. */
 
 /* Form controls — global defaults so every app gets the same look.
    Apps can override with their own classes when they need to. We use
@@ -491,84 +460,6 @@ button:hover  { background: rgb(var(--c-accent) / 0.1); }
 button:active { background: rgb(var(--c-accent) / 0.18); }
 button:disabled { opacity: 0.45; cursor: var(--cursor-not-allowed); background: var(--bg-button); }
 
-/* Button variants. Use these on plain <button> elements to avoid
-   per-app classes for the same look:
-     <button data-compact>          — toolbar-height button (22px tall)
-     <button data-kind="primary">   — accent-bg, white-ish text
-     <button data-kind="danger">    — red border + text, red tint
-     <button data-kind="ghost">     — transparent until hover (text-link feel)
-   Variants compose (e.g. data-compact data-kind="danger" for Internals'
-   compact Kill button). */
-button[data-compact] {
-  padding: 0 10px;
-  height: 22px;
-  line-height: 1;
-}
-button[data-kind="primary"] {
-  background: rgb(var(--c-accent) / 0.5);
-  border-color: rgb(var(--c-accent) / 0.8);
-  color: rgb(var(--c-fg));
-}
-button[data-kind="primary"]:hover  { background: rgb(var(--c-accent) / 0.6); }
-button[data-kind="primary"]:active { background: rgb(var(--c-accent) / 0.7); }
-button[data-kind="danger"] {
-  border-color: rgb(220 80 80 / 0.7);
-  background: rgb(220 80 80 / 0.12);
-  color: rgb(220 80 80 / 0.95);
-}
-button[data-kind="danger"]:hover  { background: rgb(220 80 80 / 0.25); }
-button[data-kind="danger"]:active { background: rgb(220 80 80 / 0.4); }
-button[data-kind="ghost"] {
-  background: transparent;
-  border-color: transparent;
-}
-button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); border-color: rgb(var(--c-accent) / 0.3); }
-
-/* Titled bordered panel — uppercase dim title + content below. Used
-   for stat cards, sidebar sections, monitor panels. Compose with
-   \`data-flush\` to drop the border + bg (just the title-on-content
-   look, no chrome). */
-.yore-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.04);
-  padding: 8px 10px;
-}
-.yore-panel[data-flush] {
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-.yore-panel-title {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--c-fg) / 0.6);
-}
-
-/* Labeled stat cell — small bordered box with uppercase dim label and
-   a larger numeric value below. Used for status summaries (Network
-   peer/room counts, etc.). Drop into a grid of \`repeat(auto-fit, ...)\`
-   to make a summary row. */
-.yore-stat {
-  border: 1px solid rgb(var(--c-accent) / 0.25);
-  background: rgb(var(--c-accent) / 0.05);
-  padding: 6px 8px;
-}
-.yore-stat-label {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--c-fg) / 0.55);
-}
-.yore-stat-value {
-  font-size: 18px;
-  color: rgb(var(--c-fg) / 0.95);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally
@@ -649,59 +540,6 @@ progress:not([value])::-webkit-progress-bar {
 html[data-skia-desktop] #vignette {
   display: none;
 }
-
-.subtitle {
-  font-family: 'Cairo', sans-serif;
-  font-size: 18px;
-  font-weight: 400;
-  text-align: left;
-  margin-top: 10px;
-  line-height: 30px;
-  padding: 0 !important;
-  letter-spacing: 0.08em;
-  color: rgb(var(--c-fg) / 0.4);
-}
-
-.links {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  margin-top: 20px;
-}
-.links a {
-  font-family: 'Cairo', sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  text-decoration: none;
-  letter-spacing: 0.05em;
-  padding: 10px 10px;
-  border-radius: 0;
-  transition: background 0.2s ease, color 0.2s ease;
-  color: rgb(var(--c-accent) / 0.5);
-}
-.links a:hover {
-  color: rgb(var(--c-accent) / 0.8);
-  background: rgb(var(--c-accent) / 0.06);
-}
-
-#content ::selection {
-  background: rgb(60 110 180 / 0.3);
-  color: inherit;
-}
-
-.inline-co-icon {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  vertical-align: -4px;
-  margin-right: 4px;
-  image-rendering: pixelated;
-  filter: url(../../../../../img/filters.svg#blueprint-light);
-}
-/* Keep icon + label glued together so a line-wrap never lands between
-   the company logo and its name. */
-a:has(> .inline-co-icon) { white-space: nowrap; }
-.inline-co-icon.rounded { border-radius: 3px; }
 
 /* Shared raster glyph treatment. Any <img> stamped by paintGlyph (in
    icon-glyph.js) for shortcut-style entries (/Work, /Projects company
@@ -816,180 +654,9 @@ ${glyphBadgeCss("shared")}
 ${glyphBadgeCss("syncing", `animation: ${spinKeyframes("z")} ${GLYPH_SYNC_PERIOD_MS}ms linear infinite;`)}
 ${SPIN_KEYFRAMES_CSS}
 
-/* Small bordered toggle button — Winamp's SHUF/REP/EQ/PL aesthetic. Used
-   wherever an app needs a compact "on/off" control with a clear active
-   state. Pair the base class with --toggle when the button represents
-   a sticky on/off (sets opacity 0.55 when inactive). Toggle .is-active
-   from JS to flip to the active look. Icon-only variants work: drop a
-   .px-icon span inside and the button sizes to the icon. */
-.yore-mini-btn {
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  padding: 2px 6px;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: var(--bg-window);
-  color: rgb(var(--c-fg) / 0.7);
-  cursor: var(--cursor-pointer);
-  min-width: 0;
-  line-height: 1;
-}
-.yore-mini-btn:hover { background: rgb(var(--c-accent) / 0.1); }
-.yore-mini-btn--toggle { opacity: 0.55; }
-.yore-mini-btn--toggle.is-active {
-  opacity: 1;
-  background: rgb(var(--c-accent) / 0.18);
-  border-color: rgb(var(--c-accent) / 0.7);
-}
-
-/* ── Shared chrome utilities ──────────────────────────────────────────
-   Patterns repeated across apps. Use these in app templates to avoid
-   re-declaring the same flex / hover / focus rules per app stylesheet. */
-
-/* Toolbar button. Default is a bordered chrome-style button matching
-   the project's accent vocabulary; the \`--icon\` modifier drops the
-   border for borderless icon nav buttons (Filer back/forward, Browser
-   navigation). Apps may add a per-app modifier class for accent
-   color tweaks.
-   The selector also catches plain <button> children of .yore-toolbar
-   so apps don't have to remember to add the class (sheet, write, etc.
-   were independently re-implementing this — Eric called it out as a
-   gap). Inline-flex + center keeps icon-only buttons visually balanced
-   instead of relying on each .px-icon's vertical-align baseline. */
-.yore-toolbar-btn,
-.yore-toolbar > button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 3px 10px;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.9);
-  cursor: var(--cursor-pointer);
-  flex: 0 0 auto;
-  min-width: 0;
-}
-.yore-toolbar-btn:hover:not(:disabled):not([disabled]),
-.yore-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
-.yore-toolbar-btn:active:not(:disabled):not([disabled]),
-.yore-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
-/* Active toolstate (Bold/Italic pressed-down look while the selection
-   matches the format). Sheet and Write both use the same convention,
-   so promote it to the shared rule. */
-.yore-toolbar-btn[data-active="true"],
-.yore-toolbar > button[data-active="true"] {
-  background: rgb(var(--c-accent) / 0.22);
-  border-color: rgb(var(--c-accent) / 0.7);
-}
-/* \`:disabled\` only matches real form elements; \`[disabled]\` covers any
-   non-<button> toolbar affordance carrying the attribute manually.
-   Pointer-events:none keeps clicks from reaching the host (the JS handler
-   short-circuits, but this matches the visual affordance). */
-.yore-toolbar-btn:disabled,
-.yore-toolbar-btn[disabled],
-.yore-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
-.yore-toolbar-btn--icon {
-  width: 24px;
-  height: 22px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-}
-.yore-toolbar-btn--icon:hover:not(:disabled):not([disabled]) {
-  border-color: rgb(var(--c-accent) / 0.55);
-  color: rgb(var(--c-accent) / 1);
-}
-.yore-toolbar-btn--icon .px-icon,
-.yore-toolbar > button .px-icon { width: 14px; height: 14px; }
-
-/* Flex spacer. \`<div class="spacer">\` (or any element) pushes following
-   siblings to the end of a flex container. Replaces every per-app
-   .X-spacer that's just \`flex: 1\`. */
-.spacer { flex: 1 1 auto; }
-
-/* Empty-state placeholder text. Used in lists / trees / grids that
-   have no content to show ("No items", "Select a key", etc.). */
-.empty-state {
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.55);
-  text-align: center;
-  padding: 18px 14px;
-  pointer-events: none;
-}
-
-/* List row — single-line item with hover + selected states. Cards's
-   sidebar, Registry's tree rows, Amp's playlist, Task Manager's
-   process rows all reinvent this. Apps that opt in use:
-     <div class="yore-list-item"> or class="yore-list-item selected"
-   plus their own per-app modifier class for sizing / icons. */
-.yore-list-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  cursor: var(--cursor-pointer);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgb(var(--c-fg) / 0.85);
-}
-.yore-list-item:hover { background: rgb(var(--c-accent) / 0.08); }
-.yore-list-item.selected,
-.yore-list-item.is-active {
-  background: rgb(var(--c-accent) / 0.2);
-  color: rgb(var(--c-fg));
-}
-
-/* Range slider — tints the native control with the accent color via
-   CSS \`accent-color\`. Amp has a heavier appearance:none custom
-   variant for its scrubber; that stays where it is. New range inputs
-   should add \`.yore-slider\`. */
-.yore-slider {
-  accent-color: rgb(var(--c-accent) / 0.9);
-}
-
-/* Two-pane split layout. Used by Cards (list + editor), Registry (tree
-   + detail), and any future app with a fixed-width left rail + flex
-   right body. The left pane's width is controlled via the
-   \`--yore-split-left-w\` custom property — apps override per-yore-window.
-   A resizable variant could later layer a JS drag handler on top. */
-.yore-split {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-}
-.yore-split-left {
-  flex: 0 0 var(--yore-split-left-w, 200px);
-  min-width: 0;
-  overflow: auto;
-  border-right: 1px solid rgb(var(--c-accent) / 0.25);
-  background: rgb(var(--c-accent) / 0.03);
-  box-sizing: border-box;
-}
-.yore-split-right {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: auto;
-  box-sizing: border-box;
-}
-
-/* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
-   flip via tokens.css; only the alpha-tweaked and filter-swap cases
-   live here. */
+/* Dark mode swaps the blueprint tint filter. */
 @media (prefers-color-scheme: dark) {
-  #content p              { color: rgb(var(--c-fg) / 0.95); }
-  .subtitle               { color: rgb(var(--c-fg) / 0.35); }
-  .links a                { color: rgb(var(--c-accent) / 0.65); }
-  .links a:hover          { color: rgb(var(--c-fg) / 0.8); background: rgb(var(--c-accent) / 0.05); }
-  #content ::selection    { background: rgb(var(--c-accent) / 0.25); }
-  .inline-co-icon         { filter: url(../../../../../img/filters.svg#blueprint-dark); }
-  .yore-blueprint-img       { filter: url(../../../../../img/filters.svg#blueprint-dark); }
+  .yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-dark); }
 }
 
 /* ── Mobile defaults ─────────────────────────────────────────────────
@@ -1047,9 +714,8 @@ const ICONS_CSS = `
    3. Class naming: .px-<basename>. If the same name exists in both
       libraries, the Pixelarticons one wins and the HackerNoon variant
       gets a more specific suffix (-solid, -hn, etc.).
-   4. Sizing: .px-icon defaults to 1em. .px-icon-lg overrides to 22px
-      for action-bar use. .px-mask is the low-level primitive (mask +
-      currentColor only) — pair with another class for sizing.
+   4. Sizing: .px-icon defaults to 1em (ICON_LAYOUT_DEFAULTS); widgets
+      size it through layout state.
    5. Color: never set fill directly; rely on currentColor inherited
       from the surrounding text context.
 
@@ -1077,20 +743,6 @@ const ICONS_CSS = `
   mask: var(--icon) center/contain no-repeat;
   -webkit-mask: var(--icon) center/contain no-repeat;
   flex: ${ICON_LAYOUT_DEFAULTS.grow} ${ICON_LAYOUT_DEFAULTS.shrink} auto;
-}
-
-/* Lower-level mask primitive — applies the mask + currentColor tint
-   but leaves display/sizing to a partner class (e.g. card-icon). */
-.px-mask {
-  background-color: currentColor;
-  mask: var(--icon) center/contain no-repeat;
-  -webkit-mask: var(--icon) center/contain no-repeat;
-}
-
-/* Sized variant used outside text contexts (action bars, big buttons). */
-.px-icon-lg {
-  width: 22px;
-  height: 22px;
 }
 
 .px-icon[data-pro-icon] {

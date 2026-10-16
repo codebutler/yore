@@ -106,11 +106,3 @@ button:disabled, select:disabled, input:disabled, textarea:disabled,
 [aria-disabled="true"] {
   cursor: var(--cursor-not-allowed);
 }
-
-/* While a marquee drag-select is in progress (desktop, Filer icon view,
- * any wireMarquee caller), force the crosshair globally so the cursor
- * doesn't flip back to pointer/arrow when the pointer crosses tiles or
- * the marquee div itself. body class toggled by wireMarquee. */
-body.yore-marquee-active, body.yore-marquee-active * {
-  cursor: var(--cursor-crosshair) !important;
-}

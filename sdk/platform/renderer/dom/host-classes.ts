@@ -29,8 +29,6 @@ export const WINDOW_CONTROL_HOST_SELECTOR = [
 export const SURFACE_HOST_CLASS = "yore-surface";
 export const DESKTOP_HOST_CLASS = "yore-desktop";
 export const DESKTOP_ICON_HOST_CLASS = "yore-desktop-icon";
-export const TOOLBAR_HOST_CLASS = "yore-toolbar";
-export const STATUSBAR_HOST_CLASS = "yore-statusbar";
 
 export function windowFrameHostClass(kind: WindowFrameHostKind): string {
   return WINDOW_FRAME_HOST_CLASS[kind];

@@ -52,6 +52,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // first paint).
 
 import { absolutizeUrls } from "./css-import.ts";
+import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 
 // Base URL every relative url() in the embedded text below resolves
 // against — the ORIGINAL location of the source files this text was copied
@@ -681,179 +682,10 @@ ${Object.entries(ICON_ASSETS)
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
 const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 
-// The custom webkit scrollbar look (16px + the semantic 10px thin
-// variant), verbatim from the retired `sdk/platform/renderer/dom/styles/scrollbar.css` — the third file
-// absorbed into this module (shell-migration epic #420 close-out, alongside
-// base.css/icons.css above). It joins them here rather than living in
-// js/app-styles.js (which owns the embedded window-body sheet — see that
-// module's header) because scrollbar.css shares base.css's
-// exact two-audience shape: DOCUMENT-level (every scrollable element in the
-// light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
-// root (adopted by the DOM renderer through app-styles.ts, which imports
-// `scrollbarSheet()`/`layeredScrollbarSheet()` from here the same way it
-// already imports `baseSheet()`/`iconsSheet()`).
-//
-// A THIRD audience — content iframes (markdown.js's rendered-preview,
-// quick-look.js's glimpsed-HTML injector, surf's status-page doc builder) —
-// used to link `sdk/platform/renderer/dom/styles/scrollbar.css` as a real fetchable file (an iframe is a
-// separate document; it doesn't see the parent's adoptedStyleSheets). Unlike
-// cursors.css (kept a real <link> — js/cursor-paths.js locates it BY HREF at
-// runtime) there's no href-based lookup here, so those three call sites now
-// embed `SCROLLBAR_CSS` directly as an inline `<style>` instead — see their
-// own comments. That's safe because scrollbar.css declares no relative
-// `url(...)` references at all (only self-contained `data:image/svg+xml`
-// chevron glyphs), so — like window-body.css — no base-URL absolutization is
-// needed before handing the text to `sheet.replaceSync()` or embedding it
-// raw in generated HTML.
-export const SCROLLBAR_CSS = `
-::-webkit-scrollbar {
-    width: 16px;
-    height: 16px;
-}
-/* Hide the "double-end" phantom buttons some browsers expose: a
-   scroll-forward button at the start, or a scroll-backward button at
-   the end. Only the natural-direction buttons (decrement at start,
-   increment at end) remain. */
-::-webkit-scrollbar-button:start:increment,
-::-webkit-scrollbar-button:end:decrement {
-    display: none;
-}
-::-webkit-scrollbar-button:vertical:start:decrement,
-::-webkit-scrollbar-button:vertical:end:increment {
-    display: block;
-    height: 16px;
-    background-position: center;
-    background-repeat: no-repeat;
-}
-::-webkit-scrollbar-button:horizontal:start:decrement,
-::-webkit-scrollbar-button:horizontal:end:increment {
-    display: block;
-    width: 16px;
-    background-position: center;
-    background-repeat: no-repeat;
-}
-::-webkit-scrollbar-button:vertical:start:decrement {
-    background-image: var(--scrollbar-arrow-up);
-}
-::-webkit-scrollbar-button:vertical:end:increment {
-    background-image: var(--scrollbar-arrow-down);
-}
-::-webkit-scrollbar-button:horizontal:start:decrement {
-    background-image: var(--scrollbar-arrow-left);
-}
-::-webkit-scrollbar-button:horizontal:end:increment {
-    background-image: var(--scrollbar-arrow-right);
-}
-::-webkit-scrollbar-track {
-    background: var(--bg-scroll-track);
-}
-::-webkit-scrollbar-track:vertical {
-    border-left: 1px solid rgb(var(--c-accent) / 0.3);
-}
-::-webkit-scrollbar-track:horizontal {
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-}
-::-webkit-scrollbar-corner {
-    background: var(--bg-scroll-track);
-    border-left: 1px solid rgb(var(--c-accent) / 0.3);
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-}
-::-webkit-scrollbar-thumb {
-    background: rgb(var(--c-accent) / 0.25);
-}
-::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--c-accent) / 0.35);
-}
-::-webkit-scrollbar-button {
-    background-color: rgb(var(--c-accent) / 0.08);
-}
-::-webkit-scrollbar-button:hover {
-    background-color: rgb(var(--c-accent) / 0.18);
-}
-::-webkit-scrollbar-button:vertical:start:decrement {
-    border-left: 1px solid rgb(var(--c-accent) / 0.4);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
-}
-::-webkit-scrollbar-button:vertical:end:increment {
-    border-left: 1px solid rgb(var(--c-accent) / 0.4);
-    border-top: 1px solid rgb(var(--c-accent) / 0.4);
-}
-::-webkit-scrollbar-button:horizontal:start:decrement {
-    border-top: 1px solid rgb(var(--c-accent) / 0.4);
-    border-right: 1px solid rgb(var(--c-accent) / 0.4);
-}
-::-webkit-scrollbar-button:horizontal:end:increment {
-    border-top: 1px solid rgb(var(--c-accent) / 0.4);
-    border-left: 1px solid rgb(var(--c-accent) / 0.4);
-}
-
-/* Semantic small-scrollbar variant. The renderer stamps this finite marker
-   for Widget.thinScrollbar(), preserving the custom WebKit face while using
-   the same compact 10px gutter and buttons as the classic implementation.
-   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the
-   same variant then applies to it and to every scroller inside it (a dock
-   panel's content). */
-[data-yore-scrollbar="thin"]::-webkit-scrollbar,
-[data-yore-scrollbars="thin"]::-webkit-scrollbar,
-[data-yore-scrollbars="thin"] ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment,
-[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:end:increment,
-[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:end:increment {
-    height: 10px;
-}
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
-[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
-[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:end:increment {
-    width: 10px;
-}
-[data-yore-scrollbar="none"]::-webkit-scrollbar {
-    display: none;
-}
-
-/* Dark-mode scrollbar tweaks: alpha only. Chevron strokes follow --c-fg. */
-@media (prefers-color-scheme: dark) {
-    ::-webkit-scrollbar-track {
-        border-left-color: rgb(var(--c-accent) / 0.25);
-    }
-    ::-webkit-scrollbar-thumb {
-        background: rgb(var(--c-accent) / 0.18);
-    }
-    ::-webkit-scrollbar-thumb:hover {
-        background: rgb(var(--c-accent) / 0.3);
-    }
-    ::-webkit-scrollbar-button {
-        background-color: rgb(var(--c-accent) / 0.05);
-    }
-    ::-webkit-scrollbar-button:hover {
-        background-color: rgb(var(--c-accent) / 0.15);
-    }
-    ::-webkit-scrollbar-button:vertical:start:decrement {
-        border-left-color: rgb(var(--c-accent) / 0.35);
-        border-bottom-color: rgb(var(--c-accent) / 0.35);
-    }
-    ::-webkit-scrollbar-button:vertical:end:increment {
-        border-left-color: rgb(var(--c-accent) / 0.35);
-        border-top-color: rgb(var(--c-accent) / 0.35);
-    }
-    ::-webkit-scrollbar-button:horizontal:start:decrement {
-        border-top-color: rgb(var(--c-accent) / 0.35);
-        border-right-color: rgb(var(--c-accent) / 0.35);
-    }
-    ::-webkit-scrollbar-button:horizontal:end:increment {
-        border-top-color: rgb(var(--c-accent) / 0.35);
-        border-left-color: rgb(var(--c-accent) / 0.35);
-    }
-}
-`;
+// The scroll bar sheet is generated from SCROLLBAR_DEFAULTS (scrollbar-css.ts).
+// It has the same audiences as the sheets above (the document and every
+// window body), plus content iframes, which embed it as a <style>.
+export { SCROLLBAR_CSS };
 
 function buildSheet(text: string, layerName?: string) {
   const sheet = new CSSStyleSheet();
@@ -882,12 +714,9 @@ export function scrollbarSheet() {
   return (scrollbar ??= buildSheet(SCROLLBAR_CSS));
 }
 
-// Toolkit-window variant: the same text wrapped in `@layer ${layerName}` so
-// a toolkit widget's compiled pseudo-state rules (sdk/platform/renderer/dom/style-rule.ts's
-// named layers) can outrank it — see app-styles.js's `layeredBaseSheets()`
-// for the full rationale (identical to the one app-styles.js documents on
-// its own `layeredWindowBodySheet()`/`layeredCbTableSheet()` for its two
-// embedded sheets).
+// Window-body variant: the same text wrapped in `@layer ${layerName}`, so
+// every unlayered rule in the body (recipes, projections) outranks it — see
+// app-styles.ts's `layeredBaseSheets()`.
 export function layeredBaseSheet(layerName: string) {
   let sheet = layeredBase.get(layerName);
   if (!sheet) {

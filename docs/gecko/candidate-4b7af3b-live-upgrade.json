@@ -1,0 +1,102 @@
+{
+  "session": "reload-0ace9427e658-60904",
+  "mode": "upgrade",
+  "candidateChannel": false,
+  "startupDiagnostics": true,
+  "reloadMethod": "location.reload",
+  "reloads": [
+    {
+      "before": 1792177574887.785,
+      "isolated": true,
+      "origin": 1792177586707.345
+    },
+    {
+      "before": 1792177586707.345,
+      "isolated": true,
+      "origin": 1792177602003.59
+    },
+    {
+      "before": 1792177602003.59,
+      "isolated": true,
+      "origin": 1792177611077.325
+    },
+    {
+      "before": 1792177611077.325,
+      "isolated": true,
+      "origin": 1792177620071.855
+    },
+    {
+      "before": 1792177620071.855,
+      "isolated": true,
+      "origin": 1792177629279.795
+    },
+    {
+      "before": 1792177629279.795,
+      "isolated": true,
+      "origin": 1792177638199.415
+    },
+    {
+      "before": 1792177638199.415,
+      "isolated": true,
+      "origin": 1792177647142.49
+    }
+  ],
+  "driver": "agent-browser 0.38.2",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.iso",
+    "bytes": 70582272,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "ok": true,
+      "worstHeartbeatMs": 299.7600000202656,
+      "workers": 2
+    },
+    {
+      "round": 1,
+      "ok": true,
+      "worstHeartbeatMs": 283.8700000047684,
+      "workers": 1
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "worstHeartbeatMs": 300.7600000202656,
+      "workers": 1
+    },
+    {
+      "round": 3,
+      "ok": true,
+      "worstHeartbeatMs": 294.42500001192093,
+      "workers": 1
+    },
+    {
+      "round": 4,
+      "ok": true,
+      "worstHeartbeatMs": 292.5600000023842,
+      "workers": 1
+    },
+    {
+      "round": 5,
+      "ok": true,
+      "worstHeartbeatMs": 289.5,
+      "workers": 1
+    },
+    {
+      "round": 6,
+      "ok": true,
+      "worstHeartbeatMs": 271.6899999976158,
+      "workers": 1
+    }
+  ],
+  "errors": [],
+  "phase": "complete",
+  "installed": {
+    "bytes": 70582272,
+    "fetchNative": true,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d",
+    "version": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  }
+}

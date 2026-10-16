@@ -390,6 +390,8 @@ export class SceneLayout {
             enabled: node.state.control.enabled,
             selected: node.state.semantics.selected || held,
             semanticPressed: held,
+            menuOpen:
+              node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true,
             semanticSelected: node.state.semantics.selected === true,
             fileDropActive: node.state.interactions.fileDropActive === true,
             multiline: node.kind === "text-area",

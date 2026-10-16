@@ -151,7 +151,10 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   if ("contentAlign" in changes)
     out.push(["align-content", changes.contentAlign && alignContent(changes.contentAlign)]);
   if ("wrap" in changes)
-    out.push(["flex-wrap", changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap"]);
+    out.push([
+      "flex-wrap",
+      changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap",
+    ]);
   if (
     "columns" in changes ||
     "columnTracks" in changes ||
@@ -178,7 +181,10 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
     out.push(["grid-template-rows", changes.rowTracks?.map(length).join(" ")]);
   if ("autoRowTrack" in changes) {
     const track = changes.autoRowTrack;
-    out.push(["grid-auto-rows", typeof track === "string" || track === undefined ? track : length(track)]);
+    out.push([
+      "grid-auto-rows",
+      typeof track === "string" || track === undefined ? track : length(track),
+    ]);
   }
   if ("columnSpan" in changes)
     out.push([
@@ -195,7 +201,8 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
         ? undefined
         : `${changes.intrinsicWidth}px ${changes.intrinsicHeight}px`,
     ]);
-  if ("containLayout" in changes) out.push(["contain", changes.containLayout ? "layout" : undefined]);
+  if ("containLayout" in changes)
+    out.push(["contain", changes.containLayout ? "layout" : undefined]);
   if ("pageBreakBefore" in changes)
     out.push(["break-before", changes.pageBreakBefore ? "page" : undefined]);
   if ("resize" in changes) out.push(["resize", changes.resize]);
@@ -278,7 +285,8 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
         `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
     ]);
   }
-  if ("shadows" in changes) out.push(["box-shadow", changes.shadows && boxShadows(changes.shadows)]);
+  if ("shadows" in changes)
+    out.push(["box-shadow", changes.shadows && boxShadows(changes.shadows)]);
   if ("outline" in changes) {
     const outline = changes.outline;
     out.push([
@@ -311,7 +319,9 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     ]);
     out.push([
       "--yore-spin-perspective",
-      animation?.kind === "spin" && animation.axis === "y" ? `${animation.perspective}px` : undefined,
+      animation?.kind === "spin" && animation.axis === "y"
+        ? `${animation.perspective}px`
+        : undefined,
     ]);
     out.push([
       "--yore-spin-tilt",
@@ -432,7 +442,10 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
     ].filter(Boolean);
     out.push(["text-decoration", decorations.join(" ") || "none"]);
   }
-  out.push(["text-decoration-color", typography?.underlineColor && color(typography.underlineColor)]);
+  out.push([
+    "text-decoration-color",
+    typography?.underlineColor && color(typography.underlineColor),
+  ]);
   out.push([
     "overflow-wrap",
     typography?.wrapAnywhere === undefined

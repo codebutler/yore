@@ -10,6 +10,7 @@ import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
 import { radialGeometry, radialRamp } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
+  GLYPH_DEFAULTS,
   glyphIconLayers,
   glyphMetrics,
   glyphRaster,
@@ -122,8 +123,7 @@ export class SkiaPainter {
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   /** Inside a paper window: its scroll bar thumb, and whether the window is
    *  active (`SCROLLBAR_DEFAULTS.paper`). */
-  paperScrollbar: () => { readonly thumb: RgbColor; readonly active: boolean } | null = () =>
-    null;
+  paperScrollbar: () => { readonly thumb: RgbColor; readonly active: boolean } | null = () => null;
   /** Guest-owned window chrome suppresses the host body's bottom rule. */
   clientDecorated: () => boolean = () => false;
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
@@ -1054,11 +1054,12 @@ export class SkiaPainter {
               const layerPaint = new this.kit.Paint();
               try {
                 if (layer.role === "overlay") {
+                  const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
-                    [1, 0],
-                    [-1, 0],
-                    [0, 1],
-                    [0, -1],
+                    [h, 0],
+                    [-h, 0],
+                    [0, h],
+                    [0, -h],
                   ]) {
                     const filter = this.kit.ImageFilter.MakeDropShadow(
                       dx,
@@ -1256,7 +1257,9 @@ export class SkiaPainter {
               this.#color(
                 {
                   token: "accent",
-                  opacity: item.hovered ? 1 : SLIDER_DEFAULTS.thumbOpacity,
+                  opacity: item.hovered
+                    ? SLIDER_DEFAULTS.thumbHoverOpacity
+                    : SLIDER_DEFAULTS.thumbOpacity,
                 },
                 foreground,
               ),
@@ -1354,7 +1357,7 @@ export class SkiaPainter {
                 const top = checkRect.top + (checkRect.height - size) / 2;
                 this.#icons.draw(
                   canvas,
-                  "check",
+                  CHECK_CONTROL_DEFAULTS.checkIcon,
                   {
                     left,
                     top,

@@ -73,6 +73,9 @@ export interface WidgetRecipeDefaults {
    *  over `layout`, under the widget's authored layout. */
   readonly semanticSelectedLayout?: LayoutState;
   readonly disabledDirectIcon?: PaintState;
+  /** A menu button whose menu is open, over authored paint (an icon face's
+   *  clear background included): the button holds down. */
+  readonly menuOpen?: PaintRefinementState;
   readonly disabledHover?: PaintRefinementState;
   readonly firstSibling?: PaintState;
   readonly lastSibling?: PaintState;
@@ -133,6 +136,10 @@ export const TOOL_BUTTON_DEFAULTS = {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
   },
   disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
+  menuOpen: {
+    background: { token: "accent", opacity: 0.22 },
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+  },
   disabledDirectIcon: {
     // Keep the borderless icon face clear while dimming its glyph.
     background: { rgb: [0, 0, 0], opacity: 0 },
@@ -593,7 +600,10 @@ const FIELD_RING = {
 } as const;
 
 /** An empty text field's hint (its placeholder). */
-export const FIELD_PLACEHOLDER = { token: "foreground", opacity: 0.4 } as const satisfies ThemeColor;
+export const FIELD_PLACEHOLDER = {
+  token: "foreground",
+  opacity: 0.4,
+} as const satisfies ThemeColor;
 
 /** A one-line text field (`Input`). */
 export const INPUT_DEFAULTS = {
@@ -896,6 +906,8 @@ export interface WidgetPaintContext {
   readonly semanticPressed?: boolean;
   readonly semanticSelected?: boolean;
   readonly directIconChild?: boolean;
+  /** The node opens a menu, and it is open. */
+  readonly menuOpen?: boolean;
   readonly firstSibling?: boolean;
   readonly lastSibling?: boolean;
   readonly focused?: boolean;
@@ -981,6 +993,9 @@ export function resolveWidgetStyle(
       ...defined(paint.typography ?? {}),
     },
   };
+  // An open menu holds its button over authored base values (the DOM's
+  // important recipe rule), under authored refinements.
+  if (context.menuOpen) apply(defaults?.menuOpen);
   // Authored refinements outrank authored base values. This order matches the
   // specificity and source order of the DOM renderer's refinement selectors.
   const states: NamedPaintStates = paint.states ?? {};

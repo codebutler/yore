@@ -13,15 +13,16 @@ import { cssColor as color } from "./css-color.ts";
 // The compact face: a node marked thin (Widget.thinScrollbar), every
 // scroller inside a thin scope (thinScrollbarScope), and recipes whose
 // typed defaults are thin.
-const thinRecipes = (Object.entries(RECIPE_DEFAULTS) as [PaintRecipe, { paint: { scrollbar?: string } }][])
+const thinRecipes = (
+  Object.entries(RECIPE_DEFAULTS) as [PaintRecipe, { paint: { scrollbar?: string } }][]
+)
   .filter(([, defaults]) => defaults.paint.scrollbar === "thin")
   .map(([recipe]) => `[data-yore-recipe="${recipe}"]`);
 const THIN = [`[data-yore-scrollbar="thin"]`, `[data-yore-scrollbars="thin"]`, ...thinRecipes];
 const thin = (part: string) =>
-  [
-    ...THIN.map((selector) => `${selector}${part}`),
-    `[data-yore-scrollbars="thin"] ${part}`,
-  ].join(",\n");
+  [...THIN.map((selector) => `${selector}${part}`), `[data-yore-scrollbars="thin"] ${part}`].join(
+    ",\n",
+  );
 
 const rule = (opacity: string) => `1px solid ${opacity}`;
 

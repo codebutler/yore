@@ -92,6 +92,7 @@ const DEFAULTS_KEYS = new Set([
   "fileDropActive",
   "semanticSelectedLayout",
   "disabledDirectIcon",
+  "menuOpen",
   "disabledHover",
   "firstSibling",
   "lastSibling",
@@ -118,10 +119,7 @@ export function lowerRecipeRules(
   const full = (state: string, value: PaintState | undefined, what: string) =>
     value ? cssRule(at(state), paintRule(value, what)) : "";
   return [
-    cssRule(target, [
-      ...lowerRecipeLayout(defaults.layout),
-      ...paintRule(defaults.paint, "paint"),
-    ]),
+    cssRule(target, [...lowerRecipeLayout(defaults.layout), ...paintRule(defaults.paint, "paint")]),
     defaults.semanticSelectedLayout
       ? cssRule(at(`[aria-selected="true"]`), lowerRecipeLayout(defaults.semanticSelectedLayout))
       : "",
@@ -138,6 +136,15 @@ export function lowerRecipeRules(
     full("[data-yore-first-sibling]", defaults.firstSibling, "firstSibling"),
     full("[data-yore-last-sibling]", defaults.lastSibling, "lastSibling"),
     full(":not([data-yore-first-sibling])", defaults.nonFirstSibling, "nonFirstSibling"),
+    // An open menu holds its button over authored paint (Skia applies it
+    // after authored values, so it is important here).
+    defaults.menuOpen
+      ? cssRule(
+          at(`[aria-haspopup="menu"][aria-expanded="true"]`),
+          paintRule(refinementPaint(defaults.menuOpen), "menuOpen"),
+          true,
+        )
+      : "",
     // An icon-only face stays clear while disabled, whatever was authored
     // (Skia applies it over authored paint, so it is important here).
     defaults.disabledDirectIcon

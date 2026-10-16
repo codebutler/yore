@@ -1,5 +1,5 @@
 /* Cyber FX ambience — see sdk/platform/renderer/screen-ambience.ts for why
-   this is body-level and not #vignette. Static layers + one transform
+   this is body-level, outside the screen host. Static layers + one transform
    animation; no JS per frame. Scanlines reuse the boot curtain recipe. */
 #yore-ambience {
   position: fixed;

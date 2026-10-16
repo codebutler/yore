@@ -1,18 +1,4 @@
-import { SLIDER_DEFAULTS } from "../slider-defaults.ts";
-import { CHECK_CONTROL_DEFAULTS } from "../check-control-defaults.ts";
-import {
-  GLYPH_BADGE_ASSETS,
-  GLYPH_BADGE_CHROME,
-  GLYPH_DEFAULTS,
-  GLYPH_SYNC_PERIOD_MS,
-} from "../glyph-layout.ts";
-import { cssColor } from "./css-color.ts";
-import { SPIN_KEYFRAMES_CSS, spinKeyframes } from "./paint-css.ts";
-import {
-  ICON_LAYOUT_DEFAULTS,
-  MENU_CARET,
-  MENU_CARET_TRAILING,
-} from "../widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "../widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -52,6 +38,8 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // first paint).
 
 import { absolutizeUrls } from "./css-import.ts";
+import { FRAME_INACTIVE_OPACITY } from "../frame-defaults.ts";
+import { NATIVE_CONTROLS_CSS } from "./native-controls-css.ts";
 import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 
 // Base URL every relative url() in the embedded text below resolves
@@ -60,41 +48,6 @@ import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 // location of their own (relative url()s would otherwise resolve against the
 // *document* URL, breaking under a subpath deploy), so every ref is
 // absolutized up front exactly like js/css-import.js does for a real fetch.
-// One badge: ::before is the bordered box (content-box, so
-// --yore-glyph-badge is its content size), ::after the masked symbol
-// `symbolInset` inside the box's outer edge.
-function glyphBadgeCss(
-  kind: keyof typeof GLYPH_BADGE_ASSETS & ("alias" | "shared" | "syncing"),
-  extra = "",
-): string {
-  const { background, border, symbol, symbolInset } = GLYPH_BADGE_CHROME;
-  const shrink = 2 * symbolInset - 2 * border.width;
-  const asset = GLYPH_BADGE_ASSETS[kind];
-  return `.yore-${kind}-glyph { position: relative; }
-.yore-${kind}-glyph::before {
-  content: '';
-  position: absolute;
-  left: var(--yore-glyph-overlay-offset);
-  bottom: var(--yore-glyph-overlay-offset);
-  width: var(--yore-glyph-badge);
-  height: var(--yore-glyph-badge);
-  background: ${cssColor(background)};
-  border: ${border.width}px ${border.pattern} ${cssColor(border.color)};
-}
-.yore-${kind}-glyph::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--yore-glyph-overlay-offset) + ${symbolInset}px);
-  bottom: calc(var(--yore-glyph-overlay-offset) + ${symbolInset}px);
-  width: calc(var(--yore-glyph-badge) - ${shrink}px);
-  height: calc(var(--yore-glyph-badge) - ${shrink}px);
-  background-color: ${cssColor(symbol)};
-  -webkit-mask: url("../../../../../${asset}") center/contain no-repeat;
-  mask: url("../../../../../${asset}") center/contain no-repeat;
-  ${extra}
-}`;
-}
-
 const CSS_DIR = new URL("./styles/", import.meta.url).href;
 
 export const BASE_CSS = `
@@ -158,7 +111,6 @@ canvas.yore-win-host {
  * screen canvas, but their full-viewport hit boxes steal clicks from window
  * hosts drawn later (drawElementImage hit order). Punch pointer-events through
  * those layers; icons and window hosts keep receiving clicks. */
-html[data-html-canvas-hosts] #vignette,
 html[data-html-canvas-hosts] #grid,
 html[data-html-canvas-hosts] #content,
 html[data-html-canvas-hosts] .yore-desktop {
@@ -176,11 +128,11 @@ html[data-html-canvas-hosts] .yore-desktop-icon {
  * refreshes it). Windows therefore stay fully opaque as elements, and the
  * intended alpha rides --yore-win-alpha, which paintScreenHost applies with
  * globalAlpha and eases (sdk/platform/renderer/dom/compositor.ts stepHostAlpha). These mirror the
- * .fade-in rules in sdk/gui/window-surface.ts — keep the two in step. */
-/* The opacity/transform reset. Every selector window-surface.ts dims with is
+ * .fade-in rules in window-frame-renderer.ts — keep the two in step. */
+/* The opacity/transform reset. Every selector window-frame-renderer.ts dims with is
  * repeated here so this always outranks it — a plain
  * bare html[…] .yore-window.fade-in loses to .yore-window.fade-in.visible:not(.active)
- * on class count, which left inactive windows baking 0.92 into their bitmap
+ * on class count, which left inactive windows baking their dimming into their bitmap
  * (dimmed twice, once frozen). */
 html[data-html-canvas-hosts] .yore-window.fade-in,
 html[data-html-canvas-hosts] .yore-window.fade-in.visible,
@@ -204,10 +156,10 @@ html[data-html-canvas-hosts] .yore-window.fade-in.visible {
   filter: opacity(var(--yore-win-alpha));
 }
 html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
-  --yore-win-alpha: 0.92;
+  --yore-win-alpha: ${FRAME_INACTIVE_OPACITY};
 }
 /* Dialogs and Run never get .active and must not read as inactive
- * (window-surface.ts forces their opacity back to 1 for the same reason). */
+ * (window-frame-renderer.ts forces their opacity back to 1 for the same reason). */
 html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
 html[data-html-canvas-hosts] .yore-window.yore-floating-dialog.fade-in.visible:not(.active) {
   --yore-win-alpha: 1;
@@ -239,294 +191,12 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 /* Native UI (caret, autofill highlight, date picker) follows the theme. */
 :root { color-scheme: light dark; }
 
-/* Checkbox + radio — the native UA box is replaced (appearance:none) with a
-   square that matches the form chrome: bordered box on --bg-input, accent fill
-   on check. Checkbox shows the pixelarticons check glyph (mask + accent), radio
-   a centered accent dot. Applies everywhere via the adopted base sheet, so apps
-   get the styled control for free. Margin zeroed (Chromium ships
-   \`margin: 3px 3px 3px 4px\`); gaps to the label come from flex/layout. */
-input[type="checkbox"], input[type="radio"] {
-  appearance: none;
-  -webkit-appearance: none;
-  box-sizing: border-box;
-  flex: 0 0 auto;
-  width: ${CHECK_CONTROL_DEFAULTS.size}px;
-  height: ${CHECK_CONTROL_DEFAULTS.size}px;
-  margin: 0;
-  vertical-align: -0.15em;
-  display: inline-grid;
-  place-content: center;
-  border: 1px solid rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.borderOpacity});
-  background: var(--bg-input);
-  cursor: var(--cursor-pointer);
-}
-input[type="radio"] { border-radius: 50%; }
+${NATIVE_CONTROLS_CSS}
 
-input[type="checkbox"]::before, input[type="radio"]::before {
-  content: "";
-  transform: scale(0);
-  transition: transform 60ms ease-out;
-}
-input[type="checkbox"]::before {
-  width: ${CHECK_CONTROL_DEFAULTS.mark}px;
-  height: ${CHECK_CONTROL_DEFAULTS.mark}px;
-  background-color: rgb(var(--c-accent));
-  mask: url(../../../../../img/icons/pixelarticons/check.svg) center/contain no-repeat;
-  -webkit-mask: url(../../../../../img/icons/pixelarticons/check.svg) center/contain no-repeat;
-}
-input[type="radio"]::before {
-  width: ${CHECK_CONTROL_DEFAULTS.radioDot}px;
-  height: ${CHECK_CONTROL_DEFAULTS.radioDot}px;
-  border-radius: 50%;
-  background: rgb(var(--c-accent));
-}
-input[type="checkbox"]:checked, input[type="radio"]:checked {
-  border-color: rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.checkedBorderOpacity});
-}
-input[type="checkbox"]:checked::before, input[type="radio"]:checked::before {
-  transform: scale(1);
-}
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
-  outline: 1px solid rgb(var(--c-accent) / ${CHECK_CONTROL_DEFAULTS.focusOpacity});
-  outline-offset: 1px;
-}
-/* Dim only an unchecked disabled control — a checked+disabled box (e.g. the XP
-   "Use the following…" radios in the TCP/IP panel) must stay visibly selected. */
-input[type="checkbox"]:disabled, input[type="radio"]:disabled {
-  cursor: var(--cursor-not-allowed);
-}
-input[type="checkbox"]:disabled:not(:checked), input[type="radio"]:disabled:not(:checked) {
-  opacity: ${CHECK_CONTROL_DEFAULTS.disabledOpacity};
-}
-
-/* Range slider — pixel-art look matching the rest of the form chrome.
-   Reset native appearance, then style the track + thumb for both
-   WebKit and Firefox. Square thumb, no rounding, hard accent fill on
-   the track. Hover/active feedback via the thumb only. */
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  background: transparent;
-  cursor: var(--cursor-${SLIDER_DEFAULTS.cursor});
-  width: ${SLIDER_DEFAULTS.width}px;
-  height: ${SLIDER_DEFAULTS.height}px;
-  padding: 0;
-  margin: 0 ${SLIDER_DEFAULTS.margin}px;
-  vertical-align: middle;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-  height: ${SLIDER_DEFAULTS.trackHeight}px;
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.trackBorderOpacity});
-  box-sizing: border-box;
-}
-input[type="range"]::-moz-range-track {
-  height: ${SLIDER_DEFAULTS.trackHeight}px;
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.trackBorderOpacity});
-  box-sizing: border-box;
-}
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: ${SLIDER_DEFAULTS.thumbWidth}px;
-  height: ${SLIDER_DEFAULTS.thumbHeight}px;
-  background: rgb(var(--c-accent) / ${SLIDER_DEFAULTS.thumbOpacity});
-  border: 1px solid rgb(var(--c-fg) / ${SLIDER_DEFAULTS.thumbBorderOpacity});
-  margin-top: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;       /* center on the 4px track */
-  cursor: var(--cursor-${SLIDER_DEFAULTS.thumbCursor});
-}
-input[type="range"]::-moz-range-thumb {
-  width: ${SLIDER_DEFAULTS.thumbWidth}px;
-  height: ${SLIDER_DEFAULTS.thumbHeight}px;
-  background: rgb(var(--c-accent) / ${SLIDER_DEFAULTS.thumbOpacity});
-  border: 1px solid rgb(var(--c-fg) / ${SLIDER_DEFAULTS.thumbBorderOpacity});
-  border-radius: 0;
-  cursor: var(--cursor-${SLIDER_DEFAULTS.thumbCursor});
-}
-input[type="range"]:hover::-webkit-slider-thumb  { background: rgb(var(--c-accent)); }
-input[type="range"]:hover::-moz-range-thumb       { background: rgb(var(--c-accent)); }
-input[type="range"]:active::-webkit-slider-thumb { background: rgb(var(--c-accent)); cursor: var(--cursor-${SLIDER_DEFAULTS.thumbActiveCursor}); }
-input[type="range"]:active::-moz-range-thumb      { background: rgb(var(--c-accent)); cursor: var(--cursor-${SLIDER_DEFAULTS.thumbActiveCursor}); }
-input[type="range"]:focus { outline: none; }
-input[type="range"]:focus-visible::-webkit-slider-thumb {
-  outline: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.focusOpacity});
-  outline-offset: 1px;
-}
-input[type="range"]:focus-visible::-moz-range-thumb {
-  outline: 1px solid rgb(var(--c-accent) / ${SLIDER_DEFAULTS.focusOpacity});
-  outline-offset: 1px;
-}
-input[type="range"]:disabled {
-  opacity: ${SLIDER_DEFAULTS.disabledOpacity};
-  cursor: var(--cursor-${SLIDER_DEFAULTS.disabledCursor});
-}
-/* Vertical range — a native vertical control, not a rotated horizontal one:
-   vertical writing mode lays the track out top-to-bottom and direction:rtl
-   puts min at the BOTTOM, so layout, hit testing, keys (Up/Right increase)
-   and the focus ring all follow the real axis. The rules below only
-   transpose the horizontal box, track and thumb above. */
-input[type="range"][data-yore-orientation="vertical"] {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  width: ${SLIDER_DEFAULTS.height}px;
-  height: ${SLIDER_DEFAULTS.width}px;
-  margin: ${SLIDER_DEFAULTS.margin}px 0;
-}
-input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-runnable-track {
-  width: ${SLIDER_DEFAULTS.trackHeight}px;
-  height: auto;
-}
-input[type="range"][data-yore-orientation="vertical"]::-moz-range-track {
-  width: ${SLIDER_DEFAULTS.trackHeight}px;
-  height: auto;
-}
-input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-thumb {
-  width: ${SLIDER_DEFAULTS.thumbHeight}px;
-  height: ${SLIDER_DEFAULTS.thumbWidth}px;
-  margin-top: 0;
-  margin-left: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;
-}
-input[type="range"][data-yore-orientation="vertical"]::-moz-range-thumb {
-  width: ${SLIDER_DEFAULTS.thumbHeight}px;
-  height: ${SLIDER_DEFAULTS.thumbWidth}px;
-}
-
-/* Scroll fade-in */
-.fade-in {
-  opacity: 0;
-  transform: scale(0.98);
-  transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
-}
-.fade-in.visible {
-  opacity: 1;
-  transform: scale(1);
-}
-
-/* Vignette overlay */
-#vignette {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: var(--z-vignette);
-  background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.07) 100%);
-}
-html[data-skia-desktop] #vignette {
-  display: none;
-}
-
-/* Shared raster glyph treatment. Any <img> stamped by paintGlyph (in
-   icon-glyph.js) for shortcut-style entries (/Work, /Projects company
-   logos) gets this class so the blueprint filter is owned in one
-   place — renderers don't duplicate filter/image-rendering rules.
-   Sizing fills the parent's icon box (.yore-filer-glyph, .yore-start-icon,
-   etc.), so callers only have to size the container. */
-.yore-blueprint-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-  filter: url(../../../../../img/filters.svg#blueprint-light);
-}
-
-/* Full-color glyph counterpart to .yore-blueprint-img — used by paintGlyph
-   for { avatarImg } specs (Buddies identicons in taskbar buttons, etc.).
-   Sizing matches its parent slot; no tint filter is applied. */
-.yore-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-
-/* Extracted FILE icon ({ fileImg } specs from VFS plugins via
-   type-detect — classic Mac ICN#/icl8 families, PE .ico). Same
-   full-color fill-the-slot treatment as .yore-avatar-img; pixelated is
-   load-bearing here (a 32×32 sprite upscaling into a 48px slot). */
-.yore-file-icon-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-
-/* Shared glyph wrap. The single source of truth for "icon container"
-   styling — used by the desktop, Filer, Info window, Quick Look,
-   Quick Launch, and the Start menu. Surfaces tune dimensions via
-   CSS vars; the structural rules (position, flex centering, composed
-   overlay positioning, alias/shared corner-badge anchor) all live here.
-   Pair with \`createGlyph\` in sdk/system/icons.js for the JS side. */
-.yore-glyph {
-  --yore-glyph-size: ${GLYPH_DEFAULTS.box}px;
-  --yore-glyph-icon: ${GLYPH_DEFAULTS.icon}px;
-  --yore-glyph-overlay: ${GLYPH_DEFAULTS.overlay}px;
-  --yore-glyph-overlay-offset: ${GLYPH_DEFAULTS.overlayOffset}px;
-  /* Content size of the alias/shared corner-mark box. Add 2px for the
-     1px border each side to get the visual size. Smaller than the
-     composed --yore-glyph-overlay because it's a modifier indicator, not
-     a primary icon overlay. Surfaces with very small icons should
-     override this — see .yore-start-icon. */
-  --yore-glyph-badge: ${GLYPH_DEFAULTS.badge}px;
-  /* Centered inside-icon size (for { base, inside } specs) — ~45% of
-     the icon so the surrounding folder shape stays clearly visible. */
-  --yore-glyph-inside: calc(var(--yore-glyph-icon) * ${GLYPH_DEFAULTS.insideRatio});
-  --yore-glyph-accent: ${GLYPH_DEFAULTS.accent};
-  position: relative;
-  width: var(--yore-glyph-size);
-  height: var(--yore-glyph-size);
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--c-accent) / var(--yore-glyph-accent));
-}
-.yore-glyph > .px-icon {
-  width: var(--yore-glyph-icon);
-  height: var(--yore-glyph-icon);
-}
-/* Composed-glyph overlay — a small "creator" app-icon badge anchored
-   to the base file shape's bottom-right corner. Mask-based px-icons
-   can't paint a background, so a 4-direction drop-shadow gives the
-   overlay a 1px halo against the base for legibility. */
-.yore-glyph > .yore-glyph-overlay.px-icon {
-  position: absolute;
-  right: var(--yore-glyph-overlay-offset);
-  bottom: var(--yore-glyph-overlay-offset);
-  width: var(--yore-glyph-overlay);
-  height: var(--yore-glyph-overlay);
-  color: rgb(var(--c-accent));
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
-}
-/* Inside-glyph: a smaller icon centered inside the base shape. Used
-   when the base is a folder (or similar container) and the inner icon
-   reads as "what's in the folder" — e.g. /Home/Library/Mail =
-   px-folder + px-mail inside. Sized via --yore-glyph-inside; defaults
-   to 45% of the icon size, with a slight downward bias (top 55%) so
-   it sits in the folder's body rather than over the tab. */
-.yore-glyph > .yore-glyph-inside.px-icon {
-  position: absolute;
-  top: ${GLYPH_DEFAULTS.insideTop * 100}%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: var(--yore-glyph-inside);
-  height: var(--yore-glyph-inside);
-  color: rgb(var(--c-accent));
-}
-
-/* Alias, shared-folder and folder-sync badges: a symbol in a bordered box
-   pinned to the glyph's lower-left corner, the same box for each so the
-   symbol alone carries the meaning. Generated from GLYPH_BADGE_CHROME, the
-   values the Skia renderer paints the badge from (glyph-layout.ts). The
-   symbol is a masked colour block, so it follows the theme without a
-   separate asset; the sync arrow turns. */
-${glyphBadgeCss("alias")}
-${glyphBadgeCss("shared")}
-${glyphBadgeCss("syncing", `animation: ${spinKeyframes("z")} ${GLYPH_SYNC_PERIOD_MS}ms linear infinite;`)}
-${SPIN_KEYFRAMES_CSS}
+/* A blueprint glyph image (a { img } spec) is tinted by the shared filter for
+   the colour scheme (img/filters.svg; Skia applies BLUEPRINT_FILTERS, built
+   from the same file). Its placement is inline (glyph-painter.ts). */
+.yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-light); }
 
 /* Dark mode swaps the blueprint tint filter. */
 @media (prefers-color-scheme: dark) {
@@ -662,12 +332,6 @@ const ICONS_CSS = `
   mask: url(../../../../../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
   -webkit-mask: url(../../../../../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
   pointer-events: none;
-}
-/* !important: the icon face's transparent background/border are authored
-   inline (ToolButton.icon()), as the disabled-icon rule also overrides. */
-[data-yore-recipe="tool-button"][aria-haspopup="menu"][aria-expanded="true"] {
-  background: rgb(var(--c-accent) / 0.22) !important;
-  border-color: rgb(var(--c-accent) / 0.7) !important;
 }
 
 ${Object.entries(ICON_ASSETS)

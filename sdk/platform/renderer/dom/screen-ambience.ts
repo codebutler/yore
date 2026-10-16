@@ -1,7 +1,7 @@
 // Renderer-owned full-screen ambience overlay (Cyber FX scanlines + sweep).
 //
 // Body-level, OUTSIDE #yore-screen on purpose: under html-in-canvas hosts
-// the screen host paints #vignette into its canvas, so an animated child
+// the screen host paints its children into its canvas, so an animated child
 // there would repaint the whole screen host every frame (the idle loop PR
 // #978 removed). This element sits above the screen host (z 0) and the
 // browser composites its CSS animation itself. Never captured by window,

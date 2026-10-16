@@ -15,16 +15,8 @@ import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import {
-  boldTypography,
-  layoutDeclarations,
-  paintDeclarations,
-} from "./style-declarations.ts";
-import {
-  linearGradient,
-  SPIN_KEYFRAMES_CSS,
-  transform,
-} from "./paint-css.ts";
+import { boldTypography, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
+import { linearGradient, SPIN_KEYFRAMES_CSS, transform } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -33,9 +25,7 @@ import { supportsTextSelection } from "../../text-selection.ts";
 // one stable native node per mounted widget identity and updates it in place;
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
-import {
-  WINDOW_FOREGROUND,
-} from "../widget-defaults.ts";
+import { WINDOW_FOREGROUND } from "../widget-defaults.ts";
 
 import type {
   CameraSourceAction,
@@ -71,7 +61,7 @@ import type {
   TextStyle,
   WidgetId,
   WidgetKind,
-  GlyphSpec,
+  GlyphState,
   WebViewMessage,
   WebViewSandbox,
 } from "../types.ts";
@@ -132,7 +122,7 @@ import {
   validateGridAutoFillSnapshot,
 } from "../layout-contract.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
-import { paintGlyph } from "./glyph-painter.ts";
+import { glyphBoxStyle, paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
@@ -191,7 +181,7 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
-  glyphSpec: GlyphSpec | null;
+  glyph: GlyphState | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
@@ -364,17 +354,17 @@ ${paintRecipeCss()}
 /* The repeated :is raises selected to the same specificity as hover's
  * :hover:not(:disabled); source order then preserves the retained contract
  * that signal-selected paint wins while the pointer rests on the row. */
-[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
-[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
-[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
-[data-yore-paint-selected~="borderBottom"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border-bottom:var(--yore-selected-borderBottom) !important; }
-[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
-[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
-[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
-[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
-[data-yore-paint-selected~="linearGradient"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-image:var(--yore-selected-linearGradient) !important; }
-[data-yore-paint-selected~="cursor"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { cursor:var(--yore-selected-cursor) !important; }
-[data-yore-paint-selected~="outline"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { outline:var(--yore-selected-outline) !important; outline-offset:var(--yore-selected-outline-offset) !important; }
+[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { background-color:var(--yore-selected-background) !important; }
+[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { color:var(--yore-selected-foreground) !important; }
+[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { border:var(--yore-selected-border) !important; }
+[data-yore-paint-selected~="borderBottom"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { border-bottom:var(--yore-selected-borderBottom) !important; }
+[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
+[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { opacity:var(--yore-selected-opacity) !important; }
+[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { font-weight:var(--yore-selected-weight) !important; }
+[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { transform:var(--yore-selected-transform) !important; }
+[data-yore-paint-selected~="linearGradient"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { background-image:var(--yore-selected-linearGradient) !important; }
+[data-yore-paint-selected~="cursor"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { cursor:var(--yore-selected-cursor) !important; }
+[data-yore-paint-selected~="outline"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { outline:var(--yore-selected-outline) !important; outline-offset:var(--yore-selected-outline-offset) !important; }
 [data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
 [data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
 [data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
@@ -402,7 +392,7 @@ ${paintRecipeCss()}
 *:hover > [data-yore-paint-parentHover~="underline"] { text-decoration:underline !important; }
 *:hover > [data-yore-paint-parentHover~="underlineColor"] { text-decoration-color:var(--yore-parentHover-underlineColor) !important; }
 [data-yore-paint-pressed~="underlineColor"]:active:not(:disabled) { text-decoration-color:var(--yore-pressed-underlineColor) !important; }
-[data-yore-paint-selected~="underlineColor"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { text-decoration-color:var(--yore-selected-underlineColor) !important; }
+[data-yore-paint-selected~="underlineColor"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { text-decoration-color:var(--yore-selected-underlineColor) !important; }
 [data-yore-paint-focus~="underlineColor"]:focus { text-decoration-color:var(--yore-focus-underlineColor) !important; }
 [data-yore-paint-focusWithin~="underlineColor"]:focus-within { text-decoration-color:var(--yore-focusWithin-underlineColor) !important; }
 `;
@@ -457,11 +447,10 @@ function isWebViewMessage(value: unknown): value is WebViewMessage {
   return Object.values(value).every(isWebViewMessage);
 }
 
-let retainedGlyphProvider: ((element: HTMLElement, spec: GlyphSpec | null) => void) | null =
-  paintGlyph;
+let retainedGlyphProvider: ((element: HTMLElement, glyph: GlyphState) => void) | null = paintGlyph;
 
 export function setWidgetGlyphProvider(
-  provider: (element: HTMLElement, spec: GlyphSpec | null) => void,
+  provider: (element: HTMLElement, glyph: GlyphState) => void,
 ): void {
   retainedGlyphProvider = provider;
   for (const tree of mountedTrees) {
@@ -469,7 +458,7 @@ export function setWidgetGlyphProvider(
       if (attachment.kind !== "icon" || !attachment.element.classList.contains("yore-glyph"))
         continue;
       attachment.element.replaceChildren();
-      provider(attachment.element, attachment.glyphSpec);
+      if (attachment.glyph) provider(attachment.element, attachment.glyph);
     }
   }
 }
@@ -1432,7 +1421,7 @@ function applyContent(
 
   if ("glyph" in changes && kind === "icon") {
     const glyph = changes.glyph;
-    attachment.glyphSpec = glyph?.spec ?? null;
+    attachment.glyph = glyph ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);
     element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
     element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
@@ -1454,9 +1443,9 @@ function applyContent(
     metric("--yore-glyph-inside", glyph?.metrics.inside && `${glyph.metrics.inside}px`);
     metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
     metric("--yore-glyph-accent", glyph?.metrics.accent);
-    setStyle(element.style, "color", glyph?.inheritForeground ? "inherit" : undefined);
+    glyphBoxStyle(element.style, glyph);
     element.replaceChildren();
-    if (glyph) retainedGlyphProvider?.(element, glyph.spec);
+    if (glyph) retainedGlyphProvider?.(element, glyph);
   }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {
@@ -2044,7 +2033,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
-    glyphSpec: null,
+    glyph: null,
     interactions: {},
     visibilityObserver: null,
     fileDragDisposer: null,

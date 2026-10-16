@@ -170,15 +170,15 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     screen = null;
   }
 
-  /** A fresh screen filling the stage; a canvas follows its measured box. */
+  /** A fresh screen filling the stage; its own resize reports carry its size
+   *  to the session. */
   function newScreen(): Canvas {
     clearScreen();
-    const box = stage.measureLayout();
     const next = new Canvas()
       .absolute()
       .inset(0)
-      .w(box.width)
-      .h(box.height)
+      .w("100%")
+      .h("100%")
       .opaque()
       .pixelated()
       .tabIndex(0)
@@ -189,10 +189,6 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     stage.child(next);
     return next;
   }
-  stage.onResize((sample) => {
-    if (sample.id === stage.id) screen?.w(sample.width).h(sample.height);
-  });
-
   function refreshStatus(): void {
     if (!game) {
       view.setStatus("Choose a game");

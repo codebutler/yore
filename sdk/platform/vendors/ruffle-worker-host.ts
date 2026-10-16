@@ -390,6 +390,10 @@ export async function installRuffleWorkerHost(
       builder.setVolume(1);
       handle = await builder.build(container, player);
       log(`renderer: ${handle.renderer_name()}`);
+      setTimeout(
+        () => log(`canvas ${surface.width}x${surface.height} for ${cssWidth}x${cssHeight} css`),
+        5000,
+      );
       handle.load_data(swf, {}, name);
       // ruffle.js's autoplay: the core waits for play().
       handle.play();
@@ -448,6 +452,7 @@ export async function installRuffleWorkerHost(
       }
     },
     resize(width, height) {
+      log(`resize ${width}x${height}`);
       if (width < 1 || height < 1) return;
       cssWidth = width;
       cssHeight = height;

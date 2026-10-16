@@ -24,9 +24,6 @@ export class FlashConsole extends Box {
   constructor() {
     super();
     this.grow().minW(0).minH(0).relative().clip().background(hex("#000000"));
-    this.onResize((sample) => {
-      if (sample.id === this.id) this.#screen?.w(sample.width).h(sample.height);
-    });
     this.own(() => this.#end());
   }
 
@@ -51,13 +48,13 @@ export class FlashConsole extends Box {
   loadMovie(bytes: Uint8Array, name: string): this {
     if (this.lifecycle !== "mounted") throw new Error("Flash console is not mounted");
     this.#end();
-    // A canvas is a replaced element: it follows the player's measured box.
-    const box = this.measureLayout();
+    // The screen fills the player; its own resize reports carry its size to
+    // the session (the player may still be hidden, unmeasured, right now).
     const screen = new Canvas()
       .absolute()
       .inset(0)
-      .w(box.width)
-      .h(box.height)
+      .w("100%")
+      .h("100%")
       .opaque()
       .tabIndex(0)
       .capturesInput()

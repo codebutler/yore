@@ -929,6 +929,29 @@ Start a bounded feasibility investigation in the first phase, not at the end:
    before it replaces the default. A separate visible browser window is not
    completion of Surf on Skia.
 
+Inventory (2026-10-15, live channel `a00c548b…`, firefox-wasm `f68ec26`): one
+36 MB `gecko.js` glue plus a zstd wasm. The glue is an Emscripten pthread build
+(`SharedArrayBuffer`, 4 `new Worker` sites, 35 proxy-to-main paths) that takes
+an `HTMLCanvasElement`, transfers it to the render pthread itself
+(`transferControlToOffscreen`; it also accepts an `OffscreenCanvas`), and with
+`forwardInput: true` listens for DOM keys and pointers on that canvas. Host
+input exists only for the pointer (`sendMouse`, `sendWheel`); keys and IME
+need a host entry point in the fork. GPU WebRender uses a broad WebGL 2 surface:
+527 distinct GL/WebGL imports, including vertex arrays, 3D textures
+(`texImage3D`/`texSubImage3D`), `texStorage2D`, uniform blocks
+(`uniformBlockBinding`, `bindBufferBase`), `fenceSync`/`clientWaitSync`,
+`blitFramebuffer`, multisample renderbuffers, `drawBuffers`/`readBuffer`,
+pixel-pack buffers and `invalidateFramebuffer`. So:
+
+- **Browser Skia** is feasible with what exists: run the glue in a module
+  worker on a transferred `OffscreenCanvas` (real WebGL 2), commit frames, and
+  route keys through a new host entry point in codebutler/firefox-wasm.
+- **Native** needs the native WebGL 2 binding to grow from the core subset Tux
+  Racer uses to that list (each a direct ES 3.0 call on ANGLE), plus Emscripten
+  pthreads in Bun workers. The bounded first step is a probe that boots the
+  glue in a Bun worker with GPU off (`GECKO_GPU` unset) to separate the
+  threading question from the WebGL one.
+
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.
 Any alternate core requires an explicit parity/behavior decision and saved-data

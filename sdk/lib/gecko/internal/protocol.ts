@@ -13,6 +13,10 @@ export interface GeckoBoot {
   readonly wasm: Blob;
   readonly compressed: boolean;
   readonly env: Record<string, string>;
+  /** The popup overlay (GPU mode draws popups here, above the page). */
+  readonly overlay?: unknown;
+  /** Render in software even where the GPU path could run. */
+  readonly software: boolean;
   /** Keep the profile in the worker's own storage (OPFS) or the desktop's
    *  files (over the session's port) where a worker has no OPFS. */
   readonly profile: "opfs" | "host";

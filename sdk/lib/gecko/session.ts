@@ -78,6 +78,8 @@ export interface GeckoLaunch {
   title(title: string): void;
   location(location: ReturnType<typeof fromEngineUrl>, change: EngineSurfaceLocationChange): void;
   newWindow(url: string): void;
+  /** A transparent canvas over the page, for popups when the GPU draws it. */
+  readonly popupLayer?: Canvas;
 }
 
 /** Engine environment: the software renderer, plus the opt-in traces. */
@@ -214,6 +216,10 @@ export async function startGecko(
   let width = Math.max(1, Math.round(box.width));
   let height = Math.max(1, Math.round(box.height));
   const transfer = transferCanvasToWorker(canvas, width, height);
+  // Popups (menus, <select> lists) when the GPU path draws the page.
+  const popups = launch.popupLayer
+    ? transferCanvasToWorker(launch.popupLayer, width, height)
+    : null;
   const worker = new Worker(new URL("./internal/gecko-worker.ts", import.meta.url), {
     type: "module",
     name: "gecko-session",
@@ -455,6 +461,9 @@ export async function startGecko(
       case "frame":
         commitCanvasWorkerFrame(canvas);
         break;
+      case "overlay-frame":
+        if (launch.popupLayer) commitCanvasWorkerFrame(launch.popupLayer);
+        break;
       case "ready":
         engineUp = true;
         ready();
@@ -651,11 +660,12 @@ export async function startGecko(
       wasm,
       compressed: disc.compressed,
       env: engineEnv(),
+      software: readLocalStorage("yore.gecko.software") === "1",
       profile: typeof navigator !== "undefined" && "storage" in navigator ? "opfs" : "host",
       debug: debug(),
     };
     progress("Starting engine…");
-    postCanvasToWorker(worker, transfer, boot, []);
+    postCanvasToWorker(worker, transfer, boot, [], popups ? { overlay: popups } : {});
     await started;
     signal.throwIfAborted();
     // The page's form controls, scrollbars and popups in the desktop's look.

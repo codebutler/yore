@@ -8,10 +8,11 @@
 // paint loop is paced by the display (and slows down while nothing changes),
 // and the clipboard is the desktop's, over the session's port.
 //
-// Gecko runs in its software mode here (RenderDocument + blit) on every host:
-// the GPU path presents through an OffscreenCanvas placeholder that only a
-// DOM renderer has, and its WebGL 2 surface is broader than the native
-// binding. In Bun the engine's pthreads need what Bun's workers lack: a
+// Gecko renders with the GPU (WebRender on WebGL 2) where the worker's canvas
+// can carry it: its OffscreenCanvas goes on to the engine's render thread,
+// which draws into it directly, and popups (menus, <select> lists) draw into
+// a second, transparent overlay canvas. Otherwise it runs in its software
+// mode (RenderDocument + blit) on the 2D canvas. In Bun the engine's pthreads need what Bun's workers lack: a
 // WorkerGlobalScope and a name to recognise themselves by, a glue that does
 // not see Node, and transfer lists without OffscreenCanvas
 // (gecko-pthread.ts).
@@ -27,10 +28,14 @@ export interface GeckoHostOptions {
   /** Whether a compositing renderer shows the canvas (frames are owed a
    *  display callback before the next one is drawn). */
   readonly displayPaced: boolean;
+  /** Render with WebRender on the GPU: the canvas goes to the render thread. */
+  readonly gpu?: boolean;
   /** The mouse cursor the page asked for, as a CSS keyword. */
   onCursor(cursor: string): void;
   /** One painted frame reached the canvas. */
   onCommit(): void;
+  /** The popup overlay changed (GPU mode). */
+  onOverlayCommit?(): void;
   /** The desktop clipboard. */
   readonly clipboard: {
     readText(): Promise<string>;
@@ -44,7 +49,12 @@ export interface GeckoWorkerHost {
    *  pixel surface descriptor. Returns the canvas the wrapper is given
    *  (`element`) and the surface it draws into (`surface`, what frames are
    *  published from). */
-  canvas(value: unknown): { readonly element: unknown; readonly surface: unknown };
+  canvas(
+    value: unknown,
+    overlay?: unknown,
+  ): { readonly element: unknown; readonly surface: unknown };
+  /** The render thread presented a frame (GPU mode). */
+  presented(): void;
   /** One DOM-shaped input event from the session. */
   dispatchInput(data: Record<string, unknown>): void;
   /** The display is ready for the next frame. */
@@ -190,12 +200,43 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       return script;
     },
   };
+  // Elements the wrapper makes: in GPU mode a <div> it wraps the canvas in
+  // and the <canvas> it draws popups into. They keep their parents, which the
+  // wrapper reads back; the popup canvas is the overlay surface.
+  let overlayElement = null;
+  const element = (tag) => {
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      style: {},
+      dataset: {},
+      parentElement: null,
+      parentNode: null,
+      appendChild(child) {
+        child.parentElement = child.parentNode = node;
+        return child;
+      },
+      insertBefore(child) {
+        child.parentElement = child.parentNode = node;
+        return child;
+      },
+      removeChild(child) {
+        child.parentElement = child.parentNode = null;
+        return child;
+      },
+      replaceWith: noop,
+      remove: noop,
+      addEventListener: noop,
+      removeEventListener: noop,
+    };
+    return node;
+  };
   self.document = {
     head,
     body: head,
     querySelector: () => null,
     getElementById: () => null,
-    createElement: (tag) => ({ tagName: String(tag).toUpperCase(), style: {}, remove: noop }),
+    createElement: (tag) =>
+      String(tag).toLowerCase() === "canvas" && overlayElement ? overlayElement : element(tag),
     addEventListener: noop,
     removeEventListener: noop,
   };
@@ -281,10 +322,111 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     : null;
   const listeners = new Map<string, Set<(event: object) => void>>();
   let surface = null;
+  // The size input is placed against: the surface's, or in GPU mode the
+  // canvas's own (its surface has moved to the render thread).
+  let size = () => ({ width: surface.width, height: surface.height });
   let lastPrint = 0;
 
+  const listen = {
+    addEventListener(type, listener) {
+      let set = listeners.get(type);
+      if (!set) listeners.set(type, (set = new Set()));
+      set.add(listener);
+    },
+    removeEventListener(type, listener) {
+      listeners.get(type)?.delete(listener);
+    },
+  };
+
+  // GPU mode: the engine's emscripten_webgl_create_context("#screen") moves
+  // the canvas to its render thread (transferControlToOffscreen), which then
+  // draws into it; the size the wrapper sets after that goes to the engine,
+  // not the transferred canvas.
+  const gpuCanvas = (value, overlay) => {
+    surface = value;
+    let width = value.width;
+    let height = value.height;
+    let transferred = false;
+    size = () => ({ width, height });
+    const parent = element("div");
+    const canvas = {
+      ...element("canvas"),
+      ...listen,
+      id: "",
+      style: styleStub(options.onCursor),
+      get width() {
+        return width;
+      },
+      set width(next) {
+        width = next;
+        if (!transferred) surface.width = next;
+      },
+      get height() {
+        return height;
+      },
+      set height(next) {
+        height = next;
+        if (!transferred) surface.height = next;
+      },
+      getContext: () => null,
+      transferControlToOffscreen() {
+        if (transferred) throw new DOMException("already transferred", "InvalidStateError");
+        transferred = true;
+        return surface;
+      },
+      getBoundingClientRect: () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+        width,
+        height,
+      }),
+      focus: noop,
+      hasAttribute: () => true,
+      setAttribute: noop,
+      getAttribute: () => null,
+    };
+    parent.appendChild(canvas);
+
+    // The popup overlay: what the wrapper paints popups into.
+    const target = overlay ?? new OffscreenCanvas(1, 1);
+    const context = target.getContext("2d");
+    const putImageData = context.putImageData.bind(context);
+    context.putImageData = (image, x, y) => {
+      putImageData(image, x, y);
+      options.onOverlayCommit?.();
+    };
+    const clearRect = context.clearRect.bind(context);
+    context.clearRect = (...args) => {
+      clearRect(...args);
+      options.onOverlayCommit?.();
+    };
+    overlayElement = {
+      ...element("canvas"),
+      style: {},
+      get width() {
+        return target.width;
+      },
+      set width(next) {
+        target.width = Math.max(1, next);
+      },
+      get height() {
+        return target.height;
+      },
+      set height(next) {
+        target.height = Math.max(1, next);
+      },
+      getContext: (kind) => (kind === "2d" ? context : null),
+    };
+    return { element: canvas, surface };
+  };
+
   const host: GeckoWorkerHost = {
-    canvas(value) {
+    canvas(value, overlay) {
+      if (options.gpu) return gpuCanvas(value, overlay);
       surface =
         value?.type === "native-pixel-surface"
           ? new SoftwareCanvas(value.width, value.height)
@@ -356,6 +498,10 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       };
       return { element: canvas, surface };
     },
+    presented() {
+      committed = true;
+      options.onCommit();
+    },
     dispatchInput(data) {
       if (!surface) return;
       wake();
@@ -380,8 +526,9 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
           repeat: !!data.repeat,
         };
       } else {
-        const clientX = Math.round(Number(data.fx ?? 0) * surface.width);
-        const clientY = Math.round(Number(data.fy ?? 0) * surface.height);
+        const { width, height } = size();
+        const clientX = Math.round(Number(data.fx ?? 0) * width);
+        const clientY = Math.round(Number(data.fy ?? 0) * height);
         if (type === "wheel") {
           const mode = Number(data.deltaMode) || 0;
           event = {

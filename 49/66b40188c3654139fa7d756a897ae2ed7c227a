@@ -1,0 +1,29 @@
+sdk/platform/native/skia/ffi.ts
+  s_ac29daa494f9df::t_32264fa06e5380 1018-1033,1474,1476-1480,1538
+sdk/platform/renderer/native-font-collection.ts
+  s_ac29daa494f9df::t_9dbed13d2b3b72 3,36-37,40-41,50,107-132,157-158,212-222
+sdk/platform/renderer/skia-api.ts
+  s_ac29daa494f9df::t_c3be949768c079 190,455-471,561-562
+sdk/platform/renderer/skia-paragraph-cache.test.ts
+  s_ac29daa494f9df::t_826ac4e55692ee 8,32-34,51-63,66-68,128-129,499,504,535-587
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_ac29daa494f9df::t_dfa59cb1da23bd 1193,1195,1249,1257,1259,1292
+sdk/platform/renderer/skia-paragraph.ts
+  s_ac29daa494f9df::t_4267c15d505d6d 502,528
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4966b40188c3654139fa7d756a897ae2ed7c227a",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

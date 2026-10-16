@@ -42,7 +42,6 @@ import type {
   AppContext,
 } from "../../../../vendor/greenfield/greenfield.d.mts";
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import type { WindowHandle } from "../../renderer/dom/window.ts";
 import { computeResizeGeometry, type ResizeLimit } from "./resize.ts";
 import {
   clientDisplayTitle,
@@ -52,7 +51,13 @@ import {
 } from "./map-policy.ts";
 import type { WindowGeometry } from "./map-policy.ts";
 import { getDevHook } from "../../dev-hooks.ts";
-import type { WaylandSurfaceView, WaylandWindowHost } from "./contract.ts";
+import type {
+  WaylandPopupView,
+  WaylandRect,
+  WaylandSurfaceView,
+  WaylandWindow,
+  WaylandWindowHost,
+} from "./contract.ts";
 import { applyWaylandBodySize } from "./window-body-size.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
@@ -65,6 +70,18 @@ let sessionPromise: Promise<WaylandCompositor> | null = null;
 
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
 const wlDebug = typeof window !== "undefined" && getDevHook("__linuxWlDebug") === true;
+
+// Size trace: `localStorage["yore.linux.wlDebug"]="1"` logs every guest
+// configure, settle and body-size request as `[linux-wl] size …`, the chain a
+// window-size feedback loop runs through.
+function sizeTrace(...args: unknown[]): void {
+  try {
+    if (typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.wlDebug") === "1")
+      console.debug("[linux-wl] size", ...args);
+  } catch {
+    // Tracing is optional.
+  }
+}
 
 // Wire trace: `localStorage["yore.linux.wlTrace"]="1"`, then reload. Keeps the
 // last 600 messages each way per guest client in `globalThis.__wlTrace[id]`:
@@ -129,7 +146,7 @@ function traceWire(
 export type WaylandCompositor = {
   session: CompositorSession;
   launchWebApp: (url: string | URL) => AppContext;
-  windows: () => Map<string, WindowHandle>;
+  windows: () => Map<string, WaylandWindow>;
   destroyGuestClient: (clientId: number | string) => void;
   feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
   setPushIn: (
@@ -141,8 +158,7 @@ export type WaylandCompositor = {
 /**
  * @property win
  * @property surface
- * @property canvas
- * @property ctx
+ * @property popup  a popup's view (menus, dropdowns, tooltips), or null.
  * @property pending
  *   Frames received before the window finished mounting (coalesced to the latest).
  *   Set to null once the window's canvas is live.
@@ -167,8 +183,6 @@ export type WaylandCompositor = {
  * @property [_pendingCfg] latest size+state
  *   queued for the rAF-throttled configure during a resize.
  * @property [_cfgRaf] requestAnimationFrame handle for the throttled configure.
- * @property [_geomInset] true while the full-buffer canvas is offset to show the
- *   client's window geometry inset (CSD shadow-margin crop; see applyWindowGeometry).
  * @property [_stopResizeObservation] watches the frame size to drive a per-frame
  *   guest configure during an interactive resize (smooth realtime resize; wireLifecycle).
  * @property [_framedSize] window identity and last accepted "WxH" body size
@@ -177,10 +191,11 @@ export type WaylandCompositor = {
  *   synchronous nested paint replaces it so stale work cannot commit.
  */
 type SurfaceRecord = {
-  win: WindowHandle | null;
+  win: WaylandWindow | null;
   surface: WaylandSurfaceView | null;
-  canvas: HTMLCanvasElement | null;
-  ctx: CanvasRenderingContext2D | null;
+  popup: WaylandPopupView | null;
+  /** Where the popup last showed, in desktop pixels (input mapping). */
+  _popupRect?: WaylandRect;
   pending:
     | {
         bitmap: ImageBitmap;
@@ -207,9 +222,8 @@ type SurfaceRecord = {
   _resizeStart?: { px: number; py: number; left: number; top: number; w: number; h: number };
   _pendingCfg?: { w: number; h: number; resizing?: boolean } | null;
   _cfgRaf?: number;
-  _geomInset?: boolean;
   _stopResizeObservation?: () => void;
-  _framedSize?: { readonly win: WindowHandle; readonly framed: string };
+  _framedSize?: { readonly win: WaylandWindow; readonly framed: string };
   _bodySizeRequest?: object;
   /** xdg_toplevel min/max in window-geometry px. 0 on an axis means unbounded. */
   _sizeLimits?: {
@@ -419,8 +433,7 @@ async function boot(host: WaylandWindowHost) {
     const record: SurfaceRecord = {
       win: null,
       surface: null,
-      canvas: null,
-      ctx: null,
+      popup: null,
       pending: [],
       cs: compositorSurface,
       clientId: compositorSurface.client?.id,
@@ -536,7 +549,8 @@ async function boot(host: WaylandWindowHost) {
         // Final configure with resizing=false: ends the guest's resize interaction (so its
         // resize cursor resets) and lands it exactly on the released window size.
         if (record.win) {
-          const size = record.win.offsetSize();
+          // A client-decorated window has no chrome: its frame is its body.
+          const size = record.win.frame();
           configureGuestSize(record, size.width, size.height, false);
         }
       }
@@ -596,6 +610,7 @@ async function boot(host: WaylandWindowHost) {
     const last = record._lastCfg;
     if (last && last.w === w && last.h === h && last.resizing === resizing) return;
     record._lastCfg = { w, h, resizing };
+    sizeTrace("configure guest", w, h, resizing ? "resizing" : "");
     try {
       session.userShell.actions.configureSurfaceSize(record.cs, w, h, resizing);
     } catch (e) {
@@ -628,6 +643,7 @@ async function boot(host: WaylandWindowHost) {
   function configureGuestToBody(record: SurfaceRecord) {
     if (!record?.surface) return;
     const rect = record.surface.clientRect();
+    sizeTrace("geometry settled; body", rect.width, rect.height);
     configureGuestSize(record, rect.width, rect.height, false);
   }
 
@@ -645,8 +661,7 @@ async function boot(host: WaylandWindowHost) {
         console.debug("[wayland] activateSurface failed", String(e));
       }
     }
-    win.onFlagsChange(() => {
-      const active = host.frameState(win).active;
+    win.onActiveChange((active) => {
       if (active === wasActive) return;
       wasActive = active;
       if (active) {
@@ -679,34 +694,28 @@ async function boot(host: WaylandWindowHost) {
     // pc-driven resize: when the yore-window resize handle settles at a new size,
     // tell the guest to repaint at the new body size (crisp relayout, not a scaled
     // stale buffer). Skipped while maximized (the maximize handler owns that size).
-    // The settle (windowHandle's onGeomSettled — the former yore-window-geom-changed
-    // event, #874 W2) also fires after a move, but the dedup in
-    // configureGuestToBody no-ops when the size is unchanged.
-    win.onGeomSettled(() => {
+    // The settle also fires after a move, but the dedup in configureGuestToBody
+    // no-ops when the size is unchanged.
+    win.onGeometrySettled(() => {
       if (host.frameState(win).maximized) return;
       configureGuestToBody(record);
     });
     // Smooth realtime resize. yore-window resizes its body continuously during a grip
-    // drag but only announces onGeomSettled on SETTLE, so a settle-only configure
+    // drag but only announces a settle at the END, so a settle-only configure
     // makes the guest repaint just once at the end — during the drag pc CSS-stretches a
     // stale buffer. Observe the body's live size instead and, WHILE a resize is in
     // progress (grip or the client's own edge-grab), drive a per-frame (rAF-throttled)
-    // configure at the live size so the guest re-renders its buffer each frame. The
-    // first tick undoes any geometry inset so the canvas fills the growing body rather
-    // than staying pinned at a fixed buffer rect. Idle body-size changes (a normal
+    // configure at the live size so the guest re-renders its buffer each frame. Idle
+    // body-size changes (a normal
     // repaint's setBodySize) are ignored — the guard is resizeInProgress — so there's
     // no feedback loop (setBodySize is also suppressed mid-resize via shellOwnsSize).
-    if (typeof ResizeObserver !== "undefined") {
-      const stopObserving = win.observeSize(() => {
-        if (!resizeInProgress(record, host)) return;
-        if (record._geomInset) resetCanvasFill(record);
-        const r = record.surface?.clientRect();
-        if (r && r.width >= 1 && r.height >= 1) {
-          scheduleConfigureGuestSize(record, r.width, r.height, true);
-        }
-      });
-      record._stopResizeObservation = stopObserving;
-    }
+    win.onContentResize(() => {
+      if (record.destroying || !resizeInProgress(record, host)) return;
+      const r = record.surface?.clientRect();
+      if (r && r.width >= 1 && r.height >= 1) {
+        scheduleConfigureGuestSize(record, r.width, r.height, true);
+      }
+    });
     // Destroy the pc window directly, bypassing our own close-action override
     // (which routes through closeClient) so we never re-enter it. closeWindow →
     // the close-action override → … would loop forever otherwise.
@@ -763,30 +772,14 @@ async function boot(host: WaylandWindowHost) {
     key: string,
     parent: { id: number; client: string; dx: number; dy: number },
   ): SurfaceRecord {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    Object.assign(canvas.style, {
-      position: "fixed",
-      // Above every yore-window (those top out below the always-on-top band) and
-      // below dialogs. Each popup stacks above the one before it.
-      zIndex: String(9000 + surfaces.size),
-      // No box-shadow: a GTK popup (menu / combo dropdown) draws its OWN shadow inside
-      // its buffer's transparent margins, so a shell shadow here is a double shadow —
-      // and it's what lingered after the popup closed (the "leftover shadow"). Same
-      // class of bug as the CSD window white-box: don't add chrome the guest already draws.
-      imageRendering: "pixelated",
-    });
-    // `yore-popup` is the desktop hit-test contract: a press here is not a press
-    // on the empty desktop, so it must not deactivate the parent window.
-    canvas.classList.add("yore-popup");
-    document.body.appendChild(canvas);
+    // Above every window; each popup stacks above the one before it. No
+    // shell shadow: a GTK popup draws its own inside its buffer's margins.
+    const popup = host.mountPopup({ stack: surfaces.size });
     /** @type {SurfaceRecord} */
     const record: SurfaceRecord = {
       win: null,
       surface: null,
-      canvas,
-      ctx: canvas.getContext("2d"),
+      popup,
       pending: null,
       cs: undefined,
       isPopup: true,
@@ -796,20 +789,19 @@ async function boot(host: WaylandWindowHost) {
     return record;
   }
 
-  // The popup canvas is what the browser hit-tests. Scene pickView cannot see it:
-  // the shell positions every window itself, so a click that falls through to the
-  // parent is delivered there and the popup grab reads it as an outside click,
-  // which dismisses the menu. Deliver the event to the popup surface instead.
+  // A press on the popup goes to the popup surface. Scene pickView cannot see
+  // it: the shell positions every window itself, so a click that falls through
+  // to the parent would read as an outside click and dismiss the menu.
   function wirePopupInput(record: SurfaceRecord) {
-    const canvas = record.canvas;
+    const popup = record.popup;
     const cs = record.cs;
-    if (!canvas || !cs || record._popupInput) return;
+    if (!popup || !cs || record._popupInput) return;
     record._popupInput = true;
     const actions = session.userShell.actions;
     const local = (ev: { clientX: number; clientY: number }) => {
-      const rect = canvas.getBoundingClientRect();
-      const bw = record._bufW || canvas.width || 1;
-      const bh = record._bufH || canvas.height || 1;
+      const rect = record._popupRect ?? { left: 0, top: 0, width: 1, height: 1 };
+      const bw = record._bufW || 1;
+      const bh = record._bufH || 1;
       return {
         x: ((ev.clientX - rect.left) / (rect.width || 1)) * bw,
         y: ((ev.clientY - rect.top) / (rect.height || 1)) * bh,
@@ -823,31 +815,23 @@ async function boot(host: WaylandWindowHost) {
         console.debug("[wayland] popup pointerMotion failed", String(e));
       }
     };
-    canvas.addEventListener("pointermove", motion);
-    canvas.addEventListener("pointerdown", (ev) => {
+    popup.onPointer((ev) => {
+      if (ev.phase === "move") return motion(ev);
+      if (ev.phase !== "down" && ev.phase !== "up") return;
       motion(ev);
       if (ev.button > 2) return;
-      canvas.setPointerCapture(ev.pointerId);
+      if (ev.phase === "down") popup.capturePointer(ev.pointerId);
       try {
-        actions.pointerButton(cs, ev.button, false);
+        actions.pointerButton(cs, ev.button, ev.phase === "up");
       } catch (e) {
         console.debug("[wayland] popup pointerButton failed", String(e));
       }
-      ev.preventDefault();
-    });
-    canvas.addEventListener("pointerup", (ev) => {
-      motion(ev);
-      if (ev.button > 2) return;
-      try {
-        actions.pointerButton(cs, ev.button, true);
-      } catch (e) {
-        console.debug("[wayland] popup pointerButton failed", String(e));
-      }
-      if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+      if (ev.phase === "up") popup.releasePointer(ev.pointerId);
     });
   }
 
   /**
+   * Places a popup at its parent-relative offset, scaled as its parent shows.
    * @param {SurfaceRecord} record
    * @param {{ dx: number, dy: number } | undefined} parent
    */
@@ -857,16 +841,21 @@ async function boot(host: WaylandWindowHost) {
   ) {
     const parentRec = record.parentKey ? surfaces.get(record.parentKey) : undefined;
     const anchor = parentRec?.surface;
-    if (!anchor || !record.canvas) return;
+    if (!anchor || !record.popup) return;
     const r = anchor.clientRect();
     const backing = anchor.backingSize();
     const bw = parentRec?._bufW ?? backing.width;
     const bh = parentRec?._bufH ?? backing.height;
-    const sx = r.width / (bw || 1); // CSS px per buffer px
+    const sx = r.width / (bw || 1); // desktop px per buffer px
     const sy = r.height / (bh || 1);
-    record.canvas.style.left = r.left + (parent?.dx ?? 0) * sx + "px";
-    record.canvas.style.top = r.top + (parent?.dy ?? 0) * sy + "px";
-    record._scale = { sx, sy };
+    const rect = {
+      left: r.left + (parent?.dx ?? 0) * sx,
+      top: r.top + (parent?.dy ?? 0) * sy,
+      width: (record._bufW ?? 1) * sx,
+      height: (record._bufH ?? 1) * sy,
+    };
+    record._popupRect = rect;
+    record.popup.place(rect);
   }
 
   events.surfaceContentUpdated = (compositorSurface, content) => {
@@ -890,7 +879,7 @@ async function boot(host: WaylandWindowHost) {
         mapToplevel(key);
       }
     }
-    if (!record.ctx && !record.surface) {
+    if (!record.popup && !record.surface) {
       // Window still mounting — queue the latest frame (coalesce to one).
       if (record.pending) record.pending = [content];
       return;
@@ -900,13 +889,8 @@ async function boot(host: WaylandWindowHost) {
         record.cs = compositorSurface;
         wirePopupInput(record);
       }
-      positionPopupOverlay(record, content.parent);
       paintSurface(record, content, host);
-      const s = record._scale || { sx: 1, sy: 1 };
-      if (record.canvas instanceof HTMLCanvasElement) {
-        record.canvas.style.width = record.canvas.width * s.sx + "px";
-        record.canvas.style.height = record.canvas.height * s.sy + "px";
-      }
+      positionPopupOverlay(record, content.parent);
       return;
     }
     paintSurface(record, content, host);
@@ -1083,8 +1067,8 @@ async function boot(host: WaylandWindowHost) {
     record.destroying = true;
     record._stopResizeObservation?.();
     if (record.isPopup) {
-      // A popup's "win" is its overlay canvas, not a yore-window — just remove it.
-      if (record.canvas instanceof HTMLCanvasElement) record.canvas.remove();
+      // A popup has no window: just take its view down.
+      record.popup?.dispose();
       return;
     }
     if (record.win) {
@@ -1430,20 +1414,12 @@ function paintSurface(
   const { bitmap, width, height } = content;
   const w = width || bitmap.width;
   const h = height || bitmap.height;
-  const { canvas, ctx, surface } = record;
-  if (!surface && !canvas) return;
+  const { popup, surface } = record;
+  if (!surface && !popup) return;
   if (surface) {
     surface.setBacking(w, h);
     surface.blitPixels(bitmapPixels(bitmap, w, h));
-  } else {
-    if (!canvas || !ctx) return;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(bitmap, 0, 0);
-  }
+  } else popup?.blitPixels(bitmapPixels(bitmap, w, h));
   record._bufW = w;
   record._bufH = h;
   if (content.geometry) record._geometry = content.geometry;
@@ -1491,26 +1467,6 @@ function resizeInProgress(record: SurfaceRecord, host: WaylandWindowHost) {
   return !!record._resizing || (!!record.win && host.isResizing(record.win));
 }
 
-// Restore the surface canvas to FILL its yore-window body (undo any geometry inset).
-// During an interactive resize the guest repaints at the new body size each frame,
-// so the canvas must track the growing/shrinking body instead of staying pinned at a
-// fixed buffer rect (the "grip moves away, contents don't resize" case). The idle
-// paint after the resize settles re-applies the geometry inset via applyWindowGeometry.
-function resetCanvasFill(record: SurfaceRecord) {
-  const { win, canvas } = record;
-  if (!record.surface && !canvas) return;
-  win?.setBodyOverflow("");
-  if (canvas) {
-    canvas.style.position = "";
-    canvas.style.flex = "";
-    canvas.style.left = "";
-    canvas.style.top = "";
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-  }
-  record._geomInset = false;
-}
-
 // Frame the yore-window to a surface, honouring the client's window geometry.
 //
 // A compositor decorates a toplevel at its window-geometry size, not the raw
@@ -1545,45 +1501,21 @@ function applyWindowGeometry(
   bh: string | number,
   host: WaylandWindowHost,
 ) {
-  const { win, canvas, surface } = record;
-  if (!win || (!surface && !canvas) || record.isPopup) return;
-  // DISABLED (#143 regression fix). Cropping the yore-window to the shadow-excluded
-  // geometry rect looked right in theory (grip hugs the visible edge) but in
-  // practice dropped the client's OWN border + drop-shadow: a GTK CSD app paints
-  // those into the buffer margin OUTSIDE the geometry rect, and pc already drops
-  // its own titlebar + resize grip for CSD windows (noTitlebar/noResize), so the
-  // inset left the window with no frame, no shadow, no border at all ("WTF!!!").
-  // A real compositor composites the WHOLE buffer (shadow and all); the geometry
-  // rect is only the logical resize/snap region, which pc doesn't need now that
-  // #143 is fixed in the compositor (enforceMinSize/maybeConfigureFixedSize) and
-  // the grip is a client concern. So: always show the full buffer 1:1.
-  const inset = false;
-  // The shell owns the size during maximize (fills the work area) or an interactive
-  // resize (the pointer drives it, and the guest is being told to repaint at that
-  // size each frame — see the ResizeObserver in wireLifecycle). Leave the buffer
-  // shown as-is and don't reframe — it converges to the inset on the next idle paint.
+  const { win, surface } = record;
+  if (!win || !surface || record.isPopup) return;
+  // The window shows the WHOLE buffer, 1:1. Cropping it to the shadow-excluded
+  // geometry rect (#143) dropped a GTK CSD app's own border and drop shadow,
+  // which it paints in the buffer margin outside that rect; a real compositor
+  // composites the whole buffer and uses the geometry only for resize/snap.
+  void geometry;
+  // The shell owns the size during maximize (fills the work area) or an
+  // interactive resize (the pointer drives it, and the guest is told to repaint
+  // at that size each frame — see wireLifecycle). Leave the buffer as it is.
   const shellOwnsSize = host.frameState(win).maximized || resizeInProgress(record, host);
   if (shellOwnsSize) return;
-
-  if (inset && geometry) {
-    win.setBodyOverflow("visible");
-    if (canvas) {
-      canvas.style.position = "absolute";
-      canvas.style.flex = "none";
-      canvas.style.left = -geometry.x + "px";
-      canvas.style.top = -geometry.y + "px";
-      canvas.style.width = bw + "px";
-      canvas.style.height = bh + "px";
-    }
-    record._geomInset = true;
-  } else if (record._geomInset) {
-    // Geometry grew back to the full buffer (or was cleared) — undo the inset and
-    // restore the canvas to fill the body (100%/100%, the setup default).
-    resetCanvasFill(record);
-  }
-
-  const bodyW = inset && geometry ? geometry.width : bw;
-  const bodyH = inset && geometry ? geometry.height : bh;
+  const bodyW = bw;
+  const bodyH = bh;
+  sizeTrace("frame to buffer", bodyW, bodyH);
   // Reframe once per accepted target-size change (not per frame) so it never
   // fights a later user resize.
   applyWaylandBodySize(record, Number(bodyW), Number(bodyH), {

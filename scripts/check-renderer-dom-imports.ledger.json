@@ -1,5 +1,4 @@
 [
-  "sdk/lib/linux/internal/wayland-window-body-size.ts -> sdk/platform/renderer/dom/window.ts  // D1: window state on the semantic Window, not the DOM WindowHandle",
   "sdk/lib/toy-shell.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
   "sdk/lib/toy-shell/internal/types.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
   "sdk/system/web/document.ts -> sdk/platform/renderer/dom/web-document-policy.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",

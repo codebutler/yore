@@ -20,6 +20,7 @@ interface Boot extends RetroGame {
   readonly base: string;
   readonly canvas: unknown;
   readonly displayPaced?: boolean;
+  readonly scale?: number;
   readonly records: readonly [string, StoredRecord][];
   readonly debug?: boolean;
 }
@@ -34,6 +35,7 @@ async function boot(message: Boot): Promise<void> {
   const log = message.debug ? (text: string) => self.postMessage({ type: "log", text }) : () => {};
   host = await installRetroWorkerHost({
     root: message.base,
+    scale: message.scale,
     records: new Map(
       message.records.map(([key, record]) => [
         key,

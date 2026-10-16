@@ -77,6 +77,31 @@ export function retroSavePath(key: string): string | null {
   return `${SAVE_DIR}/${rest.join("/")}`;
 }
 
+/** The snapshot the core's IDBFS restores from: each saved file, and a
+ *  directory record for every folder above it (RetroArch files saves in a
+ *  folder per core, and IDBFS creates only what its records name). */
+export function retroSaveRecords(
+  files: readonly { path: string; bytes: Uint8Array }[],
+  timestamp: number,
+): [string, StoredRecord][] {
+  const records: [string, StoredRecord][] = [];
+  const folders = new Set<string>();
+  for (const file of files) {
+    const parts = file.path.split("/").filter(Boolean);
+    for (let depth = 1; depth < parts.length; depth++) {
+      const folder = CORE_SAVES + parts.slice(0, depth).join("/");
+      if (folders.has(folder)) continue;
+      folders.add(folder);
+      records.push([folder, { timestamp, mode: 0o40755, contents: null }]);
+    }
+    records.push([
+      CORE_SAVES + parts.join("/"),
+      { timestamp, mode: 0o100666, contents: file.bytes },
+    ]);
+  }
+  return records;
+}
+
 const LEGACY_IMPORTED = "yore.retro.legacyImported";
 
 /** Copies the battery saves the page-hosted EmulatorJS kept in IndexedDB into
@@ -100,9 +125,40 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
   return files;
 }
 
+interface UnpackedCore {
+  readonly js: string;
+  readonly wasm: Uint8Array;
+  readonly saveExt: string;
+}
+
+// Unpacking a core's 7z archive takes about two seconds, so the two most
+// recently used cores stay unpacked for the page's life: reopening a game, or
+// going back and forth between two systems, skips it.
+const unpacked = new Map<string, Promise<UnpackedCore>>();
+const KEEP_UNPACKED = 2;
+
+/** The core unpacked, with a wasm of its own (it is transferred to the worker). */
+async function coreFor(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
+  const key = `${base}|${core}`;
+  let pending = unpacked.get(key);
+  if (pending) unpacked.delete(key);
+  else {
+    pending = unpackCore(base, core, new AbortController().signal);
+    pending.catch(() => unpacked.delete(key));
+  }
+  unpacked.set(key, pending);
+  for (const stale of [...unpacked.keys()].slice(0, -KEEP_UNPACKED)) unpacked.delete(stale);
+  const ready = await new Promise<UnpackedCore>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+  return { ...ready, wasm: ready.wasm.slice() };
+}
+
 /** The core's glue, wasm and save extension, unpacked from its vendored
  *  archive by EmulatorJS's own extractor. */
-async function unpackCore(base: string, core: string, signal: AbortSignal) {
+async function unpackCore(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
   const response = await fetch(
     new URL(`vendor/emulatorjs/data/cores/${core}-legacy-wasm.data`, base),
     { signal },
@@ -144,15 +200,12 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
   signal.throwIfAborted();
   const base = new URL("../../", import.meta.url).href;
   const [core, saved] = await Promise.all([
-    unpackCore(base, launch.core, signal),
+    coreFor(base, launch.core, signal),
     readVfsTree(SAVE_DIR, { ensure: true }),
   ]);
   if (!saved.length) saved.push(...(await importLegacySaves()));
   signal.throwIfAborted();
-  const records: [string, StoredRecord][] = saved.map((file) => [
-    CORE_SAVES + file.path,
-    { timestamp: Date.now(), mode: 33206, contents: file.bytes },
-  ]);
+  const records = retroSaveRecords(saved, Date.now());
 
   const box = canvas.measureLayout();
   const width = Math.max(256, Math.round(box.width));

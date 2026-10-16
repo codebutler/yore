@@ -210,6 +210,22 @@ the existing 180 ms slide ends in a power-on blink: opacity 0.35 for 45 ms,
 then 1. The slide transitions transform only, so the opacity steps are
 instant. Toolkit `opacity()` calls, not a CSS rule.
 
+**Per-control flicker-in.** Added after the first pass. On a fresh arrival
+with the interlaced open effect, the window's controls are hidden before the
+arrival snapshot, the interlace reveals an empty panel, and then each control
+flickers on (stepped opacity 0 → 1 → 0.2 → 1, about 180 ms) in reading order,
+22 ms apart. Past 25 controls the step compresses so the last starts by
+420 ms; at most 48 animate and the rest appear with the last group. Window
+policy (`sdk/system/windows/internal/window-actions.ts`) decides when it runs
+and passes `reveal(members, style, { staggerContents: true })`; restore from
+minimize does not replay it. Controls are chosen generically by element kind
+and role inside the DOM renderer
+(`sdk/platform/renderer/dom/window-effects-flicker.ts`, schedule in the
+renderer-neutral `sdk/platform/renderer/flicker-schedule.ts`). Without hosts
+the stagger follows the CSS fade-in. Skipped under reduced motion and on
+mobile. The Skia renderer does not realize it yet and plays the plain
+arrival.
+
 **Reduced motion for the whole suite.** `sdk/system/appearance/internal/anim-speed.ts`'s `animDuration`
 returns 0 when `prefersReducedMotion()` is true. Every GL effect already
 takes its duration from it, and a zero-duration dissolve completes on its

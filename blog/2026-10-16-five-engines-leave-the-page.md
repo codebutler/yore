@@ -3,6 +3,7 @@ title: "Five Engines Leave the Page"
 date: 2026-10-16T01:03:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_6e9e8447-90fc-400e-b8d8-b8da5debcddb
+pr: https://github.com/codebutler/pc/pull/1791
 tags: [skia, renderer, engines, workers, webgl, wasm, native]
 summary: >
   DOOM, ClassiCube, Tux Racer, Retro and Flash were written for a web page:

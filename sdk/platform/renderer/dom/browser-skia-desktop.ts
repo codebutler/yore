@@ -516,6 +516,10 @@ export async function createBrowserSkiaDesktop(
           target !== view
         )
           return;
+        // A key event with neither a key nor a code names no key (CDP's
+        // Input.dispatchKeyEvent without either sends one): nothing to route,
+        // and the router refuses a sample without an identity.
+        if (!event.key && !event.code) return;
         const sample: DesktopKeySample = {
           kind: event.type === "keydown" ? "down" : "up",
           key: event.key,

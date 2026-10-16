@@ -31,11 +31,6 @@
 // This module is intentionally self-contained and does NOT touch the linux-wasm
 // kernel — the worker→main wl-wire inversion + guest shm pools land in 2b/2c.
 
-import {
-  initWasm,
-  createCompositorSession,
-  createAppLauncher,
-} from "../../../../vendor/greenfield/greenfield.mjs";
 import type {
   CompositorSurface,
   CompositorSession,
@@ -250,6 +245,21 @@ export function getWaylandCompositor(host: WaylandWindowHost): Promise<WaylandCo
 }
 
 async function boot(host: WaylandWindowHost) {
+  // Greenfield is written for a page: it renders its scene with WebGL on a
+  // canvas, paces itself with requestAnimationFrame from the moment it loads,
+  // and decodes guest buffers with createImageBitmap. A host without a page
+  // (the native desktop) has none of these, so guest GUI windows are refused
+  // there by name rather than taking the desktop down at import.
+  if (
+    typeof document === "undefined" ||
+    typeof requestAnimationFrame !== "function" ||
+    typeof createImageBitmap !== "function"
+  )
+    throw new Error(
+      "Linux GUI windows are not available on this desktop yet: the Wayland compositor needs a browser page",
+    );
+  const { initWasm, createCompositorSession, createAppLauncher } =
+    await import("../../../../vendor/greenfield/greenfield.mjs");
   // 1. Load the two Emscripten wasm libs (libpixman / libxkbcommon). They are
   //    inlined as base64 data URIs inside the bundle, so this neither fetches
   //    a .wasm nor needs a classic <script> — it just instantiates them.

@@ -709,6 +709,11 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => pdf.dispose());
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
+    const [{ bindDiskJournalHost }, { createNativeDiskJournal }] = await Promise.all([
+      import("../../sdk/platform/disk-journal-host.ts"),
+      import("./disk-journal.ts"),
+    ]);
+    cleanups.push(bindDiskJournalHost(createNativeDiskJournal(options.profile)));
     const serviceStorage = createNativeServiceStorage(options.profile);
     cleanups.push(() => serviceStorage.dispose());
     const { bindServiceStorageHost } = await import("../../sdk/platform/service-storage-host.ts");

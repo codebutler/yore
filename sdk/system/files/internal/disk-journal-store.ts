@@ -12,12 +12,25 @@
 // LinuxMode union passes straight in. The database name must not change: it
 // holds users' installed disks.
 
+import { diskJournalHost } from "../../../platform/disk-journal-host.ts";
+
 const DB_VERSION = 1;
 const STORE = "chunks";
 const connections = new Map<string, Promise<IDBDatabase>>();
 let retired = false;
 
+/** The host's own store when it bound one; otherwise this IndexedDB one,
+ *  which a host without IndexedDB cannot use. */
+function hostStore() {
+  const host = diskJournalHost();
+  if (!host && typeof indexedDB === "undefined")
+    throw new Error("Linux disk storage is not available on this host (no disk journal store)");
+  return host;
+}
+
 export async function closeDiskJournalDatabases(): Promise<void> {
+  const host = diskJournalHost();
+  if (host) return host.close();
   retired = true;
   const pending = [...connections.values()];
   connections.clear();
@@ -87,6 +100,8 @@ async function transaction<T>(
 }
 
 export async function writeLinuxDiskChunk(mode: string, path: string, blob: Blob): Promise<void> {
+  const host = hostStore();
+  if (host) return host.write(mode, [{ path, blob }]);
   await transaction(mode, "readwrite", (store) => store.put(blob, path));
 }
 
@@ -98,6 +113,8 @@ export async function writeLinuxDiskChunks(
   chunks: Array<{ path: string; blob: Blob }>,
 ): Promise<void> {
   if (!chunks.length) return;
+  const host = hostStore();
+  if (host) return host.write(mode, chunks);
   const db = await openDatabase(mode);
   const tx = db.transaction(STORE, "readwrite");
   const complete = new Promise<void>((resolve, reject) => {
@@ -113,11 +130,15 @@ export async function writeLinuxDiskChunks(
 }
 
 export async function readLinuxDiskChunk(mode: string, path: string): Promise<Blob | undefined> {
+  const host = hostStore();
+  if (host) return host.read(mode, path);
   return transaction<Blob | undefined>(mode, "readonly", (store) => store.get(path));
 }
 
 /** Delete one mode's complete disk store so Chromium drops its Blob backend. */
 export async function deleteLinuxDiskChunks(mode: string): Promise<void> {
+  const host = hostStore();
+  if (host) return host.delete(mode);
   const current = connections.get(mode);
   connections.delete(mode);
   if (current) (await current).close();

@@ -115,7 +115,38 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
       case "handle":
         return object(value, where);
       case "json":
-        return JSON.parse(String(value));
+        return bytesIn(JSON.parse(String(value)), type);
+    }
+  }
+
+  /** Bytes inside a record or list cross as text, one character per byte
+   *  (emit-wren.ts's `Refs_.byteText`): back to bytes, by the type, as the
+   *  page's dispatcher does (dispatch.ts `fromWire`). */
+  function bytesIn(value: unknown, type: WrenType): unknown {
+    if (value == null) return value;
+    switch (type.type) {
+      case "bytes": {
+        if (value instanceof Uint8Array || typeof value !== "string") return value;
+        const out = new Uint8Array(value.length);
+        for (let i = 0; i < value.length; i++) out[i] = value.charCodeAt(i) & 0xff;
+        return out;
+      }
+      case "list":
+        return Array.isArray(value) ? value.map((v) => bytesIn(v, type.of!)) : value;
+      case "record":
+      case "value": {
+        if (typeof value !== "object") return value;
+        const entries = Object.entries(value as Record<string, unknown>);
+        if (type.fields)
+          return Object.fromEntries(
+            entries.map(([k, v]) => [k, type.fields![k] ? bytesIn(v, type.fields![k]!) : v]),
+          );
+        return type.of
+          ? Object.fromEntries(entries.map(([k, v]) => [k, bytesIn(v, type.of!)]))
+          : value;
+      }
+      default:
+        return value;
     }
   }
 

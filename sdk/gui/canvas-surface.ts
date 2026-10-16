@@ -16,6 +16,7 @@ import type {
   CanvasWorkerTransfer,
 } from "../platform/renderer/canvas-values-contract.ts";
 import type { PictureCommand } from "../platform/drawing/surfaces.ts";
+import type { Pixels } from "./drawing.ts";
 import type { CameraFrame } from "../platform/renderer/camera-source-contract.ts";
 import type { WidgetId } from "./widget-kernel.ts";
 import {
@@ -43,6 +44,19 @@ export { colorPaint } from "./internal/widgets/widget.ts";
  * Use Canvas.backing() first to keep a fixed coordinate space. */
 export function canvasPicture(canvas: Canvas, commands: readonly PictureCommand[]): void {
   canvasPainting(canvas).picture(commands);
+}
+
+/** What a picture canvas shows now, as straight RGBA at its backing's pixel
+ * size (a camera snapshot): read by the thread that draws it, after the
+ * pictures already given. Rejects before the canvas has drawn. */
+export async function readCanvasPicture(canvas: Canvas): Promise<Pixels> {
+  const { width, height, data } = await canvasPainting(canvas).read();
+  return {
+    width,
+    height,
+    data:
+      data instanceof Uint8Array ? data : new Uint8Array(data.buffer, data.byteOffset, data.length),
+  };
 }
 
 // ── Pixels ───────────────────────────────────────────────────────────────

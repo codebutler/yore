@@ -15,6 +15,8 @@ export interface SurfaceHostFixtureResult {
   readonly drawError: string | null;
   readonly flushed: readonly number[];
   readonly pictures: readonly (readonly PictureCommand[])[];
+  /** What a `read` after the frame answered: the frame drawn again in raster. */
+  readonly read: { width: number; height: number; first: number[]; last: number[] } | null;
 }
 
 const scope = self as unknown as {
@@ -25,10 +27,21 @@ const scope = self as unknown as {
 scope.onmessage = ({ data }) => {
   void (async () => {
     const failures: string[] = [];
+    let read: SurfaceHostFixtureResult["read"] = null;
+    let readDone: (() => void) | null = null;
     const pictures: (readonly PictureCommand[])[] = [];
     const host = createSurfaceHost({
       trace() {},
       pictureDrawn() {},
+      pixels: (_surface, _request, value) => {
+        read = value && {
+          width: value.width,
+          height: value.height,
+          first: Array.from(value.data.subarray(0, 4)),
+          last: Array.from(value.data.subarray(value.data.length - 4)),
+        };
+        readDone?.();
+      },
       picture: (_surface, value) => pictures.push(value.picture),
       failed: (message) => failures.push(message),
     });
@@ -48,7 +61,25 @@ scope.onmessage = ({ data }) => {
     } catch (error) {
       drawError = error instanceof Error ? error.message : String(error);
     }
+    try {
+      // Half the surface red, as a camera frame's pixels.
+      const red = new Uint8Array(10 * 10 * 4);
+      for (let i = 0; i < red.length; i += 4) red.set([255, 0, 0, 255], i);
+      drawingBackend(1, 1).drawPixels(
+        { width: 10, height: 10, data: red },
+        10,
+        0,
+        null,
+        null,
+        null,
+      );
+    } catch (error) {
+      drawError ??= error instanceof Error ? error.message : String(error);
+    }
     const flushed = await host.flush();
-    scope.postMessage({ failures, drawError, flushed, pictures });
+    const answered = new Promise<void>((resolve) => (readDone = resolve));
+    host.handle({ type: "surface", op: "read", surface: 1, request: 7 });
+    await answered;
+    scope.postMessage({ failures, drawError, flushed, pictures, read });
   })();
 };

@@ -269,6 +269,16 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     }
   };
 
+  // Frames painted and frames that changed, logged once a second when the
+  // session traces (yore.gecko.sessionDebug).
+  let paints = 0;
+  let changes = 0;
+  const rate = options.log
+    ? setInterval(() => {
+        if (paints) log(`frames: ${paints} painted, ${changes} changed in the last second`);
+        paints = changes = 0;
+      }, 1000)
+    : null;
   const listeners = new Map<string, Set<(event: object) => void>>();
   let surface = null;
   let lastPrint = 0;
@@ -283,6 +293,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       if (!context) throw new Error("Gecko: the canvas has no 2D context");
       const putImageData = context.putImageData.bind(context);
       context.putImageData = (image, x, y) => {
+        paints++;
         const print = fingerprint(image.data);
         if (print === lastPrint) {
           still++;
@@ -290,6 +301,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         }
         lastPrint = print;
         still = 0;
+        changes++;
         putImageData(image, x, y);
         committed = true;
         options.onCommit();
@@ -429,6 +441,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     },
     stop() {
       stopped = true;
+      if (rate) clearInterval(rate);
       if (timer) clearTimeout(timer);
       timer = null;
       handles.clear();

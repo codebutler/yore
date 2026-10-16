@@ -151,7 +151,7 @@ async function boot(message: GeckoBoot): Promise<void> {
       readText: () => call<string>("clipboard-read", []),
       writeText: (text) => call<void>("clipboard-write", [text]),
     },
-    log,
+    log: message.debug ? log : undefined,
   });
   const { element: canvas, surface } = host.canvas(message.canvas);
   const publish = workerFramePublisher(message, "canvas", surface);

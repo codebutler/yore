@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-16T18:45:00Z</updated>
+  <updated>2026-10-16T21:08:58Z</updated>
+  <entry>
+    <title>Ten Percent Brighter and Half a Pixel Off</title>
+    <id>2026-10-16-ten-percent-brighter</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-16-ten-percent-brighter.md"/>
+    <published>2026-10-16T21:08:58Z</published>
+    <updated>2026-10-16T21:08:58Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="icons"/>
+    <category term="text"/>
+    <category term="parity"/>
+    <category term="debugging"/>
+    <summary>The Skia renderer&#39;s icons and text looked slightly wrong next to the DOM&#39;s, and nobody could say how. Measuring pixels found two separate causes: an inherited text colour that dropped the document&#39;s 90% alpha, and icon artwork snapped to CSS pixels when it should have been snapped to device pixels.</summary>
+    <link rel="related" href="be179787-7808-472a-838b-1f53f1aa964c" title="Session"/>
+    <content type="text/markdown" src="2026-10-16-ten-percent-brighter.md"/>
+  </entry>
   <entry>
     <title>The Probe That Talked to an Engine That Wasn&#39;t There</title>
     <id>2026-10-16-promoting-gecko-past-a-page</id>

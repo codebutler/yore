@@ -1,0 +1,23 @@
+docs/gecko/README.md
+  s_9d9b90514e62b5::t_fcda0113f72fb2 90-104
+docs/gecko/candidate-4b7af3b-live-fresh.json
+  s_9d9b90514e62b5::t_8ee12a3d9f1286 1-30
+docs/gecko/candidate-4b7af3b-live-upgrade.json
+  s_9d9b90514e62b5::t_22587c508dddef 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "286624671d02f8b720bbc6f91e67fd36b1ed68e3",
+  "prompts": {},
+  "sessions": {
+    "s_9d9b90514e62b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "028e451c-cded-469d-9c17-c16f56d0b363",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

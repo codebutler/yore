@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-15T15:38:34Z</updated>
+  <updated>2026-10-16T01:03:00Z</updated>
+  <entry>
+    <title>Five Engines Leave the Page</title>
+    <id>2026-10-16-five-engines-leave-the-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-16-five-engines-leave-the-page.md"/>
+    <published>2026-10-16T01:03:00Z</published>
+    <updated>2026-10-16T01:03:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="engines"/>
+    <category term="workers"/>
+    <category term="webgl"/>
+    <category term="wasm"/>
+    <category term="native"/>
+    <summary>DOOM, ClassiCube, Tux Racer, Retro and Flash were written for a web page: a &lt;canvas&gt; in the DOM, document listeners, an AudioContext, IndexedDB. The Skia renderer has none of that, and the native desktop has no page at all. This session moved all five into workers that receive a transferred canvas and a small, honest imitation of the page each one actually touches. It also found a C bool/int ABI crash, a missing property that silenced Howler, fonts freed out from under a canvas, and a 160×120 picture stretched over a window.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1791" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_6e9e8447-90fc-400e-b8d8-b8da5debcddb" title="Session"/>
+    <content type="text/markdown" src="2026-10-16-five-engines-leave-the-page.md"/>
+  </entry>
   <entry>
     <title>AIM through the gateway</title>
     <id>2026-10-15-aim-through-the-gateway</id>

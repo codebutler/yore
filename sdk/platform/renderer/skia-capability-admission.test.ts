@@ -19,7 +19,6 @@ const unsupportedKinds = [
   "code-editor",
   "media-player",
   "web-view",
-  "engine-surface",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
@@ -51,13 +50,19 @@ test("Skia domain admission is a pure deterministic snapshot check", () => {
 
 test("every bounded unsupported domain kind has a closed disposition", () => {
   for (const kind of unsupportedKinds) {
-    // An engine surface needs the capability only while it carries engine
-    // state; one with none composes its engine on a Canvas (admitted).
-    const node = kind === "engine-surface" ? new EngineSurface("gecko") : new WidgetNode(kind);
+    const node = new WidgetNode(kind);
     const result = admitSkiaSnapshots([node.snapshot()], "initial-snapshot");
     expect(result.type).toBe("rejected");
     if (result.type === "rejected") expect(result.issue.widget).toEqual({ id: node.id, kind });
   }
+});
+
+test("Skia admits an engine surface: its engine draws on an ordinary Canvas", () => {
+  const surface = new EngineSurface("gecko");
+  expect(admitSkiaSnapshots([surface.snapshot()], "initial-snapshot").type).toBe(
+    "admitted-for-current-checks",
+  );
+  surface.dispose();
 });
 
 test("Skia admits unclaimed, blit and fixed drawing canvases", () => {

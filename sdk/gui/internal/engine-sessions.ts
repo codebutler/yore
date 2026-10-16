@@ -1,8 +1,8 @@
 // Engines that run on an ordinary Canvas. The composition root registers a
 // session factory per engine identity; an EngineSurface of that identity then
 // composes a Canvas and starts the session in it, so the engine draws on every
-// renderer and host through the shared worker-canvas path. Identities with no
-// session still use the renderer's engine-surface capability.
+// renderer and host through the shared worker-canvas path. An identity with no
+// session cannot load: the surface reports it.
 import type { EngineSurfaceLoad } from "../../platform/renderer/engine-surface-contract.ts";
 import type {
   EngineSurfaceLocation,

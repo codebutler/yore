@@ -68,7 +68,6 @@ import type {
   CodeEditorAction,
   ContentState,
   ControlState,
-  EngineSurfaceAction,
   Insets,
   InteractionState,
   LayoutState,
@@ -114,7 +113,6 @@ import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
 import { wireIframeNav } from "./web-view-navigation.ts";
-import { EngineSurface } from "./engine-surface.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
@@ -203,7 +201,6 @@ interface Attachment {
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
-  engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
@@ -2225,9 +2222,6 @@ function applyContent(
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   } else if (attachment.codeEditor) attachment.codeEditor.refresh();
-  if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
-    attachment.engineSurface.update(changes.engineSurface);
-  }
   if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
     attachment.vectorCanvasSurface.update(changes.vectorCanvas);
   }
@@ -2735,7 +2729,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     richText: null,
     richTextProfile: null,
     codeEditor: null,
-    engineSurface: null,
     terminalSurface: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
@@ -2894,45 +2887,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         }),
     });
     attachment.vectorCanvasSurface = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  // An engine surface without state composes its engine on a Canvas child
-  // (sdk/gui/internal/engine-sessions.ts) and needs no capability here.
-  if (snapshot.kind === "engine-surface" && snapshot.state.content.engineSurface) {
-    const state = snapshot.state.content.engineSurface;
-    const surface = new EngineSurface(attachment.element, attachment.id, state, {
-      onOverlay: (message) =>
-        tree.events({ type: "engine-surface-overlay", id: attachment.id, message }),
-      onStatus: (message) => {
-        tree.events({
-          type: "engine-surface-status",
-          id: attachment.id,
-          message,
-        });
-      },
-      onLocation: (location, change) => {
-        tree.events({
-          type: "engine-surface-location",
-          id: attachment.id,
-          location,
-          change,
-        });
-      },
-      onTitle: (title) => {
-        tree.events({ type: "engine-surface-title", id: attachment.id, title });
-      },
-      onNewWindow: (url) => {
-        tree.events({
-          type: "engine-surface-new-window",
-          id: attachment.id,
-          url,
-        });
-      },
-      onBusy: (engine, holder) => {
-        tree.events({ type: "engine-surface-busy", id: attachment.id, engine, holder });
-      },
-    });
-    attachment.engineSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "terminal-surface") {
@@ -3395,12 +3349,6 @@ function codeEditorCommand(attachment: Attachment, action: CodeEditorAction) {
   const surface = attachment.codeEditor;
   if (!surface) throw new Error("code-editor command requires a code-editor capability");
   return surface.command(action);
-}
-
-function engineSurfaceCommand(attachment: Attachment, action: EngineSurfaceAction): void {
-  const surface = attachment.engineSurface;
-  if (!surface) throw new Error("engine-surface command requires an engine-surface capability");
-  surface.command(action);
 }
 
 function terminalSurfaceCommand(
@@ -5686,9 +5634,6 @@ export class DomWidgetRenderer
         element.contentWindow?.postMessage(command.message, location.origin, [...command.transfer]);
         return { type: "none" };
       }
-      case "engine-surface":
-        engineSurfaceCommand(current, command.action);
-        return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
       case "vector-canvas":

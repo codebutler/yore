@@ -32,12 +32,6 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "./code-editor-contract.ts";
-import type {
-  EngineSurfaceAction,
-  EngineSurfaceLocation,
-  EngineSurfaceLocationChange,
-  EngineSurfaceState,
-} from "./engine-surface-contract.ts";
 import type { MediaPlayerAction } from "./media-player-contract.ts";
 import type { CameraFrame, CameraSourceAction, DrawableFrame } from "./camera-source-contract.ts";
 import type {
@@ -96,12 +90,10 @@ import type {
   WindowFrameEvent,
 } from "./window-frame-contract.ts";
 export type {
-  EngineSurfaceAction,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
-  EngineSurfaceState,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 export type {
@@ -1083,7 +1075,6 @@ export interface ContentState {
    *  sets it before the window shows): the renderer loads it on attach. */
   readonly richTextHtml?: string;
   readonly codeEditor?: CodeEditorState;
-  readonly engineSurface?: EngineSurfaceState;
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
   readonly canvasSurface?: CanvasSurfaceState;
@@ -1326,12 +1317,6 @@ export interface InteractionState {
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
-  readonly engineSurfaceOverlay?: boolean;
-  readonly engineSurfaceStatus?: boolean;
-  readonly engineSurfaceLocation?: boolean;
-  readonly engineSurfaceTitle?: boolean;
-  readonly engineSurfaceNewWindow?: boolean;
-  readonly engineSurfaceBusy?: boolean;
   readonly terminalData?: boolean;
   readonly terminalResize?: boolean;
   readonly terminalReady?: boolean;
@@ -1520,11 +1505,6 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly message: WebViewMessage;
       readonly transfer: readonly ArrayBuffer[];
-    }
-  | {
-      readonly type: "engine-surface";
-      readonly id: WidgetId;
-      readonly action: EngineSurfaceAction;
     }
   | {
       readonly type: "terminal-surface";
@@ -1889,40 +1869,6 @@ export type WidgetEvent =
       readonly type: "web-view-message";
       readonly id: WidgetId;
       readonly message: WebViewMessage;
-    }
-  | {
-      readonly type: "engine-surface-overlay";
-      readonly id: WidgetId;
-      readonly message: string | null;
-    }
-  | {
-      readonly type: "engine-surface-status";
-      readonly id: WidgetId;
-      readonly message: string;
-    }
-  | {
-      readonly type: "engine-surface-location";
-      readonly id: WidgetId;
-      readonly location: EngineSurfaceLocation;
-      readonly change: EngineSurfaceLocationChange;
-    }
-  | {
-      readonly type: "engine-surface-title";
-      readonly id: WidgetId;
-      readonly title: string;
-    }
-  | {
-      readonly type: "engine-surface-new-window";
-      readonly id: WidgetId;
-      readonly url: string;
-    }
-  | {
-      /** The engine could not start: another engine holds the emscripten
-       *  slot. `engine` and `holder` are display names. */
-      readonly type: "engine-surface-busy";
-      readonly id: WidgetId;
-      readonly engine: string;
-      readonly holder: string;
     }
   | {
       readonly type: "terminal-data";

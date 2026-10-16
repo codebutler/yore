@@ -31,9 +31,8 @@ record TerminalSurfaceOptions {
 }
 
 // A registered game or browser engine running in a box. Choose its identity
-// with `engine`, then `load` an address. The desktop supplies factories and
-// services; the renderer owns native canvas lifetime. Exclusive engines
-// report `onBusy` when another engine holds their shared runtime slot.
+// with `engine`, then `load` an address. The desktop supplies each engine and
+// its services; the engine draws on an ordinary Canvas inside the box.
 class EngineSurface is Widget {
   // A surface for a registered engine; an unselected surface cannot load.
   construct new()
@@ -95,8 +94,8 @@ class EngineSurface is Widget {
   // …").
   onStatus(fn as Fn(EngineSurfaceStatusEvent))
 
-  // The engine could not start: another engine is running (the user is told
-  // to quit it).
+  // The engine could not start: another engine is running. Today's engines
+  // each run in a worker of their own, so none reports it.
   onBusy(fn as Fn(EngineSurfaceBusySample))
 
   // The page's location changed (Gecko).

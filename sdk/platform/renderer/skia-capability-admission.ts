@@ -6,8 +6,7 @@ export type SkiaUnsupportedDomainKind =
   | "rich-text-editor"
   | "code-editor"
   | "media-player"
-  | "web-view"
-  | "engine-surface";
+  | "web-view";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
@@ -16,7 +15,6 @@ export type SkiaRequiredCapability =
   | "media-player-surface"
   | "camera-surface"
   | "web-content-surface"
-  | "engine-surface"
   | "terminal-surface";
 
 export type SkiaCapabilityOwner =
@@ -26,7 +24,6 @@ export type SkiaCapabilityOwner =
   | "native-runtime:media"
   | "native-runtime:camera"
   | "native-runtime:web-content"
-  | "native-runtime:engine"
   | "native-runtime:terminal";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
@@ -66,7 +63,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "code-editor": { required: "code-editor-surface", owner: "native-editor:code" },
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
-  "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(
@@ -131,14 +127,8 @@ export function admitSkiaSnapshots(
       (snapshot.kind === "rich-text-editor" &&
         (snapshot.state.content.richTextProfile === "word-processor" ||
           snapshot.state.content.richTextProfile === "text-box"));
-    // An engine surface with no engine state composes its engine on a Canvas
-    // child; only the renderer-capability form needs engine-surface support.
-    const composedEngine =
-      snapshot.kind === "engine-surface" && !snapshot.state.content.engineSurface;
     const requirement =
-      snapshot.kind === "canvas" || supportedEditor || composedEngine
-        ? null
-        : unsupportedRequirement(snapshot.kind);
+      snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement) {
       const { required, owner } =
         requirement.kind === "media-player" && snapshot.state.content.cameraSource === true

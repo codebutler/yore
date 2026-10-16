@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Image } from "../../gui/internal/widgets/image.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
@@ -32,6 +33,55 @@ const environment: SceneLayoutEnvironment = {
     height: Number(style.size),
   }),
 };
+
+test("a paint transform can be added and cleared across layout flushes", () => {
+  const root = new Box().w(100).h(50);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform).toEqual([1, 0, 0, 1, 0, 0]);
+    scene.apply([{ type: "paint", id: root.id, changes: { transform: { scaleX: 2 } } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform.map((value) => value + 0)).toEqual([2, 0, 0, 2, -50, -25]);
+    scene.apply([{ type: "paint", id: root.id, changes: { transform: undefined } }]);
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).transform).toEqual([1, 0, 0, 1, 0, 0]);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("inline children of a plain block share a line", () => {
+  const avatar = new Image().w(16).h(16).inlineFlex();
+  const name = new Text("Pat:").style("inline");
+  const messageText = new Text("Hello").style("inline");
+  const message = new Text().style("inline").child(messageText);
+  const time = new Text("10:30").style("inline");
+  const row = new Box().w(300).children([avatar, name, message, time]);
+  const following = new Text("Next line");
+  const root = new Box().flexCol().children([row, following]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const avatarRect = layout.get(avatar.id).rect;
+    const nameRect = layout.get(name.id).rect;
+    const messageRect = layout.get(messageText.id).rect;
+    const timeRect = layout.get(time.id).rect;
+    expect(nameRect.left).toBeGreaterThan(avatarRect.left);
+    expect(messageRect.left).toBeGreaterThan(nameRect.left);
+    expect(timeRect.left).toBeGreaterThan(messageRect.left);
+    expect([nameRect.top, messageRect.top, timeRect.top]).toEqual([
+      nameRect.top,
+      nameRect.top,
+      nameRect.top,
+    ]);
+    expect(layout.get(following.id).rect.top).toBeGreaterThan(nameRect.top);
+  } finally {
+    layout.dispose();
+  }
+});
 
 test("leaf flex text realizes anonymous-item alignment from final available geometry", () => {
   const centeredRow = new Box().flexRow().items("center").w(100).h(30).text("four");

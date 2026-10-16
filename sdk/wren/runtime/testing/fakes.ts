@@ -39,6 +39,8 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
+import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
+import { fakePubkey } from "../test-delivery.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -170,6 +172,47 @@ export interface FakeTimerFiring {
   readonly stop?: RunPause | null;
 }
 
+/** What a program host gives the fakes' terminal while its Main.run() is
+ *  attached to it (a terminal project under the test runner). */
+export interface FakeTerminalHost {
+  /** Answer the program's waiting Terminal.readLine with `line` (null: the
+   *  end of input), then resolve once it next waits for input or has ended.
+   *  Rejects when the program is not waiting. */
+  input(line: string | null): Promise<void>;
+  /** The program is parked in Terminal.readLine. */
+  waiting(): boolean;
+  /** Its Main.run() has returned or failed (or the program was ended). */
+  ended(): boolean;
+  /** 0 when Main.run() returned, 1 when it failed; null while it runs. */
+  exitCode(): number | null;
+  /** The program's error when it failed (exit code 1), else null. */
+  error(): string | null;
+}
+
+/** The terminal a terminal program's test attaches it to: what `Fake.terminal`
+ *  reads and arranges, and what the program host writes and attaches. */
+export interface FakeTerminalApi {
+  args(): readonly string[];
+  /** The command-line arguments the next program reads (Terminal.args);
+   *  refused while a program is attached and running. */
+  setArgs(args: readonly string[]): void;
+  /** Everything the program wrote (Terminal.write and System.print), in order. */
+  output(): string;
+  /** Type one line into the waiting program; resolves once it next waits or has ended. */
+  type(line: string): Promise<void>;
+  /** End the input (readLine answers null from now on); resolves once the
+   *  program reads again (a null) or has ended. */
+  close(): Promise<void>;
+  waiting(): boolean;
+  ended(): boolean;
+  exitCode(): number | null;
+  error(): string | null;
+  /** A program host's Main.run() is attached from now on: the output starts empty. */
+  attach(host: FakeTerminalHost): void;
+  /** The attached program wrote `text`. */
+  write(text: string): void;
+}
+
 export interface FakeTimerTable {
   make(
     kind: FakeTimer["kind"],
@@ -235,9 +278,18 @@ export interface Fakes extends FakeSet {
   readonly audio: { played(): readonly Record<string, unknown>[]; now: number };
   readonly printer: { pages(): readonly PrintedDocument[] };
   readonly timers: FakeTimerTable;
+  readonly terminal: FakeTerminalApi;
   /** The networked services' fakes the bindings run on: the caller's when
    *  given (FakeOptions), else made here. */
   readonly hubs: FakeHubs;
+  /** What `FakeNet.*` drives: other peers, chat users and session members
+   *  on the hubs above, each action settled like `mail.receive`. */
+  readonly net: NetFakeSet;
+  /** Deliver what the room, chat and session hubs have set off (a program
+   *  host does after each settle): true when something was. */
+  drainNetwork(): Promise<boolean>;
+  /** How many deliveries the room, chat and session hubs ever queued. */
+  networkDeliveries(): number;
   /** Fresh state, same bindings (between tests). The network, mail, Nostr,
    *  chat, session, shelf and sharing fakes made here are emptied too; one
    *  the caller passed in is the caller's and is left alone. */
@@ -245,6 +297,18 @@ export interface Fakes extends FakeSet {
 }
 
 const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
+
+/** How many rounds of network delivery a settle waits for before it gives
+ *  up: a program that keeps talking to itself through a hub never settles. */
+export const SETTLE_ROUNDS = 16;
+
+/** A settle that gave up after SETTLE_ROUNDS rounds; the caller names itself. */
+export class NotSettledError extends Error {}
+
+/** The error a settle that never quietened throws. */
+export function notSettled(): NotSettledError {
+  return new NotSettledError(`did not settle: still delivering after ${SETTLE_ROUNDS} rounds`);
+}
 
 /** Build the fakes. Every state object is created once and emptied in place
  *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
@@ -268,6 +332,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const sessions = own(opts.sessions, createTestSessionHub);
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
+  /** Deliver everything the room, chat and session hubs have set off: true
+   *  when something was. */
+  const drainNetwork = async () =>
+    (await Promise.all([network.drain(), chat.drain(), sessions.drain()])).some(Boolean);
+  const networkDeliveries = () => network.deliveries() + chat.deliveries() + sessions.deliveries();
+  /** Which test the handles FakeNet hands out belong to (reset moves it on). */
+  let generation = 0;
 
   // ── Clock and timers ─────────────────────────────────────────────────────
   let nowMs = startInstant();
@@ -348,7 +419,14 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
    *  does when its code failed. */
   const settle = async (what: string) => {
     for (const host of timerHosts.slice()) {
-      const { result, error } = await host.settled();
+      let firing: FakeTimerFiring;
+      try {
+        firing = await host.settled();
+      } catch (e) {
+        if (e instanceof NotSettledError) throw new Error(`${what} ${e.message}`);
+        throw e;
+      }
+      const { result, error } = firing;
       if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
     }
   };
@@ -635,10 +713,144 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     }),
   ];
 
+  const programPeer = opts.network?.peer ?? "me";
+  /** After a driver set something off: deliver it on every hub, let every
+   *  attached program handle it (which drains the hubs too), and again
+   *  until nothing is left to deliver. */
+  const quiesce = async (what: string) => {
+    // A program host's settle drains the hubs itself (marking its errors
+    // first, so a handler's failure is reported); with none attached, the
+    // drain below delivers.
+    for (let round = 0; round < SETTLE_ROUNDS; round++) {
+      await settle(what);
+      if (!(await drainNetwork())) return;
+    }
+    throw new Error(`${what} ${notSettled().message}`);
+  };
+  /** Someone a test brings in by name. */
+  const person = (screenName: string) => ({ pubkey: fakePubkey(screenName), screenName });
+  /** Throws when a handle made in an earlier test is used: its room is gone. */
+  const alive = (born: number, what: string) => {
+    if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
+  };
+  const net: NetFakeSet = {
+    rooms: {
+      async join(name, peer, app) {
+        const born = generation;
+        const label = `FakeRoomPeer "${peer}"`;
+        const visitor = network.visit(peer, name, app);
+        const act = async (what: string, fn: () => void) => {
+          alive(born, label);
+          fn();
+          await quiesce(what);
+        };
+        await act("FakeNet.rooms.join", () => {});
+        return {
+          peerId: visitor.peerId,
+          get joined() {
+            return born === generation && visitor.joined;
+          },
+          peers: () => {
+            alive(born, label);
+            return visitor.peers();
+          },
+          send: (channel, data, to) =>
+            act("FakeRoomPeer.send", () => visitor.send(channel, data, to)),
+          leave: () => act("FakeRoomPeer.leave", () => visitor.leave()),
+        };
+      },
+      sent: () =>
+        network.sent
+          .filter(([, , from]) => from === programPeer)
+          .map(([room, channel, from, to, data]) => ({ room, channel, from, to, data })),
+    },
+    chat: {
+      async join(room, screenName) {
+        const born = generation;
+        const label = `FakeChatMember "${screenName}"`;
+        const visitor = chat.visit(room, person(screenName));
+        const act = async (what: string, fn: () => void) => {
+          alive(born, label);
+          fn();
+          await quiesce(what);
+        };
+        await act("FakeNet.chat.join", () => {});
+        return {
+          me: visitor.me,
+          get joined() {
+            return born === generation && visitor.joined;
+          },
+          send: (text, options) => act("FakeChatMember.send", () => visitor.send(text, options)),
+          setTopic: (text) => act("FakeChatMember.setTopic", () => visitor.setTopic(text)),
+          leave: () => act("FakeChatMember.leave", () => visitor.leave()),
+        };
+      },
+      lines: (room) => chat.lines(room).map((l) => ({ ...l, fromSelf: l.from === card.pubkey })),
+      members: (room) => chat.members(room),
+      topic: (room) => chat.topic(room),
+    },
+    sessions: {
+      async join(invite, screenName) {
+        const session = sessions.sessions(person(screenName)).join(invite);
+        await quiesce("FakeNet.sessions.join");
+        return session;
+      },
+      host: (screenName, options) => sessions.sessions(person(screenName)).host(options),
+      invites: () => sessions.hostedBy(card.pubkey),
+      sync: () => quiesce("FakeNet.sessions.sync"),
+    },
+  };
+
+  // ── Terminal ─────────────────────────────────────────────────────────────
+  let terminalArgs: readonly string[] = [];
+  let terminalOutput = "";
+  let terminalHost: FakeTerminalHost | null = null;
+  /** Hand `line` to the attached program, refusing what a terminal could not do. */
+  const terminalInput = async (what: string, line: string | null): Promise<void> => {
+    const host = terminalHost;
+    if (!host)
+      throw new Error(`${what}: the program has not started; call TestRun.terminal() first.`);
+    if (host.ended()) throw new Error(`${what}: the program has ended.`);
+    if (!host.waiting()) throw new Error(`${what}: the program is not waiting for input.`);
+    await host.input(line);
+  };
+  const terminal: FakeTerminalApi = {
+    args: () => terminalArgs,
+    setArgs(list) {
+      if (terminalHost && !terminalHost.ended())
+        throw new Error(
+          "Fake.terminal.setArgs: the program has already started; set its arguments before TestRun.terminal().",
+        );
+      terminalArgs = [...list];
+    },
+    output: () => terminalOutput,
+    type(line) {
+      if (/[\r\n]/.test(line))
+        return Promise.reject(
+          new Error("Fake.terminal.type: type one line at a time; a line has no line break."),
+        );
+      return terminalInput("Fake.terminal.type", line);
+    },
+    close: () => terminalInput("Fake.terminal.close", null),
+    waiting: () => terminalHost?.waiting() ?? false,
+    ended: () => terminalHost?.ended() ?? false,
+    exitCode: () => terminalHost?.exitCode() ?? null,
+    error: () => terminalHost?.error() ?? null,
+    attach(host) {
+      terminalHost = host;
+      terminalOutput = "";
+    },
+    write(text) {
+      terminalOutput += text;
+    },
+  };
+
   let randomSeed = DEFAULT_RANDOM_SEED;
 
-  return {
+  const fakes: Fakes = {
     bindings,
+    terminal,
+    net,
     files: filesApi,
     dialogs,
     http,
@@ -654,6 +866,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
     timers,
     hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
+    drainNetwork,
+    networkDeliveries,
     mail: {
       async receive(letter) {
         // A script's record carries null for a field it left out.
@@ -714,7 +928,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       tones.length = 0;
       audio.now = 0;
       printed.length = 0;
+      terminalArgs = [];
+      terminalOutput = "";
+      terminalHost = null;
       for (const hub of owned) hub.reset();
+      generation += 1;
     },
   };
+  provideNetFakes(fakes, net);
+  return fakes;
 }

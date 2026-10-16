@@ -1,1 +1,2 @@
 *.patch whitespace=-space-before-tab
+vendor/wine-demos/aim/** -text -whitespace

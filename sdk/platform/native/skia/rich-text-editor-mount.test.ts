@@ -194,6 +194,36 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
 
     // The renderer-neutral tree and standalone HTML come from the admitted document.
     const tree = await editor.checkpointTree();
+    const equivalentHistory = editor.history();
+    expect(await editor.receiveTree(tree)).toBe(source);
+    expect(editor.history()).toEqual(equivalentHistory);
+    const first = tree.childNodes[0];
+    const firstText = first.childNodes[0];
+    const split = {
+      ...tree,
+      childNodes: [
+        {
+          ...first,
+          childNodes: [
+            { ...firstText, data: "He" },
+            { ...firstText, data: "llo " },
+            ...first.childNodes.slice(1),
+          ],
+        },
+        ...tree.childNodes.slice(1),
+      ],
+    };
+    const selectionBeforeRevision = editor.selection();
+    expect(await editor.receiveTree(split, { adoptEquivalentStructure: true })).toBe(source);
+    expect(await editor.checkpointTree()).toEqual(split);
+    expect(editor.selection()).toEqual(selectionBeforeRevision);
+    expect(editor.history()?.undo).toEqual([]);
+    expect(editor.history()?.redo).toEqual([]);
+    editor.format("italic");
+    expect(await editor.checkpointHtml()).toContain("<i>He</i><i>llo</i>");
+    expect(await editor.receiveTree(tree)).toBe(source);
+    expect(editor.history()?.undo).toEqual([]);
+    expect(editor.history()?.redo).toEqual([]);
     const document = await editor.checkpointDocument();
     expect(document.html).toBe(source);
     expect(document.tree).toEqual(tree);

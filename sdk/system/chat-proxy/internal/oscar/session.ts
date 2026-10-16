@@ -47,6 +47,7 @@ import {
   concatBytes,
 } from "./tlv.ts";
 import { mintCookie, takeCookie } from "./auth-store.ts";
+import { decodeOutgoingImText, encodeIncomingIm } from "./icbm.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 
 const enc = new TextEncoder();
@@ -104,6 +105,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
     payload: Uint8Array = new Uint8Array(0),
     reqId = 0,
   ) => {
+    dbg("→ SNAC", family.toString(16), subtype.toString(16), "len", payload.length, "req", reqId);
     sendFlap(FLAP_CH_SNAC, encodeSnac(family, subtype, 0, reqId, payload));
   };
 
@@ -133,21 +135,9 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       refreshNicks();
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = aimNick(entry?.screenName || fromScreen);
-      // SNAC 04,07 channel-msg-to-client
-      const nameBytes = enc.encode(from);
-      const msgBytes = enc.encode(text);
-      const body = concatBytes(
-        u16be(0), // channel
-        Uint8Array.of(nameBytes.length),
-        nameBytes,
-        u16be(0), // warning level
-        u16be(1), // tlv count
-        encodeTlv(
-          0x0002,
-          concatBytes(u16be(0x0001), u16be(msgBytes.length + 4), u16be(0), u16be(0), msgBytes),
-        ),
-      );
-      sendSnac(FG_ICBM, 0x0007, body);
+      // SNAC 04,07 channel-msg-to-client.
+      const cookie = crypto.getRandomValues(new Uint8Array(8));
+      sendSnac(FG_ICBM, 0x0007, encodeIncomingIm(from, text, cookie));
       dbg("→ IM from", from, text.slice(0, 40));
     },
     onChat(slug: string, fromPubkey: string, fromScreen: string, text: string) {
@@ -258,9 +248,6 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
     }
     sendSnac(FG_OSERVICE, 0x0003, famPayload);
 
-    // Rate info stub (01,07)
-    sendSnac(FG_OSERVICE, 0x0007, u16be(0));
-
     // Own info (01,0f)
     const selfName = enc.encode(aimNick(name));
     sendSnac(
@@ -307,12 +294,32 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       return;
     }
     if (family === FG_OSERVICE && subtype === 0x0006) {
-      // Rate ack
+      // One generous rate class. The client needs this reply before it sends
+      // CLIENT_ONLINE; an empty class list leaves AIM waiting at sign-on.
+      sendSnac(
+        FG_OSERVICE,
+        0x0007,
+        concatBytes(
+          u16be(1), // class count
+          u16be(1), // class ID
+          u32be(80), // window
+          u32be(2500), // clear
+          u32be(2000), // alert
+          u32be(1500), // limit
+          u32be(800), // disconnect
+          u32be(6000), // current
+          u32be(6000), // max
+          u32be(0), // last time
+          Uint8Array.of(0), // state
+          u16be(1), // member group ID
+          u16be(0), // no restricted SNACs
+        ),
+        reqId,
+      );
       return;
     }
     if (family === FG_OSERVICE && subtype === 0x0008) {
-      // Rate params request
-      sendSnac(FG_OSERVICE, 0x0007, u16be(0), reqId);
+      // Rate change subscription
       return;
     }
     if (family === FG_OSERVICE && subtype === 0x000e) {
@@ -328,14 +335,23 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
     }
     if (family === FG_OSERVICE && subtype === 0x0002) {
       // Client ready
-      sendSnac(FG_OSERVICE, 0x0003, new Uint8Array(0), reqId);
       pushBuddyArrivals();
       return;
     }
 
     // ── Locate ──
     if (family === FG_LOCATE && subtype === 0x0002) {
-      sendSnac(FG_LOCATE, 0x0003, encodeTlvs([{ type: 0x0001, value: u16be(0x03ff) }]), reqId);
+      sendSnac(
+        FG_LOCATE,
+        0x0003,
+        encodeTlvs(
+          [1, 2, 3, 4, 5].map((type) => ({
+            type,
+            value: u16be(1000),
+          })),
+        ),
+        reqId,
+      );
       return;
     }
     if (family === FG_LOCATE && subtype === 0x0004) {
@@ -352,7 +368,17 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
     // ── Buddy ──
     if (family === FG_BUDDY && subtype === 0x0002) {
-      sendSnac(FG_BUDDY, 0x0003, u16be(200), reqId);
+      sendSnac(
+        FG_BUDDY,
+        0x0003,
+        encodeTlvs(
+          [1, 2, 3, 4].map((type) => ({
+            type,
+            value: u16be(100),
+          })),
+        ),
+        reqId,
+      );
       return;
     }
     if (family === FG_BUDDY && subtype === 0x0004) {
@@ -362,21 +388,11 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
     // ── ICBM ──
     if (family === FG_ICBM && subtype === 0x0004) {
-      // Set ICBM params
+      // Request ICBM parameters.
       sendSnac(
         FG_ICBM,
         0x0005,
-        payload.length
-          ? payload
-          : concatBytes(
-              u16be(0),
-              u16be(3),
-              u16be(0x1f),
-              u16be(0x03eb),
-              u16be(0x03eb),
-              u16be(0),
-              u16be(0),
-            ),
+        concatBytes(u16be(20), u32be(0x1f), u16be(8000), u16be(999), u16be(999), u32be(0)),
         reqId,
       );
       return;
@@ -385,15 +401,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       sendSnac(
         FG_ICBM,
         0x0005,
-        concatBytes(
-          u16be(0),
-          u16be(3),
-          u16be(0x1f),
-          u16be(0x03eb),
-          u16be(0x03eb),
-          u16be(0),
-          u16be(0),
-        ),
+        concatBytes(u16be(20), u32be(0x1f), u16be(8000), u16be(999), u16be(999), u32be(0)),
         reqId,
       );
       return;
@@ -410,29 +418,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       const tlvs = decodeTlvs(payload.subarray(o));
       let text = "";
       const msgTlv = findTlv(tlvs, 0x0002) || findTlv(tlvs, 0x0005);
-      if (msgTlv && msgTlv.value.length >= 4) {
-        // simplified: strip IM fragment header if present
-        const v = msgTlv.value;
-        if (v.length > 4 && v[0] === 0 && v[1] === 1) {
-          // capability + lengths — find trailing text
-          text = dec.decode(v.subarray(Math.max(0, v.length - 200))).replace(/[^\x20-\x7e]/g, "");
-          // Better parse: look for charset blocks
-          let i = 2;
-          while (i + 4 <= v.length) {
-            const id = (v[i]! << 8) | v[i + 1]!;
-            const len = (v[i + 2]! << 8) | v[i + 3]!;
-            i += 4;
-            if (id === 0x0101 && i + len <= v.length) {
-              // charset(2)+subset(2)+text
-              text = dec.decode(v.subarray(i + 4, i + len));
-              break;
-            }
-            i += len;
-          }
-        } else {
-          text = dec.decode(v);
-        }
-      }
+      if (msgTlv) text = decodeOutgoingImText(msgTlv.value);
       text = text.trim();
       if (!text) return;
       refreshNicks();
@@ -454,13 +440,81 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
     // ── SSI / Feedbag ──
     if (family === FG_SSI && subtype === 0x0002) {
-      sendSnac(FG_SSI, 0x0003, concatBytes(u16be(200), u16be(200), u16be(200)), reqId);
+      const maxByClass = new Uint8Array(25 * 2);
+      for (const [id, max] of [
+        [0, 61],
+        [1, 61],
+        [2, 100],
+        [3, 100],
+        [4, 1],
+        [5, 1],
+        [6, 50],
+        [9, 3],
+        [13, 128],
+        [14, 255],
+        [15, 20],
+        [16, 200],
+        [17, 1],
+        [19, 1],
+        [20, 200],
+        [24, 4],
+      ])
+        maxByClass.set(u16be(max), id * 2);
+      sendSnac(
+        FG_SSI,
+        0x0003,
+        encodeTlvs([
+          { type: 0x0003, value: u16be(200) },
+          { type: 0x0004, value: maxByClass },
+          ...[0x0005, 0x0006, 0x0007, 0x0008, 0x0009, 0x000a, 0x000c, 0x000d].map((type) => ({
+            type,
+            value: u16be(200),
+          })),
+          { type: 0x000e, value: u16be(100) },
+        ]),
+        reqId,
+      );
       return;
     }
     if (family === FG_SSI && (subtype === 0x0004 || subtype === 0x0005)) {
-      // Empty buddy list
-      // format: u8 version, u16 item count, items…, u32 timestamp
-      sendSnac(FG_SSI, 0x0006, concatBytes(Uint8Array.of(0), u16be(0), u32be(0)), reqId);
+      const group = enc.encode("Buddies");
+      const rootData = encodeTlv(0x00c8, u16be(1));
+      const root = concatBytes(
+        u16be(0),
+        u16be(0),
+        u16be(0),
+        u16be(1),
+        u16be(rootData.length),
+        rootData,
+      );
+      const host = hostIdentity();
+      const hostName = host ? enc.encode(aimNick(host.screenName || "Buzz")) : null;
+      const groupData = hostName ? encodeTlv(0x00c8, u16be(1)) : new Uint8Array(0);
+      const buddies = concatBytes(
+        u16be(group.length),
+        group,
+        u16be(1),
+        u16be(0),
+        u16be(1),
+        u16be(groupData.length),
+        groupData,
+      );
+      const hostBuddy = hostName
+        ? concatBytes(u16be(hostName.length), hostName, u16be(1), u16be(1), u16be(0), u16be(0))
+        : null;
+      sendSnac(
+        FG_SSI,
+        0x0006,
+        concatBytes(
+          Uint8Array.of(0),
+          u16be(hostBuddy ? 3 : 2),
+          root,
+          buddies,
+          ...(hostBuddy ? [hostBuddy] : []),
+          u32be(1),
+        ),
+        reqId,
+      );
       return;
     }
     if (family === FG_SSI && subtype === 0x0007) {
@@ -472,7 +526,17 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
     // ── Privacy ──
     if (family === FG_PRIVACY && subtype === 0x0002) {
-      sendSnac(FG_PRIVACY, 0x0003, u16be(0), reqId);
+      sendSnac(
+        FG_PRIVACY,
+        0x0003,
+        encodeTlvs(
+          [1, 2, 3].map((type) => ({
+            type,
+            value: u16be(100),
+          })),
+        ),
+        reqId,
+      );
       return;
     }
 
@@ -543,10 +607,19 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
 
   // FLAP channel-1 legacy login (AIM 3/4 style)
   async function onFlapNew(payload: Uint8Array): Promise<void> {
-    if (payload.length === 4 && payload[3] === 1) {
-      // client hello echo — ignore
-      return;
+    // The channel-1 payload begins with the OSCAR protocol version. Clients
+    // may send it alone, or prepend it to the login/cookie TLVs.
+    if (
+      payload.length >= 4 &&
+      payload[0] === 0 &&
+      payload[1] === 0 &&
+      payload[2] === 0 &&
+      payload[3] === 1
+    ) {
+      payload = payload.subarray(4);
+      if (!payload.length) return;
     }
+    dbg("channel-1 TLVs", payload.length, Array.from(payload.subarray(0, 8)));
     const tlvs = decodeTlvs(payload);
     const cookieTlv = findTlv(tlvs, 0x0006);
     if (cookieTlv) {

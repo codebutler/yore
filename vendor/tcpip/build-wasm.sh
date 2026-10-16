@@ -10,7 +10,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 TCPIP_REPO="${TCPIP_REPO:-https://github.com/codebutler/tcpip.js.git}"
-TCPIP_REF="db03c2b13a0de4ddf87608f26748bc2bc0250489"
+TCPIP_REF="d34385040e0f8231b09c983ff019e00383d3af99"
 
 echo "[tcpip] cloning downstream fork @ $TCPIP_REF"
 git clone -q "$TCPIP_REPO" "$WORK/tcpip.js"
@@ -26,13 +26,18 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   LLD_PREFIX="$(brew --prefix lld)"
   WASI_PREFIX="$(brew --prefix wasi-libc)"
   SYSROOT="$WASI_PREFIX/share/wasi-sysroot"
+  WASI_TARGET=wasm32-wasi
+  if [[ -d "$SYSROOT/include/wasm32-wasip1" ]]; then
+    WASI_TARGET=wasm32-wasip1
+  fi
   echo "[tcpip] building with Homebrew llvm/lld/wasi-libc"
   make -C "$PKG" \
     CC="$LLVM_PREFIX/bin/clang" \
     AR="$LLVM_PREFIX/bin/llvm-ar" \
+    TARGET="$WASI_TARGET" \
     CFLAGS="-Oz -Wall -std=c11 --sysroot=$SYSROOT" \
     LDFLAGS="-Wl,--gc-sections,--strip-all,--export=malloc,--export=free,--allow-undefined -mexec-model=reactor --sysroot=$SYSROOT -fuse-ld=$LLD_PREFIX/bin/wasm-ld -nostdlib" \
-    LDLIBS="$SYSROOT/lib/wasm32-wasi/crt1-reactor.o $SYSROOT/lib/wasm32-wasi/libc.a"
+    LDLIBS="$SYSROOT/lib/$WASI_TARGET/crt1-reactor.o $SYSROOT/lib/$WASI_TARGET/libc.a"
 else
   echo "[tcpip] building with system clang/llvm-ar/wasi-libc"
   make -C "$PKG" \

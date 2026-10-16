@@ -14,6 +14,7 @@ import { FakePrinter } from "./FakePrinter.ts";
 import { FakeRandom } from "./FakeRandom.ts";
 import { FakeSharing } from "./FakeSharing.ts";
 import { FakeShelf } from "./FakeShelf.ts";
+import { FakeTerminal } from "./FakeTerminal.ts";
 
 export const Fake = defineValue("Fake", {
   module: "system/testing",
@@ -86,6 +87,14 @@ export const Fake = defineValue("Fake", {
       {
         readOnly: true,
         docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.sharing.computerName) //> Ada\'s Desk\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared]\n```',
+      },
+    ),
+    terminal: prop(
+      t.handle(FakeTerminal),
+      "The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nFake.terminal.setArgs(["--loud"])\nSystem.print(Fake.terminal.args) //> [--loud]\n```',
       },
     ),
     random: prop(

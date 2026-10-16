@@ -69,7 +69,7 @@ export async function probePageExportCheckpoint() {
   const { getAllInstanceWindows } = await import("../../sdk/system/windows/mount.ts");
   const { getWindowInstance } = await import("../../sdk/system/windows/internal/window-instance.ts");
   const { pageWindowInstanceKey } = await import("../../apps/page/driver.ts");
-  const { toMarkdown } = await import("../../apps/page/export.ts");
+  const { richTextToMarkdown } = await import("../../sdk/gui/rich-text-export.ts");
   const path = "/Home/Documents/Page export checkpoint verification";
   const record = await files.write(path, { type: "page", creator: "page", body: "<p><b>Captured</b></p>" });
   const app = await apps.loadAppModule("page");
@@ -80,7 +80,7 @@ export async function probePageExportCheckpoint() {
   const html = surface.checkpointStandaloneHtml(), tree = surface.checkpointTree();
   await surface.receiveHtml("<p>Later</p>");
   return { htmlCaptured: (await html).includes("<b>Captured</b>"),
-    markdownCaptured: toMarkdown(await tree) === "**Captured**\n",
+    markdownCaptured: richTextToMarkdown(await tree) === "**Captured**\n",
     laterEditRetained: surface.getHtml() === "<p>Later</p>" };
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
-import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
-import { toMarkdown } from "./export.ts";
+import { parseRichHtml } from "../platform/renderer/rich-text-html.ts";
+import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
+import { richTextToMarkdown } from "./rich-text-export.ts";
 
 test("Markdown export walks the admitted shared tree, including links and images", () => {
   const { root } = parseRichHtml(
@@ -10,7 +10,7 @@ test("Markdown export walks the admitted shared tree, including links and images
       '<p><img src="img/clipart/star.svg" alt="Star"></p>',
     wordProcessorPolicy(() => false),
   );
-  const markdown = toMarkdown(root);
+  const markdown = richTextToMarkdown(root);
   expect(markdown).toContain("# Title");
   expect(markdown).toContain("A **bold** [link](https://example.com)");
   expect(markdown).toContain("- First\n- Second");
@@ -22,6 +22,6 @@ test("Markdown export keeps an inline SVG from the shared tree", () => {
     '<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1"></circle></svg></p>',
     wordProcessorPolicy(() => false),
   );
-  expect(toMarkdown(root)).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
-  expect(toMarkdown(root)).toContain('<circle cx="2" cy="2" r="1"');
+  expect(richTextToMarkdown(root)).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+  expect(richTextToMarkdown(root)).toContain('<circle cx="2" cy="2" r="1"');
 });

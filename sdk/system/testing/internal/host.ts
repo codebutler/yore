@@ -120,6 +120,19 @@ export interface FakeSet {
     shareFolder(path: string): Promise<void>;
     unshareFolder(path: string): Promise<void>;
   };
+  /** The terminal a terminal program reads and writes. `type` and `close`
+   *  resolve once the program next waits for input or has ended. */
+  readonly terminal: {
+    args(): readonly string[];
+    setArgs(args: readonly string[]): void;
+    output(): string;
+    type(line: string): Promise<void>;
+    close(): Promise<void>;
+    waiting(): boolean;
+    ended(): boolean;
+    exitCode(): number | null;
+    error(): string | null;
+  };
 }
 
 /** The test running now, as the runner sees it. */
@@ -128,6 +141,10 @@ export interface TestingContext {
   start(): Promise<FormDriver>;
   /** Boot the project with `form` as its startup form and drive it. */
   open(form: string): Promise<FormDriver>;
+  /** Boot a terminal project (once per test, until it has ended) with its
+   *  Main.run() attached to `fakes.terminal`; resolves once it waits for
+   *  input or has ended. */
+  terminal(): Promise<void>;
   readonly fakes: FakeSet;
   /** Compare `frame` (drawn at 1×, light theme) with the stored snapshot
    *  `name`: none is stored → it is written (`new`). A new or different

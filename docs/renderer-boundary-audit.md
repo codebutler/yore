@@ -288,9 +288,11 @@ lookup; `click-sequence.ts` holds the 500 ms / 4 px thresholds,
 Callers keep their own counting (an editor cycles 1-2-3; a press counts up per
 widget and pointer). The DOM document title's 400 ms double-click is the
 browser frame's own gesture and stays.
-**Still open:** a DOM `onWordDoubleClick` on text that is not `selectable()`
-reports nothing (the point lookup cannot see into the window's shadow root and
-there is no selection to fall back on); Skia reports the word.
+**Shadow-root lookup follow-up (2026-10-15):** DOM now passes the double-click
+event's composed shadow roots to `caretPositionFromPoint`, then uses the same
+`wordAround` helper. A nonselectable text fixture that previously returned no
+word now resolves it without a selection; older browsers retain the range and
+selection fallbacks. Omnia's article is selectable in its default state.
 
 ### B9. Glyph layout and badges
 DOM uses CSS custom properties and pseudo-elements
@@ -323,9 +325,13 @@ the Skia editor fulfils it with the host clipboard (`fulfilEditingClipboard`),
 so `keyDefault` holds no chord policy. The DOM code editor and the browser
 Skia host use the same recognizer to leave the chord to the browser's
 clipboard event. `#legacyKeyDefault` and its dead Space-up branch are deleted.
-**Still open (browser Skia host):** a chord queued behind a key still waiting
-on async layout (Shift+Arrow straight after typing) runs after the browser's
-`copy`/`cut` event has passed, so a cut copies but keeps the text.
+**Browser Skia follow-up (#1785):** a chord queued behind async navigation
+layout can reach the editor after the browser's `copy`/`cut` event. The host
+now starts a deferred `ClipboardItem` write inside that event; the editor
+supplies its selected text in input order and cuts only after the OS write
+succeeds for the same editing session, replacement, and revision. Tests cover
+the delayed cut, duplicate event, failed write, and stale replacement. Native
+hosts retain their synchronous clipboard path.
 
 ### B12. Title editing
 The shared editor is `gui/internal/window-frame/title-label.ts:22`; two DOM

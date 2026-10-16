@@ -16,6 +16,7 @@ import { createVM } from "../../index.ts";
 import type { TestVM, WrenErrorEvent } from "../../test-vm.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type {
+  InterpretOptions,
   WrenDebugPause,
   WrenDebugger,
   WrenWatchdog,
@@ -25,7 +26,14 @@ import type { RunPause } from "../runtime.ts";
 import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { wrenLiteral } from "../../bindings/dispatch.ts";
-import { createFakes, type Fakes, type FakeTimerHost, type PrintedDocument } from "./fakes.ts";
+import {
+  createFakes,
+  notSettled,
+  SETTLE_ROUNDS,
+  type Fakes,
+  type FakeTimerHost,
+  type PrintedDocument,
+} from "./fakes.ts";
 import type { TestRoomHub } from "../test-rooms.ts";
 import type { TestMailbox } from "../test-mail.ts";
 import type { TestChatHub } from "../test-chat.ts";
@@ -356,6 +364,11 @@ export interface ProgramDebugOptions {
    *  when the project compiles; ids the program has no file for (a test
    *  file's) are ignored. Later edits go through `ProgramDebug`. */
   breakpoints(): ReadonlyMap<string, readonly number[]>;
+  /** Asked as each of the program's runs starts (an event, a block, a
+   *  timer, its startup — not the project's compile): true starts it as
+   *  Step Into, so it stops at the first line of the program's own code it
+   *  reaches (Debug Test's Step Into on a driver call). */
+  stepInto?(): boolean;
   /** The debugger is in place, before any of the project's code runs:
    *  breakpoint edits from now on go through `debug`. */
   ready?(debug: ProgramDebug): void;
@@ -385,6 +398,16 @@ export interface ProgramHostOptions extends TestRunOptions {
   readonly watchdog?: WrenWatchdogOptions;
   /** Boot this form (by name) instead of the project's startup object. */
   readonly startup?: { readonly form: string };
+  /** Attach a `Main.run()` startup to the fakes' terminal (a terminal
+   *  project under the test runner): its args are the terminal's, what it
+   *  writes is the terminal's output, and `Terminal.readLine` waits for a
+   *  line the test types (`fakes.terminal.type`) instead of answering
+   *  `terminal.lines`. The start then resolves once the program waits for
+   *  input or has ended, and the program has ended when Main.run() has
+   *  (not before, though it shows no window). A failing Main.run() ends it
+   *  with exit code 1 rather than failing the start. Ignored for a form
+   *  startup. */
+  readonly attachTerminal?: boolean;
   /** End the program, as runtime.ts does, once a step leaves it with no
    *  form loaded and no window open (`hasEnded`): its timers stop then, so a
    *  closed program does nothing further. Off by default: a test of a
@@ -502,6 +525,10 @@ interface TestControl {
   /** The form it is on (null: made with new() and not added, or removed). */
   formId: string | null;
 }
+
+/** A settle or interpret refused because an attached Main.run() is still
+ *  running (`attachTerminal`): what it waits for could only run after. */
+class WaitingForInputError extends Error {}
 
 /** Compile the project, boot every form, run the startup object (or the
  *  form `opts.startup` names). */
@@ -840,15 +867,98 @@ export async function startProgramHost(
       ? null
       : p.project.startup;
   let currentForm: string | null = startFormId;
+  // ── An attached terminal (`attachTerminal`) ──────────────────────────────
+  const attached = !!opts.attachTerminal && startFormId === null;
+  /** Main.run() is still running (an attached terminal program only). */
+  let mainRunning = false;
+  let exitCode: number | null = null;
+  let exitError: string | null = null;
+  let markMainEnded: () => void = () => {};
+  /** Settles when Main.run() has ended (an attached terminal program). */
+  const mainEnded = new Promise<void>((resolve) => (markMainEnded = resolve));
+  /** Main.run() ended: how. Idempotent (the first ending is the one). */
+  const endMain = (error: string | null): void => {
+    if (!mainRunning) return;
+    mainRunning = false;
+    readWaiting = null;
+    exitCode = error === null ? 0 : 1;
+    exitError = error;
+    markMainEnded();
+    // No next read will wake them: the ending already has.
+    parkWaiters.length = 0;
+  };
+  /** The program's waiting Terminal.readLine's answer, while it waits. */
+  let readWaiting: ((line: string | null) => void) | null = null;
+  /** The input was closed: every readLine answers null. */
+  let inputClosed = false;
+  /** What waits for the program's next readLine. */
+  const parkWaiters: (() => void)[] = [];
+  /** The program next waits for input, or Main.run() ends. */
+  const nextStop = (): Promise<void> =>
+    Promise.race([mainEnded, new Promise<void>((resolve) => parkWaiters.push(resolve))]);
+  /** Why nothing else can run while Main.run() does: its VM runs one
+   *  interpret at a time, and Main.run() is that one (parked in readLine,
+   *  or still computing). What it set off runs once it ends; a settle that
+   *  would wait for that fails now, naming why, instead of hanging. */
+  const notNow = (): WaitingForInputError =>
+    new WaitingForInputError(
+      readWaiting !== null
+        ? "the program is waiting for input in Terminal.readLine; type a line (or close the input) first"
+        : "the program's Main.run() is still running; what it set off runs once it ends",
+    );
+  /** Main.run()'s ending, settled once: what its end queued runs, and a
+   *  failure there fails the program as Main.run() failing would. */
+  let finishing: Promise<void> | null = null;
+  const finishMain = (): Promise<void> =>
+    (finishing ??= (async () => {
+      const before = vm.errors().length;
+      const rc = await settled();
+      if (rc !== 0 && exitCode === 0) {
+        exitCode = 1;
+        exitError = runtimeErrorsSince(before);
+      }
+    })());
+  /** The program's runtime errors since `before`, as one message. */
+  const runtimeErrorsSince = (before: number): string => {
+    const added = vm.errors().slice(before);
+    const runtime = added.filter((e) => e.type === 1);
+    return (runtime.length ? runtime : added).map((e) => e.message).join("; ") || "failed";
+  };
+  if (attached)
+    fakes.terminal.attach({
+      waiting: () => readWaiting !== null,
+      ended: () => booted && !mainRunning,
+      exitCode: () => exitCode,
+      error: () => exitError,
+      async input(line) {
+        const answer = readWaiting;
+        if (answer === null) throw new Error("the program is not waiting for input");
+        readWaiting = null;
+        if (line === null) inputClosed = true;
+        const stop = nextStop();
+        answer(line);
+        await stop;
+        if (!mainRunning) await finishMain();
+      },
+    });
   /** The form a timer's block runs in while it fires. */
   let blockForm: string | null = null;
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
   let blockRun: Promise<number> = Promise.resolve(0);
   // This host runs the timers the fakes keep: a due timer's block fires in
   // the form whose code made it, and its interpret is awaited.
+  /** How many of the program's errors were there when a settle last ended. */
+  let settledErrors = 0;
   /** Settle what was queued, with the program's errors since `before`. */
   const settledFrom = async (before: number) => {
-    const result = await settled();
+    let result: number;
+    try {
+      result = await settled();
+    } catch (e) {
+      // The fake's call fails with why: `<what> failed: the program is …`.
+      if (e instanceof WaitingForInputError) return { result: 2, error: e.message };
+      throw e;
+    }
     if (result === 0) return { result, error: "" };
     const added = vm.errors().slice(before);
     const runtime = added.filter((e) => e.type === 1);
@@ -869,9 +979,10 @@ export async function startProgramHost(
       // Its block's interpret is queued with the rest (callbacks.fire).
       return settledFrom(before);
     },
-    // A fake's callbacks (a Mail.watch block) were queued the same way, just
-    // before this call; their interprets have not run yet.
-    settled: () => settledFrom(vm.errors().length),
+    // A fake's callbacks (a Mail.watch block, a session edit's onChange)
+    // were queued the same way before this call; their interprets may have
+    // run already, so the errors are those since the last settle ended.
+    settled: () => settledFrom(settledErrors),
   };
   fakes.timers.attach(timerHost);
 
@@ -970,6 +1081,18 @@ export async function startProgramHost(
   const stepInto = opts.stepInto;
   if (stepInto && opts.debug) throw new Error("program host: stepInto and debug are exclusive");
   const debugging = opts.debug;
+  /** An interpret's options under Debug Test: every interpret runs under the
+   *  debugger (glue stops only in the program's own lines), and a library
+   *  interpret steps into the program while the test is stepping into a
+   *  driver call. */
+  const debugOptions = (o?: InterpretOptions): InterpretOptions | undefined =>
+    debugging
+      ? {
+          ...o,
+          debug: true,
+          ...(o?.library && debugging.stepInto?.() ? { stepInto: true } : {}),
+        }
+      : o;
   const programApp = `droplet:test-${++nextHost}`;
   const program = makeProgram({
     title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
@@ -1022,6 +1145,7 @@ export async function startProgramHost(
     ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
     write: (text) => {
       chunks.push(text);
+      if (attached) fakes.terminal.write(text);
       opts.write?.(text);
     },
     onError: (type, module, line, message) => {
@@ -1073,9 +1197,31 @@ export async function startProgramHost(
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
-      "wrench.terminalArgs": json(() => opts.terminal?.args ?? []),
-      "wrench.terminalReadLine": json(() => terminalLines.shift() ?? null),
-      "wrench.terminalWrite": json(() => null),
+      "wrench.terminalArgs": json(() =>
+        attached ? fakes.terminal.args() : (opts.terminal?.args ?? []),
+      ),
+      // Attached, a read waits for the line the test types (`input`).
+      "wrench.terminalReadLine": attached
+        ? async (): Promise<string> => {
+            if (inputClosed || !mainRunning) {
+              // A read at the end of input is a stop too: close() returns
+              // even when the program reads on.
+              for (const wake of parkWaiters.splice(0)) wake();
+              return "null";
+            }
+            const line = await new Promise<string | null>((resolve) => {
+              readWaiting = resolve;
+              for (const wake of parkWaiters.splice(0)) wake();
+            });
+            return JSON.stringify(line);
+          }
+        : json(() => terminalLines.shift() ?? null),
+      "wrench.terminalWrite": json((text: string) => {
+        if (!attached) return null;
+        fakes.terminal.write(String(text));
+        opts.write?.(String(text));
+        return null;
+      }),
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
@@ -1256,13 +1402,16 @@ export async function startProgramHost(
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
-          blockRun = vm.interpret(
+          // Queued even while Main.run() runs (behind it, as on the
+          // desktop); a settle that would wait for it fails (`notNow`).
+          blockRun = engine.interpret(
             `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
-            { library: true },
+            debugOptions({ library: true }),
           );
           runs.push(blockRun);
         },
-        release: (id) => void vm.interpret(`Callbacks_.release(${id})`, { library: true }),
+        // Queued like a block: while Main.run() runs it is freed once it ends.
+        release: (id) => void engine.interpret(`Callbacks_.release(${id})`, { library: true }),
       },
     },
   }).catch((e: unknown) => {
@@ -1271,11 +1420,12 @@ export async function startProgramHost(
   });
   const vm: ProgramVM = {
     id: engine.id,
-    // Debugged: every interpret — boot, events, blocks, verbs — runs under the
-    // debugger, as a Run's do (glue stops only in the program's own lines).
-    interpret: debugging
-      ? (source, o) => engine.interpret(source, { ...o, debug: true })
-      : engine.interpret,
+    // While Main.run() runs, an interpret a driver awaits would queue
+    // behind it until the program ends: it is refused at once, naming why
+    // (not one of the program's errors). Debugged: every interpret — boot,
+    // events, blocks, verbs — runs under the debugger (`debugOptions`).
+    interpret: (source, options) =>
+      mainRunning ? Promise.reject(notNow()) : engine.interpret(source, debugOptions(options)),
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -1319,7 +1469,8 @@ export async function startProgramHost(
     return !!shown && !shown.closed && shown.window.isVisible();
   };
   /** No form left loaded and no window code showed still open. */
-  const hasEnded = (): boolean => loaded.size === 0 && !windows.some((_, i) => windowOpen(i));
+  const hasEnded = (): boolean =>
+    !mainRunning && loaded.size === 0 && !windows.some((_, i) => windowOpen(i));
   /** Started: from here a step that unloads the last form and closes the
    *  last window ends
    *  the program (`endWhenClosed`). */
@@ -1360,6 +1511,8 @@ export async function startProgramHost(
     (tearingDown ??= (async () => {
       ended = true;
       fakes.timers.detach(timerHost);
+      // An attached Main.run() parked in readLine never comes back by itself.
+      endMain("the program was ended");
       // Never reinstate an ended host's presenter: go through to a live one.
       endedPresenters.set(presenter, pagePresenter);
       if (windowPresenter() === presenter) {
@@ -1704,10 +1857,36 @@ export async function startProgramHost(
     return { commands: surface.end(1), width, height };
   }
   async function settled(): Promise<number> {
+    try {
+      return await settleRuns();
+    } finally {
+      settledErrors = vm.errors().length;
+    }
+  }
+  async function settleRuns(): Promise<number> {
     let rc = 0;
-    while (runs.length) {
-      const done = await Promise.all(runs.splice(0));
-      rc ||= done.find((r) => r !== 0) ?? 0;
+    // What the program's handlers did may set off deliveries on the fake
+    // network (a reply in a room, a line in a chat, a session edit) that
+    // run more of its handlers: deliver them too, until it is quiet.
+    // A round is a turn in which the hubs delivered something; a program
+    // that keeps talking to itself never runs out of them.
+    let seen = fakes.networkDeliveries();
+    let rounds = 0;
+    const counted = () => {
+      const now = fakes.networkDeliveries();
+      if (now === seen) return;
+      seen = now;
+      if (++rounds >= SETTLE_ROUNDS) throw notSettled();
+    };
+    for (;;) {
+      while (runs.length) {
+        if (mainRunning) throw notNow();
+        const done = await Promise.all(runs.splice(0));
+        rc ||= done.find((r) => r !== 0) ?? 0;
+        counted();
+      }
+      if (!(await fakes.drainNetwork())) break;
+      counted();
     }
     // What just settled unloaded the last form and closed the last window: the program has
     // ended, and nothing it armed fires again (detach is idempotent).
@@ -1797,25 +1976,43 @@ export async function startProgramHost(
         `boot failed: ${JSON.stringify(vm.errors())}`,
         shownStop(vm.errors()),
       );
-    const started = await untilEnded(
-      vm.interpret(startSource(startFormId === null ? "main" : { form: startFormId }), {
-        library: true,
+    // Running before its first host call can come back.
+    if (attached) mainRunning = true;
+    const before = vm.errors().length;
+    const startRun = engine.interpret(
+      startSource(startFormId === null ? "main" : { form: startFormId }),
+      {
+        ...debugOptions({ library: true }),
         ...(stepInto ? { debug: true, stepInto: true } : {}),
-      }),
+      },
     );
-    if (started !== 0)
-      throw new ProgramFailure(
-        `start failed: ${JSON.stringify(vm.errors())}`,
-        shownStop(vm.errors()),
+    if (attached) {
+      // Main.run() runs on: the start is over once it waits for input or
+      // ends. Its failure is its exit code, not the start's.
+      void startRun.then(
+        (rc) => endMain(rc === 0 ? null : runtimeErrorsSince(before)),
+        (e: unknown) => endMain(e instanceof Error ? e.message : String(e)),
       );
-    // What the startup queued (a UserControl's Changed raised in a Load) runs
-    // after it, as runtime.ts's queue delivers it.
-    const queued = await untilEnded(settled());
-    if (queued !== 0)
-      throw new ProgramFailure(
-        `a startup event failed: ${JSON.stringify(vm.errors())}`,
-        shownStop(vm.errors()),
-      );
+      await untilEnded(nextStop());
+      // Booted before it is finished: `ended` reads true from here.
+      booted = true;
+      if (!mainRunning) await untilEnded(finishMain());
+    } else {
+      const started = await untilEnded(startRun);
+      if (started !== 0)
+        throw new ProgramFailure(
+          `start failed: ${JSON.stringify(vm.errors())}`,
+          shownStop(vm.errors()),
+        );
+      // What the startup queued (a UserControl's Changed raised in a Load) runs
+      // after it, as runtime.ts's queue delivers it.
+      const queued = await untilEnded(settled());
+      if (queued !== 0)
+        throw new ProgramFailure(
+          `a startup event failed: ${JSON.stringify(vm.errors())}`,
+          shownStop(vm.errors()),
+        );
+    }
     // The form it started with, before anything else is shown or closed
     // (none: a program with no forms).
     const startId = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]?.id;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseIrcLine, formatIrcLine, createLineBuffer } from "./framing.ts";
+import { parseIrcLine, formatIrcLine, encodeIrcLine, createLineBuffer } from "./framing.ts";
 
 describe("irc framing", () => {
   test("parses PRIVMSG with trailing", () => {
@@ -7,6 +7,19 @@ describe("irc framing", () => {
     expect(m.prefix).toBe("alice!a@b");
     expect(m.command).toBe("PRIVMSG");
     expect(m.params).toEqual(["#lobby", "hello world"]);
+  });
+
+  test("forces a trailing PRIVMSG body even when it has one word", () => {
+    const prefix = "alice!alice@buzz.internal";
+    expect(formatIrcLine("PRIVMSG", ["#lobby", "hello"], prefix, true)).toBe(
+      ":alice!alice@buzz.internal PRIVMSG #lobby :hello",
+    );
+    expect(
+      new TextDecoder().decode(encodeIrcLine("PRIVMSG", ["#lobby", "hello"], prefix, true)),
+    ).toBe(":alice!alice@buzz.internal PRIVMSG #lobby :hello\r\n");
+    expect(formatIrcLine("JOIN", ["#lobby"], prefix)).toBe(
+      ":alice!alice@buzz.internal JOIN #lobby",
+    );
   });
 
   test("formats with trailing space param", () => {

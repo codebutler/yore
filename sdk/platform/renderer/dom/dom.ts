@@ -671,15 +671,21 @@ export function toggleRootClass(cls: string, on: boolean): void {
   document.documentElement.classList.toggle(cls, on);
 }
 
-/** The word under the point `(x, y)` (CSS px, client-relative), expanded from
- *  the text caret at that point via `document.caretRangeFromPoint` — more
- *  reliable than reading the live selection (works headless too), and pierces
- *  shadow roots since it's a document-level API. Returns "" when the point
- *  doesn't land in a text node or resolves no word-shaped run. A reader
- *  pane's dblclick-to-define lookup (Omnia) is the reference caller. */
-export function wordAtPoint(x: number, y: number): string {
-  const range = document.caretRangeFromPoint?.(x, y);
-  if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
+/** The word under `(x, y)` in the event's open shadow roots or document.
+ *  `caretRangeFromPoint` can stop at a shadow host, so prefer the standard
+ *  caret position API with the actual roots from the composed event path.
+ *  Keep the older API for browsers without that support. */
+export function wordAtPoint(
+  x: number,
+  y: number,
+  shadowRoots: ShadowRoot[] = [],
+  doc: Pick<Document, "caretPositionFromPoint" | "caretRangeFromPoint"> = document,
+): string {
+  const caret = doc.caretPositionFromPoint?.(x, y, { shadowRoots });
+  if (caret?.offsetNode.nodeType === 3)
+    return wordAround(caret.offsetNode.textContent ?? "", caret.offset);
+  const range = doc.caretRangeFromPoint?.(x, y);
+  if (!range || range.startContainer.nodeType !== 3) return "";
   return wordAround(range.startContainer.textContent ?? "", range.startOffset);
 }
 

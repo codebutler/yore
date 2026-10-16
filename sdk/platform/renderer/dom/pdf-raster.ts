@@ -2,6 +2,7 @@
 // cross upward; callers receive bytes only.
 
 import { jsPDF, html2canvas } from "../../../../vendor/pdf/pdf.mjs";
+import { pdfFromImagePages, pdfPageSlices, type PdfImagePage } from "../pdf-image-pages.ts";
 
 interface PdfDoc {
   addPage(format?: string, orientation?: string): void;
@@ -34,7 +35,6 @@ type Html2Canvas = (
 
 const JsPdf = jsPDF as unknown as PdfCtor;
 const rasterize = html2canvas as unknown as Html2Canvas;
-const PAGE = { width: 612, height: 792 };
 const MARGIN = 36;
 
 async function awaitImages(element: HTMLElement): Promise<void> {
@@ -188,37 +188,30 @@ export async function pdfBytesFromTallElement(
     logging: false,
     onclone: computedStyles(element, opts.scale ?? 2),
   });
-  const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
-  const availableWidth = PAGE.width - MARGIN * 2;
-  const availableHeight = PAGE.height - MARGIN * 2;
-  const ratio = availableWidth / Math.max(1, canvas.width);
-  const sliceMaxPixels = Math.max(1, Math.floor(availableHeight / ratio));
-  let offset = 0;
-  let first = true;
-  while (offset < canvas.height) {
-    const sliceHeight = Math.min(sliceMaxPixels, canvas.height - offset);
+  const pages: PdfImagePage[] = [];
+  for (const { top, height } of pdfPageSlices(canvas.width, canvas.height)) {
     const slice = document.createElement("canvas");
-    slice.width = canvas.width;
-    slice.height = sliceHeight;
+    slice.width = Math.max(1, canvas.width);
+    slice.height = Math.max(1, height);
     const context = slice.getContext("2d");
     if (!context) throw new Error("PDF raster canvas is unavailable");
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, slice.width, slice.height);
-    context.drawImage(
-      canvas,
-      0,
-      offset,
-      canvas.width,
-      sliceHeight,
-      0,
-      0,
-      canvas.width,
-      sliceHeight,
+    if (height > 0 && canvas.width > 0)
+      context.drawImage(canvas, 0, top, canvas.width, height, 0, 0, canvas.width, height);
+    const jpeg = await new Promise<Blob>((resolve, reject) =>
+      slice.toBlob(
+        (blob) =>
+          blob ? resolve(blob) : reject(new Error("PDF raster canvas could not encode JPEG")),
+        "image/jpeg",
+        1,
+      ),
     );
-    if (!first) doc.addPage();
-    doc.addImage(slice, "JPEG", MARGIN, MARGIN, availableWidth, sliceHeight * ratio);
-    first = false;
-    offset += sliceHeight;
+    pages.push({
+      jpeg: new Uint8Array(await jpeg.arrayBuffer()),
+      width: slice.width,
+      height: slice.height,
+    });
   }
-  return new Uint8Array(doc.output("arraybuffer"));
+  return pdfFromImagePages(pages);
 }

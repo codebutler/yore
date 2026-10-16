@@ -48,6 +48,7 @@ import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
+import { skiaScrollbarGeometry, type SkiaScrollbarMetrics } from "./skia-scrollbar.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -127,6 +128,7 @@ export class SkiaPainter {
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
+  scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -180,6 +182,78 @@ export class SkiaPainter {
 
   #themePalette(): ThemePalette {
     return typeof this.palette === "function" ? this.palette() : this.palette;
+  }
+
+  #scrollbars(
+    canvas: Canvas,
+    paint: Paint,
+    metrics: SkiaScrollbarMetrics,
+    overflowX: "visible" | "hidden" | "auto" | "scroll",
+    overflowY: "visible" | "hidden" | "auto" | "scroll",
+    size: number,
+  ): void {
+    const geometry = skiaScrollbarGeometry(metrics, overflowX, overflowY, size);
+    if (!geometry.vertical && !geometry.horizontal) return;
+    paint.setStyle(this.kit.PaintStyle.Fill);
+    const palette = this.#themePalette();
+    const accent = palette.accent.rgb;
+    const background = palette.window.rgb;
+    const draw = (rect: Rect, rgb: readonly number[], opacity = 1) => {
+      if (rect.width <= 0 || rect.height <= 0) return;
+      paint.setColor(this.kit.Color(rgb[0], rgb[1], rgb[2], opacity));
+      canvas.drawRect(this.#rect(rect), paint);
+    };
+    const arrow = (rect: Rect, direction: "up" | "down" | "left" | "right") => {
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const paths = {
+        up: "M 5 9 L 8 6 L 11 9",
+        down: "M 5 7 L 8 10 L 11 7",
+        left: "M 9 5 L 6 8 L 9 11",
+        right: "M 7 5 L 10 8 L 7 11",
+      };
+      const path = this.kit.Path.MakeFromSVGString(paths[direction]);
+      if (!path) return;
+      canvas.save();
+      try {
+        canvas.translate(rect.left + (rect.width - size) / 2, rect.top + (rect.height - size) / 2);
+        canvas.scale(size / 16, size / 16);
+        paint.setColor(this.kit.Color(...palette.foreground.rgb, palette.foreground.opacity));
+        paint.setStyle(this.kit.PaintStyle.Stroke);
+        paint.setStrokeWidth(1.3);
+        paint.setAntiAlias(true);
+        canvas.drawPath(path, paint);
+      } finally {
+        paint.setStyle(this.kit.PaintStyle.Fill);
+        paint.setAntiAlias(false);
+        canvas.restore();
+        path.delete();
+      }
+    };
+    const axis = (bar: NonNullable<typeof geometry.vertical>, upright: boolean) => {
+      draw(bar.track, background);
+      draw(bar.track, accent, 0.035);
+      draw(bar.start, accent, 0.08);
+      draw(bar.end, accent, 0.08);
+      if (upright) {
+        draw({ ...bar.track, right: bar.track.left + 1, width: 1 }, accent, 0.3);
+        draw({ ...bar.start, top: bar.start.bottom - 1, height: 1 }, accent, 0.4);
+        draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, accent, 0.4);
+      } else {
+        draw({ ...bar.track, bottom: bar.track.top + 1, height: 1 }, accent, 0.3);
+        draw({ ...bar.start, left: bar.start.right - 1, width: 1 }, accent, 0.4);
+        draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, accent, 0.4);
+      }
+      draw(bar.thumb, accent, this.colorScheme() === "dark" ? 0.18 : 0.25);
+      arrow(bar.start, upright ? "up" : "left");
+      arrow(bar.end, upright ? "down" : "right");
+    };
+    if (geometry.vertical) axis(geometry.vertical, true);
+    if (geometry.horizontal) axis(geometry.horizontal, false);
+    if (geometry.corner) {
+      draw(geometry.corner, background);
+      draw({ ...geometry.corner, right: geometry.corner.left + 1, width: 1 }, accent, 0.3);
+      draw({ ...geometry.corner, bottom: geometry.corner.top + 1, height: 1 }, accent, 0.3);
+    }
   }
 
   dispose(): void {
@@ -748,7 +822,7 @@ export class SkiaPainter {
       );
       if (bodies.length === 1) frameBodies.add(bodies[0]);
     });
-    const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+    const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
       const node = scene.get(id),
         item = layout.get(id),
         style = item.paint;
@@ -1308,6 +1382,11 @@ export class SkiaPainter {
             const face = field ? style.typography?.family : undefined;
             editor.placeholder = field ? (node.state.control.placeholder ?? null) : null;
             editor.style = {
+              // Inputs and textareas inherit their authored text formatting.
+              // Keeping only face/size/leading silently dropped bold, italic
+              // and underline from live form controls (Buzz's away note and
+              // formatted IM composer).
+              ...(field && style.typography ? style.typography : {}),
               family:
                 node.kind === "code-editor"
                   ? "mono"
@@ -1371,7 +1450,38 @@ export class SkiaPainter {
               this.richTextFocused(id),
             );
           }
-          if (item.text !== null && !editor) {
+          if (item.inlineParagraph) {
+            canvas.save();
+            try {
+              canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
+              paint.setColor(this.kit.Color(...foreground.rgb, foreground.opacity));
+              this.text.draw(
+                canvas,
+                item.inlineParagraph.text,
+                style.typography!,
+                content.left,
+                content.top,
+                content.width,
+                paint,
+                item.inlineParagraph.styled,
+                {
+                  color: (value) => this.#color(value, foreground),
+                  icon: (name, rect, color) => {
+                    const [r, g, b, a] = color as Float32Array;
+                    this.#icons.draw(
+                      canvas,
+                      name,
+                      { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height },
+                      { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                    );
+                  },
+                },
+              );
+            } finally {
+              canvas.restore();
+            }
+          }
+          if (item.text !== null && !editor && !item.inlineTextPainted) {
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();
@@ -1437,11 +1547,29 @@ export class SkiaPainter {
               canvas.save();
               try {
                 canvas.clipRect(this.#rect(viewport), this.kit.ClipOp.Intersect, false);
-                visit(child, foreground);
+                visit(child, foreground, thinScope || style.scrollbars === "thin");
               } finally {
                 canvas.restore();
               }
-            } else visit(child, foreground);
+            } else visit(child, foreground, thinScope || style.scrollbars === "thin");
+          }
+          if (
+            style.scrollbar !== "none" &&
+            (item.layout.overflowX === "auto" ||
+              item.layout.overflowX === "scroll" ||
+              item.layout.overflowY === "auto" ||
+              item.layout.overflowY === "scroll")
+          ) {
+            const metrics = this.scrollMetrics(id);
+            if (metrics)
+              this.#scrollbars(
+                canvas,
+                paint,
+                metrics,
+                item.layout.overflowX ?? "visible",
+                item.layout.overflowY ?? "visible",
+                style.scrollbar === "thin" || thinScope || style.scrollbars === "thin" ? 10 : 16,
+              );
           }
           if (style.edgeStrokes) {
             paint.setAntiAlias(false);

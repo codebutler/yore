@@ -56,6 +56,8 @@ export interface GeckoOptions {
   forwardInput?: boolean;
   wispUrl?: string;
   tcpTransport?: ReturnType<typeof createTcpTransport>;
+  /** Live L3 interface name to generation-scoped index lookup for the guest. */
+  scopeIndex?: (name: string) => number;
   /** Optional — disc v4+ reports top-level location changes (kills poller later). */
   onLocationChange?: (url: string) => void;
   /** Optional — disc v5+ fires on content contextmenu (host shows a Yore menu). */
@@ -143,6 +145,8 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
   progress("Loading engine…");
   const mod = (await import(/* @vite-ignore */ resources.bundleUrl)) as GeckoExports;
   if (disposed()) throw new Error("Gecko host closed while loading");
+  const scopeIndex = await opts.controller.scopeCatalog?.();
+  if (disposed()) throw new Error("Gecko host closed while loading");
 
   progress("Starting engine…");
   console.log(
@@ -163,6 +167,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     env: engineEnv(),
     forwardInput: true,
     tcpTransport: createTcpTransport(opts.controller.connect),
+    scopeIndex,
     onLocationChange: opts.onLocationChange,
     onContextMenu: opts.onContextMenu,
     onPopups: opts.onPopups,

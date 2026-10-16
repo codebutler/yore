@@ -140,8 +140,11 @@ export async function fetchText(path: string): Promise<string> {
 }
 
 /** Installed project Help uses an explicit reference to its VFS file. */
-export async function fetchAppHelp(path: string): Promise<string> {
-  if (!path.startsWith("wap:")) return fetchText(path);
+export async function fetchAppHelp(
+  path: string,
+  readText: (path: string) => Promise<string> = fetchText,
+): Promise<string> {
+  if (!path.startsWith("wap:")) return readText(path);
   const projectPath = path.slice("wap:".length);
   const source = await import("../../sdk/system/files.ts").then((files) =>
     files.readText(projectPath),
@@ -273,6 +276,7 @@ export async function loadMarkdown(
   catalog: ReferenceCatalog | null,
   lang: ReferenceLanguage,
   wren?: WrenCatalog,
+  readText: (path: string) => Promise<string> = fetchText,
 ): Promise<string> {
   if (value === "welcome") return welcomeMarkdown(appsWithHelp(apps).length);
   if (value === REFERENCE_OVERVIEW || value.startsWith("ref:")) {
@@ -309,9 +313,9 @@ export async function loadMarkdown(
     if (!help) return `# ${apps[id]?.label || id}\n\nNo help available for this app yet.`;
     const refs = [{ title: "Application Index", value: "app-index" }];
     if (apps[id]?.verbs) refs.unshift({ title: "Scripting Reference", value: "scripting-ref" });
-    return (await fetchAppHelp(help)) + seeAlsoFooter(refs);
+    return (await fetchAppHelp(help, readText)) + seeAlsoFooter(refs);
   }
-  if (value.startsWith("doc:")) return fetchText(value.slice(4));
+  if (value.startsWith("doc:")) return readText(value.slice(4));
   return `# Not found\n\nNo help topic named \`${value}\`.`;
 }
 
@@ -322,10 +326,11 @@ export async function loadSearchText(
   apps: AppsMap,
   catalog: ReferenceCatalog | null,
   wren?: WrenCatalog,
+  readText: (path: string) => Promise<string> = fetchText,
 ): Promise<string> {
   if (catalog && (value === REFERENCE_OVERVIEW || value.startsWith("ref:")))
     return referenceSearchText(catalog, value);
-  return loadMarkdown(value, apps, catalog, "ts", wren);
+  return loadMarkdown(value, apps, catalog, "ts", wren, readText);
 }
 
 // ── Contents outline ─────────────────────────────────────────────────────

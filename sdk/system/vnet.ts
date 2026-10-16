@@ -13,6 +13,7 @@
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
+import { HostScopeError, HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
   DEFAULT_CONFIG,
   parseCidr,
@@ -76,6 +77,7 @@ import {
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
+import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
@@ -167,13 +169,18 @@ interface NetworkStack {
     add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
     list(): readonly { destination: string }[];
     lookup(address: string): unknown | null;
+    lookupOnInterface(address: string, netInterface: NetworkInterface): unknown | null;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
     listen(opts: { host?: string; port: number }): Promise<AsyncIterable<StreamPair>>;
-    connect(opts: { host: string; port: number }): Promise<StreamPair>;
+    connect(opts: {
+      host: string;
+      port: number;
+      interface?: NetworkInterface;
+    }): Promise<StreamPair>;
   };
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
@@ -204,6 +211,7 @@ const ENABLED_KEY = "yore.vnet.enabled";
 
 let config = loadConfig();
 let stack: NetworkStack | null = null;
+let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
 // DnsServer handle — never read after creation (dns.serve()'s only role is
@@ -522,6 +530,10 @@ async function enableNow(generation: number) {
 
   if (bridge) {
     await bridge.addAddress(cidr6Text);
+    // tcpip.js creates the bridge's EUI-64 link-local address in lwIP, but
+    // that implicit address does not install a route in its JS route table.
+    // Scoped host connections need this on-link route on the LAN interface.
+    routeHandles.push(netStack.routes.add({ destination: "fe80::/64", via: bridge }));
     const cidr6 = parseCidr6(cidr6Text);
     if (config.routerAdvertisementsEnabled !== false) {
       const prefixes: Array<{
@@ -600,6 +612,11 @@ async function enableNow(generation: number) {
   }
 
   checkCurrent();
+  const scopes = new HostScopeRegistry<NetworkInterface>();
+  if (bridge) scopes.add("lan", bridge);
+  scopes.add("yorenet", yoreTun);
+  if (wanTun) scopes.add("wan", wanTun);
+  hostScopes = scopes;
   enabled = true;
 
   // Re-attach any ports registered while disabled.
@@ -654,6 +671,8 @@ async function disableNow() {
   const closingRoutes = routeHandles;
   // Retire public admission before any cleanup callback can reenter the service.
   enabled = false;
+  hostScopes?.retire();
+  hostScopes = null;
   wanHandle = null;
   yoreNetTunHandle = null;
   routeHandles = [];
@@ -842,16 +861,6 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
-  // Lazy-bind Oscar hijack matcher (keeps vnet free of a static buzz edge at
-  // module load; first DNS query resolves the leaf).
-  let oscarHijack: ((n: string) => boolean) | null = null;
-  const loadOscarHijack = async () => {
-    if (!oscarHijack) {
-      const m = await import("./chat-proxy/internal/oscar-hosts.ts");
-      oscarHijack = m.isOscarHijackName;
-    }
-    return oscarHijack;
-  };
   return async ({ name, type }: { name: string; type: string }) => {
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
@@ -861,8 +870,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
     // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
     // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
     if (type === "A" || type === "AAAA") {
-      const isHijack = await loadOscarHijack();
-      if (isHijack(name)) {
+      if (isOscarHijackName(name)) {
         const gw4 = parseCidr(cfg.gatewayCidr).ip;
         const gw6 = parseCidr6(cidr6Text).ip;
         const ip = type === "A" ? gw4 : gw6;
@@ -1182,6 +1190,7 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (!enabled || !stack) return null;
   const name = host.trim();
   if (name.toLowerCase() === "localhost") return "127.0.0.1";
+  if (isOscarHijackName(name)) return parseCidr(config.gatewayCidr).ip;
   const yoreAddress = await resolveYoreNetHost(host);
   if (yoreAddress) return yoreAddress;
   const literal = normalizeIpLiteral(name);
@@ -1267,17 +1276,64 @@ export function hostAddress(): string | null {
  *  Flynn's default 10s ULP timeout so a healthy connect still wins. */
 const HOST_CONNECT_MS = 15_000;
 
-export async function hostConnect(host: string, port: number): Promise<HostSocket> {
+/** Names persist across rebuilds; indexes do not. A removed uplink has no index. */
+export function getHostScopes(): readonly {
+  name: "lan" | "yorenet" | "wan0";
+  index: number;
+}[] {
+  return (
+    hostScopes?.list().map((scope) => ({
+      name: scope.name === "wan" ? "wan0" : scope.name,
+      index: scope.index,
+    })) ?? []
+  );
+}
+
+export async function hostConnect(
+  host: string,
+  port: number,
+  scopeIndex?: number,
+): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
+  const admittedStack = stack;
+  const admittedScopes = hostScopes;
+  const scopedInterface =
+    scopeIndex === undefined ? undefined : admittedScopes?.resolve(scopeIndex);
+  if (scopeIndex !== undefined && !scopedInterface) {
+    throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
+  }
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
-  let liveStack = stack;
-  if (!liveStack.routes.lookup(ip)) {
+  if (scopeIndex === undefined && ip.includes(":")) {
+    const address = parseIpv6Text(ip);
+    if (address[0] === 0xfe && (address[1] & 0xc0) === 0x80) {
+      throw new HostScopeError(
+        `vnet: IPv6 link-local destination ${ip} requires a scope`,
+        "EINVAL",
+      );
+    }
+  }
+  let liveStack: NetworkStack | null = stack;
+  if (scopeIndex !== undefined) {
+    if (!ip.includes(":")) {
+      throw new HostScopeError("vnet: scope requires an IPv6 destination", "EINVAL");
+    }
+    if (!enabled || liveStack !== admittedStack || admittedScopes !== hostScopes) {
+      throw new HostScopeError("vnet: network changed while resolving scope", "ENODEV");
+    }
+    if (!scopedInterface) {
+      throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
+    }
+    if (!liveStack.routes.lookupOnInterface(ip, scopedInterface)) {
+      throw new HostScopeError(`vnet: no route to ${ip} on scope ${scopeIndex}`, "ENODEV");
+    }
+  } else if (!liveStack.routes.lookup(ip)) {
     await ensureDefaultGateway(host);
     liveStack = stack;
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  const duplexP = liveStack.tcp.connect({ host: ip, port });
+  if (!liveStack) throw new Error("vnet: network is down");
+  const duplexP = liveStack.tcp.connect({ host: ip, port, interface: scopedInterface });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),

@@ -3,6 +3,7 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { FakeTerminal } from "./FakeTerminal.ts";
 import { TestForm } from "./TestForm.ts";
 
 export const TestRun = defineValue("TestRun", {
@@ -27,6 +28,14 @@ export const TestRun = defineValue("TestRun", {
       "Starts the project with the form named `form` as its startup form and answers it.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var settings = TestRun.open("Settings")\n  System.print(settings.name)\n}\n```',
+      },
+    ),
+    terminal: method(
+      {},
+      t.handle(FakeTerminal),
+      "Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.",
+      {
+        docs: 'A terminal project shows no form, so `TestRun.start()` refuses it. Set\nits arguments with `Fake.terminal.setArgs` before; a program that has\nended is started again, with its output starting empty.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var terminal = TestRun.terminal()\n  terminal.type("Ada")\n  System.print(terminal.output)\n}\n```',
       },
     ),
   },

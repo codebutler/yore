@@ -14,6 +14,8 @@ export interface PageShareEntry {
   collabCheckpoint: () => Promise<string>;
   collabCheckpointDocument?: () => Promise<PagePeerSnapshot>;
   collabWrite: (html: string) => void | Promise<void>;
+  collabWriteTree?: (snapshot: PagePeerSnapshot) => void | Promise<void>;
+  collabWriteStructuralTree?: (snapshot: PagePeerSnapshot) => void | Promise<void>;
 }
 
 export function createPageBinding(
@@ -37,17 +39,29 @@ export function createPageBinding(
   let observing = false;
   const retiredError = new Error("Page sharing binding retired");
   let tail: Promise<void> = Promise.resolve();
-  const onObserve = () => {
+  const onTransaction = (transaction: Y.Transaction) => {
     if (publishing || retired) return;
+    const changedParents: ReadonlyMap<unknown, unknown> = transaction.changedParentTypes;
+    const htmlChanged = changedParents.has(yText);
+    const treeChanged = changedParents.has(treeChannel);
+    if (!htmlChanged && !treeChanged) return;
     remoteRevision++;
     const next = yText.toString();
+    // Both roots are complete at afterTransaction. A map-only change is an
+    // explicit structural revision, even when its HTML projection is equal.
+    const sibling = treeChannel.get("snapshot");
     pendingRemote++;
     trace("remote", { revision: remoteRevision, length: next.length });
     remoteTail = remoteTail
       .then(async () => {
         const local = entry.collabRead();
         trace("remote apply", { changes: local !== next, local: local.length, next: next.length });
-        if (local !== next) await entry.collabWrite(next);
+        if (local !== next) {
+          if (treeChanged && sibling?.html === next && entry.collabWriteTree)
+            await entry.collabWriteTree(sibling);
+          else await entry.collabWrite(next);
+        } else if (treeChanged && sibling?.html === next && entry.collabWriteStructuralTree)
+          await entry.collabWriteStructuralTree(sibling);
         lastSnapshot = next;
       })
       .finally(() => {
@@ -114,13 +128,13 @@ export function createPageBinding(
       if (retired) throw retiredError;
       if (observing) return;
       observing = true;
-      yText.observe(onObserve);
+      ydoc.on("afterTransaction", onTransaction);
     },
     unobserve(): Promise<void> {
       retired = true;
       if (observing) {
         observing = false;
-        yText.unobserve(onObserve);
+        ydoc.off("afterTransaction", onTransaction);
       }
       return Promise.allSettled([tail, remoteTail]).then((results) => {
         for (const result of results) if (result.status === "rejected") throw result.reason;

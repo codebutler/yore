@@ -1579,6 +1579,9 @@ In a test the program talks to a fake desktop, made fresh for every test.
   three run the program's `Sharing.onFileSharingChange` /
   `onSharedFoldersChange` blocks before the call returns. Your desktop's
   real sharing is never touched.
+- **`Fake.terminal`** — the terminal of a terminal program: its arguments
+  (`setArgs([…])` before it starts, `args`), the lines typed into it and
+  everything it wrote. See *Testing a terminal program* below.
 - **Random numbers are not faked.** `Random.new()` seeds itself from the
   real clock. For a test to repeat, let the program take a `Random` and give
   it one with a seed: the same seed makes the same numbers every run.
@@ -1639,6 +1642,139 @@ Testie.test("Dice") {|it|
     var form = TestRun.start()
     form.click("roll")
     Expect.value(form["result"].text).toEqual("4")
+  }
+}
+```
+
+### The network
+
+`FakeNet` (`import "net/testing" for FakeNet`) is the YoreNet around the
+program: other desktops in its rooms, other people in its chat rooms and
+other members of its sessions. It starts empty every test. Each call that
+reaches the program returns once the program's handlers have run, and
+whatever they set off on the network in turn (a reply in a room, a chat
+line, a session edit); a handler that fails fails the call with its
+error, as `Fake.mail.receive` does. A program that never stops talking
+to itself fails the call with "did not settle". The test file is the
+same desktop as the program: its own `Rooms`, `Chat` and `YoreLink`
+calls act as the program's peer `"me"` and its user "Ada". A peer or
+member kept past its test aborts when used.
+
+- **`FakeNet.rooms`** — `join(room, peer)` puts another desktop, with the
+  peer id `peer`, in the program's `Rooms` room (the program's own id is
+  `"me"`; pass `{"app": …}` when the program joined with one; joining
+  again as a peer still there answers the same peer). The peer
+  `send(channel, data)` (or `send(channel, data, to)`) to the room and can
+  `leave()`; `peers()` lists who else is there. `sent` is every message
+  the program sent: its `room`, `channel`, `from`, `to` and `data`.
+- **`FakeNet.chat`** — `join(room, screenName)` puts someone in the
+  program's `Chat` room. They `send(text)` (or `send(text, {"action":
+  true})`), `setTopic(text)` as an operator, and `leave()`. `lines(room)`
+  is everything said there, `members(room)` everyone in it (the program's
+  user, "Ada", included) and `topic(room)` the topic. `join(room, "Ada")`
+  brings in someone else called Ada, not the program's user.
+- **`FakeNet.sessions`** — `join(invite, screenName)` joins one of the
+  program's YoreLink sessions as someone else, and
+  `host(screenName, {"name": …})` hosts one for the program to join; both
+  answer a real `Session`, edited as the program edits its own. `invites`
+  lists the sessions the program hosted. An edit the test makes on such a
+  session reaches the program a moment later: call `sync()` before reading
+  the program's side. The program's own edits need nothing — a click or
+  any other driver call waits for them.
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "net/testing" for FakeNet
+
+Testie.test("Lounge") {|it|
+  it.should("show who spoke last") {
+    var form = TestRun.start()
+    FakeNet.chat.join("lounge", "Grace").send("hello")
+    Expect.value(form["lastLine"].text).toEqual("Grace: hello")
+  }
+  it.should("put the other player's move on the board") {
+    var form = TestRun.start()
+    form.click("host")
+    var linus = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Linus")
+    linus.map("board").set("4", "X")
+    FakeNet.sessions.sync()
+    Expect.value(form["cell4"].text).toEqual("X")
+  }
+}
+```
+
+### Testing a terminal program
+
+A terminal project (Project Properties ▸ App ▸ Type: Terminal) shows no
+form, so `TestRun.start()` refuses it. **`TestRun.terminal()`** starts its
+`Main.run()` instead, runs it until it asks for a line
+(`Terminal.readLine`) or ends, and answers its terminal, which is also
+`Fake.terminal`. Calling it again in the same test answers the same
+program while it runs; once it has ended, it starts it again.
+
+- **`setArgs(["a", "b"])`**, before the program starts, sets what
+  `Terminal.args` reads; `args` reads it back. Each test starts with none.
+- **`type(line)`** answers the waiting `readLine` with the line, then waits
+  until the program asks for the next one or ends. **`close()`** ends the
+  input: that `readLine`, and every one after it, answers `null`. Typing
+  into a program that has not started, or has ended, fails the test.
+- **`output`** is everything the program wrote — `Terminal.write` and
+  `System.print` alike — in order, from the start of this run.
+- **`waiting`** is whether it is waiting for a line, **`ended`** whether
+  `Main.run()` has finished, and **`exitCode`** how: `0` when it returned,
+  `1` when it failed, `null` while it runs. A program that fails ends with
+  its message in **`error`**; that does not fail the test by itself, so
+  check `exitCode`.
+
+While `Main.run()` runs — waiting for a line included — the program runs
+nothing else. On the desktop a timer that comes due then, a letter or a
+network message waits until `Main.run()` ends. In a test the call that
+delivered it (`Fake.clock.advance`, `Fake.mail.receive`, `FakeNet`, …)
+cannot wait that long, so it fails, saying the program is waiting for
+input; the program still gets it once `Main.run()` ends. Type a line
+first.
+
+A greeter that takes its name as an argument, or asks for it:
+
+```wren
+class Main {
+  static run() {
+    var name = Terminal.args.count > 0 ? Terminal.args[0] : null
+    if (name == null) {
+      Terminal.write("Your name? ")
+      name = Terminal.readLine()
+    }
+    if (name == null || name.trim() == "") name = "world"
+    System.print("Hello, %(name)!")
+  }
+}
+```
+
+and its tests:
+
+```wren
+import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+
+Testie.test("Greeter") {|it|
+  it.should("ask for a name and greet it") {
+    var terminal = TestRun.terminal()
+    Expect.value(terminal.output).toEqual("Your name? ")
+    terminal.type("Ada")
+    Expect.value(terminal.output).toEqual("Your name? Hello, Ada!\n")
+    Expect.value(terminal.exitCode).toEqual(0)
+  }
+  it.should("greet the world when no name is given") {
+    var terminal = TestRun.terminal()
+    terminal.close()
+    Expect.value(terminal.output.endsWith("Hello, world!\n")).toBe(true)
+  }
+  it.should("take the name from its arguments without asking") {
+    Fake.terminal.setArgs(["Grace"])
+    var terminal = TestRun.terminal()
+    Expect.value(terminal.ended).toBe(true)
+    Expect.value(terminal.output).toEqual("Hello, Grace!\n")
   }
 }
 ```
@@ -1729,11 +1865,27 @@ that error and does not stop again; a test that catches the failure with
 Call Stack shows the program's frames with one last row for the test
 waiting on it (`ScoreTest: A › one (waiting on the program)`). That row
 cannot be selected: while the test waits inside a driver call its own
-frames and variables are not available. Step Over, Into and Out work within
-the program's code; a step past the end of a handler lets the test go on to
-its next stop, and stepping from a test line into the form code it runs is
-not available yet (set a breakpoint there instead). **Break** stops the test
-at its next line, not the program.
+frames and variables are not available.
+
+The steps cross between the test and the program as one program would:
+
+- **Step Into** on a test line that drives the program (`TestRun.start()`,
+  `form.click("go")`, `form.type(…)`, `Fake.clock.advance(…)`) stops at the
+  first line of form or module code the call runs — `Form_Load`, the
+  handler, the timer's block. A call that runs none steps to the test's next
+  line, as Step Over would.
+- **Step Over** a driver call runs the code it reaches without stopping,
+  unless a breakpoint there stops it.
+- In the program's code, Step Over, Into and Out work as in a Run. Whichever
+  step leaves the program's code — past the end of the handler, or **Step
+  Out** of it — goes back to the test and stops on the line after the
+  driver call, however the test got there (Step Into, Step Over, Step Out,
+  a breakpoint or Continue). When the call is inside a helper method of the
+  test file, that is the helper's next line.
+- **Continue** in the program continues the test too, up to its next
+  breakpoint — one on the line after the driver call included.
+- **Break** stops the test at its next line, not the program; stepping and
+  continuing in the program meanwhile keep that stop.
 
 Run To Cursor and Set Next Statement are not available while a test is
 being debugged (Output says so). The time limits wait while anything is

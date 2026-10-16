@@ -12,6 +12,11 @@ import {
 import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import type {
+  ParagraphRangeFormat,
+  ParagraphRangeState,
+  StyledParagraph,
+} from "./skia-paragraph.ts";
 import {
   clearedTop,
   floatInsets,
@@ -59,6 +64,15 @@ export interface SceneLayoutEnvironment {
     style: TypographyState,
     styled?: StyledTextState | null,
   ) => { minWidth: number; maxWidth: number };
+  /** Shape one DOM-style inline formatting context. The paragraph service
+   * supplies line breaks and exact child boxes; layout owns widget placement. */
+  readonly inlineParagraph?: (
+    value: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph,
+    ranges: readonly { start: number; end: number }[],
+  ) => InlineParagraphGeometry;
   readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
@@ -86,6 +100,10 @@ export interface LaidOutNode {
   readonly checkRect?: Rect;
   readonly textRect?: Rect;
   readonly textClipRect?: Rect;
+  /** One shaped paragraph shared by this plain block's inline descendants. */
+  readonly inlineParagraph?: { readonly text: string; readonly styled: StyledParagraph };
+  /** The parent paragraph paints this text at its fragmented positions. */
+  readonly inlineTextPainted?: boolean;
   readonly transform: PaintTransform;
   readonly layout: LayoutState;
   readonly paint: PaintState;
@@ -102,7 +120,21 @@ export interface LaidOutNode {
   readonly frameUnsaved: boolean;
 }
 
+interface InlineRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface InlineParagraphGeometry {
+  readonly height: number;
+  readonly ranges: readonly (readonly InlineRect[])[];
+  readonly placeholders: readonly InlineRect[];
+}
+
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
+const IDENTITY_PAINT_TRANSFORM: PaintTransform = Object.freeze([1, 0, 0, 1, 0, 0] as const);
 
 /**
  * Retains one private Yoga realization per semantic identity across patches.
@@ -135,6 +167,11 @@ export class SceneLayout {
   /** Each `flow` container's lowest float bottom, from the last pass: its
    *  height must reach it (floats are out of Yoga's flow). */
   #floatBottoms = new Map<WidgetId, number>();
+  #inlineHeights = new Map<WidgetId, number>();
+  #inlineCache = new Map<WidgetId, { inputs: unknown; geometry: InlineParagraphGeometry }>();
+  /** Yoga's geometry before inline paragraph projection. A projected child
+   * box must not become the containing block of Yoga's next pass. */
+  #rawOutput = new Map<WidgetId, LaidOutNode>();
   #output = new Map<WidgetId, LaidOutNode>();
   #disposed = false;
 
@@ -164,6 +201,8 @@ export class SceneLayout {
         this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
     });
     const attachedIds = new Set(order);
+    for (const id of this.#inlineCache.keys())
+      if (!attachedIds.has(id)) this.#inlineCache.delete(id);
     const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
     const staleViewports = [...this.#windowBodyViewports].filter(
       ([id]) => !attachedIds.has(id) || scene.get(id).kind !== "window-body",
@@ -214,6 +253,7 @@ export class SceneLayout {
       }
     }
     if (!order.length) {
+      this.#rawOutput.clear();
       this.#output.clear();
       this.#windowBodyViewportRects.clear();
       return;
@@ -249,18 +289,25 @@ export class SceneLayout {
       if (!current) box.measure((...args) => this.#measures.get(id)!.callback(...args));
       if (changed) box.invalidateMeasurement();
     };
-    let previous = this.#output;
+    let previous = this.#rawOutput;
     let previousViewports = this.#windowBodyViewportRects;
     // Calculated lengths require a containing block. Recalculate until the
     // resulting boxes stabilize; never quietly accept a still-changing layout.
     let previousFloatBottoms = this.#floatBottoms;
+    let previousInlineHeights = this.#inlineHeights;
     for (let pass = 0; pass < 8; pass++) {
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
+      const inlineContexts = new Set<WidgetId>();
+      const inlineDescendants = new Set<WidgetId>();
       // `flow` containers met so far this pass: where their flow has got to.
       const flows = new Map<WidgetId, FlowCursor>();
       const hiddenSubtree = new Set<WidgetId>();
       for (const id of order) {
         const node = scene.get(id);
+        const withinInline =
+          node.parent !== null &&
+          (inlineContexts.has(node.parent) || inlineDescendants.has(node.parent));
+        if (withinInline) inlineDescendants.add(id);
         const parentStyle = node.parent === null ? undefined : styles.get(node.parent);
         const parentBounds =
           node.kind === "window-body"
@@ -357,6 +404,48 @@ export class SceneLayout {
           },
           frame,
         );
+        // DOM block boxes establish an inline formatting context when their
+        // children are inline elements. Yoga defaults to a column and would
+        // stack those runs vertically (chat transcripts expose this clearly).
+        // Shape text runs as one paragraph so words can wrap between inline
+        // widgets. A row handles inline children without text; authored flex,
+        // grid and flow layouts keep their own placement.
+        if (
+          (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
+          !withinInline &&
+          node.state.content.text === undefined &&
+          node.children.length > 0 &&
+          node.children.every((child) => inlineFormattingChild(scene.get(child)))
+        ) {
+          if (
+            environment.inlineParagraph &&
+            node.children.some((child) => scene.get(child).kind === "text")
+          ) {
+            inlineContexts.add(id);
+            const height = previousInlineHeights.get(id);
+            if (height !== undefined && resolved.layout.height === undefined) {
+              const border = resolved.paint.border?.width ?? 0;
+              const edge =
+                (resolved.layout.paddingTop ?? resolved.layout.padding?.top ?? 0) +
+                (resolved.layout.paddingBottom ?? resolved.layout.padding?.bottom ?? 0) +
+                (resolved.paint.borderTop?.width ?? border) +
+                (resolved.paint.borderBottom?.width ?? border);
+              const prior = resolved.layout.minHeight;
+              const minimum =
+                prior === undefined || prior.unit === "auto"
+                  ? 0
+                  : resolveLayoutLength(prior, metrics, "y");
+              resolved.layout = {
+                ...resolved.layout,
+                minHeight: { unit: "px", value: Math.max(minimum, height + edge) },
+              };
+            }
+          } else {
+            resolved.layout = { ...resolved.layout, mode: "row", wrap: true, align: "baseline" };
+          }
+        }
+        if (node.parent !== null && inlineContexts.has(node.parent))
+          resolved.layout = { ...resolved.layout, position: "absolute" };
         if (
           environment.frameOptions &&
           (node.kind === "window-titlebar" ||
@@ -679,16 +768,20 @@ export class SceneLayout {
             },
             intrinsicMinimum,
           );
-        } else if (node.kind === "text-field" && !node.children.length) {
-          // A one-line field's content is one line of its own type, as a
-          // native <input> is: with no height of its own (a bare field, or
-          // `h(auto)`) it is that line plus its padding and border, not just
-          // the padding. Its value, placeholder and caret are the editing
-          // session's, never content text, so nothing else measures it.
+        } else if (
+          (node.kind === "text-field" || node.kind === "text-area") &&
+          !node.children.length
+        ) {
+          // Native text controls size from their own line box. A textarea's
+          // rows contribute to its intrinsic block size even when flex-grow
+          // gives it a zero basis in the other axis (Buzz's composer).
+          // Their value and caret belong to the editing session, not content
+          // text, so the ordinary text-leaf measure does not apply.
           const style = textFieldLineStyle(paint.typography!, resolved.paint.typography);
-          measureLeaf(id, box, ["text-field", style], () => ({
+          const rows = node.kind === "text-area" ? (node.state.control.rows ?? 2) : 1;
+          measureLeaf(id, box, [node.kind, style, rows], () => ({
             width: 0,
-            height: environment.measureText("0", style).height,
+            height: environment.measureText("0", style).height * rows,
           }));
         } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
           // Was measured, no longer is (its text or image went away). Removing
@@ -731,6 +824,7 @@ export class SceneLayout {
         rootBox.calculate();
       }
       const next = new Map<WidgetId, LaidOutNode>();
+      const inlineHeights = new Map<WidgetId, number>();
       const viewportRects = new Map<WidgetId, Rect>();
       let stable =
         previous.size === order.length &&
@@ -789,18 +883,20 @@ export class SceneLayout {
           bottom: content.bottom + parentTop,
         };
         const style = styles.get(id)!;
-        const transform = paintTransform(style.paint.transform, rect, (value, axis) =>
-          resolveLayoutLength(
-            value,
-            {
-              ...environment.metrics,
-              containingWidth: rect.width,
-              containingHeight: rect.height,
-              fontSize: style.paint.typography!.size as number,
-            },
-            axis,
-          ),
-        );
+        const transform = style.paint.transform
+          ? paintTransform(style.paint.transform, rect, (value, axis) =>
+              resolveLayoutLength(
+                value,
+                {
+                  ...environment.metrics,
+                  containingWidth: rect.width,
+                  containingHeight: rect.height,
+                  fontSize: style.paint.typography!.size as number,
+                },
+                axis,
+              ),
+            )
+          : IDENTITY_PAINT_TRANSFORM;
         let checkRect: Rect | undefined, textRect: Rect | undefined, textClipRect: Rect | undefined;
         if (node.kind === "checkbox" || node.kind === "radio") {
           checkRect = rect;
@@ -937,17 +1033,224 @@ export class SceneLayout {
           textClipRect,
         });
       }
+      const projected = new Map(next);
+      if (environment.inlineParagraph)
+        for (const id of inlineContexts) {
+          const height = this.#layoutInlineParagraph(scene, id, projected, environment);
+          if (height !== null) inlineHeights.set(id, height);
+        }
+      if (!plainEqual([...inlineHeights], [...previousInlineHeights])) stable = false;
       previous = next;
       previousViewports = viewportRects;
       previousFloatBottoms = floatBottoms;
+      previousInlineHeights = inlineHeights;
       if (stable) {
-        this.#output = next;
+        for (const id of this.#inlineCache.keys())
+          if (!inlineContexts.has(id)) this.#inlineCache.delete(id);
+        this.#rawOutput = next;
+        this.#output = projected;
         this.#windowBodyViewportRects = viewportRects;
         this.#floatBottoms = floatBottoms;
+        this.#inlineHeights = inlineHeights;
         return;
       }
     }
     throw new Error("Scene layout did not converge after eight passes");
+  }
+
+  /** A plain block with inline children is one paragraph, even when a Text
+   * child contains further inline widgets. Yoga can wrap boxes, but it cannot
+   * break a text box between words and continue it on the following line.
+   * Shape the whole line with the same paragraph engine as ordinary Skia
+   * text, then give embedded widgets their placeholder positions. */
+  #layoutInlineParagraph(
+    scene: RetainedScene,
+    id: WidgetId,
+    output: Map<WidgetId, LaidOutNode>,
+    environment: SceneLayoutEnvironment,
+  ): number | null {
+    const parent = output.get(id);
+    if (!parent || parent.contentRect.width <= 0) return null;
+    const base = parent.paint.typography!;
+    const baseSize = typeof base.size === "number" ? base.size : 14;
+    const ranges: ParagraphRangeState[] = [];
+    const texts: { id: WidgetId; start: number; end: number }[] = [];
+    const atoms: { id: WidgetId; placeholder: number; left: number; top: number }[] = [];
+    const containers: WidgetId[] = [];
+    let value = "";
+    let placeholders = 0;
+    const metrics = {
+      ...environment.metrics,
+      containingWidth: parent.contentRect.width,
+      containingHeight: parent.contentRect.height,
+    };
+    const margin = (item: LaidOutNode, side: "left" | "right" | "top" | "bottom") => {
+      const own =
+        side === "left"
+          ? item.layout.marginLeft
+          : side === "right"
+            ? item.layout.marginRight
+            : undefined;
+      return own && own.unit !== "auto"
+        ? resolveLayoutLength(own, metrics, side === "left" || side === "right" ? "x" : "y")
+        : (item.layout.margin?.[side] ?? 0);
+    };
+    const box = (width: number, height = 1, baseline = height): number => {
+      const index = placeholders++;
+      const start = value.length;
+      value += "\uFFFC";
+      ranges.push({ start, end: value.length, format: { box: { width, height, baseline } } });
+      return index;
+    };
+    const spacer = (width: number) => {
+      if (width > 0) box(width);
+    };
+    const plainText = (node: SceneNode, item: LaidOutNode) =>
+      node.kind === "text" &&
+      !item.styledText &&
+      !item.paint.background &&
+      !item.paint.border &&
+      !item.paint.borderTop &&
+      !item.paint.borderRight &&
+      !item.paint.borderBottom &&
+      !item.paint.borderLeft &&
+      !item.paint.transform &&
+      !item.layout.padding &&
+      item.layout.paddingLeft === undefined &&
+      item.layout.paddingRight === undefined &&
+      item.layout.paddingTop === undefined &&
+      item.layout.paddingBottom === undefined &&
+      !item.paint.typography?.pre &&
+      !item.paint.typography?.preLine &&
+      !item.paint.typography?.preWrap &&
+      !item.paint.typography?.uppercase &&
+      !item.paint.typography?.ellipsis &&
+      !item.paint.typography?.nowrap &&
+      !item.paint.typography?.vertical &&
+      !item.paint.typography?.tabularNumbers &&
+      !item.paint.typography?.textShadow &&
+      !item.paint.typography?.underlineColor &&
+      (item.paint.typography?.align === undefined || item.paint.typography.align === "left");
+    const appendText = (item: LaidOutNode) => {
+      if (item.text === null || item.text.length === 0) return;
+      const text = item.text.replace(/\s+/g, " ");
+      const normalized = value.length === 0 || value.endsWith(" ") ? text.replace(/^ /, "") : text;
+      if (!normalized) return;
+      const start = value.length;
+      value += normalized;
+      const type = item.paint.typography!;
+      const size = typeof type.size === "number" ? type.size : baseSize;
+      const format: ParagraphRangeFormat = {
+        family: type.family,
+        scale: size / baseSize,
+        weight: type.weight === "medium" ? 500 : type.weight,
+        italic: type.italic,
+        fontStyle: type.fontStyle,
+        underline: type.underline,
+        strike: type.strike,
+        foreground: item.paint.foreground,
+        lineHeight: type.lineHeight,
+        letterSpacing: typeof type.letterSpacing === "number" ? type.letterSpacing : undefined,
+      };
+      ranges.push({ start, end: value.length, format });
+      texts.push({ id: item.id, start, end: value.length });
+    };
+    const collect = (childId: WidgetId): void => {
+      const node = scene.get(childId);
+      const item = output.get(childId)!;
+      if (item.layout.hidden) return;
+      const left = margin(item, "left");
+      const right = margin(item, "right");
+      if (plainText(node, item)) {
+        spacer(left);
+        appendText(item);
+        if (node.children.length) {
+          containers.push(childId);
+          for (const nested of node.children) collect(nested);
+        }
+        spacer(right);
+        return;
+      }
+      const top = margin(item, "top");
+      const bottom = margin(item, "bottom");
+      const height = Math.max(1, item.rect.height + top + bottom);
+      const size =
+        typeof item.paint.typography?.size === "number" ? item.paint.typography.size : baseSize;
+      const alignment = item.layout.lineAlign;
+      const baseline =
+        typeof alignment === "number"
+          ? height + alignment * size
+          : alignment === "middle"
+            ? height / 2
+            : height;
+      const placeholder = box(Math.max(0, left + item.rect.width + right), height, baseline);
+      atoms.push({ id: childId, placeholder, left, top });
+    };
+    for (const child of scene.get(id).children) collect(child);
+    const styled: StyledParagraph = { state: { text: value, ranges, links: [] } };
+    const requests = texts.map(({ start, end }) => ({ start, end }));
+    const inputs = { value, ranges, base, width: parent.contentRect.width, requests };
+    const prior = this.#inlineCache.get(id);
+    const geometry =
+      prior && plainEqual(prior.inputs, inputs)
+        ? prior.geometry
+        : environment.inlineParagraph!(value, base, parent.contentRect.width, styled, requests);
+    if (!prior || !plainEqual(prior.inputs, inputs))
+      this.#inlineCache.set(id, { inputs: plainClone(inputs), geometry });
+    const absolute = (rect: InlineRect): Rect => ({
+      left: parent.contentRect.left + rect.left,
+      top: parent.contentRect.top + rect.top,
+      right: parent.contentRect.left + rect.left + rect.width,
+      bottom: parent.contentRect.top + rect.top + rect.height,
+      width: rect.width,
+      height: rect.height,
+    });
+    for (let index = 0; index < texts.length; index++) {
+      const part = texts[index]!;
+      const rects = geometry.ranges[index] ?? [];
+      const union = unionRects(rects.map(absolute));
+      const item = output.get(part.id)!;
+      output.set(part.id, {
+        ...item,
+        ...(union ? { rect: union, contentRect: union, textRect: union } : {}),
+        textClipRect: parent.contentRect,
+        inlineTextPainted: true,
+      });
+    }
+    const move = (childId: WidgetId, dx: number, dy: number): void => {
+      const item = output.get(childId)!;
+      const [a, b, c, d, e, f] = item.transform;
+      output.set(childId, {
+        ...item,
+        rect: shiftRect(item.rect, dx, dy),
+        contentRect: shiftRect(item.contentRect, dx, dy),
+        ...(item.textRect ? { textRect: shiftRect(item.textRect, dx, dy) } : {}),
+        ...(item.textClipRect ? { textClipRect: shiftRect(item.textClipRect, dx, dy) } : {}),
+        transform: [a, b, c, d, e + dx - a * dx - c * dy, f + dy - b * dx - d * dy],
+      });
+      for (const nested of scene.get(childId).children) move(nested, dx, dy);
+    };
+    for (const atom of atoms) {
+      const placed = geometry.placeholders[atom.placeholder];
+      if (!placed) continue;
+      const item = output.get(atom.id)!;
+      const dx = parent.contentRect.left + placed.left + atom.left - item.rect.left;
+      const dy = parent.contentRect.top + placed.top + atom.top - item.rect.top;
+      move(atom.id, dx, dy);
+    }
+    for (const containerId of containers.reverse()) {
+      const childRects = scene
+        .get(containerId)
+        .children.map((child) => output.get(child)?.rect)
+        .filter((rect): rect is Rect => rect !== undefined);
+      const union = unionRects(childRects);
+      if (union) {
+        const item = output.get(containerId)!;
+        output.set(containerId, { ...item, rect: union, contentRect: union });
+      }
+    }
+    output.set(id, { ...parent, inlineParagraph: { text: value, styled } });
+    return geometry.height;
   }
 
   /** Whether a box's width is its content's (fit-content), as an auto-width
@@ -1132,6 +1435,9 @@ export class SceneLayout {
     this.#measures.clear();
     this.#windowBodyViewportRects.clear();
     this.#floatBottoms.clear();
+    this.#inlineHeights.clear();
+    this.#inlineCache.clear();
+    this.#rawOutput.clear();
     this.#output.clear();
     this.#disposed = true;
   }
@@ -1167,6 +1473,49 @@ function keepsBlockSize(parent: LayoutState, child: LayoutState): boolean {
     auto(child.height) &&
     auto(child.basis)
   );
+}
+
+/** Inline elements that can share a line in a plain DOM block. An authored
+ * inline layout wins; text styles and native inline controls provide the
+ * browser defaults that are absent from the semantic layout state. */
+function inlineFormattingChild(node: SceneNode): boolean {
+  if (node.state.layout.position === "absolute" || node.state.layout.position === "fixed")
+    return false;
+  if (node.state.layout.inline !== undefined) return node.state.layout.inline;
+  if (node.kind === "text")
+    return (
+      node.state.content.textStyle === "inline" ||
+      node.state.content.textStyle === "bold" ||
+      node.state.content.textStyle === "code"
+    );
+  return (
+    node.kind === "image" ||
+    node.kind === "icon" ||
+    node.kind === "button" ||
+    node.kind === "text-field" ||
+    node.kind === "text-area" ||
+    node.kind === "checkbox" ||
+    node.kind === "radio"
+  );
+}
+
+function shiftRect(rect: Rect, dx: number, dy: number): Rect {
+  return {
+    ...rect,
+    left: rect.left + dx,
+    right: rect.right + dx,
+    top: rect.top + dy,
+    bottom: rect.bottom + dy,
+  };
+}
+
+function unionRects(rects: readonly Rect[]): Rect | null {
+  if (!rects.length) return null;
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 /** Where a `flow` container's walk has got to within one layout pass. */

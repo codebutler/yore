@@ -3520,6 +3520,14 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.receiveHtml(action.html) },
       };
+    case "receive-tree":
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.receiveTree(action.root, action.adoptEquivalentStructure),
+        },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
@@ -4100,15 +4108,20 @@ function installEventRouting(
     const event = nativeEvent as MouseEvent;
     const target = interactionAttachment(tree, event, "word");
     if (!target) return;
-    // The browser has selected the word by now; read it from the shadow
-    // root that holds the text when the point lookup cannot see into it.
-    const holder = event.composedPath().find((value) => value instanceof Node) as Node | undefined;
+    // Prefer the caret in the event's shadow roots. A live selection is only
+    // a fallback: nonselectable text has none even after a double-click.
+    const path = event.composedPath();
+    const holder = path.find((value) => value instanceof Node) as Node | undefined;
     const rootSelection = holder?.getRootNode() as ShadowRoot & {
       getSelection?: () => Selection | null;
     };
     const word =
-      wordAtPoint(event.clientX, event.clientY) ||
-      (rootSelection.getSelection?.() ?? window.getSelection())?.toString().trim() ||
+      wordAtPoint(
+        event.clientX,
+        event.clientY,
+        path.filter((value): value is ShadowRoot => value instanceof ShadowRoot),
+      ) ||
+      (rootSelection?.getSelection?.() ?? window.getSelection())?.toString().trim() ||
       "";
     if (!word) return;
     respond(

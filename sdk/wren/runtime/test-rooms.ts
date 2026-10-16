@@ -11,6 +11,7 @@ import { Room } from "../generated/net/rooms/Room.ts";
 import { RoomChannel } from "../generated/net/rooms/RoomChannel.ts";
 import { ByteChannel } from "../generated/net/rooms/ByteChannel.ts";
 import { Announcement } from "../generated/net/rooms/Announcement.ts";
+import { createDelivery } from "./test-delivery.ts";
 
 type MessageFire = (args: { e: { from: string; data: JsonValue } }) => void;
 type BytesFire = (args: { e: { from: string; bytes: Uint8Array; meta: JsonValue | null } }) => void;
@@ -25,8 +26,28 @@ interface Member {
   joined: boolean;
 }
 
+/** Another desktop in a room, driven from TypeScript (a test's FakeNet.rooms). */
+export interface TestRoomVisitor {
+  readonly peerId: string;
+  readonly joined: boolean;
+  /** The other peers in the room. */
+  peers(): string[];
+  /** Send on a channel, to everyone or to one peer. */
+  send(channel: string, data: JsonValue, to: string | null): void;
+  leave(): void;
+}
+
 /** One fake network: rooms by app and name, each with its members. */
 export interface TestRoomHub {
+  /** Another desktop, `peer`, joins the room `name` (in `app`; every
+   *  program's when null) with no program behind it; already in it, the
+   *  same visitor. */
+  visit(peer: string, name: string, app: string | null): TestRoomVisitor;
+  /** Resolves once every message, join and leave set off so far has been
+   *  delivered. */
+  drain(): Promise<boolean>;
+  /** How many deliveries were ever queued. */
+  deliveries(): number;
   /** The Rooms binding for one peer (one program) on this network. */
   peer(name: string): ReturnType<typeof stub<typeof Rooms>>;
   /** Everything sent, in order: [room, channel, from, to (null: everyone),
@@ -40,9 +61,14 @@ export interface TestRoomHub {
 export function createTestRoomHub(): TestRoomHub {
   const rooms = new Map<string, Member[]>();
   const sent: TestRoomHub["sent"] = [];
-  const later = (fn: () => void) => queueMicrotask(fn);
+  const delivery = createDelivery();
+  const later = delivery.later;
+  /** The visitors in each room, by room key and peer id. */
+  const visitors = new Map<string, TestRoomVisitor>();
+  const keyOf = (name: string, app: string | null | undefined) => `${app ?? "yore-rooms"}/${name}`;
 
-  function joinAs(peer: string, key: string, name: string) {
+  /** `peer` comes into the room: the members already there hear it. */
+  function enter(peer: string, key: string): { me: Member; members: Member[] } {
     const members = rooms.get(key) ?? rooms.set(key, []).get(key)!;
     const me: Member = {
       peer,
@@ -57,22 +83,45 @@ export function createTestRoomHub(): TestRoomHub {
       for (const fire of other.joins) later(() => fire({ e: { peer } }));
     }
     members.push(me);
+    return { me, members };
+  }
+  function sendAs(
+    me: Member,
+    members: Member[],
+    name: string,
+    channelName: string,
+    data: JsonValue,
+    to: string | null,
+  ) {
+    if (!me.joined) return;
+    sent.push([name, channelName, me.peer, to, data]);
+    const targets = to === me.peer ? [me] : members.filter((m) => m !== me);
+    for (const m of targets) {
+      if (!m.joined || (to && to !== me.peer && m.peer !== to)) continue;
+      for (const fire of m.channels.get(channelName) ?? [])
+        later(() => fire({ e: { from: me.peer, data } }));
+    }
+  }
+  function leaveAs(me: Member, members: Member[]) {
+    if (!me.joined) return;
+    me.joined = false;
+    for (const other of members)
+      if (other.joined)
+        for (const fire of other.leaves) later(() => fire({ e: { peer: me.peer } }));
+  }
+  const peersOf = (me: Member, members: Member[]) =>
+    me.joined ? members.filter((m) => m !== me && m.joined).map((m) => m.peer) : [];
+
+  function joinAs(peer: string, key: string, name: string) {
+    const { me, members } = enter(peer, key);
     const channels = new Map<string, ReturnType<typeof implement<typeof RoomChannel>>>();
     const channel = (channelName: string) => {
       const known = channels.get(channelName);
       if (known) return known;
       const handlers: MessageFire[] = me.channels.get(channelName) ?? [];
       me.channels.set(channelName, handlers);
-      const send = (data: JsonValue, to: string | null) => {
-        if (!me.joined) return;
-        sent.push([name, channelName, peer, to, data]);
-        const targets = to === peer ? [me] : members.filter((m) => m !== me);
-        for (const m of targets) {
-          if (!m.joined || (to && to !== peer && m.peer !== to)) continue;
-          for (const fire of m.channels.get(channelName) ?? [])
-            later(() => fire({ e: { from: peer, data } }));
-        }
-      };
+      const send = (data: JsonValue, to: string | null) =>
+        sendAs(me, members, name, channelName, data, to);
       // An announcement sends now and to each peer that comes in (no
       // heartbeat: the fake network drops nothing).
       const announcement = (first: JsonValue | null) => {
@@ -144,16 +193,10 @@ export function createTestRoomHub(): TestRoomHub {
         joined: { get: () => me.joined },
       },
       methods: {
-        peers: () =>
-          me.joined ? members.filter((m) => m !== me && m.joined).map((m) => m.peer) : [],
+        peers: () => peersOf(me, members),
         channel: ({ name: channelName }) => channel(channelName),
         byteChannel: ({ name: channelName }) => byteChannel(channelName),
-        leave: () => {
-          if (!me.joined) return;
-          me.joined = false;
-          for (const other of members)
-            if (other.joined) for (const fire of other.leaves) later(() => fire({ e: { peer } }));
-        },
+        leave: () => leaveAs(me, members),
       },
       events: {
         Join: (fire) => {
@@ -168,14 +211,33 @@ export function createTestRoomHub(): TestRoomHub {
 
   return {
     sent,
+    drain: delivery.drain,
+    deliveries: delivery.count,
+    visit(peer, name, app) {
+      const key = keyOf(name, app);
+      const known = visitors.get(`${key}\n${peer}`);
+      if (known?.joined) return known;
+      const { me, members } = enter(peer, key);
+      const visitor: TestRoomVisitor = {
+        peerId: peer,
+        get joined() {
+          return me.joined;
+        },
+        peers: () => peersOf(me, members),
+        send: (channel, data, to) => sendAs(me, members, name, channel, data, to),
+        leave: () => leaveAs(me, members),
+      };
+      visitors.set(`${key}\n${peer}`, visitor);
+      return visitor;
+    },
     reset() {
       rooms.clear();
+      visitors.clear();
       sent.length = 0;
     },
     peer(peerName) {
       return stub(Rooms, {
-        join: ({ name, options }) =>
-          joinAs(peerName, `${options?.app ?? "yore-rooms"}/${name}`, name),
+        join: ({ name, options }) => joinAs(peerName, keyOf(name, options?.app), name),
       });
     },
   };

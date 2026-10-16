@@ -7,6 +7,7 @@ import {
   parseProject,
   replaceForm,
   setModuleCode,
+  terminalProject,
   type ProjectDoc,
 } from "../project-model.ts";
 import { addControl, setCode } from "../form-model.ts";
@@ -19,6 +20,7 @@ import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 import type { SnapshotStore } from "./snapshots.ts";
 import type { RunPause } from "../runtime.ts";
+import type { WrenDebugAction } from "../../types.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 
@@ -1004,6 +1006,7 @@ Testie.test("A") {|it|
               for (const source of [
                 `import "system/testing" for TestRun\nTestRun.start()`,
                 `import "system/testing" for Fake\nSystem.print(Fake.files.read("/Home/a.txt"))`,
+                `import "net/testing" for FakeNet\nSystem.print(FakeNet.chat.lines("lounge"))`,
               ]) {
                 const vm = await createTestVM({ stdlib: true });
                 try {
@@ -1029,7 +1032,7 @@ Testie.test("A") {|it|
       );
       expect(results.map((r) => r.status)).toEqual(["pass"]);
       expect(output.join("")).toBe("mine\n");
-      expect(other).toHaveLength(2);
+      expect(other).toHaveLength(3);
       for (const o of other) {
         expect(o.rc).not.toBe(0);
         expect(o.errors).toContain("TestRun and Fake work only inside a running test.");
@@ -1903,6 +1906,541 @@ Testie.test("Handlers") {|it|
   ]);
 }, 20000);
 
+/** Form1 in a YoreNet room, a chat room and (when asked) a YoreLink
+ *  session, showing what it hears. */
+function netProject(): ProjectDoc {
+  const p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const [name, y] of [
+    ["host", 10],
+    ["join", 40],
+    ["mark", 70],
+    ["post", 100],
+    ["cheat", 130],
+  ] as const)
+    doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
+  for (const [name, y] of [
+    ["peers", 10],
+    ["heard", 40],
+    ["said", 70],
+    ["members", 100],
+    ["topic", 130],
+    ["board", 160],
+  ] as const)
+    doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
+  doc = setCode(
+    doc,
+    `import "gui/form" for Form
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+import "net/yorelink" for YoreLink
+import "net/testing" for FakeNet
+import "system/files" for Files
+class Form1 is Form {
+  Form_Load() {
+    _room = Rooms.join("lounge")
+    _room.onJoin {|e| peers.text = _room.peers().join(",") }
+    _room.onLeave {|e| peers.text = _room.peers().join(",") }
+    var ch = _room.channel("chat")
+    ch.onMessage {|e|
+      if (e.data["text"] == "boom") Fiber.abort("the room broke")
+      heard.text = "%(e.from): %(e.data["text"])"
+      ch.send({"text": "got %(e.data["text"])"}, e.from)
+    }
+    // A room message the program answers on the other hubs.
+    _room.channel("relay").onMessage {|e|
+      _chat.send("relayed %(e.data)")
+      if (_session != null) _session.map("board").set("relay", e.data)
+    }
+    _chat = Chat.join("#Lounge")
+    _chat.onMessage {|line|
+      if (line.text == "boom") Fiber.abort("the chat broke")
+      said.text = "%(line.screenName): %(line.text)"
+    }
+    _chat.onMembersChange {|e| members.text = _chat.members().map {|m| m.screenName }.join(",") }
+    _chat.onTopic {|e| topic.text = e.text }
+  }
+  follow_(session) {
+    _session = session
+    _session.map("board").onChange {|e|
+      if (e.value == "boom") Fiber.abort("the board broke")
+      board.text = "%(e.key)=%(e.value)"
+    }
+  }
+  host_Click() { follow_(YoreLink.host({"name": "Board"})) }
+  join_Click() { follow_(YoreLink.join(Files.readText("/Home/invite.txt"))) }
+  mark_Click() { _session.map("board").set("5", "O") }
+  post_Click() { _chat.send("hi from Ada") }
+  cheat_Click() { said.text = Fiber.new { FakeNet.chat.lines("lounge") }.try() }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("FakeNet's rooms, chat and sessions drive the program; each test starts fresh", async () => {
+  const results = await runWren(
+    netProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+import "net/testing" for FakeNet
+Testie.test("Net") {|it|
+  it.should("act as other peers in the program's room") {
+    var form = TestRun.start()
+    var bob = FakeNet.rooms.join("lounge", "bob")
+    Expect.value(form["peers"].text).toEqual("bob")
+    Expect.value(bob.peers()).toEqual(["me"])
+    FakeNet.rooms.join("lounge", "bob")
+    Expect.value(form["peers"].text).toEqual("bob")
+    bob.send("chat", {"text": "hi"})
+    Expect.value(form["heard"].text).toEqual("bob: hi")
+    var sent = FakeNet.rooms.sent
+    Expect.value(sent.count).toEqual(1)
+    Expect.value([sent[0].room, sent[0].channel, sent[0].from, sent[0].to]).toEqual(["lounge", "chat", "me", "bob"])
+    Expect.value(sent[0].data["text"]).toEqual("got hi")
+    var eve = FakeNet.rooms.join("lounge", "eve")
+    Expect.value(form["peers"].text).toEqual("bob,eve")
+    eve.send("chat", {"text": "psst"}, "bob")
+    Expect.value(form["heard"].text).toEqual("bob: hi")
+    bob.leave()
+    Expect.value(form["peers"].text).toEqual("eve")
+    Expect.that { eve.send("chat", {"text": "boom"}) }.toAbortWith("FakeRoomPeer.send failed: the room broke")
+  }
+  it.should("act as other people in the program's chat room") {
+    var form = TestRun.start()
+    var grace = FakeNet.chat.join("lounge", "Grace")
+    Expect.value(form["members"].text).toEqual("Grace")
+    Expect.value(FakeNet.chat.members("lounge").map {|m| m.screenName }.toList).toEqual(["Ada", "Grace"])
+    grace.send("hello")
+    Expect.value(form["said"].text).toEqual("Grace: hello")
+    form.click("post")
+    var lines = FakeNet.chat.lines("lounge")
+    Expect.value(lines.map {|l| "%(l.screenName) %(l.fromSelf)" }.toList).toEqual(["Grace false", "Ada true"])
+    grace.setTopic("Tea at four")
+    Expect.value(form["topic"].text).toEqual("Tea at four")
+    Expect.value(FakeNet.chat.topic("lounge")).toEqual("Tea at four")
+    Expect.that { grace.send("boom") }.toAbortWith("FakeChatMember.send failed: the chat broke")
+    grace.leave()
+    Expect.value(form["members"].text).toEqual("")
+  }
+  it.should("join the program's session and host one it joins") {
+    var form = TestRun.start()
+    form.click("host")
+    Expect.value(FakeNet.sessions.invites.count).toEqual(1)
+    var linus = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Linus")
+    Expect.value(linus.canEdit).toBe(true)
+    linus.map("board").set("4", "X")
+    FakeNet.sessions.sync()
+    Expect.value(form["board"].text).toEqual("4=X")
+    form.click("mark")
+    Expect.value(linus.map("board").get("5")).toEqual("O")
+    linus.map("board").set("6", "boom")
+    Expect.that { FakeNet.sessions.sync() }.toAbortWith("FakeNet.sessions.sync failed: the board broke")
+
+    var grace = FakeNet.sessions.host("Grace", {"name": "Chess"})
+    Fake.files.write("/Home/invite.txt", grace.invite)
+    form.click("join")
+    grace.map("board").set("1", "K")
+    FakeNet.sessions.sync()
+    Expect.value(form["board"].text).toEqual("1=K")
+  }
+  it.should("wait for what the program answers on the other hubs") {
+    var form = TestRun.start()
+    form.click("host")
+    var linus = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Linus")
+    FakeNet.rooms.join("lounge", "bob").send("relay", "ping")
+    Expect.value(form["said"].text).toEqual("Ada: relayed ping")
+    Expect.value(linus.map("board").get("relay")).toEqual("ping")
+  }
+  it.should("refuse FakeNet to the program under test") {
+    var form = TestRun.start()
+    form.click("cheat")
+    Expect.value(form["said"].text).toEqual("NO_TEST: TestRun and Fake work only inside a running test.")
+  }
+  it.should("start the next test with an empty network") {
+    Expect.value(FakeNet.rooms.sent).toEqual([])
+    Expect.value(FakeNet.chat.lines("lounge")).toEqual([])
+    Expect.value(FakeNet.chat.members("lounge")).toEqual([])
+    Expect.value(FakeNet.sessions.invites).toEqual([])
+    var bob = FakeNet.rooms.join("lounge", "bob")
+    Expect.value(bob.peers()).toEqual([])
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["act as other peers in the program's room", "pass", undefined],
+    ["act as other people in the program's chat room", "pass", undefined],
+    ["join the program's session and host one it joins", "pass", undefined],
+    ["wait for what the program answers on the other hubs", "pass", undefined],
+    ["refuse FakeNet to the program under test", "pass", undefined],
+    ["start the next test with an empty network", "pass", undefined],
+  ]);
+}, 30000);
+
+/** Form1 that answers every message in its room by sending it to itself
+ *  again: it never stops talking. */
+function chattyProject(): ProjectDoc {
+  const p = blankProject();
+  const doc = setCode(
+    p.forms[0]!.doc,
+    `import "gui/form" for Form
+import "net/rooms" for Rooms
+class Form1 is Form {
+  Form_Load() {
+    var room = Rooms.join("echo")
+    var ch = room.channel("ping")
+    ch.onMessage {|e| ch.send(e.data, room.peerId) }
+  }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_1", doc));
+}
+
+test("a program that never stops talking fails the driver call instead of returning unsettled", async () => {
+  const results = await runWren(
+    chattyProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+import "net/testing" for FakeNet
+Testie.test("Echo") {|it|
+  it.should("give up loudly") {
+    TestRun.start()
+    var bob = FakeNet.rooms.join("echo", "bob")
+    Expect.that { bob.send("ping", 1) }.toAbortWith("FakeRoomPeer.send did not settle: still delivering after 16 rounds")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["give up loudly", "pass", undefined],
+  ]);
+}, 30000);
+
+test("a FakeNet peer or member kept past its test aborts", async () => {
+  const results = await runWren(
+    netProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "net/testing" for FakeNet
+class Kept {
+  static peer { __peer }
+  static peer=(p) { __peer = p }
+  static member { __member }
+  static member=(m) { __member = m }
+}
+Testie.test("Stale") {|it|
+  it.should("keep them") {
+    Kept.peer = FakeNet.rooms.join("lounge", "bob")
+    Kept.member = FakeNet.chat.join("lounge", "Grace")
+  }
+  it.should("refuse them in the next test") {
+    Expect.value(Kept.peer.joined).toBe(false)
+    Expect.that { Kept.peer.send("chat", "hi") }.toAbortWith("FakeRoomPeer \"bob\" belongs to a test that has ended.")
+    Expect.that { Kept.member.send("hi") }.toAbortWith("FakeChatMember \"Grace\" belongs to a test that has ended.")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["keep them", "pass", undefined],
+    ["refuse them in the next test", "pass", undefined],
+  ]);
+}, 20000);
+
+test("a room or chat handler a finished test registered stays silent in the next test", async () => {
+  const results = await runWren(
+    netProject(),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "net/testing" for FakeNet
+import "net/rooms" for Rooms
+import "net/chat" for Chat
+class Heard {
+  static count { __count || 0 }
+  static count=(n) { __count = n }
+}
+Testie.test("Handlers") {|it|
+  it.should("register and hear") {
+    Rooms.join("lounge").channel("chat").onMessage {|e| Heard.count = Heard.count + 1 }
+    Chat.join("lounge").onMessage {|line| Heard.count = Heard.count + 1 }
+    FakeNet.rooms.join("lounge", "bob").send("chat", {"text": "one"})
+    FakeNet.chat.join("lounge", "Grace").send("one")
+  }
+  it.should("have heard them, then send again") {
+    Expect.value(Heard.count).toEqual(2)
+    FakeNet.rooms.join("lounge", "bob").send("chat", {"text": "two"})
+    FakeNet.chat.join("lounge", "Grace").send("two")
+  }
+  it.should("not have heard the second test's") {
+    Expect.value(Heard.count).toEqual(2)
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["register and hear", "pass", undefined],
+    ["have heard them, then send again", "pass", undefined],
+    ["not have heard the second test's", "pass", undefined],
+  ]);
+}, 20000);
+
+/** A terminal project whose Main.run() is `code`'s. */
+function terminalOf(code: string): ProjectDoc {
+  return setModuleCode(terminalProject(), "m_main", code);
+}
+
+const ECHO = `import "std/timers" for Timers
+class Main {
+  static run() {
+    if (Terminal.args.count > 0) System.print("args: %(Terminal.args.join(","))")
+    while (true) {
+      Terminal.write("> ")
+      var line = Terminal.readLine()
+      if (line == null || line == "quit") break
+      if (line == "boom") Fiber.abort("boom!")
+      if (line == "tick") Timers.every(100) { System.print("tick") }
+      System.print("echo: %(line)")
+    }
+    System.print("bye")
+  }
+}
+`;
+
+test("a terminal program: TestRun.terminal types lines into it and reads what it wrote", async () => {
+  const results = await runWren(
+    terminalOf(ECHO),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Echo") {|it|
+  it.should("prompt, answer and end") {
+    Expect.value(Fake.terminal.ended).toBe(false)
+    var term = TestRun.terminal()
+    Expect.value(term).toBe(Fake.terminal)
+    Expect.value(TestRun.terminal()).toBe(term)
+    Expect.value(term.waiting).toBe(true)
+    Expect.value(term.output).toEqual("> ")
+    Expect.value(term.exitCode).toBe(null)
+    term.type("hi")
+    Expect.value(term.output).toEqual("> echo: hi\n> ")
+    term.type("quit")
+    Expect.value(term.waiting).toBe(false)
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.error).toBe(null)
+    Expect.value(term.output.endsWith("> bye\n")).toBe(true)
+    Expect.that { term.type("again") }.toAbortWith("Fake.terminal.type: the program has ended.")
+  }
+  it.should("start with its arguments, fresh each test") {
+    Expect.value(Fake.terminal.args).toEqual([])
+    Expect.value(Fake.terminal.output).toEqual("")
+    Expect.that { Fake.terminal.type("x") }.toAbortWith("Fake.terminal.type: the program has not started; call TestRun.terminal() first.")
+    Fake.terminal.setArgs(["a", "b"])
+    var term = TestRun.terminal()
+    Expect.value(term.output).toEqual("args: a,b\n> ")
+    Expect.that { term.setArgs([]) }.toAbortWith("Fake.terminal.setArgs: the program has already started; set its arguments before TestRun.terminal().")
+    Expect.that { term.type("a\nb") }.toAbortWith("Fake.terminal.type: type one line at a time; a line has no line break.")
+  }
+  it.should("end at the end of input") {
+    var term = TestRun.terminal()
+    term.close()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.output).toEqual("> bye\n")
+  }
+  it.should("end with exit code 1 when it fails") {
+    var term = TestRun.terminal()
+    term.type("boom")
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("boom!")
+  }
+  it.should("refuse to run anything else while it waits for input") {
+    var term = TestRun.terminal()
+    term.type("tick")
+    Expect.value(term.waiting).toBe(true)
+    Expect.that { Fake.clock.advance(100) }.toAbortWith("advance 100 failed: the program is waiting for input in Terminal.readLine; type a line (or close the input) first")
+    Expect.value(term.waiting).toBe(true)
+    // The refusal is not one of the program's errors.
+    term.type("boom")
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("boom!")
+  }
+  it.should("refuse TestRun.start") {
+    Expect.that { TestRun.start() }.toAbortWith("TestRun.start(): this project runs in a terminal and shows no form; start it with TestRun.terminal().")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["prompt, answer and end", "pass", undefined],
+    ["start with its arguments, fresh each test", "pass", undefined],
+    ["end at the end of input", "pass", undefined],
+    ["end with exit code 1 when it fails", "pass", undefined],
+    ["refuse to run anything else while it waits for input", "pass", undefined],
+    ["refuse TestRun.start", "pass", undefined],
+  ]);
+}, 30000);
+
+test("a terminal program that never reads has ended at TestRun.terminal; again starts it afresh", async () => {
+  const results = await runWren(
+    terminalOf(`class Main {\n  static run() { System.print("args: %(Terminal.args)") }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Once") {|it|
+  it.should("run to its end") {
+    var term = TestRun.terminal()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.output).toEqual("args: []\n")
+    Expect.that { term.close() }.toAbortWith("Fake.terminal.close: the program has ended.")
+    // A second program, with the new arguments; its output starts empty.
+    Fake.terminal.setArgs(["x"])
+    Expect.value(TestRun.terminal().output).toEqual("args: [x]\n")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  // A form project refuses TestRun.terminal.
+  const form = await runWren(
+    withScore(),
+    String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Form") {|it| it.should("refuse") { TestRun.terminal() } }
+`,
+  );
+  expect(form[0]!.failure?.message).toContain(
+    "TestRun.terminal(): this project does not run in a terminal; start it with TestRun.start().",
+  );
+}, 30000);
+
+test("a terminal program still waiting when its test ends is ended with it", async () => {
+  const results = await runWren(
+    terminalOf(ECHO),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Left") {|it|
+  it.should("leave it waiting") { TestRun.terminal().type("hi") }
+  it.should("start a fresh one") {
+    Expect.value(Fake.terminal.ended).toBe(false)
+    Expect.value(TestRun.terminal().output).toEqual("> ")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+    ["pass", undefined],
+    ["pass", undefined],
+  ]);
+}, 30000);
+
+test("Help ▸ Testing's terminal example passes on its greeter", async () => {
+  const help = readFileSync(new URL("../../../../apps/wrench/help.md", import.meta.url), "utf8");
+  const section = help.slice(help.indexOf("### Testing a terminal program"));
+  const [program, tests] = [...section.matchAll(/```wren\n([\s\S]*?)```/g)].map((m) => m[1]!);
+  const results = await runWren(terminalOf(program!), tests!);
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+    ["pass", undefined],
+    ["pass", undefined],
+    ["pass", undefined],
+  ]);
+}, 30000);
+
+test("a terminal program: what it set off while waiting fails the delivering call, never hangs", async () => {
+  const results = await runWren(
+    terminalOf(`import "system/sharing" for Sharing
+import "system/mail" for Mail
+class Main {
+  static run() {
+    Sharing.onFileSharingChange {|e| System.print("sharing %(e.value)") }
+    Mail.watch {|change| System.print("mail") }
+    if (Terminal.args.count > 0) Sharing.setFileSharing(false)
+    System.print("got %(Terminal.readLine())")
+  }
+}
+`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+var WAITING = "the program is waiting for input in Terminal.readLine; type a line (or close the input) first"
+Testie.test("Held") {|it|
+  it.should("refuse a settle over its own queued change") {
+    Fake.terminal.setArgs(["self"])
+    var term = TestRun.terminal()
+    Expect.value(term.waiting).toBe(true)
+    Expect.that { Fake.sharing.setFileSharing(true) }.toAbortWith("Fake.sharing.setFileSharing failed: " + WAITING)
+    term.type("go")
+    Expect.value(term.exitCode).toBe(0)
+    // Held back, then delivered once Main.run() ended.
+    Expect.value(term.output.contains("got go\n")).toBe(true)
+    Expect.value(term.output.contains("sharing false\n")).toBe(true)
+    Expect.value(term.output.contains("sharing true\n")).toBe(true)
+  }
+  it.should("refuse a letter while it waits") {
+    var term = TestRun.terminal()
+    Expect.that { Fake.mail.receive({"subject": "Hi"}) }.toAbortWith("Fake.mail.receive failed: " + WAITING)
+    term.type("go")
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.error).toBe(null)
+    Expect.value(term.output).toEqual("got go\nmail\n")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+    ["refuse a settle over its own queued change", "pass", undefined],
+    ["refuse a letter while it waits", "pass", undefined],
+  ]);
+}, 30000);
+
+test("a terminal program that fails before reading, is ended by the watchdog, or reads on past the end of input", async () => {
+  const early = await runWren(
+    terminalOf(`class Main {\n  static run() { Fiber.abort("no input file") }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Early") {|it|
+  it.should("have ended with exit code 1") {
+    var term = TestRun.terminal()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("no input file")
+  }
+}
+`,
+  );
+  expect(early.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const spinning = await runWren(
+    terminalOf(`class Main {\n  static run() {\n    while (true) {}\n  }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Spin") {|it|
+  it.should("be ended by the watchdog") {
+    var term = TestRun.terminal()
+    Expect.value(term.ended).toBe(true)
+    Expect.value(term.exitCode).toBe(1)
+    Expect.value(term.error).toEqual("Ended: the script was not responding.")
+  }
+}
+`,
+    { timeoutMs: 3000 },
+  );
+  expect(spinning.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  const readsOn = await runWren(
+    terminalOf(`class Main {\n  static run() {\n    while (true) Terminal.readLine()\n  }\n}\n`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Loop") {|it|
+  it.should("return from close though the program reads on") {
+    var term = TestRun.terminal()
+    term.close()
+    Expect.value(term.waiting).toBe(false)
+    Expect.value(term.ended).toBe(false)
+  }
+}
+`,
+  );
+  expect(readsOn.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 60000);
+
 test("Fake.random: every run draws the same numbers; seed(n) changes them; Random.new(n) is its own", async () => {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", {
@@ -2057,6 +2595,7 @@ Testie.test("A") {|it|
     timeoutMs?: number;
     project?: ProjectDoc;
     code?: string;
+    onOutput?(text: string, handle: ReturnType<typeof runTests>): void;
     onStop(pause: RunPause, handle: ReturnType<typeof runTests>, seen: Seen[]): void;
   }) {
     const seen: Seen[] = [];
@@ -2071,7 +2610,10 @@ Testie.test("A") {|it|
       ...(opts.filter ? { filter: { file: "t_1", path: ["A", opts.filter] } } : {}),
       ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
       onResult: (r) => results.push(r),
-      onOutput: (t) => output.push(t),
+      onOutput: (t) => {
+        output.push(t);
+        opts.onOutput?.(t, handle);
+      },
       debug: {
         breakpoints: new Map(opts.breakpoints),
         onPause: (pause) => {
@@ -2092,7 +2634,7 @@ Testie.test("A") {|it|
     return { handle, seen, results, output, problems };
   }
 
-  test("a breakpoint in a handler stops in the form, waiting test named; watches evaluate there; steps stay in the form, and stepping off its end lets the test finish", async () => {
+  test("a breakpoint in a handler stops in the form, waiting test named; watches evaluate there; steps stay in the form, and stepping off its end returns to the test", async () => {
     let watched: unknown = null;
     const { handle, seen, results, output } = debugRun({
       breakpoints: [["f_1", [4]]],
@@ -2103,8 +2645,7 @@ Testie.test("A") {|it|
             watched = r.ok ? r.value.value : r.message;
             h.debug!.resume("stepOver");
           });
-        else h.debug!.resume("stepOver");
-        expect(pause.frames[0]!.unit).toBe("f_1");
+        else h.debug!.resume(pause.unit === "f_1" ? "stepOver" : "continue");
       },
     });
     const summary = await handle.done;
@@ -2114,6 +2655,8 @@ Testie.test("A") {|it|
       { reason: "step", unit: "f_1", line: 6, waiting: "T: A › one", n: "42" },
       // The method's closing brace, then off the end of the handler.
       { reason: "step", unit: "f_1", line: 7, waiting: "T: A › one", n: "42" },
+      // Back in the test, on the line after form.click("go").
+      { reason: "step", unit: "t_1", line: 7 },
     ]);
     expect(watched).toBe("82");
     expect(output.join("")).toContain("42");
@@ -2320,6 +2863,251 @@ Testie.test("A") {|it|
     expect(output.join("")).toContain("tick");
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 30000);
+
+  // Stepping across the test/program boundary. Test lines: 6 reads the
+  // form (no form code), 7 clicks go, 8 checks after it.
+  const STEP_TEST = `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    var shown = form.shown
+    form.click("go")
+    Expect.value(shown).toBe(true)
+  }
+}
+`;
+  /** Each stop's place, and the action taken at it (the last: continue). */
+  function stepRun(
+    breakpoints: [string, number[]][],
+    actions: WrenDebugAction[],
+    code = STEP_TEST,
+    project?: ProjectDoc,
+    onOutput?: (text: string, handle: ReturnType<typeof runTests>) => void,
+  ) {
+    let n = 0;
+    return debugRun({
+      breakpoints,
+      code,
+      ...(project ? { project } : {}),
+      ...(onOutput ? { onOutput } : {}),
+      onStop: (_, h) => h.debug!.resume(actions[n++] ?? "continue"),
+    });
+  }
+  const places = (seen: Seen[]) => seen.map((s) => `${s.unit}:${s.line}`);
+
+  test("Step Into a call that runs no form code stays in the test; Step Into a click lands in its handler; Continue then runs to the end", async () => {
+    const { handle, seen, results } = stepRun([["t_1", [6]]], ["stepInto", "stepInto"]);
+    await handle.done;
+    expect(places(seen)).toEqual(["t_1:6", "t_1:7", "f_1:4"]);
+    expect(seen[2]!.reason).toBe("step");
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("stepping off the end of a handler returns to the test's next line", async () => {
+    const { handle, seen, results } = stepRun(
+      [["t_1", [7]]],
+      ["stepInto", "stepOver", "stepOver", "stepOver", "stepOver"],
+    );
+    await handle.done;
+    expect(places(seen)).toEqual(["t_1:7", "f_1:4", "f_1:5", "f_1:6", "f_1:7", "t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("from a form breakpoint the test reached with Continue, stepping off the handler returns to the test", async () => {
+    const { handle, seen, results } = stepRun([["f_1", [6]]], ["stepOver", "stepOver"]);
+    await handle.done;
+    expect(places(seen)).toEqual(["f_1:6", "f_1:7", "t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Out from a handler returns to the test line after the driver call", async () => {
+    const { handle, seen, results } = stepRun([["f_1", [5]]], ["stepOut"]);
+    await handle.done;
+    expect(places(seen)).toEqual(["f_1:5", "t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Over a click stops at a breakpoint in its handler; Continue there continues the test too", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["t_1", [7]],
+        ["f_1", [5]],
+      ],
+      ["stepOver"],
+    );
+    await handle.done;
+    expect(places(seen)).toEqual(["t_1:7", "f_1:5"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Into TestRun.start() lands in Form_Load, and a later timer does not stop", async () => {
+    const { handle, seen, results } = stepRun(
+      [["t_1", [5]]],
+      ["stepInto"],
+      LOAD_TEST,
+      loadProject(false),
+    );
+    await handle.done;
+    expect(places(seen)).toEqual(["t_1:5", "f_1:5"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  const reasons = (seen: Seen[]) => seen.map((s) => `${s.reason}@${s.unit}:${s.line}`);
+
+  test("Continue after a program step still stops at a breakpoint on the test's next line", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["f_1", [5]],
+        ["t_1", [8]],
+      ],
+      ["stepOver", "continue"],
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@f_1:5", "step@f_1:6", "breakpoint@t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a step that crosses back into the test is a step; after Step Out on a test line too", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["t_1", [7]],
+        ["f_1", [5]],
+      ],
+      ["stepOut", "stepOver", "stepOver", "stepOver"],
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual([
+      "breakpoint@t_1:7",
+      "breakpoint@f_1:5",
+      "step@f_1:6",
+      "step@f_1:7",
+      "step@t_1:8",
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a driver call inside a test helper returns to the helper's next line", async () => {
+    const { handle, seen, results } = stepRun(
+      [
+        ["t_1", [12]],
+        ["f_1", [5]],
+      ],
+      ["stepOver", "stepOver", "stepOver", "stepOver"],
+      `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+class Helper {
+  static press(form) {
+    form.click("go")
+    return form.shown
+  }
+}
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    var shown = Helper.press(form)
+    Expect.value(shown).toBe(true)
+  }
+}
+`,
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual([
+      "breakpoint@t_1:12",
+      "breakpoint@f_1:5",
+      "step@f_1:6",
+      "step@f_1:7",
+      "step@t_1:6",
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("a Break made while the program runs is kept across program steps and Continue", async () => {
+    // The handler prints first; Break is pressed as that output arrives,
+    // then the program stops at its breakpoint.
+    const p = debugProject();
+    const project = wireByName(
+      replaceForm(
+        p,
+        "f_1",
+        setCode(
+          p.forms[0]!.doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  go_Click() {
+    System.print("in")
+    var n = 1
+    n = n + 1
+  }
+  bad_Click() { }
+}
+`,
+        ),
+      ),
+    );
+    let broke = false;
+    const { handle, seen, results } = stepRun(
+      [["f_1", [5]]],
+      ["stepOver", "continue"],
+      STEP_TEST,
+      project,
+      (text, h) => {
+        if (!broke && text.includes("in")) broke = h.debug!.breakNow();
+      },
+    );
+    await handle.done;
+    expect(broke).toBe(true);
+    expect(reasons(seen)).toEqual(["breakpoint@f_1:5", "step@f_1:6", "pause@t_1:8"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Into Fake.clock.advance lands in the timer's block", async () => {
+    const { handle, seen, results } = stepRun(
+      [["t_1", [6]]],
+      ["stepInto"],
+      LOAD_TEST,
+      loadProject(false),
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@t_1:6", "step@f_1:6"]);
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
+
+  test("Step Into form.type lands in the Input handler it raises", async () => {
+    const p = blankProject();
+    let doc = addControl(p.forms[0]!.doc, "Input", {
+      rect: { x: 10, y: 10, width: 120, height: 24 },
+      name: "entry",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  entry_Input(e) {
+    System.print("typed")
+  }
+}
+`,
+    );
+    const { handle, seen, results, output } = stepRun(
+      [["t_1", [6]]],
+      ["stepInto"],
+      `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("A") {|it|
+  it.test("one") {
+    var form = TestRun.start()
+    form.type("entry", "milk")
+  }
+}
+`,
+      wireByName(replaceForm(p, "f_1", doc)),
+    );
+    await handle.done;
+    expect(reasons(seen)).toEqual(["breakpoint@t_1:6", "step@f_1:4"]);
+    expect(output.join("")).toContain("typed");
+    expect(results.map((r) => r.status)).toEqual(["pass"]);
+  }, 60000);
 
   test("an error in Form_Load (quotes, backslashes) stops once; Continue fails the test", async () => {
     const { handle, seen, results, problems } = debugRun({

@@ -183,6 +183,16 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Admit a remote tree; an explicit structural revision may replace equal HTML. */
+  async receiveTree(
+    root: RichTextTreeNode,
+    options: { readonly adoptEquivalentStructure?: boolean } = {},
+  ): Promise<string> {
+    const result = this.#result({ type: "receive-tree", root, ...options });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text receipt");
+    return result.value;
+  }
+
   /** Undo or redo one accepted edit and await its presentation. */
   async historyAction(action: "undo" | "redo"): Promise<string> {
     const result = this.#result({ type: "history-action", action });

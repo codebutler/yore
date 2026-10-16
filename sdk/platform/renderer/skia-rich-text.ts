@@ -1209,6 +1209,26 @@ export class SkiaRichText {
             }),
         };
       }
+      case "receive-tree": {
+        const current = this.#presented();
+        return {
+          type: "string-task",
+          value: this.#owner
+            .apply({
+              session: this.#owner.session,
+              baseRevision: current.state.revision,
+              command: {
+                type: "receive-tree",
+                root: action.root,
+                ...(action.adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
+              },
+            })
+            .then((snapshot) => {
+              this.#check();
+              return snapshot.current.source;
+            }),
+        };
+      }
       case "history-action": {
         this.#presented();
         const action_ = action.action;

@@ -93,3 +93,51 @@ test("a failing ready callback releases the connected socket", async () => {
   expect(sock.value.onClose).toBeNull();
   expect(errors).toBe(1);
 });
+
+test("the Gecko factory opts into numeric scopes and passes an exact host interface", async () => {
+  const seen: { host: string; port: number; scope?: number }[] = [];
+  const sock = socket();
+  const factory = createTcpTransport(async (host, port, scope) => {
+    seen.push({ host, port, scope });
+    return sock.value;
+  });
+  expect(factory.supportsScopes).toBe(true);
+  const events: string[] = [];
+  const callbacks = {
+    onConnected: () => events.push("connected"),
+    onData() {},
+    onEof() {},
+    onError() {},
+  };
+  factory("fe80::2", 8080, callbacks, 41);
+  factory("fdcb::2", 8080, callbacks, 0);
+  factory("192.0.2.7", 8080, callbacks, 0);
+  factory("local.yore.internal", 80, callbacks);
+  await flush();
+  expect(seen).toEqual([
+    { host: "fe80::2", port: 8080, scope: 41 },
+    { host: "fdcb::2", port: 8080, scope: undefined },
+    { host: "192.0.2.7", port: 8080, scope: undefined },
+    { host: "local.yore.internal", port: 80, scope: undefined },
+  ]);
+  expect(events).toEqual(["connected", "connected", "connected", "connected"]);
+});
+
+test("scope failures keep target libc errno while ordinary failures stay refused", async () => {
+  const errors: number[] = [];
+  const callbacks = {
+    onConnected() {},
+    onData() {},
+    onEof() {},
+    onError: (code?: number) => errors.push(code ?? 0),
+  };
+  const factory = createTcpTransport(async (_host, _port, scope) => {
+    throw { code: scope === 41 ? "ENODEV" : scope === 42 ? "EINVAL" : "OTHER" };
+  });
+  factory("fe80::2", 8080, callbacks, 41);
+  factory("fe80::2", 8080, callbacks, 42);
+  factory("192.0.2.7", 8080, callbacks);
+  factory("fe80::2", 8080, callbacks, -1);
+  await flush();
+  expect(errors).toEqual([43, 28, 14, 28]);
+});

@@ -261,6 +261,31 @@ export const membersFakeSharing = (o: M.FakeSharing): ClassImpl<typeof D.FakeSha
   };
 };
 export const wrapFakeSharing = handleClass(D.FakeSharing, M.FakeSharing, membersFakeSharing);
+export const membersFakeTerminal = (o: M.FakeTerminal): ClassImpl<typeof D.FakeTerminal> => {
+  return {
+    props: {
+      args: { get: () => [...o.args] },
+      output: { get: () => o.output },
+      waiting: { get: () => o.waiting },
+      ended: { get: () => o.ended },
+      exitCode: { get: () => nul(o.exitCode) },
+      error: { get: () => nul(o.error) },
+    },
+    methods: {
+      setArgs: (a, _c) => {
+        o.setArgs([...a.args]);
+      },
+      type: async (a, _c) => {
+        await o.type(a.line);
+      },
+      close: async (_a, _c) => {
+        await o.close();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeTerminal = handleClass(D.FakeTerminal, M.FakeTerminal, membersFakeTerminal);
 export const membersFakeRandom = (o: M.FakeRandom): ClassImpl<typeof D.FakeRandom> => {
   return {
     props: { current: { get: () => o.current } },
@@ -285,6 +310,10 @@ export const bindings: readonly ServiceBinding[] = [
       open: async (a, _c) => {
         const r = await M.TestRun.open(a.form);
         return wrapTestForm.wrap(r);
+      },
+      terminal: async (_a, _c) => {
+        const r = await M.TestRun.terminal();
+        return wrapFakeTerminal.wrap(r);
       },
     },
   }),
@@ -347,6 +376,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.sharing;
         return wrapFakeSharing.wrap(r);
       },
+      terminal: () => {
+        const r = M.Fake.terminal;
+        return wrapFakeTerminal.wrap(r);
+      },
       random: () => {
         const r = M.Fake.random;
         return wrapFakeRandom.wrap(r);
@@ -363,5 +396,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeMail, {}),
   constructorsOf(D.FakeShelf, {}),
   constructorsOf(D.FakeSharing, {}),
+  constructorsOf(D.FakeTerminal, {}),
   constructorsOf(D.FakeRandom, {}),
 ];

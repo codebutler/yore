@@ -14,16 +14,76 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Engine session (read before validating a candidate)
 
-Since 2026-10-16 Surf runs Gecko in a worker engine session in software mode
-on every renderer (`sdk/lib/gecko/session.ts`; see
-[the Skia migration plan](../legacy-engine-skia-plan.md)). The probes below
-were written for the page-hosted engine: `scripts/e2e/gecko-probe-setup.mjs`
-patches the page's `Gecko` class to publish `globalThis.geckoProbeEngine`,
-and that class no longer runs in the page. Port the probe setup to the
-worker (an instrumented session, or the `yore.gecko.sessionDebug` trace)
-before the next candidate is validated; until then their results do not
-describe the shipped engine. The probes' GPU/WebGL checks no longer apply
-either.
+Since 2026-10-16 Surf runs Gecko in a worker engine session on every renderer
+(`sdk/lib/gecko/session.ts`; see
+[the Skia migration plan](../legacy-engine-skia-plan.md)). The probes were
+written for the page-hosted engine. `scripts/e2e/gecko-probe-setup.mjs` now
+reaches the engine through the session's own worker protocol instead:
+`globalThis.geckoProbeEngine` sends ordinary `cmd` messages
+(`evalChrome`, `load`, `save`, `setTheme`) with ids the session never mints,
+records the session's `call` requests in `geckoProbeCallbacks`, merges the
+probe's `env` into the boot message, and keeps the transferred placeholder
+canvas for on-screen coordinates. `geckoProbeSockets` traces every socket the
+engine opens through the session: connect requests and answers, each chunk's
+size and first bytes, and closes.
+
+Ported and run against the worker session: `surf-ipv6-probe.mjs`,
+`surf-gecko-errors-probe.mjs` (new), `surf-gecko-inputs-probe.mjs` (default
+mode), `surf-gecko-scrollbars-probe.mjs` and `surf-gecko-reload-probe.mjs`.
+Still page-hosted and not yet meaningful: the saves, repaint, lifecycle and
+stream-mode inputs probes, which read engine internals (the save map, the
+Emscripten module, frame hooks) that now live in the worker. The placeholder
+canvas cannot be read back, so probes take desktop screenshots instead of
+`toDataURL()` captures.
+
+## Scoped IPv6 candidate 4b7af3b
+
+The [scoped IPv6 wrapper work](https://github.com/codebutler/firefox-wasm/pull/16)
+(#13–#16 in the fork) preserves numeric IPv6 scope IDs to the embedder's
+transport (`tcpTransport.supportsScopes`), looks interface names up live
+through `scopeIndex` for guest `if_nametoindex()` and `getaddrinfo()`, and
+returns the target libc's errno values across the socket bridge. Master
+[build 38790638332](https://github.com/codebutler/firefox-wasm/actions/runs/38790638332)
+is preserved as release
+[`surf-gecko-candidate-4b7af3b`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-4b7af3b)
+and packaged by [run 38941648080](https://github.com/codebutler/pc/actions/runs/38941648080)
+as [candidate `4b7af3b`](./candidate-4b7af3b.json):
+`a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d`
+(70,582,272 bytes, optimized). Puter remains pinned to `f08e4aa`.
+
+Each run below used the same server and harness with the live image
+`a00c548` as the control. The [parity summary](./candidate-4b7af3b-parity.json)
+records both images' numbers:
+
+- [Two-profile YoreNet HTTP](./candidate-4b7af3b-ipv6-peers.json) over real
+  WebRTC: 18/18 for both (named, keyed, literal IPv6 and friendly names; fonts,
+  relative links, GET forms).
+- [Socket errors and scopes](./candidate-4b7af3b-errors.json)
+  ([control](./candidate-4b7af3b-errors-live-control.json)): 5/5 for both. The
+  engine receives the host's live scope catalogue (`lan`=1, `yorenet`=2). A
+  refused connection and an unknown `yore.internal` name end on Gecko's
+  `connectionFailure` page.
+- [Pickers, uploads and fonts](./candidate-4b7af3b-inputs.json): 33/33 for both.
+- Native scrollbars: 14 checks pass on both, then both stop at the same probe
+  step.
+- [Upgrade from the live disc plus six reloads](./candidate-4b7af3b-upgrade-local.json)
+  and a [fresh install](./candidate-4b7af3b-fresh-install-local.json) retain the
+  exact candidate hash.
+
+A desktop browsing its own site (single-browser IPv6 probe) stalls on some
+subresources with either image: 5 of 30 connections for the candidate and 7 of
+35 for the live image received the response head and nothing after it. The
+defect reproduces with raw `hostConnect` and no Gecko:
+[#1799](https://github.com/codebutler/pc/issues/1799). Leaving the
+connection-refused page also stalls with both images:
+[#1800](https://github.com/codebutler/pc/issues/1800).
+
+**Scoped URLs are not supported.** Firefox's URL parser follows the WHATWG URL
+grammar, which has no IPv6 zone identifiers. `http://[fe80::1%251]/`,
+`%25lan` and `%1` are all rejected by `new URL()`, and Surf opens no socket
+for them. Scope support therefore reaches guest sockets (the fork's NSPR and
+WasmFS fixtures) and pc's `hostConnect(…, scopeIndex)`, but not HTTP
+navigation.
 
 ## Live channel
 

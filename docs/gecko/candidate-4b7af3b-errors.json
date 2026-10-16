@@ -1,0 +1,120 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.iso",
+    "bytes": 70582272,
+    "sha256": "a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d"
+  },
+  "checks": [
+    {
+      "name": "engine starts",
+      "ok": true
+    },
+    {
+      "name": "engine receives the live L3 scope catalogue",
+      "ok": true,
+      "detail": {
+        "engine": [
+          {
+            "name": "lan",
+            "index": 1
+          },
+          {
+            "name": "yorenet",
+            "index": 2
+          }
+        ],
+        "host": [
+          {
+            "name": "lan",
+            "index": 1
+          },
+          {
+            "name": "yorenet",
+            "index": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "refused connection: ends on Gecko's error page",
+      "ok": true,
+      "detail": {
+        "href": "http://local.buzz.internal:8079/",
+        "uri": "about:neterror?e=connectionFailure&u=http%3A//local.buzz.internal%3A8079/&c=UTF-8&d=The%20connection%20was%20refused%20when%20attempting%20to%20contact%20local.buzz.internal%3A8079.&a=",
+        "title": "",
+        "ms": 15337
+      }
+    },
+    {
+      "name": "unknown yore.internal name: ends on Gecko's error page",
+      "ok": true,
+      "detail": {
+        "href": "https://no-such-host.yore.internal/",
+        "uri": "about:neterror?e=connectionFailure&u=https%3A//no-such-host.yore.internal/&c=UTF-8&d=The%20connection%20was%20refused%20when%20attempting%20to%20contact%20no-such-host.yore.internal.&a=",
+        "title": "",
+        "ms": 402
+      }
+    },
+    {
+      "name": "scoped URL: rejected by the URL parser, no socket opened",
+      "ok": true,
+      "detail": {
+        "parsed": [
+          "TypeError: URL constructor: http://[fe80::1%251]/ is not a valid URL.",
+          "TypeError: URL constructor: http://[fe80::1%25lan]/ is not a valid URL.",
+          "TypeError: URL constructor: http://[fe80::1%1]/ is not a valid URL."
+        ],
+        "after": {
+          "href": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+          "uri": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+          "title": "Ready"
+        },
+        "connects": []
+      }
+    }
+  ],
+  "errors": [],
+  "scopes": [
+    {
+      "name": "lan",
+      "index": 1
+    },
+    {
+      "name": "yorenet",
+      "index": 2
+    }
+  ],
+  "home": [
+    {
+      "back": true,
+      "href": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "uri": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "title": "Ready"
+    },
+    {
+      "back": false,
+      "href": "http://local.buzz.internal:8079/",
+      "uri": "about:neterror?e=connectionFailure&u=http%3A//local.buzz.internal%3A8079/&c=UTF-8&d=The%20connection%20was%20refused%20when%20attempting%20to%20contact%20local.buzz.internal%3A8079.&a=",
+      "title": ""
+    },
+    {
+      "back": true,
+      "href": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "uri": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "title": "Ready"
+    }
+  ],
+  "scopedUrl": {
+    "parsed": [
+      "TypeError: URL constructor: http://[fe80::1%251]/ is not a valid URL.",
+      "TypeError: URL constructor: http://[fe80::1%25lan]/ is not a valid URL.",
+      "TypeError: URL constructor: http://[fe80::1%1]/ is not a valid URL."
+    ],
+    "after": {
+      "href": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "uri": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+      "title": "Ready"
+    },
+    "connects": []
+  }
+}

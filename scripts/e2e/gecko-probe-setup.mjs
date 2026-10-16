@@ -220,50 +220,147 @@ export async function setup({
   // A normal-update/reload probe only seeds the old disc. Reload clears the
   // channel override above before the real installer checks the live channel.
   if (installOnly) return true;
-  const instrument = (mod) => {
-    if (!mod.Gecko || mod.Gecko.prototype.__probe) return;
-    mod.Gecko.prototype.__probe = true;
-    const init = mod.Gecko.prototype.init;
-    mod.Gecko.prototype.init = async function (...args) {
-      globalThis.geckoProbeEngine = this;
-      globalThis.geckoProbeWheels = [];
-      globalThis.geckoProbeCallbacks ??= [];
-      for (const name of ["onPrompt", "onPicker", "onNewWindow", "onContextMenu"]) {
-        const callback = this.opts[name];
-        if (callback)
-          this.opts[name] = (...values) => {
-            globalThis.geckoProbeCallbacks.push({ name, values });
-            return callback(...values);
-          };
-      }
-      this.opts.env = { ...this.opts.env, ...env };
-      // The engine checks presence, so even the string "0" disables its JIT.
-      if (nojit) this.opts.env.GECKO_NOWASMJIT = "1";
-      else delete this.opts.env.GECKO_NOWASMJIT;
-      globalThis.geckoProbeStart = performance.now();
-      const result = await init.apply(this, args);
-      this.canvas.addEventListener("wheel", (event) => {
-        globalThis.geckoProbeWheels.push({
-          x: event.deltaX,
-          y: event.deltaY,
-          mode: event.deltaMode,
-        });
-      });
-      globalThis.geckoProbeInitMs = performance.now() - geckoProbeStart;
-      return result;
-    };
-  };
-  // ensureDisc may remount and mint a new module URL. Instrument the module
-  // before its consumer instantiates it, rather than observing a stale instance.
-  const createURL = URL.createObjectURL.bind(URL);
-  URL.createObjectURL = (blob) => {
-    const url = createURL(blob);
-    if (/javascript/.test(blob.type) && blob.size > 100000)
-      import(url).then(instrument).catch(() => {});
-    return url;
-  };
-  instrument(await import(await files.readURL(mount + "/gecko.js")));
+  instrumentSessions({ env, nojit });
   const { openApp } = await import("../../sdk/system/apps.ts");
   await openApp("surf", { url: "file:///Home/Documents/gecko-probe.html" });
   return true;
+}
+
+// Surf runs Gecko in a worker engine session (sdk/lib/gecko/session.ts), so
+// the probes reach the engine through that session's own worker protocol: a
+// probe command is an ordinary `cmd` message with an id the session never
+// mints, and the session's `call` requests (prompts, pickers, saves) are
+// recorded as they pass. Nothing in the session knows a probe is attached.
+// `globalThis.geckoProbeEngine` keeps the shape the probes were written
+// against: evalChrome/load/save/setTheme, `cmd` once the engine is up, the
+// page canvas for coordinates, and `destroyed` after the worker quits.
+let probeCommand = 1_000_000_000;
+function instrumentSessions({ env, nojit }) {
+  if (globalThis.Worker.__geckoProbe) return;
+  const Base = globalThis.Worker;
+  const claimed = new WeakSet();
+  globalThis.geckoProbeCallbacks ??= [];
+  globalThis.geckoProbeWheels = [];
+  globalThis.geckoProbeEngines = [];
+  // Every socket the engine opens through the session, as the page sees it:
+  // connect requests and their answers, bytes each way, and closes.
+  globalThis.geckoProbeSockets = [];
+  const socketLog = (entry) =>
+    globalThis.geckoProbeSockets.push({ t: Math.round(performance.now()), ...entry });
+  // The first bytes of each chunk, as Latin-1 text: enough to read an HTTP head.
+  const head = (bytes) =>
+    bytes ? String.fromCharCode(...bytes.subarray(0, Math.min(bytes.byteLength, 240))) : undefined;
+  // The placeholder canvas the session transferred: an unclaimed canvas in a
+  // Surf window body that takes pointer input at its centre (the popup layer
+  // above it does not). Used only for its on-screen position.
+  const surfCanvas = () => {
+    const found = [];
+    for (const win of document.querySelectorAll('.yore-window[app="surf"]')) {
+      const root = win.querySelector(".yore-window-body")?.shadowRoot;
+      for (const canvas of root?.querySelectorAll("canvas") ?? []) {
+        if (claimed.has(canvas)) continue;
+        const r = canvas.getBoundingClientRect();
+        const hit = root.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === canvas;
+        found.push({ canvas, hit, area: r.width * r.height });
+      }
+    }
+    found.sort((a, b) => Number(b.hit) - Number(a.hit) || b.area - a.area);
+    const canvas = found[0]?.canvas ?? null;
+    if (canvas) claimed.add(canvas);
+    return canvas;
+  };
+  const attach = (worker) => {
+    const pending = new Map();
+    const send = worker.postMessage.bind(worker);
+    const command = (op, ...args) =>
+      new Promise((resolve, reject) => {
+        const id = probeCommand++;
+        pending.set(id, { resolve, reject });
+        send({ type: "cmd", id, op, args });
+      });
+    const engine = {
+      cmd: false,
+      destroyed: false,
+      worker,
+      canvas: null,
+      opts: { env: {} },
+      scopes: [],
+      evalChrome: (js) => command("eval", js),
+      load: (url) => command("load", url),
+      save: (url, options) => command("save", url, options),
+      setTheme: (theme) => command("theme", theme),
+    };
+    const connects = new Map();
+    worker.postMessage = (message, transfer) => {
+      if (message?.type === "reply" && connects.has(message.id)) {
+        const request = connects.get(message.id);
+        connects.delete(message.id);
+        socketLog({ op: "connected", ...request, sid: message.value, error: message.error });
+      } else if (message?.type === "sock")
+        socketLog({
+          op: `in-${message.op}`,
+          sid: message.sid,
+          bytes: message.bytes?.byteLength,
+          head: head(message.bytes),
+          error: message.error,
+        });
+      if (message?.type === "boot") {
+        const merged = { ...message.env, ...env };
+        // The engine checks presence, so even the string "0" disables its JIT.
+        if (nojit) merged.GECKO_NOWASMJIT = "1";
+        else delete merged.GECKO_NOWASMJIT;
+        message = { ...message, env: merged };
+        engine.opts.env = merged;
+        engine.canvas = surfCanvas();
+        globalThis.geckoProbeStart = performance.now();
+      } else if (message?.type === "scopes") engine.scopes = message.scopes;
+      else if (message?.type === "input" && message.kind === "wheel")
+        globalThis.geckoProbeWheels.push({
+          x: message.deltaX ?? 0,
+          y: message.deltaY,
+          mode: message.deltaMode ?? 0,
+        });
+      else if (message?.type === "quit") engine.destroyed = true;
+      return transfer === undefined ? send(message) : send(message, transfer);
+    };
+    worker.addEventListener("message", (event) => {
+      const data = event.data;
+      if (data?.type === "done" && pending.has(data.id)) {
+        event.stopImmediatePropagation();
+        const { resolve, reject } = pending.get(data.id);
+        pending.delete(data.id);
+        if (data.error !== undefined) reject(new Error(data.error));
+        else resolve(data.value);
+      } else if (data?.type === "ready") {
+        engine.canvas ??= surfCanvas();
+        engine.cmd = true;
+        globalThis.geckoProbeInitMs = performance.now() - globalThis.geckoProbeStart;
+      } else if (data?.type === "call") {
+        globalThis.geckoProbeCallbacks.push({ name: data.method, values: data.args });
+        if (data.method === "connect") {
+          const [host, port, scope] = data.args;
+          connects.set(data.id, { host, port, scope });
+          socketLog({ op: "connect", host, port, scope });
+        }
+      } else if (data?.type === "sock") {
+        socketLog({
+          op: `out-${data.op}`,
+          sid: data.sid,
+          bytes: data.bytes?.byteLength,
+          head: head(data.bytes),
+        });
+      } else if (data?.type === "quit-done") engine.destroyed = true;
+    });
+    if (globalThis.geckoProbeEngine)
+      globalThis.geckoProbePreviousEngine = globalThis.geckoProbeEngine;
+    globalThis.geckoProbeEngine = engine;
+    globalThis.geckoProbeEngines.push(engine);
+  };
+  globalThis.Worker = class extends Base {
+    constructor(url, options) {
+      super(url, options);
+      if (options?.name === "gecko-session") attach(this);
+    }
+  };
+  globalThis.Worker.__geckoProbe = true;
 }

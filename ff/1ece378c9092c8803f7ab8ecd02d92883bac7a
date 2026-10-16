@@ -1,0 +1,21 @@
+sdk/platform/native/webgl/webgl1.test.ts
+  s_d1ade63152e0e3::t_e92ce38b13188a 1101-1109
+sdk/platform/native/webgl/webgl1.ts
+  s_d1ade63152e0e3::t_e92ce38b13188a 2790-2791
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff1ece378c9092c8803f7ab8ecd02d92883bac7a",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

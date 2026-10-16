@@ -155,6 +155,15 @@ same thing later.
 
 Three detours:
 
+- **A game that would not start twice.** Reopening Anguna with a battery
+  save hung at "Loading". The worker reported `[object Object]`, because
+  Emscripten throws an `ErrnoError` that is not an `Error`. Reporting the
+  thrown value's own message gave ENOENT: IDBFS restores only the folders its
+  records name, and RetroArch keeps saves one folder down (`mGBA/`). With a
+  folder record added, it hung silently instead. IDBFS reports a sync
+  finished only from the transaction's `oncomplete`, and the snapshot
+  IndexedDB never fired it. A sync with nothing to do never needed it, which
+  is why first launches always worked.
 - **A false alarm.** In Driar (NES) the arrow keys didn't move the player.
   Before touching input I ran the same keys against `main`'s EmulatorJS.
   The player didn't move there either; that spot of the level just doesn't
@@ -275,7 +284,6 @@ textures, uniform blocks, fences, multisample renderbuffers) than the subset
 added here. Smaller gaps:
 
 - DOOM netplay over the worker socket bridge isn't re-verified.
-- Retro unpacks its 7z core on every load.
 - Linux guest cursor images aren't shown. Copying between a guest app and
   the desktop never worked: Greenfield reads a selection through a pipe the
   guest's virtio_wl bridge does not carry.

@@ -592,6 +592,8 @@ const FIELD_BORDER = {
   pattern: "solid",
   color: { token: "accent", opacity: 0.4 },
 } as const;
+/** A disabled text field: dimmed, and the not-allowed cursor. */
+const FIELD_DISABLED = { opacity: 0.55, cursor: "not-allowed" } as const satisfies PaintState;
 const FIELD_RING = {
   width: 1,
   pattern: "solid",
@@ -645,6 +647,7 @@ export const INPUT_DEFAULTS = {
   focused: {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
   },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
 /** A multi-line text field (`TextArea`): the field's frame, a full-width
@@ -662,6 +665,7 @@ export const TEXT_AREA_DEFAULTS = {
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
   focused: { border: FIELD_BORDER, outline: FIELD_RING },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
 /** A bare text field or area (`bare-input`): the plain form-control frame,
@@ -679,7 +683,7 @@ export const BARE_FIELD_DEFAULTS = {
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
   focused: { outline: FIELD_RING },
-  disabled: { opacity: 0.55, cursor: "not-allowed" },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
 /** A drop-down list's button (`Select`); the caret is its own child. */

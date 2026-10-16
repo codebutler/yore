@@ -68,13 +68,7 @@ import type {
 import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
-import {
-  fileDropActiveCss,
-  NATIVE_CONTROL_RESET_CSS,
-  paintRecipeCss,
-  placeholderCss,
-  progressCss,
-} from "./recipe-css.ts";
+import { fileDropActiveCss, paintRecipeCss, placeholderCss, progressCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -307,7 +301,6 @@ ${fileDropActiveCss()}
 @keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-${NATIVE_CONTROL_RESET_CSS}
 ${placeholderCss()}
 ${paintRecipeCss()}
 ${progressCss()}

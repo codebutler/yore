@@ -165,11 +165,14 @@ export function fileDropActiveCss(): string {
   return cssRule("[data-yore-file-drop-active]", paintDeclarations(FILE_DROP_ACTIVE));
 }
 
-/** Native form controls take the type and ink of where they sit, as every
- *  other element does (the browser gives them its own system face). Zero
- *  specificity: any recipe or inline value wins. */
+/** Native form controls start as plain boxes, as every widget does in Skia:
+ *  the type and ink of where they sit (the browser gives them its own system
+ *  face), and no border, padding or background of the browser's — a recipe
+ *  or the widget names the ones it has. Not the line height: a control keeps
+ *  its own unless a recipe sets one. Zero specificity: any recipe, native
+ *  part rule or inline value wins. */
 export const NATIVE_CONTROL_RESET_CSS =
-  ":where(button, input, textarea, select) { font:inherit; letter-spacing:inherit; color:inherit; }";
+  ":where(button, input, textarea, select) { font-family:inherit; font-size:inherit; font-weight:inherit; font-style:inherit; letter-spacing:inherit; color:inherit; border:0; padding:0; background:none; }";
 
 /** The progress bars' boxes and fills, from `progressDefaults` (which Skia
  *  lays out and paints too). The fill is the native bar's value part. */

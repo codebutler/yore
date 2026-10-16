@@ -40,7 +40,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 import { absolutizeUrls } from "./css-import.ts";
 import { FRAME_INACTIVE_OPACITY } from "../frame-defaults.ts";
 import { NATIVE_CONTROLS_CSS } from "./native-controls-css.ts";
-import { mobileControlsCss } from "./recipe-css.ts";
+import { mobileControlsCss, NATIVE_CONTROL_RESET_CSS } from "./recipe-css.ts";
 import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 
 // Base URL every relative url() in the embedded text below resolves
@@ -192,6 +192,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 /* Native UI (caret, autofill highlight, date picker) follows the theme. */
 :root { color-scheme: light dark; }
 
+${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}
 
 /* A blueprint glyph image (a { img } spec) is tinted by the shared filter for

@@ -353,9 +353,44 @@ browser Skia and native Skia: galculator renders, takes clicks and keys,
 opens its menus and resizes into Scientific Mode; the native terminal runs
 commands. Gaps: guest cursor images; guest-to-desktop copy (a selection is read through a pipe the guest bridge does not provide).
 
-This checkpoint is still short of the completion criteria below.
-Gecko retains its browser document integration and does not have Skia
-sessions on both hosts. WASM-4
+Gecko (Surf's browser engine) now runs as an engine session too
+(`sdk/lib/gecko/session.ts`): the gecko.js embedding wrapper runs in its own
+module worker in **software mode** (RenderDocument + blit) on every renderer,
+painting into the transferred canvas, with stand-ins for the page it expects
+(`sdk/platform/vendors/gecko-worker-host.ts`: a canvas with DOM listeners for
+`forwardInput`, a `<script>` loader, display-paced frames that back off to
+8/s while a page is still, the clipboard). Under Bun the engine's 20
+pthreads start in `gecko-pthread.ts`, which gives them a `WorkerGlobalScope`
+and a name and hides Node from the glue. The page side keeps the DOM
+adapter's navigation (location poll and reports, neterror retry, title),
+the context menu, prompts, pickers, saves, sockets on the virtual network,
+the theme, and a VFS-backed profile where a worker has no OPFS
+(`/Home/Library/Gecko/Profile`). No fork change was needed: keys reach the
+engine through the wrapper's own `forwardInput` listeners. The page-hosted
+DOM adapter (GPU WebRender through an OffscreenCanvas placeholder), its boot
+and popup host are deleted; `<select>` and other XUL popups are composited
+into the software frame. With Gecko moved, no engine used the renderer's
+`engine-surface` capability any more, so it is deleted too: the engine
+factory registry, the DOM adapter and its `EngineSession` class, the
+engine-slot claims, the renderer's engine-surface content, command and six
+events, and Skia's refusal of the kind. `EngineSurface` is now only a
+controller over sessions, the same on every renderer. Verified on browser Skia: first-use disc install,
+the YoreNet welcome page, wheel scrolling, the context menu, a form field
+taking typed text, `alert()` as a desktop dialog, a `<select>` popup, link
+navigation, Back and Forward, two Gecko tabs with switching between them,
+and a window resize. On DOM: the same form journey. On native Skia:
+load, typed text, link navigation and a clean shutdown; the whole native
+process idles at about 4% of one core with a page open. Bringing it up fixed
+a Skia renderer bug: a press a text editor, rich text, scrollbar or vector
+canvas consumed kept its pointer lifetime after release, so the window's
+next `capturePointer` crashed the desktop (`window-policy-skia.test.ts`).
+Gaps: software rendering is slower than WebRender for heavy pages and
+renders at 1× (the GPU path did too); the manual disc-candidate probes in
+`scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
+`gecko-probe-setup.mjs` and need porting to the worker before the next
+candidate is validated; IME composition is not carried (as before).
+
+This checkpoint is still short of the completion criteria below. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,
@@ -952,6 +987,14 @@ pixel-pack buffers and `invalidateFramebuffer`. So:
   pthreads in Bun workers. The bounded first step is a probe that boots the
   glue in a Bun worker with GPU off (`GECKO_GPU` unset) to separate the
   threading question from the WebGL one.
+
+Outcome (2026-10-16): the GPU-off probe booted in a Bun worker in about a
+second and rendered a page correctly, so software mode became the session's
+renderer on every host and the WebGL 2 bridge was not needed. Keys needed no
+fork entry point (see the implementation checkpoint above). GPU WebRender for compositing hosts
+remains a possible follow-up: it needs the render pthread to publish its
+frames (a firefox-wasm change to `gl-present.js`), not a native WebGL 2
+binding.
 
 The default objective is to preserve Gecko behavior and the same browser
 controller, not substitute an OS browser merely because it embeds easily.

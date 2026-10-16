@@ -1,0 +1,21 @@
+blog/2026-09-22-cyber-fx.md
+  s_70655b828aeded::t_99a460a907d1af 75-76,152-155
+sdk/system/windows/internal/index.ts
+  s_70655b828aeded::t_d176ba6b0fcd94 9,211-215,224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ed8bfda840cd3ae070235e63492c04d36baee71",
+  "prompts": {},
+  "sessions": {
+    "s_70655b828aeded": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b169db-4856-48bf-952d-8b9822a08869",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

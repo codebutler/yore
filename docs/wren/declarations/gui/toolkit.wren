@@ -208,6 +208,13 @@ record TabsOptions {
   subtle as Bool or Null
 }
 
+record WindowContentSizeLimits {
+  minWidth as Num
+  minHeight as Num
+  maxWidth as Num
+  maxHeight as Num
+}
+
 record WindowFrameAppearance {
   clientDecorated as Bool or Null
   independentStack as Bool or Null
@@ -219,6 +226,7 @@ record WindowFrameAppearance {
   icon as String or Null
   iconImage as String or Null
   taskLabel as String or Null
+  contentSizeLimits as WindowContentSizeLimits or Null
 }
 
 record WindowFramePaperAppearance {

@@ -1,6 +1,50 @@
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import type { Rect } from "../../renderer/dom/dom.ts";
-import type { WindowHandle } from "../../renderer/dom/window.ts";
+import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
+
+/** A rectangle in desktop pixels. */
+export interface WaylandRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A guest toplevel's desktop window, as the compositor drives it: the window
+ *  system's own operations, realized the same way by every renderer. The
+ *  host owns what stands behind it. */
+export interface WaylandWindow {
+  /** What the titlebar says. */
+  label(): string;
+  setTitle(title: string): void;
+  /** The frame in desktop pixels. */
+  frame(): WaylandRect;
+  /** Moves and sizes the frame; a field left out stays. */
+  setFrame(geometry: Partial<WaylandRect>): void;
+  activate(): void;
+  /** The guest draws its own title bar and edges (CSD). */
+  setClientDecorated(on: boolean): void;
+  /** The guest's own min/max content size, which the resize grip keeps to. */
+  setContentSizeLimits(limits: WindowContentSizeLimits | null): void;
+  /** `fn` runs as the window becomes active or stops being. */
+  onActiveChange(fn: (active: boolean) => void): void;
+  /** `fn` runs when the user finishes moving or resizing the frame. */
+  onGeometrySettled(fn: () => void): void;
+  /** `fn` runs as the window's content area changes size. */
+  onContentResize(fn: (width: number, height: number) => void): void;
+}
+
+/** A guest popup (menu, dropdown, tooltip): pixels at a place over every
+ *  window, with pointer input in desktop coordinates. */
+export interface WaylandPopupView {
+  /** Where it shows, in desktop pixels. */
+  place(rect: WaylandRect): void;
+  /** Its picture, at the guest buffer's size. */
+  blitPixels(pixels: CanvasPixels): void;
+  onPointer(handler: (sample: WaylandPointerSample) => void): void;
+  capturePointer(pointerId: number): void;
+  releasePointer(pointerId: number): void;
+  dispose(): void;
+}
 
 export type WaylandPointerPhase = "down" | "move" | "up" | "cancel" | "enter" | "leave";
 
@@ -27,7 +71,7 @@ export interface WaylandKeySample {
 }
 
 export interface WaylandSurfaceView {
-  readonly clientRect: () => Rect;
+  readonly clientRect: () => WaylandRect;
   readonly backingSize: () => { readonly width: number; readonly height: number };
   readonly setBacking: (width: number, height: number) => void;
   readonly blitPixels: (pixels: CanvasPixels) => void;
@@ -41,7 +85,7 @@ export interface WaylandSurfaceView {
 }
 
 export interface WaylandMountedWindow {
-  readonly window: WindowHandle;
+  readonly window: WaylandWindow;
   readonly surface: WaylandSurfaceView;
 }
 
@@ -52,20 +96,22 @@ export interface WaylandWindowHost {
     readonly clientDecorated: boolean;
     readonly hideFromTaskbar: boolean;
   }) => Promise<WaylandMountedWindow>;
-  readonly maximize: (window: WindowHandle) => void;
-  readonly unmaximize: (window: WindowHandle) => void;
-  readonly minimize: (window: WindowHandle) => void;
-  readonly close: (window: WindowHandle) => void;
+  /** A popup over every window; `stack` orders popups among themselves. */
+  readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;
+  readonly maximize: (window: WaylandWindow) => void;
+  readonly unmaximize: (window: WaylandWindow) => void;
+  readonly minimize: (window: WaylandWindow) => void;
+  readonly close: (window: WaylandWindow) => void;
   /** Route the window's close request (its × and closeWindow) to `action`
    *  instead of the default teardown; null restores the default. */
-  readonly setCloseAction: (window: WindowHandle, action: (() => void) | null) => void;
-  readonly setBodySize: (window: WindowHandle, width: number, height: number) => boolean;
-  readonly setTaskButtonHidden: (window: WindowHandle, hidden: boolean) => void;
-  readonly frameState: (window: WindowHandle) => {
+  readonly setCloseAction: (window: WaylandWindow, action: (() => void) | null) => void;
+  readonly setBodySize: (window: WaylandWindow, width: number, height: number) => boolean;
+  readonly setTaskButtonHidden: (window: WaylandWindow, hidden: boolean) => void;
+  readonly frameState: (window: WaylandWindow) => {
     readonly active: boolean;
     readonly maximized: boolean;
   };
-  readonly isResizing: (window: WindowHandle) => boolean;
+  readonly isResizing: (window: WaylandWindow) => boolean;
   readonly workingArea: () => {
     readonly width: number;
     readonly height: number;

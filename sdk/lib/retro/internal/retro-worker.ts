@@ -20,11 +20,24 @@ interface Boot extends RetroGame {
   readonly base: string;
   readonly canvas: unknown;
   readonly displayPaced?: boolean;
+  readonly scale?: number;
   readonly records: readonly [string, StoredRecord][];
   readonly debug?: boolean;
 }
 
 let host: RetroWorkerHost | undefined;
+
+/** A thrown value's message: Emscripten throws objects that carry one
+ *  without being Errors (ExitStatus). */
+function describe(error: unknown): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message === "string" && message) return message;
+  try {
+    return JSON.stringify(error) ?? String(error);
+  } catch {
+    return String(error);
+  }
+}
 let chunks = 0;
 let debugging = false;
 let stopped = false;
@@ -34,11 +47,13 @@ async function boot(message: Boot): Promise<void> {
   const log = message.debug ? (text: string) => self.postMessage({ type: "log", text }) : () => {};
   host = await installRetroWorkerHost({
     root: message.base,
+    scale: message.scale,
     records: new Map(
       message.records.map(([key, record]) => [
         key,
         {
-          timestamp: record.timestamp,
+          // IDBFS compares timestamps as Dates.
+          timestamp: new Date(record.timestamp),
           mode: record.mode,
           ...(record.contents ? { contents: record.contents } : {}),
         },
@@ -83,7 +98,7 @@ self.onmessage = ({ data }) => {
     void boot(data).catch((error: unknown) =>
       self.postMessage({
         type: "fatal",
-        text: error instanceof Error ? error.message : String(error),
+        text: describe(error),
       }),
     );
   else if (data.type === "command") {
@@ -94,7 +109,7 @@ self.onmessage = ({ data }) => {
     } catch (error) {
       self.postMessage({
         type: "warn",
-        text: error instanceof Error ? error.message : String(error),
+        text: describe(error),
       });
     }
   } else if (data.type === "resize") host?.resize(data.width, data.height);

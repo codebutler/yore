@@ -99,3 +99,31 @@ test("text follows textAlign", async () => {
   expect(leftmost).toBeGreaterThan(60);
   expect(leftmost).toBeLessThan(100);
 });
+
+test("createImageBitmap reads ImageData, crops, and decodes an encoded Blob", async () => {
+  const { ImageData, createImageBitmap } = await loadKitCanvasRuntime(root);
+  const data = new Uint8ClampedArray([
+    255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 255,
+  ]);
+  const whole = await createImageBitmap(new ImageData(data, 2, 2));
+  expect([whole.width, whole.height]).toEqual([2, 2]);
+  expect([...whole.data]).toEqual([...data]);
+  const corner = await createImageBitmap(new ImageData(data, 2, 2), 1, 1, 1, 1);
+  expect([...corner.data]).toEqual([9, 9, 9, 255]);
+
+  // A 2×1, 32-bit, top-down BMP as Greenfield writes for xrgb8888 buffers:
+  // blue-green-red-x, the x byte zero (the picture is opaque).
+  const header = new DataView(new ArrayBuffer(54));
+  header.setUint8(0, 66);
+  header.setUint8(1, 77);
+  header.setUint32(2, 8, true);
+  header.setUint8(10, 54);
+  header.setUint32(14, 40, true);
+  header.setInt32(18, 2, true);
+  header.setInt32(22, -1, true);
+  header.setUint16(26, 1, true);
+  header.setUint16(28, 32, true);
+  const pixels = new Uint8Array([0, 0, 255, 0, 255, 0, 0, 0]);
+  const bmp = await createImageBitmap(new Blob([header.buffer, pixels], { type: "image/bmp" }));
+  expect([...bmp.data]).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
+});

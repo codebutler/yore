@@ -1,0 +1,318 @@
+// The Greenfield half of the Wayland compositor, run in its own worker
+// (greenfield-worker.ts): the session, its guest clients and the wire bridge.
+// Every userShell event leaves as a GreenfieldEvent of plain values (a
+// surface's picture as RGBA pixels); every GreenfieldCommand from the shell
+// becomes a userShell action. The shell (compositor.ts) owns the windows.
+import type { CompositorSurface } from "../../../../vendor/greenfield/greenfield.d.mts";
+import { installGreenfieldPage } from "./greenfield-page.ts";
+import type {
+  GreenfieldCommand,
+  GreenfieldEvent,
+  WaylandSurfaceRef,
+} from "./greenfield-protocol.ts";
+
+type Boot = Extract<GreenfieldCommand, { type: "boot" }>;
+
+/** Boots Greenfield and returns the command handler. `post` sends an event to
+ *  the shell, transferring `transfer`. */
+export async function startGreenfieldSession(
+  boot: Boot,
+  post: (event: GreenfieldEvent, transfer?: Transferable[]) => void,
+): Promise<(command: GreenfieldCommand) => void> {
+  const page = await installGreenfieldPage(boot.root);
+  page.setOutputSize(boot.outputWidth, boot.outputHeight);
+  const { initWasm, createCompositorSession } =
+    await import("../../../../vendor/greenfield/greenfield.mjs");
+  // The two Emscripten libs (libpixman, libxkbcommon) are inlined in the bundle.
+  await initWasm();
+  // 'floating' is the built-in window manager (xdg_toplevel move/resize).
+  const session = await createCompositorSession({ mode: "floating" });
+  const actions = session.userShell.actions;
+  const events = session.userShell.events;
+  events.notify = (variant, message) => post({ type: "notify", variant, message });
+
+  // initScene needs one driver canvas; its scene is never shown (the shell
+  // shows each surface in its own window), so it stays 1×1.
+  const driver = document.createElement("canvas");
+  driver.width = 1;
+  driver.height = 1;
+  actions.initScene(() => ({ canvas: driver, id: "driver" }));
+  // What wl_output advertises: the desktop, not the 1×1 driver. Rootless
+  // Xwayland sizes the X screen from it (codebutler/greenfield #11).
+  const publishOutput = (width: number, height: number) => {
+    page.setOutputSize(width, height);
+    actions.setSceneOutputSize("driver", Math.max(1, width), Math.max(1, height));
+  };
+  publishOutput(boot.outputWidth, boot.outputHeight);
+  // The Wayland globals (wl_compositor, wl_shm, wl_seat, xdg_wm_base) before
+  // any client connects.
+  session.globals.register();
+
+  const ref = (cs: CompositorSurface): WaylandSurfaceRef => ({ id: cs.id, client: cs.client.id });
+  const surfaceOf = (surface: WaylandSurfaceRef): CompositorSurface => ({
+    id: surface.id,
+    client: { id: surface.client },
+  });
+
+  events.surfaceCreated = (cs) => post({ type: "surface-created", surface: ref(cs) });
+  events.surfaceContentUpdated = (cs, content) => {
+    const width = content.width || content.bitmap.width;
+    const height = content.height || content.bitmap.height;
+    const data = page.pixels(content.bitmap, width, height);
+    post(
+      {
+        type: "surface-content",
+        surface: ref(cs),
+        content: { width, height, data, parent: content.parent, geometry: content.geometry },
+      },
+      [data.buffer as ArrayBuffer],
+    );
+  };
+  events.surfaceTitleUpdated = (cs, title) =>
+    post({ type: "surface-title", surface: ref(cs), title });
+  events.surfaceAppIdUpdated = (cs, appId) =>
+    post({ type: "surface-app-id", surface: ref(cs), appId });
+  events.surfaceActivationUpdated = (cs, active) =>
+    post({ type: "surface-activation", surface: ref(cs), active });
+  events.surfaceDecorationModeUpdated = (cs, mode) =>
+    post({ type: "surface-decoration-mode", surface: ref(cs), mode });
+  events.surfaceMoveRequested = (cs) => post({ type: "surface-move-requested", surface: ref(cs) });
+  events.surfaceMaximizeRequested = (cs, maximized) =>
+    post({ type: "surface-maximize-requested", surface: ref(cs), maximized });
+  events.surfaceMinimizeRequested = (cs) =>
+    post({ type: "surface-minimize-requested", surface: ref(cs) });
+  events.surfaceSizeLimitsUpdated = (cs, limits) =>
+    post({ type: "surface-size-limits", surface: ref(cs), limits });
+  events.surfaceResizeRequested = (cs, edges) =>
+    post({ type: "surface-resize-requested", surface: ref(cs), edges });
+  events.surfaceDestroyed = (cs) => post({ type: "surface-destroyed", surface: ref(cs) });
+
+  // --- the guest wire bridge -------------------------------------------------
+  //
+  // One Greenfield client per guest ctx (its vfd id), made from the low-level
+  // seam `session.display.createClient(id)`. Guest bytes go in through
+  // `connection.message`; everything the server sends — replies, configures,
+  // input, frame callbacks, buffer releases and server→client fds (the
+  // keymap) — leaves through `onFlush` as one push-in to the guest's IN queue.
+  const guestClients = new Map<string, ReturnType<typeof session.display.createClient>>();
+  const guestClientFor = (key: string) => {
+    let client = guestClients.get(key);
+    if (client) return client;
+    client = session.display.createClient(key);
+    // Greenfield allocates server→client fds through the client's
+    // `inputOutput.mkstempMmap(blob)`; a guest client's fd must become a
+    // virtio_wl vfd, so it is a carrier whose bytes onFlush lifts out.
+    client.userData = { inputOutput: makeGuestInputOutput() };
+    guestClients.set(key, client);
+    const connection = client.connection;
+    connection.onFlush = (wireMessages) => {
+      let total = 0;
+      for (const m of wireMessages) total += m.bufferOffset ?? m.buffer.byteLength;
+      const out = new Uint8Array(total);
+      let offset = 0;
+      const fds: Uint8Array[] = [];
+      for (const m of wireMessages) {
+        const length = m.bufferOffset ?? m.buffer.byteLength;
+        out.set(new Uint8Array(m.buffer, 0, length), offset);
+        offset += length;
+        for (const fd of m.fds || []) {
+          const payload = guestFdPayload(fd);
+          if (payload) fds.push(payload);
+          else console.warn("[wayland] server→client fd is not a guest carrier; dropping", fd);
+        }
+      }
+      if (!out.length && !fds.length) return;
+      if (boot.trace) traceWire(key, "out", out, connection.wlObjects);
+      if (boot.debug)
+        post({
+          type: "log",
+          text: `pushIn client=${key} ${out.length}B${fds.length ? ` +${fds.length}fd` : ""}`,
+        });
+      post({ type: "push-in", clientId: key, bytes: out, fds: fds.length ? fds : undefined }, [
+        out.buffer,
+      ]);
+    };
+    void client.onClose?.().then?.(() => guestClients.delete(key));
+    return client;
+  };
+
+  const attempt = (what: string, run: () => void) => {
+    try {
+      run();
+    } catch (e) {
+      console.debug(`[wayland] ${what} failed`, String(e));
+    }
+  };
+
+  post({ type: "ready" });
+  return (command) => {
+    if (boot.debug && command.type !== "feed") post({ type: "log", text: JSON.stringify(command) });
+    switch (command.type) {
+      case "boot":
+        return;
+      case "output-size":
+        return publishOutput(command.width, command.height);
+      case "pointer-motion":
+        return attempt("pointerMotion", () =>
+          actions.pointerMotion(surfaceOf(command.surface), command.x, command.y),
+        );
+      case "pointer-button":
+        return attempt("pointerButton", () =>
+          actions.pointerButton(surfaceOf(command.surface), command.button, command.released),
+        );
+      case "pointer-leave":
+        return attempt("pointerLeave", () => actions.pointerLeave?.(surfaceOf(command.surface)));
+      case "key":
+        // Greenfield reads the physical key, the time and the lock modifiers.
+        return attempt("notifyKey", () =>
+          actions.notifyKey(
+            {
+              code: command.code,
+              timeStamp: performance.now(),
+              getModifierState: () => false,
+            } as unknown as KeyboardEvent,
+            command.down,
+          ),
+        );
+      case "activate":
+        return attempt("activateSurface", () =>
+          actions.activateSurface(surfaceOf(command.surface)),
+        );
+      case "deactivate-all":
+        return attempt("deactivateSurfaces", () => actions.deactivateSurfaces());
+      case "configure-size":
+        return attempt("configureSurfaceSize", () =>
+          actions.configureSurfaceSize(
+            surfaceOf(command.surface),
+            command.width,
+            command.height,
+            command.resizing,
+          ),
+        );
+      case "request-close":
+        return attempt("requestSurfaceClose", () =>
+          actions.requestSurfaceClose(surfaceOf(command.surface)),
+        );
+      case "close-client":
+        guestClients.delete(command.clientId);
+        return attempt("closeClient", () => actions.closeClient({ id: command.clientId }));
+      case "feed": {
+        const client = guestClientFor(command.clientId);
+        if (boot.trace)
+          traceWire(
+            command.clientId,
+            "in",
+            new Uint8Array(command.buffer.buffer),
+            client.connection.wlObjects,
+          );
+        // message() parses asynchronously, so a malformed guest message
+        // rejects; one bad message must not take the compositor down.
+        try {
+          const result = client.connection.message({ buffer: command.buffer, fds: command.fds });
+          (result as unknown as Promise<void> | undefined)?.catch?.((e: unknown) =>
+            console.error(`[wayland] message() rejected for client=${command.clientId}`, e),
+          );
+        } catch (e) {
+          console.error(`[wayland] message() threw for client=${command.clientId}`, e);
+        }
+        return;
+      }
+    }
+  };
+}
+
+// Wire trace (`localStorage["yore.linux.wlTrace"]="1"`, then reload): the last
+// 600 messages each way per guest client in the worker's `__wlTrace[id]` —
+// time, direction, object id, the server's class for it, opcode, first word,
+// size. When a client dies of "invalid object (N)", find the message whose
+// object the server and the client disagree about.
+function traceWire(
+  clientId: string,
+  dir: "in" | "out",
+  bytes: Uint8Array,
+  objects: Record<number, object | undefined>,
+) {
+  const g = globalThis as { __wlTrace?: Record<string, string[]> };
+  const ring = ((g.__wlTrace ??= {})[clientId] ??= []);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const now = performance.now().toFixed(0);
+  for (let off = 0; off + 8 <= bytes.length; ) {
+    const id = view.getUint32(off, true);
+    const word = view.getUint32(off + 4, true);
+    const size = word >>> 16;
+    if (size < 8) break;
+    const arg = size >= 12 ? view.getUint32(off + 8, true) : "-";
+    const kind = objects[id]?.constructor?.name ?? "?";
+    ring.push(`${now} ${dir} ${id}:${kind} op${word & 0xffff} a0=${arg} size=${size}`);
+    off += size;
+  }
+  if (ring.length > 600) ring.splice(0, ring.length - 600);
+}
+
+// --- server→client fd passing (the keymap-fd carrier) ----------------------
+//
+// Greenfield calls `client.userData.inputOutput.mkstempMmap(blob)` to allocate a
+// memory-backed fd it then sends to the client (wl_keyboard.keymap). A guest
+// client's fd must become a host→guest virtio_wl vfd delivered over
+// SCM_RIGHTS, so mkstempMmap returns a CARRIER tagging the bytes; onFlush lifts
+// them out (guestFdPayload) and the kernel materializes the vfd. The carrier
+// still has Greenfield's InputOutputFD shape so code touching it after the
+// send does not crash.
+
+const GUEST_FD_TAG = Symbol("yore-guest-fd");
+
+type FdCarrier = {
+  [GUEST_FD_TAG]: Uint8Array;
+  write(): Promise<void>;
+  read(): Promise<Blob>;
+  readBlob(): Promise<Blob>;
+  readStream(): Promise<ReadableStream<Uint8Array>>;
+  close(): Promise<void>;
+  fd?: FdCarrier;
+};
+
+function makeGuestInputOutput() {
+  return {
+    async mkstempMmap(data: { arrayBuffer: () => Promise<ArrayBuffer> }) {
+      return makeCarrier(new Uint8Array(await data.arrayBuffer()));
+    },
+    async mkfifo() {
+      throw new Error("[wayland] mkfifo unsupported for guest clients");
+    },
+    wrapFD(fd: unknown) {
+      if (fd instanceof Uint8Array) return makeCarrier(fd);
+      throw new Error("[wayland] wrapFD unsupported for guest clients");
+    },
+  };
+}
+
+/** The carrier doubles as its own `.fd`, the value Greenfield marshals. */
+function makeCarrier(bytes: Uint8Array): FdCarrier {
+  const blob = () => new Blob([bytes as BlobPart]);
+  const carrier: FdCarrier = {
+    [GUEST_FD_TAG]: bytes,
+    async write() {},
+    async read() {
+      return blob();
+    },
+    async readBlob() {
+      return blob();
+    },
+    async readStream() {
+      return blob().stream();
+    },
+    async close() {},
+  };
+  carrier.fd = carrier;
+  return carrier;
+}
+
+function guestFdPayload(fd: unknown): Uint8Array | null {
+  if (fd && typeof fd === "object" && GUEST_FD_TAG in fd) return (fd as FdCarrier)[GUEST_FD_TAG];
+  if (fd && typeof fd === "object" && "fd" in fd) {
+    const inner = (fd as { fd: unknown }).fd;
+    if (inner && typeof inner === "object" && GUEST_FD_TAG in inner)
+      return (inner as FdCarrier)[GUEST_FD_TAG];
+  }
+  return null;
+}

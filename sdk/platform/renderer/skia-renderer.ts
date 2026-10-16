@@ -21,7 +21,11 @@ import { RICH_TEXT_PROFILE_LOOKS } from "./rich-text-profiles.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
-import { windowResizeGeometry, type WindowResizeMetrics } from "./window-resize.ts";
+import {
+  windowResizeGeometry,
+  withContentSizeLimits,
+  type WindowResizeMetrics,
+} from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
@@ -99,6 +103,7 @@ import type {
   WindowFrameRect,
   WindowFramePositionClamp,
   WindowFrameBooleanSource,
+  WindowContentSizeLimits,
 } from "./window-frame-contract.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -351,6 +356,8 @@ export class SkiaTree {
   readonly layout = new SceneLayout();
   readonly painter: SkiaPainter;
   clientDecorated = false;
+  /** Guest content-size limits the resize grip keeps to (appearance). */
+  contentSizeLimits: WindowContentSizeLimits | null = null;
   pointerLockCanvas: WidgetId | null = null;
   readonly images: SkiaImages;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
@@ -3106,9 +3113,12 @@ export class SkiaWidgetRenderer
               "iconImage",
               "iconPixels",
               "taskLabel",
+              "contentSizeLimits",
             ].includes(key)
           )
             throw new Error(`Skia frame appearance ${key} is not supported yet`);
+        if (command.appearance.contentSizeLimits !== undefined)
+          tree.contentSizeLimits = command.appearance.contentSizeLimits;
         if (
           command.appearance.clientDecorated !== undefined &&
           tree.clientDecorated !== command.appearance.clientDecorated
@@ -3144,7 +3154,12 @@ export class SkiaWidgetRenderer
         return { type: "none" };
       case "set-geometry":
         this.#cancelFrameMotion(tree);
-        this.#geometry(tree, command.geometry);
+        // A program's own geometry (a raise, a body size) is not the user
+        // settling the frame; the DOM frame reports settles only at the end of
+        // a drag or resize, and a guest that is told to adopt every settled
+        // size would chase its own shadow margins (Wayland CSD windows grew
+        // 52px a click).
+        this.#geometry(tree, command.geometry, false);
         return { type: "none" };
       case "move-to":
         return {
@@ -5005,14 +5020,21 @@ export class SkiaWidgetRenderer
       options.minHeight === "content" ? intrinsic.height : (options.minHeight ?? 60),
     );
     const [aw, ah] = (options.aspectBody ?? "").split("/").map(Number);
-    return {
-      minWidth,
-      minHeight,
-      maxWidth: numeric(body.state.layout.maxWidth, Infinity) + chromeWidth,
-      maxHeight: numeric(body.state.layout.maxHeight, Infinity) + chromeHeight,
-      aspect:
-        !options.resizeY && aw > 0 && ah > 0 ? { ratio: ah / aw, chromeWidth, chromeHeight } : null,
-    };
+    return withContentSizeLimits(
+      {
+        minWidth,
+        minHeight,
+        maxWidth: numeric(body.state.layout.maxWidth, Infinity) + chromeWidth,
+        maxHeight: numeric(body.state.layout.maxHeight, Infinity) + chromeHeight,
+        aspect:
+          !options.resizeY && aw > 0 && ah > 0
+            ? { ratio: ah / aw, chromeWidth, chromeHeight }
+            : null,
+      },
+      tree.contentSizeLimits,
+      chromeWidth,
+      chromeHeight,
+    );
   }
 
   #finishFrameResize(tree: SkiaTree, lifetime: SkiaPointerLifetime): void {

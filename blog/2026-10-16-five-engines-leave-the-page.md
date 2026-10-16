@@ -6,10 +6,10 @@ session: https://claude.ai/code/session_6e9e8447-90fc-400e-b8d8-b8da5debcddb
 pr: https://github.com/codebutler/pc/pull/1791
 tags: [skia, renderer, engines, workers, webgl, wasm, native]
 summary: >
-  DOOM, ClassiCube, Tux Racer, Retro and Flash were written for a web page:
+  DOOM, ClassiCube, Tux Racer, Retro, Flash and Linux's Wayland compositor were written for a web page:
   a <canvas> in the DOM, document listeners, an AudioContext, IndexedDB. The
   Skia renderer has none of that, and the native desktop has no page at all.
-  This session moved all five into workers that receive a transferred canvas
+  This session moved them into workers that receive a transferred canvas
   and a small, honest imitation of the page each one actually touches. It
   also found a C bool/int ABI crash, a missing property that silenced Howler,
   fonts freed out from under a canvas, and a 160×120 picture stretched over a
@@ -155,6 +155,15 @@ same thing later.
 
 Three detours:
 
+- **A game that would not start twice.** Reopening Anguna with a battery
+  save hung at "Loading". The worker reported `[object Object]`, because
+  Emscripten throws an `ErrnoError` that is not an `Error`. Reporting the
+  thrown value's own message gave ENOENT: IDBFS restores only the folders its
+  records name, and RetroArch keeps saves one folder down (`mGBA/`). With a
+  folder record added, it hung silently instead. IDBFS reports a sync
+  finished only from the transaction's `oncomplete`, and the snapshot
+  IndexedDB never fired it. A sync with nothing to do never needed it, which
+  is why first launches always worked.
 - **A false alarm.** In Driar (NES) the arrow keys didn't move the player.
   Before touching input I ran the same keys against `main`'s EmulatorJS.
   The player didn't move there either; that spot of the level just doesn't
@@ -209,18 +218,75 @@ that to its minimum, and native never sent a resize as the player appeared.
 The screens now fill their parent at 100% and let their own resize reports
 carry the size: `canvas 1276x884 for 638x442 css`.
 
+## Linux: the compositor was the page
+
+Linux's GUI apps are real Wayland clients in the guest, composited by
+Greenfield, a Wayland compositor written for a browser. Our fork runs it in a
+"DOM windows" mode: every guest toplevel gets a desktop window of its own, and
+Greenfield's own scene renders to a hidden 1×1 canvas nobody sees. That made
+three separate jobs (PR #1792, stacked on this one).
+
+**Windows that were really DOM handles.** The compositor drove its windows
+through the DOM renderer's `WindowHandle`, which is `null` under Skia, so the
+first Skia run refused with `Wayland window has no native host peer`. It now
+talks to a `WaylandWindow` value contract (title, frame, activation, settled
+geometry, client decorations, content size limits), and popups are toolkit
+`Surface`s with a `Canvas`. The first working Skia window then grew 52 pixels
+on every click. A size trace showed the loop: on Skia, a *programmatic*
+`setGeometry` was reported as a settled user resize, so the shell told the guest
+to fill its whole buffer, shadow margins included. The guest grew by its
+shadows and re-committed. The DOM never did this; `onGeometryChange` is documented as
+"the user finished moving or resizing". Skia now matches it.
+
+**A disk with no IndexedDB.** On native, the kernel booted to
+`mounting /nix directly` and stopped: `indexedDB is not defined`. The disk
+journal became a host binding (IndexedDB in the browser, files under the
+profile on native), and the shell answered `uname`.
+
+**Greenfield in a worker.** The last piece was making Greenfield itself leave
+the page. Its inventory was small: 2D canvases for cursors and server-side
+decorations, `createImageBitmap` for guest buffers (xrgb ones arrive as BMP
+blobs), `requestAnimationFrame`, a `ResizeObserver` on the driver canvas, and
+WebGL on that canvas. The guest transport was already in memory
+(`display.createClient`, `connection.message`, `onFlush`), and its shm fds are
+views over the kernel's shared memory, so a second worker reads guest buffers
+in place. The driver scene got a GL that accepts every call and draws nothing.
+That is not a shortcut: the scene is never shown, and giving it a GPU context
+uploaded every guest frame to a texture for nobody.
+
+Two bugs came from stand-ins that answered wrong:
+
+- **Menus opened at a negative size.** GTK logged
+  `Negative content width -11` and the View menu never appeared.
+  Greenfield's popup placement keeps a popup inside
+  `document.documentElement.clientWidth`. My stand-in body measured as the
+  desktop, but the root element measured 0, so every popup was "constrained"
+  to nothing.
+- **Native clicks went nowhere.** The worker trace showed button events with no
+  motion before them: my native driver synthesizes a press without a move,
+  and Greenfield had never been told where the pointer was. A real mouse always
+  moves first; a touch or pen tap doesn't. A press now sends its position
+  before the button, which is what the popup path already did.
+
+One false alarm cost a profile. `agent-browser press 5` sends 53 as the
+native key code, and on macOS 53 is Escape, so Chrome auto-repeated Escape a
+thousand times a second into the guest. The trace showed it within one run.
+The relaunch it forced wiped the browser profile and the 350 MB Linux install
+with it.
+
+![galculator in Scientific Mode on the native desktop, showing 27 after clicking 7 + 2 = and typing *3 Enter](assets/2026-10-16-five-engines-leave-the-page/galculator-native.jpg)
+
 ## What is still open
 
-Two engines remain on browser documents: **Gecko** (Surf's browser, WebRender
-over WebGL2, which needs far more of WebGL2 than the subset added here) and
-the **Linux GUI** (a Greenfield Wayland compositor that makes its own
-canvases and DOM windows). Smaller gaps:
+**Gecko** (Surf's browser) is still on a browser document. Its package is an
+Emscripten pthread build whose WebRender uses far more of WebGL 2 (3D
+textures, uniform blocks, fences, multisample renderbuffers) than the subset
+added here. Smaller gaps:
 
 - DOOM netplay over the worker socket bridge isn't re-verified.
-- Tux's per-sound volume isn't carried: the desktop's media transport has
-  none, and the game plays everything at full volume.
-- Retro unpacks its 7z core on every load.
-- Retro renders at 1× on a 2× display; pixel art hides it, but it's there.
+- Linux guest cursor images aren't shown. Copying between a guest app and
+  the desktop never worked: Greenfield reads a selection through a pipe the
+  guest's virtio_wl bridge does not carry.
 
 ## Lessons
 
@@ -236,5 +302,9 @@ canvases and DOM windows). Smaller gaps:
   simply doesn't move there.
 - **Turn "looks soft" into a number before theorising.** One log line
   (`320x240 for 160x120`) settled what looked like a compositor problem.
-- **Generated test inputs are code too.** A hand-written SWF and a shell
-  loop each produced an error that looked like a bug in the product.
+- **Generated test inputs are code too.** A hand-written SWF, a shell loop
+  and a key press with the wrong native code each produced an error that looked
+  like a bug in the product.
+- **A stand-in that answers wrong is worse than one that is missing.** A
+  missing global fails at boot with its name. A root element that measures 0
+  produces negative menus three layers away.

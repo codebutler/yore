@@ -8,6 +8,8 @@ export interface AudioMedia {
   play(): Promise<void>;
   pause(): void;
   seek(seconds: number): void;
+  /** Output gain, 0 (silent) to 1 (as decoded); it carries over to a new source. */
+  volume: number;
   onLoadedMetadata(handler: () => void): Dispose;
   onTimeUpdate(handler: () => void): Dispose;
   onEnded(handler: () => void): Dispose;
@@ -70,6 +72,7 @@ export function createAudioMedia(): AudioMedia {
   let disposed = false;
   let failure: { error: unknown } | null = null;
   let disposal: Promise<void> | null = null;
+  let volume = 1;
   const retiring = new Set<Promise<void>>(),
     errors: unknown[] = [];
   const listeners = new Map<MediaEvent, Set<() => void>>();
@@ -163,13 +166,25 @@ export function createAudioMedia(): AudioMedia {
       );
       installing = false;
       if (disposed || generation !== revision) retire(acquired);
-      else peer = acquired;
+      else {
+        peer = acquired;
+        if (volume !== 1) acquired.setVolume(volume);
+      }
     },
     get currentTime() {
       return peer?.currentTime ?? 0;
     },
     get duration() {
       return peer?.duration ?? 0;
+    },
+    get volume() {
+      return volume;
+    },
+    set volume(value) {
+      alive();
+      if (!Number.isFinite(value)) throw new RangeError("Invalid volume");
+      volume = Math.min(1, Math.max(0, value));
+      peer?.setVolume(volume);
     },
     async play() {
       alive();

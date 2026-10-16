@@ -1,4 +1,8 @@
-import { windowResizeGeometry, type WindowResizeMetrics } from "../window-resize.ts";
+import {
+  windowResizeGeometry,
+  withContentSizeLimits,
+  type WindowResizeMetrics,
+} from "../window-resize.ts";
 import { FRAME_RESIZE_GRIP } from "./frame-grip.ts";
 // Renderer-owned mechanics for a semantic application-window attachment.
 // The widget tree supplies the frame's semantic children; this module only
@@ -506,6 +510,12 @@ function setIdentity(element: HTMLElement, identity: WindowFrameIdentity): void 
 }
 
 function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance): void {
+  if (appearance.contentSizeLimits !== undefined)
+    (
+      element as HTMLElement & {
+        setContentSizeLimits?: (limits: WindowFrameAppearance["contentSizeLimits"]) => void;
+      }
+    ).setContentSizeLimits?.(appearance.contentSizeLimits);
   if (appearance.clientDecorated !== undefined)
     element.classList.toggle("wl-csd", appearance.clientDecorated);
   if (appearance.independentStack !== undefined)
@@ -1036,14 +1046,14 @@ export class DomWindowFrameAttachment {
         this.options.minHeight === "content" ? content.height : (this.options.minHeight ?? 60);
       let maxWidth = Number.POSITIVE_INFINITY;
       let maxHeight = Number.POSITIVE_INFINITY;
-      const limits = this.contentSizeLimits;
-      if (limits) {
-        const chromeWidth = this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0);
-        const chromeHeight = this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0);
-        if (limits.minWidth > 0) minWidth = Math.max(minWidth, limits.minWidth + chromeWidth);
-        if (limits.minHeight > 0) minHeight = Math.max(minHeight, limits.minHeight + chromeHeight);
-        if (limits.maxWidth > 0) maxWidth = limits.maxWidth + chromeWidth;
-        if (limits.maxHeight > 0) maxHeight = limits.maxHeight + chromeHeight;
+      if (this.contentSizeLimits) {
+        const limited = withContentSizeLimits(
+          { minWidth, minHeight, maxWidth, maxHeight, aspect: null },
+          this.contentSizeLimits,
+          this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0),
+          this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0),
+        );
+        ({ minWidth, minHeight, maxWidth, maxHeight } = limited);
       }
       let aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null = null;
       if (this.options.aspectBody && !this.options.resizeY) {

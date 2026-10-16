@@ -17,13 +17,15 @@ test("window × safety net must not closeClient (shared Xwayland client)", () =>
   const m = compositor.match(/host\.setCloseAction\(win, \(\) => \{([\s\S]*?)\n    \}\);/);
   expect(m).toBeTruthy();
   const body = m![1];
-  expect(body).toMatch(/requestSurfaceClose/);
+  expect(body).toMatch(/type: "request-close"/);
   expect(body).toMatch(/setTimeout/);
-  expect(body).not.toMatch(/actions\.closeClient/);
+  expect(body).not.toMatch(/close-client/);
 });
 
 test("destroyGuestClient may still closeClient — the guest ctx is already gone", () => {
-  expect(compositor).toMatch(/function destroyGuestClient[\s\S]*closeClient\(\{ id: key \}\)/);
+  expect(compositor).toMatch(
+    /function destroyGuestClient[\s\S]*type: "close-client", clientId: key/,
+  );
 });
 
 test("get_xdg_surface must not kill Xwayland when a buffer is already attached", () => {

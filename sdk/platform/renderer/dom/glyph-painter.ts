@@ -16,15 +16,27 @@ import type { GlyphState, Rect } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { spinKeyframes } from "./paint-css.ts";
 
-function place(element: HTMLElement, rect: Rect): void {
+// glyph-layout's geometry is laid out on a nominal box; Skia runs it on the
+// glyph's laid-out box. A layer keeps the edge or centre it hangs from (an
+// anchor, 0 = left/top, 1 = right/bottom) so it lands where Skia puts it
+// whatever size the box is laid out at.
+function place(element: HTMLElement, rect: Rect, box: number, x: number, y: number): void {
+  const at = (anchor: number, offset: number) =>
+    `calc(${anchor * 100}% + ${offset - anchor * box}px)`;
   Object.assign(element.style, {
     position: "absolute",
-    left: `${rect.left}px`,
-    top: `${rect.top}px`,
+    left: at(x, rect.left),
+    top: at(y, rect.top),
     width: `${rect.width}px`,
     height: `${rect.height}px`,
   });
 }
+
+const LAYER_ANCHOR = {
+  base: [0.5, 0.5],
+  inside: [0.5, GLYPH_DEFAULTS.insideTop],
+  overlay: [1, 1],
+} as const;
 
 // The inline values glyphBoxStyle last wrote, per element. An authored
 // layout value (the widget's own width, position…) is never overwritten, as
@@ -82,7 +94,12 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     const element = document.createElement("img");
     // The blueprint tint is a filter per colour scheme (base-styles.ts).
     if (spec.img) element.className = "yore-blueprint-img";
-    place(element, bounds);
+    Object.assign(element.style, {
+      position: "absolute",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+    });
     element.style.objectFit = "contain";
     element.style.imageRendering = "pixelated";
     element.src = image;
@@ -94,7 +111,8 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     // The role class is a marker for probes; nothing styles it.
     const role = layer.role === "base" ? "" : ` yore-glyph-${layer.role}`;
     icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
-    place(icon, layer.rect);
+    const [x, y] = LAYER_ANCHOR[layer.role];
+    place(icon, layer.rect, glyph.metrics.box, x, y);
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
     if (layer.role === "overlay") {
       // A halo in the window colour keeps the overlay legible on the base.
@@ -115,14 +133,14 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
   if (badge) {
     const { background, border, symbol } = GLYPH_BADGE_CHROME;
     const box = document.createElement("span");
-    place(box, badge.box);
+    place(box, badge.box, glyph.metrics.box, 0, 1);
     Object.assign(box.style, {
       boxSizing: "border-box",
       background: color(background),
       border: `${border.width}px ${border.pattern} ${color(border.color)}`,
     });
     const mark = document.createElement("span");
-    place(mark, badge.symbol);
+    place(mark, badge.symbol, glyph.metrics.box, 0, 1);
     const mask = `url("${new URL(`../../../../${badge.asset}`, import.meta.url).href}") center/contain no-repeat`;
     Object.assign(mark.style, {
       backgroundColor: color(symbol),

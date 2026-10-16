@@ -344,17 +344,17 @@ DOM's contract), which had grown a guest window by its shadow margins on every
 configure. On the native desktop the kernel boots to a working shell: the disk
 journal is a host binding (IndexedDB in the browser, files under the profile on
 native), and Greenfield loads lazily so a host without a page refuses GUI
-windows by name. Verified: galculator renders, takes input and opens its menus
-on browser Skia; `uname` runs in the native terminal. Still open: Greenfield
-itself is page-bound (a WebGL driver scene on a 1×1 canvas, `createImageBitmap`
-of shm buffers and BMP/PNG blobs, `document.body` cursor and drag helpers), so
-native GUI windows need it in a worker behind stand-ins; the guest transport is
-already in memory (`display.createClient`, `connection.message`/`onFlush`), and
-the session surface is about 33 events and actions.
+windows by name. Greenfield then moved into a module worker behind a protocol of plain
+values, with stand-ins for the page it touches (2D canvases from the host —
+OffscreenCanvas or CanvasKit — a body that measures as the desktop, and a
+GL that draws nothing for its never-presented driver scene). Verified on DOM,
+browser Skia and native Skia: galculator renders, takes clicks and keys,
+opens its menus and resizes into Scientific Mode; the native terminal runs
+commands. Gaps: guest cursor images, Greenfield's browser-clipboard sync.
 
 This checkpoint is still short of the completion criteria below.
 Gecko retains its browser document integration and does not have Skia
-sessions on both hosts; Linux GUI windows do not yet run on native. WASM-4
+sessions on both hosts. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,

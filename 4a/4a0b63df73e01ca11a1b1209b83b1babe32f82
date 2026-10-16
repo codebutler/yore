@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/glyph-painter.ts
+  s_c66145142c0dc7::t_7c2badbac588c6 94-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a4a0b63df73e01ca11a1b1209b83b1babe32f82",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

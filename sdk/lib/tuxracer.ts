@@ -68,12 +68,17 @@ export async function startTuxracer(
     if (!disposed) worker.postMessage({ type: "audio", reply: value });
   };
   const audio = (request: TuxracerAudioRequest) => {
-    dbg(request.op, request.id, request.op === "load" ? request.url : "");
+    dbg(
+      request.op,
+      request.id,
+      request.op === "load" ? request.url : request.op === "volume" ? request.value : "",
+    );
     if (request.op === "load") {
       if (!request.url.startsWith(base)) return reply({ id: request.id, error: "not a site file" });
       media.get(request.id)?.dispose();
       const sound = createAudioMedia();
       media.set(request.id, sound);
+      sound.volume(request.volume);
       sound.onLoadedMetadata(() => {
         dbg("loaded", request.id, sound.duration);
         reply({ id: request.id, duration: sound.duration });
@@ -88,7 +93,8 @@ export async function startTuxracer(
       if (!sound) return;
       sound.seek(request.offset);
       sound.play().catch((error: unknown) => dbg("play failed", request.id, error));
-    } else media.get(request.id)?.pause();
+    } else if (request.op === "volume") media.get(request.id)?.volume(request.value);
+    else media.get(request.id)?.pause();
   };
 
   let disposed = false;

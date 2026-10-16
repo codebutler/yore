@@ -48,6 +48,9 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
     seek(seconds) {
       element.currentTime = seconds;
     },
+    volume(value) {
+      element.volume = value;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -30,6 +30,7 @@ test("source replacement ignores stale events and late play; session awaits ever
         p.paused++;
       },
       seek() {},
+      volume() {},
       dispose() {
         p.closed++;
         return p.close.promise;
@@ -78,7 +79,15 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   const emissions: Parameters<AudioMediaFactory>[1][] = [];
   const unbind = bindAudioMedia((_source, emit) => {
     emissions.push(emit);
-    return { currentTime: 0, duration: 0, async play() {}, pause() {}, seek() {}, dispose() {} };
+    return {
+      currentTime: 0,
+      duration: 0,
+      async play() {},
+      pause() {},
+      seek() {},
+      volume() {},
+      dispose() {},
+    };
   });
   const media = createAudioMedia();
   try {
@@ -95,6 +104,40 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   }
 });
 
+test("a volume reaches the current source and carries over to the next one", async () => {
+  const levels: { source: string; values: number[] }[] = [];
+  const unbind = bindAudioMedia((source) => {
+    const peer = { source, values: [] as number[] };
+    levels.push(peer);
+    return {
+      currentTime: 0,
+      duration: 0,
+      async play() {},
+      pause() {},
+      seek() {},
+      volume(value) {
+        peer.values.push(value);
+      },
+      dispose() {},
+    };
+  });
+  const media = createAudioMedia();
+  try {
+    media.volume(0.25);
+    media.source("first");
+    media.volume(0.5);
+    media.source("second");
+    expect(levels).toEqual([
+      { source: "first", values: [0.25, 0.5] },
+      { source: "second", values: [0.5] },
+    ]);
+    expect(() => media.volume(2)).toThrow("volume");
+  } finally {
+    await media.dispose();
+    unbind();
+  }
+});
+
 test("cleanup preserves throw undefined and attempts independent owners", async () => {
   let releases = 0;
   const unbind = bindAudioMedia(() => ({
@@ -103,6 +146,7 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     async play() {},
     pause() {},
     seek() {},
+    volume() {},
     dispose() {
       releases++;
       throw undefined;

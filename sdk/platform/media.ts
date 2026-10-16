@@ -8,6 +8,9 @@ export interface AudioMedia {
   play(): Promise<void>;
   pause(): void;
   seek(seconds: number): void;
+  /** This sound's own level, 0 to 1, under the desktop's master volume. It
+   *  carries over to a later source. */
+  volume(value: number): void;
   onLoadedMetadata(handler: () => void): Dispose;
   onTimeUpdate(handler: () => void): Dispose;
   onEnded(handler: () => void): Dispose;
@@ -67,6 +70,7 @@ export function createAudioMedia(): AudioMedia {
   let peer: AudioMediaPeer | null = null;
   let revision = 0,
     playRevision = 0;
+  let level = 1;
   let disposed = false;
   let failure: { error: unknown } | null = null;
   let disposal: Promise<void> | null = null;
@@ -163,7 +167,10 @@ export function createAudioMedia(): AudioMedia {
       );
       installing = false;
       if (disposed || generation !== revision) retire(acquired);
-      else peer = acquired;
+      else {
+        peer = acquired;
+        if (level !== 1) acquired.volume(level);
+      }
     },
     get currentTime() {
       return peer?.currentTime ?? 0;
@@ -190,6 +197,12 @@ export function createAudioMedia(): AudioMedia {
       alive();
       if (!Number.isFinite(seconds)) throw new RangeError("Invalid seek time");
       peer?.seek(Math.max(0, seconds));
+    },
+    volume(value) {
+      alive();
+      if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Invalid volume");
+      level = value;
+      peer?.volume(value);
     },
     onLoadedMetadata: (handler) => on("metadata", handler),
     onTimeUpdate: (handler) => on("time", handler),

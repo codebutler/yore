@@ -23,6 +23,7 @@ export function nativeAudioMedia(
       base = 0,
       submitted = 0;
     let seekRevision = 0;
+    let level = 1;
     let eof = false;
     let seekTask: Promise<void> = Promise.resolve();
     let disposal: Promise<void> | null = null;
@@ -140,6 +141,7 @@ export function nativeAudioMedia(
       if (disposed || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       player = host.createPlayer();
+      if (level !== 1) player.setVolume(level);
       base = position;
       submitted = 0;
       eof = false;
@@ -161,6 +163,10 @@ export function nativeAudioMedia(
       },
       play,
       pause,
+      volume(value) {
+        level = value;
+        player?.setVolume(value);
+      },
       seek(seconds) {
         if (disposed) throw new Error("Audio media disposed");
         const resume = playing;

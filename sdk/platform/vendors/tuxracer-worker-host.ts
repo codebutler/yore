@@ -20,13 +20,14 @@ import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 /** What the worker asks the session to do with a sound. */
 export type TuxracerAudioRequest =
-  | { readonly op: "load"; readonly id: number; readonly url: string }
+  | { readonly op: "load"; readonly id: number; readonly url: string; readonly volume: number }
   | {
       readonly op: "play";
       readonly id: number;
       readonly offset: number;
     }
-  | { readonly op: "stop"; readonly id: number };
+  | { readonly op: "stop"; readonly id: number }
+  | { readonly op: "volume"; readonly id: number; readonly value: number };
 
 /** The session's answer to a sound's "load". */
 export type TuxracerAudioReply =
@@ -179,8 +180,8 @@ export async function installTuxracerWorkerHost(
 
   // Howler: no AudioContext in a worker, so it takes its HTML5 path; these
   // elements report what the session's media found and keep their own clock.
-  // Volume is not carried: the desktop's media transport has none, and the
-  // game plays every sound at full volume.
+  // Each element's volume (Howler sets it before every play) and mute go to
+  // its sound in the session.
   delete self.AudioContext;
   delete self.webkitAudioContext;
   const audios = new Map();
@@ -191,12 +192,12 @@ export async function installTuxracerWorkerHost(
     #offset = 0;
     #startedAt = 0;
     #timer = 0;
+    #volume = 1;
+    #muted = false;
     duration = NaN;
     readyState = 0;
     paused = true;
     ended = false;
-    volume = 1;
-    muted = false;
     loop = false;
     playbackRate = 1;
     preload = "auto";
@@ -208,6 +209,26 @@ export async function installTuxracerWorkerHost(
       super();
       audios.set(this.#id, this);
       if (src) this.src = src;
+    }
+    get volume() {
+      return this.#volume;
+    }
+    set volume(value) {
+      const level = Math.max(0, Math.min(1, Number(value)));
+      if (Number.isNaN(level) || level === this.#volume) return;
+      this.#volume = level;
+      this.#level();
+    }
+    get muted() {
+      return this.#muted;
+    }
+    set muted(value) {
+      if (!!value === this.#muted) return;
+      this.#muted = !!value;
+      this.#level();
+    }
+    #level() {
+      options.onAudio({ op: "volume", id: this.#id, value: this.#muted ? 0 : this.#volume });
     }
     canPlayType(type) {
       return /mpeg|mp3|wav|ogg/.test(String(type)) ? "probably" : "";
@@ -221,7 +242,12 @@ export async function installTuxracerWorkerHost(
       // Howler's unlock probe is a tiny inline WAV: nothing to play.
       if (url.startsWith("data:")) return;
       this.readyState = 0;
-      options.onAudio({ op: "load", id: this.#id, url: new URL(url, root).href });
+      options.onAudio({
+        op: "load",
+        id: this.#id,
+        url: new URL(url, root).href,
+        volume: this.#muted ? 0 : this.#volume,
+      });
     }
     load() {}
     get currentTime() {

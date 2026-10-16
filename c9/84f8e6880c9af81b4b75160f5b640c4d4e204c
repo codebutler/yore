@@ -1,0 +1,19 @@
+apps/calc/skia-renderer.test.ts
+  s_4b46f3b2e76537::t_045cc579e5ce6e 320-322,605-607
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c984f8e6880c9af81b4b75160f5b640c4d4e204c",
+  "prompts": {},
+  "sessions": {
+    "s_4b46f3b2e76537": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9951002c-3f26-4485-9886-e0f2582d387d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

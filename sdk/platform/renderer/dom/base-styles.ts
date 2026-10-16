@@ -9,7 +9,12 @@ import {
 } from "../glyph-layout.ts";
 import { cssColor } from "./css-color.ts";
 import { SPIN_KEYFRAMES_CSS, spinKeyframes } from "./paint-css.ts";
-import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "../widget-defaults.ts";
+import {
+  ICON_LAYOUT_DEFAULTS,
+  MENU_CARET,
+  MENU_CARET_TRAILING,
+  WINDOW_FOREGROUND,
+} from "../widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -122,7 +127,7 @@ html, body {
   font-family: 'VT323', monospace;
   font-size: 14px;
   letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / 0.9);
+  color: rgb(var(--c-fg) / ${WINDOW_FOREGROUND.opacity});
   background: var(--bg-desktop, var(--bg-button));
   /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
      surface, and a stray double tap on a titlebar or icon must not scale the

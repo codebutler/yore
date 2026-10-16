@@ -451,3 +451,51 @@ test("alias badge wins modifier precedence and retains theme-specific pixels", a
     }
   }
 });
+
+test("packed artwork snaps to device pixels, not canvas units, on a scaled canvas", async () => {
+  // A 30px wrench on a 2x display is 2.5 device pixels per artwork pixel.
+  // Snapping its edges to whole canvas units (CSS pixels) drew 2- and
+  // 4-pixel-wide strokes where the DOM's icon canvas, which snaps to
+  // devicePixelRatio, draws them evenly; so the 2x draw must equal a plain
+  // draw at the device size.
+  const read = (scale: number, rasterScale: number) => {
+    const icons = new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg }, () => rasterScale),
+      surface = kit.MakeSurface(60, 60)!;
+    return preload(icons, "wrench").then(() => {
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.TRANSPARENT);
+        canvas.save();
+        canvas.scale(scale, scale);
+        const size = 60 / scale;
+        icons.draw(
+          canvas,
+          "wrench",
+          { left: 0, top: 0, right: size, bottom: size, width: size, height: size },
+          RED,
+        );
+        canvas.restore();
+        const image = surface.makeImageSnapshot();
+        try {
+          return Array.from(
+            image.readPixels(0, 0, {
+              width: 60,
+              height: 60,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            })!,
+          ).filter((_, index) => index % 4 === 3);
+        } finally {
+          image.delete();
+        }
+      } finally {
+        icons.dispose();
+        surface.dispose();
+      }
+    });
+  };
+  const device = await read(1, 1);
+  expect(device.every((alpha) => alpha === 0 || alpha === 255)).toBe(true);
+  expect(await read(2, 2)).toEqual(device);
+});

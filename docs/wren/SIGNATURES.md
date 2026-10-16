@@ -1334,20 +1334,6 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onViewportChange(_)` → `gui/engines.TerminalSurface.onViewportChange` — `onViewportChange(fn as Fn(TerminalViewport))`. The terminal scrolled or resized.
 - `onKey(_)` → `gui/engines.TerminalSurface.onKey` — `onKey(fn as Fn(TerminalKeySample))`. A key was pressed or released; `consume()` keeps it from the program.
 
-## CameraSource (class is Box, import "gui/engines")
-
-The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go. Until it runs it can show a note (`empty`).
-
-- `static new()` (Wren) — `new()`. A camera view, not started.
-- `empty` (Wren) — `empty as String`. The note shown while the camera is not running ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while the camera is not running ("" shows none).
-- `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-- `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-- `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
-- `empty(_)` → `gui/engines.CameraSource.empty` — `empty(text as String)`. The note shown while the camera is not running ("" shows none).
-- `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
-
 ## EngineSurfaceBusySample (value, import "gui/engines")
 
 An engine could not start because another one is running.

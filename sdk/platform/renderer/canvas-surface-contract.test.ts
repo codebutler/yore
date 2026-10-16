@@ -52,10 +52,4 @@ test("Canvas surface actions are admitted only by their declared family", () => 
     "worker surface does not support encode-png",
   );
   expect(() => validateCanvasSurfaceAction("drawing", { type: "encode-png" })).not.toThrow();
-  expect(() =>
-    validateCanvasSurfaceAction("camera", {
-      type: "camera-overlay",
-      color: { token: "accent", opacity: 1 },
-    }),
-  ).not.toThrow();
 });

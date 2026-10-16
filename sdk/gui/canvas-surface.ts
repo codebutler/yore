@@ -1,7 +1,7 @@
 // canvas-surface.ts — a Canvas's surface modes besides painting, for
-// TypeScript programs: retained command pictures, pixel blits, persistent Painter artwork,
-// the camera surface (Cam), handing the surface to
-// a worker (an engine's, or a painter worker) and a live window mirror (the
+// TypeScript programs: retained command pictures (recorded with a Painter on
+// this thread, and read back), pixel blits, persistent Painter artwork,
+// handing the surface to a worker (an engine's, or a painter worker) and a live window mirror (the
 // taskbar). Each mode claims the canvas's rendering for itself.
 //
 // This module is not a Wren service, and toolkit.ts does not export it (as
@@ -11,13 +11,20 @@
 // Painter, including the shared picture worker used by Shape.
 
 import type {
-  CanvasCameraSurface,
   CanvasPixels,
   CanvasWorkerTransfer,
 } from "../platform/renderer/canvas-values-contract.ts";
 import type { PictureCommand } from "../platform/drawing/surfaces.ts";
-import type { Pixels } from "./drawing.ts";
-import type { CameraFrame } from "../platform/renderer/camera-source-contract.ts";
+import type { Painter, Pixels } from "./drawing.ts";
+import { makePainter } from "./internal/painters.ts";
+import { CommandSurface } from "../platform/drawing/command-surface.ts";
+import {
+  registerSurface,
+  unregisterSurface,
+  type DrawingBackend,
+} from "../platform/drawing/surfaces.ts";
+import type { DrawingAppearance } from "../platform/drawing/thread.ts";
+import { themePalette } from "../platform/theme-palette.ts";
 import type { WidgetId } from "./widget-kernel.ts";
 import {
   canvasModes,
@@ -26,13 +33,12 @@ import {
   type CanvasBlitTarget,
 } from "./internal/widgets/canvas.ts";
 import type { PainterWorker } from "./internal/widgets/painter-worker.ts";
-import { cameraFrameOf, type CameraSource } from "./internal/widgets/camera-source.ts";
 
 export type { CanvasBlitTarget, PainterWorker, PictureCommand };
 
 /**
  * The paint for a `Color` where a renderer value takes a `ThemeColor` (a
- * camera text grid, a document's colour): a theme colour stays its token, an
+ * document's colour): a theme colour stays its token, an
  * adaptive one its light/dark pair, so it repaints with the accent and mode.
  */
 export { colorPaint } from "./internal/widgets/widget.ts";
@@ -44,6 +50,52 @@ export { colorPaint } from "./internal/widgets/widget.ts";
  * Use Canvas.backing() first to keep a fixed coordinate space. */
 export function canvasPicture(canvas: Canvas, commands: readonly PictureCommand[]): void {
   canvasPainting(canvas).picture(commands);
+}
+
+/** Recording surfaces get ids far above any thread's, so neither collides. */
+let nextRecording = 2_000_000_000;
+const RECORDING_APPEARANCE: DrawingAppearance = {
+  colorScheme: "light",
+  palette: themePalette("light"),
+};
+/** A recorded picture is drawn later, elsewhere: it cannot measure text now. */
+const NO_METRICS = new Proxy({ dispose() {} } as DrawingBackend & { dispose(): void }, {
+  get(target, key) {
+    if (key === "dispose") return target.dispose;
+    return () => {
+      throw new Error("recordPicture: a recorded picture cannot measure text");
+    };
+  },
+});
+
+/**
+ * Draws a picture with a Painter on this thread and returns it as commands
+ * for `canvasPicture`: nothing is drawn now, so the picture's colours stay
+ * theme tokens until a renderer draws it. `width` × `height` are the
+ * painter's pixels (match the canvas's `backing`). The painter cannot
+ * measure text (`measureText` and `textAscent` throw).
+ */
+export function recordPicture(
+  width: number,
+  height: number,
+  draw: (painter: Painter) => void,
+): PictureCommand[] {
+  const id = ++nextRecording;
+  let picture: readonly PictureCommand[] = [];
+  const surface = new CommandSurface(
+    { width, height, density: 1 },
+    RECORDING_APPEARANCE,
+    NO_METRICS,
+    (value) => (picture = value.picture),
+  );
+  registerSurface(id, surface);
+  try {
+    draw(makePainter(id, 1, width, height, 1));
+    surface.flush();
+  } finally {
+    unregisterSurface(id);
+  }
+  return [...picture];
 }
 
 /** What a picture canvas shows now, as straight RGBA at its backing's pixel
@@ -88,16 +140,6 @@ export function canvasSurfaceReady(canvas: Canvas): Promise<void> {
 }
 
 export { CanvasDrawing, canvasDrawing } from "./internal/canvas-drawing.ts";
-
-/** Claims the canvas for drawing and sampling camera frames (Cam). */
-export function canvasCameraSurface(canvas: Canvas): CanvasCameraSurface {
-  return canvasModes(canvas).cameraSurface();
-}
-
-/** A CameraSource's live picture, for a camera surface to draw. */
-export function cameraSourceFrame(source: CameraSource): CameraFrame {
-  return cameraFrameOf(source);
-}
 
 // ── Workers ──────────────────────────────────────────────────────────────
 

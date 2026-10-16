@@ -53,8 +53,6 @@
   "apps/buzz/store.ts -> sdk/net/chat/internal/sounds.ts",
   "apps/buzz/store.ts -> sdk/system/chat-proxy/internal/chat-bridge.ts",
   "apps/buzz/warnings.ts -> sdk/net/chat/internal/protocol.ts",
-  "apps/cam/cam-window.ts -> sdk/platform/vendors/mediapipe.ts",
-  "apps/cam/filters.ts -> sdk/platform/renderer/camera-source-contract.ts",
   "apps/chirp/chirp-window.ts -> sdk/platform/files.ts",
   "apps/crosshair/index.ts -> sdk/system/windows/internal/index.ts",
   "apps/crosshair/index.ts -> sdk/system/windows/internal/state.ts",

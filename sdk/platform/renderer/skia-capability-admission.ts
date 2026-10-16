@@ -13,7 +13,6 @@ export type SkiaRequiredCapability =
   | "rich-text-surface"
   | "code-editor-surface"
   | "media-player-surface"
-  | "camera-surface"
   | "web-content-surface"
   | "terminal-surface";
 
@@ -22,7 +21,6 @@ export type SkiaCapabilityOwner =
   | "native-editor:rich-text"
   | "native-editor:code"
   | "native-runtime:media"
-  | "native-runtime:camera"
   | "native-runtime:web-content"
   | "native-runtime:terminal";
 
@@ -46,13 +44,6 @@ interface UnsupportedDomainRequirement {
   readonly required: SkiaRequiredCapability;
   readonly owner: SkiaCapabilityOwner;
 }
-
-/** A camera's picture is a media player the renderer feeds from a camera
- *  (CameraSource); naming the camera says which capability is missing. */
-const CAMERA_REQUIREMENT: UnsupportedDomainRequirement = {
-  required: "camera-surface",
-  owner: "native-runtime:camera",
-};
 
 const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   canvas: { required: "canvas-surface", owner: "native-renderer:canvas" },
@@ -130,10 +121,7 @@ export function admitSkiaSnapshots(
     const requirement =
       snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement) {
-      const { required, owner } =
-        requirement.kind === "media-player" && snapshot.state.content.cameraSource === true
-          ? CAMERA_REQUIREMENT
-          : requirement;
+      const { required, owner } = requirement;
       return {
         type: "unsupported-renderer-capability",
         renderer: "skia",

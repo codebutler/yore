@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isUnnamedKey,
   mapSdlShortcutKey,
   type NativeNumericKeyObservation,
   type NativeShortcutKey,
@@ -355,6 +356,18 @@ describe("native SDL shortcut key mapper", () => {
       unsupported("layout-key", { keycode });
     for (const keycode of [0, 1, 10, 31, 0x80, 0x9f, 0xd800, 0xdfff, 0x11_0000])
       unsupported("layout-key", { keycode });
+  });
+
+  test("names the reasons a host drops as unnamed keys, not faults", () => {
+    expect(isUnnamedKey("physical-code")).toBe(true);
+    expect(isUnnamedKey("layout-key")).toBe(true);
+    for (const reason of [
+      "invalid-number",
+      "modifier-mask",
+      "location-mismatch",
+      "repeat-on-keyup",
+    ] as const)
+      expect(isUnnamedKey(reason)).toBe(false);
   });
 
   test("returns stable reasons for malformed values at the pure boundary", () => {

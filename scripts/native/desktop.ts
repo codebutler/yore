@@ -873,13 +873,15 @@ export async function startNativeDesktop(options: {
     const [
       { bindLifecycleHost },
       { bindInputObservers },
-      { mapSdlShortcutKey },
+      { mapSdlShortcutKey, isUnnamedKey },
       { isInputShielded },
+      { readLocalStorage },
     ] = await Promise.all([
       import("../../sdk/platform/lifecycle.ts"),
       import("../../sdk/platform/input.ts"),
       import("../../sdk/platform/native/native-sdl-shortcut-key.ts"),
       import("../../shell/screensaver-runner.ts"),
+      import("../../sdk/platform/storage.ts"),
     ]);
     const inputObservers = new Set<(input: RawInputSample) => void>();
     const observeInput = (input: RawInputSample) => {
@@ -1399,8 +1401,21 @@ export async function startNativeDesktop(options: {
             modifiers: v[8],
             repeat: v[9] !== 0,
           });
-          if (mapped.status !== "mapped")
-            throw new Error(`Unsupported native key: ${mapped.reason}`);
+          if (mapped.status !== "mapped") {
+            // A key the vocabulary has no name for is real hardware, not a
+            // fault: it is dropped, as the browser adapter drops a key event
+            // with no key or code. A malformed helper value still fails the
+            // desktop. localStorage["yore.native.keyDebug"]="1" traces drops.
+            if (!isUnnamedKey(mapped.reason))
+              throw new Error(`Unsupported native key: ${mapped.reason}`);
+            if (readLocalStorage("yore.native.keyDebug") === "1")
+              console.debug("[native-key] dropped", mapped.reason, {
+                scancode: v[7],
+                keycode: v[6],
+                location: v[15],
+              });
+            continue;
+          }
           if (kind === 6 && mapped.value.key === "Escape" && renderer.pointerLocked()) {
             renderer.releasePointerLock();
             continue;

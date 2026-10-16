@@ -3,6 +3,7 @@ title: "The Cache That Found a Bug"
 date: 2026-10-16T14:05:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_0b72a1d9-ca72-4558-9341-d0681e495a94
+pr: https://github.com/codebutler/pc/pull/1794
 tags: [retro, engines, indexeddb, emscripten, audio, skia, follow-up]
 summary: >
   A follow-up to "Five Engines Leave the Page": closing the gaps that PR

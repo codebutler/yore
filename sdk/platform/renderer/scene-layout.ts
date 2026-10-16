@@ -77,6 +77,8 @@ export interface SceneLayoutEnvironment {
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
+  /** The guest paints the frame and chrome into its own transparent buffer. */
+  readonly frameClientDecorated?: boolean;
   readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
   readonly frameCollapsed?: boolean;
   /** The window's accepted `unsaved` frame state (its close control's mark). */
@@ -326,12 +328,18 @@ export class SceneLayout {
           node.state.content.text === undefined;
         const frame =
           node.kind === "application-window"
-            ? environment.frameActive === false && !environment.frameOptions?.dialog
+            ? environment.frameClientDecorated
               ? {
                   layout: FRAME_DEFAULTS.layout,
-                  paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
+                  paint:
+                    environment.frameActive === false ? { opacity: FRAME_INACTIVE_OPACITY } : {},
                 }
-              : FRAME_DEFAULTS
+              : environment.frameActive === false && !environment.frameOptions?.dialog
+                ? {
+                    layout: FRAME_DEFAULTS.layout,
+                    paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
+                  }
+                : FRAME_DEFAULTS
             : bareCheck
               ? {
                   layout: {
@@ -450,6 +458,11 @@ export class SceneLayout {
             node.kind,
           );
           if (projected.hidden) resolved.layout = { ...resolved.layout, hidden: true };
+          if (
+            environment.frameClientDecorated &&
+            (node.kind === "window-titlebar" || node.kind === "window-resize")
+          )
+            resolved.layout = { ...resolved.layout, hidden: true };
           if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
             resolved.paint = {
               ...resolved.paint,
@@ -657,7 +670,13 @@ export class SceneLayout {
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;
-        const image = node.kind === "image" ? environment.imageSize?.(id) : undefined;
+        const canvasBacking = node.kind === "canvas" ? node.state.content.canvasSurface : undefined;
+        const image =
+          node.kind === "image"
+            ? environment.imageSize?.(id)
+            : canvasBacking?.width && canvasBacking.height
+              ? { width: canvasBacking.width, height: canvasBacking.height }
+              : undefined;
         box.update(resolved.layout, paint, { ...metrics, fontSize });
         const viewport = this.#windowBodyViewports.get(id);
         if (viewport) {
@@ -710,7 +729,7 @@ export class SceneLayout {
           measureLeaf(
             id,
             box,
-            ["image", image.width, image.height, minimumRatio],
+            [node.kind, image.width, image.height, minimumRatio],
             (width, height, constraints) => {
               const ratio =
                 constraints.widthExact && width !== undefined

@@ -1,17 +1,13 @@
 // ClassiCube — the open-source Minecraft Classic engine (classicube.net),
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // yore-window that boots into ClassiCube's launcher; Singleplayer generates a
-// voxel world you can build in. Worlds + settings persist to IndexedDB inside
-// the engine (CCFS) — ClassiCube uses its own filesystem, not emscripten's
-// MEMFS, so there's no VFS mirror here.
+// voxel world you can build in. Worlds and settings are ordinary files in
+// /Home/Library/ClassiCube (the engine session seeds them into the client and
+// writes its saves back).
 //
 // This is a fully retained sdk/gui app. engine.ts composes EngineSurface into
-// the view; sdk/platform/vendors/classicube.ts owns all native engine details.
-//
-// Only one classic-glue SDL/emscripten engine — DOOM/ScummVM/TIC-80/
-// ClassiCube — can run at a time (they share emscripten's window globals).
-// The EngineSurface claims that slot when the engine starts and tells the
-// user to quit the other one when it is taken.
+// the view; the shell's "classicube" engine session (sdk/lib/classicube.ts)
+// runs the client in its own worker on every renderer.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";

@@ -100,7 +100,7 @@ export function transferCanvasToWorker(
   canvas: Canvas,
   width: number,
   height: number,
-  options: { readonly context?: "offscreen" | "webgl" } = {},
+  options: { readonly context?: "offscreen" | "webgl" | "webgl2" } = {},
 ): CanvasWorkerTransfer {
   return canvasModes(canvas).transferToWorker(width, height, options.context ?? "offscreen");
 }

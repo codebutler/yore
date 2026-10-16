@@ -4,6 +4,8 @@ import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts
 import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
+import { createBrowserWorkerSurfaces } from "./browser-worker-surfaces.ts";
+import type { SkiaPointerLockHost } from "../skia-renderer.ts";
 import { SkiaText } from "../skia-text.ts";
 import { consoleMissingGlyphSink } from "../skia-paragraph.ts";
 import {
@@ -104,6 +106,50 @@ export async function createBrowserSkiaDesktop(
       "position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;touch-action:none";
     document.body.append(canvas);
     cleanups.push(() => canvas.remove());
+    let lockedCanvas: { id: number; changed: (locked: boolean) => void } | null = null;
+    const pointerLockChange = () => {
+      const owner = lockedCanvas;
+      if (!owner) {
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        return;
+      }
+      const locked = document.pointerLockElement === canvas;
+      owner.changed(locked);
+      if (!locked) lockedCanvas = null;
+    };
+    document.addEventListener("pointerlockchange", pointerLockChange);
+    cleanups.push(() => {
+      if (lockedCanvas) {
+        lockedCanvas.changed(false);
+        lockedCanvas = null;
+      }
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      document.removeEventListener("pointerlockchange", pointerLockChange);
+    });
+    const pointerLockHost: SkiaPointerLockHost = {
+      request(id, changed) {
+        if (lockedCanvas && lockedCanvas.id !== id) lockedCanvas.changed(false);
+        lockedCanvas = { id, changed };
+        try {
+          void Promise.resolve(canvas.requestPointerLock()).catch(() => {
+            if (lockedCanvas?.id === id) {
+              lockedCanvas = null;
+              changed(false);
+            }
+          });
+        } catch {
+          lockedCanvas = null;
+          changed(false);
+        }
+      },
+      exit(id) {
+        if (lockedCanvas?.id !== id) return;
+        const owner = lockedCanvas;
+        lockedCanvas = null;
+        owner.changed(false);
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+      },
+    };
     // IME and text land in this field while a Skia editor has focus; the
     // editing session, not the field, holds the text.
     const field = document.createElement("textarea");
@@ -118,6 +164,8 @@ export async function createBrowserSkiaDesktop(
     cleanups.push(() => field.remove());
 
     const kit = await createBrowserCanvasKitLoader(document)();
+    const workerSurfaces = createBrowserWorkerSurfaces(kit);
+    cleanups.push(() => workerSurfaces.dispose());
     // A page has no system fonts to hand CanvasKit, so a document's named
     // families (Page's Times New Roman) resolve to bundled faces instead.
     const fonts = await loadCoreFontAssets(
@@ -232,6 +280,8 @@ export async function createBrowserSkiaDesktop(
     const keyboardPlatform: EditorKeyboardPlatform = isApplePlatform() ? "mac" : "other";
     const host: SkiaDesktopEnvironment = await createSkiaDesktopEnvironment({
       kit,
+      workerSurfaces,
+      pointerLockHost,
       effects: canvasKitEffectMeshBackend(kit, () => !contextLost && presentation?.gpu === true),
       editingHost: {
         keyboardPlatform,
@@ -391,6 +441,8 @@ export async function createBrowserSkiaDesktop(
             buttons: event.buttons,
             primary: event.isPrimary,
             pressure: event.pressure,
+            movementX: event.movementX,
+            movementY: event.movementY,
             pointerType: pointerType(event),
             modifiers: modifiers(event),
             streamCapture,

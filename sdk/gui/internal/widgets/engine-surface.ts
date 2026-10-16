@@ -11,6 +11,13 @@ import type {
   EngineSurfaceState,
 } from "../../../platform/renderer/types.ts";
 import { registerEngineOwner, noticeEngineBusy } from "../engine-services.ts";
+import {
+  engineSessionFactory,
+  type EngineSession,
+  type EngineSessionFactory,
+} from "../engine-sessions.ts";
+import { Canvas } from "./canvas.ts";
+import { Box } from "./box.ts";
 import { Widget } from "./widget.ts";
 import { EmptyState } from "./empty-state.ts";
 import { windowColor } from "./widget.ts";
@@ -59,6 +66,15 @@ export interface EngineSurfaceBusySample {
  */
 export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
+  /** A Canvas-backed engine's display, then any layers the session adds
+   *  over it, once it has started. */
+  #canvases: Canvas[] = [];
+  #stage: Box | null = null;
+  #session: EngineSession | null = null;
+  #starting: AbortController | null = null;
+  #overlay: EmptyState | null = null;
+  readonly #statusHandlers = new Set<(message: string) => void>();
+  readonly #titleHandlers = new Set<(title: string) => void>();
   /** Whether it has loaded anything. */
   readonly #loaded = signal(false);
   /** "Not running" until the first `load`. */
@@ -71,23 +87,18 @@ export class EngineSurface extends Widget {
   constructor(kind: EngineSurfaceKind = "") {
     super("engine-surface");
     this.#state = { kind, parked: false };
-    this.content({ engineSurface: this.#state });
+    this.#publish();
     this.grow().minW(0).minH(0).relative().clip();
     this.own(registerEngineOwner(this.id, () => this.#ownerWindow()));
-    let overlay: EmptyState | null = null;
-    this.onEngineSurfaceOverlayEvent(({ message }) => {
-      if (!message) {
-        overlay?.text("").hidden();
-        return;
-      }
-      if (!overlay) {
-        overlay = new EmptyState(message, { variant: "overlay" })
-          .background(windowColor())
-          .p(16)
-          .size(14);
-        this.child(overlay);
-      }
-      overlay.text(message).hidden(false);
+    this.onEngineSurfaceOverlayEvent(({ message }) => this.#showOverlay(message));
+    this.onResize((sample) => {
+      if (sample.id === this.id)
+        for (const canvas of this.#canvases) canvas.w(sample.width).h(sample.height);
+    });
+    this.own(() => {
+      this.#starting?.abort();
+      void this.#session?.dispose();
+      this.#session = null;
     });
     const gone = new AbortController();
     this.own(() => gone.abort());
@@ -103,9 +114,82 @@ export class EngineSurface extends Widget {
     return null;
   }
 
+  #showOverlay(message: string | null): void {
+    if (!message) {
+      this.#overlay?.text("").hidden();
+      return;
+    }
+    if (!this.#overlay) {
+      this.#overlay = new EmptyState(message, { variant: "overlay" })
+        .background(windowColor())
+        .p(16)
+        .size(14);
+      this.child(this.#overlay);
+    }
+    this.#overlay.text(message).hidden(false);
+  }
+
+  #status(message: string): void {
+    for (const handler of this.#statusHandlers) handler(message);
+  }
+
+  /** A Canvas-backed engine needs no renderer capability: the surface is a
+   *  plain container around its Canvas. */
+  #publish(): this {
+    const composed = !!engineSessionFactory(this.#state.kind);
+    return this.content({ engineSurface: composed ? undefined : this.#state });
+  }
+
   #setState(changes: Partial<EngineSurfaceState>): this {
     this.#state = { ...this.#state, ...changes };
-    return this.content({ engineSurface: this.#state });
+    this.#stage?.hidden(this.#state.parked);
+    return this.#publish();
+  }
+
+  #startSession(factory: EngineSessionFactory, options: EngineSurfaceLoad): void {
+    if (this.#stage) return; // an engine starts once
+    // The stage holds the engine's canvases, below the loading overlay.
+    const stage = new Box().absolute().inset(0).hidden(this.#state.parked);
+    this.#stage = stage;
+    this.child(stage);
+    // A canvas is a replaced element: insets alone leave it at its backing
+    // size, so each follows the surface's measured box (and onResize after).
+    const layer = (): Canvas => {
+      const box = this.measureLayout();
+      const canvas = new Canvas().absolute().inset(0).w(box.width).h(box.height);
+      this.#canvases.push(canvas);
+      stage.child(canvas);
+      return canvas;
+    };
+    const canvas = layer().opaque().tabIndex(0).capturesInput().keepFocused().noOutline();
+    const stageApi = { layer: () => layer().noPointer() };
+    const starting = new AbortController();
+    this.#starting = starting;
+    this.#showOverlay(`Loading ${factory.label}…`);
+    this.#status("Loading…");
+    const events = {
+      status: (message: string) => this.#status(message),
+      title: (title: string) => {
+        for (const handler of this.#titleHandlers) handler(title);
+      },
+    };
+    factory.start(canvas, options, events, starting.signal, stageApi).then(
+      (session) => {
+        if (starting.signal.aborted) {
+          void session.dispose();
+          return;
+        }
+        this.#session = session;
+        this.#showOverlay(null);
+        this.#status("Ready");
+      },
+      (error: unknown) => {
+        if (starting.signal.aborted) return;
+        const message = `Error: ${error instanceof Error ? error.message : String(error)}`;
+        this.#showOverlay(message);
+        this.#status(message);
+      },
+    );
   }
 
   #write(action: EngineSurfaceAction): this {
@@ -128,7 +212,7 @@ export class EngineSurface extends Widget {
   engine(value: EngineSurfaceKind): this {
     if (value === this.#state.kind) return this;
     this.#state = { ...this.#state, kind: value };
-    return this.content({ engineSurface: this.#state });
+    return this.#publish();
   }
 
   /** Which engine runs. */
@@ -149,6 +233,11 @@ export class EngineSurface extends Widget {
    */
   load(options: EngineSurfaceLoad): this {
     if (this.lifecycle === "mounted") this.#loaded.set(true);
+    const factory = engineSessionFactory(this.#state.kind);
+    if (factory) {
+      if (this.lifecycle === "mounted") this.#startSession(factory, options);
+      return this;
+    }
     return this.#write({ type: "load", options });
   }
 
@@ -175,6 +264,10 @@ export class EngineSurface extends Widget {
 
   /** Loads the current address again. */
   reload(): this {
+    if (engineSessionFactory(this.#state.kind)) {
+      this.#session?.reload?.();
+      return this;
+    }
     return this.#write({ type: "reload" });
   }
 
@@ -205,6 +298,7 @@ export class EngineSurface extends Widget {
    * @wren-design
    */
   onStatus(handler: (message: string) => void): this {
+    this.#statusHandlers.add(handler);
     return this.onEngineSurfaceStatusEvent((event) => handler(event.message));
   }
 
@@ -224,6 +318,7 @@ export class EngineSurface extends Widget {
 
   /** The page's title changed (Gecko). */
   onTitle(handler: (title: string) => void): this {
+    this.#titleHandlers.add(handler);
     return this.onEngineSurfaceTitleEvent((event) => handler(event.title));
   }
 

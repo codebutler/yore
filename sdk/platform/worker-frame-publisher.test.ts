@@ -1,0 +1,147 @@
+import { expect, test } from "bun:test";
+import { postCanvasToWorker, registerBrowserWorkerSurface } from "./canvas.ts";
+import { workerFramePublisher } from "../lib/worker-frame-publisher.ts";
+import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
+import { SoftwareCanvas } from "../std/software-canvas2d.ts";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test("the Canvas bridge transfers its private frame port with the worker canvas", () => {
+  const canvas = {} as OffscreenCanvas;
+  const port = {} as MessagePort;
+  const token = {
+    type: "canvas-worker-transfer" as const,
+    width: 4,
+    height: 3,
+    displayPaced: true,
+  };
+  registerBrowserWorkerSurface(token, canvas, port);
+  let message: Record<string, unknown> | null = null;
+  let transferables: Transferable[] | undefined;
+  postCanvasToWorker(
+    {
+      postMessage(value, transfer) {
+        message = value;
+        transferables = transfer;
+      },
+    },
+    token,
+    { type: "boot" },
+  );
+  expect(message?.canvas).toBe(canvas);
+  const framePorts = message?.[WORKER_FRAME_PORTS] as Record<string, MessagePort> | undefined;
+  expect(framePorts?.canvas).toBe(port);
+  expect(transferables).toEqual([canvas, port]);
+});
+
+test("worker snapshots coalesce behind an acknowledgement and stop releases a late bitmap", async () => {
+  class FakeCanvas {}
+  const previousCanvas = Object.getOwnPropertyDescriptor(globalThis, "OffscreenCanvas");
+  const previousSnapshot = Object.getOwnPropertyDescriptor(globalThis, "createImageBitmap");
+  const snapshots: Array<ReturnType<typeof deferred<ImageBitmap>>> = [];
+  Object.defineProperty(globalThis, "OffscreenCanvas", {
+    configurable: true,
+    value: FakeCanvas,
+  });
+  Object.defineProperty(globalThis, "createImageBitmap", {
+    configurable: true,
+    value: () => {
+      const snapshot = deferred<ImageBitmap>();
+      snapshots.push(snapshot);
+      return snapshot.promise;
+    },
+  });
+  try {
+    const sent: object[] = [];
+    const port = {
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      postMessage(message: object) {
+        sent.push(message);
+      },
+      start() {},
+      close() {},
+    } as unknown as MessagePort;
+    const publish = workerFramePublisher(
+      { [WORKER_FRAME_PORTS]: { canvas: port } },
+      "canvas",
+      new FakeCanvas(),
+    );
+    expect(publish).not.toBeNull();
+    publish!();
+    publish!();
+    expect(snapshots).toHaveLength(1);
+    let closed = 0;
+    const first = {
+      close() {
+        closed++;
+      },
+    } as ImageBitmap;
+    snapshots[0]!.resolve(first);
+    await Promise.resolve();
+    expect(sent).toEqual([{ type: "frame", bitmap: first }]);
+    publish!();
+    expect(snapshots).toHaveLength(1);
+    port.onmessage!({ data: { type: "ack" } } as MessageEvent);
+    expect(snapshots).toHaveLength(2);
+    port.onmessage!({ data: { type: "stop" } } as MessageEvent);
+    const late = {
+      close() {
+        closed++;
+      },
+    } as ImageBitmap;
+    snapshots[1]!.resolve(late);
+    await Promise.resolve();
+    expect(sent).toHaveLength(1);
+    expect(closed).toBe(1);
+  } finally {
+    if (previousCanvas) Object.defineProperty(globalThis, "OffscreenCanvas", previousCanvas);
+    else Reflect.deleteProperty(globalThis, "OffscreenCanvas");
+    if (previousSnapshot) Object.defineProperty(globalThis, "createImageBitmap", previousSnapshot);
+    else Reflect.deleteProperty(globalThis, "createImageBitmap");
+  }
+});
+
+test("native software frames copy owned pixels and coalesce until acknowledgement", () => {
+  const sent: Array<{ type: string; pixels: Uint8ClampedArray }> = [];
+  const transfers: Transferable[][] = [];
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage(message: { type: string; pixels: Uint8ClampedArray }, transfer: Transferable[]) {
+      sent.push(message);
+      transfers.push(transfer);
+    },
+    start() {},
+    close() {},
+  } as unknown as MessagePort;
+  const canvas = new SoftwareCanvas(1, 1);
+  const paint = (red: number) => {
+    const image = canvas.getContext("2d")!.createImageData(1, 1);
+    image.data.set([red, 0, 0, 255]);
+    canvas.getContext("2d")!.putImageData(image, 0, 0);
+  };
+  const publish = workerFramePublisher(
+    { [WORKER_FRAME_PORTS]: { canvas: port } },
+    "canvas",
+    canvas,
+  );
+  paint(10);
+  publish!();
+  paint(20);
+  publish!();
+  expect(sent).toHaveLength(1);
+  expect([...sent[0]!.pixels]).toEqual([10, 0, 0, 255]);
+  expect(transfers[0]).toEqual([sent[0]!.pixels.buffer]);
+  port.onmessage!({ data: { type: "ack" } } as MessageEvent);
+  expect(sent).toHaveLength(2);
+  expect([...sent[1]!.pixels]).toEqual([20, 0, 0, 255]);
+  port.onmessage!({ data: { type: "stop" } } as MessageEvent);
+  paint(30);
+  publish!();
+  expect(sent).toHaveLength(2);
+});

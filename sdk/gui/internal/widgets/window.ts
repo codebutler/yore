@@ -235,6 +235,20 @@ export let windowSystem: (window: Window) => WindowSystem = () => {
   throw new Error("Window is not loaded");
 };
 
+// Window ownership is desktop policy, shared by DOM and Skia presentations.
+// The runtime installs its exact window system after composition; a Window
+// still sends the closed frame command for renderers that mirror ownership.
+let windowOwnerPolicy: ((window: Window, owner: Window | null) => void) | null = null;
+export function bindWindowOwnerPolicy(
+  policy: (window: Window, owner: Window | null) => void,
+): Dispose {
+  if (windowOwnerPolicy) throw new Error("Window owner policy is already bound");
+  windowOwnerPolicy = policy;
+  return () => {
+    if (windowOwnerPolicy === policy) windowOwnerPolicy = null;
+  };
+}
+
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
 
@@ -1132,6 +1146,7 @@ export class Window extends WindowBody {
    */
   owner(owner: Window | null): this {
     this.#command({ type: "set-owner", ownerId: owner?.frameId() ?? null });
+    windowOwnerPolicy?.(this, owner);
     return this;
   }
 

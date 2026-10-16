@@ -16,6 +16,32 @@ const metrics: LayoutMetrics = {
 const px = (value: number) => ({ unit: "px", value }) as const;
 
 describe("retained Yoga layout", () => {
+  test("safe-area padding grows a mobile dialog row and updates with host insets", () => {
+    const row = new YogaLayoutBox();
+    const button = new YogaLayoutBox();
+    try {
+      row.update(
+        { mode: "row", width: px(200), paddingTopSafeArea: 12, paddingBottomSafeArea: 12 },
+        {},
+        metrics,
+      );
+      button.update({ height: px(10) }, {}, metrics);
+      row.children([button]);
+      row.calculate();
+      expect(row.bounds().height).toBe(46);
+      expect(button.bounds().top).toBe(16);
+      row.update(
+        { mode: "row", width: px(200), paddingTopSafeArea: 12, paddingBottomSafeArea: 12 },
+        {},
+        { ...metrics, safeArea: { top: 0, right: 0, bottom: 0, left: 0 } },
+      );
+      row.calculate();
+      expect(row.bounds().height).toBe(34);
+    } finally {
+      row.dispose();
+    }
+  });
+
   test("absolute controls can reset the opposing inset to auto", () => {
     const root = new YogaLayoutBox();
     const child = new YogaLayoutBox();

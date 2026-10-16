@@ -23,3 +23,6 @@ export interface ScaleImageOptions {
 export function scaleImage(source: Blob, options: ScaleImageOptions): Promise<ScaledImage> {
   return platformScaleImage(source, options);
 }
+
+/** Encode a guest framebuffer as PNG without a browser canvas. */
+export { pngBytesFromRgba } from "../platform/pixels-png.ts";

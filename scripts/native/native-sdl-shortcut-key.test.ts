@@ -188,6 +188,39 @@ describe("native SDL shortcut key mapper", () => {
     }
   });
 
+  test("shifted punctuation keeps the browser keyCode of its physical key", () => {
+    const shifted = [
+      ["!", 30, 49],
+      ["@", 31, 50],
+      ["#", 32, 51],
+      ["$", 33, 52],
+      ["%", 34, 53],
+      ["^", 35, 54],
+      ["&", 36, 55],
+      ["*", 37, 56],
+      ["(", 38, 57],
+      [")", 39, 48],
+      ["_", 45, 189],
+      ["+", 46, 187],
+      ["{", 47, 219],
+      ["}", 48, 221],
+      ["|", 49, 220],
+      [":", 51, 186],
+      ['"', 52, 222],
+      ["<", 54, 188],
+      [">", 55, 190],
+      ["?", 56, 191],
+      ["~", 53, 192],
+    ] as const;
+    for (const [key, scancode, keyCode] of shifted)
+      expect(mapped({ scancode, keycode: key.charCodeAt(0), modifiers: 1 })).toMatchObject({
+        key,
+        keyCode,
+      });
+    expect(mapped({ scancode: 55, keycode: ">".charCodeAt(0) }).keyCode).toBe(190);
+    expect(mapped({ scancode: 4, keycode: ">".charCodeAt(0) }).keyCode).toBe(0);
+  });
+
   test("maps every supported named, function, modifier, and keypad key row", () => {
     for (const [scancode, key, keyCode] of namedRows) {
       const physical = physicalRows.find(([candidate]) => candidate === scancode)!;

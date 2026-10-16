@@ -233,6 +233,20 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
   }
 });
 
+test("a Skia window's owner command updates shared desktop ownership", async () => {
+  const d = await desktop();
+  try {
+    const parent = await d.mount("Parent");
+    const child = await d.mount("Child");
+    child.owner(parent);
+    expect(d.system.ownerOf(child)).toBe(parent);
+    child.owner(null);
+    expect(d.system.ownerOf(child)).toBeNull();
+  } finally {
+    d.dispose();
+  }
+});
+
 test("a progress dialog's titlebar close cancels it on the native renderer", async () => {
   const d = await desktop();
   try {

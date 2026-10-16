@@ -228,6 +228,32 @@ const LEGACY_PUNCTUATION_KEY_CODES = Object.freeze({
   "'": 222,
 } as const);
 
+// Browser keyCode identifies the physical printable key even when Shift
+// changes its character. SDL reports the resulting character separately.
+const LEGACY_SHIFTED_PUNCTUATION = Object.freeze({
+  "!": { code: "Digit1", keyCode: 49 },
+  "@": { code: "Digit2", keyCode: 50 },
+  "#": { code: "Digit3", keyCode: 51 },
+  $: { code: "Digit4", keyCode: 52 },
+  "%": { code: "Digit5", keyCode: 53 },
+  "^": { code: "Digit6", keyCode: 54 },
+  "&": { code: "Digit7", keyCode: 55 },
+  "*": { code: "Digit8", keyCode: 56 },
+  "(": { code: "Digit9", keyCode: 57 },
+  ")": { code: "Digit0", keyCode: 48 },
+  _: { code: "Minus", keyCode: 189 },
+  "+": { code: "Equal", keyCode: 187 },
+  "{": { code: "BracketLeft", keyCode: 219 },
+  "}": { code: "BracketRight", keyCode: 221 },
+  "|": { code: "Backslash", keyCode: 220 },
+  ":": { code: "Semicolon", keyCode: 186 },
+  '"': { code: "Quote", keyCode: 222 },
+  "<": { code: "Comma", keyCode: 188 },
+  ">": { code: "Period", keyCode: 190 },
+  "?": { code: "Slash", keyCode: 191 },
+  "~": { code: "Backquote", keyCode: 192 },
+} as const);
+
 const LEGACY_NUMPAD_CODES = Object.freeze({
   Numpad0: 96,
   Numpad1: 97,
@@ -341,6 +367,10 @@ function legacyKeyCode(key: string, code: string, location: KeyLocation): number
   if (/^F(?:[1-9]|1\d|2[0-4])$/.test(key)) return 111 + Number(key.slice(1));
   if (own(LEGACY_PUNCTUATION_KEY_CODES, key))
     return LEGACY_PUNCTUATION_KEY_CODES[key as keyof typeof LEGACY_PUNCTUATION_KEY_CODES];
+  if (own(LEGACY_SHIFTED_PUNCTUATION, key)) {
+    const shifted = LEGACY_SHIFTED_PUNCTUATION[key as keyof typeof LEGACY_SHIFTED_PUNCTUATION];
+    if (code === shifted.code) return shifted.keyCode;
+  }
   return 0;
 }
 

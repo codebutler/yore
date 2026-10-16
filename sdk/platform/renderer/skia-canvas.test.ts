@@ -140,7 +140,7 @@ test("Skia Canvas reports old-generation cleanup failure as an accepted resize",
   owner.dispose();
 });
 
-test("unsupported commands fail without claiming a Skia Canvas surface", () => {
+test("pointer lock without a host fails without claiming a Skia Canvas surface", () => {
   const current = fixture();
   const owned = current.tree.canvasSurfaces.size;
   expect(() =>
@@ -149,7 +149,7 @@ test("unsupported commands fail without claiming a Skia Canvas surface", () => {
       id: current.canvas.id,
       action: { type: "request-pointer-lock" },
     }),
-  ).toThrow("does not support request-pointer-lock");
+  ).toThrow("pointer lock is unavailable on this host");
   expect(current.tree.canvasSurfaces.size).toBe(owned);
   current.dispose();
 });

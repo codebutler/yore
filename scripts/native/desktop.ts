@@ -8,7 +8,6 @@ import {
   decodeNativePointer,
   decodeNativeWheel,
 } from "../../sdk/platform/native/native-input-decoder.ts";
-import type { NativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
 import { notify } from "../../sdk/system/notify.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
@@ -21,6 +20,10 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
+import type {
+  SkiaPointerLockHost,
+  SkiaWorkerSurfaces,
+} from "../../sdk/platform/renderer/skia-renderer.ts";
 import {
   skiaControlBounds,
   skiaKeyboardIngress,
@@ -51,6 +54,7 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
+import { clearNativeGamepads, nativeGamepadEvent } from "../../sdk/platform/gamepads.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -369,6 +373,8 @@ export async function createNativeRenderer(options: {
     ],
   );
   const cleanups: Array<() => void | Promise<void>> = [];
+  clearNativeGamepads();
+  cleanups.push(clearNativeGamepads);
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let disposing: Promise<void> | null = null;
@@ -422,6 +428,42 @@ export async function createNativeRenderer(options: {
     );
     cleanups.push(() => native.dispose());
     const window = native.createWindow(options.width ?? 1024, options.height ?? 720);
+    let pointerLockOwner: { id: number; changed: (locked: boolean) => void } | null = null;
+    const releasePointerLock = (): boolean => {
+      const owner = pointerLockOwner;
+      if (!owner) return false;
+      pointerLockOwner = null;
+      try {
+        window.relativeMouse(false);
+      } finally {
+        owner.changed(false);
+      }
+      return true;
+    };
+    const pointerLockHost: SkiaPointerLockHost = {
+      request(id, changed) {
+        if (pointerLockOwner?.id === id) {
+          pointerLockOwner.changed = changed;
+          changed(true);
+          return;
+        }
+        releasePointerLock();
+        try {
+          window.relativeMouse(true);
+        } catch {
+          changed(false);
+          return;
+        }
+        pointerLockOwner = { id, changed };
+        changed(true);
+      },
+      exit(id) {
+        if (pointerLockOwner?.id === id) releasePointerLock();
+      },
+    };
+    cleanups.push(() => {
+      releasePointerLock();
+    });
     const scheduler = new clockModule.ManualUiScheduler();
     cleanups.push(() => scheduler.dispose());
     const keyboard = new keyboardModule.UiKeyboard();
@@ -431,7 +473,11 @@ export async function createNativeRenderer(options: {
       await text.layoutsSettled();
       text.dispose();
     });
-    let workerSurfaces: NativeWorkerSurfaces | undefined;
+    const { createNativePixelWorkerSurfaces } =
+      await import("../../sdk/platform/native/pixels/worker-surfaces.ts");
+    const pixelSurfaces = createNativePixelWorkerSurfaces(native.kit);
+    cleanups.push(() => pixelSurfaces.dispose());
+    let workerSurfaces: SkiaWorkerSurfaces = pixelSurfaces;
     if (options.angleDirectory) {
       const { createNativeWorkerSurfaces } =
         await import("../../sdk/platform/native/webgl/worker-surfaces.ts");
@@ -440,7 +486,13 @@ export async function createNativeRenderer(options: {
         angleDirectory: options.angleDirectory,
         window,
       });
-      workerSurfaces = surfaces;
+      workerSurfaces = {
+        open(width, height, context, onFrame) {
+          return context === "webgl" || context === "webgl2"
+            ? surfaces.open(width, height, context, onFrame)
+            : pixelSurfaces.open(width, height, context, onFrame);
+        },
+      };
       cleanups.push(() => surfaces.dispose());
     }
     // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
@@ -450,6 +502,7 @@ export async function createNativeRenderer(options: {
       kit: native.kit,
       effects: native.effects,
       workerSurfaces,
+      pointerLockHost,
       editingHost: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
@@ -573,6 +626,8 @@ export async function createNativeRenderer(options: {
       scheduler,
       keyboard,
       native,
+      releasePointerLock,
+      pointerLocked: () => pointerLockOwner !== null,
       dispose,
       /** Explicit diagnostic export only. Normal frames never read GPU pixels. */
       screenshot(): Uint8Array {
@@ -1056,6 +1111,15 @@ export async function startNativeDesktop(options: {
       renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind >= 22 && kind <= 25) {
+          nativeGamepadEvent(
+            kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
+            v[2],
+            v[3],
+            v[4],
+          );
+          continue;
+        }
         if (kind === 20 || kind === 21) {
           renderer.accessibilityTree.event(kind, v[1], v[2]);
           continue;
@@ -1083,6 +1147,7 @@ export async function startNativeDesktop(options: {
           return;
         }
         if (kind === 10) {
+          renderer.releasePointerLock();
           inputFocused = false;
           renderer.host.renderer.textInput({ type: "focus", focused: false });
           renderer.window.textInput(null);
@@ -1175,8 +1240,8 @@ export async function startNativeDesktop(options: {
             clickDown.moved = true;
           const pointerInput: RawInputSample = {
             type: "pointer",
-            movementX: previousPointer ? at.x - previousPointer.x : 0,
-            movementY: previousPointer ? at.y - previousPointer.y : 0,
+            movementX: kind === 2 ? v[6] : 0,
+            movementY: kind === 2 ? v[7] : 0,
             sample: {
               phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
               ...at,
@@ -1246,8 +1311,8 @@ export async function startNativeDesktop(options: {
             primary: true,
             pressure: buttons ? 0.5 : 0,
             capture: capture === "confirmed" ? 2 : capture === "refused" ? 3 : 1,
-            deltaX: 0,
-            deltaY: 0,
+            deltaX: kind === 2 ? v[6] : 0,
+            deltaY: kind === 2 ? v[7] : 0,
             sampleCount: 1,
           });
           if (clickConsumed) router.cancelPointer(1);
@@ -1296,6 +1361,10 @@ export async function startNativeDesktop(options: {
           });
           if (mapped.status !== "mapped")
             throw new Error(`Unsupported native key: ${mapped.reason}`);
+          if (kind === 6 && mapped.value.key === "Escape" && renderer.pointerLocked()) {
+            renderer.releasePointerLock();
+            continue;
+          }
           let stopped = false;
           const sample = {
             ...mapped.value,
@@ -1365,9 +1434,13 @@ export async function startNativeDesktop(options: {
     // owners it uses are released. A pump failure closes the desktop without
     // going through `dispose`, so abort here too. Its failure is reported
     // through `ready`.
-    cleanups.push(() => {
+    cleanups.push(async () => {
       bootAbort.abort();
-      return ready.catch(() => {});
+      await ready.catch(() => {});
+      // Retire applications while their audio, frame, VFS, and worker hosts
+      // remain live. A guest can otherwise publish one last PCM/frame during
+      // shutdown after those hosts have already been disposed.
+      await owner.dispose();
     });
     void ready.catch(async (error) => {
       await lifetime.fail(error).catch(() => {});

@@ -1,6 +1,6 @@
-// Platform realization of the classic worker-to-main-thread PCM protocol.
-
-import { ensureAudio, getAudioCtx, getMasterGain } from "./audio.ts";
+// Platform realization of the classic worker-to-host PCM protocol. The
+// shared PCM player picks Web Audio in a browser or the bound native output.
+import { createPcmPlayer } from "./audio.ts";
 
 interface OpenMessage {
   readonly type: "open";
@@ -27,75 +27,67 @@ function isMessage(value: MessageEvent["data"]): value is StreamedPcmMessage {
   return value.type === "pcm" && value.bytes instanceof Uint8Array;
 }
 
+/** Decode interleaved unsigned 8-bit or signed little-endian 16-bit PCM. */
+export function decodeStreamedPcm(
+  bytes: Uint8Array,
+  bits: 8 | 16,
+  channelCount: number,
+): Float32Array<ArrayBuffer>[] {
+  if (!Number.isSafeInteger(channelCount) || channelCount < 1 || channelCount > 8)
+    throw new Error("Invalid PCM channel count");
+  const bytesPerSample = bits === 16 ? 2 : 1;
+  const frames = Math.floor(bytes.length / (bytesPerSample * channelCount));
+  const channels = Array.from({ length: channelCount }, () => new Float32Array(frames));
+  if (bits === 16) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let frame = 0; frame < frames; frame++)
+      for (let channel = 0; channel < channelCount; channel++)
+        channels[channel]![frame] =
+          view.getInt16((frame * channelCount + channel) * 2, true) / 32768;
+  } else {
+    for (let frame = 0; frame < frames; frame++)
+      for (let channel = 0; channel < channelCount; channel++)
+        channels[channel]![frame] = (bytes[frame * channelCount + channel]! - 128) / 128;
+  }
+  return channels;
+}
+
 export function createStreamedPcmBridge(): StreamedPcmBridge {
   const channel = new MessageChannel();
+  const player = createPcmPlayer();
   let sampleRate = 22255;
   let sampleBits: 8 | 16 = 8;
   let channels = 1;
-  let nextTime = 0;
   let closed = false;
 
-  channel.port2.onmessage = async (event) => {
+  channel.port2.onmessage = (event) => {
     if (closed || !isMessage(event.data)) return;
     const message = event.data;
     if (message.type === "open") {
-      if (message.freq) sampleRate = message.freq;
+      if (message.freq && Number.isSafeInteger(message.freq) && message.freq > 0)
+        sampleRate = message.freq;
       if (message.format === 16 || message.format === 8) sampleBits = message.format;
-      if (message.channels && message.channels >= 1) channels = message.channels | 0;
+      if (message.channels && Number.isSafeInteger(message.channels) && message.channels <= 8)
+        channels = message.channels;
       return;
     }
     if (!message.bytes.length) return;
-
     try {
-      ensureAudio();
-      if (closed) return;
-      const context = getAudioCtx();
-      if (!context) return;
-      const bytes = message.bytes;
-      let frames = 0;
-      const buffer =
-        sampleBits === 16
-          ? (() => {
-              const bytesPerFrame = 2 * channels;
-              frames = Math.floor(bytes.length / bytesPerFrame);
-              const audioBuffer = context.createBuffer(channels, frames, sampleRate);
-              const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-              for (let channelIndex = 0; channelIndex < channels; channelIndex++) {
-                const data = audioBuffer.getChannelData(channelIndex);
-                for (let frame = 0; frame < frames; frame++) {
-                  data[frame] = view.getInt16((frame * channels + channelIndex) * 2, true) / 32768;
-                }
-              }
-              return audioBuffer;
-            })()
-          : (() => {
-              frames = bytes.length;
-              const audioBuffer = context.createBuffer(1, frames, sampleRate);
-              const data = audioBuffer.getChannelData(0);
-              for (let frame = 0; frame < frames; frame++)
-                data[frame] = (bytes[frame]! - 128) / 128;
-              return audioBuffer;
-            })();
-      if (!frames) return;
-
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(getMasterGain() ?? context.destination);
-      const now = context.currentTime;
-      if (nextTime < now + 0.01) nextTime = now + 0.02;
-      source.start(nextTime);
-      nextTime += buffer.duration;
+      const pcm = decodeStreamedPcm(message.bytes, sampleBits, channels);
+      if (pcm[0]?.length) player.play(sampleRate, pcm);
     } catch {
-      // Audio may be unavailable or temporarily blocked.
+      // The output may be unavailable or temporarily blocked.
     }
   };
 
   return {
     port: channel.port1,
     stop() {
+      if (closed) return;
       closed = true;
       channel.port1.close();
       channel.port2.close();
+      player.close();
     },
   };
 }

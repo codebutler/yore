@@ -1,13 +1,15 @@
 // worker-host.js — main-thread side of the emulator harness. Spawns the
-// worker, owns the two SharedArrayBuffers, blits the framebuffer to a canvas
-// on rAF, and forwards pointer/keyboard into the control SAB. Engine-agnostic:
+// worker, owns the two SharedArrayBuffers, blits the framebuffer to a retained
+// Canvas, and forwards pointer/keyboard into the control SAB. Engine-agnostic:
 // Mini vMac is the first caller; other engines can adopt it later.
 import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./emulator/internal/protocol.ts";
 import { toMacKeyCode } from "./emulator/internal/keymap.ts";
 import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
+import { copyPublishedFrame, scheduleFramePoll } from "./emulator/internal/shared-framebuffer.ts";
 import type { Canvas } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
+import { workerHost } from "../platform/worker-host.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -25,7 +27,7 @@ import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
  *   resume(): void,
  *   reset(): void,
  *   readDisk(index?: number): Promise<Uint8Array|null>,
- *   destroy(): void,
+ *   destroy(): Promise<void>,
  * }>}
  */
 export async function startEngine({
@@ -38,8 +40,7 @@ export async function startEngine({
   onDiskActivity,
 }: {
   engineUrl: string;
-  /** Mounted retained guest canvas. Native realization stays in the renderer;
-   *  this host draws through its OffscreenCanvas and receives value events. */
+  /** Mounted retained guest canvas; its renderer owns the backing surface. */
   canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
@@ -52,7 +53,7 @@ export async function startEngine({
   resume(): void;
   reset(): void;
   readDisk(index?: number): Promise<Uint8Array | null>;
-  destroy(): void;
+  destroy(): Promise<void>;
 }> {
   const canvas = canvasHandle;
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
@@ -71,15 +72,17 @@ export async function startEngine({
 
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
-  const worker = new Worker(new URL("./emulator/internal/emulator-worker.ts", import.meta.url), {
-    type: "module",
-  });
+  const owner = workerHost().createModuleWorker(
+    new URL("./emulator/internal/emulator-worker.ts", import.meta.url),
+  );
+  const worker = owner.worker;
 
   // Actual screen dimensions are set when the worker reports {type:"video"}.
   // Until then, screenW/screenH guard against blitting before first video msg.
   let screenW = 0;
   let screenH = 0;
-  let raf = 0;
+  let cancelPoll: (() => void) | null = null;
+  let lastFrameSeq = 0;
   let alive = true;
   // pause is host-side only: the worker/guest keeps ticking but the display is
   // frozen and no input is forwarded. The esc glue has no clean pause hook so
@@ -87,6 +90,10 @@ export async function startEngine({
   // handle them). Note: "pause" = freeze display + stop input forwarding; the
   // guest continues running in the background — acceptable for v1.
   let paused = false;
+  let closing: Promise<void> | null = null;
+  worker.onerror = (event) => {
+    console.error("[minivmac] worker error", event.message);
+  };
 
   worker.onmessage = (e) => {
     const m = e.data;
@@ -123,19 +130,29 @@ export async function startEngine({
   const tick = () => {
     if (!alive) return;
     if (!paused && screenW > 0 && screenH > 0) {
-      if (Atomics.exchange(control, INPUT.frameReady, 0)) {
-        // Copy into the pre-allocated plain-ArrayBuffer pixel buffer.
-        // ImageData requires a plain ArrayBuffer (not SharedArrayBuffer);
-        // pixelBuf is backed by a plain ArrayBuffer, so no allocation per frame.
-        const pixelCount = screenW * screenH * 4;
-        pixelBuf.set(frame.subarray(0, pixelCount));
-        const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        blitCanvasPixels(canvas, img, 0, 0);
+      const pixelCount = screenW * screenH * 4;
+      const sequence = copyPublishedFrame(
+        control,
+        INPUT.frameSeq,
+        lastFrameSeq,
+        frame,
+        pixelBuf,
+        pixelCount,
+      );
+      if (sequence !== null) {
+        lastFrameSeq = sequence;
+        Atomics.store(control, INPUT.frameReady, 0);
+        blitCanvasPixels(
+          canvas,
+          { width: screenW, height: screenH, data: pixelBuf.subarray(0, pixelCount) },
+          0,
+          0,
+        );
       }
     }
-    raf = requestAnimationFrame(tick);
+    cancelPoll = scheduleFramePoll(tick);
   };
-  raf = requestAnimationFrame(tick);
+  cancelPoll = scheduleFramePoll(tick);
 
   // Input: all writes are under the SAB lock so the engine reads a consistent tick.
   /**
@@ -228,14 +245,15 @@ export async function startEngine({
       return Promise.resolve(new Uint8Array(diskSAB).slice());
     },
     destroy() {
+      if (closing) return closing;
       alive = false;
-      cancelAnimationFrame(raf);
+      cancelPoll?.();
       // Wake any blocked Atomics.wait in the worker before terminate, so the
       // worker exits cleanly rather than being killed mid-wait.
       Atomics.store(control, INPUT.running, 0);
       Atomics.notify(control, INPUT.running);
       audio.stop();
-      worker.terminate();
+      return (closing = owner.dispose());
     },
   };
 }

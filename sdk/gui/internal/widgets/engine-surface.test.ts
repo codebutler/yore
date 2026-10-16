@@ -123,3 +123,59 @@ test("a busy engine reports onBusy and has the desktop tell the user, until the 
     provideEngineBusyNotice(null);
   }
 });
+
+test("A session-backed engine composes a Canvas and never asks the renderer for a capability", async () => {
+  const { provideEngineSession } = await import("../engine-sessions.ts");
+  const { Canvas } = await import("./canvas.ts");
+  const { admitSkiaSnapshots } =
+    await import("../../../platform/renderer/skia-capability-admission.ts");
+  const started: { canvas: unknown; url: string }[] = [];
+  let disposed = 0;
+  let finish!: () => void;
+  const stop = provideEngineSession("test-session", {
+    label: "Test",
+    start(canvas, load, events) {
+      started.push({ canvas, url: load.url });
+      events.title("Hello");
+      return new Promise((resolve) => {
+        finish = () => resolve({ dispose: async () => void (disposed += 1) });
+      });
+    },
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const statuses: string[] = [];
+    const titles: string[] = [];
+    const surface = new EngineSurface("test-session")
+      .onStatus((message) => statuses.push(message))
+      .onTitle((title) => titles.push(title));
+    surface.mount(renderer, "app");
+    expect(surface.snapshot().state.content.engineSurface).toBeUndefined();
+    expect(admitSkiaSnapshots([surface.snapshot()], "initial-snapshot").type).toBe(
+      "admitted-for-current-checks",
+    );
+
+    renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 },
+    });
+    surface.load({ url: "test://one" }).load({ url: "test://two" });
+    expect(started).toHaveLength(1); // an engine starts once
+    expect(started[0]!.url).toBe("test://one");
+    expect(started[0]!.canvas).toBeInstanceOf(Canvas);
+    expect(renderer.commands.filter((c) => c.type === "engine-surface")).toEqual([]);
+    const display = started[0]!.canvas as InstanceType<typeof Canvas>;
+    expect(JSON.stringify(display.snapshot().state.layout)).toContain("320");
+    expect(titles).toEqual(["Hello"]);
+    finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(statuses).toEqual(["Loading…", "Ready"]);
+
+    surface.dispose();
+    await Promise.resolve();
+    expect(disposed).toBe(1);
+  } finally {
+    stop();
+  }
+});

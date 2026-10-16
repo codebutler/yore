@@ -20,9 +20,23 @@ The system is detected automatically from the file extension.
 
 ## Controls
 
-Games use the keyboard mapped to a gamepad — typically the arrow keys for
-the directional pad plus letter keys for the action and Start/Select
-buttons. The exact mapping is shown in the emulator's own menu.
+The keyboard is the controller:
+
+| Key | Button |
+| --- | --- |
+| Arrow keys | D-pad |
+| Z | A |
+| X | B |
+| A | X |
+| S | Y |
+| Enter | Start |
+| V | Select |
+| Q / E | L / R |
+| Tab / R | L2 / R2 |
+
+Battery saves (a cartridge's own saves) are kept in
+**Home/Library/Retro/saves**. Save State and Load State keep one quick
+state while the game is open.
 
 ## Notes
 

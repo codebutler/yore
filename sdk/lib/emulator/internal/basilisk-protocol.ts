@@ -32,6 +32,7 @@ export const INPUT = Object.freeze({
   screenW: 21,
   screenH: 22,
   running: 23,
+  frameSeq: 24, // odd while worker writes RGBA, even after a complete frame
 });
 
 export const CONTROL_I32_LEN = 32;

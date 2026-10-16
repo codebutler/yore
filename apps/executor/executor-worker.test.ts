@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const worker = readFileSync(new URL("./executor-worker.ts", import.meta.url), "utf8");
 const host = readFileSync(
-  new URL("../../sdk/platform/vendors/executor-worker-host.ts", import.meta.url),
+  new URL("../../sdk/platform/vendors/sdl2-software-worker-host.ts", import.meta.url),
   "utf8",
 );
 

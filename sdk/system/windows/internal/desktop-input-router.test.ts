@@ -67,6 +67,7 @@ interface FakeRoot {
   visible: boolean;
   state: "live" | "retiring" | "retired";
   onMeasure?: () => void;
+  onHit?: (x: number, y: number) => boolean;
   onPointer?: (sample: DesktopPointerSample) => void;
   onCancel?: (pointerId: number) => void;
 }
@@ -103,6 +104,7 @@ class FakeInputRoots implements DesktopInputRoots {
         const frame: DesktopInputFrameReceipt = {
           rect,
           visible,
+          hit: (x, y) => root.onHit?.(x, y) ?? true,
           current: () =>
             root.state === "live" &&
             this.#revision === revision &&
@@ -277,6 +279,22 @@ describe("DesktopInputRouter", () => {
     expect(app.window.frameState().active).toBe(true);
     host.router.pointer({ type: "down", x: 5, y: 60, button: 0, buttons: 1 }, admitted);
     expect(app.root.pointers).toHaveLength(1);
+    host.dispose();
+  });
+
+  test("a transparent surface passes outside-child input through to the window below", () => {
+    const host = fixture();
+    const app = host.add(1, "app", rect(0, 0, 100, 100));
+    const overlay = host.roots.add(2 as WidgetId, rect(0, 0, 100, 100), "surface");
+    overlay.onHit = (x, y) => x < 20 && y < 20;
+
+    host.router.pointer({ type: "down", x: 50, y: 50, button: 0, buttons: 1 }, admitted);
+    host.router.pointer({ type: "up", x: 50, y: 50, button: 0, buttons: 0 }, admitted);
+    expect(app.root.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
+    expect(overlay.pointers).toHaveLength(0);
+
+    host.router.pointer({ type: "down", x: 5, y: 5, button: 0, buttons: 1 }, admitted);
+    expect(overlay.pointers.map((sample) => sample.type)).toEqual(["down"]);
     host.dispose();
   });
 

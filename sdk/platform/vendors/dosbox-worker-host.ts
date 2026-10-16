@@ -6,6 +6,9 @@
 // @ts-nocheck — this is the native compatibility adapter for vendored SDL1.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
+import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
+import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 
@@ -132,44 +135,14 @@ function fakeAudioContext() {
   };
 }
 
-function inputEvent(type, data, charCode) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    clientX: data.x || 0,
-    clientY: data.y || 0,
-    screenX: data.x || 0,
-    screenY: data.y || 0,
-    pageX: data.x || 0,
-    pageY: data.y || 0,
-    offsetX: data.x || 0,
-    offsetY: data.y || 0,
-    movementX: data.dx || 0,
-    movementY: data.dy || 0,
-    button: data.button || 0,
-    buttons: data.buttons || 0,
-    ctrlKey: !!data.ctrl,
-    shiftKey: !!data.shift,
-    altKey: !!data.alt,
-    metaKey: !!data.meta,
-    deltaY: data.deltaY || 0,
-    deltaMode: data.deltaMode ?? 0,
-    detail: data.detail || 0,
-    view: self.window,
-    relatedTarget: null,
-    key: data.key,
-    code: data.code,
-    keyCode: charCode != null ? charCode : data.keyCode || 0,
-    which: charCode != null ? charCode : data.keyCode || 0,
-    charCode: charCode != null ? charCode : data.charCode || 0,
-    location: data.location || 0,
-    repeat: !!data.repeat,
-    getModifierState: () => false,
-    preventDefault: noop,
-    stopPropagation: noop,
-  });
-  return event;
+function inputEvent(kind, data, charCode) {
+  return createLegacyWorkerInputEvent(
+    kind,
+    data,
+    { view: self.window, detail: "reported", offsets: true, wheel: "delta-mode" },
+    charCode,
+  );
 }
-
 declare const dosboxCanvasCapability: unique symbol;
 export interface DosboxCanvasCapability {
   readonly [dosboxCanvasCapability]: true;
@@ -228,7 +201,7 @@ export interface DosboxWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: DosboxCanvasTransfer, onCommit?: () => void): DosboxCanvasCapability;
-  loadDos(base: string): DosboxLoader;
+  loadDos(base: string): Promise<DosboxLoader>;
   dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
 }
 
@@ -250,6 +223,13 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
     });
   });
   self.window = self;
+  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
+  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
+  if (typeof self.navigator?.appVersion !== "string")
+    Object.defineProperty(self.navigator, "appVersion", {
+      configurable: true,
+      value: "Yore native worker",
+    });
   self.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
   self.KeyboardEvent = self.KeyboardEvent || {
     DOM_KEY_LOCATION_STANDARD: 0,
@@ -313,13 +293,23 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
 
   return {
     canvas(value, onCommit) {
-      const surface = stubCanvas(value);
+      const surface = stubCanvas(
+        value.type === "native-pixel-surface"
+          ? new SoftwareCanvas(value.width, value.height)
+          : value,
+      );
       if (onCommit) watchCanvasCommits(surface, onCommit);
       surfaces.add(surface);
       return surface;
     },
-    loadDos(base) {
-      importScripts(base + "vendor/dosbox/js-dos.js");
+    async loadDos(base) {
+      const url = base + "vendor/dosbox/js-dos.js";
+      if (typeof importScripts === "function") importScripts(url);
+      else {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to load js-dos: ${response.status}`);
+        new Function("module", "process", await response.text()).call(self, undefined, undefined);
+      }
       return self.window.Dos || self.Dos;
     },
     dispatchInput(data) {

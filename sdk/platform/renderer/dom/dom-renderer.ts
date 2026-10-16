@@ -69,7 +69,6 @@ import type {
   ContentState,
   ControlState,
   EngineSurfaceAction,
-  FlashConsoleAction,
   Insets,
   InteractionState,
   LayoutState,
@@ -102,7 +101,6 @@ import type {
   ThemeColor,
   WidgetId,
   WidgetKind,
-  Wasm4ConsoleAction,
   GlyphSpec,
   WebViewMessage,
   WebViewSandbox,
@@ -122,8 +120,6 @@ import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
-import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
-import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
@@ -135,7 +131,6 @@ import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
 import {
   applyWindowFrameDetach,
-  applyWindowFrameOwner,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
   paintResizeGrip,
@@ -213,8 +208,6 @@ interface Attachment {
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
-  wasm4Console: Wasm4ConsoleSurface | null;
-  flashConsole: FlashConsoleSurface | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -1226,9 +1219,7 @@ function elementFor(
       return document.createElement("canvas");
     case "engine-surface":
     case "terminal-surface":
-    case "flash-console":
     case "pdf-page":
-    case "wasm4-console":
     case "vector-canvas":
       return document.createElement("div");
     case "media-player":
@@ -2749,8 +2740,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     vectorCanvasSurface: null,
     canvasSurface: null,
     cameraSource: null,
-    wasm4Console: null,
-    flashConsole: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -2907,9 +2896,10 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
-  if (snapshot.kind === "engine-surface") {
+  // An engine surface without state composes its engine on a Canvas child
+  // (sdk/gui/internal/engine-sessions.ts) and needs no capability here.
+  if (snapshot.kind === "engine-surface" && snapshot.state.content.engineSurface) {
     const state = snapshot.state.content.engineSurface;
-    if (!state) throw new Error("retained engine surface requires initial state");
     const surface = new EngineSurface(attachment.element, attachment.id, state, {
       onOverlay: (message) =>
         tree.events({ type: "engine-surface-overlay", id: attachment.id, message }),
@@ -3019,13 +3009,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       surface.dispose();
     });
   }
-  if (snapshot.kind === "wasm4-console") {
-    const surface = createWasm4ConsoleSurface(attachment.element, {
-      onState: (state) => tree.events({ type: "wasm4-state", id: attachment.id, state }),
-    });
-    attachment.wasm4Console = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
   if (snapshot.kind === "pdf-page") {
     const id = attachment.id;
     const surface = createPdfPageSurface(
@@ -3034,18 +3017,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       { highlight: (placement) => void tree.events({ type: "pdf-page-highlight", id, placement }) },
     );
     attachment.pdfPage = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
-  }
-  if (snapshot.kind === "flash-console") {
-    const surface = createFlashConsoleSurface(attachment.element, {
-      onStatus: (message) => {
-        tree.events({ type: "flash-status", id: attachment.id, message });
-      },
-      onState: (state) => {
-        tree.events({ type: "flash-state", id: attachment.id, state });
-      },
-    });
-    attachment.flashConsole = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
@@ -3486,22 +3457,6 @@ function cameraSourceCommand(
     },
   );
   return { type: "none" };
-}
-
-function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction): void {
-  const surface = attachment.wasm4Console;
-  if (!surface) throw new Error("WASM-4 console command requires a WASM-4 capability");
-  if (action.type === "stop") {
-    surface.stop();
-    return;
-  }
-  void surface.openCart(action.bytes, action.diskName);
-}
-
-function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction): void {
-  const surface = attachment.flashConsole;
-  if (!surface) throw new Error("Flash console command requires a Flash capability");
-  surface.command(action);
 }
 
 function richTextCommand(
@@ -5705,13 +5660,8 @@ export class DomWidgetRenderer
         if (!current.windowFrame)
           throw new Error("window-frame command requires an application window");
         if (command.command.type === "set-owner") {
-          const owner =
-            command.command.ownerId === null
-              ? null
-              : applicationWindowElement(command.command.ownerId as WidgetId);
-          if (command.command.ownerId !== null && !owner)
-            throw new Error("window owner is not mounted");
-          applyWindowFrameOwner(current.element, owner ?? null);
+          // Window.owner already updated the shared desktop policy. The DOM
+          // attachment has no native ownership state to mirror.
           return { type: "window-frame", result: { type: "none" } };
         }
         if (command.command.type === "detach") {
@@ -5747,12 +5697,6 @@ export class DomWidgetRenderer
         return current.vectorCanvasSurface.command(command.action);
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
-      case "wasm4-console":
-        wasm4ConsoleCommand(current, command.action);
-        return { type: "none" };
-      case "flash-console":
-        flashConsoleCommand(current, command.action);
-        return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

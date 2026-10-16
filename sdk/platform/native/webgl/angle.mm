@@ -69,6 +69,8 @@ enum Flags : uint32_t {
   kStencil = 4,
   kAntialias = 8,
   kPreserve = 16,
+  // A WebGL2 context: ES 3.0 rather than ES 2.0.
+  kES3 = 32,
 };
 
 #define EGL_FUNCTIONS(F)                                                                  \
@@ -214,12 +216,15 @@ struct Context {
   void open(int w, int h) {
     EGLConfig config;
     EGLint count = 0;
-    const EGLint configAttrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_RED_SIZE, 8,
+    const bool es3 = flags & kES3;
+    const EGLint configAttrs[] = {EGL_RENDERABLE_TYPE,
+                                  es3 ? EGL_OPENGL_ES3_BIT_KHR : EGL_OPENGL_ES2_BIT,
+                                  EGL_RED_SIZE, 8,
                                   EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
                                   EGL_NONE};
     require(api->eglChooseConfig(api->display, configAttrs, &config, 1, &count) && count,
-            "No ANGLE ES2 configuration");
-    const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 2,
+            "No ANGLE configuration");
+    const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, es3 ? 3 : 2,
                             EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE, EGL_TRUE,
                             EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE, EGL_TRUE,
                             EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT, EGL_TRUE,
@@ -232,8 +237,9 @@ struct Context {
       // The host's own drawing-buffer plumbing; WebGL programs see only the
       // extensions the JavaScript context enables.
       enable({"GL_OES_EGL_image", "GL_ANGLE_framebuffer_blit",
-              "GL_ANGLE_framebuffer_multisample", "GL_OES_rgb8_rgba8",
-              "GL_OES_packed_depth_stencil", "GL_CHROMIUM_lose_context"});
+              "GL_ANGLE_framebuffer_multisample", "GL_CHROMIUM_lose_context"});
+      // Core in ES 3.0 (same enums), so only an ES 2.0 context asks.
+      if (!es3) enable({"GL_OES_rgb8_rgba8", "GL_OES_packed_depth_stencil"});
       allocate(w, h);
       lost = simulatedLoss = false;
     } catch (...) {

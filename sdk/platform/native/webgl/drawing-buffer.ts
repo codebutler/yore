@@ -62,6 +62,8 @@ export function openDrawingBuffer(options: {
   width: number;
   height: number;
   attributes: DrawingBufferAttributes;
+  /** An ES 3.0 context, for WebGL2. */
+  es3?: boolean;
 }): NativeDrawingBuffer {
   const bridge = dlopen(options.library, {
     yw_error: { args: [], returns: "cstring" },
@@ -90,7 +92,8 @@ export function openDrawingBuffer(options: {
     (a.depth ? 2 : 0) |
     (a.stencil ? 4 : 0) |
     (a.antialias ? 8 : 0) |
-    (a.preserveDrawingBuffer ? 16 : 0);
+    (a.preserveDrawingBuffer ? 16 : 0) |
+    (options.es3 ? 32 : 0);
   let token = 0,
     fbo = 0;
   try {

@@ -99,6 +99,9 @@ type Xattrs = Record<string, unknown>;
 export type { BackendFs } from "./mount-table.ts";
 import type { BackendFs } from "./mount-table.ts";
 
+/** The site root, for resolving static file records' site paths. */
+const SITE_BASE = new URL("../../../../", import.meta.url).href;
+
 export type VfsMount = {
   path: string;
   fs: BackendFs;
@@ -917,7 +920,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     if (rec.blob instanceof Blob) return rec.blob;
     if (rec.file) {
-      const res = await fetch(rec.file);
+      // A static file is a site path: resolve it against the site root, not
+      // the document (the native desktop has no document URL to resolve by).
+      const res = await fetch(new URL(rec.file, SITE_BASE));
       if (!res.ok) throw new Error("fetch " + rec.file + " → HTTP " + res.status);
       return res.blob();
     }

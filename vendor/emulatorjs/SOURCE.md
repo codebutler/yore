@@ -1,8 +1,10 @@
 # EmulatorJS (vendored)
 
-Multi-system libretro frontend compiled to wasm. Used by the Retro app
-(`js/apps/retro/`), which hosts it in a same-origin iframe
-(`js/apps/retro/player.html`).
+Multi-system libretro frontend compiled to wasm. The Retro app uses its
+prebuilt libretro cores and 7z extractor only: each core runs in a worker
+session (`sdk/lib/retro.ts`, `sdk/platform/vendors/retro-worker-host.ts`),
+which does what EmulatorJS's page would (retroarch.cfg, the save mount, the
+ROM, the controls) without its UI.
 
 - Upstream: https://github.com/EmulatorJS/EmulatorJS
 - Version: **4.2.3** (tag `v4.2.3`)

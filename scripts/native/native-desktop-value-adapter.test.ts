@@ -112,6 +112,7 @@ class Roots implements DesktopInputRoots {
             height: 200,
           }),
           visible: true,
+          hit: (x: number, y: number) => x >= 0 && y >= 0 && x < 320 && y < 200,
           current: () => this.live,
         }),
       pointer: (sample) => {
@@ -467,6 +468,8 @@ describe("native desktop value adapter", () => {
       type: "down",
       button: 0,
       buttons: 1,
+      movementX: 3,
+      movementY: 4,
       streamCapture: "confirmed",
       modifiers: { shift: true, ctrl: true, alt: false, meta: false },
     });

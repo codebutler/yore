@@ -1,4 +1,5 @@
 import { contextMenuShielded } from "../../../platform/input.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
@@ -16,6 +17,13 @@ import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 const MAX_HIT_RESTARTS = 8;
+
+// localStorage["yore.desktop.pointerDebug"]="1" traces the physical
+// sample, ordered root hit test and renderer handoff in a real session.
+function pointerDebug(...values: unknown[]): void {
+  if (readLocalStorage("yore.desktop.pointerDebug") === "1")
+    console.log("[desktop-pointer]", ...values.map((value) => JSON.stringify(value)));
+}
 
 interface InputTarget {
   readonly presentationRevision: number;
@@ -55,6 +63,11 @@ function validatePointer(sample: DesktopPointerSample): void {
     throw new Error("Desktop pointer buttons must be a non-negative safe integer mask");
   if (sample.pressure !== undefined && !Number.isFinite(sample.pressure))
     throw new Error("Desktop pointer pressure must be finite");
+  if (
+    (sample.movementX !== undefined && !Number.isFinite(sample.movementX)) ||
+    (sample.movementY !== undefined && !Number.isFinite(sample.movementY))
+  )
+    throw new Error("Desktop pointer movement must be finite");
 }
 
 function validateWheel(sample: DesktopWheelSample): void {
@@ -153,6 +166,7 @@ export class DesktopInputRouter {
     if (sample.type === "down" && sample.button === 2 && contextMenuShielded())
       sample = { ...sample, suppressContextMenu: true };
     if (this.#blocked || !admission.current()) return false;
+    if (sample.type === "down" || sample.type === "up") pointerDebug("sample", sample);
     if (this.#native) {
       const target = this.#native.target();
       return this.#admitNativeTarget(target, sample.type === "down", admission);
@@ -417,6 +431,7 @@ export class DesktopInputRouter {
     if (hit.status === "stale" || !admission.current() || this.#blocked || !ownsOperation())
       return false;
     const target = hit.status === "hit" ? hit.target : null;
+    pointerDebug("begin", { hit: hit.status, root: target?.root.rootId, x: sample.x, y: sample.y });
     if (target) {
       const activation = target.window ? this.#windows.bringToFront(target.window) : null;
       if (
@@ -438,6 +453,7 @@ export class DesktopInputRouter {
         !frame.current() ||
         !frame.visible ||
         !inside(sample.x, sample.y, frame.rect) ||
+        !frame.hit(sample.x, sample.y) ||
         !this.#targetCurrent(target) ||
         !admission.current() ||
         !ownsOperation()
@@ -450,6 +466,7 @@ export class DesktopInputRouter {
     if (!target) return false;
     try {
       const handled = target.root.pointer({ ...sample, pointerId: id, buttons });
+      pointerDebug("delivered", { root: target.root.rootId, handled });
       if (ownsOperation() && this.#pointerRoutes.get(id) === route && buttons === 0)
         this.#pointerRoutes.delete(id);
       return handled;
@@ -577,7 +594,19 @@ export class DesktopInputRouter {
           restart = true;
           break;
         }
-        if (frame.visible && inside(x, y, frame.rect)) {
+        pointerDebug("candidate", {
+          root: root.rootId,
+          role: root.role,
+          visible: frame.visible,
+          rect: frame.rect,
+          inside: inside(x, y, frame.rect),
+          accepts: semanticWindow ? this.#windows.acceptsWindowInput(semanticWindow) : true,
+        });
+        if (frame.visible && inside(x, y, frame.rect) && frame.hit(x, y)) {
+          if (!snapshot.current() || !frame.current() || !root.current()) {
+            restart = true;
+            break;
+          }
           if (semanticWindow && !this.#windows.acceptsWindowInput(semanticWindow))
             return { status: "miss" };
           return {

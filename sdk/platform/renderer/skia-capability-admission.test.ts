@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { canvasBlitTarget, claimCanvasDrawing } from "../../gui/canvas-surface.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
+import { EngineSurface } from "../../gui/internal/widgets/engine-surface.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { CameraSource } from "../../gui/internal/widgets/camera-source.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
@@ -19,8 +20,6 @@ const unsupportedKinds = [
   "media-player",
   "web-view",
   "engine-surface",
-  "flash-console",
-  "wasm4-console",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
@@ -52,7 +51,9 @@ test("Skia domain admission is a pure deterministic snapshot check", () => {
 
 test("every bounded unsupported domain kind has a closed disposition", () => {
   for (const kind of unsupportedKinds) {
-    const node = new WidgetNode(kind);
+    // An engine surface needs the capability only while it carries engine
+    // state; one with none composes its engine on a Canvas (admitted).
+    const node = kind === "engine-surface" ? new EngineSurface("gecko") : new WidgetNode(kind);
     const result = admitSkiaSnapshots([node.snapshot()], "initial-snapshot");
     expect(result.type).toBe("rejected");
     if (result.type === "rejected") expect(result.issue.widget).toEqual({ id: node.id, kind });

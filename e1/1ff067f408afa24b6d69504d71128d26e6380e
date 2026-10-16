@@ -1,0 +1,21 @@
+apps/help/sdk-index.json
+  s_d1ade63152e0e3::t_ea69fcae7566ac 1
+blog/feed.xml
+  s_d1ade63152e0e3::t_485eb07412f8f8 8-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e11ff067f408afa24b6d69504d71128d26e6380e",
+  "prompts": {},
+  "sessions": {
+    "s_d1ade63152e0e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e9e8447-90fc-400e-b8d8-b8da5debcddb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

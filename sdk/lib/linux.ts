@@ -21,6 +21,7 @@ import { syncGuestFilesystems } from "./linux/internal/guest-sync.ts";
 import {
   getWaylandCompositor,
   type WaylandCompositor,
+  type WaylandGuestFd,
 } from "../platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
@@ -101,7 +102,9 @@ interface NixSystemHandle {
   consoleCount: number;
   memory: WebAssembly.Memory;
   console(vtermno: number): NixConsole;
-  pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
+  pushIn(clientId: number, bytes: Uint8Array, fds?: WaylandGuestFd[]): void;
+  pipeWrite?(pipe: number, bytes: Uint8Array): void;
+  pipeClose?(pipe: number): void;
   net?: NixNetDevice;
   saveDisk?(): Uint8Array | null;
   hasStateDisk?(): boolean;
@@ -502,6 +505,10 @@ export function createKernelService(
               console.error("[linux] wayland onClose failed", e);
             }
           },
+          // A copy out of the guest: what it wrote into the pipe the
+          // compositor handed it, then the pipe's end.
+          onPipeData: (pipe, bytes) => compositorReady?.hostPipeData(pipe, bytes),
+          onPipeClose: (pipe) => compositorReady?.hostPipeClose(pipe),
         },
         // nix-wasm#10 option 3: the AF_VSOCK /Ctl bridge — the sole /Ctl transport.
         // Listen on CTL_PORT for the guest agent's (`pcctl`) stream and run the
@@ -552,8 +559,14 @@ export function createKernelService(
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
       // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-      const wire = (c: WaylandCompositor) =>
+      const wire = (c: WaylandCompositor) => {
         c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+        // A paste into the guest: the compositor writes the guest's pipe.
+        c.setGuestPipes({
+          write: (pipe, bytes) => h.pipeWrite?.(pipe, bytes),
+          close: (pipe) => h.pipeClose?.(pipe),
+        });
+      };
       if (compositorReady && typeof h.pushIn === "function") {
         wire(compositorReady);
       } else {

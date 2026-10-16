@@ -12,7 +12,10 @@ import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
+import { dataUrlFromPixels } from "../../../platform/canvas.ts";
+import { copyText, getClipboardText, readSystemClipboard } from "../../../system/clipboard.ts";
 import type {
+  WaylandCursor,
   WaylandKeySample,
   WaylandMountedWindow,
   WaylandPointerSample,
@@ -25,6 +28,55 @@ import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { desktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+
+/** The toolkit's shapes, by the CSS cursor names guests ask for. A name the
+ *  toolkit has no shape for shows the default arrow. */
+const CURSOR_NAMES = new Set([
+  "default",
+  "pointer",
+  "text",
+  "grab",
+  "grabbing",
+  "move",
+  "cell",
+  "copy",
+  "crosshair",
+  "not-allowed",
+  "none",
+  "zoom-in",
+  "col-resize",
+  "row-resize",
+  "ew-resize",
+  "ns-resize",
+  "nesw-resize",
+  "nwse-resize",
+]);
+const CURSOR_ALIASES: Record<string, string> = {
+  auto: "default",
+  "e-resize": "ew-resize",
+  "w-resize": "ew-resize",
+  "n-resize": "ns-resize",
+  "s-resize": "ns-resize",
+  "ne-resize": "nesw-resize",
+  "sw-resize": "nesw-resize",
+  "nw-resize": "nwse-resize",
+  "se-resize": "nwse-resize",
+  "all-scroll": "move",
+  "no-drop": "not-allowed",
+  "vertical-text": "text",
+};
+
+type CanvasCursorName = Parameters<Canvas["cursor"]>[0];
+
+/** Show a guest's cursor over the canvas its surface draws in. */
+function applyCursor(canvas: Canvas, cursor: WaylandCursor): void {
+  if ("image" in cursor) {
+    canvas.cursorImage(dataUrlFromPixels(cursor.image), cursor.hotspotX, cursor.hotspotY);
+    return;
+  }
+  const name = CURSOR_ALIASES[cursor.name] ?? cursor.name;
+  canvas.cursor((CURSOR_NAMES.has(name) ? name : "default") as CanvasCursorName);
+}
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
@@ -73,6 +125,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
       if (blocked) canvas.noDrag();
       else widgetKernel(canvas).interactions({ dragBlock: undefined });
     },
+    setCursor: (cursor) => applyCursor(canvas, cursor),
     dispose: () => {},
   };
 }
@@ -148,6 +201,7 @@ function popupView(stack: number): WaylandPopupView {
     },
     capturePointer: (pointerId) => void canvas.capturePointer(pointerId),
     releasePointer: (pointerId) => void canvas.releasePointer(pointerId),
+    setCursor: (cursor) => applyCursor(canvas, cursor),
     dispose: () => surface.close(),
   };
 }
@@ -205,4 +259,9 @@ export const waylandWindowHost: WaylandWindowHost = {
     const area = workingArea();
     return { width: area.width, height: area.height };
   },
+  // A paste into the guest reads the system clipboard, or, where the host will
+  // not give it up (no permission yet), what this desktop last copied.
+  readClipboard: async () =>
+    (await readSystemClipboard().catch(() => null)) ?? (getClipboardText() || null),
+  writeClipboard: (text) => copyText(text),
 };

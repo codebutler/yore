@@ -33,6 +33,7 @@ import {
 import type { WindowGeometry } from "./map-policy.ts";
 import { getDevHook } from "../../dev-hooks.ts";
 import type {
+  WaylandCursor,
   WaylandPopupView,
   WaylandRect,
   WaylandSurfaceView,
@@ -44,9 +45,12 @@ import {
   surfaceKey,
   type GreenfieldCommand,
   type GreenfieldEvent,
+  type WaylandGuestFd,
   type WaylandSurfaceContent,
   type WaylandSurfaceRef,
 } from "./greenfield-protocol.ts";
+
+export type { WaylandGuestFd } from "./greenfield-protocol.ts";
 import { onViewportResize, viewport } from "../../viewport.ts";
 import { readLocalStorage } from "../../storage.ts";
 
@@ -91,16 +95,30 @@ const wlTrace = readLocalStorage("yore.linux.wlTrace") === "1";
  *   xdg_surface.configure, pointer/keyboard, frame callbacks, wl_buffer.release,
  *   and server→client fds (the keymap) — goes through it to the IN vring + IRQ,
  *   waking the guest if it's parked.
+ * @property setGuestPipes
+ *   Install where a paste into the guest goes: the boot handle's pipeWrite and
+ *   pipeClose, for a guest pipe the guest passed (wl_data_offer.receive).
+ * @property hostPipeData / hostPipeClose
+ *   What the guest wrote into a host pipe it was handed (wl_data_source.send),
+ *   and its end: a copy out of the guest.
  * @property pointerMove
  *   Phase 2 (2c): forward pointer motion to a guest surface (input + repaint nudge).
  */
 export type WaylandCompositor = {
   windows: () => Map<string, WaylandWindow>;
   destroyGuestClient: (clientId: number | string) => void;
-  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
+  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandGuestFd[]) => void;
   setPushIn: (
-    fn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null,
+    fn: ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void) | null,
   ) => void;
+  setGuestPipes: (
+    pipes: {
+      readonly write: (pipe: number, bytes: Uint8Array) => void;
+      readonly close: (pipe: number) => void;
+    } | null,
+  ) => void;
+  hostPipeData: (pipe: number, bytes: Uint8Array) => void;
+  hostPipeClose: (pipe: number) => void;
   pointerMove: (x: number, y: number, key?: string) => boolean;
 };
 
@@ -244,8 +262,31 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // kernel is up. Every message Greenfield emits for a guest client — replies,
   // configures, input, frame callbacks, buffer releases and server→client fds
   // (the keymap) — goes through it to the IN vring, which wakes the guest.
-  let pushIn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null =
-    null;
+  let pushIn:
+    | ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void)
+    | null = null;
+  let guestPipes: Parameters<WaylandCompositor["setGuestPipes"]>[0] = null;
+
+  // The pointer Greenfield shows: one for the seat, shown over the surface
+  // the pointer is on (each view keeps the last one it was given, so moving
+  // to another surface shows it there).
+  let cursor: WaylandCursor = { name: "default" };
+  let cursorTarget: SurfaceRecord | null = null;
+  const viewOf = (record: SurfaceRecord) => record.surface ?? record.popup;
+  const showCursor = (next: WaylandCursor) => {
+    cursor = next;
+    if (cursorTarget && !cursorTarget.destroying) viewOf(cursorTarget)?.setCursor(cursor);
+  };
+
+  // surfaceKey ("<clientId>:<surfaceId>") → SurfaceRecord. Declared before
+  // the worker can talk: its start-up clipboard read arrives before `ready`.
+  const surfaces: Map<string, SurfaceRecord> = new Map();
+  /** Whether a Linux window is the desktop's active window. */
+  const guestFocused = () => {
+    for (const record of surfaces.values())
+      if (record.win && !record.destroying && host.frameState(record.win).active) return true;
+    return false;
+  };
 
   const ready = new Promise<void>((resolve, reject) => {
     worker.onerror = (event) => {
@@ -260,6 +301,20 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return reject(new Error(`Wayland compositor failed to start: ${data.message}`));
         case "notify":
           return console.warn("[greenfield]", data.variant, data.message);
+        case "cursor":
+          return showCursor(
+            "name" in data.cursor
+              ? { name: data.cursor.name }
+              : {
+                  image: {
+                    width: data.cursor.width,
+                    height: data.cursor.height,
+                    data: data.cursor.data,
+                  },
+                  hotspotX: data.cursor.hotspotX,
+                  hotspotY: data.cursor.hotspotY,
+                },
+          );
         case "log":
           return console.debug("[linux-wl] worker", data.text);
         case "push-in":
@@ -272,6 +327,27 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           if (wlDebug)
             console.debug(`[wayland] pushIn client=${data.clientId} ${data.bytes.length}B`);
           return pushIn(data.clientId, data.bytes, data.fds);
+        case "guest-pipe-write":
+          return guestPipes?.write(data.pipe, data.bytes);
+        case "guest-pipe-close":
+          return guestPipes?.close(data.pipe);
+        // The clipboard crosses only while the user is in a Linux window:
+        // Greenfield reads it at start-up and lets any client set a
+        // selection, focused or not, so the desktop is the one that asks.
+        case "clipboard-read":
+          if (!guestFocused()) return send({ type: "clipboard-text", id: data.id, text: null });
+          return void host
+            .readClipboard()
+            .catch(() => null)
+            .then((text) => send({ type: "clipboard-text", id: data.id, text }));
+        case "clipboard-write":
+          if (!guestFocused()) {
+            if (wlDebug) console.debug("[wayland] clipboard write from an unfocused guest refused");
+            return;
+          }
+          return void host.writeClipboard(data.text).catch((error: unknown) => {
+            console.warn("[wayland] clipboard write failed", error);
+          });
         case "surface-created":
           return events.surfaceCreated?.(data.surface);
         case "surface-content":
@@ -313,9 +389,6 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     throw error;
   }
 
-  // surfaceKey (string "<clientId>:<surfaceId>") → SurfaceRecord
-  /** @type {Map<string, SurfaceRecord>} */
-  const surfaces: Map<string, SurfaceRecord> = new Map();
   // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
   // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
   // which is BEFORE the toplevel role triggers surfaceCreated — so when the title
@@ -357,9 +430,13 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // resize) follows a press on one of them. A CSD window has no desktop
   // titlebar to drag, so its drag starts here.
   const lastPointer = { x: 0, y: 0 };
-  const notePointer = (ev: { clientX: number; clientY: number }) => {
+  const notePointer = (ev: { clientX: number; clientY: number }, record?: SurfaceRecord) => {
     lastPointer.x = ev.clientX;
     lastPointer.y = ev.clientY;
+    if (record && record !== cursorTarget) {
+      cursorTarget = record;
+      viewOf(record)?.setCursor(cursor);
+    }
   };
 
   // Map a reserved toplevel onto a yore-window. Callers decide WHEN (title
@@ -454,7 +531,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     if (!surface || !ref) return;
     const toButtonCode = (b: number) => (b === 0 || b === 1 || b === 2 ? b : null);
     surface.onPointer((ev) => {
-      notePointer(ev);
+      notePointer(ev, record);
       if (ev.phase === "enter") {
         // Pointer enter is not focus. Keyboard focus follows the pc window's
         // active flag (watchFocus); activating here stole it back on hover.
@@ -743,7 +820,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       send({ type: "pointer-motion", surface: ref, x: p.x, y: p.y });
     };
     popup.onPointer((ev) => {
-      notePointer(ev);
+      notePointer(ev, record);
       if (ev.phase === "move") return motion(ev);
       if (ev.phase !== "down" && ev.phase !== "up") return;
       motion(ev);
@@ -1017,7 +1094,11 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
    * @param buffer    raw wayland wire bytes (4-byte aligned)
    * @param fds       shm fds as live Uint8Array views over guest memory
    */
-  function feedFromGuest(clientId: number | string, buffer: Uint8Array, fds: Uint8Array[] = []) {
+  function feedFromGuest(
+    clientId: number | string,
+    buffer: Uint8Array,
+    fds: WaylandGuestFd[] = [],
+  ) {
     // Greenfield reads the wire as u32 words: copy into a fresh aligned buffer.
     const words = new Uint32Array(Math.ceil(buffer.byteLength / 4));
     new Uint8Array(words.buffer).set(buffer);
@@ -1055,10 +1136,19 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     },
     feedFromGuest,
     setPushIn(
-      fn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null,
+      fn: ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void) | null,
     ) {
       pushIn = fn;
       if (wlDebug) console.debug(`[wayland] setPushIn installed=${!!fn}`);
+    },
+    setGuestPipes(pipes) {
+      guestPipes = pipes;
+    },
+    hostPipeData(pipe, bytes) {
+      send({ type: "host-pipe-data", pipe, bytes });
+    },
+    hostPipeClose(pipe) {
+      send({ type: "host-pipe-close", pipe });
     },
     /** Forward pointer motion to a guest surface (input + nudges a repaint).
      *  Targets the first mapped surface if no key given. */

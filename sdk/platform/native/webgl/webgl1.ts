@@ -182,6 +182,13 @@ const GLES = {
   glGenVertexArrays: [[I, P], V],
   glDeleteVertexArrays: [[I, P], V],
   glBindVertexArray: [[U], V],
+  glTexStorage2D: [[U, I, U, I, I], V],
+  glVertexAttribDivisor: [[U, U], V],
+  glVertexAttribIPointer: [[U, I, U, I, P], V],
+  glDrawArraysInstanced: [[U, I, I, I], V],
+  glDrawElementsInstanced: [[U, I, U, P, I], V],
+  glInvalidateFramebuffer: [[U, I, P], V],
+  glBlitFramebuffer: [[I, I, I, I, I, I, I, I, U, U], V],
 } as const satisfies Record<string, readonly [readonly FfiType[], FfiType]>;
 
 /** The GLES2 entry points, by C name. Tests pass a fake table. */
@@ -557,6 +564,120 @@ const ATTACHMENTS: ReadonlySet<number> = new Set([
   C.DEPTH_STENCIL_ATTACHMENT,
 ]);
 
+// WebGL2's targets, formats and types beyond WebGL 1's (ES 3.0 enums).
+const READ_FRAMEBUFFER = 0x8ca8,
+  DRAW_FRAMEBUFFER = 0x8ca9,
+  READ_FRAMEBUFFER_BINDING = 0x8caa,
+  PIXEL_PACK_BUFFER = 0x88eb,
+  PIXEL_UNPACK_BUFFER = 0x88ec;
+const WEBGL2_BUFFER_TARGETS: ReadonlySet<number> = new Set([
+  PIXEL_PACK_BUFFER,
+  PIXEL_UNPACK_BUFFER,
+  0x8f36, // COPY_READ_BUFFER
+  0x8f37, // COPY_WRITE_BUFFER
+  0x8c8e, // TRANSFORM_FEEDBACK_BUFFER
+  0x8a11, // UNIFORM_BUFFER
+]);
+const WEBGL2_TEXTURE_TARGETS: ReadonlySet<number> = new Set([
+  0x806f, // TEXTURE_3D
+  0x8c1a, // TEXTURE_2D_ARRAY
+]);
+/** WebGL2's pixel-store parameters: passed to GL; the unpack ones also size
+ *  an upload. */
+const UNPACK_ROW_LENGTH = 0x0cf2,
+  UNPACK_SKIP_ROWS = 0x0cf3,
+  UNPACK_SKIP_PIXELS = 0x0cf4,
+  PACK_ROW_LENGTH = 0x0d02,
+  PACK_SKIP_ROWS = 0x0d03,
+  PACK_SKIP_PIXELS = 0x0d04;
+
+/** The bytes GL touches for a width×height rectangle placed in a larger
+ *  image by a row length and skips (WebGL2), rows padded to `alignment`. */
+function placedImageBytes(
+  width: number,
+  height: number,
+  bpp: number,
+  alignment: number,
+  rowLength: number,
+  skipRows: number,
+  skipPixels: number,
+): number {
+  if (width === 0 || height === 0) return 0;
+  const stride = alignUp((rowLength || width) * bpp, alignment);
+  return stride * (skipRows + height - 1) + (skipPixels + width) * bpp;
+}
+const WEBGL2_PIXEL_STORE: ReadonlySet<number> = new Set([
+  UNPACK_ROW_LENGTH,
+  UNPACK_SKIP_ROWS,
+  UNPACK_SKIP_PIXELS,
+  0x0d02, // PACK_ROW_LENGTH
+  0x0d03, // PACK_SKIP_ROWS
+  0x0d04, // PACK_SKIP_PIXELS
+  0x806e, // UNPACK_IMAGE_HEIGHT
+  0x806d, // UNPACK_SKIP_IMAGES
+]);
+const isColorAttachment2 = (attachment: number) => attachment >= 0x8ce0 && attachment <= 0x8cef;
+
+/** Bytes per pixel of a WebGL2 format/type pair beyond WebGL 1's (0: none). */
+function bytesPerPixel2(format: number, type: number): number {
+  const components =
+    format === 0x1903 || format === 0x8d94 // RED, RED_INTEGER
+      ? 1
+      : format === 0x8227 || format === 0x8228 // RG, RG_INTEGER
+        ? 2
+        : format === C.RGB || format === 0x8d98 // RGB_INTEGER
+          ? 3
+          : format === C.RGBA || format === 0x8d99 // RGBA_INTEGER
+            ? 4
+            : format === C.ALPHA || format === C.LUMINANCE
+              ? 1
+              : format === C.LUMINANCE_ALPHA
+                ? 2
+                : 0;
+  if (format === C.DEPTH_COMPONENT && type === C.FLOAT) return 4;
+  if (format === C.DEPTH_STENCIL && type === 0x8dad) return 8; // FLOAT_32_UNSIGNED_INT_24_8_REV
+  switch (type) {
+    case 0x1400: // BYTE
+    case C.UNSIGNED_BYTE:
+      return components;
+    case C.FLOAT:
+      return components * 4;
+    case 0x140b: // HALF_FLOAT
+    case 0x1402: // SHORT
+    case C.UNSIGNED_SHORT:
+      return components * 2;
+    case 0x1404: // INT
+    case C.UNSIGNED_INT:
+      return components * 4;
+    case 0x8368: // UNSIGNED_INT_2_10_10_10_REV
+    case 0x8c3b: // UNSIGNED_INT_10F_11F_11F_REV
+    case 0x8c3e: // UNSIGNED_INT_5_9_9_9_REV
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+/** The typed array a WebGL2 type must arrive in (beyond WebGL 1's). */
+function viewMatchesType2(view: ArrayBufferView, type: number): boolean {
+  switch (type) {
+    case 0x1400:
+      return view instanceof Int8Array;
+    case 0x1402:
+      return view instanceof Int16Array;
+    case 0x140b:
+      return view instanceof Uint16Array;
+    case 0x1404:
+      return view instanceof Int32Array;
+    case 0x8368:
+    case 0x8c3b:
+    case 0x8c3e:
+      return view instanceof Uint32Array;
+    default:
+      return false;
+  }
+}
+
 type ParameterKind =
   | "bool"
   | "bool4"
@@ -758,10 +879,6 @@ function viewMatchesType(view: ArrayBufferView, type: number): boolean {
 const alignUp = (value: number, alignment: number) => Math.ceil(value / alignment) * alignment;
 
 /** GL's client-image size: every row padded to the alignment but the last. */
-function imageBytes(width: number, height: number, bpp: number, alignment: number): number {
-  if (width === 0 || height === 0) return 0;
-  return alignUp(width * bpp, alignment) * (height - 1) + width * bpp;
-}
 
 /** The parts of an ImageData a native worker can upload. */
 interface ImageDataLike {
@@ -1009,7 +1126,8 @@ type TexImage2DArgs =
       border: number,
       format: number,
       type: number,
-      pixels: ArrayBufferView | null,
+      /** WebGL2: a byte offset into the bound PIXEL_UNPACK_BUFFER. */
+      pixels: ArrayBufferView | number | null,
     ]
   | [
       target: number,
@@ -1030,7 +1148,8 @@ type TexSubImage2DArgs =
       height: number,
       format: number,
       type: number,
-      pixels: ArrayBufferView | null,
+      /** WebGL2: a byte offset into the bound PIXEL_UNPACK_BUFFER. */
+      pixels: ArrayBufferView | number | null,
     ]
   | [
       target: number,
@@ -1058,6 +1177,16 @@ class NativeWebGLRenderingContext {
 
   // Bindings mirrored in JavaScript.
   #framebuffer: NativeWebGLFramebuffer | null = null;
+  /** WebGL2's read framebuffer (WebGL 1 has one binding for both). */
+  #readFramebuffer: NativeWebGLFramebuffer | null = null;
+  /** WebGL2: the PIXEL_UNPACK_BUFFER, whose offsets an upload may name. */
+  #unpackBuffer: NativeWebGLBuffer | null = null;
+  #unpackRowLength = 0;
+  #unpackSkipRows = 0;
+  #unpackSkipPixels = 0;
+  #packRowLength = 0;
+  #packSkipRows = 0;
+  #packSkipPixels = 0;
   #renderbuffer: NativeWebGLRenderbuffer | null = null;
   #arrayBuffer: NativeWebGLBuffer | null = null;
   #program: NativeWebGLProgram | null = null;
@@ -1121,6 +1250,14 @@ class NativeWebGLRenderingContext {
     gl.#lostErrorPending = false;
     gl.#errors = [];
     gl.#framebuffer = null;
+    gl.#readFramebuffer = null;
+    gl.#unpackBuffer = null;
+    gl.#unpackRowLength = 0;
+    gl.#unpackSkipRows = 0;
+    gl.#unpackSkipPixels = 0;
+    gl.#packRowLength = 0;
+    gl.#packSkipRows = 0;
+    gl.#packSkipPixels = 0;
     gl.#renderbuffer = null;
     gl.#arrayBuffer = null;
     gl.#program = null;
@@ -1143,6 +1280,17 @@ class NativeWebGLRenderingContext {
   }
   static setRestoreHandler(gl: NativeWebGLRenderingContext, handler: (() => void) | null): void {
     gl.#restoreHandler = handler;
+  }
+  /** What the WebGL2 subclass needs of this context's private state. */
+  static es3(gl: NativeWebGLRenderingContext): Es3Access {
+    return {
+      gles: gl.#gl,
+      live: () => !gl.#lost,
+      error: (code) => gl.#error(code),
+      integer: (pname) => gl.#integer(pname),
+      defaultFramebufferBound: () => gl.#framebuffer === null,
+      read: (run) => gl.#read(run),
+    };
   }
   /** WebGL2's core vertex array objects. */
   static vertexArrays(gl: NativeWebGLRenderingContext): VertexArrayOps {
@@ -1406,6 +1554,9 @@ class NativeWebGLRenderingContext {
         return this.#program;
       case C.FRAMEBUFFER_BINDING:
         return this.#framebuffer;
+      case READ_FRAMEBUFFER_BINDING:
+        if (this.#version === 2) return this.#readFramebuffer;
+        break;
       case C.RENDERBUFFER_BINDING:
         return this.#renderbuffer;
       case C.TEXTURE_BINDING_2D:
@@ -1714,6 +1865,9 @@ class NativeWebGLRenderingContext {
     const object = expect(buffer, NativeWebGLBuffer, "WebGLBuffer");
     if (!this.#deletable(object)) return;
     if (this.#arrayBuffer === object) this.#arrayBuffer = null;
+    // GL unbinds a deleted buffer; an offset must then never reach GL, which
+    // would read it as a pointer into this process.
+    if (this.#unpackBuffer === object) this.#unpackBuffer = null;
     this.#deleteName(this.#gl.glDeleteBuffers, object.glName);
   }
   deleteTexture(texture: WebGLTexture | null): void {
@@ -1729,7 +1883,15 @@ class NativeWebGLRenderingContext {
       // GL falls back to name 0, which is no framebuffer here; WebGL's
       // fallback is the drawing buffer.
       this.#framebuffer = null;
-      this.#gl.glBindFramebuffer(C.FRAMEBUFFER, this.#buffer.defaultFramebuffer());
+      this.#gl.glBindFramebuffer(
+        this.#version === 2 ? DRAW_FRAMEBUFFER : C.FRAMEBUFFER,
+        this.#buffer.defaultFramebuffer(),
+      );
+    }
+    if (this.#readFramebuffer === object) {
+      this.#readFramebuffer = null;
+      if (this.#version === 2)
+        this.#gl.glBindFramebuffer(READ_FRAMEBUFFER, this.#buffer.defaultFramebuffer());
     }
   }
   deleteRenderbuffer(renderbuffer: WebGLRenderbuffer | null): void {
@@ -1778,28 +1940,47 @@ class NativeWebGLRenderingContext {
   bindBuffer(target: number, buffer: WebGLBuffer | null): void {
     const object = expect(buffer, NativeWebGLBuffer, "WebGLBuffer");
     if (this.#lost) return;
-    if (target !== C.ARRAY_BUFFER && target !== C.ELEMENT_ARRAY_BUFFER)
+    const v2 = this.#version === 2 && WEBGL2_BUFFER_TARGETS.has(target);
+    if (target !== C.ARRAY_BUFFER && target !== C.ELEMENT_ARRAY_BUFFER && !v2)
       return this.#error(C.INVALID_ENUM);
+    // WebGL 1 fixes a buffer to its first target; WebGL2 only keeps element
+    // array buffers apart from every other kind.
+    const kind = target === C.ELEMENT_ARRAY_BUFFER ? target : C.ARRAY_BUFFER;
     if (object) {
       if (!this.#usable(object)) return;
-      if (object.target !== 0 && object.target !== target) return this.#error(C.INVALID_OPERATION);
+      const fixed = this.#version === 2 ? kind : target;
+      if (object.target !== 0 && object.target !== fixed) return this.#error(C.INVALID_OPERATION);
     }
     this.#gl.glBindBuffer(target, object ? object.glName : 0);
     if (object) {
-      object.target = target;
+      if (object.target === 0) object.target = this.#version === 2 ? kind : target;
       object.bound = true;
     }
     if (target === C.ARRAY_BUFFER) this.#arrayBuffer = object;
+    if (target === PIXEL_UNPACK_BUFFER) this.#unpackBuffer = object;
   }
 
   bindFramebuffer(target: number, framebuffer: WebGLFramebuffer | null): void {
     const object = expect(framebuffer, NativeWebGLFramebuffer, "WebGLFramebuffer");
     if (this.#lost) return;
-    if (target !== C.FRAMEBUFFER) return this.#error(C.INVALID_ENUM);
+    if (!this.#framebufferTarget(target)) return this.#error(C.INVALID_ENUM);
     if (object && !this.#usable(object)) return;
     this.#gl.glBindFramebuffer(target, object ? object.glName : this.#buffer.defaultFramebuffer());
     if (object) object.bound = true;
-    this.#framebuffer = object;
+    if (target !== READ_FRAMEBUFFER) this.#framebuffer = object;
+    if (target !== DRAW_FRAMEBUFFER) this.#readFramebuffer = object;
+  }
+
+  #framebufferTarget(target: number): boolean {
+    return (
+      target === C.FRAMEBUFFER ||
+      (this.#version === 2 && (target === READ_FRAMEBUFFER || target === DRAW_FRAMEBUFFER))
+    );
+  }
+
+  /** The framebuffer bound at `target` (WebGL2 binds reads and draws apart). */
+  #boundFramebuffer(target: number): NativeWebGLFramebuffer | null {
+    return target === READ_FRAMEBUFFER ? this.#readFramebuffer : this.#framebuffer;
   }
 
   bindRenderbuffer(target: number, renderbuffer: WebGLRenderbuffer | null): void {
@@ -1815,7 +1996,11 @@ class NativeWebGLRenderingContext {
   bindTexture(target: number, texture: WebGLTexture | null): void {
     const object = expect(texture, NativeWebGLTexture, "WebGLTexture");
     if (this.#lost) return;
-    if (target !== C.TEXTURE_2D && target !== C.TEXTURE_CUBE_MAP)
+    if (
+      target !== C.TEXTURE_2D &&
+      target !== C.TEXTURE_CUBE_MAP &&
+      !(this.#version === 2 && WEBGL2_TEXTURE_TARGETS.has(target))
+    )
       return this.#error(C.INVALID_ENUM);
     if (object) {
       if (!this.#usable(object)) return;
@@ -1832,7 +2017,7 @@ class NativeWebGLRenderingContext {
 
   checkFramebufferStatus(target: number): number {
     if (this.#lost) return C.FRAMEBUFFER_UNSUPPORTED;
-    if (target !== C.FRAMEBUFFER) {
+    if (!this.#framebufferTarget(target)) {
       this.#error(C.INVALID_ENUM);
       return 0;
     }
@@ -1841,11 +2026,13 @@ class NativeWebGLRenderingContext {
 
   /** Attachment changes apply to a program framebuffer, never the drawing buffer. */
   #attachable(target: number, attachment: number): boolean {
-    if (target !== C.FRAMEBUFFER || !ATTACHMENTS.has(attachment)) {
+    const known =
+      ATTACHMENTS.has(attachment) || (this.#version === 2 && isColorAttachment2(attachment));
+    if (!this.#framebufferTarget(target) || !known) {
       this.#error(C.INVALID_ENUM);
       return false;
     }
-    if (this.#framebuffer === null) {
+    if (this.#boundFramebuffer(target) === null) {
       this.#error(C.INVALID_OPERATION);
       return false;
     }
@@ -1891,7 +2078,11 @@ class NativeWebGLRenderingContext {
 
   renderbufferStorage(target: number, internalformat: number, width: number, height: number): void {
     if (this.#lost) return;
-    if (target !== C.RENDERBUFFER || !RENDERBUFFER_FORMATS.has(internalformat))
+    // WebGL2's sized formats are many; ANGLE validates them.
+    if (
+      target !== C.RENDERBUFFER ||
+      (this.#version !== 2 && !RENDERBUFFER_FORMATS.has(internalformat))
+    )
       return this.#error(C.INVALID_ENUM);
     const renderbuffer = this.#renderbuffer;
     if (renderbuffer === null) return this.#error(C.INVALID_OPERATION);
@@ -2595,6 +2786,19 @@ class NativeWebGLRenderingContext {
         else this.#unpackAlignment = value;
         return;
       default:
+        if (this.#version === 2 && WEBGL2_PIXEL_STORE.has(pname)) {
+          // As a GLint (NaN is 0), so the bounds checks size what GL uses.
+          const value = Number(param) | 0;
+          if (value < 0) return this.#error(C.INVALID_VALUE);
+          this.#gl.glPixelStorei(pname, value);
+          if (pname === UNPACK_ROW_LENGTH) this.#unpackRowLength = value;
+          else if (pname === UNPACK_SKIP_ROWS) this.#unpackSkipRows = value;
+          else if (pname === UNPACK_SKIP_PIXELS) this.#unpackSkipPixels = value;
+          else if (pname === PACK_ROW_LENGTH) this.#packRowLength = value;
+          else if (pname === PACK_SKIP_ROWS) this.#packSkipRows = value;
+          else if (pname === PACK_SKIP_PIXELS) this.#packSkipPixels = value;
+          return;
+        }
         this.#error(C.INVALID_ENUM);
     }
   }
@@ -2617,20 +2821,36 @@ class NativeWebGLRenderingContext {
     format: number,
     type: number,
   ): ArrayBufferView | undefined {
-    const bpp = bytesPerPixel(format, type);
+    const v2 = this.#version === 2;
+    const bpp = bytesPerPixel(format, type) || (v2 ? bytesPerPixel2(format, type) : 0);
     if (bpp === 0) {
       this.#error(C.INVALID_ENUM);
       return undefined;
     }
-    if (!viewMatchesType(pixels, type)) {
+    if (!viewMatchesType(pixels, type) && !(v2 && viewMatchesType2(pixels, type))) {
       this.#error(C.INVALID_OPERATION);
       return undefined;
     }
-    const size = imageBytes(width, height, bpp, this.#unpackAlignment);
+    // WebGL2's row length and skips place the rectangle inside a larger image.
+    const rowLength = this.#unpackRowLength || width;
+    if (rowLength < width) {
+      this.#error(C.INVALID_OPERATION);
+      return undefined;
+    }
+    const size = placedImageBytes(
+      width,
+      height,
+      bpp,
+      this.#unpackAlignment,
+      rowLength,
+      this.#unpackSkipRows,
+      this.#unpackSkipPixels,
+    );
     if (pixels.byteLength < size) {
       this.#error(C.INVALID_OPERATION);
       return undefined;
     }
+    if (rowLength !== width || this.#unpackSkipRows || this.#unpackSkipPixels) return pixels;
     const premultiply =
       this.#premultiplyAlpha &&
       type === C.UNSIGNED_BYTE &&
@@ -2655,6 +2875,19 @@ class NativeWebGLRenderingContext {
       }
     }
     return out;
+  }
+
+  /** WebGL2: an upload's source is an offset into PIXEL_UNPACK_BUFFER. */
+  #unpackOffset(offset: number): boolean {
+    if (this.#version !== 2 || this.#unpackBuffer === null) {
+      this.#error(C.INVALID_OPERATION);
+      return false;
+    }
+    if (offset < 0) {
+      this.#error(C.INVALID_VALUE);
+      return false;
+    }
+    return true;
   }
 
   /** An ImageData-shaped source, converted to `format`/`type` rows padded to
@@ -2755,6 +2988,20 @@ class NativeWebGLRenderingContext {
     const [target, level, internalformat, width, height, border, format, type, pixels] = args;
     if (this.#lost) return;
     if (width < 0 || height < 0) return this.#error(C.INVALID_VALUE);
+    if (typeof pixels === "number") {
+      if (!this.#unpackOffset(pixels)) return;
+      return this.#gl.glTexImage2D(
+        target,
+        level,
+        internalformat,
+        width,
+        height,
+        border,
+        format,
+        type,
+        pixels || null,
+      );
+    }
     let data: ArrayBufferView | null = null;
     if (pixels) {
       const unpacked = this.#unpack(pixels, width, height, format, type);
@@ -2787,6 +3034,20 @@ class NativeWebGLRenderingContext {
     const [target, level, xoffset, yoffset, width, height, format, type, pixels] = args;
     if (this.#lost) return;
     if (width < 0 || height < 0) return this.#error(C.INVALID_VALUE);
+    if (typeof pixels === "number") {
+      if (!this.#unpackOffset(pixels)) return;
+      return this.#gl.glTexSubImage2D(
+        target,
+        level,
+        xoffset,
+        yoffset,
+        width,
+        height,
+        format,
+        type,
+        pixels || null,
+      );
+    }
     if (!pixels) return this.#error(C.INVALID_VALUE);
     const data = this.#unpack(pixels, width, height, format, type);
     if (data === undefined) return;
@@ -2841,7 +3102,7 @@ class NativeWebGLRenderingContext {
 
   /** Run a read of the bound framebuffer; the drawing buffer is resolved first. */
   #read(read: () => void): void {
-    if (this.#framebuffer !== null) return read();
+    if (this.#readFramebuffer !== null) return read();
     this.#buffer.readBegin();
     try {
       read();
@@ -2898,9 +3159,18 @@ class NativeWebGLRenderingContext {
     if (bpp === 0) return this.#error(C.INVALID_ENUM);
     if (!viewMatchesType(pixels, type)) return this.#error(C.INVALID_OPERATION);
     if (width < 0 || height < 0) return this.#error(C.INVALID_VALUE);
-    if (pixels.byteLength < imageBytes(width, height, bpp, this.#packAlignment))
-      return this.#error(C.INVALID_OPERATION);
-    const fromDrawingBuffer = this.#framebuffer === null;
+    if (this.#packRowLength && this.#packRowLength < width) return this.#error(C.INVALID_OPERATION);
+    const size = placedImageBytes(
+      width,
+      height,
+      bpp,
+      this.#packAlignment,
+      this.#packRowLength,
+      this.#packSkipRows,
+      this.#packSkipPixels,
+    );
+    if (pixels.byteLength < size) return this.#error(C.INVALID_OPERATION);
+    const fromDrawingBuffer = this.#readFramebuffer === null;
     this.#read(() => this.#gl.glReadPixels(x, y, width, height, format, type, pixels));
     // The drawing buffer keeps alpha even when the program asked for none;
     // WebGL reads such a buffer as opaque.
@@ -2911,9 +3181,11 @@ class NativeWebGLRenderingContext {
       type === C.UNSIGNED_BYTE
     ) {
       const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-      const stride = alignUp(width * 4, this.#packAlignment);
-      for (let row = 0; row < height; row++)
-        for (let i = row * stride + 3; i < row * stride + width * 4; i += 4) bytes[i] = 255;
+      const stride = alignUp((this.#packRowLength || width) * 4, this.#packAlignment);
+      for (let row = 0; row < height; row++) {
+        const start = (this.#packSkipRows + row) * stride + this.#packSkipPixels * 4;
+        for (let i = start + 3; i < start + width * 4; i += 4) bytes[i] = 255;
+      }
     }
   }
 }
@@ -2924,10 +3196,140 @@ for (const [name, value] of Object.entries(WEBGL_CONSTANTS)) {
   Object.defineProperty(NativeWebGLRenderingContext, name, property);
 }
 
-/** WebGL2's core subset over an ES 3.0 context: what WebGL 1 has, vertex
- *  array objects, and GLSL ES 3.00 shaders (ANGLE compiles those). */
+interface Es3Access {
+  readonly gles: GlesSymbols;
+  live(): boolean;
+  error(code: number): void;
+  integer(pname: number): number;
+  defaultFramebufferBound(): boolean;
+  /** Runs a read of the read framebuffer (the drawing buffer is resolved). */
+  read(run: () => void): void;
+}
+
+/** ES 3.0 limits WebGL2 reports through getParameter, each a GLint. */
+const WEBGL2_INTEGERS: ReadonlySet<number> = new Set([
+  0x8d57, // MAX_SAMPLES
+  0x8073, // MAX_3D_TEXTURE_SIZE
+  0x88ff, // MAX_ARRAY_TEXTURE_LAYERS
+  0x8824, // MAX_DRAW_BUFFERS
+  0x8cdf, // MAX_COLOR_ATTACHMENTS
+  0x8a2b, // MAX_VERTEX_UNIFORM_BLOCKS
+  0x8a2d, // MAX_FRAGMENT_UNIFORM_BLOCKS
+  0x8a2e, // MAX_COMBINED_UNIFORM_BLOCKS
+  0x8a2f, // MAX_UNIFORM_BUFFER_BINDINGS
+  0x8a30, // MAX_UNIFORM_BLOCK_SIZE
+  0x8a34, // UNIFORM_BUFFER_OFFSET_ALIGNMENT
+  0x8b4b, // MAX_VARYING_COMPONENTS
+  0x9122, // MAX_VERTEX_OUTPUT_COMPONENTS
+  0x9125, // MAX_FRAGMENT_INPUT_COMPONENTS
+  0x8904, // MIN_PROGRAM_TEXEL_OFFSET
+  0x8905, // MAX_PROGRAM_TEXEL_OFFSET
+  0x8c8a, // MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS
+  0x8c8b, // MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS
+  0x8c80, // MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS
+]);
+const COLOR = 0x1800,
+  DEPTH = 0x1801,
+  STENCIL = 0x1802;
+
+/** WebGL2 over an ES 3.0 context: what WebGL 1 has, vertex array objects,
+ *  GLSL ES 3.00 shaders (ANGLE compiles those), and the WebGL2 entry points
+ *  a guest has needed so far (WebRender: immutable textures, instancing,
+ *  integer attributes, invalidation, the ES 3.0 limits). The rest are absent,
+ *  so a guest that calls one fails by name. */
 class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   readonly #arrays = NativeWebGLRenderingContext.vertexArrays(this);
+  readonly #es3 = NativeWebGLRenderingContext.es3(this);
+  override getParameter(pname: number): ParameterValue {
+    if (!WEBGL2_INTEGERS.has(pname)) return super.getParameter(pname);
+    return this.#es3.live() ? this.#es3.integer(pname) : null;
+  }
+  texStorage2D(
+    target: number,
+    levels: number,
+    internalformat: number,
+    width: number,
+    height: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (levels < 1 || width < 1 || height < 1) return this.#es3.error(C.INVALID_VALUE);
+    this.#es3.gles.glTexStorage2D(target, levels, internalformat, width, height);
+  }
+  vertexAttribDivisor(index: number, divisor: number): void {
+    if (this.#es3.live()) this.#es3.gles.glVertexAttribDivisor(index, divisor);
+  }
+  vertexAttribIPointer(
+    index: number,
+    size: number,
+    type: number,
+    stride: number,
+    offset: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (offset < 0) return this.#es3.error(C.INVALID_VALUE);
+    // As vertexAttribPointer: always an offset into ARRAY_BUFFER.
+    this.#es3.gles.glVertexAttribIPointer(index, size, type, stride, offset || null);
+  }
+  drawArraysInstanced(mode: number, first: number, count: number, instances: number): void {
+    if (this.#es3.live()) this.#es3.gles.glDrawArraysInstanced(mode, first, count, instances);
+  }
+  drawElementsInstanced(
+    mode: number,
+    count: number,
+    type: number,
+    offset: number,
+    instances: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (offset < 0) return this.#es3.error(C.INVALID_VALUE);
+    this.#es3.gles.glDrawElementsInstanced(mode, count, type, offset || null, instances);
+  }
+  blitFramebuffer(
+    srcX0: number,
+    srcY0: number,
+    srcX1: number,
+    srcY1: number,
+    dstX0: number,
+    dstY0: number,
+    dstX1: number,
+    dstY1: number,
+    mask: number,
+    filter: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    this.#es3.read(() =>
+      this.#es3.gles.glBlitFramebuffer(
+        srcX0,
+        srcY0,
+        srcX1,
+        srcY1,
+        dstX0,
+        dstY0,
+        dstX1,
+        dstY1,
+        mask,
+        filter,
+      ),
+    );
+  }
+  invalidateFramebuffer(target: number, attachments: Iterable<number>): void {
+    if (!this.#es3.live()) return;
+    const list = [...attachments];
+    // The drawing buffer is a framebuffer of the host's: name its attachments
+    // as GL knows them (WebGL calls them COLOR, DEPTH and STENCIL).
+    const names = this.#es3.defaultFramebufferBound()
+      ? list.map((a) =>
+          a === COLOR
+            ? C.COLOR_ATTACHMENT0
+            : a === DEPTH
+              ? C.DEPTH_ATTACHMENT
+              : a === STENCIL
+                ? C.STENCIL_ATTACHMENT
+                : a,
+        )
+      : list;
+    this.#es3.gles.glInvalidateFramebuffer(target, names.length, new Uint32Array(names));
+  }
   createVertexArray(): WebGLVertexArrayObject | null {
     return this.#arrays.create();
   }

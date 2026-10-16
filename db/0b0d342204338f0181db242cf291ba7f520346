@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-window-effects.ts
+  s_70655b828aeded::t_9ba96cc14b168a 163-165,167-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db0b0d342204338f0181db242cf291ba7f520346",
+  "prompts": {},
+  "sessions": {
+    "s_70655b828aeded": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b169db-4856-48bf-952d-8b9822a08869",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

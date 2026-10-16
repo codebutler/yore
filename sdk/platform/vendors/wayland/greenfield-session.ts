@@ -8,6 +8,7 @@ import { installGreenfieldPage } from "./greenfield-page.ts";
 import type {
   GreenfieldCommand,
   GreenfieldEvent,
+  WaylandGuestFd,
   WaylandSurfaceRef,
 } from "./greenfield-protocol.ts";
 
@@ -21,6 +22,20 @@ export async function startGreenfieldSession(
 ): Promise<(command: GreenfieldCommand) => void> {
   const page = await installGreenfieldPage(boot.root);
   page.setOutputSize(boot.outputWidth, boot.outputHeight);
+  // The desktop's clipboard, as the page's: Greenfield reads it when a window
+  // gains focus and writes it when a guest client sets a selection.
+  const clipboardReads = new Map<number, (text: string | null) => void>();
+  let nextClipboardRead = 1;
+  page.setClipboard({
+    readText: () =>
+      new Promise((resolve) => {
+        const id = nextClipboardRead++;
+        clipboardReads.set(id, resolve);
+        post({ type: "clipboard-read", id });
+      }),
+    writeText: (text) => post({ type: "clipboard-write", text }),
+  });
+  const pipes = createPipes(post);
   const { initWasm, createCompositorSession } =
     await import("../../../../vendor/greenfield/greenfield.mjs");
   // The two Emscripten libs (libpixman, libxkbcommon) are inlined in the bundle.
@@ -30,6 +45,9 @@ export async function startGreenfieldSession(
   const actions = session.userShell.actions;
   const events = session.userShell.events;
   events.notify = (variant, message) => post({ type: "notify", variant, message });
+  page.onCursor((cursor) =>
+    post({ type: "cursor", cursor }, "data" in cursor ? [cursor.data.buffer as ArrayBuffer] : []),
+  );
 
   // initScene needs one driver canvas; its scene is never shown (the shell
   // shows each surface in its own window), so it stays 1×1.
@@ -102,7 +120,7 @@ export async function startGreenfieldSession(
     // Greenfield allocates server→client fds through the client's
     // `inputOutput.mkstempMmap(blob)`; a guest client's fd must become a
     // virtio_wl vfd, so it is a carrier whose bytes onFlush lifts out.
-    client.userData = { inputOutput: makeGuestInputOutput() };
+    client.userData = { inputOutput: makeGuestInputOutput(pipes) };
     guestClients.set(key, client);
     const connection = client.connection;
     connection.onFlush = (wireMessages) => {
@@ -110,7 +128,7 @@ export async function startGreenfieldSession(
       for (const m of wireMessages) total += m.bufferOffset ?? m.buffer.byteLength;
       const out = new Uint8Array(total);
       let offset = 0;
-      const fds: Uint8Array[] = [];
+      const fds: WaylandGuestFd[] = [];
       for (const m of wireMessages) {
         const length = m.bufferOffset ?? m.buffer.byteLength;
         out.set(new Uint8Array(m.buffer, 0, length), offset);
@@ -175,9 +193,20 @@ export async function startGreenfieldSession(
           ),
         );
       case "activate":
+        // A Linux window in front: Greenfield looks at the clipboard on focus.
+        page.focus();
         return attempt("activateSurface", () =>
           actions.activateSurface(surfaceOf(command.surface)),
         );
+      case "host-pipe-data":
+        return pipes.hostData(command.pipe, command.bytes);
+      case "host-pipe-close":
+        return pipes.hostClose(command.pipe);
+      case "clipboard-text": {
+        const resolve = clipboardReads.get(command.id);
+        clipboardReads.delete(command.id);
+        return resolve?.(command.text);
+      }
       case "deactivate-all":
         return attempt("deactivateSurfaces", () => actions.deactivateSurfaces());
       case "configure-size":
@@ -271,17 +300,101 @@ type FdCarrier = {
   fd?: FdCarrier;
 };
 
-function makeGuestInputOutput() {
+// --- pipes (clipboard transfers) -------------------------------------------
+//
+// Greenfield moves selection data through pipes. Copying out of the guest, it
+// makes one with `mkfifo()`, sends the write end in wl_data_source.send and
+// reads the other: the write end becomes a HOST pipe the guest writes into,
+// whose bytes and end come back as `host-pipe-data`/`host-pipe-close`. Pasting
+// into the guest, wl_data_offer.receive brings a GUEST pipe (`{ pipe }` in the
+// fds), which Greenfield wraps with `wrapFD` and writes the selection into.
+
+const GUEST_PIPE_TAG = Symbol("yore-guest-pipe");
+
+type Post = (event: GreenfieldEvent, transfer?: Transferable[]) => void;
+type Pipes = ReturnType<typeof createPipes>;
+
+function createPipes(post: Post) {
+  const reading = new Map<number, { chunks: Uint8Array[]; end: () => void }>();
+  let next = 1;
+  const blobOf = (chunks: Uint8Array[]) => new Blob(chunks as BlobPart[]);
+  return {
+    /** A host pipe: [what Greenfield reads, the end the guest is given]. */
+    create(): [object, object] {
+      const pipe = next++;
+      const chunks: Uint8Array[] = [];
+      let end!: () => void;
+      const ended = new Promise<void>((resolve) => (end = resolve));
+      reading.set(pipe, { chunks, end });
+      const read = async () => {
+        await ended;
+        return blobOf(chunks);
+      };
+      const reader = {
+        read,
+        readBlob: read,
+        async readStream() {
+          return (await read()).stream();
+        },
+        async write() {
+          throw new Error("[wayland] a pipe's read end cannot be written");
+        },
+        async close() {
+          reading.delete(pipe);
+          end();
+        },
+      };
+      const writer = { [GUEST_PIPE_TAG]: pipe, async write() {}, async close() {} } as Record<
+        string | symbol,
+        unknown
+      >;
+      writer.fd = writer;
+      return [reader, writer];
+    },
+    hostData(pipe: number, bytes: Uint8Array) {
+      reading.get(pipe)?.chunks.push(bytes);
+    },
+    hostClose(pipe: number) {
+      const entry = reading.get(pipe);
+      reading.delete(pipe);
+      entry?.end();
+    },
+    /** Greenfield's handle on a guest pipe it writes the selection into. */
+    guest(pipe: number) {
+      let closed = false;
+      const fd = {
+        async write(data: Blob) {
+          if (closed) return;
+          const bytes = new Uint8Array(await data.arrayBuffer());
+          post({ type: "guest-pipe-write", pipe, bytes }, [bytes.buffer]);
+        },
+        async close() {
+          if (closed) return;
+          closed = true;
+          post({ type: "guest-pipe-close", pipe });
+        },
+        async read(): Promise<Blob> {
+          throw new Error("[wayland] a guest pipe's write end cannot be read");
+        },
+      };
+      return Object.assign(fd, { fd, readBlob: fd.read, readStream: fd.read });
+    },
+  };
+}
+
+function makeGuestInputOutput(pipes: Pipes) {
   return {
     async mkstempMmap(data: { arrayBuffer: () => Promise<ArrayBuffer> }) {
       return makeCarrier(new Uint8Array(await data.arrayBuffer()));
     },
     async mkfifo() {
-      throw new Error("[wayland] mkfifo unsupported for guest clients");
+      return pipes.create();
     },
-    wrapFD(fd: unknown) {
+    wrapFD(fd: unknown, type?: string) {
       if (fd instanceof Uint8Array) return makeCarrier(fd);
-      throw new Error("[wayland] wrapFD unsupported for guest clients");
+      if (fd && typeof fd === "object" && "pipe" in fd && type === "pipe-write")
+        return pipes.guest((fd as { pipe: number }).pipe);
+      throw new Error(`[wayland] wrapFD(${type}) unsupported for guest clients`);
     },
   };
 }
@@ -307,7 +420,9 @@ function makeCarrier(bytes: Uint8Array): FdCarrier {
   return carrier;
 }
 
-function guestFdPayload(fd: unknown): Uint8Array | null {
+function guestFdPayload(fd: unknown): WaylandGuestFd | null {
+  if (fd && typeof fd === "object" && GUEST_PIPE_TAG in fd)
+    return { pipe: (fd as Record<symbol, number>)[GUEST_PIPE_TAG] };
   if (fd && typeof fd === "object" && GUEST_FD_TAG in fd) return (fd as FdCarrier)[GUEST_FD_TAG];
   if (fd && typeof fd === "object" && "fd" in fd) {
     const inner = (fd as { fd: unknown }).fd;

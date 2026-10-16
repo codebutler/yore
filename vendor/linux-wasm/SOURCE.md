@@ -138,6 +138,11 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `shoot-newtab-menu.mjs`).
 
 <!-- runtime-sync --> Engine synced from nix-wasm@d02e11f on 2026-08-17.
+<!-- runtime-sync --> `runtime/{boot,kernel-host,kernel-worker}.js` and
+`runtime/virtio/wl-device.js` (+ the `wayland` JSDoc line of
+`boot-nix-system.js`) from nix-wasm@1fbc67b (codebutler/nix-wasm#249, merged; virtio-wl
+pipes for clipboard transfers) on 2026-10-16. Copied file by file rather than
+by `sync-to-pc.sh`, which would drop the pending-upstream edits below.
 <!-- pending-upstream --> `runtime/boot-nix-system.js`: bytes-mode with `nix: true`
 and no `squashfs` used to call `new URL("base.squashfs", null)` (`Invalid base
 URL`). Schema-3 preseeded images omit squashfs because the system is already on

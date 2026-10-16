@@ -14,12 +14,37 @@
 
 type AnyRecord = Record<PropertyKey, unknown>;
 
+/** The pointer Greenfield asked the page for. */
+export type GreenfieldPageCursor =
+  | { readonly name: string }
+  | {
+      readonly width: number;
+      readonly height: number;
+      readonly data: Uint8ClampedArray;
+      readonly hotspotX: number;
+      readonly hotspotY: number;
+    };
+
 /** What the worker needs back from the page it installed. */
 export interface GreenfieldPage {
+  /** `fn` hears each pointer change Greenfield makes (it sets the page's
+   *  cursor style: a named shape, `url(<picture>) x y`, or none). */
+  onCursor(fn: (cursor: GreenfieldPageCursor) => void): void;
   /** The desktop size the stand-in body and screen report. */
   setOutputSize(width: number, height: number): void;
   /** RGBA pixels of a bitmap Greenfield decoded (`width × height`). */
   pixels(bitmap: unknown, width: number, height: number): Uint8ClampedArray;
+  /** The clipboard `navigator.clipboard` stands for (text only, so Greenfield
+   *  takes its text selection path). `readText` resolves null when there is
+   *  nothing it may give. */
+  setClipboard(clipboard: GreenfieldPageClipboard): void;
+  /** The page gains focus: `window`'s focus listeners run. */
+  focus(): void;
+}
+
+export interface GreenfieldPageClipboard {
+  readText(): Promise<string | null>;
+  writeText(text: string): void;
 }
 
 const RECT = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
@@ -99,6 +124,32 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   const scope = globalThis as unknown as AnyRecord;
   const output = { width: 1, height: 1 };
 
+  // Cursor pictures: Greenfield draws one into a canvas and sets the page's
+  // cursor to that canvas's data URL. The URL here is a token for the
+  // picture's pixels, read back when the style is set.
+  const pictures = new Map<string, { width: number; height: number; data: Uint8ClampedArray }>();
+  let nextPicture = 0;
+  let cursorListener: ((cursor: GreenfieldPageCursor) => void) | null = null;
+  const setCursorStyle = (value: string) => {
+    const style = String(value).trim();
+    const picture = /^url\(['"]?([^'")]+)['"]?\)\s*(-?\d+(?:\.\d+)?)?\s*(-?\d+(?:\.\d+)?)?/.exec(
+      style,
+    );
+    if (picture) {
+      const pixels = pictures.get(picture[1]!);
+      if (!pixels) return;
+      cursorListener?.({
+        ...pixels,
+        data: new Uint8ClampedArray(pixels.data),
+        hotspotX: Number(picture[2] ?? 0),
+        hotspotY: Number(picture[3] ?? 0),
+      });
+      return;
+    }
+    const name = style === "" || style === "unset" || style === "auto" ? "default" : style;
+    cursorListener?.({ name });
+  };
+
   type Canvas2D = {
     width: number;
     height: number;
@@ -128,6 +179,24 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       },
     });
   }
+  // The clipboard: Greenfield reads the page's when the page gains focus and
+  // writes it when a client sets a selection. A worker's navigator has none.
+  let clipboard: GreenfieldPageClipboard | null = null;
+  Object.defineProperty(scope.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      async readText() {
+        const text = clipboard ? await clipboard.readText() : null;
+        // Code 0 is the refusal Greenfield ignores (nothing to offer).
+        if (text === null) throw Object.assign(new Error("No clipboard text"), { code: 0 });
+        return text;
+      },
+      async writeText(text: string) {
+        clipboard?.writeText(text);
+      },
+    },
+  });
+  const windowListeners = new Map<string, Set<(event: unknown) => void>>();
   // The scene watches its driver canvas for layout changes; the stand-in
   // is never laid out, so its observer never reports.
   scope.ResizeObserver ??= class {
@@ -189,10 +258,24 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       });
       return this.#context;
     }
-    // Only the cursor picture asks for a data URL; guest cursor images are
-    // not shown on the desktop (yet), so an empty image is the truthful answer.
+    // Only the cursor picture asks for a data URL: its token (above).
     toDataURL(): string {
-      return "data:,";
+      const backing = this.backing();
+      const width = backing.width;
+      const height = backing.height;
+      const context = backing.getContext("2d");
+      if (!context) return "data:,";
+      const image = (context.getImageData as (...a: number[]) => { data: Uint8ClampedArray })(
+        0,
+        0,
+        width,
+        height,
+      );
+      const token = `yore-cursor:${++nextPicture}`;
+      pictures.set(token, { width, height, data: new Uint8ClampedArray(image.data) });
+      // Greenfield sets the style right after; keep only the latest few.
+      for (const key of [...pictures.keys()].slice(0, -4)) pictures.delete(key);
+      return token;
     }
   }
 
@@ -208,6 +291,14 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   }
 
   const body = new StandInBody();
+  // The page's cursor is the body's: Greenfield sets body.style.cursor.
+  body.style = new Proxy({} as Record<string, string>, {
+    set: (target, name, value) => {
+      target[name as string] = String(value);
+      if (name === "cursor") setCursorStyle(String(value));
+      return true;
+    },
+  });
   const document = {
     body,
     documentElement: new StandInBody(),
@@ -251,8 +342,14 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
     get innerHeight() {
       return output.height;
     },
-    addEventListener(): void {},
-    removeEventListener(): void {},
+    addEventListener(type: string, listener: (event: unknown) => void): void {
+      let set = windowListeners.get(type);
+      if (!set) windowListeners.set(type, (set = new Set()));
+      set.add(listener);
+    },
+    removeEventListener(type: string, listener: (event: unknown) => void): void {
+      windowListeners.get(type)?.delete(listener);
+    },
   };
 
   // Reading a decoded bitmap back: the native one carries its pixels; a
@@ -283,10 +380,25 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   };
 
   return {
+    onCursor(fn) {
+      cursorListener = fn;
+    },
     setOutputSize(width, height) {
       output.width = width;
       output.height = height;
     },
     pixels,
+    setClipboard(value) {
+      clipboard = value;
+    },
+    focus() {
+      // A copy: a listener may remove itself.
+      for (const listener of Array.from(windowListeners.get("focus") ?? []))
+        try {
+          listener({ type: "focus" });
+        } catch (error) {
+          console.warn("[wayland] focus listener failed", error);
+        }
+    },
   };
 }

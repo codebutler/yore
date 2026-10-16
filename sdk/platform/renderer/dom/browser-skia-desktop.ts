@@ -13,7 +13,11 @@ import {
   type SkiaDesktopEnvironment,
   type SkiaDesktopGeometry,
 } from "../skia-desktop-environment.ts";
-import { skiaDesktopBackgroundAt, type SkiaKeyDelivery } from "../skia-desktop-queries.ts";
+import {
+  skiaDesktopBackgroundAt,
+  skiaPointerCursorAt,
+  type SkiaKeyDelivery,
+} from "../skia-desktop-queries.ts";
 import { UiKeyboard } from "../../ui-keyboard.ts";
 import { isApplePlatform } from "../../system-info.ts";
 import { editorClipboardChord, type EditorKeyboardPlatform } from "../editor-key.ts";
@@ -264,6 +268,10 @@ export async function createBrowserSkiaDesktop(
     let live: SkiaDesktopEnvironment | null = null;
     let clipboardChord = false;
     let pendingCopy: string | null = null;
+    // The pointer's last place, so a frame can re-read the cursor under it:
+    // content (a guest program's cursor) may change it with no motion.
+    let pointerAt: { x: number; y: number } | null = null;
+    let syncCursorAtPointer = () => {};
     const syncEditing = () => {
       const target = live?.renderer.editingTarget() ?? null;
       editing = target !== null;
@@ -331,6 +339,7 @@ export async function createBrowserSkiaDesktop(
               frame.surface.flush();
               frame.present();
               syncEditing();
+              syncCursorAtPointer();
             },
             release() {},
           };
@@ -375,20 +384,16 @@ export async function createBrowserSkiaDesktop(
     // The cursor of the topmost root under the pointer.
     let realizedCursor: string | null = null;
     const syncCursor = (x: number, y: number) => {
-      let value: ReturnType<SkiaDesktopEnvironment["renderer"]["pointerCursor"]> = null;
-      for (const root of host.inputRoots.snapshot().roots) {
-        if (!root.current()) continue;
-        const { rect, visible } = root.measure();
-        if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom)
-          continue;
-        value = host.renderer.pointerCursor(host.renderer.tree(root.rootId));
-        break;
-      }
+      pointerAt = { x, y };
+      const value = skiaPointerCursorAt(host, x, y);
       const serialized = value == null ? null : (cssCursor(value) ?? null);
       if (serialized === realizedCursor) return;
       realizedCursor = serialized;
       if (serialized === null) canvas.style.removeProperty("cursor");
       else canvas.style.setProperty("cursor", serialized);
+    };
+    syncCursorAtPointer = () => {
+      if (pointerAt) syncCursor(pointerAt.x, pointerAt.y);
     };
 
     const attach = (input: BrowserSkiaDesktopInput) => {

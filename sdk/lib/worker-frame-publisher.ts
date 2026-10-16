@@ -78,3 +78,47 @@ export function workerFramePublisher(
     void send();
   };
 }
+
+/** Frames another thread already snapshotted (an engine's render thread),
+ *  forwarded to the renderer's frame port: one in flight, the latest waiting,
+ *  older ones closed. Returns null when the binding has no port (the renderer
+ *  shows the canvas itself). */
+export function workerBitmapForwarder(
+  boot: object,
+  binding: string,
+): ((bitmap: ImageBitmap) => void) | null {
+  const ports = (boot as Record<string, unknown>)[WORKER_FRAME_PORTS] as
+    | Record<string, MessagePort>
+    | undefined;
+  const port = ports?.[binding];
+  if (!port) return null;
+  let closed = false;
+  let awaitingAck = false;
+  let waiting: ImageBitmap | null = null;
+  const send = () => {
+    if (closed || awaitingAck || !waiting) return;
+    const bitmap = waiting;
+    waiting = null;
+    awaitingAck = true;
+    port.postMessage({ type: "frame", bitmap }, [bitmap]);
+  };
+  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
+    if (event.data?.type === "stop") {
+      closed = true;
+      waiting?.close();
+      waiting = null;
+      port.close();
+      return;
+    }
+    if (event.data?.type !== "ack") return;
+    awaitingAck = false;
+    send();
+  };
+  port.start();
+  return (bitmap) => {
+    if (closed) return void bitmap.close();
+    waiting?.close();
+    waiting = bitmap;
+    send();
+  };
+}

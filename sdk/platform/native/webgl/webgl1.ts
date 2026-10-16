@@ -2787,6 +2787,8 @@ class NativeWebGLRenderingContext {
         return;
       default:
         if (this.#version === 2 && WEBGL2_PIXEL_STORE.has(pname)) {
+          // As a GLint (NaN is 0), so the bounds checks size what GL uses.
+          const value = Number(param) | 0;
           if (value < 0) return this.#error(C.INVALID_VALUE);
           this.#gl.glPixelStorei(pname, value);
           if (pname === UNPACK_ROW_LENGTH) this.#unpackRowLength = value;

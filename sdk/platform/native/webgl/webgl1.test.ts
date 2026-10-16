@@ -1098,4 +1098,13 @@ describe("WebGL2 bounds that keep GL inside the caller's memory", () => {
     expect(gl.getError()).toBe(gl.NO_ERROR);
     expect(h.named("glReadPixels").length).toBe(1);
   });
+
+  test("a NaN pixel-store value is 0 to both the bounds check and GL", () => {
+    const h = harness({ version: 2 });
+    const gl = h.gl as unknown as Gl2;
+    gl.pixelStorei(0x0cf3, Number.NaN); // UNPACK_SKIP_ROWS
+    expect(h.named("glPixelStorei").at(-1)?.args[1]).toBe(0);
+    gl.texSubImage2D(TEXTURE_2D, 0, 0, 0, 4, 4, RED, UNSIGNED_BYTE, new Uint8Array(3));
+    expect(gl.getError()).toBe(gl.INVALID_OPERATION);
+  });
 });

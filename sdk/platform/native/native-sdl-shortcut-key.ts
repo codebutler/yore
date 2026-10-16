@@ -387,6 +387,15 @@ export function nativeShortcutModifiers(mask: number): NativeShortcutModifiers {
   });
 }
 
+/** Whether an unsupported result is a key real hardware sends that this
+ *  vocabulary has no name for (a JIS Eisu/Kana/Yen key, a media key, a layout
+ *  key with no character): the host drops it, having nothing to route. Every
+ *  other reason is a malformed value from the helper, which the host reports
+ *  as a fault. */
+export function isUnnamedKey(reason: NativeShortcutKeyUnsupportedReason): boolean {
+  return reason === "physical-code" || reason === "layout-key";
+}
+
 export function mapSdlShortcutKey(
   observation: NativeNumericKeyObservation,
 ): NativeShortcutKeyResult {

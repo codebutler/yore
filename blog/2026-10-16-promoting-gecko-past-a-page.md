@@ -3,6 +3,7 @@ title: "The Probe That Talked to an Engine That Wasn't There"
 date: 2026-10-16T18:45:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_028e451c-cded-469d-9c17-c16f56d0b363
+pr: https://github.com/codebutler/pc/pull/1801
 tags: [gecko, surf, ipv6, testing, yorenet, workers]
 summary: >
   Promoting Surf's scoped-IPv6 Gecko build meant validating it, and that same

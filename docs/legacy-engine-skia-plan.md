@@ -335,9 +335,26 @@ for SharedObjects kept in `/Home/Library/Flash/shared-objects.json`. The
 Verified: a catalog game (Bloxorz) renders with mouse, keyboard and sound on
 DOM; a test movie animates on browser Skia and native Skia.
 
+Linux's Wayland presentation is renderer-neutral now: the compositor talks to
+a `WaylandWindow`/`WaylandPopupView` value contract (title, frame, activation,
+settled geometry, client-decorated and content size limits; popups as toolkit
+`Surface`s), so guest windows and their menus run on browser Skia as on DOM.
+Programmatic geometry no longer reports as a settled user resize on Skia (the
+DOM's contract), which had grown a guest window by its shadow margins on every
+configure. On the native desktop the kernel boots to a working shell: the disk
+journal is a host binding (IndexedDB in the browser, files under the profile on
+native), and Greenfield loads lazily so a host without a page refuses GUI
+windows by name. Verified: galculator renders, takes input and opens its menus
+on browser Skia; `uname` runs in the native terminal. Still open: Greenfield
+itself is page-bound (a WebGL driver scene on a 1×1 canvas, `createImageBitmap`
+of shm buffers and BMP/PNG blobs, `document.body` cursor and drag helpers), so
+native GUI windows need it in a worker behind stand-ins; the guest transport is
+already in memory (`display.createClient`, `connection.message`/`onFlush`), and
+the session surface is about 33 events and actions.
+
 This checkpoint is still short of the completion criteria below.
-Gecko and Linux retain browser document or renderer integrations and do not
-have Skia sessions on both hosts. WASM-4
+Gecko retains its browser document integration and does not have Skia
+sessions on both hosts; Linux GUI windows do not yet run on native. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The
 native Wine and Executor journeys above cover representative
 programs and controls, not their full shipped feature sets. Machines, DOSBox,
@@ -346,9 +363,6 @@ per-profile persistence, audio, network, secondary-surface, and fault-recovery
 matrix specified in §1 and §8. No application should be marked complete from a
 startup screenshot alone.
 
-The Linux kernel service
-pre-warms a Greenfield compositor that still creates browser canvases and DOM
-windows; a native terminal-only boot would not satisfy its GUI contract.
 Preserve the existing DOM renderer as a supported consumer of those same
 abstractions. A browser Skia port followed by a separate native port of every
 engine would reproduce the duplication this work needs to remove.

@@ -140,7 +140,7 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 <!-- runtime-sync --> Engine synced from nix-wasm@d02e11f on 2026-08-17.
 <!-- runtime-sync --> `runtime/{boot,kernel-host,kernel-worker}.js` and
 `runtime/virtio/wl-device.js` (+ the `wayland` JSDoc line of
-`boot-nix-system.js`) from nix-wasm@abf542b (codebutler/nix-wasm#249, virtio-wl
+`boot-nix-system.js`) from nix-wasm@5968aba (codebutler/nix-wasm#249, virtio-wl
 pipes for clipboard transfers) on 2026-10-16. Copied file by file rather than
 by `sync-to-pc.sh`, which would drop the pending-upstream edits below.
 <!-- pending-upstream --> `runtime/boot-nix-system.js`: bytes-mode with `nix: true`

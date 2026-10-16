@@ -278,6 +278,16 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     if (cursorTarget && !cursorTarget.destroying) viewOf(cursorTarget)?.setCursor(cursor);
   };
 
+  // surfaceKey ("<clientId>:<surfaceId>") → SurfaceRecord. Declared before
+  // the worker can talk: its start-up clipboard read arrives before `ready`.
+  const surfaces: Map<string, SurfaceRecord> = new Map();
+  /** Whether a Linux window is the desktop's active window. */
+  const guestFocused = () => {
+    for (const record of surfaces.values())
+      if (record.win && !record.destroying && host.frameState(record.win).active) return true;
+    return false;
+  };
+
   const ready = new Promise<void>((resolve, reject) => {
     worker.onerror = (event) => {
       event.preventDefault?.();
@@ -321,12 +331,20 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return guestPipes?.write(data.pipe, data.bytes);
         case "guest-pipe-close":
           return guestPipes?.close(data.pipe);
+        // The clipboard crosses only while the user is in a Linux window:
+        // Greenfield reads it at start-up and lets any client set a
+        // selection, focused or not, so the desktop is the one that asks.
         case "clipboard-read":
+          if (!guestFocused()) return send({ type: "clipboard-text", id: data.id, text: null });
           return void host
             .readClipboard()
             .catch(() => null)
             .then((text) => send({ type: "clipboard-text", id: data.id, text }));
         case "clipboard-write":
+          if (!guestFocused()) {
+            if (wlDebug) console.debug("[wayland] clipboard write from an unfocused guest refused");
+            return;
+          }
           return void host.writeClipboard(data.text).catch((error: unknown) => {
             console.warn("[wayland] clipboard write failed", error);
           });
@@ -371,9 +389,6 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     throw error;
   }
 
-  // surfaceKey (string "<clientId>:<surfaceId>") → SurfaceRecord
-  /** @type {Map<string, SurfaceRecord>} */
-  const surfaces: Map<string, SurfaceRecord> = new Map();
   // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
   // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
   // which is BEFORE the toplevel role triggers surfaceCreated — so when the title

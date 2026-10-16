@@ -21,7 +21,11 @@
 > come back as `onPipeData`/`onPipeClose`. The Greenfield worker's
 > `navigator.clipboard` is text-only and answered by the desktop's clipboard
 > (`readSystemClipboard`, falling back to the desktop's last copy where the
-> browser refuses), read when a Linux window is activated. Verified with
+> browser refuses), read when a Linux window is activated. Either way the
+> clipboard crosses only while a Linux window is the active desktop window
+> (Greenfield itself reads at start-up and accepts a selection from any
+> client), and the host writes only into guest pipes it knows are open (a
+> closed pipe's id is reused by the guest). Verified with
 > gnome-calculator: a desktop copy pastes into its entry, and Select All +
 > Copy there lands on the desktop clipboard. Only text crosses (no images).
 >

@@ -1,0 +1,19 @@
+blog/2026-10-16-promoting-gecko-past-a-page.md
+  s_9d9b90514e62b5::t_e636ccc91a0978 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8387c97cf3fc4156c0b9c0fb5b77650d7016ca0",
+  "prompts": {},
+  "sessions": {
+    "s_9d9b90514e62b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "028e451c-cded-469d-9c17-c16f56d0b363",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

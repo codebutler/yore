@@ -51,3 +51,33 @@ export const RICH_TEXT_PROFILE_LOOKS: Readonly<Record<RichTextProfile, RichTextP
     padding: { top: 4, right: 6, bottom: 4, left: 6 },
   },
 };
+
+/** The word processor's (Page's) blocks, as values both renderers read: the
+ *  DOM writes them as the editor's content CSS (dom/rich-text-recipes.ts),
+ *  Skia lays the document out with them (skia-rich-profile.ts). Margins are
+ *  in em of the block's own size, padding and rules in px. */
+export const RICH_TEXT_PAGE_BLOCKS = {
+  heading: {
+    sizes: { H1: 1.8, H2: 1.45, H3: 1.2 },
+    margin: { top: 0.5, bottom: 0.3 },
+    weight: 700,
+  },
+  quote: {
+    margin: { top: 0.5, bottom: 0.5 },
+    padding: { top: 4, right: 0, bottom: 4, left: 12 },
+    rule: 3,
+    ruleColor: { token: "accent", opacity: 0.4 },
+    foreground: { token: "foreground", opacity: 0.7 },
+  },
+  code: {
+    margin: { top: 0.5, bottom: 0.5 },
+    padding: { top: 8, right: 10, bottom: 8, left: 10 },
+    border: 1,
+    borderColor: { token: "accent", opacity: 0.3 },
+    background: { token: "accent", opacity: 0.06 },
+    size: 13,
+  },
+  link: { token: "accent", opacity: 1 },
+  /** A read-only document's wash over the window colour. */
+  readOnlyWash: { token: "accent", opacity: 0.04 },
+} as const;

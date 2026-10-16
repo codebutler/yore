@@ -6,6 +6,7 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
+import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   armsRichTextDrag,
   pastRichTextDragThreshold,
@@ -543,7 +544,7 @@ export class SkiaRichText {
       paint.setColor(this.services.color({ token: this.#editable ? "input" : "window" }));
       canvas.drawRect(kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
       if (!this.#editable) {
-        paint.setColor(this.services.color({ token: "accent", opacity: 0.04 }));
+        paint.setColor(this.services.color(RICH_TEXT_PAGE_BLOCKS.readOnlyWash));
         canvas.drawRect(kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
       }
     } finally {

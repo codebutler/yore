@@ -1,3 +1,4 @@
+import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   parseRichStyle,
   richSpecifiedValue,
@@ -39,8 +40,8 @@ export function resolveRichForeground(
         : parent;
   let defaults: ThemeColor = ua;
   if (tag === "FONT" && node.attributes.color) defaults = host.css(node.attributes.color);
-  if (tag === "A") defaults = { token: "accent", opacity: 1 };
-  if (tag === "BLOCKQUOTE") defaults = { token: "foreground", opacity: 0.7 };
+  if (tag === "A") defaults = RICH_TEXT_PAGE_BLOCKS.link;
+  if (tag === "BLOCKQUOTE") defaults = RICH_TEXT_PAGE_BLOCKS.quote.foreground;
   let declarations = parseRichStyle(node.attributes.style ?? "");
   if (declarations.some((value) => value.property.startsWith("--")))
     throw new Error("Rich foreground custom-property scope is unresolved");

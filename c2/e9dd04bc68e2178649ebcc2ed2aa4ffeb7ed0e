@@ -1,0 +1,21 @@
+apps/groove/store.ts
+  s_ac29daa494f9df::t_1b031e230f9ea3 1-3,8-10,24,35
+apps/groove/store.test.ts
+  s_ac29daa494f9df::t_1b031e230f9ea3 15,18-20,36,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2e9dd04bc68e2178649ebcc2ed2aa4ffeb7ed0e",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

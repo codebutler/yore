@@ -456,6 +456,25 @@ leaf gets the empty name `""` to keep the column. The old rule only
 applied when there was a name; the new helper treated `""` as an icon with
 no artwork and painted its fill. An empty name is no icon again.
 
+## Part eight: one table of loops
+
+Faux bold moved into the typography lowering, an inline text shadow like
+any other, and its attribute rule went.
+
+The looping animations were the other half: `marquee`, `pulse`,
+`attention` and `background-pulse` existed only as DOM keyframes, and Skia,
+which drew `spin`, drew none of them. They are now one table
+(`ANIMATION_FRAMES`, `animationSample`): Skia samples it at paint time, and
+the DOM's keyframes are generated from it.
+
+The first DOM version ran them as Web Animations, which reads cleaner and
+needs no stylesheet. It also showed three animations running in a desktop
+that, with CSS, ran none: attention dots in the tray that were hidden. A
+CSS animation does not run on an element that is not rendered; a Web
+Animation keeps running, and keeps the page's clock ticking for nothing.
+That is a cost no screenshot would show, so the DOM stayed on generated
+keyframes.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

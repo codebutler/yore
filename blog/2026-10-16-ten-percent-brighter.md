@@ -530,6 +530,29 @@ Last, the dialog host's adopted stylesheet went. The modal layer, its
 backdrop and a sheet's dim are written inline, and showing or hiding sets
 the opacity their transition runs to.
 
+## Part eleven: cursors without a stylesheet scan
+
+The cursor set lived in `cursors.css`: about thirty `--cursor-<name>`
+variables pointing at the pixelarticons pack, flipped for the dark theme.
+A `url()` inside a custom property resolves where the property is used,
+not in the sheet that declares it. So on a subpath deploy every cursor
+lost its prefix. The fix had been `cursor-paths.ts`, which searched
+`document.styleSheets` for the one whose `href` ended in `cursors.css`
+and adopted a second sheet with every URL made absolute. It polled for up
+to 120 animation frames in case the sheet had not loaded yet.
+
+The set is now a table, `cursor-set.js`: each name's file, hotspot and
+whether it has a dark variant. It is plain JavaScript, like the boot look,
+so `boot.js` can install it before any TypeScript loads. `cursor-sheet.js`
+generates the variables from the table, with URLs built from
+`import.meta.url`, so they are absolute from the start. `cursors.css` and
+the stylesheet scan are gone, along with the shell import of it that the
+DOM-import gate's ledger was carrying. A test checks every file the table
+names exists in both schemes.
+
+The native desktop still maps these names to SDL's system cursors. The
+table is now there for it to draw Yore's own set instead.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

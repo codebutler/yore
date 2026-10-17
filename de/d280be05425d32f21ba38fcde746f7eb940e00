@@ -1,0 +1,43 @@
+sdk/platform/renderer/dom/base-styles.test.ts
+  s_c66145142c0dc7::t_518eee115e937a 4,10-11
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_c66145142c0dc7::t_bcef0ba53cdc83 32-33
+sdk/platform/renderer/dom/compositor.ts
+  s_c66145142c0dc7::t_051be2d48b7d3b 1805-1806
+sdk/platform/renderer/dom/shell-styles.ts
+  s_c66145142c0dc7::t_4ac1182e322667 1-3,5-9,13-15,17,19-25
+sdk/platform/renderer/dom/app-styles.ts
+  s_c66145142c0dc7::t_4ac1182e322667 22-25
+  s_c66145142c0dc7::t_e419570efad748 12-17,34
+sdk/platform/renderer/dom-bootstrap.ts
+  s_c66145142c0dc7::t_4ac1182e322667 3,32
+sdk/platform/renderer/dom/base-styles.ts
+  s_c66145142c0dc7::t_e419570efad748 344-355
+  s_c66145142c0dc7::t_d3f514ceb1b989 339-343
+sdk/platform/renderer/dom/css-import.ts
+  s_c66145142c0dc7::t_069f8b98013b2b 1-4
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c66145142c0dc7::t_f7d9eb187fa876 271,619
+apps/settings-screensaver/view.ts
+  s_c66145142c0dc7::t_051be2d48b7d3b 1-2
+scripts/e2e/fixtures/dom-ui-environment.mjs
+  s_c66145142c0dc7::t_725d6b1fe1f638 4,24
+sdk/platform/renderer/dom/styles/boot-session.css
+  s_c66145142c0dc7::t_f359ecab44bcdb 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ded280be05425d32f21ba38fcde746f7eb940e00",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

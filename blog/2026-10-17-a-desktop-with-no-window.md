@@ -36,24 +36,24 @@ ReferenceError: indexedDB is not defined
 
 The chat store opened IndexedDB directly, and the native host has none. Every
 other service already persists through a host-bound `ServiceStorageHost`:
-IndexedDB in the browser, the profile's SQLite store on native. Chat became a
-third database on it, with one row per room or DM scope. The browser adapter
-moves existing version-1 `yore-chat` data across during the IndexedDB upgrade.
-That migration was checked in Chromium by seeding the old layout and reading it
-back through the new store.
+IndexedDB in the browser, the profile's SQLite store on native. So chat
+became a third database on it, with one row per room or DM scope, and a
+browser migration that was checked in Chromium. A review then pointed out
+that rewriting a whole row on every append needs a bound. That added a
+1,000-line cap, and the cap in turn needed a guard against far-future
+timestamps evicting real history.
+
+None of that shipped. By the time the PR came up to merge, #1829 had moved
+chat onto the same seam another way: one key per message, ordered so that a
+room is a prefix scan. That design needs no cap and no guard. The lesson cost
+an afternoon: a design that needs two follow-up fixes to be safe was probably
+the wrong design.
 
 With the crash gone, Buzz's avatars came up as two further native-only bugs
-stacked on each other. The native asset reader refused `data:` URLs, and
-identicons are `data:` SVGs. Once it read them, they were black squares,
-because Skia's SVG parser doesn't read CSS Color 4 `hsl(286 30% 94%)`. The
-identicons now write `#rrggbb`.
-
-A review of that change raised two good points. Rewriting a whole scope's row
-on every append is only safe if the row is bounded, and nothing had ever
-called `pruneMessages`. So each scope now keeps its newest 1,000 lines. That
-cap introduced its own problem: a peer's line stamped in the far future would
-sort last forever and push real history out. Room lines more than ten minutes
-ahead of this desktop's clock are now dropped.
+stacked on each other. The native asset reader refused `data:` URLs (main
+fixed that independently in #1833), and identicons are `data:` SVGs. Once it
+read them, they were black squares, because Skia's SVG parser doesn't read
+CSS Color 4 `hsl(286 30% 94%)`. The identicons now write `#rrggbb` (#1837).
 
 ## The window, minus the window
 

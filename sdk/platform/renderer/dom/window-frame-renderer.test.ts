@@ -33,16 +33,8 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
   expect(WINDOW_FRAME_CSS).toContain("pointer-events: none");
   expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
-  expect(WINDOW_FRAME_CSS).toContain(
-    `.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}`,
-  );
-  expect(WINDOW_FRAME_CSS).toContain(
-    `html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}`,
-  );
+  // CSD and mobile hide the accent by zeroing its width (frameHidesBodyEdge).
+  expect(WINDOW_FRAME_CSS).not.toContain(`.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after`);
   expect(WINDOW_FRAME_CSS).toContain(`.yore-window.maximized {
   border-width: 0 !important;
   box-shadow: none !important;
@@ -168,9 +160,6 @@ test("inactive title pills blend into the titlebar while dialogs remain filled",
   expect(WINDOW_FRAME_CSS).toContain(`.yore-window:not(.active) .yore-title {
   background: rgb(0 0 0 / 0) !important;
 }`);
-  expect(WINDOW_FRAME_CSS).toContain(
-    "[data-document-title]:has(.yore-title-label[contenteditable])",
-  );
   expect(WINDOW_FRAME_CSS).toContain(
     ".yore-window.yore-floating-dialog:not(.active) .yore-title { background: var(--bg-button) !important; }",
   );

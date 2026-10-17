@@ -1802,7 +1802,8 @@ export function installDesktopHost(): HostCanvas | null {
     requestHostPaint(host);
   };
   host.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;display:block;margin:0;padding:0;border:0;z-index:0";
+    // layoutsubtree children are hit-tested; the canvas bitmap is what paints.
+    "position:fixed;inset:0;width:100vw;height:100vh;display:block;margin:0;padding:0;border:0;z-index:0;pointer-events:auto";
   document.documentElement.dataset.htmlCanvasHosts = "1";
   syncSize();
   window.addEventListener("resize", syncSize);

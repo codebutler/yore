@@ -6,7 +6,6 @@
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-document.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/windows/internal/semantic-window.ts -> sdk/platform/renderer/dom/window.ts  // D1, D3: window policy and mounts off the DOM WindowHandle (#1501)",
-  "shell/bootstrap-ui.ts -> sdk/platform/renderer/dom/dom-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/file-manager/quick-look.ts -> sdk/platform/renderer/dom/base-styles.ts  // scrollbar CSS for its WebView document; WebView should supply it",
   "shell/main.ts -> sdk/platform/renderer/dom/base-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/main.ts -> sdk/platform/renderer/dom/cursor-paths.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",

@@ -133,6 +133,8 @@ import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
+import { SkiaMediaPlayers } from "./skia-media.ts";
+import type { AudioMedia } from "../media-contract.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
@@ -202,6 +204,8 @@ export interface SkiaTarget {
   /** Host-owned worker drawing surfaces and frame import. */
   readonly workerSurfaces?: SkiaWorkerSurfaces;
   readonly pointerLockHost?: SkiaPointerLockHost;
+  /** The host's audio transport for AudioPlayers (`createAudioMedia`). */
+  readonly audioMedia?: () => AudioMedia;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -415,6 +419,17 @@ export class SkiaTree {
         this.events({ type: "pdf-page-highlight", id, placement });
     },
   });
+  /** Audio players' transports (an AudioPlayer draws nothing). */
+  readonly media = new SkiaMediaPlayers(
+    () => {
+      const create = this.target.audioMedia;
+      if (!create) throw new Error("This Skia host has no audio media (SkiaTarget.audioMedia)");
+      return create();
+    },
+    (event) => {
+      if (!this.stopped && this.scene.has(event.id)) this.events(event);
+    },
+  );
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
   readonly reportedImageErrors = new Set<SkiaImageSource>();
   readonly progressStarts = new Map<WidgetId, number>();
@@ -875,8 +890,13 @@ export class SkiaTree {
   syncImages(): void {
     const live = new Set<WidgetId>();
     const pdfPages = new Set<WidgetId>();
+    const media = new Set<WidgetId>();
     this.scene.walk((node) => {
       if (node.kind === "pdf-page") pdfPages.add(node.id);
+      if (node.kind === "media-player") {
+        media.add(node.id);
+        this.media.sync(node.id, node.state.content);
+      }
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
@@ -916,6 +936,7 @@ export class SkiaTree {
         });
     });
     for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
+    for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
       this.imageSources.delete(id);
@@ -2692,6 +2713,10 @@ export class SkiaWidgetRenderer
         tree.flush();
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };
+      }
+      case "media-player": {
+        tree.media.command(command.id, command.action);
+        return { type: "none" };
       }
       case "terminal-surface": {
         const terminal = tree.terminal(command.id);
@@ -6749,6 +6774,7 @@ export class SkiaWidgetRenderer
     tree.richTexts.clear();
     tree.richDrag = null;
     tree.pdfPages.dispose();
+    tree.media.dispose();
     tree.images.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();

@@ -26,8 +26,9 @@ import {
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed } from "../../sdk/std/signal.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { saveMediaSource } from "../../sdk/system/media-save.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
@@ -263,71 +264,69 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .child(previewName)
     .child(closeBtn);
 
-  const img = new Image();
-  img.bindVisible(computed(() => store.preview.get().kind === "image"));
-  img.bindSource(
+  // Each kind of preview is built when it is first shown and dropped when
+  // another kind takes over, so the window holds no player, PDF view or
+  // image it is not showing. (A renderer without a video or web surface —
+  // the native desktop today — then refuses only that preview, not Archiver.)
+  const previewKind = computed(() => store.preview.get().kind);
+  const urlFor = (kind: string) =>
     computed(() => {
       const p = store.preview.get();
-      return p.kind === "image" ? p.url : null;
-    }),
-  );
-
-  const audio = new AudioPlayer();
-  audio.bindVisible(computed(() => store.preview.get().kind === "audio"));
-  audio.bindSource(
-    computed(() => {
-      const p = store.preview.get();
-      return p.kind === "audio" ? p.url : null;
-    }),
-  );
-
-  const video = new VideoPlayer();
-  video.bindVisible(computed(() => store.preview.get().kind === "video"));
-  video.bindSource(
-    computed(() => {
-      const p = store.preview.get();
-      return p.kind === "video" ? p.url : null;
-    }),
-  );
-
-  const audioControls = new MediaControls(audio)
-    .onDownload(() => saveMediaSource(audio, store.preview.get().name || "audio"))
-    .bindVisible(computed(() => store.preview.get().kind === "audio"));
-  const videoControls = new MediaControls(video)
-    .onDownload(() => saveMediaSource(video, store.preview.get().name || "video"))
-    .bindVisible(computed(() => store.preview.get().kind === "video"));
-  audio.h(0);
-  video.minH(120);
-
-  const frame = new WebView().fill().noBorder();
-  frame.bindVisible(computed(() => store.preview.get().kind === "pdf"));
-  frame.bindSource(
-    computed(() => {
-      const p = store.preview.get();
-      return p.kind === "pdf" ? p.url : null;
-    }),
-  );
-
-  const textPre = new Text()
-    .style("codeBlock")
-    .w(percent(100))
-    .preWrap()
-    .wordBreak("break-word")
-    .size(15)
-    .foreground(fg(0.92));
-  textPre.bindVisible(computed(() => store.preview.get().kind === "text"));
-  textPre.bindText(computed(() => store.preview.get().text));
-
-  const unsupported = new Box().flexCol().items("center").foreground(fg(0.6)).align("center");
-  unsupported.child(new Text().text("No preview for this file type.")).child(
-    new Text()
-      .size(12)
-      .opacity(0.8)
-      .bindText(
-        computed(() => `${formatSize(store.preview.get().size)} — use Extract to save it.`),
-      ),
-  );
-  unsupported.bindVisible(computed(() => store.preview.get().kind === "unsupported"));
+      return p.kind === kind ? p.url : null;
+    });
+  function buildPreview(kind: string): Widget {
+    if (kind === "image") return new Image().bindSource(urlFor("image"));
+    if (kind === "audio") {
+      const audio = new AudioPlayer().h(0).bindSource(urlFor("audio"));
+      return new Box()
+        .flexCol()
+        .w(percent(100))
+        .child(audio)
+        .child(
+          new MediaControls(audio).onDownload(() =>
+            saveMediaSource(audio, store.preview.get().name || "audio"),
+          ),
+        );
+    }
+    if (kind === "video") {
+      const video = new VideoPlayer().minH(120).bindSource(urlFor("video"));
+      return new Box()
+        .flexCol()
+        .w(percent(100))
+        .child(video)
+        .child(
+          new MediaControls(video).onDownload(() =>
+            saveMediaSource(video, store.preview.get().name || "video"),
+          ),
+        );
+    }
+    if (kind === "pdf") return new WebView().fill().noBorder().bindSource(urlFor("pdf"));
+    if (kind === "text")
+      return new Text()
+        .style("codeBlock")
+        .w(percent(100))
+        .preWrap()
+        .wordBreak("break-word")
+        .size(15)
+        .foreground(fg(0.92))
+        .bindText(computed(() => store.preview.get().text));
+    if (kind === "unsupported")
+      return new Box()
+        .flexCol()
+        .items("center")
+        .foreground(fg(0.6))
+        .align("center")
+        .child(new Text().text("No preview for this file type."))
+        .child(
+          new Text()
+            .size(12)
+            .opacity(0.8)
+            .bindText(
+              computed(() => `${formatSize(store.preview.get().size)} — use Extract to save it.`),
+            ),
+        );
+    return new Box();
+  }
 
   const previewBody = new Box()
     .grow()
@@ -337,14 +336,12 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .items("center")
     .justify("center")
     .p(10)
-    .child(img)
-    .child(audio)
-    .child(audioControls)
-    .child(video)
-    .child(videoControls)
-    .child(frame)
-    .child(textPre)
-    .child(unsupported);
+    .child(
+      bindWidget(() => buildPreview(previewKind.get()))
+        .flexCol()
+        .items("center")
+        .w(percent(100)),
+    );
 
   const preview = new Box()
     .absolute()

@@ -1,6 +1,6 @@
-# Vendored @mlc-ai/web-llm, @browser-ai/web-llm, ai, zod — provenance
+# Vendored @mlc-ai/web-llm, @browser-ai/web-llm — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-24T13:57:51.009Z.
+Vendored by `vendor/build.sh` on 2026-10-17T17:19:26.841Z.
 
 **Do not hand-edit `web-llm.mjs` — re-run `vendor/build.sh`.**
 
@@ -8,8 +8,6 @@ Vendored by `vendor/build.sh` on 2026-05-24T13:57:51.009Z.
 |---|---|
 | `@mlc-ai/web-llm` | 0.2.83 |
 | `@browser-ai/web-llm` | 2.1.7 |
-| `ai` | 6.0.0 |
-| `zod` | 4.0.5 |
 
 Layout:
 - `entry.mjs`  — re-export surface (the API our app code uses).

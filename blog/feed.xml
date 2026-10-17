@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-16T21:08:58Z</updated>
+  <updated>2026-10-17T18:20:00Z</updated>
+  <entry>
+    <title>Moving House Without Losing the Mail</title>
+    <id>2026-10-17-moving-house-without-losing-the-mail</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-17-moving-house-without-losing-the-mail.md"/>
+    <published>2026-10-17T18:20:00Z</published>
+    <updated>2026-10-17T18:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="storage"/>
+    <category term="indexeddb"/>
+    <category term="sqlite"/>
+    <category term="migration"/>
+    <summary>Four programs kept their data in IndexedDB, which the native desktop doesn&#39;t have. Giving them storage that works on both hosts was the easy half. The other half was moving every browser user&#39;s existing data into it, once, without trusting that the move would finish.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1839" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6" title="Session"/>
+    <content type="text/markdown" src="2026-10-17-moving-house-without-losing-the-mail.md"/>
+  </entry>
   <entry>
     <title>Ten Percent Brighter and Half a Pixel Off</title>
     <id>2026-10-16-ten-percent-brighter</id>

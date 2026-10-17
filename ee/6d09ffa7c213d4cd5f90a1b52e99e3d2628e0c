@@ -1,0 +1,39 @@
+sdk/platform/vendors/wayland/window-body-size.ts
+  s_555f6714a3b8d7::t_c8d02faecfc9c5 67-69
+  s_555f6714a3b8d7::t_6c83b661822f08 81-85,90,95
+  s_555f6714a3b8d7::t_c647496bb1489d 65-66,70-80,86-89,91-94,96-101
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_555f6714a3b8d7::t_df983c0b02205a 145-148,152-155,261
+blog/2026-10-17-the-window-that-never-told-xchat.md
+  s_555f6714a3b8d7::t_d0f127bb54e152 74-76
+  s_555f6714a3b8d7::t_51c45796e5c55c 1-73,77-89,91-107
+  s_555f6714a3b8d7::t_144f09af371fac 90
+sdk/platform/vendors/wayland/compositor.ts
+  s_555f6714a3b8d7::t_6ed7b9200a0353 737,740,743-745
+  s_555f6714a3b8d7::t_766d5c2b66a711 753-759
+  s_555f6714a3b8d7::t_6c83b661822f08 188-189,727-735,738-739,747-752,760-766
+  s_555f6714a3b8d7::t_5c63222a2f8e7a 66-68
+  s_555f6714a3b8d7::t_ec2ad64135f9c4 736,741-742
+  s_555f6714a3b8d7::t_145cf00e954500 43
+sdk/platform/vendors/wayland/window-body-size.test.ts
+  s_555f6714a3b8d7::t_c647496bb1489d 2-7,175-177,179-206,208,210-215,219-220
+  s_555f6714a3b8d7::t_c8d02faecfc9c5 216-218
+  s_555f6714a3b8d7::t_6c83b661822f08 178,207,209
+  s_555f6714a3b8d7::t_c1ba33c3aceb56 221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee6d09ffa7c213d4cd5f90a1b52e99e3d2628e0c",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

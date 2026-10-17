@@ -1,0 +1,40 @@
+shell/file-manager/external-drop.test.ts
+  s_ac29daa494f9df::t_c05c1efeabf412 15,58-64
+sdk/platform/renderer/skia-renderer.ts
+  s_ac29daa494f9df::t_18037957d9b080 274-275,4434,4459,4464-4465,4473-4479
+  s_ac29daa494f9df::t_03fe08f8e7cfac 4480
+sdk/platform/renderer/file-transfer-contract.ts
+  s_ac29daa494f9df::t_18037957d9b080 26-31,36-38
+sdk/platform/renderer/types.ts
+  s_ac29daa494f9df::t_18037957d9b080 122,1705-1709,2121-2122
+sdk/platform/renderer/desktop-icon-contract.ts
+  s_ac29daa494f9df::t_8c1901d9a17ce4 28-30
+  s_ac29daa494f9df::t_a51b1f5b9cec34 2
+sdk/gui/widget-kernel.ts
+  s_ac29daa494f9df::t_18037957d9b080 107,465-470,572,2017-2022,2027-2028,2031-2036
+  s_ac29daa494f9df::t_f32202b7aa2d1a 2037
+sdk/system/files/internal/file-transfer.ts
+  s_ac29daa494f9df::t_ce552eeb1aa90d 7-17,85-86,111,119,139,145,175
+sdk/gui/toolkit.ts
+  s_ac29daa494f9df::t_714ae52cf9b913 221
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_ac29daa494f9df::t_19c6a26231751e 707-742
+docs/native-file-drag.md
+  s_ac29daa494f9df::t_4a50a600d75d42 126-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b467c1cfc431d13c42dee0629c2761726dc8d191",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

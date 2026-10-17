@@ -131,7 +131,8 @@ test("hostModal blocks the page, reports a backdrop press, and gives everything 
     // Focus is the shared policy's to restore, not the backdrop's.
     expect(prior.focusCount).toBe(0);
     expect(cancelledFrames).toEqual([1]);
-    expect(host.classList.contains("closing")).toBe(true);
+    // The backdrop fades out inline before the host is removed.
+    expect(host.children[0]!.style.opacity).toBe("0");
     host.dispatchEvent(new Event("mousedown"));
     expect(dismissals).toBe(1);
     closeTimers[0]!();

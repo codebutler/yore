@@ -3471,8 +3471,11 @@ export class SkiaWidgetRenderer
     const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
     const current = tree.hoverLink;
     if (current?.id === next?.id && current?.link === next?.link) return;
-    // The painter reads it on the host's next draw after this pointer sample.
+    // The painter reads it on the host's next draw. A move from one link
+    // straight onto another in the same text changes neither the hover path
+    // nor the cursor, so nothing else asks for that draw.
     tree.hoverLink = next;
+    tree.target.invalidate?.();
   }
 
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {

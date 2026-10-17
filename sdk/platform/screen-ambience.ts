@@ -3,6 +3,19 @@
 // a host that binds nothing does not have it, and says so through
 // `screenAmbienceAvailable()` rather than reaching for the document.
 
+/** The overlay's look, in the accent: scanlines one pixel in every
+ *  `scanlinePeriod` (a CRT's), a glow toward the edges past `glowFrom`
+ *  percent, and a band `sweepHeight` px tall rolling down every `sweepMs`. */
+export const SCREEN_AMBIENCE_LOOK = {
+  scanlineOpacity: 0.05,
+  scanlinePeriod: 2,
+  glowFrom: 55,
+  glowOpacity: 0.1,
+  sweepHeight: 120,
+  sweepOpacity: 0.06,
+  sweepMs: 8000,
+} as const;
+
 export interface ScreenAmbience {
   readonly scanlines: boolean;
   readonly sweep: boolean;

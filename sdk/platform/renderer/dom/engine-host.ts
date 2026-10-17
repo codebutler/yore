@@ -492,22 +492,6 @@ export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
   });
 }
 
-/** Inject a `<style id="…">` into `document.head` containing `css`, once per
- *  id (idempotent — a page-lifetime resource). For CSS a program needs
- *  available document-WIDE rather than scoped to any one app's shadow root —
- *  WASM-4's `<wasm4-app>` mounts its OWN nested shadow root the program
- *  doesn't own, so a per-app `native stylesheet adoption`/`adoptWhenRooted` can't reach into
- *  it; an injected `@font-face` is a document-wide resource anyway (fonts
- *  aren't shadow-scoped), so a real document-level `<style>` is correct here,
- *  not a workaround. */
-export function adoptDocumentCss(id: string, css: string): void {
-  if (document.getElementById(id)) return;
-  const style = document.createElement("style");
-  style.id = id;
-  style.textContent = css;
-  document.head.appendChild(style);
-}
-
 /** Serve `bytes` for the next `fetch(url)` whose url ends with `urlSuffix`,
  *  by monkey-patching `globalThis.fetch` — the boot-fetch interception a
  *  glue-managed custom element that fetches its own cart/rom itself on

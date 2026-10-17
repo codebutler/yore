@@ -1,6 +1,9 @@
 /** Shared dim strength; each renderer realizes the same foreground/black overlay. */
 export const MODAL_BACKDROP_OPACITY = 0.35;
 export const SHEET_DIM_OPACITY = 0.18;
+/** How long each fades in and out where a host animates it (the DOM's). */
+export const MODAL_BACKDROP_FADE_MS = 120;
+export const SHEET_DIM_FADE_MS = 140;
 
 /** Shared modal geometry. Hosts supply measured size and the desktop work area. */
 export function modalFrameLayout(

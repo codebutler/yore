@@ -1,6 +1,7 @@
 // Renderer-neutral contract for the retained source-code editor capability.
 // Documents, languages, selections, and editing operations cross this seam;
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
+import type { ThemeColor } from "./types.ts";
 
 export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | "typescript" | null;
 export type CodeEditorCollaborationId = string & {
@@ -317,6 +318,15 @@ export interface CodeEditorTestMark {
   /** The test's last result: not run, passed, failed, skipped, or a new snapshot. */
   readonly status: "none" | "pass" | "fail" | "skip" | "new";
 }
+
+/** A run mark's ▶ is tinted by the test's last result, in both renderers. */
+export const CODE_EDITOR_TEST_MARK_COLORS = {
+  none: { token: "foreground", opacity: 0.5 },
+  pass: { token: "success", opacity: 1 },
+  fail: { token: "danger", opacity: 1 },
+  skip: { token: "foreground", opacity: 0.35 },
+  new: { token: "accent", opacity: 1 },
+} as const satisfies Record<CodeEditorTestMark["status"], ThemeColor>;
 
 /** A foldable region: `from` is the line that stays visible (a member's
  *  header), `to` its last line, both 1-BASED. A last line that ends in a

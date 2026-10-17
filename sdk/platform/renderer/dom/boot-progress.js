@@ -1,40 +1,124 @@
 // Plain JavaScript: the same readout runs before and after TypeScript loads.
-const SEGMENTS = 24;
-const readouts = new WeakMap();
+// Its look is BOOT_LOOK (boot-look.js), written inline: no stylesheet has to
+// load before the page can show it.
+import { BOOT_LOOK, litSegments } from "../boot-look.js";
 
-function div(className, text = "") {
+const readouts = new WeakMap();
+const accent = (opacity) => `rgb(var(--c-accent) / ${opacity})`;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function div(style, text = "") {
   const element = document.createElement("div");
-  element.className = className;
+  Object.assign(element.style, style);
   element.textContent = text;
   return element;
 }
 
+/** The curtain's own box: the window colour under the wash and scanlines. */
+export function bootCurtainStyle() {
+  const { wash, scanlines } = BOOT_LOOK;
+  const line = accent(scanlines.accentOpacity);
+  const half = scanlines.periodPx / 2;
+  return {
+    position: "fixed",
+    inset: "0",
+    zIndex: "var(--z-curtain)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    transition: reducedMotion() ? "none" : `opacity ${BOOT_LOOK.fadeMs}ms ease-out`,
+    backgroundColor: "var(--bg-window)",
+    backgroundImage:
+      `repeating-linear-gradient(0deg, transparent 0px, transparent ${half}px, ${line} ${half}px, ${line} ${scanlines.periodPx}px), ` +
+      `linear-gradient(${wash.angleDegrees}deg, ${accent(wash.accentOpacity)}, var(--bg-window))`,
+  };
+}
+
+function ticks(side) {
+  const t = BOOT_LOOK.ticks;
+  return div({
+    position: "absolute",
+    top: t.verticalInset,
+    bottom: t.verticalInset,
+    [side]: `${t.inset}px`,
+    width: `${t.width}px`,
+    background: `repeating-linear-gradient(180deg, ${accent(t.accentOpacity)} 0 1px, transparent 1px ${t.periodPx}px)`,
+  });
+}
+
 function createReadout(host) {
-  const root = div("boot-readout");
-  const bar = div("boot-readout-bar");
+  const { title, bar: b, label: l } = BOOT_LOOK;
+  const root = div({
+    position: "absolute",
+    inset: "0",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: `${BOOT_LOOK.readoutGap}px`,
+    pointerEvents: "none",
+    color: accent(1),
+    fontFamily: "'VT323', monospace",
+  });
+  const bar = div({ display: "flex", gap: `${b.gap}px` });
   bar.setAttribute("role", "progressbar");
   bar.setAttribute("aria-label", "Boot progress");
   bar.setAttribute("aria-valuemin", "0");
   bar.setAttribute("aria-valuemax", "100");
-  const segments = Array.from({ length: SEGMENTS }, (_, index) => {
+  const segments = Array.from({ length: b.segments }, () => {
     const segment = document.createElement("span");
-    segment.style.setProperty("--segment", String(index));
+    Object.assign(segment.style, {
+      width: `${b.width}px`,
+      height: `${b.height}px`,
+      border: `1px solid ${accent(b.borderOpacity)}`,
+      boxSizing: "border-box",
+    });
     bar.append(segment);
     return segment;
   });
-  const label = div("boot-readout-label");
+  const label = div({
+    letterSpacing: `${l.letterSpacing}em`,
+    fontSize: `${l.size}px`,
+    minHeight: "1em",
+    opacity: String(l.opacity),
+    textAlign: "center",
+    maxWidth: l.maxWidth,
+  });
   label.setAttribute("role", "status");
   root.append(
-    div("boot-readout-ticks left"),
-    div("boot-readout-ticks right"),
-    div("boot-readout-title", "YoreOS"),
+    ticks("left"),
+    ticks("right"),
+    div({ letterSpacing: `${title.letterSpacing}em`, fontSize: `${title.size}px` }, title.text),
     bar,
     label,
   );
   host.append(root);
-  const readout = { root, bar, segments, label };
+  const readout = { root, bar, segments, label, animations: [] };
   readouts.set(host, readout);
   return readout;
+}
+
+function runIndeterminate(readout, on) {
+  for (const animation of readout.animations) animation.cancel();
+  readout.animations = [];
+  if (!on) return;
+  const { onOpacity, indeterminate: i } = BOOT_LOOK.bar;
+  if (reducedMotion()) {
+    for (const segment of readout.segments) segment.style.background = accent(i.stillOpacity);
+    return;
+  }
+  const off = { background: "transparent" };
+  readout.animations = readout.segments.map((segment, index) =>
+    segment.animate(
+      [
+        { ...off, offset: 0 },
+        { background: accent(onOpacity), offset: i.peakAt },
+        { ...off, offset: i.offAt },
+        { ...off, offset: 1 },
+      ],
+      { duration: i.periodMs, delay: index * i.staggerMs, iterations: Infinity },
+    ),
+  );
 }
 
 /** @param {HTMLElement} host
@@ -42,19 +126,29 @@ function createReadout(host) {
 export function updateBootReadout(host, progress) {
   const readout = readouts.get(host) ?? createReadout(host);
   const indeterminate = progress.fraction === undefined;
-  const fraction = Math.max(0, Math.min(1, progress.fraction ?? 0));
-  readout.bar.classList.toggle("indeterminate", indeterminate);
+  if (indeterminate !== readout.indeterminate) {
+    readout.indeterminate = indeterminate;
+    runIndeterminate(readout, indeterminate);
+  }
+  const lit = indeterminate ? 0 : litSegments(progress.fraction);
   if (indeterminate) readout.bar.removeAttribute("aria-valuenow");
-  else readout.bar.setAttribute("aria-valuenow", String(Math.round(fraction * 100)));
-  readout.segments.forEach((segment, index) =>
-    segment.classList.toggle("on", !indeterminate && index < Math.round(fraction * SEGMENTS)),
-  );
+  else
+    readout.bar.setAttribute(
+      "aria-valuenow",
+      String(Math.round(Math.max(0, Math.min(1, progress.fraction)) * 100)),
+    );
+  if (!indeterminate)
+    readout.segments.forEach((segment, index) => {
+      segment.style.background = index < lit ? accent(BOOT_LOOK.bar.onOpacity) : "";
+    });
   readout.label.textContent = progress.label;
 }
 
 /** @param {HTMLElement} host */
 export function clearBootReadout(host) {
-  readouts.get(host)?.root.remove();
+  const readout = readouts.get(host);
+  if (readout) runIndeterminate(readout, false);
+  readout?.root.remove();
   readouts.delete(host);
 }
 
@@ -66,7 +160,8 @@ export async function showEarlyBootProgress(label) {
   }
   let host = document.getElementById("yore-boot");
   if (!host) {
-    host = div("boot-curtain visible");
+    host = div(bootCurtainStyle());
+    host.className = "boot-curtain";
     host.id = "yore-boot";
     document.body.append(host);
   }

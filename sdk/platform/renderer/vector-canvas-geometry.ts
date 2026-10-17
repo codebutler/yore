@@ -239,3 +239,11 @@ export function vectorShapeBounds(
   }
   return null;
 }
+
+/** The checkerboard behind a `checker` scene, in both renderers: squares of
+ *  `square` px, `light` at the origin, alternating with `dark`. */
+export const VECTOR_CANVAS_CHECKER = {
+  square: 8,
+  light: [255, 255, 255],
+  dark: [221, 221, 221],
+} as const;

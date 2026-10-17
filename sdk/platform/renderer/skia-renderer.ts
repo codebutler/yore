@@ -1,4 +1,6 @@
+import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
+import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
@@ -192,6 +194,7 @@ export interface SkiaTarget {
     | "frameActive"
     | "frameCollapsed"
     | "frameUnsaved"
+    | "frameMaximized"
   >;
   readonly assets?: UiEnvironmentServices["assets"];
   readonly invalidate?: () => void;
@@ -817,6 +820,10 @@ export class SkiaTree {
       },
     );
     this.painter.clientDecorated = () => this.clientDecorated;
+    this.painter.paperScrollbar = () => {
+      const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
+      return paper ? { thumb: paper.thumb, active: this.active } : null;
+    };
     this.painter.scrollMetrics = (id) => ({
       ...this.scrollMetrics(id),
       scrollLeft: this.scrollOffsets.get(id)?.left ?? 0,
@@ -1136,6 +1143,7 @@ export class SkiaTree {
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
+      frameMaximized: this.frameProjectionState?.maximized ?? false,
       measureText: (value, style, width, styled, wrap) =>
         this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
@@ -3465,8 +3473,11 @@ export class SkiaWidgetRenderer
     const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
     const current = tree.hoverLink;
     if (current?.id === next?.id && current?.link === next?.link) return;
-    // The painter reads it on the host's next draw after this pointer sample.
+    // The painter reads it on the host's next draw. A move from one link
+    // straight onto another in the same text changes neither the hover path
+    // nor the cursor, so nothing else asks for that draw.
     tree.hoverLink = next;
+    tree.target.invalidate?.();
   }
 
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
@@ -3521,15 +3532,7 @@ export class SkiaWidgetRenderer
     return (
       path.find((id) => {
         const node = tree.scene.get(id);
-        return (
-          node.kind === "button" ||
-          node.kind === "checkbox" ||
-          node.kind === "radio" ||
-          node.kind === "slider" ||
-          node.kind in frameIntents ||
-          node.state.interactions.press ||
-          node.state.interactions.pointer
-        );
+        return isPressTarget(node.kind, node.state.interactions);
       }) ?? null
     );
   }
@@ -3906,7 +3909,11 @@ export class SkiaWidgetRenderer
       const scope = path
         .slice(path.indexOf(id))
         .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-      const size = item.paint.scrollbar === "thin" || scope ? 10 : 16;
+      const size = tree.painter.paperScrollbar()
+        ? SCROLLBAR_DEFAULTS.paper.size
+        : item.paint.scrollbar === "thin" || scope
+          ? SCROLLBAR_DEFAULTS.thinSize
+          : SCROLLBAR_DEFAULTS.size;
       const metrics = tree.scrollMetrics(id);
       const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
       const geometry = skiaScrollbarGeometry(

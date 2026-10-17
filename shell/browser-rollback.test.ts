@@ -182,7 +182,6 @@ module("shell/boot.ts", { startDesktop: async () => {
   if (stage === "desktop" || stage === "cleanup") throw original;
   return { dispose: async () => { calls.push("shell-dispose"); } };
 } });
-module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
 module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
 module("shell/ui-sounds/index.ts", { armUiSounds: () => () => {} });
 module("sdk/system/urls.ts", { dispatchUrl: async () => {} });

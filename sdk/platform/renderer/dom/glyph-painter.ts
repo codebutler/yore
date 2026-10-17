@@ -1,46 +1,156 @@
-// Native glyph realization for the renderer-owned Glyph widget.
+// Native glyph realization for the renderer-owned Glyph widget. The layers
+// and the corner badge are placed with the geometry the Skia painter uses
+// (glyph-layout.ts), as inline styles, so the two renderers cannot place a
+// glyph differently.
 
 import { cachedDataUrlFromPixels } from "../../canvas.ts";
-import type { GlyphSpec } from "../types.ts";
+import {
+  GLYPH_BADGE_CHROME,
+  GLYPH_DEFAULTS,
+  GLYPH_SYNC_PERIOD_MS,
+  glyphBadge,
+  glyphIconLayers,
+  glyphMetrics,
+} from "../glyph-layout.ts";
+import type { GlyphState, Rect } from "../types.ts";
+import { cssColor as color } from "./css-color.ts";
+import { spinKeyframes } from "./paint-css.ts";
+import { paintIconMask } from "./icon-mask.ts";
 
-export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | undefined): void {
-  if (!glyph) return;
-  if (typeof glyph === "string") {
-    const icon = document.createElement("span");
-    icon.className = `px-icon ${glyph}`;
-    container.appendChild(icon);
-    return;
+// glyph-layout's geometry is laid out on a nominal box; Skia runs it on the
+// glyph's laid-out box. A layer keeps the edge or centre it hangs from (an
+// anchor, 0 = left/top, 1 = right/bottom) so it lands where Skia puts it
+// whatever size the box is laid out at.
+function place(element: HTMLElement, rect: Rect, box: number, x: number, y: number): void {
+  const at = (anchor: number, offset: number) =>
+    `calc(${anchor * 100}% + ${offset - anchor * box}px)`;
+  Object.assign(element.style, {
+    position: "absolute",
+    left: at(x, rect.left),
+    top: at(y, rect.top),
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  });
+}
+
+const LAYER_ANCHOR = {
+  base: [0.5, 0.5],
+  inside: [0.5, GLYPH_DEFAULTS.insideTop],
+  overlay: [1, 1],
+} as const;
+
+// The inline values glyphBoxStyle last wrote, per element. An authored
+// layout value (the widget's own width, position…) is never overwritten, as
+// scene-layout lets the widget's layout win over the glyph's box.
+const owned = new WeakMap<CSSStyleDeclaration, Map<string, string>>();
+
+/** The glyph box itself: its size, and the accent its base layer takes. */
+export function glyphBoxStyle(style: CSSStyleDeclaration, glyph: GlyphState | undefined): void {
+  let mine = owned.get(style);
+  if (!mine) owned.set(style, (mine = new Map()));
+  const box = glyph ? `${glyph.metrics.box}px` : "";
+  const values: [string, string][] = [
+    ["position", glyph ? "relative" : ""],
+    ["width", box],
+    ["height", box],
+    ["flex-grow", glyph ? "0" : ""],
+    ["flex-shrink", glyph ? "0" : ""],
+    [
+      "color",
+      !glyph
+        ? ""
+        : glyph.inheritForeground
+          ? "inherit"
+          : color({ token: "accent", opacity: glyphMetrics(glyph).accent }),
+    ],
+  ];
+  for (const [property, value] of values) {
+    const current = style.getPropertyValue(property);
+    if (current !== "" && current !== mine.get(property)) continue;
+    if (value) style.setProperty(property, value);
+    else style.removeProperty(property);
+    mine.set(property, style.getPropertyValue(property));
   }
+}
+
+export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
+  const spec = glyph.spec;
+  if (!spec) return;
+  const bounds: Rect = {
+    left: 0,
+    top: 0,
+    right: glyph.metrics.box,
+    bottom: glyph.metrics.box,
+    width: glyph.metrics.box,
+    height: glyph.metrics.box,
+  };
   const image =
-    glyph.img ||
-    glyph.avatarImg ||
-    glyph.fileImg ||
-    (glyph.pixels ? cachedDataUrlFromPixels(glyph.pixels) : "");
-  if (image) {
+    typeof spec === "string"
+      ? ""
+      : spec.img ||
+        spec.avatarImg ||
+        spec.fileImg ||
+        (spec.pixels ? cachedDataUrlFromPixels(spec.pixels) : "");
+  if (image && typeof spec !== "string") {
     const element = document.createElement("img");
-    element.className = glyph.img
-      ? "yore-blueprint-img"
-      : glyph.avatarImg || glyph.pixels
-        ? "yore-avatar-img"
-        : "yore-file-icon-img";
+    // The blueprint tint is a filter per colour scheme (base-styles.ts).
+    if (spec.img) element.className = "yore-blueprint-img";
+    Object.assign(element.style, {
+      position: "absolute",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+    });
+    element.style.objectFit = "contain";
+    element.style.imageRendering = "pixelated";
     element.src = image;
     element.alt = "";
     container.appendChild(element);
-    return;
   }
-  if (glyph.base) {
-    const base = document.createElement("span");
-    base.className = `px-icon ${glyph.base}`;
-    container.appendChild(base);
+  for (const layer of glyphIconLayers(glyph, bounds)) {
+    const icon = document.createElement("span");
+    // The role class is a marker for probes; nothing styles it.
+    const role = layer.role === "base" ? "" : ` yore-glyph-${layer.role}`;
+    icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
+    const [x, y] = LAYER_ANCHOR[layer.role];
+    place(icon, layer.rect, glyph.metrics.box, x, y);
+    paintIconMask(icon, layer.icon.replace(/^px-/, ""), { display: false, align: false });
+    if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
+    if (layer.role === "overlay") {
+      // A halo in the window colour keeps the overlay legible on the base.
+      const halo = color({ token: "window" });
+      const h = GLYPH_DEFAULTS.overlayHalo;
+      icon.style.filter = [
+        [h, 0],
+        [-h, 0],
+        [0, h],
+        [0, -h],
+      ]
+        .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
+        .join(" ");
+    }
+    container.appendChild(icon);
   }
-  if (glyph.inside) {
-    const inside = document.createElement("span");
-    inside.className = `yore-glyph-inside px-icon ${glyph.inside}`;
-    container.appendChild(inside);
-  }
-  if (glyph.overlay) {
-    const overlay = document.createElement("span");
-    overlay.className = `yore-glyph-overlay px-icon ${glyph.overlay}`;
-    container.appendChild(overlay);
+  const badge = glyphBadge(glyph, bounds);
+  if (badge) {
+    const { background, border, symbol } = GLYPH_BADGE_CHROME;
+    const box = document.createElement("span");
+    place(box, badge.box, glyph.metrics.box, 0, 1);
+    Object.assign(box.style, {
+      boxSizing: "border-box",
+      background: color(background),
+      border: `${border.width}px ${border.pattern} ${color(border.color)}`,
+    });
+    const mark = document.createElement("span");
+    place(mark, badge.symbol, glyph.metrics.box, 0, 1);
+    const mask = `url("${new URL(`../../../../${badge.asset}`, import.meta.url).href}") center/contain no-repeat`;
+    Object.assign(mark.style, {
+      backgroundColor: color(symbol),
+      mask,
+      webkitMask: mask,
+    });
+    if (badge.kind === "syncing")
+      mark.style.animation = `${spinKeyframes("z")} ${GLYPH_SYNC_PERIOD_MS}ms linear infinite`;
+    container.append(box, mark);
   }
 }

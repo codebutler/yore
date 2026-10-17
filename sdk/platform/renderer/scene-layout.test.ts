@@ -1,4 +1,5 @@
 import { Color } from "../../std/color.ts";
+import { FRAME_PAPER, FRAME_TITLEBAR } from "./frame-defaults.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -515,6 +516,23 @@ test("paper frame presentation restricts title layout and resize hit paint", () 
     scene.apply([{ type: "layout", id: titlebar.id, changes: { hidden: undefined } }]);
     layout.flush(scene, { ...environment, frameOptions: { paper: true }, frameActive: true });
     expect(layout.get(titlebar.id).rect.height).toBe(14);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("an active paper window's titlebar takes the paper's stronger stripes and rule", () => {
+  const root = new Window({ frame: { name: "Paper", paper: true, width: 200, height: 140 } });
+  const snapshot = frameOf(root).snapshot();
+  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+  const scene = new RetainedScene(snapshot),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, frameOptions: { paper: true }, frameActive: true });
+    expect(layout.get(titlebar.id).paint).toMatchObject(FRAME_PAPER.activeTitlebar);
+    layout.flush(scene, { ...environment, frameActive: true });
+    expect(layout.get(titlebar.id).paint.repeatingLinearGradient).toEqual(FRAME_TITLEBAR.stripes);
   } finally {
     layout.dispose();
     scene.dispose();

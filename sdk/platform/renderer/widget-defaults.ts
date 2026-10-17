@@ -6,7 +6,19 @@ import type {
   PaintRecipe,
   PaintRefinementState,
   PaintState,
+  ThemeColor,
+  WidgetKind,
+  WidgetState,
 } from "./types.ts";
+
+/** The colour text and icons inherit when no widget names one: the desktop's
+ *  foreground at 90%. The DOM renderer writes it on each mount target; a
+ *  raster renderer seeds its scene walk with it, so both start from the same
+ *  ink. Its type twin is `WINDOW_TYPOGRAPHY` (`font-assets.ts`). */
+export const WINDOW_FOREGROUND = {
+  token: "foreground",
+  opacity: 0.9,
+} as const satisfies ThemeColor;
 
 export const ICON_LAYOUT_DEFAULTS = {
   width: { unit: "em", value: 1 },
@@ -63,6 +75,9 @@ export interface WidgetRecipeDefaults {
    *  over `layout`, under the widget's authored layout. */
   readonly semanticSelectedLayout?: LayoutState;
   readonly disabledDirectIcon?: PaintState;
+  /** A menu button whose menu is open, over authored paint (an icon face's
+   *  clear background included): the button holds down. */
+  readonly menuOpen?: PaintRefinementState;
   readonly disabledHover?: PaintRefinementState;
   readonly firstSibling?: PaintState;
   readonly lastSibling?: PaintState;
@@ -123,6 +138,10 @@ export const TOOL_BUTTON_DEFAULTS = {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
   },
   disabled: { opacity: 0.4, cursor: "default", pointerEvents: "auto" },
+  menuOpen: {
+    background: { token: "accent", opacity: 0.22 },
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+  },
   disabledDirectIcon: {
     // Keep the borderless icon face clear while dimming its glyph.
     background: { rgb: [0, 0, 0], opacity: 0 },
@@ -575,12 +594,41 @@ const FIELD_BORDER = {
   pattern: "solid",
   color: { token: "accent", opacity: 0.4 },
 } as const;
+/** A disabled text field: dimmed, and the not-allowed cursor. */
+const FIELD_DISABLED = { opacity: 0.55, cursor: "not-allowed" } as const satisfies PaintState;
 const FIELD_RING = {
   width: 1,
   pattern: "solid",
   color: { token: "accent", opacity: 0.6 },
   offset: -1,
 } as const;
+
+/** Phone mode (the browser shell's mobile layout): text fields and buttons
+ *  sized for a fingertip. The DOM applies them under its mobile document
+ *  marker; the Skia desktops have no phone mode. */
+export const MOBILE_CONTROL_DEFAULTS = {
+  field: {
+    layout: {
+      padding: { top: 10, right: 12, bottom: 10, left: 12 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: { typography: { size: 18 } },
+  },
+  textArea: { layout: { minHeight: { unit: "px", value: 88 } }, paint: {} },
+  button: {
+    layout: {
+      padding: { top: 10, right: 18, bottom: 10, left: 18 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: { typography: { size: 16, lineHeight: 1 } },
+  },
+} as const satisfies Record<string, { layout: LayoutState; paint: PaintState }>;
+
+/** An empty text field's hint (its placeholder). */
+export const FIELD_PLACEHOLDER = {
+  token: "foreground",
+  opacity: 0.4,
+} as const satisfies ThemeColor;
 
 /** A one-line text field (`Input`). */
 export const INPUT_DEFAULTS = {
@@ -601,6 +649,7 @@ export const INPUT_DEFAULTS = {
   focused: {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
   },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
 /** A multi-line text field (`TextArea`): the field's frame, a full-width
@@ -618,12 +667,12 @@ export const TEXT_AREA_DEFAULTS = {
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
   focused: { border: FIELD_BORDER, outline: FIELD_RING },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
-/** A bare text field or area (`bare-input`) as the browser paints one: no
- *  recipe rule, so the base sheet's form-control rule (`input[type=text]`,
- *  `textarea`) frames it, rings it while focused and dims it disabled. A
- *  caller that wants no frame (SearchField) clears it explicitly. */
+/** A bare text field or area (`bare-input`): the plain form-control frame,
+ *  ringed while focused and dimmed disabled. A caller that wants no frame
+ *  (SearchField) clears it explicitly. */
 export const BARE_FIELD_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
@@ -636,7 +685,7 @@ export const BARE_FIELD_DEFAULTS = {
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
   focused: { outline: FIELD_RING },
-  disabled: { opacity: 0.55, cursor: "not-allowed" },
+  disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
 /** A drop-down list's button (`Select`); the caret is its own child. */
@@ -884,6 +933,8 @@ export interface WidgetPaintContext {
   readonly semanticPressed?: boolean;
   readonly semanticSelected?: boolean;
   readonly directIconChild?: boolean;
+  /** The node opens a menu, and it is open. */
+  readonly menuOpen?: boolean;
   readonly firstSibling?: boolean;
   readonly lastSibling?: boolean;
   readonly focused?: boolean;
@@ -893,6 +944,40 @@ export interface WidgetPaintContext {
   readonly fileDropActive?: boolean;
   /** The node is a multi-line text field (its `input` recipe differs). */
   readonly multiline?: boolean;
+}
+
+/** A widget's paint context from its retained state, where it sits among its
+ *  siblings, and what its renderer observed of the pointer and focus. Both
+ *  renderers build it here, so a state means the same in each. */
+export function widgetPaintContext(
+  kind: WidgetKind,
+  state: Pick<WidgetState, "paint" | "control" | "semantics" | "interactions">,
+  relations: {
+    /** It is its parent's first / last child (a lone child is both). */
+    readonly firstSibling: boolean;
+    readonly lastSibling: boolean;
+    /** An icon with a glyph is one of its direct children. */
+    readonly iconChild: boolean;
+  },
+  interaction: WidgetPaintContext = {},
+): WidgetPaintContext {
+  const menuOpen = state.semantics.hasPopup === "menu" && state.semantics.expanded === true;
+  // A menu button holds down while its menu is open.
+  const held = state.semantics.pressed === true || menuOpen;
+  return {
+    ...interaction,
+    kind,
+    enabled: state.control.enabled,
+    selected: state.semantics.selected || held,
+    semanticPressed: held,
+    menuOpen,
+    semanticSelected: state.semantics.selected === true,
+    fileDropActive: state.interactions.fileDropActive === true,
+    multiline: kind === "text-area",
+    firstSibling: relations.firstSibling,
+    lastSibling: relations.lastSibling,
+    directIconChild: state.paint.recipe === "tool-button" && relations.iconChild,
+  };
 }
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as
@@ -969,6 +1054,9 @@ export function resolveWidgetStyle(
       ...defined(paint.typography ?? {}),
     },
   };
+  // An open menu holds its button over authored base values (the DOM's
+  // important recipe rule), under authored refinements.
+  if (context.menuOpen) apply(defaults?.menuOpen);
   // Authored refinements outrank authored base values. This order matches the
   // specificity and source order of the DOM renderer's refinement selectors.
   const states: NamedPaintStates = paint.states ?? {};

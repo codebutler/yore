@@ -119,12 +119,10 @@ export function admitSkiaSnapshots(
         (snapshot.state.content.richTextProfile === "word-processor" ||
           snapshot.state.content.richTextProfile === "text-box"));
     // An audio player has no picture: the renderer realizes its transport
-    // over the host's audio media (skia-media.ts). Video and camera need a
-    // surface Skia does not have.
+    // over the host's audio media (skia-media.ts). Video needs a surface
+    // Skia does not have.
     const supportedMedia =
-      snapshot.kind === "media-player" &&
-      snapshot.state.content.mediaType === "audio" &&
-      snapshot.state.content.cameraSource !== true;
+      snapshot.kind === "media-player" && snapshot.state.content.mediaType === "audio";
     const requirement =
       snapshot.kind === "canvas" || supportedEditor || supportedMedia
         ? null

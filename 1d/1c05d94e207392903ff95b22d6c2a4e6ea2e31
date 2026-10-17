@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_42e2e985627c43 2152-2153
+sdk/platform/renderer/dom/icon-mask.ts
+  s_c66145142c0dc7::t_f10b08046b8678 28,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d1c05d94e207392903ff95b22d6c2a4e6ea2e31",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

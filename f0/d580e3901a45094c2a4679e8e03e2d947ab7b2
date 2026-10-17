@@ -1,0 +1,234 @@
+sdk/platform/renderer/animation-frames.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-45
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,17-20,22-25,27-28,30-36,70,148-151
+sdk/gui/internal/window-frame/application-window.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 13,154-159,166,193,195-199
+blog/2026-10-16-ten-percent-brighter.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-592
+sdk/platform/renderer/dom/base-styles.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,10-11
+sdk/platform/renderer/dom-bootstrap.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 3,32
+sdk/platform/renderer/rich-text-typography.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,90-93,96
+sdk/platform/renderer/dom/style-declarations.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-26
+sdk/platform/renderer/cursor-set.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-35
+sdk/platform/renderer/dom/screen-ambience.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,8-9,11-18,21,27,34-54,57-58
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 36-40,44,202,204
+sdk/gui/internal/window-frame/frame-button.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,3,34-37
+sdk/platform/renderer/skia-gradient-premul.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-75
+sdk/platform/renderer/dom/app-styles.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,3-9,11,13,16-19,27
+sdk/platform/renderer/dom/glyph-painter.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-4,7-18,20-72,74-86,88-94,96-105,110-132,134-154
+docs/wren/SIGNATURES.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 3786
+sdk/platform/renderer/dom/dom-styled-text.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 7-10,15-16,48-57,60-71,76-78,81-92,105,113-114,133-137
+sdk/platform/renderer/dom/dialog-host.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 8,18-24,34-64,125-127,145,148,243,268,324,361,481,506
+shell/boot-session.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 57-58
+scripts/e2e/fixtures/dom-ui-environment.mjs
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,24,26,39,71
+sdk/platform/renderer/dom/styles/tokens.css
+  s_ac29daa494f9df::t_d46a0d73a240a1 10-13
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 2-3,9,11,13,16,18-19,29-36,38-47,82,89,112,138,161-163,165-171,205-207,309,311,316,319-320,380,383,391,546,1056,1155-1156,1181,1186,1188-1189,1195-1212,1215-1349,1352-1357,1359-1367,1369-1401,1403-1588,1591-1623,1699,1715,1717,2129,2131-2132,2136-2141,2156,2264,2266-2270,2296-2297,2307-2309,2324,2777,2835,2850-2852,4340-4352,4405-4407,4835,4840,4962-4963,4967,4973-4978,4986-4987,5002-5003,5027
+  s_ac29daa494f9df::t_584ac6b55bc91f 1350-1351
+sdk/platform/renderer/dom/code-editor.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 26,1565
+blog/feed.xml
+  s_ac29daa494f9df::t_d46a0d73a240a1 8-27,8675-8692
+blog/2026-07-11-seven-bugs-one-error-message.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-305
+apps/wine/wine-common.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 122
+sdk/platform/renderer/dom/interaction-events.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-175
+sdk/platform/renderer/dom/recipe-css.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-9,11-12,14-15,17-22,26-33,35-59,62-67,69-74,79-82
+  s_ac29daa494f9df::t_1ed718e401ef52 83
+sdk/platform/renderer/interaction-tracker.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-69
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 5,64-85,112-126,129,137-144
+sdk/platform/renderer/progress-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 7-8,34-35,45,51
+sdk/platform/renderer/skia-icons.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 454-501
+sdk/platform/renderer/skia-painter.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-2,15,24-29,59,64-69,131-133,167,215-219,221,224,226,232,234,245-248,250-254,256-260,262,269-271,843-844,859-860,866-885,966-967,998,1084,1086-1089,1287-1289,1387,1610-1614,1672-1678,1680-1682,1686,1699,1702,1704,1782-1788
+sdk/platform/renderer/skia-painter.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 543-591
+sdk/platform/renderer/dom/shell-styles.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-3,5-9,13-15,17,19-25
+boot.js
+  s_ac29daa494f9df::t_d46a0d73a240a1 76-84,93
+sdk/platform/renderer/dom/boot-progress.js
+  s_ac29daa494f9df::t_d46a0d73a240a1 2-5,7-8,10,12,17-48,50-63,68,70-75,79-86,89-91,96,101-123,129-133,135-143,149-151,163-164
+sdk/platform/renderer/dom/rich-text.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 118,774,811
+scripts/e2e/retained-dom-renderer.mjs
+  s_ac29daa494f9df::t_d46a0d73a240a1 2366-2367,2369-2372,2375,2377,2379,2381,2394
+sdk/platform/renderer/animation-frames.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-85
+sdk/platform/renderer/dom/native-controls-css.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-144
+sdk/platform/renderer/dom/pro-icon-canvases.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 136
+sdk/platform/renderer/dom/compositor.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 130
+sdk/platform/renderer/dom/css-import.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-4
+sdk/platform/renderer/dom/window-effects-cube.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 15,70
+sdk/platform/renderer/boot-look.js
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-32
+.claude/rules/platform-layering.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 218-219
+sdk/platform/renderer/types.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 459-461,471
+sdk/platform/theme-palette.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 169,200
+CLAUDE.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 158
+sdk/platform/renderer/frame-chrome-style.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-105
+sdk/platform/renderer/widget-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 9-11,14-22,78-80,141-144,597-598,606-632,652,670,673-675,688,936-937,949-955,959-976,979-982,1057-1059
+  s_ac29daa494f9df::t_584ac6b55bc91f 956-958,977-978
+sdk/platform/renderer/skia-loop-animation.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-92
+sdk/platform/renderer/skia-link-hover.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-79
+sdk/platform/renderer/dom/css-color.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 32
+sdk/platform/renderer/skia-renderer.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,3,197,823-826,1146,3476-3478,3480,3535,3912-3916
+sdk/platform/renderer/skia-rich-text.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 9,349-353,355,358,365-372,557,620-622
+sdk/platform/screen-ambience.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 6-18
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 8-9,45-46,50,53-58,60-63,67-70,73,76-78,80,82,84
+apps/settings-screensaver/view.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-2
+shell/desktop-session.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,97-98
+sdk/platform/renderer/check-control-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 12-16
+sdk/platform/renderer/glyph-layout.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 13-14
+sdk/platform/renderer/dom/dialog-host.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 134-135
+docs/dom-css-boundary.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 46-81
+sdk/platform/renderer/code-editor-contract.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,322-329
+  s_ac29daa494f9df::t_ef891487708550 330
+sdk/platform/renderer/scrollbar-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-43
+docs/renderer-boundary-audit.md
+  s_ac29daa494f9df::t_d46a0d73a240a1 355-357
+sdk/platform/renderer/cursor-set.js
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-51
+sdk/platform/renderer/slider-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 17-18
+shell/boot-curtain.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4,7-28,32-35,38-68,74-75,78-90,92,104-111
+sdk/platform/renderer/dom/scrollbar-css.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-96
+sdk/platform/renderer/interaction-tracker.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-155
+sdk/platform/renderer/rich-text-profiles.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 54-91
+sdk/platform/renderer/dom/boot-curtain.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 3,11,14-15,30,35,38,48-49
+sdk/platform/renderer/scene-layout.ts
+  s_ac29daa494f9df::t_584ac6b55bc91f 419-420
+  s_ac29daa494f9df::t_d46a0d73a240a1 5,25,35-41,83-86,90-91,127-128,361,363-393,395,397-404,406-411,415-418,421,425-427,430,474-475,477-486,488-489,675
+sdk/platform/renderer/dom/inset-background.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 10-13,21-22,25-30,36,38,40-42,44,46
+sdk/platform/renderer/skia-capability-admission.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 209
+sdk/platform/renderer/skia-rich-profile.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 2-6,170,177-178,180-182,184-186,190-191,193-197
+sdk/platform/renderer/dom/base-styles.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-4,10,14-15,18,35-38,113-114,117,141,144,155-156,165,173,176-177,179-182,184,186,189,201-204,228-247,347
+sdk/platform/z-bands.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 32,34-38
+sdk/platform/renderer/frame-defaults.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 60-123
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 33
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 242-249
+shell/desktop/vignette.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-28
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 216-233
+sdk/platform/renderer/skia-icons.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 40-43,180
+sdk/platform/renderer/dom/dom-renderer.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 9
+sdk/gui/internal/window-frame/frame-button.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 48,52-65
+sdk/platform/renderer/dom/style-declarations.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-519
+sdk/platform/renderer/dialog-layout.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 4-6
+sdk/platform/z-bands.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 37-38
+sdk/platform/renderer/dom/paint-css.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 3,142-159
+  s_ac29daa494f9df::t_69e9953a35512a 160
+sdk/platform/renderer/skia-editor.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 22-23,28,1331
+sdk/platform/renderer/skia-titlebar-stripes.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 11-14,143-147
+sdk/platform/renderer/dom/cursor-sheet.js
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-47
+sdk/platform/renderer/rich-foreground.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1,43-44
+sdk/platform/renderer/dom/icon-mask.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-51
+sdk/platform/renderer/scene-layout.test.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 2,525-535
+  s_ac29daa494f9df::t_dd6a831eea4c57 536-541
+docs/wren/declarations/gui/toolkit.wren
+  s_ac29daa494f9df::t_d46a0d73a240a1 3630
+sdk/platform/renderer/dom/compositor.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 23,1485,1748,1804-1805,1909
+sdk/platform/renderer/dom/scrollbar-art.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-2,4,8
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 31,44,49,164-167,181-183,373-377,379,386-391,396-414,477-514,529,609-610,657,1128-1133,1299-1303,1367-1369
+sdk/platform/renderer/frame-chrome-style.ts
+  s_ac29daa494f9df::t_d46a0d73a240a1 1-182
+apps/help/sdk-index.json
+  s_ac29daa494f9df::t_5ad153b87e35a0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0d580e3901a45094c2a4679e8e03e2d947ab7b2",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

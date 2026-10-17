@@ -31,6 +31,12 @@ import {
   widgetPaintContext,
 } from "../widget-defaults.ts";
 import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import {
+  frameChromeStyle,
+  frameRootBase,
+  frameRootOverride,
+  isFrameChromeKind,
+} from "../frame-chrome-style.ts";
 import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
@@ -1293,7 +1299,16 @@ function hasDecoration(typography: PaintState["typography"]): boolean {
   return typography !== undefined && ("underline" in typography || "strike" in typography);
 }
 
-const WINDOW_FRAME_BASE = { layout: { position: "absolute" } } as const;
+/** A window frame's base style: the shared frame look under its state,
+ *  less the opacity, which the frame's fade owns in this renderer. */
+function windowFrameBase(frame: DomWindowFrameAttachment): {
+  layout: LayoutState;
+  paint: PaintState;
+} {
+  const { layout, paint } = frameRootBase(frame.chromeEnvironment());
+  const { opacity: _opacity, ...rest } = paint;
+  return { layout: { ...layout, position: "absolute" }, paint: rest };
+}
 
 /** Write a widget's look inline: its authored state over its recipe's typed
  *  defaults, in the states it is in now — hover, press, focus, selection,
@@ -1326,12 +1341,30 @@ function restyle(attachment: Attachment): void {
       parentHovered: parent ? interactions.observe(parent).hovered : false,
     },
   );
-  const resolved = resolveWidgetStyle(
+  let resolved = resolveWidgetStyle(
     attachment.layoutState,
     attachment.paintState,
     context,
-    attachment.windowFrame ? WINDOW_FRAME_BASE : undefined,
+    attachment.windowFrame ? windowFrameBase(attachment.windowFrame) : undefined,
   );
+  if (attachment.windowFrame)
+    resolved = {
+      ...resolved,
+      paint: {
+        ...resolved.paint,
+        ...frameRootOverride(attachment.windowFrame.chromeEnvironment()),
+      },
+    };
+  if (isFrameChromeKind(attachment.kind)) {
+    const frame = enclosingFrame(attachment);
+    if (frame)
+      resolved = frameChromeStyle(
+        attachment.kind,
+        resolved,
+        frame.chromeEnvironment(),
+        context.pressed ?? false,
+      );
+  }
   const { states: _states, ...paint } = resolved.paint;
   const nextPaint = defined({
     ...paint,
@@ -1361,6 +1394,29 @@ function restyle(attachment: Attachment): void {
       element.style.removeProperty("text-decoration");
     attachment.resolvedPaint = nextPaint;
   }
+}
+
+/** The window frame a widget is part of, if any. */
+function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null {
+  for (let current: Attachment | undefined = attachment; current; ) {
+    if (current.windowFrame) return current.windowFrame;
+    current = current.parent === null ? undefined : current.home.attachments.get(current.parent);
+  }
+  return null;
+}
+
+/** Restyle a window's chrome parts after its frame state changed. Nested
+ *  windows have their own frame and are left alone. */
+function restyleChrome(window: Attachment): void {
+  restyle(window);
+  const visit = (attachment: Attachment) => {
+    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    for (const id of attachment.children) {
+      const child = attachment.home.attachments.get(id);
+      if (child && !child.windowFrame) visit(child);
+    }
+  };
+  visit(window);
 }
 
 /** Restyle the children whose look depends on their place among their
@@ -2058,6 +2114,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
   attachmentOfElement.set(attachment.element, attachment);
+  if (attachment.windowFrame)
+    attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }

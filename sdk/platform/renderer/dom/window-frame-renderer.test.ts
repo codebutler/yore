@@ -15,35 +15,30 @@ import {
 
 test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain(".yore-window.fade-in.visible:not(.active)");
-  expect(WINDOW_FRAME_CSS).toContain(".yore-titlebar");
-  expect(WINDOW_FRAME_CSS).toContain(".yore-resize");
+  // The grip, the body edge and the phone separator follow the frame state
+  // through the shared frame style, not rules.
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-resize");
+  expect(WINDOW_FRAME_CSS).not.toContain("mobile-cluster-separator");
   expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.close));
   expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.maximize));
   expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
   expect(WINDOW_FRAME_CSS).toContain(".yore-window[data-dirty] .yore-close");
-  // The unsaved mark is the shared value Skia paints too.
-  expect(WINDOW_FRAME_CSS).toContain(`${cssColor(FRAME_UNSAVED_CLOSE.background)} !important`);
-  expect(WINDOW_FRAME_CSS).toContain(
-    `${cssColor(FRAME_UNSAVED_CLOSE.pressedBackground)} !important`,
-  );
-  expect(WINDOW_FRAME_CSS).toContain("[data-yore-frame-projected-hidden]");
-  expect(WINDOW_FRAME_CSS).toContain("opacity: 0 !important");
-  expect(WINDOW_FRAME_CSS).toContain("pointer-events: none !important");
+  // The unsaved mark is the shared value Skia paints too; the fill is
+  // resolved inline with the frame state (frame-chrome-style.ts).
+  expect(WINDOW_FRAME_CSS).toContain(cssColor(FRAME_UNSAVED_CLOSE.mark));
+  expect(WINDOW_FRAME_CSS).not.toContain(cssColor(FRAME_UNSAVED_CLOSE.background));
+  expect(WINDOW_FRAME_CSS).not.toContain("data-yore-frame-projected");
   expect(WINDOW_FRAME_CSS).not.toContain('.yore-window[skin="paper"]:not(.active) .yore-titlebar');
   expect(WINDOW_FRAME_CSS).toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
   expect(WINDOW_FRAME_CSS).toContain("pointer-events: none");
   expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
   // CSD and mobile hide the accent by zeroing its width (frameHidesBodyEdge).
   expect(WINDOW_FRAME_CSS).not.toContain(`.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after`);
-  expect(WINDOW_FRAME_CSS).toContain(`.yore-window.maximized {
-  border-width: 0 !important;
-  box-shadow: none !important;
-}`);
-  expect(WINDOW_FRAME_CSS).toContain(
-    `.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}`,
-  );
+  // A maximized or client-decorated frame's edge and shadow are resolved
+  // with its state (frameRootBase), not by a rule.
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-window.maximized {");
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-window.wl-csd {");
+  expect(WINDOW_FRAME_CSS).not.toContain(`.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after`);
 });
 
 test("maximize morphs resize the live frame instead of scaling a snapshot", async () => {
@@ -156,11 +151,8 @@ test("frame state projection leaves authored stacking to the window manager", as
   expect(commit).not.toContain("style.zIndex");
 });
 
-test("inactive title pills blend into the titlebar while dialogs remain filled", () => {
-  expect(WINDOW_FRAME_CSS).toContain(`.yore-window:not(.active) .yore-title {
-  background: rgb(0 0 0 / 0) !important;
-}`);
-  expect(WINDOW_FRAME_CSS).toContain(
-    ".yore-window.yore-floating-dialog:not(.active) .yore-title { background: var(--bg-button) !important; }",
-  );
+test("frame-state chrome looks are not stylesheet rules", () => {
+  expect(WINDOW_FRAME_CSS).not.toContain(":not(.active) .yore-title");
+  expect(WINDOW_FRAME_CSS).not.toContain(".wl-csd .yore-titlebar");
+  expect(WINDOW_FRAME_CSS).not.toContain('[skin="paper"].active .yore-titlebar');
 });

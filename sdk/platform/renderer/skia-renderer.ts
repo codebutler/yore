@@ -271,6 +271,8 @@ interface SkiaFileDragOwner {
 
 interface SkiaFileDrag {
   exported?: FileDragSnapshot | null;
+  /** The source refused the export; reported once if the drag leaves. */
+  exportRefused?: boolean;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -4429,6 +4431,7 @@ export class SkiaWidgetRenderer
       }
       drag.paths = Object.freeze([...payload.paths]);
       drag.exported = payload.export;
+      drag.exportRefused = payload.exportRefused === true;
       drag.itemId = payload.itemId;
       // Native HTML dragging cancels the ordinary pointer gesture. Retire only
       // its captured handlers while keeping the physical stream for this drag.
@@ -4453,21 +4456,27 @@ export class SkiaWidgetRenderer
     }
     if (sample.type !== "move" && sample.type !== "up") return true;
     const viewport = tree.target.environment.metrics;
-    if (
+    const outside =
       sample.type === "move" &&
-      drag.exported &&
-      this.exportFile &&
       (sample.x < 0 ||
         sample.y < 0 ||
         sample.x >= viewport.viewportWidth ||
-        sample.y >= viewport.viewportHeight)
-    ) {
+        sample.y >= viewport.viewportHeight);
+    if (outside && drag.exported && this.exportFile) {
       const exported = drag.exported;
       drag.exported = null;
       if (this.exportFile(exported)) {
         if (owns()) this.#finishFileDrag(drag);
         return true;
       }
+    }
+    if (outside && drag.exportRefused && this.exportFile) {
+      // Tell the user why nothing left the desktop, once; the drag goes on
+      // inside Yore.
+      drag.exportRefused = false;
+      if (this.#fileDragOwnerCurrent(drag.source, "fileDragSource"))
+        drag.source.tree.events({ type: "file-drag-refused", id: drag.source.id });
+      if (!owns()) return true;
     }
     tree.pointerSamples.set(drag.pointerId, sample);
     const next = this.#fileDropTarget(drag, sample.x, sample.y);

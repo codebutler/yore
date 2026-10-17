@@ -704,6 +704,42 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
   }
 });
 
+test("a refused export is reported once, only when the drag leaves the desktop, and the drag goes on", async () => {
+  const app = fixture();
+  try {
+    const errors: string[] = [];
+    let ended = 0;
+    app.source.fileDragSource({
+      paths: () => ["/Home/Alias"],
+      prepareExport: async () => ({ refused: "Aliases can’t be exported." }),
+      onExportError: (error) => errors.push((error as Error).message),
+      onEnd() {
+        ended++;
+      },
+    });
+    app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
+    await Promise.resolve();
+    let exported = 0;
+    app.renderer.exportFile = () => {
+      exported++;
+      return true;
+    };
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    expect(errors).toEqual([]);
+    app.pointer("move", 310);
+    app.pointer("move", 320);
+    expect(errors).toEqual(["Aliases can’t be exported."]);
+    expect(exported).toBe(0);
+    expect(ended).toBe(0);
+    app.pointer("up", 140);
+    expect(ended).toBe(1);
+    expect(errors).toHaveLength(1);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("a changed selection cannot export an earlier asynchronous snapshot", async () => {
   const app = fixture();
   try {

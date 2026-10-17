@@ -1,5 +1,5 @@
 import type { ExternalDropFile, GlyphSpec } from "./types.ts";
-import type { FileDragSnapshot } from "./file-transfer-contract.ts";
+import type { FileDragRefusal, FileDragSnapshot } from "./file-transfer-contract.ts";
 
 export interface DesktopArea {
   readonly left: number;
@@ -25,7 +25,9 @@ export interface DesktopIconModel {
   readonly position: DesktopIconPosition;
   readonly fixed?: boolean;
   readonly srcPath?: string | null;
-  readonly prepareExport?: (paths: readonly string[]) => Promise<FileDragSnapshot | null>;
+  readonly prepareExport?: (
+    paths: readonly string[],
+  ) => Promise<FileDragSnapshot | FileDragRefusal | null>;
   readonly onExportError?: (error: unknown) => void;
   readonly folderDropPath?: string | null;
   readonly onOpen: () => void;

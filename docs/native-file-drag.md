@@ -123,6 +123,16 @@ files never meets it and SDL's window handles it exactly as before.
 - This development host is not App Sandbox packaged. A path does not claim a
   security-scoped grant; unreadable files fail. Security-scoped bookmark/grant
   acquisition belongs with a deliberately sandboxed native host.
+- **Aliases are not exported** (decided for #1394). An alias has no portable
+  payload: a Finder alias would point nowhere on the host, and a copy of its
+  target is a different item. A selection holding an alias, or a folder that
+  contains one, prepares a refusal instead of a snapshot (`FileDragRefusal`,
+  `ALIAS_EXPORT_REFUSAL`). The drag still moves the items within Yore. On
+  Skia, leaving the desktop reports "Couldn’t export selection: Aliases can’t
+  be exported. Drag the original instead." once, through the source's own
+  `onExportError`; nothing is reported on hover or for drags that stay
+  inside. The DOM renderer refuses the same way but says nothing: a browser
+  drag gives no reliable signal that the pointer left the page.
 - Export uses the existing **single-file** toolkit contract. Directory and
   multi-selection exports are not implied. Unsupported filenames are rejected.
 - After handing an export to AppKit, moving it back into Yore cancels; it does not

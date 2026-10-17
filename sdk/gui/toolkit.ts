@@ -218,6 +218,7 @@ export type {
   ExternalDropFile,
   FileDragExport,
   FileDragEntry,
+  FileDragRefusal,
   FileDragSnapshot,
   FileDragSource,
   FileDropTarget,

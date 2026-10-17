@@ -144,4 +144,7 @@ try {
 } finally {
   await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
   await j.dispose();
+  console.log("[catalog] desktop disposed");
 }
+// YoreNet's relay sockets outlive the desktop session in this process.
+process.exit(0);

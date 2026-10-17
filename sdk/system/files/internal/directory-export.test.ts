@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 import { bindFileSystem } from "./files-binding.ts";
-import { beginFileExports, prepareFileDragSnapshot } from "./file-transfer.ts";
+import {
+  ALIAS_EXPORT_REFUSAL,
+  beginFileExports,
+  prepareFileDragSnapshot,
+} from "./file-transfer.ts";
 import { encodeTransferZip } from "./transfer-zip.ts";
 
 async function decode(bytes: Uint8Array) {
@@ -71,14 +75,18 @@ test("directory export shares an exact tree and portable ZIP, preserving literal
       type: "alias",
       target: "/Home/Documents/Project.v1",
     });
-    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1"])).toBeNull();
-    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1/link"])).toBeNull();
+    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1"])).toEqual({
+      refused: ALIAS_EXPORT_REFUSAL,
+    });
+    expect(await prepareFileDragSnapshot(["/Home/Documents/Project.v1/link"])).toEqual({
+      refused: ALIAS_EXPORT_REFUSAL,
+    });
     expect(
       await prepareFileDragSnapshot([
         "/Home/Documents/Project.v1/notes",
         "/Home/Documents/Project.v1/link",
       ]),
-    ).toBeNull();
+    ).toEqual({ refused: ALIAS_EXPORT_REFUSAL });
     // Existing snapshots own their bytes even after the live tree changes.
     expect(await decode(snapshot!.download.bytes)).toEqual({
       "Project.v1/": [],

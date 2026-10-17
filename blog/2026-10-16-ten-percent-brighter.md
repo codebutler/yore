@@ -438,6 +438,24 @@ sends no more `pointerover` or `pointerout` at all, while `:hover` keeps
 moving. That bug was already live from part three; `pointermove` onto a new
 target now re-reads the hover path, and it shipped on its own as a fix.
 
+## Part seven: 330 rules for one property
+
+The biggest stylesheet left was the icon library: one generated rule per
+asset (`.px-play { --icon: url(…) }`), about 330 of them, plus a shared
+`.px-icon` rule that masked the text colour with `var(--icon)`. It was
+adopted into the document and into every window's shadow root.
+
+An icon's look is one mask and one colour, so `paintIconMask` writes them
+inline, for widget icons, glyph layers and inline icons in styled text. An
+icon widget now takes Skia's `ICON_LAYOUT_DEFAULTS` as its base, and the
+classes stay only as markers for the pro-icon canvases and the probes.
+
+The first capture caught a regression: every leaf row in Wrench's outline
+grew a solid square. A tree's twisty is one icon renamed per row, and a
+leaf gets the empty name `""` to keep the column. The old rule only
+applied when there was a name; the new helper treated `""` as an icon with
+no artwork and painted its fill. An empty name is no icon again.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

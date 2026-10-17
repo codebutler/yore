@@ -40,7 +40,7 @@ import {
   modelById,
   modelSupportsNativeTools,
 } from "./models.ts";
-import { streamText, z } from "../../vendor/web-llm/web-llm.mjs";
+import { streamText, z } from "../../vendor/ai/ai.mjs";
 import { TOOLS } from "./tools.ts";
 import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
@@ -578,6 +578,12 @@ export function create(context: AppFactoryContext) {
       driver?.setLoadingMessage(`Unknown model: ${store.model()}`);
       return;
     }
+    // Without WebGPU no model can run: say so before downloading gigabytes.
+    const unavailable = llm.modelUnavailableReason();
+    if (unavailable) {
+      driver?.setLoadingMessage(`Can't wake up: ${unavailable}.`);
+      return;
+    }
     store.loading.set(true);
     store.loadProgress.set(null);
     console.log("[butler] waking up:", entry.id);
@@ -611,7 +617,8 @@ export function create(context: AppFactoryContext) {
         { contextWindowSize: store.toolsOn() ? TOOL_CONTEXT_WINDOW : undefined },
       );
     } catch (e) {
-      const msg = `Couldn't wake up: ${e instanceof Error ? e.message : String(e)}. WebGPU required.`;
+      const reason = e instanceof Error ? e.message : String(e);
+      const msg = `Couldn't wake up: ${reason}.${/webgpu/i.test(reason) ? "" : " WebGPU required."}`;
       console.error("[butler] load failed —", msg, e);
       store.loading.set(false);
       store.loadProgress.set(null);

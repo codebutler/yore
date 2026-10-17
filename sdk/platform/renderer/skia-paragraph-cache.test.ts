@@ -5,6 +5,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type {
   SkiaApi,
   SkiaCanvas,
+  SkiaFontCollection,
   SkiaParagraph,
   SkiaParagraphBuilder,
   SkiaTypefaceFontProvider,
@@ -28,7 +29,9 @@ function fixture(fonts?: LoadedCoreFonts) {
   const paragraphs: SkiaParagraph[] = [];
   const builders: SkiaParagraphBuilder[] = [];
   const providers: SkiaTypefaceFontProvider[] = [];
-  const cleanup = { builders: 0, providers: 0 };
+  const collections: SkiaFontCollection[] = [];
+  const built: SkiaFontCollection[] = [];
+  const cleanup = { builders: 0, providers: 0, collections: 0 };
   const tracked: SkiaApi = {
     ...kit,
     TypefaceFontProvider: {
@@ -45,10 +48,24 @@ function fixture(fonts?: LoadedCoreFonts) {
         return provider;
       },
     },
+    FontCollection: {
+      Make() {
+        const collection = kit.FontCollection.Make();
+        collections.push(collection);
+        const dispose = collection.delete.bind(collection);
+        collection.delete = () => {
+          cleanup.collections++;
+          dispose();
+          if (failures.has(collection)) throw failures.get(collection);
+        };
+        return collection;
+      },
+    },
     ParagraphBuilder: {
       ...kit.ParagraphBuilder,
-      MakeFromFontProvider(style, provider) {
-        const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, provider);
+      MakeFromFontCollection(style, collection) {
+        built.push(collection);
+        const builder = kit.ParagraphBuilder.MakeFromFontCollection(style, collection);
         builders.push(builder);
         const deleteBuilder = builder.delete.bind(builder);
         builder.delete = () => {
@@ -108,6 +125,8 @@ function fixture(fonts?: LoadedCoreFonts) {
     paragraphs,
     builders,
     providers,
+    collections,
+    built,
     cleanup,
     text,
     canvas,
@@ -477,10 +496,12 @@ test("disposal attempts every paragraph and the font owner despite delete failur
     expect(errors[1]).toBe(fontError);
     expect(f.counts.deleted).toBe(3);
     expect(f.cleanup.providers).toBe(1);
+    expect(f.cleanup.collections).toBe(1);
     expect(f.text.resourceCount).toBe(0);
     f.text.dispose();
     expect(f.counts.deleted).toBe(3);
     expect(f.cleanup.providers).toBe(1);
+    expect(f.cleanup.collections).toBe(1);
   } finally {
     f.dispose();
   }
@@ -510,4 +531,57 @@ test("new paragraph failure preserves paint and both native cleanup failures", (
   }
   expect(f.counts.deleted).toBe(2);
   expect(f.cleanup.providers).toBe(1);
+});
+
+// A fresh SkParagraph font collection per build drops Skia's typeface and
+// shaping caches, and made every new paragraph cost ~1 ms (#1557).
+test("every paragraph shares one font collection, released with its provider", () => {
+  const f = fixture();
+  try {
+    for (const value of ["one", "two", "three"]) f.draw(value);
+    f.text.measure("four", style, 80);
+    expect(f.counts.builds).toBe(4);
+    expect(f.collections).toHaveLength(1);
+    expect(f.built).toHaveLength(4);
+    expect(f.built.every((collection) => collection === f.collections[0])).toBe(true);
+    expect(f.cleanup.collections).toBe(0);
+  } finally {
+    f.dispose();
+  }
+  expect(f.cleanup.collections).toBe(1);
+  expect(f.cleanup.providers).toBe(1);
+});
+
+test("a registered fallback face retires the collection that predates it", async () => {
+  const f = fixture();
+  try {
+    f.draw("before");
+    expect(f.collections).toHaveLength(1);
+    await f.text.registerFallbackFont("fallback-test", face.slice(0));
+    expect(f.cleanup.collections).toBe(1);
+    f.draw("after");
+    expect(f.collections).toHaveLength(2);
+    expect(f.built.at(-1)).toBe(f.collections[1]);
+  } finally {
+    f.dispose();
+  }
+  expect(f.cleanup.collections).toBe(2);
+});
+
+test("a collection release failure still releases the provider, and both failures surface", () => {
+  const f = fixture();
+  const collectionError = new Error("collection released then threw");
+  const providerError = new Error("provider released then threw");
+  try {
+    f.draw();
+    f.failures.set(f.collections[0], collectionError);
+    f.failures.set(f.providers[0], providerError);
+    const failure = caught(() => f.text.dispose());
+    expect(f.cleanup).toMatchObject({ collections: 1, providers: 1 });
+    const flat = (error: unknown): unknown[] =>
+      error instanceof AggregateError ? error.errors.flatMap(flat) : [error];
+    expect(flat(failure)).toEqual([collectionError, providerError]);
+  } finally {
+    f.dispose();
+  }
 });

@@ -1,0 +1,34 @@
+diff --git a/modules/skparagraph/src/ParagraphCache.cpp b/modules/skparagraph/src/ParagraphCache.cpp
+--- a/modules/skparagraph/src/ParagraphCache.cpp
++++ b/modules/skparagraph/src/ParagraphCache.cpp
+@@ -120,7 +120,9 @@
+         , fBidiRegions(paragraph->fBidiRegions)
+         , fHasLineBreaks(paragraph->fHasLineBreaks)
+         , fHasWhitespacesInside(paragraph->fHasWhitespacesInside)
+-        , fTrailingSpaces(paragraph->fTrailingSpaces) { }
++        , fTrailingSpaces(paragraph->fTrailingSpaces)
++        , fUnresolvedGlyphs(paragraph->fUnresolvedGlyphs)
++        , fUnresolvedCodepoints(paragraph->fUnresolvedCodepoints) { }
+ 
+     // Input == key
+     ParagraphCacheKey fKey;
+@@ -136,6 +138,10 @@
+     bool fHasLineBreaks;
+     bool fHasWhitespacesInside;
+     TextIndex fTrailingSpaces;
++    // Shaping results too: a paragraph restored from the cache must report the
++    // characters no font resolved, as the shaped original did.
++    size_t fUnresolvedGlyphs;
++    std::unordered_set<SkUnichar> fUnresolvedCodepoints;
+ };
+ 
+ uint32_t ParagraphCacheKey::mix(uint32_t hash, uint32_t data) {
+@@ -306,6 +312,8 @@
+     paragraph->fHasLineBreaks = entry->fValue->fHasLineBreaks;
+     paragraph->fHasWhitespacesInside = entry->fValue->fHasWhitespacesInside;
+     paragraph->fTrailingSpaces = entry->fValue->fTrailingSpaces;
++    paragraph->fUnresolvedGlyphs = entry->fValue->fUnresolvedGlyphs;
++    paragraph->fUnresolvedCodepoints = entry->fValue->fUnresolvedCodepoints;
+     for (auto& run : paragraph->fRuns) {
+         run.setOwner(paragraph);
+     }

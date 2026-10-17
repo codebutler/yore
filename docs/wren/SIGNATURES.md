@@ -1253,6 +1253,10 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawImage(_,_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap as Bitmap, x as Num, y as Num, paint as Paint)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
 - `drawImageRect(_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap as Bitmap, bounds as Bounds)`. Draws a picture stretched to fill bounds.
 - `drawImageRect(_,_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap as Bitmap, bounds as Bounds, paint as Paint)`. Draws a picture stretched to fill bounds.
+- `drawPixels(_,_,_)` → `gui/drawing.Painter.drawPixels` — `drawPixels(pixels as Pixels, x as Num, y as Num)`. Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a program computed) with their top-left at x, y, one pixel per unit; they are copied, so the buffer may be refilled at once.
+- `drawPixels(_,_,_,_)` → `gui/drawing.Painter.drawPixels` — `drawPixels(pixels as Pixels, x as Num, y as Num, paint as Paint)`. Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a program computed) with their top-left at x, y, one pixel per unit; they are copied, so the buffer may be refilled at once.
+- `drawPixelsRect(_,_)` → `gui/drawing.Painter.drawPixelsRect` — `drawPixelsRect(pixels as Pixels, bounds as Bounds)`. Draws straight RGBA pixels stretched to fill bounds; with antialias off they stay square.
+- `drawPixelsRect(_,_,_)` → `gui/drawing.Painter.drawPixelsRect` — `drawPixelsRect(pixels as Pixels, bounds as Bounds, paint as Paint)`. Draws straight RGBA pixels stretched to fill bounds; with antialias off they stay square.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text as String, x as Num, y as Num, paint as Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text as String, x as Num, y as Num, paint as Paint, font as Font)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text as String) as Num`. How wide text is in font (the desktop's UI font unless given), in pixels.
@@ -1329,20 +1333,6 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onMarksChange(_)` → `gui/engines.TerminalSurface.onMarksChange` — `onMarksChange(fn as Fn(TerminalSurfaceMarksChangeEvent))`. The marked prompts changed.
 - `onViewportChange(_)` → `gui/engines.TerminalSurface.onViewportChange` — `onViewportChange(fn as Fn(TerminalViewport))`. The terminal scrolled or resized.
 - `onKey(_)` → `gui/engines.TerminalSurface.onKey` — `onKey(fn as Fn(TerminalKeySample))`. A key was pressed or released; `consume()` keeps it from the program.
-
-## CameraSource (class is Box, import "gui/engines")
-
-The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go. Until it runs it can show a note (`empty`).
-
-- `static new()` (Wren) — `new()`. A camera view, not started.
-- `empty` (Wren) — `empty as String`. The note shown while the camera is not running ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while the camera is not running ("" shows none).
-- `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-- `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-- `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
-- `empty(_)` → `gui/engines.CameraSource.empty` — `empty(text as String)`. The note shown while the camera is not running ("" shows none).
-- `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
 
 ## EngineSurfaceBusySample (value, import "gui/engines")
 

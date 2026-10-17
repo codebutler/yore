@@ -131,6 +131,25 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a picture stretched to fill bounds.",
     ),
+    drawPixels: method(
+      {
+        pixels: t.record({ width: t.num, height: t.num, data: t.bytes }, "Pixels"),
+        x: t.num,
+        y: t.num,
+        paint: t.optional(t.value(Paint)),
+      },
+      t.void,
+      "Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a program computed) with their top-left at x, y, one pixel per unit; they are copied, so the buffer may be refilled at once.",
+    ),
+    drawPixelsRect: method(
+      {
+        pixels: t.record({ width: t.num, height: t.num, data: t.bytes }, "Pixels"),
+        bounds: t.value(Bounds),
+        paint: t.optional(t.value(Paint)),
+      },
+      t.void,
+      "Draws straight RGBA pixels stretched to fill bounds; with antialias off they stay square.",
+    ),
     drawText: method(
       {
         text: t.string,

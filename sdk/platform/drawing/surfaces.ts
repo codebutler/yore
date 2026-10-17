@@ -7,6 +7,13 @@
 //
 // DOM-free and CanvasKit-free: plain values and one interface.
 
+/** Straight RGBA pixels, row by row: width × height × 4 bytes. */
+export interface PixelsSpec {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array | Uint8ClampedArray;
+}
+
 /** How colours blend with what is already drawn (Porter-Duff and the
  *  separable/non-separable modes). */
 export type BlendModeName =
@@ -225,6 +232,17 @@ export interface DrawingBackend {
     paint: PaintSpec | null,
     resourceKey?: string,
   ): void;
+  /** Draws straight (unpremultiplied) RGBA pixels, row by row, at x, y, or
+   *  stretched into width × height; a paint with antialias off samples
+   *  nearest pixels. The pixels are copied: a caller may reuse the buffer. */
+  drawPixels(
+    pixels: PixelsSpec,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void;
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void;
   measureText(text: string, font: FontSpec | null): number;
   /** How far a font's letters rise above their baseline, in pixels. */
@@ -372,6 +390,9 @@ export function replayPicture(backend: DrawingBackend, picture: readonly Picture
         break;
       case "drawImage":
         backend.drawImage(...c.args);
+        break;
+      case "drawPixels":
+        backend.drawPixels(...c.args);
         break;
       case "drawText":
         backend.drawText(...c.args);

@@ -1312,3 +1312,41 @@ test("a column's content-sized children keep their content height and overflow i
     scene.dispose();
   }
 });
+
+// #1557: a pass is settled when what it read from the pass before (each
+// containing block's size, viewports, inline heights) is what it produced. A
+// scroll moves every box but changes no containing block, so it takes one
+// pass; a containing block that changes size still takes another.
+test("a flush that only moves boxes settles in one pass", () => {
+  const rows = Array.from({ length: 20 }, (_, index) => new Text(`Row ${index}`).w("50%"));
+  const scroller = new Box().flexCol().w(200).h(100).scrollY().children(rows);
+  const root = new Box().flexCol().child(scroller);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  let top = 0;
+  const scrolled: SceneLayoutEnvironment = {
+    ...environment,
+    scrollOffset: (id) => (id === scroller.id ? { left: 0, top } : undefined),
+  };
+  try {
+    layout.flush(scene, scrolled);
+    const before = layout.get(rows[5]!.id).rect;
+    top = 44;
+    layout.flush(scene, scrolled);
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.get(rows[5]!.id).rect).toMatchObject({
+      top: before.top - 44,
+      width: before.width,
+      height: before.height,
+    });
+    // A wider scroller changes every row's containing block: the rows' 50%
+    // is only right after a second pass.
+    scene.apply([{ type: "layout", id: scroller.id, changes: { width: px(300) } }]);
+    layout.flush(scene, scrolled);
+    expect(layout.lastFlushPasses).toBe(2);
+    expect(layout.get(rows[5]!.id).rect.width).toBe(150);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

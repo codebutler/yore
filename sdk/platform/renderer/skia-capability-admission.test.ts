@@ -4,7 +4,6 @@ import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { EngineSurface } from "../../gui/internal/widgets/engine-surface.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
-import { CameraSource } from "../../gui/internal/widgets/camera-source.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
 import { Slide } from "../../gui/internal/widgets/slide.ts";
@@ -137,15 +136,9 @@ test("Slide composes admitted widgets: its objects, paint layers and player all 
   });
 });
 
-test("a CameraSource is refused at admission, named as the camera it needs", () => {
-  const camera = new CameraSource();
-  const result = admitSkiaSnapshots([widgetKernel(camera).snapshot()], "initial-snapshot");
-  expect(result.type).toBe("rejected");
-  if (result.type !== "rejected") return;
-  expect(result.issue.widget.kind).toBe("media-player");
-  expect(result.issue.required).toBe("camera-surface");
-  expect(result.issue.owner).toBe("native-runtime:camera");
-  // An ordinary media player still names the media surface.
+// A camera is no widget (#1803): Cam reads frames from the camera service and
+// paints them as a picture, which Skia draws like any other.
+test("a media player is refused at admission, named as the media surface it needs", () => {
   const player = admitSkiaSnapshots(
     [new WidgetNode("media-player").snapshot()],
     "initial-snapshot",

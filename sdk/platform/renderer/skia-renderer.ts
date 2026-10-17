@@ -29,7 +29,7 @@ import {
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
-import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
+import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
@@ -133,6 +133,8 @@ import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
+import { SkiaMediaPlayers } from "./skia-media.ts";
+import type { AudioMedia } from "../media-contract.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
@@ -202,6 +204,8 @@ export interface SkiaTarget {
   /** Host-owned worker drawing surfaces and frame import. */
   readonly workerSurfaces?: SkiaWorkerSurfaces;
   readonly pointerLockHost?: SkiaPointerLockHost;
+  /** The host's audio transport for AudioPlayers (`createAudioMedia`). */
+  readonly audioMedia?: () => AudioMedia;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -272,6 +276,8 @@ interface SkiaFileDragOwner {
 
 interface SkiaFileDrag {
   exported?: FileDragSnapshot | null;
+  /** The source refused the export; reported once if the drag leaves. */
+  exportRefused?: boolean;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -418,6 +424,17 @@ export class SkiaTree {
         this.events({ type: "pdf-page-highlight", id, placement });
     },
   });
+  /** Audio players' transports (an AudioPlayer draws nothing). */
+  readonly media = new SkiaMediaPlayers(
+    () => {
+      const create = this.target.audioMedia;
+      if (!create) throw new Error("This Skia host has no audio media (SkiaTarget.audioMedia)");
+      return create();
+    },
+    (event) => {
+      if (!this.stopped && this.scene.has(event.id)) this.events(event);
+    },
+  );
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
   readonly reportedImageErrors = new Set<SkiaImageSource>();
   readonly progressStarts = new Map<WidgetId, number>();
@@ -888,8 +905,13 @@ export class SkiaTree {
   syncImages(): void {
     const live = new Set<WidgetId>();
     const pdfPages = new Set<WidgetId>();
+    const media = new Set<WidgetId>();
     this.scene.walk((node) => {
       if (node.kind === "pdf-page") pdfPages.add(node.id);
+      if (node.kind === "media-player") {
+        media.add(node.id);
+        this.media.sync(node.id, node.state.content);
+      }
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
@@ -930,6 +952,7 @@ export class SkiaTree {
     });
     this.#syncMasks();
     for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
+    for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
       this.imageSources.delete(id);
@@ -1489,6 +1512,8 @@ export class SkiaTree {
     for (let current = start; current !== ancestor; current = this.scene.get(current).parent) {
       if (current === null) throw new Error("Projection target is not an ancestor");
       const matrix = this.layout.get(current).transform;
+      // Nearly every node has none; a scroll extent projects every descendant.
+      if (isIdentityTransform(matrix)) continue;
       const projected = points.map((point) => transformPoint(matrix, point));
       points = overflow ? corners(bounds([...points, ...projected])) : projected;
     }
@@ -2793,6 +2818,10 @@ export class SkiaWidgetRenderer
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };
       }
+      case "media-player": {
+        tree.media.command(command.id, command.action);
+        return { type: "none" };
+      }
       case "terminal-surface": {
         const terminal = tree.terminal(command.id);
         terminal.sync(tree.layout.get(command.id).contentRect);
@@ -2943,8 +2972,10 @@ export class SkiaWidgetRenderer
           case "encode-png":
           case "decode-image":
             return tree.canvasSurface(command.id).command(command.action);
-          default:
-            throw new Error(`Skia Canvas does not support ${command.action.type}`);
+          default: {
+            const action: never = command.action;
+            throw new Error(`Skia Canvas does not support ${JSON.stringify(action)}`);
+          }
         }
       }
       case "vector-canvas": {
@@ -4534,6 +4565,7 @@ export class SkiaWidgetRenderer
       }
       drag.paths = Object.freeze([...payload.paths]);
       drag.exported = payload.export;
+      drag.exportRefused = payload.exportRefused === true;
       drag.itemId = payload.itemId;
       // Native HTML dragging cancels the ordinary pointer gesture. Retire only
       // its captured handlers while keeping the physical stream for this drag.
@@ -4558,21 +4590,27 @@ export class SkiaWidgetRenderer
     }
     if (sample.type !== "move" && sample.type !== "up") return true;
     const viewport = tree.target.environment.metrics;
-    if (
+    const outside =
       sample.type === "move" &&
-      drag.exported &&
-      this.exportFile &&
       (sample.x < 0 ||
         sample.y < 0 ||
         sample.x >= viewport.viewportWidth ||
-        sample.y >= viewport.viewportHeight)
-    ) {
+        sample.y >= viewport.viewportHeight);
+    if (outside && drag.exported && this.exportFile) {
       const exported = drag.exported;
       drag.exported = null;
       if (this.exportFile(exported)) {
         if (owns()) this.#finishFileDrag(drag);
         return true;
       }
+    }
+    if (outside && drag.exportRefused && this.exportFile) {
+      // Tell the user why nothing left the desktop, once; the drag goes on
+      // inside Yore.
+      drag.exportRefused = false;
+      if (this.#fileDragOwnerCurrent(drag.source, "fileDragSource"))
+        drag.source.tree.events({ type: "file-drag-refused", id: drag.source.id });
+      if (!owns()) return true;
     }
     tree.pointerSamples.set(drag.pointerId, sample);
     const next = this.#fileDropTarget(drag, sample.x, sample.y);
@@ -6849,6 +6887,7 @@ export class SkiaWidgetRenderer
     tree.richTexts.clear();
     tree.richDrag = null;
     tree.pdfPages.dispose();
+    tree.media.dispose();
     tree.images.dispose();
     tree.masks.dispose();
     tree.painter.dispose();

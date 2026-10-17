@@ -8,7 +8,7 @@
 // rest of Butler can keep its current vocabulary; streamReply in
 // index.js calls streamText(getModel(), …) when it wants to chat.
 
-import { webLLM, prebuiltAppConfig } from "../../vendor/web-llm/web-llm.mjs";
+import type { webLLM, prebuiltAppConfig } from "../../vendor/web-llm/web-llm.mjs";
 import { createModuleWorker } from "../../sdk/platform/make-worker.ts";
 import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@mlc-ai/web-llm";
 
@@ -25,7 +25,30 @@ import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@m
 // The knob lives in the model record's `overrides`, NOT on engineConfig
 // or as a bare getEngine() arg — the @browser-ai/web-llm provider never
 // forwards a chatOpts to reload(), so appConfig is the only override seam.
-function appConfigWithContext(modelId: string, contextWindowSize: number) {
+/** The WebLLM engine, loaded with the first model rather than with Butler:
+ *  importing it runs Emscripten environment detection, which crashes where
+ *  there is no document or location (the native desktop). It needs WebGPU,
+ *  so a computer without it is told so before anything loads. */
+type WebLlm = { webLLM: typeof webLLM; prebuiltAppConfig: typeof prebuiltAppConfig };
+let webLlm: Promise<WebLlm> | null = null;
+/** Why this computer cannot run a model, or null when it can. */
+export function modelUnavailableReason(): string | null {
+  return typeof navigator !== "undefined" && "gpu" in navigator
+    ? null
+    : "this computer has no WebGPU, which the language model needs";
+}
+
+function loadWebLlm(): Promise<WebLlm> {
+  const unavailable = modelUnavailableReason();
+  if (unavailable) return Promise.reject(new Error(unavailable));
+  return (webLlm ??= import("../../vendor/web-llm/web-llm.mjs"));
+}
+
+function appConfigWithContext(
+  prebuiltAppConfig: WebLlm["prebuiltAppConfig"],
+  modelId: string,
+  contextWindowSize: number,
+) {
   const cfg = structuredClone(prebuiltAppConfig);
   const rec = cfg.model_list.find((m) => m.model_id === modelId);
   if (rec) {
@@ -133,13 +156,16 @@ export async function loadModel(
     // Pass a Worker via the provider's `worker` option so generation runs
     // off the main thread — without this, big models freeze the desktop
     // UI during streaming and tool dispatch.
+    const { webLLM, prebuiltAppConfig } = await loadWebLlm();
     model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
     const m = model; // narrowed non-null right above; kept local across the awaits below
     // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
     // the engine (and unloading it below) is the supported lifecycle hook.
     // getEngine(options) merges `options` into the MLCEngineConfig, so a custom
     // `appConfig` (with the bumped context_window_size override) takes effect.
-    const engineOpts = ctx ? { appConfig: appConfigWithContext(modelId, ctx) } : {};
+    const engineOpts = ctx
+      ? { appConfig: appConfigWithContext(prebuiltAppConfig, modelId, ctx) }
+      : {};
     await internals(m).getEngine(engineOpts, cb);
     loadedModelId = modelId;
     loadedContextWindow = ctx;

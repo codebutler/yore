@@ -1015,6 +1015,22 @@ export function createNativeSkia(
       return status(s.ys_fonts_count(this.handle));
     }
   }
+  // The provider already owns one persistent SkParagraph collection
+  // (bindings.cc), with its host's fallback policy; a collection here names it.
+  class FontCollection implements API.SkiaFontCollection {
+    fonts: Fonts | null = null;
+    setDefaultFontManager(fonts: API.SkiaTypefaceFontProvider | null) {
+      live();
+      if (fonts !== null && !(fonts instanceof Fonts)) throw new Error("Foreign font provider");
+      this.fonts = fonts;
+    }
+    enableFontFallback() {
+      live();
+    }
+    delete() {
+      this.fonts = null;
+    }
+  }
   class Paragraph extends Resource implements API.SkiaParagraph {
     #metrics = new Float64Array(7);
     refreshMetrics() {
@@ -1455,7 +1471,13 @@ export function createNativeSkia(
       },
     },
     TypefaceFontProvider: { Make: () => new Fonts() },
+    FontCollection: { Make: () => new FontCollection() },
     ParagraphBuilder: {
+      MakeFromFontCollection(input, collection) {
+        if (!(collection instanceof FontCollection)) throw new Error("Foreign font collection");
+        if (!collection.fonts) throw new Error("Font collection has no font provider");
+        return makeFromFontProvider(input, collection.fonts);
+      },
       runAsync(operation, signal) {
         return paragraphLayouts.run(() => {
           live();
@@ -1513,6 +1535,7 @@ export function createNativeSkia(
       },
     },
   };
+  const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider;
   function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
     live();
     let h = allocated(s.ys_host_create(width, height, failureStage));

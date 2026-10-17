@@ -47,7 +47,6 @@ import {
 import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
-  CameraSourceAction,
   CodeEditorAction,
   ContentState,
   ControlState,
@@ -94,7 +93,6 @@ import { CodeEditorSurface } from "./code-editor.ts";
 import { wireIframeNav } from "./web-view-navigation.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
-import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
@@ -191,7 +189,6 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
-  cameraSource: CameraSource | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -1334,7 +1331,6 @@ function restyle(attachment: Attachment): void {
   if (tree.stopped || tree.attachments.get(attachment.id) !== attachment) return;
   const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
   const siblings = parent?.children ?? [attachment.id];
-  const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
   const iconChild = attachment.children.some((id) => {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
@@ -1348,8 +1344,8 @@ function restyle(attachment: Attachment): void {
       interactions: attachment.interactions as InteractionState,
     },
     {
-      siblingIndex,
-      siblingCount: Math.max(1, siblings.length),
+      firstSibling: siblings[0] === attachment.id,
+      lastSibling: siblings[siblings.length - 1] === attachment.id,
       iconChild,
     },
     {
@@ -2286,7 +2282,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
-    cameraSource: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -2587,15 +2582,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       media.pause();
       media.removeAttribute("src");
     });
-  }
-  if (
-    snapshot.kind === "media-player" &&
-    snapshot.state.content.cameraSource &&
-    attachment.element instanceof HTMLVideoElement
-  ) {
-    const source = new CameraSource(attachment.element);
-    attachment.cameraSource = source;
-    attachment.capabilityDisposers.push(() => source.dispose());
   }
   if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
     const image = attachment.element;
@@ -2931,43 +2917,6 @@ function terminalSurfaceCommand(
   if (action.type === "read-viewport") {
     return { type: "terminal-viewport", viewport: value as TerminalViewport };
   }
-  return { type: "none" };
-}
-
-function cameraSourceCommand(
-  tree: DomTree,
-  attachment: Attachment,
-  action: CameraSourceAction,
-): RenderResult {
-  const source = attachment.cameraSource;
-  if (!source) throw new Error("camera-source command requires a camera-source capability");
-  if (action.type === "frame") return { type: "camera-frame", frame: source.frame() };
-  if (action.type === "stop") {
-    source.stop();
-    return { type: "none" };
-  }
-  const { requestId, constraints } = action;
-  void source.start(constraints).then(
-    () => {
-      tree.events({
-        type: "camera-start-result",
-        id: attachment.id,
-        requestId,
-        error: null,
-      });
-    },
-    (error: unknown) => {
-      tree.events({
-        type: "camera-start-result",
-        id: attachment.id,
-        requestId,
-        error: {
-          name: error instanceof Error ? error.name : "Error",
-          message: error instanceof Error ? error.message : String(error),
-        },
-      });
-    },
-  );
   return { type: "none" };
 }
 
@@ -5224,8 +5173,6 @@ export class DomWidgetRenderer
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");
         return current.vectorCanvasSurface.command(command.action);
-      case "camera-source":
-        return cameraSourceCommand(tree, current, command.action);
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

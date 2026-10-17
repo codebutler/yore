@@ -786,7 +786,7 @@ content is provisioned according to its current package/user-content policy.
 | `chirp` | Network timeline/posting, identity/data store, media player/image content, compose editing/IME, cache/offline/reconnect and durable state. |
 | `beacon` | Feed/network store, split/list navigation, isolated or retained document content for article/preview WebView use, links, search, offline and malformed-content cases. |
 | `amp` | Native audio graph, MIDI/FluidSynth/backends, worklet/DSP replacement, analyser and sequencer Canvas, file open/save, multiwindow cluster, tray/background ownership and underrun recovery. |
-| `cam` | Real camera permission/device lifecycle, `CameraSource`, Canvas sampling/filters/snapshot, VFS export, denial/revocation/disconnect and restart. |
+| `cam` | Real camera permission/device lifecycle through the host camera service, frame sampling/filters/snapshot, VFS export, denial/revocation/disconnect and restart. |
 | `groove` | Native audio/MIDI sequencing, editing, playback clock, persistence/file operations, simultaneous audio and device/interruption handling. |
 | `viewer` | Coupled PDF pages/thumbnails, lazy render/search/zoom/scroll, links, print/export if exposed, malformed/encrypted/large PDF, stale render and disposal. |
 | `calc` | Accepted retained baseline plus live native window, keyboard/focus, all 19 controls, five scenarios/28 PNGs, lifecycle and accessibility. |

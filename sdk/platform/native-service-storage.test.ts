@@ -215,3 +215,32 @@ test("retained SQLite transaction handles cannot escape commit, rollback, or own
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+test("program databases live in the native service store; bytes survive and prefixes select one scope", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "yore-program-db-"));
+  const { orderedKey, orderedKeyPrefix, programDatabase } = await import("../system/database.ts");
+  let storage = createNativeServiceStorage(profile);
+  let release = bindServiceStorageHost(storage);
+  try {
+    const chat = programDatabase("chat");
+    await chat.put("messages", orderedKey("room:a", 2), { ts: 2 });
+    await chat.put("messages", orderedKey("room:a", 1), { ts: 1 });
+    await chat.put("messages", orderedKey("room:ab", 1), { ts: 9 });
+    await programDatabase("wire").put("partials", "r1", { blob: new Uint8Array([1, 2, 3]) });
+    release();
+    await storage.dispose();
+    storage = createNativeServiceStorage(profile);
+    release = bindServiceStorageHost(storage);
+    expect(
+      (await programDatabase("chat").entries("messages", orderedKeyPrefix("room:a"))).map(
+        ([, value]) => value,
+      ),
+    ).toEqual([{ ts: 1 }, { ts: 2 }]);
+    const partial = await programDatabase("wire").get<{ blob: Uint8Array }>("partials", "r1");
+    expect([...(partial?.blob ?? [])]).toEqual([1, 2, 3]);
+  } finally {
+    release();
+    await storage.dispose();
+    await rm(profile, { recursive: true, force: true });
+  }
+});

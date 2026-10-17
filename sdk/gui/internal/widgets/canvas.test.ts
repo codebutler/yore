@@ -1,17 +1,12 @@
 import { expect, test } from "bun:test";
-import { drawableFrame } from "../../../platform/renderer/camera-source-contract.ts";
-import type { DrawableFrame } from "../../../platform/renderer/camera-source-contract.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
-import { accentColor } from "./widget.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { CanvasBackingCommittedError } from "../../../platform/renderer/canvas-surface-contract.ts";
 import {
   canvasBlitTarget,
-  canvasCameraSurface,
   canvasDrawing,
   claimCanvasDrawing,
-  colorPaint,
   commitCanvasWorkerFrame,
   mirrorWindowOnCanvas,
   onCanvasWorkerFrameDue,
@@ -81,47 +76,6 @@ test("late guest frames are dropped after their Canvas is disposed", () => {
 
   expect(() => blit.blitPixels(pixels, 0, 0)).not.toThrow();
   expect(renderer.commands).toHaveLength(0);
-});
-
-test("Canvas routes camera overlays through closed commands", () => {
-  const renderer = new RecordingRenderer();
-  const canvas = new Canvas();
-  renderer.commandResults.push({ type: "none" });
-  canvas.mount(renderer, "semantic-canvas");
-
-  canvasCameraSurface(canvas).overlay(colorPaint(accentColor(0.35)), "screen", {
-    step: 2,
-    height: 1,
-  });
-  expect(renderer.commands.map((command) => command.action)).toEqual([
-    {
-      type: "camera-overlay",
-      color: { token: "accent", opacity: 0.35 },
-      composite: "screen",
-      scanlines: { step: 2, height: 1 },
-    },
-  ]);
-  canvas.dispose();
-});
-
-test("a camera surface's text grid is one closed command", () => {
-  const renderer = new RecordingRenderer();
-  const canvas = new Canvas();
-  renderer.commandResults.push({ type: "none" });
-  canvas.mount(renderer, "semantic-canvas");
-  const grid = {
-    lines: ["@@..", ".@@."],
-    cellWidth: 8.4,
-    cellHeight: 11.9,
-    size: 14,
-    color: colorPaint(accentColor()),
-    background: colorPaint(accentColor(0)),
-  };
-  canvasCameraSurface(canvas).textGrid(grid);
-  expect(renderer.commands.map((command) => command.action)).toEqual([
-    { type: "camera-text", grid },
-  ]);
-  canvas.dispose();
 });
 
 test("Canvas retains native-boundary metadata and dynamic cursors as typed state", () => {
@@ -291,7 +245,6 @@ test("an unclaimed canvas takes one profile, lazily, and keeps it", () => {
   claimCanvasDrawing(canvas);
   expect(canvas.state.content.canvasSurface?.profile).toBe("drawing");
   expect(() => canvasBlitTarget(canvas)).toThrow("already claimed");
-  expect(() => canvasCameraSurface(canvas)).toThrow("already claimed");
   canvas.dispose();
 });
 
@@ -309,26 +262,4 @@ test("Canvas fails an uncertain worker transfer closed", () => {
   expect(() => transferCanvasToWorker(worker, 4, 4)).toThrow("already claimed");
   expect(() => worker.backing(8, 8)).toThrow("owned by the worker");
   worker.dispose();
-});
-
-test("camera sampling and masking carry the caller's choices and snapshots return pixels", () => {
-  const renderer = new RecordingRenderer();
-  const canvas = new Canvas();
-  canvas.mount(renderer, "camera-values");
-  const surface = canvasCameraSurface(canvas);
-  // Frame tokens are renderer-owned. The recording renderer only forwards identity.
-  const frame: DrawableFrame = { type: "drawable-frame", [drawableFrame]: true };
-  const pixels = { width: 2, height: 1, data: new Uint8ClampedArray(8) };
-  renderer.commandResults.push({ type: "canvas-pixels", pixels });
-  expect(surface.sample(frame, 2, 1, false)).toBe(pixels);
-  const background = colorPaint(accentColor());
-  surface.applyMask(frame, false, background);
-  renderer.commandResults.push({ type: "canvas-pixels", pixels });
-  expect(surface.readPixels()).toBe(pixels);
-  expect(renderer.commands.map((command) => command.action)).toEqual([
-    { type: "camera-sample", frame, width: 2, height: 1, mirror: false },
-    { type: "camera-mask", mask: frame, mirror: false, background },
-    { type: "camera-pixels" },
-  ]);
-  canvas.dispose();
 });

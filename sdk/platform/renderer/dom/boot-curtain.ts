@@ -1,6 +1,6 @@
 // Renderer-owned realization of the full-screen boot curtain.
 
-import { clearBootReadout, updateBootReadout } from "./boot-progress.js";
+import { bootCurtainStyle, clearBootReadout, updateBootReadout } from "./boot-progress.js";
 
 export interface BootCurtain {
   readonly kind: "boot-curtain";
@@ -8,10 +8,11 @@ export interface BootCurtain {
 
 const elements = new WeakMap<BootCurtain, HTMLDivElement>();
 
-function create(className: string): BootCurtain {
+function create(opacity: string): BootCurtain {
   const token: BootCurtain = { kind: "boot-curtain" };
   const element = document.createElement("div");
-  element.className = className;
+  element.className = "boot-curtain";
+  Object.assign(element.style, bootCurtainStyle(), { opacity });
   document.body.appendChild(element);
   elements.set(token, element);
   return token;
@@ -26,16 +27,15 @@ export function mountBootCurtain(): BootCurtain {
     elements.set(token, early);
     return token;
   }
-  return create("boot-curtain visible");
+  return create("1");
 }
 
 /** Mount and animate a curtain over a currently visible desktop. */
 export function mountEnteringBootCurtain(): BootCurtain {
-  const curtain = create("boot-curtain fade-in");
+  const curtain = create("0");
   const element = elements.get(curtain);
   requestAnimationFrame(() => {
-    element?.classList.remove("fade-in");
-    element?.classList.add("visible");
+    if (element) element.style.opacity = "1";
   });
   return curtain;
 }
@@ -45,7 +45,8 @@ export function dismissBootCurtain(curtain: BootCurtain): void {
   const element = elements.get(curtain);
   if (!element) return;
   elements.delete(curtain);
-  element.classList.add("closing");
+  element.style.opacity = "0";
+  element.style.pointerEvents = "none";
   setTimeout(() => element.remove(), 220);
 }
 

@@ -54,8 +54,8 @@ import { endSession } from "../sdk/platform/session.ts";
 // call, so this module no longer depends on sdk/platform/renderer/dom/styles/yore-dialog.css's
 // `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
 // correctly (same discipline as sdk/system/dialog.js's PR1 conversion). The curtain
-// is realized by the selected host; the DOM backend keeps its existing
-// boot-session.css. The login panel is shared toolkit composition.
+// is realized by the selected host, from the one look in boot-look.js. The
+// login panel is shared toolkit composition.
 
 // Panels share one memoized toolkit import, resolved when the boot session is
 // actually rendered.

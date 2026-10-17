@@ -1,0 +1,31 @@
+apps/beacon/service/store.ts
+  s_ac29daa494f9df::t_9b0e7dd992b24f 1,4,33,35-36,40,49-52,54-55,65,69,73-74,80,85,89,95-99
+sdk/net/chat/internal/rooms.ts
+  s_ac29daa494f9df::t_7ed7a840c55093 152
+sdk/net/chat/internal/storage.test.ts
+  s_ac29daa494f9df::t_2f70c76dee318a 1-50
+sdk/net/chat/internal/storage.ts
+  s_ac29daa494f9df::t_7ed7a840c55093 121-123
+  s_ac29daa494f9df::t_dc443150b43bc8 1-11,47,50,57,61,65-68,86,90-94,98,101,106-110,114-117,137,141,145-147
+apps/chirp/service/store.ts
+  s_ac29daa494f9df::t_e9f2d01330a22f 77
+  s_ac29daa494f9df::t_422b1efb34df77 1,4-12,14-17,30-35,38,40-41,45,54-57,59-60,70-71,75-76,81,91-96,105,110
+apps/wire/partials-db.ts
+  s_ac29daa494f9df::t_bb0d31b8222dc8 1,3-8,23-31,33-37,41-42,46,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21926bf5c9daae5ec0cea86c4cb641535679e52f",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

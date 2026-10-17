@@ -40,7 +40,7 @@ import type {
   WaylandWindow,
   WaylandWindowHost,
 } from "./contract.ts";
-import { applyWaylandBodySize } from "./window-body-size.ts";
+import { applyWaylandBodySize, shellResizedBody } from "./window-body-size.ts";
 import {
   surfaceKey,
   type GreenfieldCommand,
@@ -62,6 +62,9 @@ let sessionPromise: Promise<WaylandCompositor> | null = null;
 
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
 const wlDebug = typeof window !== "undefined" && getDevHook("__linuxWlDebug") === true;
+
+/** How long a shell-driven body size must hold before the guest is told it. */
+const SHELL_RESIZE_SETTLE_MS = 120;
 
 // Trace: `localStorage["yore.linux.wlDebug"]="1"` logs every guest configure,
 // settle and body-size request as `[linux-wl] size …` (the chain a window-size
@@ -182,6 +185,8 @@ type SurfaceRecord = {
   _resizeStart?: { px: number; py: number; left: number; top: number; w: number; h: number };
   _pendingCfg?: { w: number; h: number; resizing?: boolean } | null;
   _cfgTimer?: ReturnType<typeof setTimeout>;
+  /** Waits for a shell-driven body size to settle before configuring the guest. */
+  _shellResizeTimer?: ReturnType<typeof setTimeout>;
   _stopResizeObservation?: () => void;
   _framedSize?: { readonly win: WaylandWindow; readonly framed: string };
   _bodySizeRequest?: object;
@@ -719,16 +724,46 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     // makes the guest repaint just once at the end — during the drag pc CSS-stretches a
     // stale buffer. Observe the body's live size instead and, WHILE a resize is in
     // progress (grip or the client's own edge-grab), drive a per-frame (rAF-throttled)
-    // configure at the live size so the guest re-renders its buffer each frame. Idle
-    // body-size changes (a normal
-    // repaint's setBodySize) are ignored — the guard is resizeInProgress — so there's
-    // no feedback loop (setBodySize is also suppressed mid-resize via shellOwnsSize).
-    win.onContentResize(() => {
-      if (record.destroying || !resizeInProgress(record, host)) return;
-      const r = record.surface?.clientRect();
-      if (r && r.width >= 1 && r.height >= 1) {
-        scheduleConfigureGuestSize(record, r.width, r.height, true);
+    // configure at the live size so the guest re-renders its buffer each frame.
+    //
+    // Every other resize the guest did not ask for — a program's setGeometry, a
+    // snap, a tile, the desktop's maximize and restore — never settles a gesture,
+    // so the guest would keep its old buffer and pc would stretch it to the new
+    // body. Once the body has held a size that is not the guest's buffer for
+    // SHELL_RESIZE_SETTLE_MS (a maximize animates through a dozen sizes), the
+    // guest is told it once (shellResizedBody). A body that matches the buffer —
+    // a normal repaint's setBodySize — says nothing, so there's no feedback loop.
+    win.onContentResize((width, height) => {
+      if (record.destroying) return;
+      clearTimeout(record._shellResizeTimer);
+      record._shellResizeTimer = undefined;
+      if (resizeInProgress(record, host)) {
+        const r = record.surface?.clientRect();
+        if (r && r.width >= 1 && r.height >= 1) {
+          scheduleConfigureGuestSize(record, r.width, r.height, true);
+        }
+        return;
       }
+      // The LAYOUT size this event carries, not the canvas's visual rect: the
+      // reveal tilts the frame in 3D, and a 400px-tall body measures ~383px
+      // while it settles.
+      record._shellResizeTimer = setTimeout(() => {
+        record._shellResizeTimer = undefined;
+        if (record.destroying) return;
+        // resizeInProgress, not host.isResizing alone: a client's own edge-grab
+        // is a resize too.
+        const size = shellResizedBody(
+          record,
+          { width, height },
+          { isResizing: () => resizeInProgress(record, host) },
+        );
+        if (!size) return;
+        sizeTrace("shell resized body", size.width, size.height);
+        // The guest may answer with the buffer it already had (a fixed-size
+        // client); forget the framed size so that buffer still reframes the body.
+        record._framedSize = undefined;
+        configureGuestSize(record, size.width, size.height, false);
+      }, SHELL_RESIZE_SETTLE_MS);
     });
     // Destroy the pc window directly, bypassing our own close-action override
     // (which routes through closeClient) so we never re-enter it. closeWindow →

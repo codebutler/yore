@@ -10,7 +10,7 @@ import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
-import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { renderStyledText } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
@@ -306,9 +306,7 @@ function absoluteDownloadUrl(url: string): string {
   }
 }
 
-export const RETAINED_CSS =
-  STYLED_TEXT_CSS +
-  `
+export const RETAINED_CSS = `
 [hidden] { display:none !important; }
 @media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }

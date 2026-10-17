@@ -1,6 +1,18 @@
 import { expect, test } from "bun:test";
-import { FRAME_INACTIVE_PAINT, FRAME_PAPER, FRAME_UNSAVED_CLOSE } from "./frame-defaults.ts";
-import { type FrameChromeEnvironment, frameChromeStyle } from "./frame-chrome-style.ts";
+import {
+  FRAME_DEFAULTS,
+  FRAME_INACTIVE_OPACITY,
+  FRAME_INACTIVE_PAINT,
+  FRAME_MOBILE_SEPARATOR,
+  FRAME_PAPER,
+  FRAME_UNSAVED_CLOSE,
+} from "./frame-defaults.ts";
+import {
+  type FrameChromeEnvironment,
+  frameChromeStyle,
+  frameRootBase,
+  frameRootOverride,
+} from "./frame-chrome-style.ts";
 
 const base = { layout: {}, paint: { background: { token: "button" } } } as const;
 const env = (changes: Partial<FrameChromeEnvironment> = {}): FrameChromeEnvironment => ({
@@ -53,4 +65,22 @@ test("a client-decorated window hides the host's titlebar and grip", () => {
     expect(frameChromeStyle(kind, base, env({ clientDecorated: true }), false).layout.hidden).toBe(
       true,
     );
+});
+
+test("the frame's own look: full chrome, none for CSD, no edge while maximized", () => {
+  expect(frameRootBase(env())).toEqual(FRAME_DEFAULTS);
+  expect(frameRootBase(env({ active: false })).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+  expect(frameRootBase(env({ clientDecorated: true })).paint).toEqual({});
+  const maximized = frameRootBase(env({ maximized: true })).paint;
+  expect(maximized).toEqual({ background: FRAME_DEFAULTS.paint.background });
+});
+
+test("the grip hides while collapsed or maximized; a phone stack draws its separator", () => {
+  for (const state of [{ collapsed: true }, { maximized: true }])
+    expect(frameChromeStyle("window-resize", base, env(state), false).layout.hidden).toBe(true);
+  expect(frameRootOverride(env({ separator: "strong" })).borderTop).toEqual({
+    width: 1,
+    pattern: "solid",
+    color: FRAME_MOBILE_SEPARATOR.strong,
+  });
 });

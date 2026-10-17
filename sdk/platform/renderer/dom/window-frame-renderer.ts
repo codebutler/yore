@@ -37,11 +37,9 @@ import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_EDGE,
-  FRAME_SHADOW,
   FRAME_CONTROL_PATHS,
   FRAME_CONTROL_RULE,
   FRAME_INACTIVE_OPACITY,
-  FRAME_MOBILE_SEPARATOR,
   FRAME_PAPER,
   FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
@@ -228,17 +226,6 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.collapsed .yore-collapse:hover::before {
   opacity: 1;
 }
-.yore-window.collapsed .yore-resize,
-.yore-window.maximized .yore-resize {
-  display: none;
-}
-.yore-window.maximized {
-  border-width: 0 !important;
-  box-shadow: none !important;
-}
-.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
 
 /* A paper window's close mark is in the paper's accent (FRAME_PAPER). Its
  * active titlebar, and every part hidden or muted by the frame state, are
@@ -246,23 +233,10 @@ export const WINDOW_FRAME_CSS = `
 .yore-window[skin="paper"] .yore-close::after {
   background-color: ${cssColor(FRAME_PAPER.closeMark)};
 }
-/* Client-side-decorated guest surface (a wayland CSD app — e.g. a GTK
- * headerbar window). The guest draws its OWN frame, rounded corners, and
- * drop shadow inside its buffer (which carries transparent margins), so the
- * host window must contribute no chrome — the background/border/box-shadow
- * would otherwise show through those transparent margins as a white "double
- * frame" around the guest window. The wayland compositor shell tags the
- * mounted window POST-mount (sdk/lib/linux/internal/wayland-window-host.ts adds .wl-csd),
- * and the frame background/border/shadow are committed INLINE at
- * construction, so these need !important to win — same reasoning as the
- * paper-skin .active rules above. (Mirrors sdk/platform/renderer/dom/styles/yore-window.css's
- * yore-window.wl-csd block, which stopped matching when the 3c cutover made
- * guest windows .yore-window divs; CSD windows mount noTitlebar.) */
-.yore-window.wl-csd {
-  background: transparent !important;
-  border-width: 0 !important;
-  box-shadow: none !important;
-}
+/* A client-decorated guest (a Wayland CSD app) draws its own frame, corners
+ * and shadow inside a buffer with transparent margins, so the host frame has
+ * no fill, edge or shadow (frameRootBase, which Skia applies too); the
+ * Wayland shell tags the window .wl-csd after it mounts. */
 /* A CSD host contributes no titlebar or resize grip either (Wine's primary
  * window mounts with them and hands the frame over at adoption): the shared
  * chrome style hides them inline once .wl-csd is set. */
@@ -287,16 +261,6 @@ ${WINDOW_BODY_HOST_SELECTOR}::after {
   }
 }
 
-/* A cluster member may request a visible mobile separator. The frame owns
- * the lowering so apps don't need selectors that reach outside their body. */
-html.mobile .yore-window[mobile-cluster-separator="subtle"] {
-  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.subtle)} !important;
-  border-bottom-width: 0;
-}
-html.mobile .yore-window[mobile-cluster-separator="strong"] {
-  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.strong)} !important;
-  border-bottom-width: 0;
-}
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -507,8 +471,13 @@ function setPaperAppearance(
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
-function frameHidesBodyEdge(element: HTMLElement, options: WindowFrameOptions): boolean {
+function frameHidesBodyEdge(
+  element: HTMLElement,
+  options: WindowFrameOptions,
+  maximized = false,
+): boolean {
   return (
+    maximized ||
     options.mobile === true ||
     element.classList.contains("wl-csd") ||
     document.documentElement.classList.contains("mobile")
@@ -592,6 +561,15 @@ export class DomWindowFrameAttachment {
   /** The frame state the chrome was last styled for. */
   private chromeState: WindowFrameProjectionInput["state"] | null = null;
 
+  /** The body's bottom accent, hidden for CSD, phone and maximized frames. */
+  private paintBodyEdge(): void {
+    if (this.bodyHost)
+      paintBodyBottomEdge(
+        this.bodyHost,
+        frameHidesBodyEdge(this.element, this.options, this.chromeState?.maximized ?? false),
+      );
+  }
+
   /** What the frame's chrome parts look like under (frame-chrome-style.ts). */
   chromeEnvironment(): FrameChromeEnvironment {
     const state = this.chromeState;
@@ -600,6 +578,15 @@ export class DomWindowFrameAttachment {
       active: state?.active,
       unsaved: state?.unsaved ?? false,
       clientDecorated: this.element.classList.contains("wl-csd"),
+      maximized: state?.maximized ?? false,
+      collapsed: state?.collapsed ?? false,
+      separator:
+        this.options.mobile === true || document.documentElement.classList.contains("mobile")
+          ? ((this.element.getAttribute("mobile-cluster-separator") as
+              | "subtle"
+              | "strong"
+              | null) ?? null)
+          : null,
     };
   }
 
@@ -696,14 +683,8 @@ export class DomWindowFrameAttachment {
     element.style.boxSizing = FRAME_DEFAULTS.layout.boxSizing;
     element.style.overflowX = FRAME_DEFAULTS.layout.overflowX;
     element.style.overflowY = FRAME_DEFAULTS.layout.overflowY;
-    for (const side of ["top", "right", "left"] as const)
-      element.style.setProperty(
-        `border-${side}`,
-        `${FRAME_EDGE.width}px ${FRAME_EDGE.pattern} rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`,
-      );
-    element.style.borderBottomWidth = "0";
-    element.style.background = `var(--bg-${FRAME_DEFAULTS.paint.background.token})`;
-    element.style.boxShadow = `${FRAME_SHADOW.offsetX}px ${FRAME_SHADOW.offsetY}px ${FRAME_SHADOW.blur}px rgb(var(--c-accent) / ${FRAME_SHADOW.color.opacity})`;
+    // The frame's edge, fill and shadow are resolved with its state
+    // (frameRootBase) when the renderer styles the window.
     const band = options.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     element.style.zIndex = String(Z_LAYERS[band]);
     setGeometry(element, {
@@ -750,7 +731,7 @@ export class DomWindowFrameAttachment {
       this.bodyHost.inert = this.element.classList.contains("collapsed");
       if (this.bodyHost.inert) this.bodyHost.style.height = "0px";
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
-      paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
+      this.paintBodyEdge();
     }
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
@@ -1221,9 +1202,12 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "set-appearance":
         setAppearance(this.element, command.appearance);
-        if (this.bodyHost)
-          paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
-        if (command.appearance.clientDecorated !== undefined) this.onChromeChange?.();
+        this.paintBodyEdge();
+        if (
+          command.appearance.clientDecorated !== undefined ||
+          command.appearance.mobileClusterSeparator !== undefined
+        )
+          this.onChromeChange?.();
         return { type: "none" };
       case "set-owner":
         // Window.owner already published ownership to shared desktop policy.
@@ -1393,6 +1377,7 @@ export class DomWindowFrameAttachment {
         // an inactive paper window hides, an unsaved close turns red).
         this.chromeState = state;
         this.onChromeChange?.();
+        this.paintBodyEdge();
         // Hiding a focused native title descendant may synchronously dispatch
         // focus observations. Continue only while this exact projection owns
         // the bound chrome and accepted renderer revision.
@@ -1458,6 +1443,7 @@ export class DomWindowFrameAttachment {
         this.frameProjectionAcceptedState = previousState;
         this.chromeState = previousState;
         this.onChromeChange?.();
+        this.paintBodyEdge();
         rolledBack = true;
       },
       publish: () => {

@@ -5,7 +5,14 @@
 // Both renderers resolve each part's style and then apply this, so the
 // frame states look the same in DOM and Skia.
 
-import { FRAME_INACTIVE_PAINT, FRAME_PAPER, FRAME_UNSAVED_CLOSE } from "./frame-defaults.ts";
+import {
+  FRAME_DEFAULTS,
+  FRAME_INACTIVE_OPACITY,
+  FRAME_INACTIVE_PAINT,
+  FRAME_MOBILE_SEPARATOR,
+  FRAME_PAPER,
+  FRAME_UNSAVED_CLOSE,
+} from "./frame-defaults.ts";
 import type { LayoutState, PaintState, WidgetKind } from "./types.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
@@ -15,6 +22,53 @@ export interface FrameChromeEnvironment {
   readonly active: boolean | undefined;
   readonly unsaved: boolean;
   readonly clientDecorated: boolean;
+  /** Maximized: the frame fills its area with no edge or shadow. */
+  readonly maximized?: boolean;
+  /** Collapsed to its titlebar. */
+  readonly collapsed?: boolean;
+  /** On a phone, the rule between it and the window above it in a stacked
+   *  group (null: none). */
+  readonly separator?: "subtle" | "strong" | null;
+}
+
+/** The frame's own look under its state, the base its authored style
+ *  resolves over: no chrome at all for a client-decorated guest, no edge or
+ *  shadow while maximized, and the settled inactive opacity (a renderer
+ *  whose fade owns the frame's opacity leaves that out). */
+export function frameRootBase(frame: FrameChromeEnvironment): {
+  layout: LayoutState;
+  paint: PaintState;
+} {
+  const inactive = frame.active === false && !frame.options.dialog;
+  const opacity = inactive ? { opacity: FRAME_INACTIVE_OPACITY } : {};
+  if (frame.clientDecorated)
+    return {
+      layout: FRAME_DEFAULTS.layout,
+      paint: frame.active === false ? { opacity: FRAME_INACTIVE_OPACITY } : {},
+    };
+  if (frame.maximized) {
+    const {
+      borderTop: _t,
+      borderLeft: _l,
+      borderRight: _r,
+      shadow: _s,
+      ...paint
+    } = FRAME_DEFAULTS.paint;
+    return { layout: FRAME_DEFAULTS.layout, paint: { ...paint, ...opacity } };
+  }
+  return {
+    layout: FRAME_DEFAULTS.layout,
+    paint: { ...FRAME_DEFAULTS.paint, ...opacity },
+  };
+}
+
+/** What the frame state sets over the window's authored look: a phone
+ *  stack's separator rule above a window (the phone frame authors no edge). */
+export function frameRootOverride(frame: FrameChromeEnvironment): PaintState {
+  if (!frame.separator) return {};
+  return {
+    borderTop: { width: 1, pattern: "solid", color: FRAME_MOBILE_SEPARATOR[frame.separator] },
+  };
 }
 
 /** Whether a widget kind is frame chrome whose look follows the frame state. */
@@ -46,6 +100,9 @@ export function frameChromeStyle(
     );
     if (projected.hidden) layout = { ...layout, hidden: true };
     if (frame.clientDecorated && (kind === "window-titlebar" || kind === "window-resize"))
+      layout = { ...layout, hidden: true };
+    // A collapsed or maximized window cannot be resized from its grip.
+    if (kind === "window-resize" && (frame.collapsed || frame.maximized))
       layout = { ...layout, hidden: true };
     if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
       paint = {

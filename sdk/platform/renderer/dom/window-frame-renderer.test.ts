@@ -15,7 +15,10 @@ import {
 
 test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).toContain(".yore-window.fade-in.visible:not(.active)");
-  expect(WINDOW_FRAME_CSS).toContain(".yore-resize");
+  // The grip, the body edge and the phone separator follow the frame state
+  // through the shared frame style, not rules.
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-resize");
+  expect(WINDOW_FRAME_CSS).not.toContain("mobile-cluster-separator");
   expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.close));
   expect(WINDOW_FRAME_CSS).toContain(encodeURIComponent(FRAME_CONTROL_PATHS.maximize));
   expect(WINDOW_FRAME_CSS).not.toContain("/sdk/img/");
@@ -31,15 +34,11 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
   // CSD and mobile hide the accent by zeroing its width (frameHidesBodyEdge).
   expect(WINDOW_FRAME_CSS).not.toContain(`.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after`);
-  expect(WINDOW_FRAME_CSS).toContain(`.yore-window.maximized {
-  border-width: 0 !important;
-  box-shadow: none !important;
-}`);
-  expect(WINDOW_FRAME_CSS).toContain(
-    `.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}`,
-  );
+  // A maximized or client-decorated frame's edge and shadow are resolved
+  // with its state (frameRootBase), not by a rule.
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-window.maximized {");
+  expect(WINDOW_FRAME_CSS).not.toContain(".yore-window.wl-csd {");
+  expect(WINDOW_FRAME_CSS).not.toContain(`.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after`);
 });
 
 test("maximize morphs resize the live frame instead of scaling a snapshot", async () => {

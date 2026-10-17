@@ -108,11 +108,13 @@ things:
   is explicit backpressure. The next take wrote 2,244 frames and the encoder
   read back 2,244.
 
-One thing didn't get fixed. Dragging a rootless Executor window moves it
-exactly half the distance, and a second drag does nothing, in the browser and
-natively alike. The same numbers on both hosts point at the emulator, so it
-belongs in the Executor fork, and Wallops sits slightly off-centre in every
-take.
+One thing looked like an emulator bug. Dragging a rootless Executor window
+moved it exactly half the distance, and a second drag did nothing, in the
+browser and natively alike. It turned out to be Yore's bridge. Each window's
+input mapping held a copy of its guest origin taken at mount, so as the
+window moved, the pointer it reported fell behind by the distance moved, and
+the window stopped at m = D − m. The fix (#1843) reads the origin live; it
+came too late for these takes, so Wallops sits slightly off-centre in them.
 
 ![The last frame of the native take: Buzz, mIRC, Wallops and XChat (as tux) all showing the same eight lines in #lobby, rendered by Skia with no window](assets/2026-10-17-a-desktop-with-no-window/native-four-clients.png)
 
@@ -128,4 +130,5 @@ take.
   frames written with frames encoded showed it immediately.
 - **The same bug on two hosts is the shared layer's bug.** Wallops' half-drag
   reproduced identically in the browser and natively, which ruled out both
-  hosts.
+  hosts. The shared layer was Yore's own bridge, not the emulator it was
+  blamed on at first.

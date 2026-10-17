@@ -89,7 +89,6 @@ import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
-import { installDomStyles } from "./dom-styles.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
@@ -143,8 +142,6 @@ import type {
   SliderProjectionValue,
   SliderRendererContract,
 } from "../slider-control-contract.ts";
-
-installDomStyles();
 
 interface Attachment {
   /** The widget's authored state as the renderer last received it: what its
@@ -324,9 +321,6 @@ ${progressCss()}
 [data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
 @keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
-/* The repeated :is raises selected to the same specificity as hover's
- * :hover:not(:disabled); source order then preserves the retained contract
- * that signal-selected paint wins while the pointer rests on the row. */
 `;
 
 let retainedStyleSheet: CSSStyleSheet | null = null;
@@ -1456,12 +1450,6 @@ function applyContent(
     const glyph = changes.glyph;
     attachment.glyph = glyph ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);
-    element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
-    element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
-    element.classList.toggle(
-      "yore-shared-glyph",
-      !glyph?.isAlias && !glyph?.isSyncing && (glyph?.isShared ?? false),
-    );
     const metric = (name: string, value: string | number | undefined) => {
       if (value === undefined) element.style.removeProperty(name);
       else element.style.setProperty(name, String(value));

@@ -181,13 +181,6 @@ export const WINDOW_FRAME_CSS = `
 .yore-window:not(.active) .yore-title {
   background: rgb(${FRAME_INACTIVE_PAINT.background.rgb.join(" ")} / ${FRAME_INACTIVE_PAINT.background.opacity}) !important;
 }
-[data-document-title]:has(.yore-title-label[contenteditable]) {
-  /* Rename mode is text editing, not a menu affordance. Preserve the classic
-   * behavior by suppressing document-title hover/press washes until editing
-   * ends, while leaving the ordinary title background intact. */
-  --yore-hover-background: var(--bg-button) !important;
-  --yore-pressed-background: var(--bg-button) !important;
-}
 /* The accepted "unsaved" frame state (FRAME_UNSAVED_CLOSE, which Skia paints
  * too). WinButton supplies the neutral fill inline, so the state must win
  * that declaration while leaving clean close buttons untouched. */
@@ -320,7 +313,7 @@ export const WINDOW_FRAME_CSS = `
 }
 /* Bottom accent is a body ::after so it paints above full-bleed content
  * (Stickies' ruled textarea) and overflow still clips it on collapse.
- * CSD and mobile have to kill the overlay, not a body background. */
+ * CSD and mobile zero its width (frameHidesBodyEdge). */
 ${WINDOW_BODY_HOST_SELECTOR}::after {
   content: "";
   position: absolute;
@@ -332,9 +325,6 @@ ${WINDOW_BODY_HOST_SELECTOR}::after {
   pointer-events: none;
   z-index: 1;
 }
-.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
 /* The accent is frame chrome: a printed window body is content only. */
 @media print {
   ${WINDOW_BODY_HOST_SELECTOR}::after {
@@ -342,11 +332,6 @@ ${WINDOW_BODY_HOST_SELECTOR}::after {
   }
 }
 
-/* Mobile chrome and subordinate visibility are authored by the shared frame
- * builder. These rules only lower frame-edge and separator presentation. */
-html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
 /* A cluster member may request a visible mobile separator. The frame owns
  * the lowering so apps don't need selectors that reach outside their body. */
 html.mobile .yore-window[mobile-cluster-separator="subtle"] {
@@ -370,16 +355,10 @@ html.yore-window-dragging * {
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host; a sheet/Run loses focus only by
  * being dismissed), so they never reliably get the .active class. Without
- * this they render dimmed + destriped and — worst — the generic inactive
- * rule ".yore-window:not(.active) button { pointer-events:none }" (nothing
- * currently declares that generically here, but a future one might) disables
- * their OWN buttons; this was true of the classic yore-window.css equivalent.
- * Force the active presentation. Higher specificity than the inactive rules
+ * this they render dimmed and destriped. Force the active presentation. Higher specificity than the inactive rules
  * (no !important) so the fade-in start state is preserved. */
 .yore-window.yore-dialog.fade-in.visible:not(.active),
 .yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
-.yore-window.yore-dialog:not(.active) :is(button, [role="button"]),
-.yore-window.yore-floating-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
 .yore-window.yore-dialog:not(.active) .yore-titlebar,
 .yore-window.yore-floating-dialog:not(.active) .yore-titlebar {
   background: ${repeatingLinearGradient(FRAME_TITLEBAR.stripes)} !important;
@@ -671,7 +650,7 @@ export class DomWindowFrameAttachment {
     ).setContentSizeLimits = (limits) => {
       this.contentSizeLimits = limits;
     };
-    element.classList.add("yore-window", "fade-in", "grid-highlight");
+    element.classList.add("yore-window", "fade-in");
     element.setAttribute("name", options.name);
     element.setAttribute("label", options.label ?? options.name);
     element.dataset.name = options.name;

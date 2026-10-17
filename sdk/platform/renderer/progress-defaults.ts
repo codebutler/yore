@@ -4,6 +4,8 @@ export const PROGRESS_DEFAULTS = {
   height: 8,
   chunkyHeight: 18,
   borderOpacity: 0.35,
+  /** The chunky bar's frame is the foreground, not the accent. */
+  chunkyBorderOpacity: 0.4,
   fillOpacity: 0.55,
   chunkyOpacity: 0.85,
   chunkWidth: 11,
@@ -29,6 +31,8 @@ export function progressDefaults(
 ): { layout: LayoutState; paint: PaintState } {
   return {
     layout: {
+      boxSizing: "border-box",
+      mode: "block",
       width: { unit: "percent", value: 100 },
       height: {
         unit: "px",
@@ -38,12 +42,13 @@ export function progressDefaults(
       overflowY: "hidden",
     },
     paint: {
+      radius: 0,
       background: indeterminate ? { rgb: [0, 0, 0], opacity: 0 } : { token: "input" },
       border: {
         width: 1,
         pattern: "solid",
         color: chunky
-          ? { token: "foreground", opacity: 0.4 }
+          ? { token: "foreground", opacity: PROGRESS_DEFAULTS.chunkyBorderOpacity }
           : { token: "accent", opacity: PROGRESS_DEFAULTS.borderOpacity },
       },
     },

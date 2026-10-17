@@ -9,6 +9,11 @@ export const CHECK_CONTROL_DEFAULTS = {
   checkedBorderOpacity: 0.85,
   disabledOpacity: 0.5,
   focusOpacity: 0.6,
+  /** The checked box's mark (an icon name) and its pop-in. */
+  checkIcon: "check",
+  markTransitionMs: 60,
+  /** Where the box sits on a line of text, in em (CSS vertical-align). */
+  lineAlign: -0.15,
 } as const;
 
 export function checkControlPaint(

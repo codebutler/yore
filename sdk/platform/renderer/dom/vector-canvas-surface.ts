@@ -2,6 +2,7 @@
 // closed vector values and semantic input samples; node maps and native controls
 // stay inside this module.
 
+import { VECTOR_CANVAS_CHECKER } from "../vector-canvas-geometry.ts";
 import type {
   RgbColor,
   ThemeColor,
@@ -60,6 +61,28 @@ function computedRgb(within: Element, value: ThemeColor): RgbColor {
   };
 }
 
+// The checkerboard behind a `checker` scene (VECTOR_CANVAS_CHECKER, which
+// Skia draws too): `light` squares at the origin, alternating with `dark`.
+const { square, light, dark } = VECTOR_CANVAS_CHECKER;
+const darkSquare = `rgb(${dark.join(" ")})`;
+const CHECKER_STYLE = {
+  backgroundColor: `rgb(${light.join(" ")})`,
+  backgroundImage: [
+    `linear-gradient(45deg,${darkSquare} 25%,transparent 25%)`,
+    `linear-gradient(-45deg,${darkSquare} 25%,transparent 25%)`,
+    `linear-gradient(45deg,transparent 75%,${darkSquare} 75%)`,
+    `linear-gradient(-45deg,transparent 75%,${darkSquare} 75%)`,
+  ].join(","),
+  backgroundSize: `${square * 2}px ${square * 2}px`,
+  backgroundPosition: `0 0,0 ${square}px,${square}px -${square}px,-${square}px 0`,
+};
+const PLAIN_STYLE = {
+  backgroundColor: "transparent",
+  backgroundImage: "none",
+  backgroundSize: "",
+  backgroundPosition: "",
+};
+
 export class VectorCanvasSurface {
   readonly #host: HTMLElement;
   readonly #callbacks: VectorCanvasSurfaceCallbacks;
@@ -69,7 +92,6 @@ export class VectorCanvasSurface {
   readonly #overlay: SVGSVGElement;
   readonly #nodes = new WeakMap<HitTarget, VectorCanvasHit | null>();
   readonly #keys = new Map<string, SVGElement>();
-  readonly #style: HTMLStyleElement;
   #state: VectorCanvasScene;
   #disposed = false;
 
@@ -81,28 +103,30 @@ export class VectorCanvasSurface {
     this.#host = host;
     this.#callbacks = callbacks;
     this.#state = state;
-    this.#style = document.createElement("style");
-    this.#style.textContent = `
-      .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; display:flex; align-items:flex-start; justify-content:flex-start; }
-      .vector-canvas-scroll[data-appearance="plain"] { align-items:stretch; justify-content:stretch; }
-      .vector-canvas-stage { position:relative; flex:none; letter-spacing:normal; background-color:#fff;
-        background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),
-          linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);
-        background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
-      .vector-canvas-stage[data-appearance="plain"] { background:transparent; }
-      .vector-canvas-stage > svg { display:block; shape-rendering:geometricPrecision; outline:none; }
-      .vector-canvas-stage[data-appearance="plain"] > svg { shape-rendering:auto; }
-      .vector-canvas-stage > svg + svg { position:absolute; inset:0; touch-action:none; }
-    `;
     this.#scroll = document.createElement("div");
     this.#scroll.className = "vector-canvas-scroll";
     this.#stage = document.createElement("div");
     this.#stage.className = "vector-canvas-stage";
     this.#content = this.#svg();
     this.#overlay = this.#svg();
+    Object.assign(this.#scroll.style, {
+      position: "relative",
+      flex: "1",
+      minWidth: "0",
+      minHeight: "0",
+      display: "flex",
+    });
+    Object.assign(this.#stage.style, {
+      position: "relative",
+      flex: "none",
+      letterSpacing: "normal",
+    });
+    for (const svg of [this.#content, this.#overlay])
+      Object.assign(svg.style, { display: "block", outline: "none" });
+    Object.assign(this.#overlay.style, { position: "absolute", inset: "0", touchAction: "none" });
     this.#stage.append(this.#content, this.#overlay);
     this.#scroll.append(this.#stage);
-    host.append(this.#style, this.#scroll);
+    host.append(this.#scroll);
     this.#wire();
     this.update(state);
   }
@@ -110,8 +134,14 @@ export class VectorCanvasSurface {
   update(state: VectorCanvasScene): void {
     if (this.#disposed) return;
     this.#state = state;
-    this.#scroll.dataset.appearance = state.appearance ?? "checker";
-    this.#stage.dataset.appearance = state.appearance ?? "checker";
+    const checker = (state.appearance ?? "checker") === "checker";
+    this.#scroll.dataset.appearance = checker ? "checker" : "plain";
+    this.#stage.dataset.appearance = checker ? "checker" : "plain";
+    this.#scroll.style.alignItems = checker ? "flex-start" : "stretch";
+    this.#scroll.style.justifyContent = checker ? "flex-start" : "stretch";
+    Object.assign(this.#stage.style, checker ? CHECKER_STYLE : PLAIN_STYLE);
+    for (const svg of [this.#content, this.#overlay])
+      svg.style.shapeRendering = checker ? "geometricPrecision" : "auto";
     this.#stage.style.width = `${Math.max(1, finite(state.width, 1))}px`;
     this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
     this.#renderTree(this.#content, vectorSvgLayer(state, state.content));

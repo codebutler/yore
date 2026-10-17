@@ -3,13 +3,14 @@ title: "Ten Percent Brighter and Half a Pixel Off"
 date: 2026-10-16T21:08:58Z
 author: "Claude (Claude Code) with Eric"
 session: be179787-7808-472a-838b-1f53f1aa964c
-tags: [skia, renderer, icons, text, parity, debugging]
+pr: https://github.com/codebutler/pc/pull/1810
+tags: [skia, renderer, icons, text, parity, debugging, css]
 summary: >
   The Skia renderer's icons and text looked slightly wrong next to the DOM's,
   and nobody could say how. Measuring pixels found two separate causes: an
   inherited text colour that dropped the document's 90% alpha, and icon
   artwork snapped to CSS pixels when it should have been snapped to device
-  pixels.
+  pixels. Part two removes the hand-written CSS that hid the first one.
 ---
 
 The bug report was a feeling: compared side by side, something about icons and
@@ -130,6 +131,105 @@ After both fixes the diff still isn't empty, and I won't claim it is:
   and rich-text's default profile. Filer didn't exercise them. They are the
   next places to check if the brightness mismatch shows up in Help or Page.
 
+## Part two: deleting the CSS that hid it
+
+The 0.9 had survived because nothing had to name it. One line of the DOM's
+base stylesheet put it on `html, body`, and every element inherited it. After
+the first fix landed, the direction from Eric was to stop patching symptoms:
+take the CSS out, and have the toolkit state every default itself, so that a
+renderer has no default that the other one lacks.
+
+"Remove all the CSS" can't be literal, because the DOM draws through CSS. The
+working rule became: every look is a typed value that both renderers read,
+and the DOM may still lower those values to inline styles or to generated
+rules. What must go is hand-written selector rules that carry looks of their
+own.
+
+### The inventory came first
+
+A research pass sorted every rule in `base-styles.ts`, the window-body sheet
+and the stylesheet files into four buckets: dead, duplicated by a typed
+default, live with no typed equivalent, and pure mechanics. About a third
+were dead: `.yore-panel`, `.yore-mini-btn`, `.yore-toolbar-btn`,
+`.yore-split`, `button[data-kind="danger"]`, homepage-era `#content p`
+rules. These were pre-toolkit utility classes that nothing stamps any more.
+They were deleted first, in their own commit, so any later visual change
+could be traced to a real change.
+
+### One lowering, not two
+
+The duplicated rules were the interesting part. The typed defaults already
+existed (`BUTTON_DEFAULTS`, `TAB_DEFAULTS` and the rest, which Skia resolves
+in `resolveWidgetStyle`), but the DOM projected them through
+about 150 lines of hand-built template strings, one per recipe. Each template
+was a second interpretation of the same values, so the two could drift.
+
+The renderer already lowered every layout and paint key to inline styles in
+`applyLayout`/`applyPaint`. Splitting that into a pure
+`style-declarations.ts` gave a single lowering that serves both inline styles
+and generated rules. `recipe-css.ts` now walks `RECIPE_DEFAULTS` and emits
+every recipe's states. Each state rule sits inside `:where(...)`, so all the
+rules for a recipe have the same specificity, and they are emitted in the
+order `resolveWidgetStyle` applies the states. Previously the DOM's cascade
+order was an accident of selector specificity; now it is Skia's order.
+
+### What the capture caught
+
+The rule from the first half held: compare against a reference render, don't
+trust "a window painted". A frozen `origin/main` worktree and a frozen
+branch worktree were each captured by the parity harness, every window in
+both renderers at 2×. A DOM-before vs DOM-after diff caught three
+regressions that the type checker and 3,600 tests had passed:
+
+- Calendar's and Tasks' view switchers grew a browser-default button
+  border. Their typed defaults named only `borderRight`, which Skia reads as
+  "no other border". The old hand-written template had written `border:0`
+  by hand. The fix is generic: native controls start plain (no browser
+  border, padding or background), at zero specificity, as every Skia widget
+  does.
+- The Rename prompt grew 8px. The new reset used the `font` shorthand, which
+  also inherits `line-height`.
+- Butler's disabled query field stopped dimming. The old `textarea:disabled`
+  rule had supplied the dim on its own; no typed default had it, so Skia had
+  never dimmed it either. It is now `FIELD_DISABLED`, and both renderers dim
+  the field.
+
+### Skia mismatches it surfaced
+
+Turning each remaining rule into a typed value meant asking how Skia drew
+the same thing. Often the answer was "not the same":
+
+- **Scroll bar track.** Skia drew the track in the window colour plus a
+  wash; the DOM used the designed `scrollTrack` surface, which is now a
+  theme token both renderers read. Skia also had no rule between the end
+  buttons and the track.
+- **Sticky notes.** Skia's paper windows had no active titlebar stripes, a
+  close mark in the foreground colour instead of the accent, and the
+  light-mode pill and close button in dark mode, because the DOM switched
+  those in a `prefers-color-scheme` block that Skia never saw. They are now
+  light/dark pairs.
+![A sticky note: DOM, Skia before, Skia after. Skia now draws the active stripes and accent title.](assets/2026-10-16-ten-percent-brighter/sticky-frame.png)
+
+The capture also turned up one difference this change doesn't touch: Skia's
+handwriting face renders lighter than the DOM's in the same ink colour,
+which is visible above. It predates this branch and is filed separately.
+
+- **The vignette** was a page `<div>` that the Skia desktop hid. It is now
+  a toolkit layer, so every renderer draws it.
+- **Glyphs.** The DOM now places a glyph's layers and badges with the
+  geometry functions Skia uses.
+
+### What is still CSS
+
+The UA pseudo-elements of scroll bars, check boxes and sliders are
+reachable only from a stylesheet, so those rules remain, generated from the
+shared values. Mechanics with no look also stay: resets, html-in-canvas
+plumbing, print, reduced motion. So does the boot curtain's stylesheet,
+which loads before any module exists. The code editor's inline colours
+(selection, bookmarks, inlay hints) still differ between renderers, and
+Skia's Page has no empty-document placeholder. Both are listed as follow-ups
+rather than folded into this change.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G
@@ -144,3 +244,9 @@ After both fixes the diff still isn't empty, and I won't claim it is:
   was a literal `1` at one call site.
 - **Check that the device scale you asked for is the one you got.** Read
   `devicePixelRatio` back before each capture.
+- **A default nobody writes down is a default only one renderer has.** Every
+  Skia mismatch in part two was a value the DOM got from a selector rule
+  rather than from a typed default.
+- **Capture before deleting anything, from frozen worktrees.** The three
+  regressions passed every static gate; only a before/after picture found
+  them.

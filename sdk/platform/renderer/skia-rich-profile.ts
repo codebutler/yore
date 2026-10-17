@@ -1,5 +1,9 @@
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
-import { RICH_TEXT_PROFILE_LOOKS, type RichTextProfileLook } from "./rich-text-profiles.ts";
+import {
+  RICH_TEXT_PAGE_BLOCKS as B,
+  RICH_TEXT_PROFILE_LOOKS,
+  type RichTextProfileLook,
+} from "./rich-text-profiles.ts";
 import { RichDocumentSource, compareRichTreePoints } from "./rich-document-source.ts";
 import { floatInsets, wrapBands, type PlacedFloat, type WrapBand } from "./float-wrap.ts";
 import { richStyleFlow, type RichComputedStyle, type RichStyleFlow } from "./rich-style-flow.ts";
@@ -163,30 +167,34 @@ function recipe(
     case "H2":
     case "H3":
       return {
-        margin: em(0.5, 0.3),
+        margin: em(B.heading.margin.top, B.heading.margin.bottom),
         padding: none,
         border: none,
         background: null,
         borderPaint: nothing,
       };
     case "BLOCKQUOTE": {
-      const color = paint.color({ token: "accent", opacity: 0.4 });
+      const quote = B.quote;
+      const color = paint.color(quote.ruleColor);
       return {
-        margin: em(0.5, 0.5),
-        padding: { top: 4, right: 0, bottom: 4, left: 12 },
-        border: { top: 0, right: 0, bottom: 0, left: 3 },
+        margin: em(quote.margin.top, quote.margin.bottom),
+        padding: quote.padding,
+        border: { top: 0, right: 0, bottom: 0, left: quote.rule },
         background: null,
-        borderPaint: (box) => [{ kind: "rect", layer: "background", ...box, width: 3, color }],
+        borderPaint: (box) => [
+          { kind: "rect", layer: "background", ...box, width: quote.rule, color },
+        ],
       };
     }
     case "PRE": {
-      const color = paint.color({ token: "accent", opacity: 0.3 });
+      const code = B.code;
+      const color = paint.color(code.borderColor);
       return {
-        margin: em(0.5, 0.5),
-        padding: { top: 8, right: 10, bottom: 8, left: 10 },
-        border: { top: 1, right: 1, bottom: 1, left: 1 },
-        background: { token: "accent", opacity: 0.06 },
-        borderPaint: (box) => sides(box, 1, color, color),
+        margin: em(code.margin.top, code.margin.bottom),
+        padding: code.padding,
+        border: { top: code.border, right: code.border, bottom: code.border, left: code.border },
+        background: code.background,
+        borderPaint: (box) => sides(box, code.border, color, color),
       };
     }
     case "HR":

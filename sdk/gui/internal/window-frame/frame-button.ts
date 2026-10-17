@@ -1,12 +1,6 @@
+import { FRAME_PAPER } from "../../../platform/renderer/frame-defaults.ts";
 import { styleOf } from "../style.ts";
-import {
-  accentColor,
-  buttonColor,
-  foregroundColor,
-  mixPaint,
-  rgbColor,
-  Widget,
-} from "../widgets/widget.ts";
+import { buttonColor, foregroundColor, mixPaint, Widget } from "../widgets/widget.ts";
 import type { WidgetKind } from "../../../platform/renderer/types.ts";
 
 type WinButtonKind = "close" | "min" | "max" | "collapse";
@@ -37,8 +31,10 @@ export class WinButton extends Widget {
     this.paintBackground(buttonColor());
     this.paintForeground(foregroundColor(0.7));
     if (kind === "close" && paper) {
-      this.border(accentColor(0.75));
-      this.paint({ background: mixPaint(accentColor(), 0.18, rgbColor(255, 255, 255)) });
+      this.paint({
+        border: { width: 1, pattern: "solid", color: FRAME_PAPER.closeBorder },
+        background: FRAME_PAPER.close,
+      });
     }
   }
 }

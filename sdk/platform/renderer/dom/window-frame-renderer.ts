@@ -42,10 +42,15 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_INACTIVE_PAINT,
   FRAME_INACTIVE_OPACITY,
+  FRAME_MOBILE_SEPARATOR,
+  FRAME_PAPER,
+  FRAME_TITLEBAR,
   FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
 import { cssColor } from "./css-color.ts";
+import { repeatingLinearGradient } from "./paint-css.ts";
+import { importantDeclarations, paintDeclarations } from "./style-declarations.ts";
 import {
   WINDOW_BODY_HOST_CLASS,
   WINDOW_BODY_HOST_SELECTOR,
@@ -271,39 +276,16 @@ export const WINDOW_FRAME_CSS = `
   opacity: 0 !important;
   pointer-events: none !important;
 }
-/* Close glyph recolor (accent, not --c-fg) — the box border/fill are set
- * inline above; the glyph itself is the close control's pseudo-element
- * mask, which CSS must own. Not .active-dependent, but co-located with the
- * rest of the paper block; wins over the base rule by source order (same
- * specificity, no !important needed since neither side is inline). */
+/* A paper window's frame (FRAME_PAPER, which Skia paints too): its close
+ * mark in the paper's accent, and the active titlebar's stronger stripes and
+ * rule. The titlebar's own stripes and rule are inline, so the active state
+ * must be important to win them. The pill and close fills are light/dark
+ * pairs set inline by the shared chrome. */
 .yore-window[skin="paper"] .yore-close::after {
-  background-color: rgb(var(--c-accent));
+  background-color: ${cssColor(FRAME_PAPER.closeMark)};
 }
-/* Active titlebar: punch the stripe pattern up from 0.25 to 0.5 so the
- * accent reads as a clearly colored header strip. Both properties are set
- * inline at construction (the default 0.25 stripe + the accent border-
- * bottom), so overriding them for the active+paper case needs !important —
- * same reasoning as the general inactive-titlebar
- * {background: none !important}" rule above. */
 .yore-window[skin="paper"].active .yore-titlebar {
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px
-  ) !important;
-  border-bottom-color: rgb(var(--c-accent) / 0.75) !important;
-}
-@media (prefers-color-scheme: dark) {
-  /* The title pill + close button fills are set inline (light-mode values)
-   * at construction; dark mode swaps the color-mix blend target from white
-   * to black, so this also needs !important to win over the inline style. */
-.yore-window[skin="paper"] .yore-title {
-    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
-    color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white) !important;
-  }
-  .yore-window[skin="paper"] .yore-close {
-    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
-  }
+  ${importantDeclarations(paintDeclarations(FRAME_PAPER.activeTitlebar))}
 }
 /* Client-side-decorated guest surface (a wayland CSD app — e.g. a GTK
  * headerbar window). The guest draws its OWN frame, rounded corners, and
@@ -368,11 +350,11 @@ html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
 /* A cluster member may request a visible mobile separator. The frame owns
  * the lowering so apps don't need selectors that reach outside their body. */
 html.mobile .yore-window[mobile-cluster-separator="subtle"] {
-  border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
+  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.subtle)} !important;
   border-bottom-width: 0;
 }
 html.mobile .yore-window[mobile-cluster-separator="strong"] {
-  border-top: 1px solid rgb(var(--c-accent) / 0.55) !important;
+  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.strong)} !important;
   border-bottom-width: 0;
 }
 /* Active window-drag cursor override. wireDrag() adds
@@ -400,13 +382,10 @@ html.yore-window-dragging * {
 .yore-window.yore-floating-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
 .yore-window.yore-dialog:not(.active) .yore-titlebar,
 .yore-window.yore-floating-dialog:not(.active) .yore-titlebar {
-  background: repeating-linear-gradient(
-    0deg, transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
-  ) !important;
+  background: ${repeatingLinearGradient(FRAME_TITLEBAR.stripes)} !important;
 }
 .yore-window.yore-dialog:not(.active) .yore-title,
-.yore-window.yore-floating-dialog:not(.active) .yore-title { background: var(--bg-button) !important; }
+.yore-window.yore-floating-dialog:not(.active) .yore-title { background: ${cssColor({ token: "button" })} !important; }
 
 /* Shared touch chrome uses a larger close target with an always-visible mark. */
 html.mobile .yore-dialog .yore-close::after {

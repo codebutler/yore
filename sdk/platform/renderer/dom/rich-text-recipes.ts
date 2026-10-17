@@ -5,7 +5,8 @@
 import type { RichTextOpts } from "./rich-text.ts";
 import type { RichTextProfile } from "../rich-text-contract.ts";
 import { wordProcessorPolicy } from "../rich-text-policy.ts";
-import { RICH_TEXT_PROFILE_LOOKS } from "../rich-text-profiles.ts";
+import { RICH_TEXT_PAGE_BLOCKS as B, RICH_TEXT_PROFILE_LOOKS } from "../rich-text-profiles.ts";
+import { cssColor } from "./css-color.ts";
 
 const PAGE = RICH_TEXT_PROFILE_LOOKS["word-processor"];
 const BOX = RICH_TEXT_PROFILE_LOOKS["text-box"];
@@ -41,43 +42,46 @@ const WORD_PROCESSOR_CSS = `
   cursor: var(--cursor-text);
 }
 .write-editor:empty::before {
-  content: 'Start typing…';
-  color: rgb(var(--c-fg) / 0.45);
+  content: ${JSON.stringify(B.placeholder.text)};
+  color: ${cssColor(B.placeholder.color)};
   pointer-events: none;
 }
 .write-editor[aria-readonly="true"] {
-  background: rgb(var(--c-accent) / 0.04);
+  background: linear-gradient(${cssColor(B.readOnlyWash)}, ${cssColor(B.readOnlyWash)}), var(--bg-window);
   cursor: var(--cursor-default);
 }
-.write-editor h1 { font-size: 1.8em; margin: 0.5em 0 0.3em; font-weight: 700; }
-.write-editor h2 { font-size: 1.45em; margin: 0.5em 0 0.3em; font-weight: 700; }
-.write-editor h3 { font-size: 1.2em; margin: 0.5em 0 0.3em; font-weight: 700; }
+${(["H1", "H2", "H3"] as const)
+  .map(
+    (tag) =>
+      `.write-editor ${tag.toLowerCase()} { font-size: ${B.heading.sizes[tag]}em; margin: ${B.heading.margin.top}em 0 ${B.heading.margin.bottom}em; font-weight: ${B.heading.weight}; }`,
+  )
+  .join("\n")}
 .write-editor blockquote {
-  margin: 0.5em 0;
-  padding: 4px 0 4px 12px;
-  border-left: 3px solid rgb(var(--c-accent) / 0.4);
-  color: rgb(var(--c-fg) / 0.7);
+  margin: ${B.quote.margin.top}em 0 ${B.quote.margin.bottom}em;
+  padding: ${edges(B.quote.padding)};
+  border-left: ${B.quote.rule}px solid ${cssColor(B.quote.ruleColor)};
+  color: ${cssColor(B.quote.foreground)};
   font-style: italic;
 }
 .write-editor pre {
-  margin: 0.5em 0;
-  padding: 8px 10px;
-  background: rgb(var(--c-accent) / 0.06);
-  border: 1px solid rgb(var(--c-accent) / 0.3);
+  margin: ${B.code.margin.top}em 0 ${B.code.margin.bottom}em;
+  padding: ${edges(B.code.padding)};
+  background: ${cssColor(B.code.background)};
+  border: ${B.code.border}px solid ${cssColor(B.code.borderColor)};
   font-family: var(--font-mono);
   letter-spacing: 0;
-  font-size: 13px;
+  font-size: ${B.code.size}px;
   white-space: pre-wrap;
 }
-.write-editor a { color: rgb(var(--c-accent)); text-decoration: underline; cursor: var(--cursor-pointer); }
-.write-editor span.yore-rt-hit { background: rgb(var(--c-accent) / 0.25); border-radius: 1px; }
-.write-editor span.yore-rt-hit.active { background: rgb(var(--c-accent) / 0.5); color: rgb(var(--c-fg)); }
+.write-editor a { color: ${cssColor(B.link)}; text-decoration: underline; cursor: var(--cursor-pointer); }
+.write-editor span.yore-rt-hit { background: ${cssColor(B.findMatch)}; border-radius: 1px; }
+.write-editor span.yore-rt-hit.active { background: ${cssColor(B.findActive)}; color: rgb(var(--c-fg)); }
 svg.fancytext { display: inline-block; vertical-align: middle; cursor: var(--cursor-pointer); user-select: none; margin: 0 2px; max-width: 100%; }
-svg.fancytext.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+svg.fancytext.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; max-height: 120px; margin: 0 2px; }
-img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+img.clipart.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 img.picture { display: inline-block; vertical-align: middle; max-width: 100%; margin: 0 2px; }
-img.picture.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+img.picture.selected { outline: ${B.selectedObject.width}px dashed ${cssColor(B.selectedObject.color)}; outline-offset: ${B.selectedObject.offset}px; border-radius: ${B.selectedObject.radius}px; }
 /* Page's printed typography. The rest of the masking — hiding the window
    chrome, the desktop and every sibling of the printed subtree — is the shared
    job of sdk/platform/renderer/dom/print-styles.ts, keyed on \`.yore-print-target\`; only

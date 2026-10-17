@@ -12,6 +12,7 @@
 // pinhole projection maps it to the overlay. direction +1 spins toward the
 // next desktop, −1 toward the previous.
 
+import { Z_LAYERS } from "../../z-bands.ts";
 import { createStage, releaseStage } from "./window-effects-gl-stage.ts";
 import { windowEffectsCompositor } from "./compositor.ts";
 
@@ -66,9 +67,7 @@ type CubeStage = {
  * The bar lives inside that host, so the overlay only needs to sit above
  * the composite; `--z-taskbar` is the token the shell already uses. */
 function cubeStageZ(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-taskbar").trim();
-  const z = Number.parseInt(raw, 10);
-  return Number.isFinite(z) ? z + 1 : 1001;
+  return Z_LAYERS.taskbar + 1;
 }
 
 let _stage: CubeStage | null = null;

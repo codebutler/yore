@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import { Z_LAYERS } from "./z-bands.ts";
 import { Z_BANDS } from "../gui/internal/floating-layer.ts";
 
-const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-
 test("the bands stack in the documented order", () => {
   const order = [
     "background",
@@ -31,15 +29,13 @@ test("the bands stack in the documented order", () => {
   }
 });
 
-test("sdk/platform/renderer/dom/styles/tokens.css mirrors every band exactly", () => {
+test("tokens.css carries the boot curtain's band, the one a static sheet reads", () => {
   const css = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
-  const declared = new Map(
-    [...css.matchAll(/--z-([a-z-]+):\s*(\d+)\s*;/g)].map((m) => [m[1]!, Number(m[2])]),
-  );
-  for (const [name, value] of Object.entries(Z_LAYERS)) {
-    expect([kebab(name), declared.get(kebab(name))]).toEqual([kebab(name), value]);
-  }
-  expect(declared.size).toBe(Object.keys(Z_LAYERS).length);
+  const declared = [...css.matchAll(/--z-([a-z-]+):\s*(\d+)\s*;/g)].map((m) => [
+    m[1],
+    Number(m[2]),
+  ]);
+  expect(declared).toEqual([["curtain", Z_LAYERS.curtain]]);
 });
 
 test("the toolkit's floating bands are a view of the one table", () => {

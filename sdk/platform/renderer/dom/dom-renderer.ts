@@ -1,5 +1,6 @@
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground } from "./inset-background.ts";
+import { paintIconMask } from "./icon-mask.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
@@ -26,6 +27,7 @@ import { supportsTextSelection } from "../../text-selection.ts";
 
 import {
   drawsMenuCaret,
+  ICON_LAYOUT_DEFAULTS,
   MENU_CARET,
   MENU_CARET_TRAILING,
   recipeDefaults,
@@ -200,6 +202,8 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
+  /** The `px-` icon this widget shows, as restyle paints it. */
+  iconName: string | null;
   glyph: GlyphState | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
@@ -1370,7 +1374,11 @@ function restyle(attachment: Attachment): void {
     attachment.layoutState,
     attachment.paintState,
     context,
-    attachment.windowFrame ? windowFrameBase(attachment.windowFrame) : undefined,
+    attachment.windowFrame
+      ? windowFrameBase(attachment.windowFrame)
+      : attachment.kind === "icon" && attachment.glyph === null
+        ? ICON_BASE
+        : undefined,
   );
   if (attachment.windowFrame)
     resolved = {
@@ -1408,6 +1416,12 @@ function restyle(attachment: Attachment): void {
   );
   const element = attachment.windowContent ?? attachment.element;
   syncMenuCaret(attachment, caret);
+  if (attachment.kind === "icon" && attachment.glyph === null)
+    paintIconMask(element, attachment.iconName, {
+      fill: elementPaint.background === undefined,
+      display: nextLayout.mode === undefined,
+      align: nextLayout.lineAlign === undefined,
+    });
   syncControlMark(attachment, nextPaint, context.hovered === true);
   const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
   if (layout) {
@@ -1433,6 +1447,9 @@ function restyle(attachment: Attachment): void {
     attachment.resolvedPaint = elementPaint;
   }
 }
+
+/** An icon's box, as Skia gives it (scene-layout). */
+const ICON_BASE = { layout: ICON_LAYOUT_DEFAULTS } as const;
 
 /** Hand a node's inset fill (`backgroundInset`) to its peer and return the
  *  paint the node itself keeps: without its fill. */
@@ -2130,6 +2147,11 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
+  if (snapshot.kind === "icon") {
+    attachment.glyph = snapshot.state.content.glyph ?? null;
+    // An empty name is no icon (a tree's leaf spacer).
+    attachment.iconName = snapshot.state.content.icon || null;
+  }
   restyle(attachment);
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2285,6 +2307,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
+    iconName: null,
     glyph: null,
     interactions: {},
     visibilityObserver: null,
@@ -4961,8 +4984,12 @@ export class DomWidgetRenderer
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.kind === "icon" && ("icon" in patch.changes || "glyph" in patch.changes)) {
+            current.iconName = current.iconClass?.slice("px-".length) ?? null;
+            restyle(current);
+          }
           // Content may have replaced the children a caret sits among.
-          if (menuCarets.has(current)) restyle(current);
+          else if (menuCarets.has(current)) restyle(current);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {

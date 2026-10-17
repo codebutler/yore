@@ -10,6 +10,7 @@
 import type { StyledTextState, TextRangeFormat } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
+import { paintIconMask } from "./icon-mask.ts";
 
 /** Static rules for run links, installed with the renderer's document sheet. */
 export const STYLED_TEXT_CSS = `
@@ -22,7 +23,6 @@ a[data-yore-run-link][data-yore-link-hover~="underline"]:hover [data-yore-run] {
 a[data-yore-run-link][data-yore-link-hover~="weight"]:hover { font-weight:var(--yore-link-hover-weight) !important; }
 a[data-yore-run-link][data-yore-link-hover~="italic"]:hover { font-style:var(--yore-link-hover-font-style, italic) !important; }
 a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yore-link-hover-opacity) !important; }
-[data-yore-run-icon].px-icon { width:1em; height:1em; vertical-align:-0.125em; flex:none; }
 `;
 
 /** Inline style for one range, as property/value pairs. */
@@ -129,6 +129,7 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
     if (range.icon) {
       node = document.createElement("span");
       node.className = `px-icon px-${range.icon}`;
+      paintIconMask(node, range.icon, { box: true });
       node.setAttribute("data-yore-run-icon", range.icon);
       node.setAttribute("aria-hidden", "true");
     } else {

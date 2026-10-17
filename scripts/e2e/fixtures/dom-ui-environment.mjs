@@ -23,7 +23,7 @@ export async function runDomOwnedWindowBaseContract() {
     if (!firstRoot) throw new Error("direct WindowBody shadow root is missing");
     const liveRules = rootMechanicsSheet();
     if (
-      firstRoot.adoptedStyleSheets.length !== 5 ||
+      firstRoot.adoptedStyleSheets.length !== 4 ||
       !firstRoot.adoptedStyleSheets.includes(liveRules)
     )
       throw new Error("direct Window did not receive the universal layered base");
@@ -36,7 +36,7 @@ export async function runDomOwnedWindowBaseContract() {
     const replacementRoot = host.querySelector(".yore-window-body")?.shadowRoot;
     if (
       replacementRoot === firstRoot ||
-      replacementRoot?.adoptedStyleSheets.length !== 5 ||
+      replacementRoot?.adoptedStyleSheets.length !== 4 ||
       !replacementRoot.adoptedStyleSheets.includes(liveRules)
     )
       throw new Error("replacement WindowBody did not receive the shared live base");
@@ -68,7 +68,7 @@ export async function runDomOwnedWindowBaseContract() {
       visibleDisplay === "flex" &&
       recipeLessElement.hidden &&
       getComputedStyle(recipeLessElement).display === "none";
-    return { sheets: 5, liveRules: true, replacement: true, recipeLessHidden };
+    return { sheets: 4, liveRules: true, replacement: true, recipeLessHidden };
   } finally {
     if (originalDocumentSheets) document.adoptedStyleSheets = originalDocumentSheets;
     recipeLessEnvironment?.dispose();

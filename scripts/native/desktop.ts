@@ -362,6 +362,9 @@ export async function createNativeRenderer(options: {
   /** Save every print to this PDF path instead of showing the print panel
    *  (tests: there is no one to answer the panel). */
   printDestination?: string;
+  /** Draw into a CPU raster with no window, input injected by a script and
+   *  frames handed to whoever records them (scripts/native/headless-window.ts). */
+  headless?: { readonly scale?: number };
 }) {
   const [binding, desktop, textModule, clockModule, keyboardModule, fontModule] = await Promise.all(
     [
@@ -428,7 +431,17 @@ export async function createNativeRenderer(options: {
       { systemFontFallback: true },
     );
     cleanups.push(() => native.dispose());
-    const window = native.createWindow(options.width ?? 1024, options.height ?? 720);
+    const headless = options.headless
+      ? (await import("./headless-window.ts")).createHeadlessWindow(
+          native.kit,
+          options.width ?? 1024,
+          options.height ?? 720,
+          options.headless.scale,
+        )
+      : null;
+    const window: NativeSkiaWindow =
+      headless ?? native.createWindow(options.width ?? 1024, options.height ?? 720);
+    if (headless) cleanups.push(() => headless.dispose());
     let pointerLockOwner: { id: number; changed: (locked: boolean) => void } | null = null;
     const releasePointerLock = (): boolean => {
       const owner = pointerLockOwner;
@@ -479,7 +492,9 @@ export async function createNativeRenderer(options: {
     const pixelSurfaces = createNativePixelWorkerSurfaces(native.kit);
     cleanups.push(() => pixelSurfaces.dispose());
     let workerSurfaces: SkiaWorkerSurfaces = pixelSurfaces;
-    if (options.angleDirectory) {
+    // Worker WebGL shares the SDL window's GPU context: a headless desktop
+    // has none, so its canvases are all pixel surfaces.
+    if (options.angleDirectory && !headless) {
       const { createNativeWorkerSurfaces } =
         await import("../../sdk/platform/native/webgl/worker-surfaces.ts");
       const surfaces = createNativeWorkerSurfaces({
@@ -501,7 +516,9 @@ export async function createNativeRenderer(options: {
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
-      effects: native.effects,
+      // Window effects draw effect meshes, which need a GPU surface; a
+      // headless raster has none, so it offers none.
+      ...(headless ? {} : { effects: native.effects }),
       workerSurfaces,
       pointerLockHost,
       editingHost: {
@@ -623,6 +640,10 @@ export async function createNativeRenderer(options: {
       accessibilityTree,
       host,
       window,
+      /** The headless window's controls, or null on a real window. */
+      headless,
+      /** An SVG document in the renderer's fonts (a recorder's cursor). */
+      makeSvg: (bytes: Uint8Array) => text.makeSvg(bytes),
       workerSurfaces,
       scheduler,
       keyboard,
@@ -685,6 +706,9 @@ export async function startNativeDesktop(options: {
   /** The WebRTC library (build-rtc.mjs); default YORE_RTC_LIBRARY or the
    *  build's cache. Without it YoreNet is unavailable. */
   rtcLibrary?: string;
+  /** No window: see createNativeRenderer. Audio goes to SDL's dummy driver
+   *  and the pointer cursor is a value the recorder draws. */
+  headless?: { readonly scale?: number };
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
   await mkdir(options.profile, { recursive: true, mode: 0o700 });
@@ -764,6 +788,7 @@ export async function startNativeDesktop(options: {
       library: options.library,
       angleDirectory,
       printDestination: options.printDestination,
+      headless: options.headless,
       repository,
       width: options.width,
       height: options.height,
@@ -787,38 +812,48 @@ export async function startNativeDesktop(options: {
     const audioManifest = JSON.parse(
       await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
     );
+    // A headless desktop makes no sound on this machine's speakers.
+    if (options.headless) process.env.SDL_AUDIODRIVER ??= "dummy";
     const audio = createSdlAudio(audioManifest.sdl.path);
     cleanups.push(() => audio.dispose());
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
     const kit = renderer.native.kit;
-    const cursor = createSdlCursor(audioManifest.sdl.path, (bytes) => {
-      const image = kit.MakeImageFromEncoded(bytes);
-      if (!image) return null;
-      try {
-        const width = image.width();
-        const height = image.height();
-        if (width < 1 || height < 1 || width > 256 || height > 256) return null;
-        const surface = kit.MakeSurface(width, height);
-        if (!surface) return null;
-        try {
-          const canvas = surface.getCanvas();
-          canvas.clear(kit.TRANSPARENT);
-          canvas.drawImage(image, 0, 0);
-          const data = canvas.readPixels(0, 0, {
-            width,
-            height,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          });
-          return data instanceof Uint8Array ? { width, height, data } : null;
-        } finally {
-          surface.dispose();
+    let headlessCursor: Parameters<ReturnType<typeof createSdlCursor>["apply"]>[0] = null;
+    const cursor = renderer.headless
+      ? {
+          apply(value: typeof headlessCursor) {
+            headlessCursor = value;
+          },
+          dispose() {},
         }
-      } finally {
-        image.delete();
-      }
-    });
+      : createSdlCursor(audioManifest.sdl.path, (bytes) => {
+          const image = kit.MakeImageFromEncoded(bytes);
+          if (!image) return null;
+          try {
+            const width = image.width();
+            const height = image.height();
+            if (width < 1 || height < 1 || width > 256 || height > 256) return null;
+            const surface = kit.MakeSurface(width, height);
+            if (!surface) return null;
+            try {
+              const canvas = surface.getCanvas();
+              canvas.clear(kit.TRANSPARENT);
+              canvas.drawImage(image, 0, 0);
+              const data = canvas.readPixels(0, 0, {
+                width,
+                height,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              });
+              return data instanceof Uint8Array ? { width, height, data } : null;
+            } finally {
+              surface.dispose();
+            }
+          } finally {
+            image.delete();
+          }
+        });
     cleanups.push(() => cursor.dispose());
     cleanups.push(bindAudioHost(audio));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
@@ -1511,6 +1546,9 @@ export async function startNativeDesktop(options: {
       renderer,
       audio,
       ready,
+      /** The cursor the pointer shows now (headless desktops; the SDL one
+       *  shows itself). */
+      cursor: () => headlessCursor,
       get active() {
         return lifetime.active;
       },

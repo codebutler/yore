@@ -128,3 +128,30 @@ AudioToolbox/SDL adapters. The bundled MIDI library uses the shared synthesizers
 through a Bun worker graph. See [native MIDI playback](native-midi.md) and
 [audio-file playback](native-audio-files.md) for verified behavior, commands and
 remaining limits.
+
+## Record a video, headless
+
+`scripts/native/record-desktop.ts` runs the native desktop with no window and
+writes it straight to a video file. The desktop draws into a CPU raster
+(`scripts/native/headless-window.ts`, the same `NativeSkiaWindow` the SDL
+host provides). A scenario module drives it with input the host decodes as it
+decodes SDL's. ffmpeg encodes each presented frame at a fixed wall-clock rate,
+and a frame that did not change is repeated. Yore's pointer is painted into
+the frames from `cursors.css`.
+
+```sh
+YORE_SKIA_FFI_LIBRARY=…/libyore-skia.dylib \
+  bun scripts/native/record-desktop.ts --scenario demo.ts --out demo.mp4 \
+  [--width 1920 --height 1080 --fps 30 --profile <dir> --paused]
+```
+
+A scenario default-exports `async (driver: RecorderDriver) => void`, with
+`move`, `click`, `drag`, `type`, `key`, `wait`, `until`, `screenshot`, and
+`record(on)` to leave setup out of the video. It can import desktop services
+(`sdk/system/apps.ts`) directly, because they run in the same process.
+Guest engines run in real time in their own workers, so a recording does too.
+
+Limits: no display, GPU, ANGLE or speakers. Worker canvases are pixel
+surfaces, audio goes to SDL's dummy driver, and window effects (genie,
+dissolve), which need a GPU surface, are reported unavailable. ffmpeg must be
+on `PATH`.

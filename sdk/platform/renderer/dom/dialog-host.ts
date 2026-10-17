@@ -5,6 +5,7 @@ import { bindDomInputOwner } from "./input-owner.ts";
 // (sdk/system/windows/internal/transient-window-presentation.ts); this module
 // decides none of them.
 
+import { Z_LAYERS } from "../../z-bands.ts";
 import {
   captureWindow,
   disposeWindowHost,
@@ -34,7 +35,7 @@ const DIALOG_HOST_CSS = `
 .yore-modal-host {
   position: fixed;
   inset: 0;
-  z-index: var(--z-dialog);
+  z-index: ${Z_LAYERS.dialog};
   width: 100%;
   height: 100%;
   margin: 0;

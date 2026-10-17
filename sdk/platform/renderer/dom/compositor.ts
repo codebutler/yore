@@ -20,6 +20,7 @@
 // host canvas. Callers go through the platform window handle's frame
 // reads/writes; we do not patch CSSOM.
 
+import { Z_LAYERS } from "../../z-bands.ts";
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
@@ -1481,9 +1482,7 @@ function paintTaskbarIntoScreen(ctx: DrawElementCtx) {
 }
 
 function taskbarStageZ(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-taskbar").trim();
-  const z = Number.parseInt(raw, 10);
-  return Number.isFinite(z) ? z : 1000;
+  return Z_LAYERS.taskbar;
 }
 
 /**
@@ -1907,9 +1906,7 @@ function adoptTaskbar(host: HostCanvas) {
 export function setScreenHostSaverMode(active: boolean): void {
   if (!_screenHost?.isConnected) return;
   if (active) {
-    const raw = getComputedStyle(document.documentElement).getPropertyValue("--z-saver").trim();
-    const z = Number.parseInt(raw, 10);
-    _screenHost.style.zIndex = Number.isFinite(z) ? String(z + 1) : "100601";
+    _screenHost.style.zIndex = String(Z_LAYERS.saver + 1);
   } else {
     _screenHost.style.zIndex = "0";
   }

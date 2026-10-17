@@ -61,6 +61,12 @@ import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts"
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
 
+/** SkGradientShader's kInterpolateColorsInPremul flag: CSS blends a
+ *  gradient's stops in premultiplied space, so a stop with transparency
+ *  does not tint its neighbours (a translucent accent fading into an opaque
+ *  window colour stays light midway, as in the browser). */
+const INTERPOLATE_PREMUL = 1;
+
 /** The 3×3 matrix (row-major) a `spin` animation applies to its box at
  *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
  *  `rotate()`, or as `perspective() rotateX(tilt) rotateY()` projected back
@@ -939,6 +945,8 @@ export class SkiaPainter {
                 colors,
                 line.offsets,
                 mode,
+                undefined,
+                INTERPOLATE_PREMUL,
               );
               canvas.save();
               try {
@@ -969,7 +977,7 @@ export class SkiaPainter {
               ramp.stops.map((stop) => stop.position),
               this.kit.TileMode.Clamp,
               [geometry.rx, 0, geometry.x, 0, geometry.ry, geometry.y, 0, 0, 1],
-              1,
+              INTERPOLATE_PREMUL,
             );
             try {
               paint.setColor(this.kit.WHITE);

@@ -1,0 +1,27 @@
+sdk/net/chat/internal/storage.ts
+  s_ac29daa494f9df::t_186b6bad0dc06f 1-6,91-103,107-108,116-117,160-165
+sdk/platform/service-storage-host.ts
+  s_ac29daa494f9df::t_186b6bad0dc06f 48-55
+sdk/net/chat/internal/storage.test.ts
+  s_ac29daa494f9df::t_186b6bad0dc06f 51-65
+sdk/platform/browser-service-storage.ts
+  s_ac29daa494f9df::t_186b6bad0dc06f 4,73-76,82-85,125-130,147,175-185,196-198
+sdk/system/database.ts
+  s_ac29daa494f9df::t_186b6bad0dc06f 17,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c17d014ac5eca1f0eb63a7f9958d0fb7db64fe0",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

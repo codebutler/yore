@@ -26,7 +26,6 @@
 .boot-curtain.closing  { opacity: 0; pointer-events: none; }
 
 /* Milestone progress. No simulated loading or minimum display duration. */
-.boot-curtain:has(> .boot-readout) { background-color: var(--bg-window); }
 .boot-readout {
   position: absolute;
   inset: 0;
@@ -47,7 +46,7 @@
   border: 1px solid rgb(var(--c-accent) / 0.5);
 }
 .boot-readout-bar span.on { background: rgb(var(--c-accent) / 0.85); }
-.boot-readout-label { letter-spacing: 0.05em; font-size: 18px; min-height: 1em; opacity: 0.85; }
+.boot-readout-label { letter-spacing: 0.05em; font-size: 18px; min-height: 1em; opacity: 0.85; text-align: center; max-width: 85vw; }
 .boot-readout-ticks {
   position: absolute;
   top: 10%;
@@ -71,7 +70,6 @@
   0%, 40%, 100% { background: transparent; }
   15% { background: rgb(var(--c-accent) / 0.85); }
 }
-.boot-readout-label { text-align: center; max-width: 85vw; }
 @media (prefers-reduced-motion: reduce) {
   .boot-curtain { transition: none; }
   .boot-readout-bar.indeterminate span {

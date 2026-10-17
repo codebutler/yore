@@ -49,11 +49,13 @@ Inside the DOM backend, CSS is a realization, not a source of looks. Every
 colour, size and state a widget shows is a typed value the Skia renderer
 reads too, and the DOM's CSS is generated from it:
 
-- **Recipes** — `recipe-css.ts` lowers every `RECIPE_DEFAULTS` entry (plus
-  the text area's `input` and the bare field) with the same declarations the
-  renderer writes inline (`style-declarations.ts`). A recipe's state rules
-  share its base selector's specificity (`:where`) and are emitted in
-  `resolveWidgetStyle`'s order, so the cascade applies states as Skia does.
+- **Recipes and their states** — no stylesheet. The renderer resolves each
+  widget's look with `resolveWidgetStyle` (its recipe's `RECIPE_DEFAULTS`,
+  the states it is in, its authored values) and writes it inline through
+  `style-declarations.ts`, exactly as Skia resolves it. Hover, press and
+  focus come from an `InteractionTracker` fed by browser events
+  (`dom/interaction-events.ts`), not from `:hover`/`:active`/`:focus`; the
+  press target is the shared `isPressTarget` rule both renderers use.
 - **Root type and ink** — `WINDOW_TYPOGRAPHY` and `WINDOW_FOREGROUND`,
   written on each mount target (Skia starts its scene from them). There is
   no `html, body` font or colour rule.

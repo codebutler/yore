@@ -1,0 +1,43 @@
+sdk/std/identicon.ts
+  s_555f6714a3b8d7::t_2575d3426f5bab 26-41,55-56
+sdk/platform/browser-service-storage.ts
+  s_555f6714a3b8d7::t_a633bf10e5596d 47-48
+  s_555f6714a3b8d7::t_8e55c052b11b49 9-14,17-19,27,31-35,43-46,49-81
+  s_555f6714a3b8d7::t_c5be9e08bbaca8 82-83
+sdk/net/chat/store.ts
+  s_555f6714a3b8d7::t_a633bf10e5596d 1-2
+scripts/native/desktop.test.ts
+  s_555f6714a3b8d7::t_195fade2a08fda 132-136
+sdk/net/chat/internal/storage.ts
+  s_555f6714a3b8d7::t_8e55c052b11b49 105
+  s_555f6714a3b8d7::t_20a1df2eb33edf 1-12,48-49,61-64,67-90,94,98-99,107-110,114-120,123-125,128,133-135,139-142,147,149-150,152,156-161,165-166
+  s_555f6714a3b8d7::t_f3e449d6057e9f 50-58,148,151
+sdk/net/chat/internal/storage.test.ts
+  s_555f6714a3b8d7::t_84cc64677032d7 1-92
+sdk/net/chat/internal/rooms.ts
+  s_555f6714a3b8d7::t_60f6f940f33dbe 17
+  s_555f6714a3b8d7::t_64818338669622 142-157
+scripts/native/desktop.ts
+  s_555f6714a3b8d7::t_f9ddf20fc1b4fe 296-300
+sdk/std/identicon.test.ts
+  s_555f6714a3b8d7::t_2575d3426f5bab 1-8,10-16
+  s_555f6714a3b8d7::t_d8f360919292c5 9
+sdk/platform/service-storage-host.ts
+  s_555f6714a3b8d7::t_41e2d5d1894019 3-11,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f619b0add89abdfcd2dd9fe921cef286dec4b8aa",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-capability-admission.ts
+  s_ac29daa494f9df::t_2f5a1366934bc9 122-123,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c6a9be20cb99634b749f50ecff872d0d248892c0",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

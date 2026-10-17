@@ -74,6 +74,7 @@ interface SkiaDesktopEnvironmentCommonOptions {
   /** GPU surfaces a worker Canvas can draw into (native WebGL). */
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   readonly pointerLockHost?: SkiaTarget["pointerLockHost"];
+  readonly audioMedia?: SkiaTarget["audioMedia"];
   readonly kit: CanvasKit;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
@@ -532,6 +533,7 @@ export async function createSkiaDesktopEnvironment(
     printDocument: options.printDocument,
     workerSurfaces: options.workerSurfaces,
     pointerLockHost: options.pointerLockHost,
+    audioMedia: options.audioMedia,
     kit: options.kit,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");

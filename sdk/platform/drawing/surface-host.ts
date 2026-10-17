@@ -11,6 +11,7 @@
 import type * as Surfaces from "./canvaskit-surface.ts";
 import { registerSurface, unregisterSurface } from "./surfaces.ts";
 import type { SurfaceRequest, DrawingPicture } from "./thread.ts";
+import type { PixelsSpec } from "./surfaces.ts";
 
 export interface SurfaceHostEvents {
   /** A trace line (the page's yore.wrench.frameDebug). */
@@ -18,6 +19,8 @@ export interface SurfaceHostEvents {
   /** A picture (op "picture") reached its surface. */
   pictureDrawn(surface: number): void;
   picture(surface: number, value: DrawingPicture): void;
+  /** The answer to a `read`: the surface's pixels, or null when not held. */
+  pixels(surface: number, request: number, pixels: PixelsSpec | null): void;
   /** A surface request failed. */
   failed(message: string): void;
 }
@@ -42,6 +45,7 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
       const m = surfaces;
       const step = chain.then(async () => {
         if (unattached.has(data.surface)) {
+          if (data.op === "read") events.pixels(data.surface, data.request, null);
           if (data.op === "detach") {
             unattached.delete(data.surface);
             unregisterSurface(data.surface);
@@ -68,7 +72,9 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
         else if (data.op === "picture") {
           if (s.drawPicture(data.surface, data.frame, data.picture))
             events.pictureDrawn(data.surface);
-        } else s.detachSurface(data.surface);
+        } else if (data.op === "read")
+          events.pixels(data.surface, data.request, s.readSurface(data.surface));
+        else s.detachSurface(data.surface);
       });
       chain = step.catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
@@ -80,6 +86,7 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
             },
           });
         }
+        if (data.op === "read") events.pixels(data.surface, data.request, null);
         events.failed(message);
       });
     },

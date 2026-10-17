@@ -106,11 +106,13 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(view.root.lifecycle).toBe("mounted");
   let nodes = descendants(view.root);
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
-  expect(nodes.filter((node) => node.kind === "media-player")).toHaveLength(2);
-  expect(nodes.some((node) => node.kind === "web-view")).toBe(true);
+  // Previews are built when shown: nothing is open, so no player, PDF view
+  // or text block exists yet (a renderer without video refuses only video).
+  expect(nodes.some((node) => node.kind === "media-player")).toBe(false);
+  expect(nodes.some((node) => node.kind === "web-view")).toBe(false);
   expect(
     nodes.some((node) => node.kind === "text" && node.state.content.textStyle === "codeBlock"),
-  ).toBe(true);
+  ).toBe(false);
 
   const row = nodes.find(
     (node) =>
@@ -132,7 +134,6 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
       (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
     )?.state,
   ).toMatchObject({
-    layout: { hidden: false },
     content: { text: "Retained preview" },
   });
 
@@ -141,6 +142,26 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   );
   renderer.emit(press(close!.id));
   expect(calls).toEqual(["view:README.txt", "close-preview"]);
+  expect(
+    descendants(view.root).some(
+      (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
+    ),
+  ).toBe(false);
+
+  // Each kind builds its own preview, and only that one.
+  for (const [kind, expected] of [
+    ["audio", "media-player"],
+    ["video", "media-player"],
+    ["pdf", "web-view"],
+    ["image", "image"],
+  ] as const) {
+    preview.set({ kind, name: `x.${kind}`, url: `blob:${kind}`, text: "", size: 1 });
+    const shown = descendants(view.root).filter(
+      (node) => node.kind === "media-player" || node.kind === "web-view" || node.kind === "image",
+    );
+    expect(shown.map((node) => node.kind)).toEqual([expected]);
+  }
+  preview.set({ kind: "none", name: "", url: null, text: "", size: 0 });
 
   view.dispose();
   view.dispose();

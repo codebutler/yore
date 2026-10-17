@@ -81,6 +81,29 @@ describe("TestRun.paint / frame", () => {
     run.vm.dispose();
   });
 
+  test("drawPixels takes a Pixels record whose data is a string of bytes", async () => {
+    const run = await startTestRun(
+      project(`import "gui/form" for Form
+class Form1 is Form {
+  canvas1_Paint(e) {
+    var data = ""
+    for (b in [255, 0, 0, 255, 0, 0, 255, 255]) data = data + String.fromByte(b)
+    e.painter.drawPixels({"width": 2, "height": 1, "data": data}, 3, 4)
+  }
+}
+`),
+    );
+    const drawn = await run.paint("canvas1");
+    expect(run.vm.errors()).toEqual([]);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toMatchObject({ op: "drawPixels", x: 3, y: 4, width: null, height: null });
+    const pixels = (drawn[0] as { pixels: { width: number; height: number; data: Uint8Array } })
+      .pixels;
+    expect([pixels.width, pixels.height]).toEqual([2, 1]);
+    expect(Array.from(pixels.data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
+    run.vm.dispose();
+  });
+
   test("frame runs Update with the elapsed time, then Paint", async () => {
     const run = await startTestRun(project(GAME));
     const drawn = await run.frame("canvas1", 0.5);

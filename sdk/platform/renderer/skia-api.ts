@@ -187,6 +187,7 @@ export interface SkiaApi {
   Shader: SkiaShaderFactory;
   ParagraphBuilder: SkiaParagraphBuilderFactory;
   TypefaceFontProvider: SkiaTypefaceFontProviderFactory;
+  FontCollection: SkiaFontCollectionFactory;
   UnderlineDecoration: number;
   /** Whether TextStyle `baselineShift` is realized (the native binding). */
   readonly textBaselineShift?: boolean;
@@ -451,6 +452,23 @@ export interface SkiaPathConstructorAndFactory {
   MakeFromSVGString(str: string): SkiaPath | null;
 }
 
+/** SkParagraph's font collection: the provider a paragraph's families are
+ *  found in, plus the typeface and shaping caches Skia keeps for it. One held
+ *  across builds keeps those caches; a fresh one per build reshapes from
+ *  scratch (~1 ms a paragraph, #1557). */
+export interface SkiaFontCollection {
+  setDefaultFontManager(fontManager: SkiaTypefaceFontProvider | null): void;
+  /** Fall back past a style's families, as `MakeFromFontProvider` does. The
+   *  native binding's provider carries its host's fallback policy (bundled
+   *  faces only, or CoreText after them), which this leaves unchanged. */
+  enableFontFallback(): void;
+  delete(): void;
+}
+
+export interface SkiaFontCollectionFactory {
+  Make(): SkiaFontCollection;
+}
+
 export interface SkiaColorFilterFactory {
   MakeBlend(color: InputColor, mode: BlendMode, colorSpace?: SkiaColorSpace): SkiaColorFilter;
   MakeCompose(outer: SkiaColorFilter, inner: SkiaColorFilter): SkiaColorFilter;
@@ -540,6 +558,8 @@ export interface SkiaParagraphBuilderFactory {
   /** Admission before builder allocation; active operations must await retirement. */
   runAsync?<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   MakeFromFontProvider(style: object, fontSrc: SkiaTypefaceFontProvider): SkiaParagraphBuilder;
+  /** A builder over a held collection, so its caches outlive the build. */
+  MakeFromFontCollection(style: object, fonts: SkiaFontCollection): SkiaParagraphBuilder;
 }
 
 export interface SkiaTypefaceFontProviderFactory {

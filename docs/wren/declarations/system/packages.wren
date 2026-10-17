@@ -53,8 +53,12 @@ class PackageInfo {
   // The version the catalog offers.
   version as String
 
-  // "missing", "current" or "stale" (an update is available).
+  // "missing", "current", "stale" (an update is available) or "unavailable"
+  // (this desktop cannot install it; `unavailableReason` says why).
   state as String
+
+  // Why an "unavailable" package cannot be installed here, else null.
+  unavailableReason as String or Null
 
   // The version installed, or null when none is.
   installedVersion as String or Null

@@ -12,10 +12,12 @@ afterStorageTest(() => {
   releaseStorage();
 });
 
-const { clampBpm, blankPattern, loadState, saveState, STEP_COUNT } = await import("./store.ts");
-const { VOICES } = await import("./drums.ts");
+const { clampBpm, blankPattern, loadState, DRUM_ROWS, STEP_COUNT } = await import("./store.ts");
 
 const STORAGE_KEY = "yore-groove-state";
+/** What the old drum machine wrote. */
+const saveState = (state: { pattern: boolean[][]; bpm: number }) =>
+  memStore.set(STORAGE_KEY, JSON.stringify(state));
 
 beforeEach(() => {
   memStore.delete(STORAGE_KEY);
@@ -31,7 +33,7 @@ test("clampBpm clamps to [40,240] and falls back to 120 for non-finite input", (
 
 test("blankPattern is one row per voice, all steps off", () => {
   const p = blankPattern();
-  expect(p.length).toBe(VOICES.length);
+  expect(p.length).toBe(DRUM_ROWS);
   for (const row of p) {
     expect(row.length).toBe(STEP_COUNT);
     expect(row.every((s) => s === false)).toBe(true);
@@ -61,7 +63,7 @@ test("loadState tolerates a saved pattern narrower than the current voice/step c
   saveState({ pattern: [[true, true]], bpm: 200 });
   const loaded = loadState();
   expect(loaded.bpm).toBe(200);
-  expect(loaded.pattern.length).toBe(VOICES.length);
+  expect(loaded.pattern.length).toBe(DRUM_ROWS);
   expect(loaded.pattern[0][0]).toBe(true);
   expect(loaded.pattern[0][1]).toBe(true);
   expect(loaded.pattern[0][2]).toBe(false);

@@ -4,7 +4,7 @@ import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
+import { patchSetSha256, verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCache }) {
@@ -21,7 +21,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
   const manifest = JSON.parse(readFileSync(join(cache, "verified-manifest.json"), "utf8"));
   verifyArtifacts(cache, manifest);
   const pin = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
-  if (manifest.sourceCommit !== pin.commit || manifest.patchSha256 !== pin.patch.sha256)
+  if (manifest.sourceCommit !== pin.commit || manifest.patchSha256 !== patchSetSha256(pin))
     throw new Error("Native Skia build provenance differs from the repository pin");
   const archives = manifest.artifacts.filter(
     (entry) => entry.path.startsWith("skia/") && entry.path.endsWith(".a"),
@@ -39,9 +39,12 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "svg.cc",
     "fonts.mm",
     "metal.mm",
+    "camera.mm",
     "../pdfkit/bridge.mm",
     "file-drag.h",
     "file-drag.mm",
+    "file-receive.h",
+    "file-receive.mm",
     "text-accessibility.h",
     "text-accessibility.mm",
     "accessibility-tree.h",
@@ -100,8 +103,10 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "svg.cc"),
     join(native, "fonts.mm"),
     join(native, "metal.mm"),
+    join(native, "camera.mm"),
     join(native, "../pdfkit/bridge.mm"),
     join(native, "file-drag.mm"),
+    join(native, "file-receive.mm"),
     join(native, "print.mm"),
     join(native, "text-accessibility.mm"),
     join(native, "accessibility-tree.mm"),
@@ -127,6 +132,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "CoreText",
     "ImageIO",
     "PDFKit",
+    "AVFoundation",
+    "CoreVideo",
+    "Vision",
   ])
     args.push("-framework", framework);
   args.push("-Wl,-install_name," + library, "-o", temporaryLibrary);

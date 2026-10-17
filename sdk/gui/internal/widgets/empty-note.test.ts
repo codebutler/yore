@@ -13,7 +13,6 @@ import { PropertyGrid } from "./property-grid.ts";
 import { Sidebar } from "./sidebar.ts";
 import { PdfPages } from "./pdf-pages.ts";
 import { EngineSurface } from "./engine-surface.ts";
-import { CameraSource } from "./camera-source.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { Segmented } from "./segmented.ts";
 import { ToolPalette } from "./tool-palette.ts";
@@ -56,7 +55,6 @@ describe("a record-driven widget's empty note", () => {
       new Sidebar(),
       new PdfPages(),
       new EngineSurface(),
-      new CameraSource(),
     ]) {
       expect(notes(widget)).toEqual([]);
       expect(widget.getEmpty()).toBe("");

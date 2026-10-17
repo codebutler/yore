@@ -8,7 +8,6 @@ import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
-import { CameraSourceDesign } from "./CameraSource.ts";
 import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
@@ -80,7 +79,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   BadgeDesign,
   BoxDesign,
   ButtonDesign,
-  CameraSourceDesign,
   CanvasDesign,
   CheckboxDesign,
   CodeEditorDesign,

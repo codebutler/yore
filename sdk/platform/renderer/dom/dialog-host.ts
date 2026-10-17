@@ -31,40 +31,37 @@ import type {
 } from "../transient-presentation-contract.ts";
 import { BASE_DURATION as GENIE_MS, runGenie } from "./window-effects-genie.ts";
 
-const DIALOG_HOST_CSS = `
-.yore-modal-host {
-  position: fixed;
-  inset: 0;
-  z-index: ${Z_LAYERS.dialog};
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  max-width: none;
-  max-height: none;
-  overflow: visible;
-}
-.yore-modal-host .yore-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / ${MODAL_BACKDROP_OPACITY});
-  opacity: 0;
-  transition: opacity ${MODAL_BACKDROP_FADE_MS}ms ease-out;
-}
-.yore-modal-host.open .yore-modal-backdrop { opacity: 1; }
-.yore-modal-host.closing .yore-modal-backdrop { opacity: 0; }
-.yore-dialog-sheet-dim {
-  position: absolute;
-  background: ${cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY })};
-  opacity: 0;
-  transition: opacity ${SHEET_DIM_FADE_MS}ms ease-out;
-  pointer-events: auto;
-}
-.yore-dialog-sheet-dim.open { opacity: 1; }
-.yore-dialog-sheet-dim.closing { opacity: 0; }
-`;
+/** A modal's layer and backdrop, and a sheet's dim over its parent: their
+ *  looks and fades written inline (`fadeIn`/`fadeOut` move the opacity the
+ *  transition animates). The classes stay as markers for hit testing. */
+const MODAL_HOST_STYLE = {
+  position: "fixed",
+  inset: "0",
+  zIndex: String(Z_LAYERS.dialog),
+  width: "100%",
+  height: "100%",
+  margin: "0",
+  padding: "0",
+  border: "0",
+  background: "transparent",
+  maxWidth: "none",
+  maxHeight: "none",
+  overflow: "visible",
+} as const;
+const MODAL_BACKDROP_STYLE = {
+  position: "absolute",
+  inset: "0",
+  background: `rgb(0 0 0 / ${MODAL_BACKDROP_OPACITY})`,
+  opacity: "0",
+  transition: `opacity ${MODAL_BACKDROP_FADE_MS}ms ease-out`,
+} as const;
+const SHEET_DIM_STYLE = {
+  position: "absolute",
+  background: cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY }),
+  opacity: "0",
+  transition: `opacity ${SHEET_DIM_FADE_MS}ms ease-out`,
+  pointerEvents: "auto",
+} as const;
 
 // `localStorage["yore.sheets.debug"] = "1"` → appear/dismiss genie decisions.
 let _sheetDbg: boolean | null = null;
@@ -105,7 +102,6 @@ function invalidateElementImage(el: HTMLElement): void {
   else el.style.removeProperty("contain");
 }
 
-let dialogHostStyleSheet: CSSStyleSheet | null = null;
 const sheetBodyInert = new WeakMap<HTMLElement, { count: number; original: boolean }>();
 
 function acquireSheetBody(body: HTMLElement | null): void {
@@ -126,11 +122,9 @@ function releaseSheetBody(body: HTMLElement | null): void {
   body.inert = owned.original;
 }
 
-function ensureDialogHostStyles(): void {
-  if (dialogHostStyleSheet) return;
-  dialogHostStyleSheet = new CSSStyleSheet();
-  dialogHostStyleSheet.replaceSync(DIALOG_HOST_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, dialogHostStyleSheet];
+function modalBackdrop(host: HTMLElement): HTMLElement {
+  // The backdrop is the host's first child (createModalHost).
+  return (host.children[0] as HTMLElement | undefined) ?? host;
 }
 
 /** Opaque semantic host capability. Its native node never leaves this module. */
@@ -146,11 +140,12 @@ export function modalHostElement(host: ModalHost): HTMLElement {
 
 /** A screen modal's destination: a full-screen layer with its backdrop. */
 export function createModalHost(): ModalHost {
-  ensureDialogHostStyles();
   const host = document.createElement("div");
   host.className = "yore-modal-host";
+  Object.assign(host.style, MODAL_HOST_STYLE);
   const backdrop = document.createElement("div");
   backdrop.className = "yore-modal-backdrop";
+  Object.assign(backdrop.style, MODAL_BACKDROP_STYLE);
   host.append(backdrop);
   document.body.append(host);
   const capability = new ModalHost();
@@ -245,7 +240,7 @@ export function hostModal(
       }
     } else {
       try {
-        host.classList.add("closing");
+        modalBackdrop(host).style.opacity = "0";
       } catch (error) {
         failures.push(error);
       }
@@ -270,7 +265,7 @@ export function hostModal(
   try {
     raf = requestAnimationFrame(() => {
       raf = null;
-      if (!finished) host.classList.add("open");
+      if (!finished) modalBackdrop(host).style.opacity = "1";
     });
     for (const child of document.body.children) {
       const node = child as HTMLElement;
@@ -322,11 +317,11 @@ export function attachSheet(
     visibleCurrent: () => boolean;
   },
 ): WindowPresentationPeer {
-  ensureDialogHostStyles();
   const nativeParent = parent._platformElement(),
     nativeFrame = frame._platformElement();
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";
+  Object.assign(dim.style, SHEET_DIM_STYLE);
   const releaseInputOwner = bindDomInputOwner(dim, nativeFrame);
   const parentHost = windowHostOf(nativeParent) ?? nativeParent;
   (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
@@ -363,7 +358,7 @@ export function attachSheet(
   acquireSheetBody(body);
   const down = () => options.onDismiss?.();
   dim.addEventListener("mousedown", down);
-  requestAnimationFrame(() => dim.classList.add("open"));
+  requestAnimationFrame(() => (dim.style.opacity = "1"));
 
   const capturedSheetHost = windowHostOf(nativeFrame);
   const capturedParentHost = windowHostOf(nativeParent);
@@ -483,7 +478,7 @@ export function attachSheet(
       return false;
     }
     dim.removeEventListener("mousedown", down);
-    dim.classList.add("closing");
+    dim.style.opacity = "0";
     // The dim fades over the slide's length whether or not the parent moves.
     const faded = new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
     if (snapshot && motion && identitiesCurrent()) {
@@ -508,8 +503,7 @@ export function attachSheet(
     }
     tearingDown = false;
     restoreNativePresentation();
-    dim.classList.remove("closing");
-    dim.classList.add("open");
+    dim.style.opacity = "1";
     dim.addEventListener("mousedown", down);
     return false;
   };

@@ -39,6 +39,7 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
     picture: (surface, value) => send({ type: "drawing-picture", surface, value }),
     trace: (text) => send({ type: "trace", text }),
     pictureDrawn: (surface) => send({ type: "committed", surface }),
+    pixels: (surface, request, pixels) => send({ type: "pixels", surface, request, pixels }),
     failed: (message) => send({ type: "error", message }),
   });
 

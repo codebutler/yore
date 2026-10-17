@@ -1,28 +1,21 @@
-import { ICON_LAYOUT_DEFAULTS } from "../widget-defaults.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
-import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
-// Toolkit-owned base layer — the reset/utility-class library (base.css), the
-// .px-* glyph library (icons.css), and the custom webkit scrollbar look
-// (scrollbar.css), owned here as embedded verbatim text instead of separate
+// Toolkit-owned base layer — the reset/utility-class library (base.css) and
+// the custom webkit scrollbar look (scrollbar.css; `px-` icons are painted
+// inline, icon-mask.ts), owned here as embedded verbatim text instead of separate
 // css/ files, so both the DOCUMENT (light-DOM system chrome — taskbar, dock,
 // menus, dialogs, desktop) and every isolated app's shadow root adopt
 // exactly the SAME CSSStyleSheet instances (one parsed CSSOM each, not a
 // real <link> sheet for the document plus a separately fetched-and-parsed
 // copy per shadow root as before). scrollbar.css has a THIRD audience —
-// content iframes — that base.css/icons.css never needed; see its own
+// content iframes — that base.css never needed; see its own
 // `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
 // file.
 //
-// tokens.css and cursors.css are deliberately NOT here — see those files:
-//   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
-//     `document.styleSheets` for a sheet whose `.href` ends
-//     "sdk/platform/renderer/dom/styles/cursors.css" so it can rewrite the custom cursors' relative
-//     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
-//     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
-//     hard requirement to stay a real linked file.
+// tokens.css is deliberately NOT here (the cursors are cursor-sheet.js,
+// installed by boot.js):
 //   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
 //     iframe (a separate document) and links tokens.css by a real
-//     `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">` — that also requires
+//     `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">` — that requires
 //     tokens.css to exist as a fetchable file at that URL, independent of
 //     the main document's adoptedStyleSheets (which an iframe doesn't see).
 //   - tokens.css's custom properties cross the shadow boundary for free via
@@ -203,66 +196,7 @@ ${mobileControlsCss()}
 }
 `;
 
-const ICONS_CSS = `
-/* Icon-set mask helper. An inline icon sized to 1em that picks up the
-   surrounding text color via \`currentColor\`. Use:
-       <span class="px-icon px-play"></span>
-   To add a new icon, update icon-assets.ts and add its artwork asset.
-
-   ── Conventions ──────────────────────────────────────────────────────
-   1. Icons live in img/icons/<set>/ with their license terms visible.
-   2. Source preference: Pixelarticons FIRST. Reach for HackerNoon only
-      when Pixelarticons doesn't have the icon you need (brand glyphs,
-      B/I/U formatting, etc.). This keeps the visual language coherent.
-   3. Class naming: .px-<basename>. If the same name exists in both
-      libraries, the Pixelarticons one wins and the HackerNoon variant
-      gets a more specific suffix (-solid, -hn, etc.).
-   4. Sizing: .px-icon defaults to 1em (ICON_LAYOUT_DEFAULTS); widgets
-      size it through layout state.
-   5. Color: never set fill directly; rely on currentColor inherited
-      from the surrounding text context.
-
-   ── Available sets ───────────────────────────────────────────────────
-   - img/icons/pixelarticons/   Pixelarticons v2.1.0 by Gerrit Halfmann
-                                 (https://pixelarticons.com). 24×24,
-                                 outlined pixel-art.
-   - img/icons/pixelarticons/v1/  Backports from Pixelarticons v1.8.2 —
-                                 same author, dropped from v2 (media
-                                 transport: pause/prev/next/volume-x).
-   - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
-                                 (https://pixeliconlibrary.com). 24×24,
-                                 solid + regular + brands + purcats.
-   - img/icons/yore/              In-house sprites — anything we draw
-                                 ourselves. Any new custom icon belongs
-                                 here, never inside one of the vendored
-                                 set folders. */
-
-.px-icon {
-  display: inline-block;
-  width: ${ICON_LAYOUT_DEFAULTS.width.value}em;
-  height: ${ICON_LAYOUT_DEFAULTS.height.value}em;
-  vertical-align: -0.125em;
-  background-color: currentColor;
-  mask: var(--icon) center/contain no-repeat;
-  -webkit-mask: var(--icon) center/contain no-repeat;
-  flex: ${ICON_LAYOUT_DEFAULTS.grow} ${ICON_LAYOUT_DEFAULTS.shrink} auto;
-}
-
-.px-icon[data-pro-icon] {
-  background-color: transparent;
-}
-
-${Object.entries(ICON_ASSETS)
-  .map(
-    ([name, path]) =>
-      `.px-${name} { --icon: ${path.endsWith(".picon") ? "none" : `url(../../../../../${path})`}; ${LUMINANCE_ICONS.has(name) ? "mask-mode: luminance; -webkit-mask-source-type: luminance;" : ""} }`,
-  )
-  .join("\n")}
-
-`;
-
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
-const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 
 // The scroll bar sheet is generated from SCROLLBAR_DEFAULTS (scrollbar-css.ts).
 // It has the same audiences as the sheets above (the document and every
@@ -276,10 +210,8 @@ function buildSheet(text: string, layerName?: string) {
 }
 
 let base: CSSStyleSheet | null = null;
-let icons: CSSStyleSheet | null = null;
 let scrollbar: CSSStyleSheet | null = null;
 const layeredBase = new Map<string, CSSStyleSheet>();
-const layeredIcons = new Map<string, CSSStyleSheet>();
 const layeredScrollbar = new Map<string, CSSStyleSheet>();
 
 // The shared, unlayered base.css / icons.css / scrollbar.css sheets — built
@@ -288,9 +220,6 @@ const layeredScrollbar = new Map<string, CSSStyleSheet>();
 // app-styles.js).
 export function baseSheet() {
   return (base ??= buildSheet(BASE_CSS_ABS));
-}
-export function iconsSheet() {
-  return (icons ??= buildSheet(ICONS_CSS_ABS));
 }
 export function scrollbarSheet() {
   return (scrollbar ??= buildSheet(SCROLLBAR_CSS));
@@ -324,14 +253,6 @@ export function layeredBaseSheet(layerName: string) {
   }
   return sheet;
 }
-export function layeredIconsSheet(layerName: string) {
-  let sheet = layeredIcons.get(layerName);
-  if (!sheet) {
-    sheet = buildSheet(ICONS_CSS_ABS, layerName);
-    layeredIcons.set(layerName, sheet);
-  }
-  return sheet;
-}
 export function layeredScrollbarSheet(layerName: string) {
   let sheet = layeredScrollbar.get(layerName);
   if (!sheet) {
@@ -342,7 +263,7 @@ export function layeredScrollbarSheet(layerName: string) {
 }
 
 // Install base.css + icons.css + scrollbar.css into the DOCUMENT — as
-// <style> elements inserted BEFORE the sdk/platform/renderer/dom/styles/main.css <link>, NOT via
+// <style> elements inserted BEFORE the tokens.css <link> (once main.css), NOT via
 // document.adoptedStyleSheets, and NOT wrapped in a cascade layer. Both of
 // those tempting alternatives are provably wrong: base.css's cascade
 // POSITION relative to the rest of sdk/platform/renderer/dom/styles/main.css's chain is load-bearing in
@@ -410,20 +331,20 @@ export function layeredScrollbarSheet(layerName: string) {
 // `.yore-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
 // pseudo-element regardless of source order, so it was never a real tie.
 //
-// Timing: main.js is a module script, so this runs after sdk/platform/renderer/dom/styles/main.css is
+// Timing: main.js is a module script, so this runs after tokens.css is
 // already applied but before the app builds any DOM — the desktop is
 // 100% JS-built, so nothing that uses base.css/icons.css/scrollbar.css
 // classes can paint before this runs.
 export function installDocumentBaseSheets() {
   const anchor = document.querySelector(
-    'link[rel="stylesheet"][href$="sdk/platform/renderer/dom/styles/main.css"]',
+    'link[rel="stylesheet"][href$="sdk/platform/renderer/dom/styles/tokens.css"]',
   );
   const make = (cssText: string) => {
     const el = document.createElement("style");
     el.textContent = cssText;
     return el;
   };
-  const els = [make(BASE_CSS_ABS), make(ICONS_CSS_ABS), make(SCROLLBAR_CSS)];
+  const els = [make(BASE_CSS_ABS), make(SCROLLBAR_CSS)];
   if (anchor) anchor.before(...els);
-  else document.head.prepend(...els); // defensive — index.html always links main.css
+  else document.head.prepend(...els); // defensive — index.html always links tokens.css
 }

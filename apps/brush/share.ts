@@ -18,6 +18,7 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 import {
   hexColor,
   type VectorCanvas,
@@ -39,7 +40,7 @@ export interface BrushShareState {
   yArr: Y.Array<StrokeEnvelope>;
   awareness: awarenessProtocol.Awareness;
   lastCursorSentAt: number;
-  rafId: number | null;
+  cancelFrame: (() => void) | null;
 }
 
 type BrushShareEntry = BrushEntry;
@@ -53,7 +54,7 @@ const collab = createYoreLink<BrushShareEntry>({
   scheme: "brush",
   createBinding({ ydoc, awareness, entry }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
-    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, rafId: null };
+    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, cancelFrame: null };
 
     // Subscribe to remote-origin Y.Array inserts BEFORE joining so the sync
     // handshake's initial backfill triggers applyStroke for every historical
@@ -141,7 +142,7 @@ function emptyCursorsScene(entry: BrushShareEntry): VectorCanvasState {
 
 export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): void {
   const share = shareState(entry);
-  if (!share || share.rafId) return;
+  if (!share || share.cancelFrame) return;
   const tick = () => {
     // Self-terminate if the session ended. stopSharing nulls entry.share
     // before onStop runs stopCursorLoop (intentional, so scheduleSave's
@@ -150,16 +151,16 @@ export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): 
     // stop itself once entry.share is gone.
     const s = shareState(entry);
     if (!s) return;
-    s.rafId = requestAnimationFrame(tick);
+    s.cancelFrame = nextFrame(cursors, tick);
     renderCursors(entry, cursors);
   };
-  share.rafId = requestAnimationFrame(tick);
+  share.cancelFrame = nextFrame(cursors, tick);
 }
 
 export function stopCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): void {
   const share = shareState(entry);
-  if (share?.rafId) cancelAnimationFrame(share.rafId);
-  if (share) share.rafId = null;
+  share?.cancelFrame?.();
+  if (share) share.cancelFrame = null;
   cursors.scene(emptyCursorsScene(entry));
 }
 

@@ -29,7 +29,7 @@ import {
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
-import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
+import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
@@ -133,6 +133,8 @@ import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaPdfPages } from "./skia-pdf-pages.ts";
+import { SkiaMediaPlayers } from "./skia-media.ts";
+import type { AudioMedia } from "../media-contract.ts";
 import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
@@ -202,6 +204,8 @@ export interface SkiaTarget {
   /** Host-owned worker drawing surfaces and frame import. */
   readonly workerSurfaces?: SkiaWorkerSurfaces;
   readonly pointerLockHost?: SkiaPointerLockHost;
+  /** The host's audio transport for AudioPlayers (`createAudioMedia`). */
+  readonly audioMedia?: () => AudioMedia;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
@@ -272,6 +276,8 @@ interface SkiaFileDragOwner {
 
 interface SkiaFileDrag {
   exported?: FileDragSnapshot | null;
+  /** The source refused the export; reported once if the drag leaves. */
+  exportRefused?: boolean;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -363,6 +369,9 @@ export class SkiaTree {
   contentSizeLimits: WindowContentSizeLimits | null = null;
   pointerLockCanvas: WidgetId | null = null;
   readonly images: SkiaImages;
+  /** Decoded `maskImage`s, by widget (Glyphs' mono tiles). */
+  readonly masks: SkiaImages;
+  readonly maskSources = new Map<WidgetId, string>();
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
   /** Canvases sampled by the painter during this composition, including mirrors. */
@@ -415,6 +424,17 @@ export class SkiaTree {
         this.events({ type: "pdf-page-highlight", id, placement });
     },
   });
+  /** Audio players' transports (an AudioPlayer draws nothing). */
+  readonly media = new SkiaMediaPlayers(
+    () => {
+      const create = this.target.audioMedia;
+      if (!create) throw new Error("This Skia host has no audio media (SkiaTarget.audioMedia)");
+      return create();
+    },
+    (event) => {
+      if (!this.stopped && this.scene.has(event.id)) this.events(event);
+    },
+  );
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
   readonly reportedImageErrors = new Set<SkiaImageSource>();
   readonly progressStarts = new Map<WidgetId, number>();
@@ -769,6 +789,15 @@ export class SkiaTree {
       target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
       target.assets?.rasterizeSvg,
     );
+    this.masks = new SkiaImages(
+      target.kit,
+      (source, signal) => {
+        if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
+        return target.assets.read(source, signal);
+      },
+      target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
+      target.assets?.rasterizeSvg,
+    );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;
     let cachedPalette: ThemePalette = target.palette;
@@ -824,6 +853,7 @@ export class SkiaTree {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
     };
+    this.painter.maskImage = (id) => this.masks.get(id);
     this.painter.scrollMetrics = (id) => ({
       ...this.scrollMetrics(id),
       scrollLeft: this.scrollOffsets.get(id)?.left ?? 0,
@@ -875,8 +905,13 @@ export class SkiaTree {
   syncImages(): void {
     const live = new Set<WidgetId>();
     const pdfPages = new Set<WidgetId>();
+    const media = new Set<WidgetId>();
     this.scene.walk((node) => {
       if (node.kind === "pdf-page") pdfPages.add(node.id);
+      if (node.kind === "media-player") {
+        media.add(node.id);
+        this.media.sync(node.id, node.state.content);
+      }
       const source =
         node.kind === "image"
           ? node.state.content.imageSource
@@ -915,12 +950,39 @@ export class SkiaTree {
           console.error("Skia image notification failed", error);
         });
     });
+    this.#syncMasks();
     for (const id of this.pdfPages.ids()) if (!pdfPages.has(id)) this.pdfPages.forget(id);
+    for (const id of this.media.ids()) if (!media.has(id)) this.media.forget(id);
     for (const id of this.imageSources.keys()) {
       if (live.has(id)) continue;
       this.imageSources.delete(id);
       this.imageJobs.delete(id);
       this.images.delete(id);
+    }
+  }
+
+  /** Load each widget's `maskImage`; repaint when one arrives. */
+  #syncMasks(): void {
+    const live = new Set<WidgetId>();
+    this.scene.walk((node) => {
+      const source = node.state.paint.maskImage;
+      if (!source) return;
+      live.add(node.id);
+      if (this.maskSources.get(node.id) === source) return;
+      this.maskSources.set(node.id, source);
+      void this.masks.set(node.id, source).then((result) => {
+        if (this.stopped || this.maskSources.get(node.id) !== source) return;
+        if (result.state === "error" && !this.reportedImageErrors.has(source)) {
+          this.reportedImageErrors.add(source);
+          console.error("[skia-images] Unable to paint mask", result.error);
+        }
+        if (result.state === "ready") this.target.invalidate?.();
+      });
+    });
+    for (const id of this.maskSources.keys()) {
+      if (live.has(id)) continue;
+      this.maskSources.delete(id);
+      this.masks.delete(id);
     }
   }
 
@@ -1183,6 +1245,7 @@ export class SkiaTree {
     }
     this.expandedFrame = this.layout.get(this.scene.rootId).rect;
     this.#observeSizes();
+    this.#observeVisibility();
     if (!this.collapsed || expandedOnly) return;
     const body = attachedWindowBody(this, this.scene.rootId);
     if (!body) return;
@@ -1228,6 +1291,65 @@ export class SkiaTree {
       for (const { id, width, height } of changed)
         if (!this.stopped && this.scene.has(id) && this.scene.get(id).state.interactions.resize)
           this.events({ type: "resize", id, width, height });
+    });
+  }
+
+  /** Whether each widget watching its visibility was last reported in view. */
+  readonly #observedVisible = new Map<WidgetId, boolean>();
+
+  /** The renderer's IntersectionObserver: a widget with visibility interest
+   *  (`Widget.observeVisibility`) hears whether its box meets its root's
+   *  viewport, grown by the margin, when first observed and whenever layout
+   *  or a scroll changes that. Lazy loaders (Glyphs' tiles) depend on it;
+   *  before this Skia never reported one, so they never loaded. Delivered
+   *  after the flush, like resizes. */
+  #observeVisibility(): void {
+    const changed: Array<{ id: WidgetId; visible: boolean }> = [];
+    const seen = new Set<WidgetId>();
+    const viewports = new Map<WidgetId, Rect | null>();
+    const viewport = (root: WidgetId): Rect | null => {
+      if (!viewports.has(root)) {
+        const item = this.scene.has(root) ? this.layout.get(root) : null;
+        viewports.set(
+          root,
+          item && !item.layout.hidden ? paddingBoxRect(item.rect, item.paint) : null,
+        );
+      }
+      return viewports.get(root)!;
+    };
+    this.scene.walk((node) => {
+      const watch = node.state.interactions.visibility;
+      if (!watch) return;
+      seen.add(node.id);
+      let visible = false;
+      const area = viewport(watch.root);
+      const item = this.layout.get(node.id);
+      if (area && !item.layout.hidden && item.rect.width + item.rect.height > 0) {
+        let box: Rect | null = null;
+        try {
+          box = this.projectedRect(node.id, watch.root);
+        } catch {
+          box = null; // the root is not an ancestor: nothing to intersect
+        }
+        const m = watch.marginPx;
+        visible =
+          box !== null &&
+          box.right >= area.left - m &&
+          box.left <= area.right + m &&
+          box.bottom >= area.top - m &&
+          box.top <= area.bottom + m;
+      }
+      if (this.#observedVisible.get(node.id) === visible) return;
+      this.#observedVisible.set(node.id, visible);
+      changed.push({ id: node.id, visible });
+    });
+    for (const id of this.#observedVisible.keys())
+      if (!seen.has(id)) this.#observedVisible.delete(id);
+    if (!changed.length) return;
+    queueMicrotask(() => {
+      for (const { id, visible } of changed)
+        if (!this.stopped && this.scene.has(id) && this.scene.get(id).state.interactions.visibility)
+          this.events({ type: "visibility", id, visible });
     });
   }
 
@@ -1310,6 +1432,7 @@ export class SkiaTree {
     if (previous.left === next.left && previous.top === next.top) return;
     this.scrollOffsets.set(id, next);
     this.flush();
+    this.#observeVisibility();
     this.events({
       type: "scroll",
       id,
@@ -1389,6 +1512,8 @@ export class SkiaTree {
     for (let current = start; current !== ancestor; current = this.scene.get(current).parent) {
       if (current === null) throw new Error("Projection target is not an ancestor");
       const matrix = this.layout.get(current).transform;
+      // Nearly every node has none; a scroll extent projects every descendant.
+      if (isIdentityTransform(matrix)) continue;
       const projected = points.map((point) => transformPoint(matrix, point));
       points = overflow ? corners(bounds([...points, ...projected])) : projected;
     }
@@ -2693,6 +2818,10 @@ export class SkiaWidgetRenderer
         const result = tree.richText(command.id).command(command.action);
         return result ? { type: "rich-text", result } : { type: "none" };
       }
+      case "media-player": {
+        tree.media.command(command.id, command.action);
+        return { type: "none" };
+      }
       case "terminal-surface": {
         const terminal = tree.terminal(command.id);
         terminal.sync(tree.layout.get(command.id).contentRect);
@@ -2843,8 +2972,10 @@ export class SkiaWidgetRenderer
           case "encode-png":
           case "decode-image":
             return tree.canvasSurface(command.id).command(command.action);
-          default:
-            throw new Error(`Skia Canvas does not support ${command.action.type}`);
+          default: {
+            const action: never = command.action;
+            throw new Error(`Skia Canvas does not support ${JSON.stringify(action)}`);
+          }
         }
       }
       case "vector-canvas": {
@@ -3471,8 +3602,11 @@ export class SkiaWidgetRenderer
     const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
     const current = tree.hoverLink;
     if (current?.id === next?.id && current?.link === next?.link) return;
-    // The painter reads it on the host's next draw after this pointer sample.
+    // The painter reads it on the host's next draw. A move from one link
+    // straight onto another in the same text changes neither the hover path
+    // nor the cursor, so nothing else asks for that draw.
     tree.hoverLink = next;
+    tree.target.invalidate?.();
   }
 
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
@@ -4431,6 +4565,7 @@ export class SkiaWidgetRenderer
       }
       drag.paths = Object.freeze([...payload.paths]);
       drag.exported = payload.export;
+      drag.exportRefused = payload.exportRefused === true;
       drag.itemId = payload.itemId;
       // Native HTML dragging cancels the ordinary pointer gesture. Retire only
       // its captured handlers while keeping the physical stream for this drag.
@@ -4455,21 +4590,27 @@ export class SkiaWidgetRenderer
     }
     if (sample.type !== "move" && sample.type !== "up") return true;
     const viewport = tree.target.environment.metrics;
-    if (
+    const outside =
       sample.type === "move" &&
-      drag.exported &&
-      this.exportFile &&
       (sample.x < 0 ||
         sample.y < 0 ||
         sample.x >= viewport.viewportWidth ||
-        sample.y >= viewport.viewportHeight)
-    ) {
+        sample.y >= viewport.viewportHeight);
+    if (outside && drag.exported && this.exportFile) {
       const exported = drag.exported;
       drag.exported = null;
       if (this.exportFile(exported)) {
         if (owns()) this.#finishFileDrag(drag);
         return true;
       }
+    }
+    if (outside && drag.exportRefused && this.exportFile) {
+      // Tell the user why nothing left the desktop, once; the drag goes on
+      // inside Yore.
+      drag.exportRefused = false;
+      if (this.#fileDragOwnerCurrent(drag.source, "fileDragSource"))
+        drag.source.tree.events({ type: "file-drag-refused", id: drag.source.id });
+      if (!owns()) return true;
     }
     tree.pointerSamples.set(drag.pointerId, sample);
     const next = this.#fileDropTarget(drag, sample.x, sample.y);
@@ -6746,7 +6887,9 @@ export class SkiaWidgetRenderer
     tree.richTexts.clear();
     tree.richDrag = null;
     tree.pdfPages.dispose();
+    tree.media.dispose();
     tree.images.dispose();
+    tree.masks.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();
     tree.imageJobs.clear();

@@ -23,11 +23,19 @@ export interface FileDragSnapshot {
   readonly download: FileDragExport;
 }
 
+/** An export the source declines. The drag still moves the items within
+ *  Yore; leaving the desktop reports `refused` through `onExportError`. */
+export interface FileDragRefusal {
+  readonly refused: string;
+}
+
 export interface FileDragSource {
   readonly paths: () => readonly string[];
   /** Stable payload identity for movable items that have no filesystem path. */
   readonly itemId?: string;
-  readonly prepareExport?: (paths: readonly string[]) => Promise<FileDragSnapshot | null>;
+  readonly prepareExport?: (
+    paths: readonly string[],
+  ) => Promise<FileDragSnapshot | FileDragRefusal | null>;
   readonly onExportError?: (error: unknown) => void;
   readonly onStart?: (paths: readonly string[]) => void;
   readonly onEnd?: () => void;

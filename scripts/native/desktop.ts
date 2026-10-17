@@ -278,8 +278,9 @@ export function createNativeServiceStorage(
           async clear(store) {
             tx.clear(scope(store));
           },
-          async entries(store) {
-            return tx.entries(scope(store));
+          async entries(store, prefix) {
+            const rows = tx.entries(scope(store));
+            return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
           },
         });
       });
@@ -288,11 +289,31 @@ export function createNativeServiceStorage(
   };
 }
 
+/** The bytes of a `data:` URL (RFC 2397): base64 or percent-encoded. */
+export function decodeDataUrl(url: string): Uint8Array {
+  const comma = url.indexOf(",");
+  if (comma < 0) throw new Error("Malformed data: URL");
+  const header = url.slice(5, comma);
+  const payload = url.slice(comma + 1);
+  if (/;base64$/i.test(header)) return new Uint8Array(Buffer.from(payload, "base64"));
+  return new TextEncoder().encode(decodeURIComponent(payload));
+}
+
 export function checkoutAssets(repository: string) {
   const root = resolve(repository);
   return {
     async read(path: string, signal?: AbortSignal) {
       if (signal?.aborted) throw signal.reason;
+      // A data: URL carries its own bytes (an inline SVG icon, a generated
+      // thumbnail): decode it, as a browser would, instead of refusing it.
+      if (path.startsWith("data:")) return decodeDataUrl(path);
+      // A remote image (a catalog's thumbnail) is fetched, as the browser's
+      // <img> would load it. Only http(s); any other scheme is refused below.
+      if (/^https?:\/\//i.test(path)) {
+        const response = await fetch(path, { signal });
+        if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
+        return new Uint8Array(await response.arrayBuffer());
+      }
       const clean = path.startsWith("/") ? path.slice(1) : path;
       const file = resolve(root, clean),
         relation = relative(root, file);
@@ -514,6 +535,7 @@ export async function createNativeRenderer(options: {
     // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
+    const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       // Window effects draw effect meshes, which need a GPU surface; a
@@ -521,6 +543,7 @@ export async function createNativeRenderer(options: {
       ...(headless ? {} : { effects: native.effects }),
       workerSurfaces,
       pointerLockHost,
+      audioMedia: createAudioMedia,
       editingHost: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
@@ -732,6 +755,11 @@ export async function startNativeDesktop(options: {
     const pdf = createPdfKitEngine(options.library);
     cleanups.push(bindPdfEngine(pdf.engine));
     cleanups.push(() => pdf.dispose());
+    const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([
+      import("../../sdk/platform/camera.ts"),
+      import("../../sdk/platform/native/camera.ts"),
+    ]);
+    cleanups.push(bindCameraHost(createNativeCameraHost(options.library)));
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const [{ bindDiskJournalHost }, { createNativeDiskJournal }] = await Promise.all([
@@ -1204,8 +1232,8 @@ export async function startNativeDesktop(options: {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;
         }
-        if (kind >= 13 && kind <= 16) {
-          externalDrop.event(kind, v[2], v[3], text);
+        if ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27) {
+          externalDrop.event(kind, v[2], v[3], text, v[4]);
           continue;
         }
         options.trace?.({

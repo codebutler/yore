@@ -16,6 +16,7 @@ import { createModuleWorker } from "../make-worker.ts";
 import { readLocalStorage } from "../storage.ts";
 import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
 import type { DrawingSurfaceEvents, DrawingThread, PainterWorkerHost } from "./thread.ts";
+import type { PixelsSpec } from "./surfaces.ts";
 import { kitModule } from "./kit-module.ts";
 
 /** The site's root URL: CanvasKit and the fonts load from under it. */
@@ -32,7 +33,9 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
   const surfaces = new Map<number, DrawingSurfaceEvents>();
   const messages = new Set<(data: JsonValue) => void>();
   const errors = new Set<(message: string) => void>();
+  const reads = new Map<number, { resolve(p: PixelsSpec): void; reject(e: Error): void }>();
   let nextSurface = 0;
+  let nextRead = 0;
   let dead = false;
 
   const fail = (message: string) => {
@@ -57,6 +60,13 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
       case "message":
         for (const fn of messages) fn(data.data);
         break;
+      case "pixels": {
+        const read = reads.get(data.request);
+        reads.delete(data.request);
+        if (data.pixels) read?.resolve(data.pixels);
+        else read?.reject(new Error("Canvas: the drawing thread does not hold this surface"));
+        break;
+      }
       case "error":
         fail(data.message);
         break;
@@ -71,6 +81,8 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
     fail(event.message || "the painter worker stopped");
     // Nothing more will be drawn; let every canvas stop waiting on it.
     for (const events of surfaces.values()) events.idle();
+    for (const read of reads.values()) read.reject(new Error("Canvas: the drawing thread stopped"));
+    reads.clear();
   };
 
   const thread: DrawingThread = {
@@ -96,6 +108,14 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
       post({ type: "surface", op: "picture", surface, frame, picture }),
     appearance: (surface, appearance) =>
       post({ type: "surface", op: "appearance", surface, appearance }),
+    read(surface) {
+      if (dead) return Promise.reject(new Error("Canvas: the drawing thread stopped"));
+      const request = ++nextRead;
+      return new Promise((resolve, reject) => {
+        reads.set(request, { resolve, reject });
+        post({ type: "surface", op: "read", surface, request });
+      });
+    },
     detach(surface) {
       surfaces.delete(surface);
       post({ type: "surface", op: "detach", surface });
@@ -120,6 +140,9 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
     terminate() {
       dead = true;
       surfaces.clear();
+      for (const read of reads.values())
+        read.reject(new Error("Canvas: the drawing thread stopped"));
+      reads.clear();
       worker.terminate();
     },
   };

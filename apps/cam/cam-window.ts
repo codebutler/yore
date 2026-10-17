@@ -1,19 +1,18 @@
-// cam-window.ts — Cam's webcam driver: getUserMedia lifecycle, the filter
-// render loop, and snapshotting. DOM-free (#627 Phase 3 §4) — every DOM
-// touch now lives behind the retained CameraSource and Canvas widgets;
-// MediaPipe segmentation is sdk/platform/vendors/mediapipe.ts. This file only
-// ever holds semantic drawable-frame/Canvas/MaskFrame capabilities. The
-// no-signal overlay moved into view.ts (pure toolkit chrome — see
-// `CamCallbacks.onOverlay`); this file only ever reports a message.
+// cam-window.ts — Cam's driver: the camera's lifecycle, the filter loop and
+// snapshots. DOM-free and renderer-free (#1803): frames come from the camera
+// service as pixels (sdk/system/camera.ts), each tick paints one picture
+// with the Painter (filters.ts) for the output canvas, and a snapshot reads
+// that picture back. The no-signal overlay is view.ts's; this file only ever
+// reports a message.
 
 import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
 import { encodePixels } from "../../sdk/lib/images.ts";
-import { FILTERS, applyNoBg } from "./filters.ts";
-import * as mediapipe from "../../sdk/platform/vendors/mediapipe.ts";
-import type { CameraSource, Canvas } from "../../sdk/gui/toolkit.ts";
-import { cameraSourceFrame, canvasCameraSurface } from "../../sdk/gui/canvas-surface.ts";
+import { openCamera, type Camera } from "../../sdk/system/camera.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import type { Pixels } from "../../sdk/gui/drawing.ts";
+import { canvasPicture, readCanvasPicture, recordPicture } from "../../sdk/gui/canvas-surface.ts";
+import { FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg } from "./filters.ts";
 
-// One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
 
 const SNAP_DIR = "/Home/Desktop";
@@ -39,38 +38,30 @@ export interface CamDriver {
   noBg(): boolean;
 }
 
-// Bind the already-mounted retained output/sampler canvases and camera source
-// to the filter driver.
-export function createCamDriver(
-  outSurface: Canvas,
-  samplerSurface: Canvas,
-  camera: CameraSource,
-  cb: CamCallbacks,
-): CamDriver {
-  const out = canvasCameraSurface(outSurface);
-  // object-fit: contain output canvas, full-bleed. image-rendering flips per
-  // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
-
-  // Hidden but laid out so frame delivery doesn't pause — the data source
-  // for every filter, never shown directly.
-  const sampler = canvasCameraSurface(samplerSurface);
-
+/** Drive the mounted output canvas (its backing fixed at the output size). */
+export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
   const state = {
-    active: false,
+    camera: null as Camera | null,
+    /** Bumped by every start and stop: a camera opened after a stop is closed. */
+    generation: 0,
     detail: 96,
     fps: 0,
     lastFrameAt: 0,
     timerId: null as ReturnType<typeof setInterval> | null,
+    /** A frame is being read and painted: the next tick waits for it. */
+    busy: false,
+    /** Something changed while a frame was painting: paint again after it. */
+    again: false,
     filterIdx: Math.max(
       0,
       FILTERS.findIndex((f) => f.id === DEFAULT_FILTER_ID),
     ),
     noBg: false,
-    frame: null as ReturnType<typeof cameraSourceFrame> | null,
+    frameSize: "",
   };
 
   function currentFilter(): CamFilter {
-    return FILTERS[state.filterIdx];
+    return FILTERS[state.filterIdx]!;
   }
   function setStatus(msg: string): void {
     cb.onStatus(msg);
@@ -78,54 +69,55 @@ export function createCamDriver(
   function applyFilterChrome(): void {
     const f = currentFilter();
     cb.onFilterLabel(f.label);
-    outSurface.imageRendering(f.pixelated ? "pixelated" : "auto");
+    output.imageRendering(f.pixelated ? "pixelated" : "auto");
   }
   function setNoSignal(msg: string): void {
     cb.onOverlay(msg);
     setStatus(msg);
   }
-  function clearNoSignal(): void {
-    cb.onOverlay(null);
-  }
 
-  // ── Stream lifecycle ──────────────────────────────────────────────────
+  // ── Camera lifecycle ──────────────────────────────────────────────────
   async function startStream(): Promise<void> {
-    if (state.active) return;
+    if (state.camera) return;
+    const generation = ++state.generation;
     try {
-      await camera.start({ idealWidth: 320, idealHeight: 240 });
-      state.frame = cameraSourceFrame(camera);
-      state.active = true;
-      clearNoSignal();
-      syncSegmenter();
+      const camera = await openCamera({ idealWidth: 320, idealHeight: 240 });
+      if (generation !== state.generation) {
+        camera.close();
+        return;
+      }
+      state.camera = camera;
+      cb.onOverlay(null);
+      syncSegmentation();
     } catch (err) {
+      if (generation !== state.generation) return;
       const name = (err as { name?: string } | null)?.name;
       if (name === "MediaUnsupportedError") {
         setNoSignal("NO CAMERA API");
         return;
       }
-      console.warn("[cam] getUserMedia failed:", err);
-      const reason =
+      console.warn("[cam] opening the camera failed:", err);
+      setNoSignal(
         name === "NotAllowedError"
           ? "PERMISSION DENIED"
           : name === "NotFoundError"
             ? "NO CAMERA FOUND"
-            : "NO SIGNAL";
-      setNoSignal(reason);
+            : "NO SIGNAL",
+      );
     }
   }
 
   function stopStream(): void {
-    camera.stop();
-    state.frame = null;
-    state.active = false;
-    mediapipe.stop();
+    state.generation++;
+    state.camera?.close();
+    state.camera = null;
     setStatus("CAMERA OFF");
   }
 
   // ── Render loop ───────────────────────────────────────────────────────
   function startLoop(): void {
     if (state.timerId) return;
-    state.timerId = setInterval(tick, FRAME_INTERVAL_MS);
+    state.timerId = setInterval(() => void tick(), FRAME_INTERVAL_MS);
   }
   function stopLoop(): void {
     if (state.timerId) {
@@ -134,28 +126,51 @@ export function createCamDriver(
     }
   }
 
-  function tick(): void {
-    const frame = state.frame;
-    if (!state.active || !frame?.width) return;
-    const filter = currentFilter();
-    try {
-      filter.render(out, sampler, frame, state.detail);
-    } catch (err) {
-      console.warn("[cam] filter render failed:", filter.id, err);
+  /** Reads the newest frame (and mask) and shows it filtered. False when
+   *  there was no frame to show. */
+  async function tick(): Promise<boolean> {
+    const camera = state.camera;
+    if (!camera) return false;
+    if (state.busy) {
+      state.again = true;
+      return false;
     }
-    if (state.noBg) {
-      const mask = mediapipe.getMask();
-      if (mask) {
-        try {
-          applyNoBg(out, mask);
-        } catch (err) {
-          console.warn("[cam] no-bg composite failed:", err);
-        }
+    state.busy = true;
+    try {
+      const frame = await camera.frame();
+      const mask = state.noBg ? await camera.mask() : null;
+      if (!frame || camera !== state.camera) return false;
+      paint(frame, mask);
+      return true;
+    } catch (err) {
+      console.warn("[cam] frame failed:", err);
+      return false;
+    } finally {
+      state.busy = false;
+      if (state.again) {
+        state.again = false;
+        void tick();
       }
     }
+  }
+
+  function paint(frame: Pixels, mask: Pixels | null): void {
+    const filter = currentFilter();
+    const picture = recordPicture(OUTPUT_WIDTH, OUTPUT_HEIGHT, (painter) => {
+      const at = filter.paint(painter, frame, state.detail);
+      if (mask) paintNoBg(painter, mask, at);
+    });
+    canvasPicture(output, picture);
     updateFps();
-    const tag = state.noBg ? (mediapipe.getMask() ? "NO BG · " : "NO BG LOADING · ") : "";
-    setStatus(`${tag}${out.width}×${out.height} · ${state.fps}fps`);
+    state.frameSize = `${frame.width}×${frame.height}`;
+    const tag = state.noBg
+      ? mask
+        ? "NO BG · "
+        : state.camera?.canSegment
+          ? "NO BG LOADING · "
+          : "NO BG UNAVAILABLE · "
+      : "";
+    setStatus(`${tag}${state.frameSize} · ${state.fps}fps`);
   }
 
   function updateFps(): void {
@@ -174,16 +189,17 @@ export function createCamDriver(
   function selectFilter(idx: number): void {
     state.filterIdx = idx;
     applyFilterChrome();
-    if (state.active && state.frame?.width) tick(); // immediate redraw
+    void tick(); // immediate redraw
   }
   function toggleNoBg(): void {
     state.noBg = !state.noBg;
-    syncSegmenter();
-    if (state.active && state.frame?.width) tick();
+    syncSegmentation();
+    void tick();
   }
-  function syncSegmenter(): void {
-    if (state.noBg && state.active && state.frame) mediapipe.start(state.frame);
-    else if (mediapipe.isActive()) mediapipe.stop();
+  function syncSegmentation(): void {
+    const camera = state.camera;
+    if (!camera?.canSegment) return;
+    camera.segment(state.noBg);
   }
   function setDetail(v: number): void {
     state.detail = v || 96;
@@ -191,15 +207,24 @@ export function createCamDriver(
 
   // ── Snapshot ──────────────────────────────────────────────────────────
   async function snapshot(): Promise<void> {
-    if (!state.active || !state.frame?.width) {
+    // A fresh frame first (the loop's is up to a tick old), then the
+    // picture as the canvas shows it.
+    while (state.busy) await new Promise((resolve) => setTimeout(resolve, 5));
+    if (!(await tick())) {
       setStatus("NO SIGNAL — CAN’T SNAP");
       return;
     }
-    tick(); // grab the current frame (loop is ~55ms stale otherwise)
-    const pixels = out.readPixels();
+    const pixels = await readCanvasPicture(output);
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-    const blob = await encodePixels(pixels, { type: "image/jpeg", quality: 0.9 });
+    const blob = await encodePixels(
+      {
+        width: pixels.width,
+        height: pixels.height,
+        data: new Uint8ClampedArray(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length),
+      },
+      { type: "image/jpeg", quality: 0.9 },
+    );
     await vfsWrite(filePath, {
       type: "image",
       creator: "cam",

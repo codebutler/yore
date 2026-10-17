@@ -1,3 +1,4 @@
+import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
@@ -145,6 +146,8 @@ export class SkiaPainter {
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
+  /** A widget's decoded `maskImage`, or null until it has loaded. */
+  maskImage: (id: WidgetId) => Image | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -839,31 +842,48 @@ export class SkiaPainter {
     });
     const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
       const node = scene.get(id),
-        item = layout.get(id),
-        style = item.paint;
+        item = layout.get(id);
+      let style = item.paint;
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      if (style.texture || style.maskImage)
-        throw new Error(`Unsupported Skia paint feature on ${id}`);
+      if (style.texture) throw new Error(`Unsupported Skia paint feature on ${id}`);
       canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
-        if (style.animation?.kind === "spin" && this.reducedMotion() !== true) {
-          if (!this.now) throw new Error("Skia spin animation requires a host clock");
+        if (style.animation && this.reducedMotion() !== true) {
+          if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();
           if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
           const start = this.#spins.get(id) ?? time;
           this.#spins.set(id, start);
           activeSpins.add(id);
-          const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
-          canvas.concat(spinMatrix(style.animation, rect, turn));
+          const animation = style.animation;
+          if (animation.kind === "spin") {
+            const turn = ((time - start) % animation.durationMs) / animation.durationMs;
+            canvas.concat(spinMatrix(animation, rect, turn));
+          } else {
+            // The loops the DOM runs as Web Animations (animation-frames.ts).
+            const sample = animationSample(animation, time - start);
+            if (sample.translateX) canvas.translate(sample.translateX * rect.width, 0);
+            if (sample.scale !== undefined && sample.scale !== 1) {
+              const cx = (rect.left + rect.right) / 2,
+                cy = (rect.top + rect.bottom) / 2;
+              canvas.translate(cx, cy);
+              canvas.scale(sample.scale, sample.scale);
+              canvas.translate(-cx, -cy);
+            }
+            // A running animation's opacity replaces the widget's own, as CSS does.
+            if (sample.opacity !== undefined) style = { ...style, opacity: sample.opacity };
+            if (animation.kind === "background-pulse" && sample.mix !== undefined)
+              style = { ...style, background: pulseBackground(animation, sample.mix) };
+          }
         }
         if (
           (style.opacity !== undefined && style.opacity !== 1) ||
@@ -1149,6 +1169,38 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
+            }
+          }
+          // A mask paints the widget in its foreground wherever the image is
+          // opaque: the image contained and centred in the border box, as
+          // the DOM's `mask: url() center/contain` over `currentColor`.
+          if (style.maskImage) {
+            const mask = this.maskImage(id);
+            if (mask && rect.width > 0 && rect.height > 0) {
+              const width = mask.width(),
+                height = mask.height();
+              const scale = Math.min(rect.width / width, rect.height / height);
+              const left = rect.left + (rect.width - width * scale) / 2;
+              const top = rect.top + (rect.height - height * scale) / 2;
+              const tint = new this.kit.Paint();
+              const filter = this.kit.ColorFilter.MakeBlend(
+                this.kit.Color(...foreground.rgb, foreground.opacity),
+                this.kit.BlendMode.SrcIn,
+              );
+              tint.setColorFilter(filter);
+              try {
+                canvas.drawImageRectOptions(
+                  mask,
+                  this.kit.LTRBRect(0, 0, width, height),
+                  this.kit.LTRBRect(left, top, left + width * scale, top + height * scale),
+                  this.kit.FilterMode.Linear,
+                  this.kit.MipmapMode.None,
+                  tint,
+                );
+              } finally {
+                tint.delete();
+                filter.delete();
+              }
             }
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);

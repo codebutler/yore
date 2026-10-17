@@ -8,7 +8,7 @@ import { syncTray } from "../../../../shell/tray/sync.ts";
 import * as status from "./status.ts";
 
 let booted = false;
-let _unsubNetwork: (() => void) | null = null;
+let _unsubNetwork: (() => unknown) | null = null;
 
 function isActive() {
   return status.getSnapshot().enabled && getState() === "online";
@@ -66,4 +66,15 @@ export async function start(): Promise<void> {
     await startAllSessions();
     notifyServicesChanged();
   }
+}
+
+/** Undoes start() when the desktop session ends: sessions closed, the tray
+ *  icon removed, and the next session starts it again. */
+export async function stop(): Promise<void> {
+  if (!booted) return;
+  booted = false;
+  _unsubNetwork?.();
+  _unsubNetwork = null;
+  syncTray.stop();
+  await stopAllSessions();
 }

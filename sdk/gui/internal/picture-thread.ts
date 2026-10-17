@@ -46,6 +46,9 @@ const shared: DrawingThread = {
   resize: (surface, size) => host?.thread.resize(surface, size),
   picture: (surface, frame, picture) => host?.thread.picture(surface, frame, picture),
   appearance: (surface, appearance) => host?.thread.appearance(surface, appearance),
+  read: (surface) =>
+    host?.thread.read?.(surface) ??
+    Promise.reject(new Error("Canvas: the picture thread has stopped")),
   detach(surface) {
     host?.thread.detach(surface);
     release();

@@ -25,6 +25,10 @@ export function nativeAudioMedia(
     let seekRevision = 0;
     let eof = false;
     let volume = 1;
+    // Varispeed: the decoded frames are handed to the output at a scaled
+    // rate, so the pitch follows the speed.
+    let speed = 1;
+    let outputRate = 0;
     let seekTask: Promise<void> = Promise.resolve();
     let disposal: Promise<void> | null = null;
     const ready = (async () => {
@@ -117,7 +121,7 @@ export function nativeAudioMedia(
             if (volume !== 1)
               for (const channel of channels)
                 for (let i = 0; i < channel.length; i++) channel[i]! *= volume;
-            target.play(sampleRate, channels);
+            target.play(outputRate, channels);
             submitted += count;
           })
           .catch((error) => {
@@ -144,6 +148,7 @@ export function nativeAudioMedia(
       if (disposed || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       player = host.createPlayer();
+      outputRate = Math.max(4000, Math.min(192000, Math.round(sampleRate * speed)));
       base = position;
       submitted = 0;
       eof = false;
@@ -168,6 +173,17 @@ export function nativeAudioMedia(
       // Applies from the next decoded block (a fifth of a second is queued).
       setVolume(value) {
         volume = value;
+      },
+      // A new speed takes a new output stream: the queue drains at the old one.
+      setPlaybackRate(value) {
+        if (disposed) throw new Error("Audio media disposed");
+        if (value === speed) return;
+        speed = value;
+        if (!playing) return;
+        pause();
+        void play().catch((error) => {
+          if (!disposed && error?.name !== "AbortError") failed(error);
+        });
       },
       seek(seconds) {
         if (disposed) throw new Error("Audio media disposed");

@@ -48,6 +48,8 @@ const surfaces = createSurfaceHost({
   picture: (surface, value) => scope.postMessage({ type: "drawing-picture", surface, value }),
   trace: (text) => scope.postMessage({ type: "drawTrace", text }),
   pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
+  // A program's canvases are not read back (DrawingThread.read is absent).
+  pixels: () => {},
   failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
 });
 

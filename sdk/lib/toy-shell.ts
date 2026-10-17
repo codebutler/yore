@@ -91,6 +91,7 @@ import type {
   MakeWindowedHostOpts,
 } from "./toy-shell/internal/types.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
+import { nextFrame } from "../gui/environment.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
 // populate the toolbar/statusbar with widgets and pass `area` into
@@ -192,6 +193,7 @@ export function makeWallpaperHost({
   const host: ToyHost = {
     surface,
     paint,
+    frame: (fn) => nextFrame(canvas, fn),
     isWindowed: false,
     getWidth() {
       return box.width;
@@ -288,6 +290,7 @@ export function makeWindowedHost({
   const host: ToyHost = {
     surface,
     paint,
+    frame: (fn) => nextFrame(canvas, fn),
     isWindowed: true,
     getWidth() {
       return box.width;

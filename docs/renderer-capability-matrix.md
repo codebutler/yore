@@ -19,7 +19,8 @@ Host-service abbreviations used below:
 - **E** — `UiEnvironmentServices`: geometry, preferences, scheduler, keyboard,
   assets, and fonts.
 - **DOM** — document/window, native focus and controls, observers, events,
-  clipboard, media/camera, iframe, pointer lock, and OffscreenCanvas.
+  clipboard, media, iframe, pointer lock, and OffscreenCanvas (the camera is
+  the host camera service, sdk/platform/camera.ts).
 - **COMP** — the browser html-in-canvas compositor and window-host bitmap
   registry.
 - **VENDOR** — CodeMirror, xterm, PDF.js, Ruffle, engine hosts, Slide SVG
@@ -104,10 +105,10 @@ existing second root; they do not need a separate native-select policy.
 
 | Kind | Semantic owner and production callers | DOM behavior | Skia behavior | Services and evidence |
 |---|---|---|---|---|
-| `canvas` | `Canvas`; games, emulator screens, Cam, Atlas, Brush, task previews | Native `<canvas>` plus `DomCanvasSurface`; drawing/blit/camera/worker/mirror profiles use closed commands | Fixed persistent `drawing` backing implements Painter and pixel/image operations; worker and mirror profiles have separate host requirements; unsupported profiles fail admission | DOM/COMP/assets versus SK. R: `widgets/canvas`; DU: `dom/canvas-surface`; S/L: `skia-canvas`, `skia-capability-admission`, Brush native regressions |
+| `canvas` | `Canvas`; games, emulator screens, Cam, Atlas, Brush, task previews | Native `<canvas>` plus `DomCanvasSurface`; drawing/blit/worker/mirror profiles use closed commands (Cam paints a picture from camera-service pixels, #1803) | Fixed persistent `drawing` backing implements Painter and pixel/image operations; worker and mirror profiles have separate host requirements; unsupported profiles fail admission | DOM/COMP/assets versus SK. R: `widgets/canvas`; DU: `dom/canvas-surface`; S/L: `skia-canvas`, `skia-capability-admission`, Brush native regressions |
 | `rich-text-editor` | `RichTextEditor`; Page | Renderer-owned contenteditable/rich-text surface and typed document/edit/embed/export operations | Generic box; all commands fail late | DOM/VENDOR. R in widget test; missing DOM lifecycle/failure and Skia admission |
 | `code-editor` | `CodeEditor`; Text, Scribe, Spin | Renderer-owned CodeMirror surface and collaboration binding | Generic box; all commands fail late | DOM/VENDOR. R in widget test; vendor tests exist, but no cross-adapter admission |
-| `media-player` | `MediaPlayer`, `AudioPlayer`, `VideoPlayer`, and `CameraSource`; Amp/Cam and other media UI | Native `<audio>`/`<video>`, playback events; optional renderer-owned camera source | Generic box; media and camera commands fail late | DOM/media/camera. R/L media request correlation; camera platform generation tests; missing adapter disposal/late-promise integration |
+| `media-player` | `MediaPlayer`, `AudioPlayer`, `VideoPlayer`; Amp and other media UI | Native `<audio>`/`<video>`, playback events | Generic box; media commands fail late | DOM/media. R/L media request correlation; missing adapter disposal/late-promise integration |
 | `web-view` | `WebView`; Surf, Spin preview, Text preview, Beacon/Archiver/Retro | Sandboxed native `<iframe>`, same-origin typed navigation/message bridge | Generic box; postMessage fails late | DOM/iframe. R/L widget tests; missing Skia mount admission and DOM stale-load/message integration |
 | `html-document` | `HtmlDocument`/`HtmlView`; Help and Omnia reader | Shadow-root document realization, closed markdown profile/resources/popover | Generic box; document content ignored | DOM. App/reader tests exist; missing Skia admission and full DOM lifecycle contract |
 | `engine-surface` | `EngineSurface`; Surf engine, Doom, ClassiCube, TuxRacer | Renderer-owned engine controller and browser/vendor surface | Generic box; commands fail late | DOM/VENDOR. R widget tests and engine-specific tests; missing admission/partial-construction test |
@@ -141,7 +142,6 @@ default throw.
 | `engine-surface` | `EngineSurface` | `load`, `reload`, `back`, `forward` on renderer-owned controller | **Late unsupported** | R routing and engine tests; mount-time admission needed |
 | `terminal-surface` | `TerminalSurface` | `write`, `fit`, `focus`, mark/viewport reads, scroll-to-line | **Late unsupported** | R/L includes stale events/disposal; mount-time admission needed |
 | `media-player` | `MediaPlayer` | `play`, `pause`, `seek`; play completion emits correlated result | **Late unsupported** | R/L request abandonment; DOM promise completion lacks an adapter-current attachment guard test |
-| `camera-source` | `CameraSource` | `start`, `stop`, frame acquisition through private media objects | **Late unsupported** | Platform generation logic exists; mount-time admission needed |
 | `wasm4-console` | `Wasm4Console` | `open-cart`, `show-error` | **Late unsupported** | R only; admission needed |
 | `flash-console` | `FlashConsole` | `load-movie`, catalog, rewind, play, pause | **Late unsupported** | App tests only; admission needed |
 | `pdf-viewer-surface` | `PdfPages.connect(PdfThumbnails)` | Resolves both mounted peers and returns one renderer-owned viewer capability | **Late unsupported** | No exact wrong-kind/stale-peer matrix; admission needed |
@@ -165,16 +165,14 @@ the claimed surface profile:
   `can-undo`, `can-redo`, `undo`, `redo`, and `focus`.
 - `canvas-surface`: `set-backing`, `transfer-to-worker`, `worker-frame-committed`,
   `mirror-window`, `stop-mirror`, `blit-image`, `blit-pixels`,
-  `camera-sample`, `camera-frame`, `camera-overlay`, `camera-text`,
-  `camera-snapshot`, `camera-mask`, `draw`, `read-pixels`, `write-pixels`,
+  `draw`, `read-pixels`, `write-pixels`,
   `encode-png`, `decode-image`, `request-pointer-lock`, and `exit-pointer-lock`.
   The persistent `drawing` profile uses Painter commands plus copy-owned
   straight-RGBA pixel read/write, PNG encoding, and closed image decoding.
   The former `skia` receipt and `pixel` profile/actions have been removed.
 - The remaining action sets are: engine (`load`, `reload`, `back`, `forward`),
   terminal (`write`, `fit`, `focus`, `read-marks`, `read-viewport`,
-  `scroll-to-line`), media (`play`, `pause`, `seek`), camera (`start`, `stop`,
-  `frame`), WASM-4 (`open-cart`, `show-error`), Flash (`load-movie`,
+  `scroll-to-line`), media (`play`, `pause`, `seek`), WASM-4 (`open-cart`, `show-error`), Flash (`load-movie`,
   `back-to-catalog`, `rewind`, `play`, `pause`), Slide
   (`focus`, `start-presentation`, `navigate-presentation`,
   `stop-presentation`, `export-pdf`), and vector canvas (`focus`, `measure`,
@@ -284,7 +282,7 @@ Existing L evidence includes `widget-kernel.test.ts` content-generation tests,
 event test, and extensive check/slider reentry tests. The missing general
 contract is correlation of every adapter-owned async completion with the
 current attachment. In particular, media `play()` completion, image load/error,
-iframe load/message, camera start, export promises, asset/image decode, and
+iframe load/message, export promises, asset/image decode, and
 mirror/worker callbacks do not have one shared cross-adapter stale-completion
 suite. Widget IDs are process-global monotonic today, so “ID reuse” is not
 exercised; retained release/reinsert of the same ID is. The acceptance suite

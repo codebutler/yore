@@ -423,11 +423,12 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
     const manifest = (await entry.manifest()).default;
     const { installFilesCore } = await import("./files-install.ts");
     const { verifyBlob } = await import("./verify.ts");
-    const { cacheFileStore } = await import("./file-store.ts");
+    const { requirePackageFileStore } = await import("./file-store.ts");
+    const store = requirePackageFileStore();
     const { loadAppModule } = await import("../../apps.ts");
     const installer = await loadAppModule("installer");
     await installFilesCore(entry, manifest, {
-      store: cacheFileStore(),
+      store,
       verify: verifyBlob,
       ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     });

@@ -104,3 +104,55 @@ test("audio sources reject host-file URLs before opening a decoder", async () =>
     host.dispose();
   }
 });
+
+test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)(
+  "playback speed reopens the output at a scaled rate",
+  async () => {
+    const opened: number[] = [];
+    const driver: AudioDriver = {
+      ensure() {},
+      open: (rate) => {
+        opened.push(rate);
+        return opened.length;
+      },
+      format() {},
+      put() {},
+      queued: () => 0,
+      gain() {},
+      readGain: () => 1,
+      flush() {},
+      close() {},
+      dispose() {},
+    };
+    const host = createAudioOutput(driver);
+    const media = nativeAudioMedia(host, {
+      read: async (path) =>
+        new Uint8Array(
+          await Bun.file(new URL("../../../../" + path, import.meta.url)).arrayBuffer(),
+        ),
+    })(
+      "blog/assets/2026-10-05-one-speech-pipeline/sam.wav",
+      () => {},
+      () => {},
+    );
+    const waitFor = async (count: number) => {
+      const deadline = performance.now() + 2000;
+      while (opened.length < count && performance.now() < deadline) {
+        await Bun.sleep(5);
+        host.pump();
+      }
+    };
+    try {
+      media.setPlaybackRate(2);
+      await media.play();
+      await waitFor(1);
+      media.setPlaybackRate(1);
+      await waitFor(2);
+      expect(opened.length).toBe(2);
+      expect(opened[0]).toBe(opened[1]! * 2);
+    } finally {
+      await media.dispose();
+      host.dispose();
+    }
+  },
+);

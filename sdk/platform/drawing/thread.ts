@@ -6,7 +6,7 @@
 
 import type { CanvasWorkerTransfer } from "../renderer/canvas-values-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
-import type { PictureCommand } from "./surfaces.ts";
+import type { PictureCommand, PixelsSpec } from "./surfaces.ts";
 import type { PainterCommand } from "./recording-surface.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 
@@ -89,6 +89,13 @@ export type SurfaceRequest =
       readonly surface: number;
       readonly frame: number;
       readonly picture: readonly PictureCommand[];
+    }
+  | {
+      /** Read what the surface shows now, answered with `request`. */
+      readonly type: "surface";
+      readonly op: "read";
+      readonly surface: number;
+      readonly request: number;
     };
 
 /** How a surface is drawn. */
@@ -114,6 +121,10 @@ export interface DrawingThread {
    *  Shape's figure): no program code runs; `committed` follows. */
   picture(surface: number, frame: number, picture: readonly PictureCommand[]): void;
   appearance(surface: number, appearance: DrawingAppearance): void;
+  /** Present when the thread can read back: what the surface shows now, as
+   *  straight RGBA at its pixel size, after every request sent before it (a
+   *  picture just sent is in it). Rejects for a surface it does not hold. */
+  read?(surface: number): Promise<PixelsSpec>;
   detach(surface: number): void;
   /** Present when the thread can record: a surface on the thread whose
    *  frames are kept as PainterCommands instead of drawn (a test reads what a

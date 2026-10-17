@@ -1,5 +1,6 @@
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground } from "./inset-background.ts";
+import { paintIconMask } from "./icon-mask.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
@@ -9,13 +10,13 @@ import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
-import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { renderStyledText } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import { boldTypography, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
-import { SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
+import { layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
+import { LOOP_KEYFRAMES_CSS, SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -26,6 +27,7 @@ import { supportsTextSelection } from "../../text-selection.ts";
 
 import {
   drawsMenuCaret,
+  ICON_LAYOUT_DEFAULTS,
   MENU_CARET,
   MENU_CARET_TRAILING,
   recipeDefaults,
@@ -45,7 +47,6 @@ import {
 import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
-  CameraSourceAction,
   CodeEditorAction,
   ContentState,
   ControlState,
@@ -92,7 +93,6 @@ import { CodeEditorSurface } from "./code-editor.ts";
 import { wireIframeNav } from "./web-view-navigation.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
-import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
@@ -189,7 +189,6 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
-  cameraSource: CameraSource | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -200,6 +199,8 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
+  /** The `px-` icon this widget shows, as restyle paints it. */
+  iconName: string | null;
   glyph: GlyphState | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
@@ -302,26 +303,14 @@ function absoluteDownloadUrl(url: string): string {
   }
 }
 
-export const RETAINED_CSS =
-  STYLED_TEXT_CSS +
-  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
-  // bold cut is the glyph doubled one pixel to the right. The face travels
-  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
-  // font role is; an explicit text shadow (inline) still wins.
-  `
-[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
-` +
-  `
+export const RETAINED_CSS = `
 [hidden] { display:none !important; }
 @media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }
-@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
-@keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
 [data-yore-animation="attention"] { will-change:opacity,transform; }
-@keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
-@keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${LOOP_KEYFRAMES_CSS}
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 ${placeholderCss()}
@@ -1191,7 +1180,6 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
   if ("scrollbars" in changes) setAttribute(element, "data-yore-scrollbars", changes.scrollbars);
   if ("typography" in changes) {
-    element.toggleAttribute("data-yore-bold", boldTypography(changes.typography));
     if (alignedButtons.has(element)) {
       style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
       // The white-space shorthand just reset its collapse half.
@@ -1343,7 +1331,6 @@ function restyle(attachment: Attachment): void {
   if (tree.stopped || tree.attachments.get(attachment.id) !== attachment) return;
   const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
   const siblings = parent?.children ?? [attachment.id];
-  const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
   const iconChild = attachment.children.some((id) => {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
@@ -1357,8 +1344,8 @@ function restyle(attachment: Attachment): void {
       interactions: attachment.interactions as InteractionState,
     },
     {
-      siblingIndex,
-      siblingCount: Math.max(1, siblings.length),
+      firstSibling: siblings[0] === attachment.id,
+      lastSibling: siblings[siblings.length - 1] === attachment.id,
       iconChild,
     },
     {
@@ -1370,7 +1357,11 @@ function restyle(attachment: Attachment): void {
     attachment.layoutState,
     attachment.paintState,
     context,
-    attachment.windowFrame ? windowFrameBase(attachment.windowFrame) : undefined,
+    attachment.windowFrame
+      ? windowFrameBase(attachment.windowFrame)
+      : attachment.kind === "icon" && attachment.glyph === null
+        ? ICON_BASE
+        : undefined,
   );
   if (attachment.windowFrame)
     resolved = {
@@ -1408,6 +1399,12 @@ function restyle(attachment: Attachment): void {
   );
   const element = attachment.windowContent ?? attachment.element;
   syncMenuCaret(attachment, caret);
+  if (attachment.kind === "icon" && attachment.glyph === null)
+    paintIconMask(element, attachment.iconName, {
+      fill: elementPaint.background === undefined,
+      display: nextLayout.mode === undefined,
+      align: nextLayout.lineAlign === undefined,
+    });
   syncControlMark(attachment, nextPaint, context.hovered === true);
   const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
   if (layout) {
@@ -1433,6 +1430,9 @@ function restyle(attachment: Attachment): void {
     attachment.resolvedPaint = elementPaint;
   }
 }
+
+/** An icon's box, as Skia gives it (scene-layout). */
+const ICON_BASE = { layout: ICON_LAYOUT_DEFAULTS } as const;
 
 /** Hand a node's inset fill (`backgroundInset`) to its peer and return the
  *  paint the node itself keeps: without its fill. */
@@ -2130,6 +2130,11 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
+  if (snapshot.kind === "icon") {
+    attachment.glyph = snapshot.state.content.glyph ?? null;
+    // An empty name is no icon (a tree's leaf spacer).
+    attachment.iconName = snapshot.state.content.icon || null;
+  }
   restyle(attachment);
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2277,7 +2282,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
-    cameraSource: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -2285,6 +2289,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
+    iconName: null,
     glyph: null,
     interactions: {},
     visibilityObserver: null,
@@ -2577,15 +2582,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       media.pause();
       media.removeAttribute("src");
     });
-  }
-  if (
-    snapshot.kind === "media-player" &&
-    snapshot.state.content.cameraSource &&
-    attachment.element instanceof HTMLVideoElement
-  ) {
-    const source = new CameraSource(attachment.element);
-    attachment.cameraSource = source;
-    attachment.capabilityDisposers.push(() => source.dispose());
   }
   if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
     const image = attachment.element;
@@ -2921,43 +2917,6 @@ function terminalSurfaceCommand(
   if (action.type === "read-viewport") {
     return { type: "terminal-viewport", viewport: value as TerminalViewport };
   }
-  return { type: "none" };
-}
-
-function cameraSourceCommand(
-  tree: DomTree,
-  attachment: Attachment,
-  action: CameraSourceAction,
-): RenderResult {
-  const source = attachment.cameraSource;
-  if (!source) throw new Error("camera-source command requires a camera-source capability");
-  if (action.type === "frame") return { type: "camera-frame", frame: source.frame() };
-  if (action.type === "stop") {
-    source.stop();
-    return { type: "none" };
-  }
-  const { requestId, constraints } = action;
-  void source.start(constraints).then(
-    () => {
-      tree.events({
-        type: "camera-start-result",
-        id: attachment.id,
-        requestId,
-        error: null,
-      });
-    },
-    (error: unknown) => {
-      tree.events({
-        type: "camera-start-result",
-        id: attachment.id,
-        requestId,
-        error: {
-          name: error instanceof Error ? error.name : "Error",
-          message: error instanceof Error ? error.message : String(error),
-        },
-      });
-    },
-  );
   return { type: "none" };
 }
 
@@ -4961,8 +4920,12 @@ export class DomWidgetRenderer
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.kind === "icon" && ("icon" in patch.changes || "glyph" in patch.changes)) {
+            current.iconName = current.iconClass?.slice("px-".length) ?? null;
+            restyle(current);
+          }
           // Content may have replaced the children a caret sits among.
-          if (menuCarets.has(current)) restyle(current);
+          else if (menuCarets.has(current)) restyle(current);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {
@@ -5210,8 +5173,6 @@ export class DomWidgetRenderer
         if (!current.vectorCanvasSurface)
           throw new Error("vector canvas command requires a vector canvas surface");
         return current.vectorCanvasSurface.command(command.action);
-      case "camera-source":
-        return cameraSourceCommand(tree, current, command.action);
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

@@ -1393,7 +1393,6 @@ function paintScreenHost(host: HostCanvas) {
         document.body.classList.contains("saver-active") &&
         (child.classList.contains(WIN_HOST_CLASS) ||
           child.id === "content" ||
-          child.id === "vignette" ||
           child.id === "yore-taskbar" ||
           child.classList.contains(TASKBAR_HOST_CLASS) ||
           child.tagName === "YORE-DESKTOP")
@@ -1747,7 +1746,7 @@ export function disposeWindowHost(win: HTMLElement | null | undefined) {
 function pinDesktopLayers(host: HostCanvas) {
   const vw = window.innerWidth || 1;
   const vh = window.innerHeight || 1;
-  for (const id of ["vignette", "grid", "content"]) {
+  for (const id of ["grid", "content"]) {
     const el = host.querySelector<HTMLElement>(`#${id}`);
     if (!el) continue;
     el.style.position = "absolute";

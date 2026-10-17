@@ -1,6 +1,7 @@
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import type { Surface } from "../sdk/gui/toolkit.ts";
 import { createDesktopBackground } from "./desktop/blueprint.ts";
+import { createVignette } from "./desktop/vignette.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import { createStartMenu, type StartMenuDependencies } from "./taskbar/start-menu-instance.ts";
@@ -93,6 +94,8 @@ export function createDesktopSession({ environment, runtime, services }: Desktop
     cleanups.push(tray.dispose);
     const background = createDesktopBackground(environment);
     cleanups.push(() => background.dispose());
+    const vignette = createVignette(environment);
+    cleanups.push(() => vignette.dispose());
     const bar: Surface = createTaskbar({
       ...services.taskbar,
       ...menu,

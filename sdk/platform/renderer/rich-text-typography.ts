@@ -1,3 +1,4 @@
+import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   parseRichFontFamilies,
   resolveRichFontFamilies,
@@ -86,10 +87,13 @@ export function resolveRichElementTypography(
     }
   }
   if (tag === "PRE")
-    defaults = resolve("font-size:13px", { ...defaults, families: host.monoFamilies });
+    defaults = resolve(`font-size:${RICH_TEXT_PAGE_BLOCKS.code.size}px`, {
+      ...defaults,
+      families: host.monoFamilies,
+    });
   if (tag === "BLOCKQUOTE") defaults = resolve("font-style:italic", defaults);
   const profileHeading = tag
-    ? ({ H1: 1.8, H2: 1.45, H3: 1.2 } as Record<string, number>)[tag]
+    ? (RICH_TEXT_PAGE_BLOCKS.heading.sizes as Record<string, number>)[tag]
     : undefined;
   if (profileHeading !== undefined) defaults = resolve(`font-size:${profileHeading}em`, defaults);
   return resolve(node.attributes.style ?? "", defaults, reverted);

@@ -14,7 +14,13 @@ import {
   windowEffectsCompositor,
   windowHostOf,
 } from "./compositor.ts";
-import { MODAL_BACKDROP_OPACITY, SHEET_DIM_OPACITY } from "../dialog-layout.ts";
+import {
+  MODAL_BACKDROP_FADE_MS,
+  MODAL_BACKDROP_OPACITY,
+  SHEET_DIM_FADE_MS,
+  SHEET_DIM_OPACITY,
+} from "../dialog-layout.ts";
+import { cssColor } from "./css-color.ts";
 import { type WindowHandle } from "./window.ts";
 import { SHEET_SLIDE_MS } from "../sheet-layout.ts";
 import type {
@@ -42,17 +48,17 @@ const DIALOG_HOST_CSS = `
 .yore-modal-host .yore-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, ${MODAL_BACKDROP_OPACITY});
+  background: rgb(0 0 0 / ${MODAL_BACKDROP_OPACITY});
   opacity: 0;
-  transition: opacity 120ms ease-out;
+  transition: opacity ${MODAL_BACKDROP_FADE_MS}ms ease-out;
 }
 .yore-modal-host.open .yore-modal-backdrop { opacity: 1; }
 .yore-modal-host.closing .yore-modal-backdrop { opacity: 0; }
 .yore-dialog-sheet-dim {
   position: absolute;
-  background: rgb(var(--c-fg) / ${SHEET_DIM_OPACITY});
+  background: ${cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY })};
   opacity: 0;
-  transition: opacity 140ms ease-out;
+  transition: opacity ${SHEET_DIM_FADE_MS}ms ease-out;
   pointer-events: auto;
 }
 .yore-dialog-sheet-dim.open { opacity: 1; }

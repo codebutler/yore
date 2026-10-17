@@ -166,6 +166,7 @@ export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemeP
     window: rgb(colors.window),
     button: rgb(colors.button),
     input: rgb(colors.input),
+    scrollTrack: rgb(colors.scrollTrack),
     start: rgb(colors.start),
     // Outside a paper window there is no paper: clear sheet and lines, and
     // the ink is the text colour. A paper window's palette replaces them.
@@ -196,6 +197,7 @@ export function printPalette(): ThemePalette {
     window: paper,
     button: paper,
     input: paper,
+    scrollTrack: paper,
     start: paper,
     paper: CLEAR,
     ink,

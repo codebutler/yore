@@ -115,6 +115,7 @@ import type {
 } from "../rich-text-contract.ts";
 import type { ThemeColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
+import { RICH_TEXT_PAGE_BLOCKS } from "../rich-text-profiles.ts";
 
 /** `foreColor` only takes a literal colour, so a theme colour goes in as this
  *  one and is rewritten before anyone sees the edit (see `textColor`). */
@@ -770,7 +771,7 @@ export class RichTextSurface {
       throw new Error("Rich selection highlight painting is unavailable");
     if (!this.selectionStyle) {
       const style = this.editor.ownerDocument.createElement("style");
-      style.textContent = `::highlight(${name}) { background: rgb(var(--c-accent) / 0.25); }`;
+      style.textContent = `::highlight(${name}) { background: ${cssColor(RICH_TEXT_PAGE_BLOCKS.findMatch)}; }`;
       const host = this.editor.parentElement;
       if (!host) throw new Error("Rich selection requires a mounted host");
       host.append(style);
@@ -807,7 +808,7 @@ export class RichTextSurface {
     });
     if (!this.highlightStyle) {
       const style = this.editor.ownerDocument.createElement("style");
-      style.textContent = `::highlight(${this.highlightName}) { background: rgb(var(--c-accent) / 0.25); } ::highlight(${this.highlightName}-active) { background: rgb(var(--c-accent) / 0.5); color: rgb(var(--c-fg)); }`;
+      style.textContent = `::highlight(${this.highlightName}) { background: ${cssColor(RICH_TEXT_PAGE_BLOCKS.findMatch)}; } ::highlight(${this.highlightName}-active) { background: ${cssColor(RICH_TEXT_PAGE_BLOCKS.findActive)}; color: rgb(var(--c-fg)); }`;
       const host = this.editor.parentElement;
       if (!host) throw new Error("Rich find requires a mounted host");
       host.append(style);

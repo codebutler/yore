@@ -6,6 +6,7 @@
 // profile cannot draw is refused where the editor would be, and reported as
 // the editor's error: it is never drawn without the content it cannot show.
 
+import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   armsRichTextDrag,
   pastRichTextDragThreshold,
@@ -345,20 +346,30 @@ export class SkiaRichText {
     const paint = new kit.Paint();
     const dash = kit.PathEffect.MakeDash([4, 2]);
     try {
+      const ring = RICH_TEXT_PAGE_BLOCKS.selectedObject;
+      // The stroke is centred on the ring's line: half its width out from
+      // the outline's offset, and the corners rounded around that offset.
+      const out = ring.offset + ring.width / 2;
+      const radius = ring.radius + ring.offset;
       paint.setStyle(kit.PaintStyle.Stroke);
-      paint.setStrokeWidth(2);
+      paint.setStrokeWidth(ring.width);
       paint.setAntiAlias(true);
       paint.setPathEffect(dash);
-      paint.setColor(this.services.color({ token: "accent", opacity: 1 }));
+      paint.setColor(this.services.color(ring.color));
       // The info is in desktop coordinates; this canvas draws the viewport's.
       const origin = this.services.origin?.() ?? { left: 0, top: 0 };
       const left = info.rect.left - origin.left,
         top = info.rect.top - origin.top;
       canvas.drawRRect(
         kit.RRectXY(
-          kit.LTRBRect(left - 3, top - 3, left + info.rect.width + 3, top + info.rect.height + 3),
-          4,
-          4,
+          kit.LTRBRect(
+            left - out,
+            top - out,
+            left + info.rect.width + out,
+            top + info.rect.height + out,
+          ),
+          radius,
+          radius,
         ),
         paint,
       );
@@ -543,7 +554,7 @@ export class SkiaRichText {
       paint.setColor(this.services.color({ token: this.#editable ? "input" : "window" }));
       canvas.drawRect(kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
       if (!this.#editable) {
-        paint.setColor(this.services.color({ token: "accent", opacity: 0.04 }));
+        paint.setColor(this.services.color(RICH_TEXT_PAGE_BLOCKS.readOnlyWash));
         canvas.drawRect(kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
       }
     } finally {
@@ -606,7 +617,9 @@ export class SkiaRichText {
     const foreground = this.services.color({ token: "foreground", opacity: 1 });
     find.tree.selections.forEach((selection, index) => {
       const active = index === find.active;
-      const color = this.services.color({ token: "accent", opacity: active ? 0.5 : 0.25 });
+      const color = this.services.color(
+        active ? RICH_TEXT_PAGE_BLOCKS.findActive : RICH_TEXT_PAGE_BLOCKS.findMatch,
+      );
       for (const rect of this.#surface.rangeRects(selection))
         marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });

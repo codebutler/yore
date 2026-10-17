@@ -6,9 +6,12 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { accentColor, rgbColor } from "../../gui/internal/widgets/widget.ts";
 import {
   buildWindowChrome,
-  TITLEBAR_STRIPES,
   windowTitlebarHeight,
 } from "../../gui/internal/window-frame/application-window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { FRAME_TITLEBAR } from "./frame-defaults.ts";
+
+const TITLEBAR_STRIPES = FRAME_TITLEBAR.stripes.stops;
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -137,8 +140,11 @@ for (const scale of [1, 2])
 
 test("without a bottom rule the stripes start at the box's own bottom", () => {
   // Same paint, no border: the phase moves down a row, so the top row flips.
-  const bare = () =>
-    new Box().w(WIDTH).h(HEIGHT).boxBorder().repeatingLinearGradient(0, TITLEBAR_STRIPES);
+  const bare = () => {
+    const box = new Box().w(WIDTH).h(HEIGHT).boxBorder();
+    widgetKernel(box).paint({ repeatingLinearGradient: FRAME_TITLEBAR.stripes });
+    return box;
+  };
   const ruled = () => bare().borderBottom(accentColor(0.55));
   const bareRows = render(bare(), 1),
     bareRef = render(new Box().w(WIDTH).h(HEIGHT), 1);

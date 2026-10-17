@@ -29,5 +29,6 @@ export function cssColor(value: ThemeColor): string {
     const { property, fallback } = PAPER_COLOR_PROPERTIES[value.token];
     return `var(${property}, ${fallback})`;
   }
+  if (value.token === "scrollTrack") return "var(--bg-scroll-track)";
   return `var(--bg-${value.token})`;
 }

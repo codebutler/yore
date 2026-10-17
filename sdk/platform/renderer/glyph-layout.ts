@@ -10,6 +10,8 @@ export const GLYPH_DEFAULTS = {
   insideRatio: 0.45,
   insideTop: 0.55,
   accent: 0.85,
+  /** The window-coloured halo around an overlay, in px. */
+  overlayHalo: 1,
 } as const;
 
 export function glyphMetrics(glyph: GlyphState) {

@@ -6,6 +6,7 @@ import {
   FRAME_DEFAULTS,
   FRAME_INACTIVE_OPACITY,
   FRAME_INACTIVE_PAINT,
+  FRAME_PAPER,
   FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "./frame-defaults.ts";
@@ -118,6 +119,8 @@ export interface LaidOutNode {
   readonly frameCollapsed: boolean;
   readonly frameTouchDialog: boolean;
   readonly frameUnsaved: boolean;
+  /** Part of a paper window's frame (FRAME_PAPER). */
+  readonly framePaper: boolean;
 }
 
 interface InlineRect {
@@ -390,6 +393,8 @@ export class SceneLayout {
             enabled: node.state.control.enabled,
             selected: node.state.semantics.selected || held,
             semanticPressed: held,
+            menuOpen:
+              node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true,
             semanticSelected: node.state.semantics.selected === true,
             fileDropActive: node.state.interactions.fileDropActive === true,
             multiline: node.kind === "text-area",
@@ -518,6 +523,12 @@ export class SceneLayout {
           (node.kind === "window-titlebar" || node.kind === "window-title")
         )
           resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
+        if (
+          environment.frameActive === true &&
+          environment.frameOptions?.paper === true &&
+          node.kind === "window-titlebar"
+        )
+          resolved.paint = { ...resolved.paint, ...FRAME_PAPER.activeTitlebar };
         const inherited = parentStyle?.paint.typography ?? environment.typography;
         const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
         const size = typography.size;
@@ -667,6 +678,7 @@ export class SceneLayout {
             !!environment.frameOptions?.dialog &&
             environment.frameOptions.dialog !== "floating",
           frameUnsaved: environment.frameUnsaved ?? false,
+          framePaper: environment.frameOptions?.paper === true,
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;

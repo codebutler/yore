@@ -456,8 +456,9 @@ export type ThemeColor =
       /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
-  /** A theme surface: the window, a button, a field, the taskbar's Start
-   *  button wash (`start`), or the parent's colour (`inherit`). Inside a
+  /** A theme surface: the window, a button, a field, a scroll bar's track
+   *  (`scrollTrack`), the taskbar's Start button wash (`start`), or the
+   *  parent's colour (`inherit`). Inside a
    *  paper window (a sticky note) `paper`, `ink` and `paperLine` are its
    *  sheet, its text and its ruled lines (`WindowFramePaperPalette`);
    *  elsewhere the paper and its lines are clear and the ink is the
@@ -467,6 +468,7 @@ export type ThemeColor =
         | "window"
         | "button"
         | "input"
+        | "scrollTrack"
         | "start"
         | "paper"
         | "ink"

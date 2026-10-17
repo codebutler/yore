@@ -1,4 +1,5 @@
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
+import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
@@ -817,6 +818,10 @@ export class SkiaTree {
       },
     );
     this.painter.clientDecorated = () => this.clientDecorated;
+    this.painter.paperScrollbar = () => {
+      const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
+      return paper ? { thumb: paper.thumb, active: this.active } : null;
+    };
     this.painter.scrollMetrics = (id) => ({
       ...this.scrollMetrics(id),
       scrollLeft: this.scrollOffsets.get(id)?.left ?? 0,
@@ -3904,7 +3909,11 @@ export class SkiaWidgetRenderer
       const scope = path
         .slice(path.indexOf(id))
         .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-      const size = item.paint.scrollbar === "thin" || scope ? 10 : 16;
+      const size = tree.painter.paperScrollbar()
+        ? SCROLLBAR_DEFAULTS.paper.size
+        : item.paint.scrollbar === "thin" || scope
+          ? SCROLLBAR_DEFAULTS.thinSize
+          : SCROLLBAR_DEFAULTS.size;
       const metrics = tree.scrollMetrics(id);
       const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
       const geometry = skiaScrollbarGeometry(

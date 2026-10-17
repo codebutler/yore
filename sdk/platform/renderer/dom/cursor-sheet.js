@@ -27,7 +27,7 @@ export function cursorSheetCss() {
 :root, html, body { cursor: var(--cursor-default); }`;
 }
 
-/** Put the cursor sheet in the document, once: right after main.css, where
+/** Put the cursor sheet in the document, once: right after tokens.css, where
  *  the stylesheet it replaces was imported. boot.js may run before the
  *  parser has reached that link, and then it goes at the end of the head.
  *
@@ -41,7 +41,7 @@ export function installCursorSheet(document) {
   const style = document.createElement("style");
   style.setAttribute("data-yore-cursors", "");
   style.textContent = cursorSheetCss();
-  const main = document.querySelector('link[rel="stylesheet"][href$="styles/main.css"]');
-  if (main) main.after(style);
+  const tokens = document.querySelector('link[rel="stylesheet"][href$="styles/tokens.css"]');
+  if (tokens) tokens.after(style);
   else document.head.append(style);
 }

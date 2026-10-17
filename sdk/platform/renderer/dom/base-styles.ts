@@ -263,7 +263,7 @@ export function layeredScrollbarSheet(layerName: string) {
 }
 
 // Install base.css + icons.css + scrollbar.css into the DOCUMENT — as
-// <style> elements inserted BEFORE the sdk/platform/renderer/dom/styles/main.css <link>, NOT via
+// <style> elements inserted BEFORE the tokens.css <link> (once main.css), NOT via
 // document.adoptedStyleSheets, and NOT wrapped in a cascade layer. Both of
 // those tempting alternatives are provably wrong: base.css's cascade
 // POSITION relative to the rest of sdk/platform/renderer/dom/styles/main.css's chain is load-bearing in
@@ -331,13 +331,13 @@ export function layeredScrollbarSheet(layerName: string) {
 // `.yore-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
 // pseudo-element regardless of source order, so it was never a real tie.
 //
-// Timing: main.js is a module script, so this runs after sdk/platform/renderer/dom/styles/main.css is
+// Timing: main.js is a module script, so this runs after tokens.css is
 // already applied but before the app builds any DOM — the desktop is
 // 100% JS-built, so nothing that uses base.css/icons.css/scrollbar.css
 // classes can paint before this runs.
 export function installDocumentBaseSheets() {
   const anchor = document.querySelector(
-    'link[rel="stylesheet"][href$="sdk/platform/renderer/dom/styles/main.css"]',
+    'link[rel="stylesheet"][href$="sdk/platform/renderer/dom/styles/tokens.css"]',
   );
   const make = (cssText: string) => {
     const el = document.createElement("style");
@@ -346,5 +346,5 @@ export function installDocumentBaseSheets() {
   };
   const els = [make(BASE_CSS_ABS), make(SCROLLBAR_CSS)];
   if (anchor) anchor.before(...els);
-  else document.head.prepend(...els); // defensive — index.html always links main.css
+  else document.head.prepend(...els); // defensive — index.html always links tokens.css
 }

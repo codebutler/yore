@@ -152,7 +152,11 @@ describe("fetchRssFeed", () => {
       const item = feed.items[0];
       expect(item.body).toContain("Hello **world**");
       expect(item.format).toBe("md");
-      expect(item.baseUrl).toBe("http://localhost/blog/2026-08-01-example.md");
+      // A relative feed resolves against the site root this module is served
+      // from (file:// here), never a page that a host may not have.
+      expect(item.baseUrl).toBe(
+        new URL("../../../blog/2026-08-01-example.md", new URL("./rss.ts", import.meta.url)).href,
+      );
       expect(item.body).toContain("Pull request");
       expect(item.body).toContain("# Example & sons");
     } finally {

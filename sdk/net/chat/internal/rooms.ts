@@ -149,7 +149,7 @@ function scopeFor(slug: string) {
 }
 
 async function loadOrCreateMeta(slug: string): Promise<RoomMeta> {
-  let meta: RoomMeta = await getRoomMeta(slug);
+  let meta = await getRoomMeta<RoomMeta>(slug);
   if (!meta) {
     meta = {
       founderPubkey: null,

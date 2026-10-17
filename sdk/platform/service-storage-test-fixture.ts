@@ -42,12 +42,16 @@ export function createTestServiceStorage(): ServiceStorageHost {
             for (const key of next.keys())
               if (key.startsWith(`${name}\0${store}\0`)) next.delete(key);
           },
-          async entries(store) {
+          async entries(store, keyPrefix = "") {
             access(store);
             const prefix = `${name}\0${store}\0`;
             return [...next.entries()]
-              .filter(([key]) => key.startsWith(prefix))
-              .map(([key, value]) => [key.slice(prefix.length), structuredClone(value)]);
+              .filter(([key]) => key.startsWith(prefix + keyPrefix))
+              .map(([key, value]): [string, unknown] => [
+                key.slice(prefix.length),
+                structuredClone(value),
+              ])
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
           },
         };
         try {

@@ -194,6 +194,7 @@ export interface SkiaTarget {
     | "frameActive"
     | "frameCollapsed"
     | "frameUnsaved"
+    | "frameMaximized"
   >;
   readonly assets?: UiEnvironmentServices["assets"];
   readonly invalidate?: () => void;
@@ -1142,6 +1143,7 @@ export class SkiaTree {
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
+      frameMaximized: this.frameProjectionState?.maximized ?? false,
       measureText: (value, style, width, styled, wrap) =>
         this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>

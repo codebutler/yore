@@ -384,6 +384,38 @@ moving targets (games, a random card deal, a random host name, a live
 count). Reduced motion, the boot curtain and the html-in-canvas screen host
 were checked separately, because the window capture sees none of them.
 
+## Part five: the frame's state, decided once
+
+A window's frame changes how it looks with its state: inactive, a paper
+sticky, unsaved, client-decorated by a guest, maximized, collapsed, stacked
+on a phone. The DOM did all of that with class-toggled rules
+(`.yore-window:not(.active) .yore-titlebar`, `[data-dirty] .yore-close`, a
+dozen more), most of them `!important` to beat inline chrome. Skia did it
+in a block of `if (node.kind === …)` in its scene layout. Two lists of the
+same decisions, and they had already drifted: Skia drew a border and shadow
+on maximized windows, kept the resize grip on collapsed ones, and never drew
+a phone stack's separator.
+
+The fix was to move Skia's block out first, into `frameChromeStyle` and
+`frameRootBase` (`frame-chrome-style.ts`), check that Skia rendered exactly
+as before, and only then make the DOM call the same functions. The DOM's
+frame attachment reports its accepted state and asks for a restyle when it
+changes; every one of those rules went, along with the projected
+hidden/muted attributes that existed only to be matched by two more.
+
+One value fought back. On a phone the shared frame builder authors a zero
+border, and the old separator rule won by `!important`. As a base value the
+separator lost to the authored border and simply vanished; it is a state
+that sits *over* authored values, so it became `frameRootOverride`, applied
+after resolution in both renderers.
+
+The checks were scripted pairs against the previous build: an inactive
+window, an inactive paper sticky, the unsaved close at rest and held down,
+a maximized window, a collapsed one, an inactive dialog and Amp's stack in
+phone mode. All byte-identical, and the full capture equal in both
+renderers. The fade-in, tilt and inactive opacity are left in CSS for now:
+they belong to the compositor's motion, not the frame's look.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

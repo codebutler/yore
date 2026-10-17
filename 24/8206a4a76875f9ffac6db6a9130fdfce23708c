@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_1e4fac99cc9da5 1210-1223,1236-1240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "248206a4a76875f9ffac6db6a9130fdfce23708c",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

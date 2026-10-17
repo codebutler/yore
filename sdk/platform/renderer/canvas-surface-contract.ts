@@ -41,15 +41,6 @@ const PROFILE_ACTIONS = {
     "worker-frame-committed",
   ]),
   mirror: new Set<CanvasSurfaceAction["type"]>(["mirror-window", "stop-mirror"]),
-  camera: new Set<CanvasSurfaceAction["type"]>([
-    "camera-sample",
-    "camera-frame",
-    "camera-overlay",
-    "camera-pixels",
-    "camera-mask",
-    "camera-text",
-    "blit-pixels",
-  ]),
 } as const satisfies Record<CanvasSurfaceProfile, ReadonlySet<CanvasSurfaceAction["type"]>>;
 
 function positiveInteger(value: number | undefined): value is number {

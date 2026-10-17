@@ -1,8 +1,15 @@
-// Closed camera filters. Frames are sampled through a renderer-owned
-// CanvasCameraSurface; apps never receive a native drawing context.
-import { rgbColor, type CanvasCameraSurface, type CanvasPixels } from "../../sdk/gui/toolkit.ts";
-import type { DrawableFrame } from "../../sdk/platform/renderer/camera-source-contract.ts";
-import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
+// Cam's filters (#1803): each paints one camera frame with the Painter into
+// Cam's fixed output picture. The frame is straight RGBA from the camera
+// service; the filters that work in cells sample it here, in plain code, and
+// every filter draws through `drawPixels`, rects and text — so the picture
+// is the same on every renderer, and the same picture is what a snapshot reads.
+import { Bounds, Paint, type Painter, type Pixels } from "../../sdk/gui/drawing.ts";
+import { Color } from "../../sdk/std/color.ts";
+import { Font } from "../../sdk/std/font.ts";
+
+/** Cam's output picture, in painter pixels: every filter is fitted into it. */
+export const OUTPUT_WIDTH = 640;
+export const OUTPUT_HEIGHT = 480;
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -12,145 +19,214 @@ const GB_PALETTE = [
   [0x8b, 0xac, 0x0f],
   [0x9b, 0xbc, 0x0f],
 ];
-type Frame = DrawableFrame & { readonly width: number; readonly height: number };
-type CamFilter = (
-  out: CanvasCameraSurface,
-  sampler: CanvasCameraSurface,
-  frame: Frame,
-  detail: number,
-) => void;
+const BLACK = Color.hex("#000000");
+const SMOOTH = new Paint();
+const CRISP = new Paint().antialias(false);
+const SCANLINE = new Paint().color(BLACK).alpha(0.35);
+const CRT_TINT = new Paint().color(Color.hex("#0a280a")).blendMode("screen");
+const ASCII_INK = new Paint().color(Color.hex("#b6ffb6"));
+const ASCII_FONT = new Font("code", 14);
+const ASCII_CELL_WIDTH = 8.4;
+const ASCII_CELL_HEIGHT = 11.9;
+/** A baseline under the cell's top for the 14 px face: the text's top sits
+ *  at the cell's top, as the grid has always drawn. */
+const ASCII_BASELINE = 11.5;
+
+/** Paints a frame; returns the part of the picture the frame's image covers. */
+type CamFilter = (painter: Painter, frame: Pixels, detail: number) => Bounds;
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v | 0));
 }
-function pixels(
-  width: number,
-  height: number,
-  fill: (x: number, y: number, i: number) => [number, number, number, number],
-): CanvasPixels {
-  const data = new Uint8ClampedArray(width * height * 4);
-  let i = 0;
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++, i += 4) {
-      const p = fill(x, y, i);
-      data.set(p, i);
-    }
-  return { width, height, data };
+
+/** The largest rectangle of `width`:`height` that fits the picture, centred. */
+function fit(width: number, height: number): Bounds {
+  const scale = Math.min(OUTPUT_WIDTH / width, OUTPUT_HEIGHT / height);
+  const w = width * scale,
+    h = height * scale;
+  return new Bounds((OUTPUT_WIDTH - w) / 2, (OUTPUT_HEIGHT - h) / 2, w, h);
 }
-function renderPhoto(out: CanvasCameraSurface, _sampler: CanvasCameraSurface, frame: Frame): void {
-  out.show(frame, frame.width, frame.height, true);
+
+/** Draws pixels into `at`, flipped left to right (a camera preview is a mirror). */
+function drawMirrored(painter: Painter, pixels: Pixels, at: Bounds, paint: Paint): void {
+  painter.save();
+  painter.translate(2 * at.x + at.width, 0);
+  painter.scale(-1, 1);
+  painter.drawPixelsRect(pixels, at, paint);
+  painter.restore();
 }
-function renderAscii(
-  out: CanvasCameraSurface,
-  sampler: CanvasCameraSurface,
-  frame: Frame,
-  detail: number,
-): void {
-  const cols = clamp(detail, 30, 220),
-    rows = Math.max(1, Math.floor((frame.height / frame.width) * cols * 0.5)),
-    sampled = sampler.sample(frame, cols, rows, true),
-    cw = 8.4,
-    ch = 11.9;
-  const lines: string[] = [];
-  for (let y = 0; y < rows; y++) {
-    let line = "";
-    for (let x = 0; x < cols; x++) {
-      const i = (y * cols + x) * 4,
-        l = sampled.data[i] * 0.2126 + sampled.data[i + 1] * 0.7152 + sampled.data[i + 2] * 0.0722;
-      line +=
-        ASCII_RAMP[
-          ASCII_RAMP.length -
-            1 -
-            Math.min(ASCII_RAMP.length - 1, ((l / 255) * (ASCII_RAMP.length - 1)) | 0)
-        ];
+
+/** The frame averaged into `cols` × `rows` cells, mirrored: RGB per cell. */
+export function sample(frame: Pixels, cols: number, rows: number): Uint8Array {
+  const out = new Uint8Array(cols * rows * 3);
+  const { width, height, data } = frame;
+  for (let row = 0; row < rows; row++) {
+    const y0 = Math.floor((row * height) / rows);
+    const y1 = Math.max(y0 + 1, Math.floor(((row + 1) * height) / rows));
+    for (let col = 0; col < cols; col++) {
+      // Mirrored: the first cell takes the frame's right edge.
+      const x0 = width - Math.max(1, Math.floor(((col + 1) * width) / cols));
+      const x1 = Math.max(x0 + 1, width - Math.floor((col * width) / cols));
+      let r = 0,
+        g = 0,
+        b = 0,
+        n = 0;
+      for (let y = y0; y < y1; y++)
+        for (let x = x0, i = (y * width + x0) * 4; x < x1; x++, i += 4) {
+          r += data[i]!;
+          g += data[i + 1]!;
+          b += data[i + 2]!;
+          n++;
+        }
+      const o = (row * cols + col) * 3;
+      out[o] = r / n;
+      out[o + 1] = g / n;
+      out[o + 2] = b / n;
     }
-    lines.push(line);
   }
-  out.textGrid({
-    lines,
-    cellWidth: cw,
-    cellHeight: ch,
-    size: 14,
-    color: colorPaint(rgbColor(182, 255, 182)),
-    background: colorPaint(rgbColor(0, 0, 0)),
-  });
+  return out;
 }
-function renderBlocks(
-  out: CanvasCameraSurface,
-  sampler: CanvasCameraSurface,
-  frame: Frame,
-  detail: number,
-): void {
+
+function luminance(rgb: Uint8Array, cell: number): number {
+  return rgb[cell * 3]! * 0.2126 + rgb[cell * 3 + 1]! * 0.7152 + rgb[cell * 3 + 2]! * 0.0722;
+}
+
+/** Cells as opaque RGBA pixels, one pixel a cell. */
+function cellPixels(
+  cols: number,
+  rows: number,
+  color: (cell: number, x: number, y: number) => ArrayLike<number>,
+): Pixels {
+  const data = new Uint8Array(cols * rows * 4);
+  for (let y = 0, cell = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++, cell++) {
+      const c = color(cell, x, y);
+      data[cell * 4] = c[0]!;
+      data[cell * 4 + 1] = c[1]!;
+      data[cell * 4 + 2] = c[2]!;
+      data[cell * 4 + 3] = 255;
+    }
+  return { width: cols, height: rows, data };
+}
+
+function cellsFor(frame: Pixels, cols: number, factor = 1): number {
+  return Math.max(1, Math.floor((frame.height / frame.width) * cols * factor));
+}
+
+const photo: CamFilter = (painter, frame) => {
+  const at = fit(frame.width, frame.height);
+  painter.clear(BLACK);
+  drawMirrored(painter, frame, at, SMOOTH);
+  return at;
+};
+
+const ascii: CamFilter = (painter, frame, detail) => {
+  const cols = clamp(detail, 30, 220),
+    rows = cellsFor(frame, cols, 0.5),
+    rgb = sample(frame, cols, rows);
+  const gridWidth = cols * ASCII_CELL_WIDTH,
+    gridHeight = rows * ASCII_CELL_HEIGHT,
+    at = fit(gridWidth, gridHeight),
+    scale = at.width / gridWidth;
+  painter.clear(BLACK);
+  painter.save();
+  painter.translate(at.x, at.y);
+  painter.scale(scale, scale);
+  // One glyph a cell, at the cell's own place: the grid holds whatever the
+  // face's advances are. Spaces (the darkest cells) draw nothing.
+  const last = ASCII_RAMP.length - 1;
+  for (let y = 0; y < rows; y++) {
+    const baseline = y * ASCII_CELL_HEIGHT + ASCII_BASELINE;
+    for (let x = 0; x < cols; x++) {
+      const glyph =
+        ASCII_RAMP[last - Math.min(last, ((luminance(rgb, y * cols + x) / 255) * last) | 0)]!;
+      if (glyph !== " ")
+        painter.drawText(glyph, x * ASCII_CELL_WIDTH, baseline, ASCII_INK, ASCII_FONT);
+    }
+  }
+  painter.restore();
+  return at;
+};
+
+const blocks: CamFilter = (painter, frame, detail) => {
   const cols = clamp(detail * 0.6, 24, 160),
-    rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
-    cell = 8,
-    sampled = sampler.sample(frame, cols, rows, true);
-  out.writePixels(
-    pixels(cols * cell, rows * cell, (x, y) => {
-      const i = (((y / cell) | 0) * cols + ((x / cell) | 0)) * 4;
-      return [sampled.data[i], sampled.data[i + 1], sampled.data[i + 2], 255];
-    }),
+    rows = cellsFor(frame, cols),
+    rgb = sample(frame, cols, rows),
+    at = fit(cols, rows);
+  painter.clear(BLACK);
+  painter.drawPixelsRect(
+    cellPixels(cols, rows, (cell) => rgb.subarray(cell * 3, cell * 3 + 3)),
+    at,
+    CRISP,
   );
-}
-function renderDither(
-  out: CanvasCameraSurface,
-  sampler: CanvasCameraSurface,
-  frame: Frame,
-  detail: number,
-): void {
+  return at;
+};
+
+const dither: CamFilter = (painter, frame, detail) => {
   const cols = clamp(detail * 2, 120, 480),
-    rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
-    sampled = sampler.sample(frame, cols, rows, true);
-  out.writePixels(
-    pixels(cols, rows, (x, y, i) => {
-      const l =
-          (sampled.data[i] * 0.2126 + sampled.data[i + 1] * 0.7152 + sampled.data[i + 2] * 0.0722) /
-          255,
-        v = l > BAYER4[(y & 3) * 4 + (x & 3)] ? 255 : 0;
-      return [v, v, v, 255];
+    rows = cellsFor(frame, cols),
+    rgb = sample(frame, cols, rows),
+    at = fit(cols, rows);
+  painter.clear(BLACK);
+  painter.drawPixelsRect(
+    cellPixels(cols, rows, (cell, x, y) => {
+      const v = luminance(rgb, cell) / 255 > BAYER4[(y & 3) * 4 + (x & 3)]! ? 255 : 0;
+      return [v, v, v];
     }),
+    at,
+    CRISP,
   );
-}
-function renderGameboy(
-  out: CanvasCameraSurface,
-  sampler: CanvasCameraSurface,
-  frame: Frame,
-  detail: number,
-): void {
+  return at;
+};
+
+const gameboy: CamFilter = (painter, frame, detail) => {
   const cols = clamp(detail * 1.6, 100, 240),
-    rows = Math.max(1, Math.floor((frame.height / frame.width) * cols)),
-    sampled = sampler.sample(frame, cols, rows, true);
-  out.writePixels(
-    pixels(cols, rows, (_x, _y, i) => {
-      const l =
-          sampled.data[i] * 0.2126 + sampled.data[i + 1] * 0.7152 + sampled.data[i + 2] * 0.0722,
-        c = GB_PALETTE[Math.min(3, (l / 64) | 0)];
-      return [c[0], c[1], c[2], 255];
-    }),
+    rows = cellsFor(frame, cols),
+    rgb = sample(frame, cols, rows),
+    at = fit(cols, rows);
+  painter.clear(BLACK);
+  painter.drawPixelsRect(
+    cellPixels(cols, rows, (cell) => GB_PALETTE[Math.min(3, (luminance(rgb, cell) / 64) | 0)]!),
+    at,
+    CRISP,
   );
-}
-function renderCrt(out: CanvasCameraSurface, _sampler: CanvasCameraSurface, frame: Frame): void {
-  out.show(frame, frame.width, frame.height, true);
-  // Match the original CRT pass: dim every other scanline, then apply a
-  // green screen-blend tint over the mirrored frame.
-  out.overlay(colorPaint(rgbColor(0, 0, 0, 0.35)), "source-over", { step: 2, height: 1 });
-  out.overlay(colorPaint(rgbColor(10, 40, 10)), "screen");
-}
+  return at;
+};
+
+const crt: CamFilter = (painter, frame) => {
+  const at = photo(painter, frame, 0);
+  // Every other scanline of the frame dimmed, then a green screen-blend tint.
+  const line = at.height / frame.height;
+  for (let y = at.y; y < at.y + at.height; y += 2 * line)
+    painter.drawRect(at.x, y, at.width, line, SCANLINE);
+  painter.drawRect(at.x, at.y, at.width, at.height, CRT_TINT);
+  return at;
+};
+
 export const FILTERS: readonly {
   id: string;
   label: string;
   pixelated: boolean;
-  render: CamFilter;
+  paint: CamFilter;
 }[] = [
-  { id: "photo", label: "PHOTO", pixelated: false, render: renderPhoto },
-  { id: "ascii", label: "ASCII", pixelated: true, render: renderAscii },
-  { id: "blocks", label: "BLOCKS", pixelated: true, render: renderBlocks },
-  { id: "dither", label: "DITHER", pixelated: true, render: renderDither },
-  { id: "gameboy", label: "GAMEBOY", pixelated: true, render: renderGameboy },
-  { id: "crt", label: "CRT", pixelated: false, render: renderCrt },
+  { id: "photo", label: "PHOTO", pixelated: false, paint: photo },
+  { id: "ascii", label: "ASCII", pixelated: true, paint: ascii },
+  { id: "blocks", label: "BLOCKS", pixelated: true, paint: blocks },
+  { id: "dither", label: "DITHER", pixelated: true, paint: dither },
+  { id: "gameboy", label: "GAMEBOY", pixelated: true, paint: gameboy },
+  { id: "crt", label: "CRT", pixelated: false, paint: crt },
 ];
-export function applyNoBg(out: CanvasCameraSurface, mask: DrawableFrame): void {
-  out.applyMask(mask, true, colorPaint(rgbColor(0, 177, 64)));
+
+const KEEP_PERSON = new Paint().blendMode("destinationIn");
+const CHROMA_GREEN = new Paint().color(Color.hex("#00b140")).blendMode("destinationOver");
+
+/** Keeps only the person (`mask`'s alpha) inside what a filter drew (`at`),
+ *  over chroma green. */
+export function paintNoBg(painter: Painter, mask: Pixels, at: Bounds): void {
+  drawMirrored(painter, mask, at, KEEP_PERSON);
+  painter.drawRect(at.x, at.y, at.width, at.height, CHROMA_GREEN);
 }
+
 export function filterById(id: string) {
   return FILTERS.find((f) => f.id === id) || FILTERS[0];
 }

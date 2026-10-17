@@ -7,7 +7,7 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { handleClass, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/drawing.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -301,6 +301,21 @@ export const bindings: readonly ServiceBinding[] = [
       drawImageRect: (a, _c) => {
         revive(M.Painter, a.self).drawImageRect(
           wrapBitmap.unwrap(a.bitmap),
+          revive(M.Bounds, a.bounds),
+          a.paint == null ? undefined : revive(M.Paint, a.paint),
+        );
+      },
+      drawPixels: (a, _c) => {
+        revive(M.Painter, a.self).drawPixels(
+          ((r) => ({ ...compact(r), data: new Uint8Array(r.data) }))(a.pixels),
+          a.x,
+          a.y,
+          a.paint == null ? undefined : revive(M.Paint, a.paint),
+        );
+      },
+      drawPixelsRect: (a, _c) => {
+        revive(M.Painter, a.self).drawPixelsRect(
+          ((r) => ({ ...compact(r), data: new Uint8Array(r.data) }))(a.pixels),
           revive(M.Bounds, a.bounds),
           a.paint == null ? undefined : revive(M.Paint, a.paint),
         );

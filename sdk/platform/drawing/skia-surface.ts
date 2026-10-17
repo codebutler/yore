@@ -24,6 +24,7 @@ import {
   type PaintSpec,
   type PathEffectSpec,
   type PathSpec,
+  type PixelsSpec,
   type ShaderSpec,
   type TileModeName,
 } from "./surfaces.ts";
@@ -85,6 +86,12 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     );
     if (!surface) throw new Error("Painter: this canvas cannot be drawn on here.");
     return surface;
+  }
+
+  /** The surface's current pixels as straight RGBA at its pixel size. */
+  pixels(): PixelsSpec | null {
+    const data = this.snapshot();
+    return data && { width: this.#surface.width(), height: this.#surface.height(), data };
   }
 
   /** The surface's current pixels (tests). */
@@ -581,6 +588,52 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const src = kit.XYWHRect(0, 0, image.width(), image.height());
     const dst = kit.XYWHRect(x, y, width ?? image.width(), height ?? image.height());
     this.#c.drawImageRectOptions(image, src, dst, sampling.filter, sampling.mipmap, p);
+  }
+
+  drawPixels(
+    pixels: PixelsSpec,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void {
+    const { width: w, height: h, data } = pixels;
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 0 || h < 0)
+      throw new Error("Painter: pixels need a whole-number width and height");
+    if (data.length !== w * h * 4)
+      throw new Error(`Painter: ${w}×${h} pixels need ${w * h * 4} bytes, not ${data.length}`);
+    if (!w || !h) return;
+    const kit = this.#kit;
+    const image = kit.MakeImage(
+      {
+        width: w,
+        height: h,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      data,
+      w * 4,
+    );
+    if (!image) throw new Error("Painter: pixels could not be made into an image");
+    try {
+      const p = paint ? this.#paint(paint) : null;
+      const sampling =
+        paint && !paint.antialias
+          ? { filter: kit.FilterMode.Nearest, mipmap: kit.MipmapMode.None }
+          : { filter: kit.FilterMode.Linear, mipmap: kit.MipmapMode.None };
+      this.#c.drawImageRectOptions(
+        image,
+        kit.XYWHRect(0, 0, w, h),
+        kit.XYWHRect(x, y, width ?? w, height ?? h),
+        sampling.filter,
+        sampling.mipmap,
+        p,
+      );
+    } finally {
+      image.delete();
+    }
   }
 
   #image(bytes: Uint8Array, key: Uint8Array | string = bytes): KitImage | null {

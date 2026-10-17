@@ -39,6 +39,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "svg.cc",
     "fonts.mm",
     "metal.mm",
+    "camera.mm",
     "../pdfkit/bridge.mm",
     "file-drag.h",
     "file-drag.mm",
@@ -100,6 +101,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "svg.cc"),
     join(native, "fonts.mm"),
     join(native, "metal.mm"),
+    join(native, "camera.mm"),
     join(native, "../pdfkit/bridge.mm"),
     join(native, "file-drag.mm"),
     join(native, "print.mm"),
@@ -127,6 +129,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "CoreText",
     "ImageIO",
     "PDFKit",
+    "AVFoundation",
+    "CoreVideo",
+    "Vision",
   ])
     args.push("-framework", framework);
   args.push("-Wl,-install_name," + library, "-o", temporaryLibrary);

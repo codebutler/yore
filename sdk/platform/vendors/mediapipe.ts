@@ -1,24 +1,17 @@
 // sdk/platform/vendors/mediapipe.ts — MediaPipe Selfie Segmentation vendor
-// wrapper (#627 Phase 3 §4/§5). Moved verbatim (same module-level state,
-// lazy-load-on-first-use + background-pump shape) from the retired
-// apps/cam/segmenter.ts driver — cam-window.ts is now DOM-free, so the
-// third-party glue (a plain <script> global shipping no types) and its
-// HTMLVideoElement/CanvasImageSource surface live here instead. Cam hands in
-// the retained renderer's closed CameraFrame capability; the platform unwraps
-// it privately for MediaPipe. Masks go back as drawable capabilities rather
-// than raw CanvasImageSource values.
+// wrapper: the browser camera's person/background separation
+// (sdk/platform/browser-camera.ts). Lazy-load-on-first-use plus a background
+// pump over the capture's own <video>; the third-party glue (a plain
+// <script> global shipping no types) stays here. A mask goes out as straight
+// RGBA pixels (alpha 255 where a person is), read once per new mask (#1803).
 //
 // Per CLAUDE.md, third-party JS comes in as a global <script> rather than
 // esm.run. The script tag is appended at first use so boot stays cheap for
 // anyone who never picks NO BG.
 
-import { cameraFrameVideo, createDrawableFrame } from "../camera-frame.ts";
-import type { CameraFrame, DrawableFrame } from "../renderer/types.ts";
+import type { CameraPixels } from "../camera.ts";
 
 const ASSET_BASE = new URL("../../../vendor/mediapipe-selfie", import.meta.url).href;
-
-/** Drawable handle over a MediaPipe segmentation mask frame. */
-export type MaskFrame = DrawableFrame;
 
 interface SegmenterResults {
   segmentationMask?: CanvasImageSource;
@@ -38,7 +31,9 @@ interface SelfieWindow extends Window {
 
 let scriptPromise: Promise<void> | null = null;
 let segmenter: Segmenter | null = null;
-let latestMask: MaskFrame | null = null;
+let latestMask: CanvasImageSource | null = null;
+let latestPixels: CameraPixels | null = null;
+let reader: OffscreenCanvasRenderingContext2D | null = null;
 let videoEl: HTMLVideoElement | null = null;
 let loopId: number | null = null;
 let inFlight = false;
@@ -64,7 +59,12 @@ async function ensureSegmenter(): Promise<Segmenter> {
   segmenter = new Ctor({ locateFile: (file) => `${ASSET_BASE}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
   segmenter.onResults((results) => {
-    if (results?.segmentationMask) latestMask = createDrawableFrame(results.segmentationMask);
+    if (!results?.segmentationMask) return;
+    const previous = latestMask;
+    latestMask = results.segmentationMask;
+    latestPixels = null;
+    // A transferred ImageBitmap is ours to release once replaced.
+    if (previous && previous !== latestMask && "close" in previous) previous.close();
   });
   // initialize() pulls the model/WASM via locateFile. Doing it eagerly
   // here keeps the first segmenter.send() call from blocking a frame.
@@ -72,8 +72,8 @@ async function ensureSegmenter(): Promise<Segmenter> {
   return segmenter;
 }
 
-export async function start(frame: CameraFrame): Promise<void> {
-  videoEl = cameraFrameVideo(frame);
+export async function start(video: HTMLVideoElement): Promise<void> {
+  videoEl = video;
   active = true;
   try {
     await ensureSegmenter();
@@ -119,10 +119,24 @@ export function stop(): void {
   // Keep `segmenter` around so re-enabling NO BG is instant; just drop
   // the cached mask so consumers don't show stale output.
   latestMask = null;
+  latestPixels = null;
 }
 
-export function getMask(): MaskFrame | null {
-  return latestMask;
+/** The newest mask as straight RGBA at its own size, or null before one. */
+export function maskPixels(): CameraPixels | null {
+  if (latestPixels || !latestMask) return latestPixels;
+  const source = latestMask as CanvasImageSource & { width: number; height: number };
+  const width = Math.round(source.width),
+    height = Math.round(source.height);
+  if (!width || !height) return null;
+  if (!reader || reader.canvas.width !== width || reader.canvas.height !== height)
+    reader = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
+  if (!reader) return null;
+  reader.clearRect(0, 0, width, height);
+  reader.drawImage(source, 0, 0, width, height);
+  const image = reader.getImageData(0, 0, width, height);
+  latestPixels = { width, height, data: new Uint8Array(image.data.buffer) };
+  return latestPixels;
 }
 export function isActive(): boolean {
   return active;

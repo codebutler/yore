@@ -3,12 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record CameraConstraints {
-  idealWidth as Num or Null
-  idealHeight as Num or Null
-  audio as Bool or Null
-}
-
 record EngineFile {
   path as String
   bytes as Bytes
@@ -184,41 +178,6 @@ class TerminalSurface is Widget {
 
   // A key was pressed or released; `consume()` keeps it from the program.
   onKey(fn as Fn(TerminalKeySample))
-}
-
-// The computer's camera, live. `start()` asks the user for the camera and
-// shows what it sees; `stop()` lets it go. Until it runs it can show a note
-// (`empty`).
-class CameraSource is Box {
-  // A camera view, not started.
-  construct new()
-
-  // The note shown while the camera is not running ("" shows none).
-  empty as String
-
-  // The note shown while the camera is not running ("" shows none).
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Starts the camera, asking the user first. Fails with the browser's reason
-  // (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-  start()
-
-  // Starts the camera, asking the user first. Fails with the browser's reason
-  // (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
-  start(constraints as CameraConstraints)
-
-  // Stops the camera.
-  stop() as CameraSource
-
-  // The note shown while the camera is not running ("" shows none).
-  empty(text as String) as CameraSource
-
-  // The note shown while the camera is not running.
-  getEmpty() as String
-
-  // Follows a signal of the note shown while the camera is not running (see
-  // `empty`).
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
 }
 
 // An engine could not start because another one is running.

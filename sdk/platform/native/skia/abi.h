@@ -373,6 +373,11 @@ YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
                                         size_t n) YORE_NOEXCEPT;
 /* The clipboard's HTML (text/html), or 0 when it holds none. */
 YORE_EXPORT uint32_t ys_host_clipboard_read_png(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_camera_open(int idealWidth, int idealHeight) YORE_NOEXCEPT;
+YORE_EXPORT int ys_camera_state(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_camera_frame(uint32_t h, double *info, size_t bytes) YORE_NOEXCEPT;
+YORE_EXPORT int ys_camera_segment(uint32_t h, int on) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_camera_mask(uint32_t h, double *info, size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) YORE_NOEXCEPT;
 /* Offer the same content as plain text and HTML, both NUL-terminated. */

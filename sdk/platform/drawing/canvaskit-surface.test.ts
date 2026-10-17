@@ -447,3 +447,44 @@ test("a failed path operation draws and clips as an empty path", async () => {
     s.dispose();
   }
 });
+
+// #1803: a camera frame, a framebuffer or computed pixels draw as they are,
+// with no encoding step.
+test("drawPixels draws straight RGBA, stretched and mirrored, and copies the buffer", () => {
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  // Two pixels: opaque red, then half-transparent green over the clear.
+  const data = new Uint8Array([255, 0, 0, 255, 0, 255, 0, 128]);
+  p.clear(Color.hex("#000000"));
+  p.drawPixelsRect(
+    { width: 2, height: 1, data },
+    { x: 0, y: 0, width: 20, height: 10 },
+    new Paint().antialias(false),
+  );
+  data.fill(0); // the painter already copied it
+  s.flush();
+  expect(pixel(s, 2, 5)).toEqual([255, 0, 0, 255]);
+  const [, g, , a] = pixel(s, 15, 5);
+  expect(a).toBe(255);
+  expect(g).toBeGreaterThan(120);
+  expect(g).toBeLessThan(136);
+  // Mirrored the way a camera preview is: the red pixel lands on the right.
+  const q = makePainter(1, 2, 20, 10, 1);
+  q.save();
+  q.translate(20, 0);
+  q.scale(-1, 1);
+  q.drawPixelsRect(
+    { width: 2, height: 1, data: new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]) },
+    { x: 0, y: 0, width: 20, height: 10 },
+    new Paint().antialias(false),
+  );
+  q.restore();
+  s.flush();
+  expect(pixel(s, 15, 5)).toEqual([255, 0, 0, 255]);
+  expect(pixel(s, 2, 5)).toEqual([0, 0, 255, 255]);
+  expect(() =>
+    makePainter(1, 3, 20, 10, 1).drawPixels({ width: 2, height: 2, data: new Uint8Array(4) }, 0, 0),
+  ).toThrow(/2×2 pixels need 16 bytes/);
+  unregisterSurface(1);
+  s.dispose();
+});

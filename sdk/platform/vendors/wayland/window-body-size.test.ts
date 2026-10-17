@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { applyWaylandBodySize, type WaylandBodySizeRecord } from "./window-body-size.ts";
+import {
+  applyWaylandBodySize,
+  shellResizedBody,
+  type WaylandBodySizeRecord,
+  type WaylandReframeRecord,
+} from "./window-body-size.ts";
 
 type Identity = { readonly name: string };
 
@@ -165,5 +170,52 @@ describe("Wayland body-size realization", () => {
       expect(value.calls).toEqual(["current:320x240"]);
       expect(value.record._framedSize).toBeUndefined();
     }
+  });
+});
+
+describe("shellResizedBody", () => {
+  const win: Identity = { name: "current" };
+  const idle = { isResizing: () => false };
+  const framed = (): WaylandReframeRecord<Identity> => ({
+    win,
+    _bufW: 642,
+    _bufH: 421,
+    _framedSize: { win, framed: "642x421" },
+  });
+
+  test("asks the guest to relayout at a body the shell resized", () => {
+    expect(shellResizedBody(framed(), { width: 945, height: 495 }, idle)).toEqual({
+      width: 945,
+      height: 495,
+    });
+  });
+
+  test("says nothing while the body still matches the guest's buffer", () => {
+    expect(shellResizedBody(framed(), { width: 642.4, height: 420.6 }, idle)).toBeNull();
+  });
+
+  test("leaves the size to the guest before its first buffer", () => {
+    const record: WaylandReframeRecord<Identity> = { win };
+    expect(shellResizedBody(record, { width: 600, height: 420 }, idle)).toBeNull();
+  });
+
+  test("ignores the resize its own body-size request causes", () => {
+    const record = { ...framed(), _bodySizeRequest: {} };
+    expect(shellResizedBody(record, { width: 800, height: 600 }, idle)).toBeNull();
+  });
+
+  test("leaves an interactive resize to its own per-frame configure", () => {
+    const body = { width: 945, height: 495 };
+    expect(shellResizedBody(framed(), body, { isResizing: () => true })).toBeNull();
+  });
+
+  test("says nothing for a closing window or an empty body", () => {
+    expect(
+      shellResizedBody({ ...framed(), destroying: true }, { width: 945, height: 495 }, idle),
+    ).toBeNull();
+    expect(
+      shellResizedBody({ ...framed(), win: null }, { width: 945, height: 495 }, idle),
+    ).toBeNull();
+    expect(shellResizedBody(framed(), { width: 0, height: 495 }, idle)).toBeNull();
   });
 });

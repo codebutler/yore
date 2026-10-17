@@ -62,3 +62,40 @@ export function applyWaylandBodySize<WindowIdentity extends object>(
   record._framedSize = { win, framed };
   record._bodySizeRequest = undefined;
 }
+
+/** What `shellResizedBody` reads off a surface record. */
+export interface WaylandReframeRecord<
+  WindowIdentity extends object,
+> extends WaylandBodySizeRecord<WindowIdentity> {
+  /** The size of the guest's last committed buffer, which the body is framed to. */
+  _bufW?: number;
+  _bufH?: number;
+}
+
+/**
+ * The size a guest should relayout at after its window body was resized by
+ * someone other than the guest, or null when nothing needs saying.
+ *
+ * The body follows the guest's buffer on its own (`applyWaylandBodySize`), so a
+ * body that no longer matches the buffer was resized by the shell: a program's
+ * `setGeometry`, a snap, a tile, the desktop's maximize or restore. Unless the
+ * guest hears the new size, the renderer stretches the stale buffer to fit. The
+ * guest owns the size before its first buffer and while one of our own
+ * body-size requests is applying; an interactive resize configures every frame
+ * on its own. None of those answer.
+ */
+export function shellResizedBody<WindowIdentity extends object>(
+  record: WaylandReframeRecord<WindowIdentity>,
+  body: { readonly width: number; readonly height: number },
+  host: Pick<WaylandBodySizeHost<WindowIdentity>, "isResizing">,
+): { width: number; height: number } | null {
+  const win = record.win;
+  if (!win || record.destroying || record._bodySizeRequest) return null;
+  if (record._bufW === undefined || record._bufH === undefined) return null;
+  if (host.isResizing(win)) return null;
+  const width = Math.round(body.width);
+  const height = Math.round(body.height);
+  if (width < 1 || height < 1) return null;
+  if (width === record._bufW && height === record._bufH) return null;
+  return { width, height };
+}

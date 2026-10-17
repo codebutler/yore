@@ -1,3 +1,4 @@
+import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
@@ -34,11 +35,9 @@ import type {
 } from "./skia-api.ts";
 import {
   FRAME_CONTROL_PATHS,
-  FRAME_PAPER,
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
-  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -1651,29 +1650,21 @@ export class SkiaPainter {
               foreground,
             );
           }
-          if ((item.hovered || item.frameTouchDialog) && node.kind.startsWith("window-")) {
+          const mark = frameControlMark(node.kind, {
+            unsaved: item.frameUnsaved,
+            paper: item.framePaper,
+            collapsed: item.frameCollapsed,
+            touchDialog: item.frameTouchDialog,
+          });
+          if (mark && (item.hovered || mark.alwaysShown)) {
             const rule = FRAME_CONTROL_RULE;
-            paint.setColor(
-              this.#color(
-                node.kind === "window-close"
-                  ? item.frameUnsaved
-                    ? FRAME_UNSAVED_CLOSE.mark
-                    : item.framePaper
-                      ? FRAME_PAPER.closeMark
-                      : { token: "foreground", opacity: 1 }
-                  : { token: "inherit" },
-                foreground,
-              ),
-            );
-            if (node.kind === "window-close" || node.kind === "window-maximize") {
-              const path = this.kit.Path.MakeFromSVGString(
-                FRAME_CONTROL_PATHS[node.kind === "window-close" ? "close" : "maximize"],
-              );
+            paint.setColor(this.#color(mark.color, foreground));
+            if (mark.shape === "close" || mark.shape === "maximize") {
+              const path = this.kit.Path.MakeFromSVGString(FRAME_CONTROL_PATHS[mark.shape]);
               if (!path) throw new Error("Invalid frame glyph path");
               canvas.save();
               try {
-                const inset = node.kind === "window-close" ? (item.frameTouchDialog ? 9 : 1) : 2;
-                const extent = Math.min(rect.width, rect.height) - inset * 2;
+                const extent = Math.min(rect.width, rect.height) - mark.inset * 2;
                 canvas.translate(
                   rect.left + (rect.width - extent) / 2,
                   rect.top + (rect.height - extent) / 2,
@@ -1686,12 +1677,12 @@ export class SkiaPainter {
                 canvas.restore();
                 path.delete();
               }
-            } else if (node.kind === "window-minimize" || node.kind === "window-collapse") {
+            } else {
               const center = (rect.top + rect.bottom) / 2;
               const lines =
-                node.kind === "window-minimize"
+                mark.shape === "rule-bottom"
                   ? [rect.bottom - 3]
-                  : item.frameCollapsed
+                  : mark.shape === "rule-double"
                     ? [
                         center - rule.thickness / 2 - rule.collapsedOffset,
                         center - rule.thickness / 2 + rule.collapsedOffset,

@@ -37,24 +37,16 @@ import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_EDGE,
-  FRAME_CONTROL_PATHS,
-  FRAME_CONTROL_RULE,
   FRAME_INACTIVE_OPACITY,
-  FRAME_PAPER,
-  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
 import { cssColor } from "./css-color.ts";
-import {
-  WINDOW_BODY_HOST_CLASS,
-  WINDOW_BODY_HOST_SELECTOR,
-  WINDOW_CONTROL_HOST_SELECTOR,
-} from "./host-classes.ts";
+import { WINDOW_BODY_HOST_CLASS, WINDOW_CONTROL_HOST_SELECTOR } from "./host-classes.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 
-const frameMask = (path: string) =>
+export const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
 
 /** The attribute the DOM renderer projects from a widget's
@@ -169,98 +161,10 @@ export const WINDOW_FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-/* The unsaved close mark (FRAME_UNSAVED_CLOSE); its fill is resolved inline
- * with the frame state (frame-chrome-style.ts). */
-.yore-window[data-dirty] .yore-close::after {
-  background-color: ${cssColor(FRAME_UNSAVED_CLOSE.mark)};
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::after,
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::before {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse):hover::after {
-  opacity: 1;
-}
-.yore-close::after {
-  inset: 0;
-  background-color: rgb(var(--c-fg));
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-}
-.yore-minimize::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  bottom: 1px;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-}
-.yore-maximize::after {
-  inset: 1px;
-  background-color: currentColor;
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-}
-.yore-collapse::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-  transform: translateY(-50%);
-}
-.yore-window.collapsed .yore-collapse::after {
-  display: none;
-}
-.yore-window.collapsed .yore-collapse::before {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: transparent;
-  transform: translateY(-50%);
-  box-shadow: 0 -${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor, 0 ${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor;
-}
-.yore-window.collapsed .yore-collapse:hover::before {
-  opacity: 1;
-}
-
-/* A paper window's close mark is in the paper's accent (FRAME_PAPER). Its
- * active titlebar, and every part hidden or muted by the frame state, are
- * resolved inline with the shared chrome style (frame-chrome-style.ts). */
-.yore-window[skin="paper"] .yore-close::after {
-  background-color: ${cssColor(FRAME_PAPER.closeMark)};
-}
-/* A client-decorated guest (a Wayland CSD app) draws its own frame, corners
- * and shadow inside a buffer with transparent margins, so the host frame has
- * no fill, edge or shadow (frameRootBase, which Skia applies too); the
- * Wayland shell tags the window .wl-csd after it mounts. */
-/* A CSD host contributes no titlebar or resize grip either (Wine's primary
- * window mounts with them and hands the frame over at adoption): the shared
- * chrome style hides them inline once .wl-csd is set. */
-/* Bottom accent is a body ::after so it paints above full-bleed content
- * (Stickies' ruled textarea) and overflow still clips it on collapse.
- * CSD and mobile zero its width (frameHidesBodyEdge). */
-${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--yore-frame-edge-width);
-  background: var(--yore-frame-edge-color);
-  pointer-events: none;
-  z-index: 1;
-}
-/* The accent is frame chrome: a printed window body is content only. */
-@media print {
-  ${WINDOW_BODY_HOST_SELECTOR}::after {
-    content: none;
-  }
-}
-
+/* Frame state that changes how chrome looks (inactive, paper, unsaved, CSD,
+ * maximized, collapsed) is resolved inline from the shared frame style
+ * (frame-chrome-style.ts), and the window-control marks are elements kept in
+ * each control; none of it is a rule here. */
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -280,11 +184,6 @@ html.yore-window-dragging * {
 .yore-window.yore-dialog.fade-in.visible:not(.active),
 .yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
 
-/* Shared touch chrome uses a larger close target with an always-visible mark. */
-html.mobile .yore-dialog .yore-close::after {
-  inset: 9px;
-  opacity: 1;
-}
 `;
 
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
@@ -484,15 +383,35 @@ function frameHidesBodyEdge(
   );
 }
 
+const bodyEdges = new WeakMap<HTMLElement, HTMLElement>();
+
+/** The frame's bottom rule (FRAME_EDGE): an element laid over the end of
+ *  the body's own content, so it paints above full-bleed content (Stickies'
+ *  ruled paper) and the body's overflow still clips it on collapse. CSD,
+ *  phone and maximized frames hide it (frameHidesBodyEdge). */
 function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
-  const edge = `rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`;
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
   body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
-  // Color/width stay on the host so FRAME_EDGE remains the source of truth;
-  // the ::after overlay (WINDOW_FRAME_CSS) is what actually paints on top.
-  body.style.setProperty("--yore-frame-edge-color", hidden ? "transparent" : edge);
-  body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
+  const root: Node = body.shadowRoot ?? body;
+  let edge = bodyEdges.get(body);
+  if (!edge) {
+    edge = document.createElement("div");
+    edge.setAttribute("aria-hidden", "true");
+    edge.dataset.yoreFrameEdge = "";
+    Object.assign(edge.style, {
+      position: "absolute",
+      left: "0",
+      right: "0",
+      bottom: "0",
+      pointerEvents: "none",
+      zIndex: "1",
+      background: cssColor(FRAME_EDGE.color),
+    });
+    bodyEdges.set(body, edge);
+  }
+  if (edge.parentNode !== root || root.lastChild !== edge) root.appendChild(edge);
+  edge.style.height = hidden ? "0px" : `${FRAME_EDGE.width}px`;
 }
 
 /** The grip marks on every realized `window-resize` part — a live frame's
@@ -580,6 +499,10 @@ export class DomWindowFrameAttachment {
       clientDecorated: this.element.classList.contains("wl-csd"),
       maximized: state?.maximized ?? false,
       collapsed: state?.collapsed ?? false,
+      touchDialog:
+        (this.options.mobile === true || document.documentElement.classList.contains("mobile")) &&
+        !!this.options.dialog &&
+        this.options.dialog !== "floating",
       separator:
         this.options.mobile === true || document.documentElement.classList.contains("mobile")
           ? ((this.element.getAttribute("mobile-cluster-separator") as

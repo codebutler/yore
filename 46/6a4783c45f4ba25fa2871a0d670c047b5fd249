@@ -1,0 +1,37 @@
+sdk/platform/vendors/wayland/window-body-size.ts
+  s_555f6714a3b8d7::t_6c83b661822f08 81-85,90,95
+  s_555f6714a3b8d7::t_c647496bb1489d 65-66,70-80,86-89,91-94,96-101
+  s_555f6714a3b8d7::t_c8d02faecfc9c5 67-69
+sdk/platform/vendors/wayland/window-body-size.test.ts
+  s_555f6714a3b8d7::t_6c83b661822f08 178,207,209
+  s_555f6714a3b8d7::t_c8d02faecfc9c5 216-218
+  s_555f6714a3b8d7::t_c647496bb1489d 2-7,175-177,179-206,208,210-215,219-220
+  s_555f6714a3b8d7::t_c1ba33c3aceb56 221
+sdk/platform/vendors/wayland/compositor.ts
+  s_555f6714a3b8d7::t_6ed7b9200a0353 737,740,743-745
+  s_555f6714a3b8d7::t_5c63222a2f8e7a 66-68,753
+  s_555f6714a3b8d7::t_6c83b661822f08 188-189,727-735,738-739,747-752,754-760
+  s_555f6714a3b8d7::t_ec2ad64135f9c4 736,741-742
+  s_555f6714a3b8d7::t_145cf00e954500 43
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_555f6714a3b8d7::t_df983c0b02205a 145-148,152-155,261
+blog/2026-10-17-the-window-that-never-told-xchat.md
+  s_555f6714a3b8d7::t_51c45796e5c55c 1-72,76-106
+  s_555f6714a3b8d7::t_d0f127bb54e152 73-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "466a4783c45f4ba25fa2871a0d670c047b5fd249",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

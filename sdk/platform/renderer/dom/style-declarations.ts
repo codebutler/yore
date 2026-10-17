@@ -468,11 +468,20 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
         : `${typography.letterSpacing}em`,
   ]);
   const textShadow = typography?.textShadow;
+  // Bold in a face with no bold cut is the glyph doubled one pixel to the
+  // right (font-assets.ts FAUX_BOLD_ROLES), as Skia draws it. The face says
+  // whether it has one through the inherited --yore-faux-bold (1 by default:
+  // VT323), set wherever a font role is. An explicit text shadow wins.
+  const bold = boldTypography(typography);
   out.push([
     "text-shadow",
-    textShadow &&
-      `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`,
+    textShadow
+      ? `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`
+      : bold
+        ? FAUX_BOLD_SHADOW
+        : undefined,
   ]);
+  out.push(["font-synthesis-weight", bold ? FAUX_BOLD_SYNTHESIS : undefined]);
   out.push([
     "text-overflow",
     typography?.ellipsis === undefined ? undefined : typography.ellipsis ? "ellipsis" : "clip",
@@ -500,14 +509,9 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
   return out;
 }
 
-/** Declarations as one important rule body (the unset ones left out): for a
- *  state that must win over inline (authored) values. */
-export function importantDeclarations(declarations: readonly Declaration[]): string {
-  return declarations
-    .filter((declaration): declaration is readonly [string, string] => declaration[1] !== undefined)
-    .map(([property, value]) => `${property}: ${value} !important;`)
-    .join(" ");
-}
+/** The doubled glyph of faux bold, and the synthesis it suppresses. */
+export const FAUX_BOLD_SHADOW = "calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor";
+export const FAUX_BOLD_SYNTHESIS = "var(--yore-font-synthesis, none)";
 
 /** Whether a typography value draws the faux-bold doubled glyph. */
 export function boldTypography(typography: PaintState["typography"]): boolean {

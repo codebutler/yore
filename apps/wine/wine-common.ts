@@ -119,7 +119,7 @@ const WS_BORDER = 0x00800000;
 // `set_cursor` host import with an IDC handle. Both drivers override that
 // import (the vendored one writes to a canvas that's detached on main /
 // offscreen in the worker — dead either way) and translate the handle to one
-// of Yore's cursor THEME TOKENS (sdk/platform/renderer/dom/styles/cursors.css `--cursor-<token>`), so guest
+// of Yore's cursor THEME TOKENS (sdk/platform/renderer/cursor-set.js, `--cursor-<token>`), so guest
 // cursors — including the frame resize arrows — render as the pixelart set,
 // not bare browser cursors. Low 16 bits of the handle = the IDC resource id.
 const IDC_CURSOR_TOKENS: Record<number, string> = {

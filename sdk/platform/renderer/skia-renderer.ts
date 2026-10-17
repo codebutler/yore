@@ -194,6 +194,7 @@ export interface SkiaTarget {
     | "frameActive"
     | "frameCollapsed"
     | "frameUnsaved"
+    | "frameMaximized"
   >;
   readonly assets?: UiEnvironmentServices["assets"];
   readonly invalidate?: () => void;
@@ -1181,6 +1182,7 @@ export class SkiaTree {
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
+      frameMaximized: this.frameProjectionState?.maximized ?? false,
       measureText: (value, style, width, styled, wrap) =>
         this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
@@ -3569,8 +3571,11 @@ export class SkiaWidgetRenderer
     const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
     const current = tree.hoverLink;
     if (current?.id === next?.id && current?.link === next?.link) return;
-    // The painter reads it on the host's next draw after this pointer sample.
+    // The painter reads it on the host's next draw. A move from one link
+    // straight onto another in the same text changes neither the hover path
+    // nor the cursor, so nothing else asks for that draw.
     tree.hoverLink = next;
+    tree.target.invalidate?.();
   }
 
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {

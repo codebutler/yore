@@ -28,7 +28,7 @@ import {
   resolveWindowFrameLength,
   validateWindowFrameBodySize,
 } from "../window-frame-contract.ts";
-import { windowFramePartPresentation } from "../window-frame-contract.ts";
+import type { FrameChromeEnvironment } from "../frame-chrome-style.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
@@ -37,30 +37,16 @@ import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_EDGE,
-  FRAME_SHADOW,
-  FRAME_CONTROL_PATHS,
-  FRAME_CONTROL_RULE,
-  FRAME_INACTIVE_PAINT,
   FRAME_INACTIVE_OPACITY,
-  FRAME_MOBILE_SEPARATOR,
-  FRAME_PAPER,
-  FRAME_TITLEBAR,
-  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
 import { cssColor } from "./css-color.ts";
-import { repeatingLinearGradient } from "./paint-css.ts";
-import { importantDeclarations, paintDeclarations } from "./style-declarations.ts";
-import {
-  WINDOW_BODY_HOST_CLASS,
-  WINDOW_BODY_HOST_SELECTOR,
-  WINDOW_CONTROL_HOST_SELECTOR,
-} from "./host-classes.ts";
+import { WINDOW_BODY_HOST_CLASS, WINDOW_CONTROL_HOST_SELECTOR } from "./host-classes.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 
-const frameMask = (path: string) =>
+export const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
 
 /** The attribute the DOM renderer projects from a widget's
@@ -175,188 +161,10 @@ export const WINDOW_FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-.yore-window:not(.active) .yore-titlebar {
-  background: rgb(${FRAME_INACTIVE_PAINT.background.rgb.join(" ")} / ${FRAME_INACTIVE_PAINT.background.opacity}) !important;
-}
-.yore-window:not(.active) .yore-title {
-  background: rgb(${FRAME_INACTIVE_PAINT.background.rgb.join(" ")} / ${FRAME_INACTIVE_PAINT.background.opacity}) !important;
-}
-[data-document-title]:has(.yore-title-label[contenteditable]) {
-  /* Rename mode is text editing, not a menu affordance. Preserve the classic
-   * behavior by suppressing document-title hover/press washes until editing
-   * ends, while leaving the ordinary title background intact. */
-  --yore-hover-background: var(--bg-button) !important;
-  --yore-pressed-background: var(--bg-button) !important;
-}
-/* The accepted "unsaved" frame state (FRAME_UNSAVED_CLOSE, which Skia paints
- * too). WinButton supplies the neutral fill inline, so the state must win
- * that declaration while leaving clean close buttons untouched. */
-.yore-window[data-dirty] .yore-close:active {
-  background: ${cssColor(FRAME_UNSAVED_CLOSE.pressedBackground)} !important;
-}
-.yore-window[data-dirty] .yore-close {
-  background: ${cssColor(FRAME_UNSAVED_CLOSE.background)} !important;
-}
-.yore-window[data-dirty] .yore-close::after {
-  background-color: ${cssColor(FRAME_UNSAVED_CLOSE.mark)};
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::after,
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::before {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse):hover::after {
-  opacity: 1;
-}
-.yore-close::after {
-  inset: 0;
-  background-color: rgb(var(--c-fg));
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-}
-.yore-minimize::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  bottom: 1px;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-}
-.yore-maximize::after {
-  inset: 1px;
-  background-color: currentColor;
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-}
-.yore-collapse::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-  transform: translateY(-50%);
-}
-.yore-window.collapsed .yore-collapse::after {
-  display: none;
-}
-.yore-window.collapsed .yore-collapse::before {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: transparent;
-  transform: translateY(-50%);
-  box-shadow: 0 -${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor, 0 ${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor;
-}
-.yore-window.collapsed .yore-collapse:hover::before {
-  opacity: 1;
-}
-.yore-window.collapsed .yore-resize,
-.yore-window.maximized .yore-resize {
-  display: none;
-}
-.yore-window.maximized {
-  border-width: 0 !important;
-  box-shadow: none !important;
-}
-.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
-
-/* Accepted frame state derives the generic hidden/muted part presentation
- * shared with retained layout and semantic eligibility. These private markers
- * realize that projection above authored inline display/pointer paint. Paper
- * color/stripe rules below remain DOM presentation debt for the next paired
- * paint slice. Its shadow scrollbar half remains in app-styles.ts. */
-[data-yore-frame-projected-hidden] {
-  display: none !important;
-}
-[data-yore-frame-projected-muted] {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-/* A paper window's frame (FRAME_PAPER, which Skia paints too): its close
- * mark in the paper's accent, and the active titlebar's stronger stripes and
- * rule. The titlebar's own stripes and rule are inline, so the active state
- * must be important to win them. The pill and close fills are light/dark
- * pairs set inline by the shared chrome. */
-.yore-window[skin="paper"] .yore-close::after {
-  background-color: ${cssColor(FRAME_PAPER.closeMark)};
-}
-.yore-window[skin="paper"].active .yore-titlebar {
-  ${importantDeclarations(paintDeclarations(FRAME_PAPER.activeTitlebar))}
-}
-/* Client-side-decorated guest surface (a wayland CSD app — e.g. a GTK
- * headerbar window). The guest draws its OWN frame, rounded corners, and
- * drop shadow inside its buffer (which carries transparent margins), so the
- * host window must contribute no chrome — the background/border/box-shadow
- * would otherwise show through those transparent margins as a white "double
- * frame" around the guest window. The wayland compositor shell tags the
- * mounted window POST-mount (sdk/lib/linux/internal/wayland-window-host.ts adds .wl-csd),
- * and the frame background/border/shadow are committed INLINE at
- * construction, so these need !important to win — same reasoning as the
- * paper-skin .active rules above. (Mirrors sdk/platform/renderer/dom/styles/yore-window.css's
- * yore-window.wl-csd block, which stopped matching when the 3c cutover made
- * guest windows .yore-window divs; CSD windows mount noTitlebar.) */
-.yore-window.wl-csd {
-  background: transparent !important;
-  border-width: 0 !important;
-  box-shadow: none !important;
-}
-/* A CSD host contributes NO titlebar either. Most CSD windows mount
- * noTitlebar (wayland, executor, wine's secondaries) so this is a no-op for
- * them; wine's PRIMARY window is the case that needs it — it mounts WITH pc
- * chrome so a mid-boot reveal (taskbar button, Show Desktop, relaunch) shows
- * a titled window with a boot panel instead of a blank frameless box, and
- * hands the frame over to the guest by tagging .wl-csd at adoption. */
-.yore-window.wl-csd .yore-titlebar {
-  display: none !important;
-}
-/* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
- * resize grip — it is created at mount when noResize is false. */
-.yore-window.wl-csd .yore-resize {
-  display: none !important;
-}
-/* Bottom accent is a body ::after so it paints above full-bleed content
- * (Stickies' ruled textarea) and overflow still clips it on collapse.
- * CSD and mobile have to kill the overlay, not a body background. */
-${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--yore-frame-edge-width);
-  background: var(--yore-frame-edge-color);
-  pointer-events: none;
-  z-index: 1;
-}
-.yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
-/* The accent is frame chrome: a printed window body is content only. */
-@media print {
-  ${WINDOW_BODY_HOST_SELECTOR}::after {
-    content: none;
-  }
-}
-
-/* Mobile chrome and subordinate visibility are authored by the shared frame
- * builder. These rules only lower frame-edge and separator presentation. */
-html.mobile .yore-window > ${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: none;
-}
-/* A cluster member may request a visible mobile separator. The frame owns
- * the lowering so apps don't need selectors that reach outside their body. */
-html.mobile .yore-window[mobile-cluster-separator="subtle"] {
-  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.subtle)} !important;
-  border-bottom-width: 0;
-}
-html.mobile .yore-window[mobile-cluster-separator="strong"] {
-  border-top: 1px solid ${cssColor(FRAME_MOBILE_SEPARATOR.strong)} !important;
-  border-bottom-width: 0;
-}
+/* Frame state that changes how chrome looks (inactive, paper, unsaved, CSD,
+ * maximized, collapsed) is resolved inline from the shared frame style
+ * (frame-chrome-style.ts), and the window-control marks are elements kept in
+ * each control; none of it is a rule here. */
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -370,28 +178,12 @@ html.yore-window-dragging * {
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host; a sheet/Run loses focus only by
  * being dismissed), so they never reliably get the .active class. Without
- * this they render dimmed + destriped and — worst — the generic inactive
- * rule ".yore-window:not(.active) button { pointer-events:none }" (nothing
- * currently declares that generically here, but a future one might) disables
- * their OWN buttons; this was true of the classic yore-window.css equivalent.
- * Force the active presentation. Higher specificity than the inactive rules
- * (no !important) so the fade-in start state is preserved. */
+ * this they would render dimmed. Their chrome keeps the active look through
+ * the shared chrome style; this keeps the frame opaque. Higher specificity
+ * than the inactive rule (no !important) so the fade-in start state holds. */
 .yore-window.yore-dialog.fade-in.visible:not(.active),
 .yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
-.yore-window.yore-dialog:not(.active) :is(button, [role="button"]),
-.yore-window.yore-floating-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
-.yore-window.yore-dialog:not(.active) .yore-titlebar,
-.yore-window.yore-floating-dialog:not(.active) .yore-titlebar {
-  background: ${repeatingLinearGradient(FRAME_TITLEBAR.stripes)} !important;
-}
-.yore-window.yore-dialog:not(.active) .yore-title,
-.yore-window.yore-floating-dialog:not(.active) .yore-title { background: ${cssColor({ token: "button" })} !important; }
 
-/* Shared touch chrome uses a larger close target with an always-visible mark. */
-html.mobile .yore-dialog .yore-close::after {
-  inset: 9px;
-  opacity: 1;
-}
 `;
 
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
@@ -578,23 +370,48 @@ function setPaperAppearance(
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
-function frameHidesBodyEdge(element: HTMLElement, options: WindowFrameOptions): boolean {
+function frameHidesBodyEdge(
+  element: HTMLElement,
+  options: WindowFrameOptions,
+  maximized = false,
+): boolean {
   return (
+    maximized ||
     options.mobile === true ||
     element.classList.contains("wl-csd") ||
     document.documentElement.classList.contains("mobile")
   );
 }
 
+const bodyEdges = new WeakMap<HTMLElement, HTMLElement>();
+
+/** The frame's bottom rule (FRAME_EDGE): an element laid over the end of
+ *  the body's own content, so it paints above full-bleed content (Stickies'
+ *  ruled paper) and the body's overflow still clips it on collapse. CSD,
+ *  phone and maximized frames hide it (frameHidesBodyEdge). */
 function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
-  const edge = `rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`;
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
   body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
-  // Color/width stay on the host so FRAME_EDGE remains the source of truth;
-  // the ::after overlay (WINDOW_FRAME_CSS) is what actually paints on top.
-  body.style.setProperty("--yore-frame-edge-color", hidden ? "transparent" : edge);
-  body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
+  const root: Node = body.shadowRoot ?? body;
+  let edge = bodyEdges.get(body);
+  if (!edge) {
+    edge = document.createElement("div");
+    edge.setAttribute("aria-hidden", "true");
+    edge.dataset.yoreFrameEdge = "";
+    Object.assign(edge.style, {
+      position: "absolute",
+      left: "0",
+      right: "0",
+      bottom: "0",
+      pointerEvents: "none",
+      zIndex: "1",
+      background: cssColor(FRAME_EDGE.color),
+    });
+    bodyEdges.set(body, edge);
+  }
+  if (edge.parentNode !== root || root.lastChild !== edge) root.appendChild(edge);
+  edge.style.height = hidden ? "0px" : `${FRAME_EDGE.width}px`;
 }
 
 /** The grip marks on every realized `window-resize` part — a live frame's
@@ -657,6 +474,44 @@ export class DomWindowFrameAttachment {
   private frameProjectionAcceptedState: WindowFrameProjectionInput["state"] | null = null;
   private appearancePending = true;
   private disposed = false;
+  /** Called after the frame state its chrome's look follows changes (an
+   *  accepted projection, a rolled-back one, client decoration). */
+  onChromeChange: (() => void) | null = null;
+  /** The frame state the chrome was last styled for. */
+  private chromeState: WindowFrameProjectionInput["state"] | null = null;
+
+  /** The body's bottom accent, hidden for CSD, phone and maximized frames. */
+  private paintBodyEdge(): void {
+    if (this.bodyHost)
+      paintBodyBottomEdge(
+        this.bodyHost,
+        frameHidesBodyEdge(this.element, this.options, this.chromeState?.maximized ?? false),
+      );
+  }
+
+  /** What the frame's chrome parts look like under (frame-chrome-style.ts). */
+  chromeEnvironment(): FrameChromeEnvironment {
+    const state = this.chromeState;
+    return {
+      options: this.options,
+      active: state?.active,
+      unsaved: state?.unsaved ?? false,
+      clientDecorated: this.element.classList.contains("wl-csd"),
+      maximized: state?.maximized ?? false,
+      collapsed: state?.collapsed ?? false,
+      touchDialog:
+        (this.options.mobile === true || document.documentElement.classList.contains("mobile")) &&
+        !!this.options.dialog &&
+        this.options.dialog !== "floating",
+      separator:
+        this.options.mobile === true || document.documentElement.classList.contains("mobile")
+          ? ((this.element.getAttribute("mobile-cluster-separator") as
+              | "subtle"
+              | "strong"
+              | null) ?? null)
+          : null,
+    };
+  }
 
   constructor(
     readonly element: HTMLElement,
@@ -671,7 +526,7 @@ export class DomWindowFrameAttachment {
     ).setContentSizeLimits = (limits) => {
       this.contentSizeLimits = limits;
     };
-    element.classList.add("yore-window", "fade-in", "grid-highlight");
+    element.classList.add("yore-window", "fade-in");
     element.setAttribute("name", options.name);
     element.setAttribute("label", options.label ?? options.name);
     element.dataset.name = options.name;
@@ -751,14 +606,8 @@ export class DomWindowFrameAttachment {
     element.style.boxSizing = FRAME_DEFAULTS.layout.boxSizing;
     element.style.overflowX = FRAME_DEFAULTS.layout.overflowX;
     element.style.overflowY = FRAME_DEFAULTS.layout.overflowY;
-    for (const side of ["top", "right", "left"] as const)
-      element.style.setProperty(
-        `border-${side}`,
-        `${FRAME_EDGE.width}px ${FRAME_EDGE.pattern} rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`,
-      );
-    element.style.borderBottomWidth = "0";
-    element.style.background = `var(--bg-${FRAME_DEFAULTS.paint.background.token})`;
-    element.style.boxShadow = `${FRAME_SHADOW.offsetX}px ${FRAME_SHADOW.offsetY}px ${FRAME_SHADOW.blur}px rgb(var(--c-accent) / ${FRAME_SHADOW.color.opacity})`;
+    // The frame's edge, fill and shadow are resolved with its state
+    // (frameRootBase) when the renderer styles the window.
     const band = options.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     element.style.zIndex = String(Z_LAYERS[band]);
     setGeometry(element, {
@@ -805,7 +654,7 @@ export class DomWindowFrameAttachment {
       this.bodyHost.inert = this.element.classList.contains("collapsed");
       if (this.bodyHost.inert) this.bodyHost.style.height = "0px";
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
-      paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
+      this.paintBodyEdge();
     }
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
@@ -1276,8 +1125,12 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "set-appearance":
         setAppearance(this.element, command.appearance);
-        if (this.bodyHost)
-          paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
+        this.paintBodyEdge();
+        if (
+          command.appearance.clientDecorated !== undefined ||
+          command.appearance.mobileClusterSeparator !== undefined
+        )
+          this.onChromeChange?.();
         return { type: "none" };
       case "set-owner":
         // Window.owner already published ownership to shared desktop policy.
@@ -1401,9 +1254,6 @@ export class DomWindowFrameAttachment {
           ? { width: capturedFrame.width, height: capturedFrame.height }
           : null,
       bodyStyle: body.getAttribute("style"),
-      titlebarProjectedHidden:
-        capturedTitlebar?.getAttribute("data-yore-frame-projected-hidden") ?? null,
-      resizeProjectedMuted: capturedResize?.getAttribute("data-yore-frame-projected-muted") ?? null,
       collapsedFromHeight: this.element.getAttribute("data-collapsed-from-height"),
       collapsedExpandedHeight: this.collapsedExpandedHeight,
     };
@@ -1446,24 +1296,11 @@ export class DomWindowFrameAttachment {
         this.element.toggleAttribute("no-task-button", state.taskButtonHidden || state.pinned);
         if (state.unsaved) this.element.setAttribute("data-dirty", "1");
         else this.element.removeAttribute("data-dirty");
-        const titlebarPresentation = windowFramePartPresentation(
-          this.options,
-          state,
-          "window-titlebar",
-        );
-        const resizePresentation = windowFramePartPresentation(
-          this.options,
-          state,
-          "window-resize",
-        );
-        capturedTitlebar?.toggleAttribute(
-          "data-yore-frame-projected-hidden",
-          titlebarPresentation.hidden === true,
-        );
-        capturedResize?.toggleAttribute(
-          "data-yore-frame-projected-muted",
-          resizePresentation.opacity === 0 || resizePresentation.pointerEvents === "none",
-        );
+        // The chrome's look follows the state just written (the titlebar of
+        // an inactive paper window hides, an unsaved close turns red).
+        this.chromeState = state;
+        this.onChromeChange?.();
+        this.paintBodyEdge();
         // Hiding a focused native title descendant may synchronously dispatch
         // focus observations. Continue only while this exact projection owns
         // the bound chrome and accepted renderer revision.
@@ -1496,24 +1333,6 @@ export class DomWindowFrameAttachment {
         restoreAttribute("no-task-button", snapshot.noTaskButton);
         restoreAttribute("sticky", snapshot.sticky);
         restoreAttribute("data-dirty", snapshot.unsaved);
-        if (capturedTitlebar) {
-          if (snapshot.titlebarProjectedHidden === null)
-            capturedTitlebar.removeAttribute("data-yore-frame-projected-hidden");
-          else
-            capturedTitlebar.setAttribute(
-              "data-yore-frame-projected-hidden",
-              snapshot.titlebarProjectedHidden,
-            );
-        }
-        if (capturedResize) {
-          if (snapshot.resizeProjectedMuted === null)
-            capturedResize.removeAttribute("data-yore-frame-projected-muted");
-          else
-            capturedResize.setAttribute(
-              "data-yore-frame-projected-muted",
-              snapshot.resizeProjectedMuted,
-            );
-        }
         this.appearancePending = snapshot.appearancePending;
         if (snapshot.rootStyle === null) this.element.removeAttribute("style");
         else this.element.setAttribute("style", snapshot.rootStyle);
@@ -1545,6 +1364,9 @@ export class DomWindowFrameAttachment {
         }
         this.frameProjectionAcceptedRevision = previousRevision;
         this.frameProjectionAcceptedState = previousState;
+        this.chromeState = previousState;
+        this.onChromeChange?.();
+        this.paintBodyEdge();
         rolledBack = true;
       },
       publish: () => {

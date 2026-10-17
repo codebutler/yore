@@ -56,7 +56,7 @@ test("backend owns stylesheet sources, and HTML entry points only load them", ()
   expect(check("", "apps/example/view.css")).toHaveLength(1);
   expect(check(".foo { color: red; }", DOM_BACKEND + "styles/example.css")).toEqual([]);
   expect(
-    check('<link rel="stylesheet" href="' + DOM_BACKEND + 'styles/main.css">', "index.html"),
+    check('<link rel="stylesheet" href="' + DOM_BACKEND + 'styles/tokens.css">', "index.html"),
   ).toEqual([]);
   for (const html of [
     '<link rel="stylesheet" href="css/other.css">',

@@ -8,6 +8,5 @@
   "sdk/system/windows/internal/semantic-window.ts -> sdk/platform/renderer/dom/window.ts  // D1, D3: window policy and mounts off the DOM WindowHandle (#1501)",
   "shell/file-manager/quick-look.ts -> sdk/platform/renderer/dom/base-styles.ts  // scrollbar CSS for its WebView document; WebView should supply it",
   "shell/main.ts -> sdk/platform/renderer/dom/base-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
-  "shell/main.ts -> sdk/platform/renderer/dom/cursor-paths.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/main.ts -> sdk/platform/renderer/dom/desktop-bootstrap.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor"
 ]

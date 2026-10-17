@@ -3,6 +3,7 @@
 // call the reader). Includes the production destination, not a copy.
 #import "../../sdk/platform/native/skia/file-receive.mm"
 #include <cassert>
+#import <objc/message.h>
 #include <string>
 #include <vector>
 
@@ -132,6 +133,21 @@ int main() { @autoreleasepool {
   assert(!dest.isAccessibilityElement);
   assert([[NSSet setWithArray:dest.registeredDraggedTypes] isEqual:[NSSet setWithArray:NSFilePromiseReceiver.readableDraggedTypes]]);
   assert(![dest.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]);
+
+  // Routing: AppKit chooses a drag's destination with its own drag hit test,
+  // not hitTest:, so the view gets promise drags while clicks pass through,
+  // and a path drag finds no view and goes to the window (SDL). Private
+  // AppKit, checked only where it exists.
+  if ([NSView instancesRespondToSelector:@selector(_hitTest:dragTypes:)]) {
+    auto dragHit = (id (*)(id, SEL, NSPoint *, id))objc_msgSend;
+    NSPoint at = NSMakePoint(100, 100);
+    assert(dragHit(window.contentView, @selector(_hitTest:dragTypes:), &at,
+                   [NSSet setWithArray:NSFilePromiseReceiver.readableDraggedTypes]) == dest);
+    at = NSMakePoint(100, 100);
+    assert(dragHit(window.contentView, @selector(_hitTest:dragTypes:), &at,
+                   [NSSet setWithObject:NSPasteboardTypeFileURL]) == nil);
+    printf("ROUTING_CHECKED\n");
+  }
 
   // A drag that carries existing paths is SDL's, call for call.
   NSPasteboard *paths = [NSPasteboard pasteboardWithUniqueName];

@@ -108,7 +108,10 @@ files never meets it and SDL's window handles it exactly as before.
 - Inbound file promises are tested two ways. `file-receive.test.ts` runs the
   production destination against stand-in receivers (ordering, exact bytes,
   folders, failures, escaping names, mixed drags, SDL forwarding, detach during
-  a write) and needs no console. `external-file-promise-gpu.test.ts` drags from
+  a write) and needs no console. It also asks AppKit's own drag hit test
+  (the private `-[NSView _hitTest:dragTypes:]`, checked only where it exists)
+  which view a drag reaches: the destination for promise types, even though
+  its `hitTest:` is nil, and no view for file URLs, which go to SDL's window. `external-file-promise-gpu.test.ts` drags from
   an independent AppKit source app through the real drag server into Yore's
   Desktop (files, folder, failure, cancel); it needs an unlocked console and
   had **not run yet** when this landed — the console was locked.

@@ -1,4 +1,4 @@
-import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "../widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS } from "../widget-defaults.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
@@ -250,47 +250,6 @@ const ICONS_CSS = `
 
 .px-icon[data-pro-icon] {
   background-color: transparent;
-}
-.px-icon[data-pro-icon] > canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Menu caret — an icon-only tool button whose press opens a menu
-   (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
-   bottom-right corner (clear of the centred icon), in the button's own
-   colour, so hover/disabled follow the button. The open menu holds the
-   button down. data-yore-menu-caret="none" (a ⋯ glyph, which already says
-   "menu") withholds it. */
-[data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
-[data-yore-recipe="tool-button"][aria-haspopup="menu"]:not([data-yore-menu-caret="none"]):has(> .px-icon)::after {
-  content: "";
-  position: absolute;
-  right: ${MENU_CARET.right}px;
-  bottom: ${MENU_CARET.bottom}px;
-  width: ${MENU_CARET.width}px;
-  height: ${MENU_CARET.height}px;
-  background-color: currentColor;
-  mask: url(../../../../../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
-  -webkit-mask: url(../../../../../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
-  pointer-events: none;
-}
-/* Trailing caret — a labeled button that picks a value from a menu
-   (paint.menuCaret, ToolButton.dropdown()) draws the caret after its label,
-   vertically centred in the right padding the widget reserves. */
-[data-yore-menu-caret="trailing"] { position: relative; }
-[data-yore-menu-caret="trailing"]::after {
-  content: "";
-  position: absolute;
-  right: ${MENU_CARET_TRAILING.right}px;
-  top: calc(50% - ${MENU_CARET_TRAILING.height / 2}px);
-  width: ${MENU_CARET_TRAILING.width}px;
-  height: ${MENU_CARET_TRAILING.height}px;
-  background-color: currentColor;
-  mask: url(../../../../../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
-  -webkit-mask: url(../../../../../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
-  pointer-events: none;
 }
 
 ${Object.entries(ICON_ASSETS)

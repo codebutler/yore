@@ -416,6 +416,28 @@ phone mode. All byte-identical, and the full capture equal in both
 renderers. The fade-in, tilt and inactive opacity are left in CSS for now:
 they belong to the compositor's motion, not the frame's look.
 
+## Part six: pseudo-elements become elements
+
+A stylesheet is the only thing that can draw a `::before` or `::after`, so
+every look drawn that way kept CSS alive: the menu caret on icon buttons,
+the window controls' hover marks, the frame's bottom rule. Skia draws all
+three itself, each from its own reading of shared constants. Now the DOM
+keeps a real element for each, placed inline from the same values, and the
+decisions are shared too: `drawsMenuCaret` picks the caret in both, and a
+new `frameControlMark` describes each control's mark (the close glyph in
+red when unsaved or in the paper's accent, the minimize and collapse rules)
+for Skia's painter and the DOM alike.
+
+Table rows taught something about the tracker. Their fill is a peer
+element inset from the row (`backgroundInset`), which used to work out its
+own hover with `element.matches(":hover")` and a set of listeners. Handing
+it the row's resolved paint from `restyle` instead made the hover
+disappear: the tracker never heard the pointer arrive. After a click on a
+button that re-renders under the pointer (Filer's view switch), Chromium
+sends no more `pointerover` or `pointerout` at all, while `:hover` keeps
+moving. That bug was already live from part three; `pointermove` onto a new
+target now re-reads the hover path, and it shipped on its own as a fix.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

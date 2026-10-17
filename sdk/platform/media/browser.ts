@@ -53,6 +53,9 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
     seek(seconds) {
       element.currentTime = seconds;
     },
+    setPlaybackRate(value) {
+      element.playbackRate = value;
+    },
     setVolume(value) {
       volume = value;
       if (gain) gain.gain.value = value;

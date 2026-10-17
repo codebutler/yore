@@ -500,11 +500,13 @@ export async function createNativeRenderer(options: {
     // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
+    const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
       workerSurfaces,
       pointerLockHost,
+      audioMedia: createAudioMedia,
       editingHost: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),

@@ -27,6 +27,7 @@ import type {
   DesktopWheelSample,
 } from "../../desktop-input-routing.ts";
 import type { KeyDispatchResult } from "../../keyboard.ts";
+import { createAudioMedia } from "../../media.ts";
 import type { EventModifiers } from "../types.ts";
 
 // The browser host for the Skia desktop: the whole desktop drawn into one
@@ -286,6 +287,7 @@ export async function createBrowserSkiaDesktop(
       kit,
       workerSurfaces,
       pointerLockHost,
+      audioMedia: createAudioMedia,
       effects: canvasKitEffectMeshBackend(kit, () => !contextLost && presentation?.gpu === true),
       editingHost: {
         keyboardPlatform,

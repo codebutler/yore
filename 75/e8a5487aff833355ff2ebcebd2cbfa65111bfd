@@ -1,0 +1,21 @@
+apps/beacon/service/rss.test.ts
+  s_ac29daa494f9df::t_c3a5560d195385 155-159
+apps/beacon/service/rss.ts
+  s_ac29daa494f9df::t_f6781db409d504 292-294,302-306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75e8a5487aff833355ff2ebcebd2cbfa65111bfd",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

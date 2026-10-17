@@ -25,12 +25,16 @@ import { supportsTextSelection } from "../../text-selection.ts";
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
 import {
+  drawsMenuCaret,
+  MENU_CARET,
+  MENU_CARET_TRAILING,
   recipeDefaults,
   resolveWidgetStyle,
   WINDOW_FOREGROUND,
   widgetPaintContext,
 } from "../widget-defaults.ts";
 import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import { ICON_ASSETS } from "../icon-assets.ts";
 import {
   frameChromeStyle,
   frameRootBase,
@@ -1180,7 +1184,6 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         .join(" ") || undefined,
     );
   }
-  if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("scrollbar" in changes) setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
   // A marker only: a `scrollbar-width` here would give Chromium's native
   // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
@@ -1320,6 +1323,10 @@ function restyle(attachment: Attachment): void {
   const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
   const siblings = parent?.children ?? [attachment.id];
   const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
+  const iconChild = attachment.children.some((id) => {
+    const child = tree.attachments.get(id);
+    return child?.kind === "icon" && child.iconClass !== null;
+  });
   const context = widgetPaintContext(
     attachment.kind,
     {
@@ -1331,10 +1338,7 @@ function restyle(attachment: Attachment): void {
     {
       siblingIndex,
       siblingCount: Math.max(1, siblings.length),
-      iconChild: attachment.children.some((id) => {
-        const child = tree.attachments.get(id);
-        return child?.kind === "icon" && child.iconClass !== null;
-      }),
+      iconChild,
     },
     {
       ...interactions.observe(attachment),
@@ -1372,8 +1376,15 @@ function restyle(attachment: Attachment): void {
       ? { typography: defined(paint.typography) }
       : { typography: undefined }),
   }) as PaintState;
-  const nextLayout = defined(resolved.layout);
+  const caret = menuCaretOf(attachment, nextPaint, iconChild);
+  // A caret is placed against the button's own box.
+  const nextLayout = defined(
+    caret && resolved.layout.position === undefined
+      ? { ...resolved.layout, position: "relative" as const }
+      : resolved.layout,
+  );
   const element = attachment.windowContent ?? attachment.element;
+  syncMenuCaret(attachment, caret);
   const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
   if (layout) {
     const write = () => {
@@ -1394,6 +1405,63 @@ function restyle(attachment: Attachment): void {
       element.style.removeProperty("text-decoration");
     attachment.resolvedPaint = nextPaint;
   }
+}
+
+/** Which caret a button draws (MENU_CARET), as Skia decides it: an
+ *  icon-only tool button that opens a menu draws one in its corner, a
+ *  labeled picker (`menuCaret: "trailing"`) one after its label. */
+function menuCaretOf(
+  attachment: Attachment,
+  paint: PaintState,
+  iconChild: boolean,
+): "corner" | "trailing" | null {
+  if (paint.menuCaret === "trailing") return "trailing";
+  return drawsMenuCaret(
+    paint.recipe,
+    attachment.semanticsState.hasPopup,
+    iconChild,
+    paint.menuCaret,
+  )
+    ? "corner"
+    : null;
+}
+
+const menuCarets = new WeakMap<Attachment, { element: HTMLElement; kind: string }>();
+
+/** Keep a button's caret element (a sprite masked in its own colour,
+ *  outside its accessibility tree and hit testing) in step with `caret`. */
+function syncMenuCaret(attachment: Attachment, caret: "corner" | "trailing" | null): void {
+  const host = attachment.element;
+  const current = menuCarets.get(attachment);
+  if (!caret) {
+    current?.element.remove();
+    menuCarets.delete(attachment);
+    return;
+  }
+  if (current?.kind === caret) {
+    if (current.element.parentNode !== host) host.append(current.element);
+    return;
+  }
+  current?.element.remove();
+  const geometry = caret === "corner" ? MENU_CARET : MENU_CARET_TRAILING;
+  const element = document.createElement("span");
+  element.setAttribute("aria-hidden", "true");
+  element.dataset.yoreMenuCaret = caret;
+  const mask = `url("${new URL(`../../../../${ICON_ASSETS[geometry.icon]}`, import.meta.url).href}") center/contain no-repeat`;
+  Object.assign(element.style, {
+    position: "absolute",
+    right: `${geometry.right}px`,
+    width: `${geometry.width}px`,
+    height: `${geometry.height}px`,
+    backgroundColor: "currentColor",
+    mask,
+    webkitMask: mask,
+    pointerEvents: "none",
+  });
+  if (caret === "corner") element.style.bottom = `${MENU_CARET.bottom}px`;
+  else element.style.top = `calc(50% - ${MENU_CARET_TRAILING.height / 2}px)`;
+  host.append(element);
+  menuCarets.set(attachment, { element, kind: caret });
 }
 
 /** The window frame a widget is part of, if any. */
@@ -4779,6 +4847,8 @@ export class DomWidgetRenderer
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          // Content may have replaced the children a caret sits among.
+          if (menuCarets.has(current)) restyle(current);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {

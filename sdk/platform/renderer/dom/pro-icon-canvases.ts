@@ -133,6 +133,7 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
     }
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
+    Object.assign(canvas.style, { display: "block", width: "100%", height: "100%" });
     element.append(canvas);
     element.setAttribute("data-pro-icon", "");
     icons.set(element, { canvas, path, last: "" });

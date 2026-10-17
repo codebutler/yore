@@ -1,12 +1,54 @@
-/** Durable, transactional storage for shared services. Store names and keys
- * are logical identifiers; only host adapters know IndexedDB or SQLite. */
-export type ServiceDatabaseName = "nostr" | "web";
-export type ServiceStoreName = "uploads" | "kv" | "kv-versions";
+/** Durable, transactional storage for shared services and programs. Store
+ * names and keys are logical identifiers; only host adapters know IndexedDB
+ * or SQLite. A program database (Beacon, Chirp, Wire, chat history) is
+ * declared here like a service's, so every host can bind it (#1829). */
+export type ServiceDatabaseName = "nostr" | "web" | "beacon" | "chirp" | "wire" | "chat";
+export type ServiceStoreName =
+  | "uploads"
+  | "kv"
+  | "kv-versions"
+  | "mine"
+  | "seen"
+  | "read"
+  | "meta"
+  | "media"
+  | "profiles"
+  | "partials"
+  | "buddies"
+  | "messages"
+  | "roomMeta"
+  | "warnings";
 
 export const STORES: Readonly<Record<ServiceDatabaseName, readonly ServiceStoreName[]>> = {
   nostr: ["uploads"],
   web: ["kv", "kv-versions"],
+  beacon: ["mine", "seen", "read", "meta"],
+  chirp: ["mine", "seen", "media", "meta", "profiles"],
+  wire: ["partials"],
+  chat: ["buddies", "messages", "roomMeta", "warnings"],
 };
+
+/** A key whose string order is the order of its parts, for prefix scans and
+ *  sorted reads: strings joined by NUL, each number a non-negative integer
+ *  zero-padded to 16 digits (`orderedKey("room:a", 1700000000000)`). */
+export function orderedKey(...parts: (string | number)[]): string {
+  return parts
+    .map((part) => {
+      if (typeof part === "string") {
+        if (part.includes("\0")) throw new TypeError("An ordered key part cannot contain NUL");
+        return part;
+      }
+      if (!Number.isSafeInteger(part) || part < 0)
+        throw new TypeError("An ordered key number must be a non-negative integer");
+      return String(part).padStart(16, "0");
+    })
+    .join("\0");
+}
+
+/** The prefix of every key `orderedKey(...parts, …)` makes. */
+export function orderedKeyPrefix(...parts: (string | number)[]): string {
+  return orderedKey(...parts) + "\0";
+}
 
 export function validateServiceStores(
   database: ServiceDatabaseName,
@@ -29,7 +71,9 @@ export interface ServiceStorageTransaction {
   put(store: ServiceStoreName, key: string, value: unknown): Promise<void>;
   delete(store: ServiceStoreName, key: string): Promise<void>;
   clear(store: ServiceStoreName): Promise<void>;
-  entries(store: ServiceStoreName): Promise<[string, unknown][]>;
+  /** Every row of `store`, in key order; with `prefix`, only the rows whose
+   *  key starts with it (chat's messages of one room). */
+  entries(store: ServiceStoreName, prefix?: string): Promise<[string, unknown][]>;
 }
 
 export interface ServiceStorageHost {

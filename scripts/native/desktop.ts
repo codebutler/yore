@@ -278,8 +278,9 @@ export function createNativeServiceStorage(
           async clear(store) {
             tx.clear(scope(store));
           },
-          async entries(store) {
-            return tx.entries(scope(store));
+          async entries(store, prefix) {
+            const rows = tx.entries(scope(store));
+            return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
           },
         });
       });

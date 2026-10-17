@@ -1,4 +1,9 @@
-import { STORES, validateServiceStores, validateServiceRow } from "./service-storage-host.ts";
+import {
+  STORES,
+  orderedKey,
+  validateServiceStores,
+  validateServiceRow,
+} from "./service-storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
@@ -6,12 +11,91 @@ import type {
   ServiceStoreName,
 } from "./service-storage-host.ts";
 
+/** How one legacy IndexedDB database (a program's own, from before #1829)
+ *  maps onto the program's declared stores. Copied once, into the new
+ *  database; the legacy database is left as it was. */
+interface LegacyDatabase {
+  readonly name: string;
+  /** Legacy store → declared store, with the row's new key and value. */
+  readonly stores: Readonly<
+    Record<
+      string,
+      {
+        readonly to: ServiceStoreName;
+        readonly key?: (key: IDBValidKey, value: unknown) => string;
+        readonly value?: (value: unknown) => unknown | Promise<unknown>;
+      }
+    >
+  >;
+}
+
+/** A Blob held in a legacy row becomes bytes: every host can store bytes. */
+async function blobField(value: unknown, field: string): Promise<unknown> {
+  const row = value as Record<string, unknown> | null;
+  const blob = row?.[field];
+  if (!(blob instanceof Blob)) return value;
+  return { ...row, [field]: new Uint8Array(await blob.arrayBuffer()) };
+}
+
+const LEGACY: Partial<Record<ServiceDatabaseName, LegacyDatabase>> = {
+  beacon: {
+    name: "yore-beacon",
+    stores: {
+      mine: { to: "mine" },
+      seen: { to: "seen" },
+      read: { to: "read" },
+      meta: { to: "meta" },
+    },
+  },
+  chirp: {
+    name: "yore-chirp",
+    stores: {
+      mine: { to: "mine" },
+      seen: { to: "seen" },
+      media: { to: "media", value: (value) => blobField(value, "blob") },
+      meta: { to: "meta" },
+      profiles: { to: "profiles" },
+    },
+  },
+  wire: {
+    name: "wire",
+    stores: { wire_partials: { to: "partials", value: (value) => blobField(value, "blob") } },
+  },
+  chat: {
+    name: "yore-chat",
+    stores: {
+      buddies: { to: "buddies" },
+      roomMeta: { to: "roomMeta" },
+      messages: {
+        to: "messages",
+        key: (_key, value) => {
+          const row = value as { scope: string; ts: number };
+          return orderedKey(row.scope, row.ts);
+        },
+      },
+      warnings: {
+        to: "warnings",
+        key: (_key, value) => {
+          const row = value as { target: string; signer: string; ts: number };
+          return orderedKey(row.target, row.signer, row.ts);
+        },
+      },
+    },
+  },
+};
+
+/** The adapter-private store that records a finished legacy copy. */
+const MIGRATION_STORE = "_migration";
+
+function idbName(name: ServiceDatabaseName): string {
+  if (name === "nostr") return "yore-nostr";
+  if (name === "web") return "yore-netweb";
+  return `yore-program-${name}`;
+}
+
 function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(
-      name === "nostr" ? "yore-nostr" : "yore-netweb",
-      name === "nostr" ? 1 : 2,
-    );
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(idbName(name), name === "web" ? 2 : 1);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (name === "nostr") {
@@ -20,14 +104,83 @@ function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
           uploads.createIndex("uploadedAt", "uploadedAt");
           uploads.createIndex("sha256", "sha256");
         }
-      } else {
+      } else if (name === "web") {
         for (const store of ["config", ...STORES.web]) {
           if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
         }
+      } else {
+        for (const store of [...STORES[name], MIGRATION_STORE])
+          if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
       }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Service database open failed"));
+  }).then(async (database) => {
+    const legacy = LEGACY[name];
+    if (legacy) await migrateLegacy(database, legacy);
+    return database;
+  });
+}
+
+/** Copies a program's legacy database into its new one, once. The copy and
+ *  the marker that ends it commit in one transaction, so a copy cut short is
+ *  repeated (every write is a put) rather than half-recorded. A browser that
+ *  never had the legacy database copies nothing and is not given one. */
+async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Promise<void> {
+  const done = await requestResult(
+    database.transaction(MIGRATION_STORE, "readonly").objectStore(MIGRATION_STORE).get("done"),
+  );
+  if (done) return;
+  const known = typeof indexedDB.databases === "function" ? await indexedDB.databases() : null;
+  const exists = known ? known.some((info) => info.name === legacy.name) : true;
+  const rows: Array<{ to: ServiceStoreName; key: string; value: unknown }> = [];
+  if (exists) {
+    const source = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(legacy.name);
+      // Opening a name that does not exist would create it: abort that.
+      request.onupgradeneeded = () => request.transaction?.abort();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("Legacy database open failed"));
+    }).catch(() => null);
+    if (source) {
+      try {
+        const names = Object.keys(legacy.stores).filter((store) =>
+          source.objectStoreNames.contains(store),
+        );
+        for (const store of names) {
+          const spec = legacy.stores[store]!;
+          const read = await new Promise<Array<[IDBValidKey, unknown]>>((resolve, reject) => {
+            const out: Array<[IDBValidKey, unknown]> = [];
+            const cursor = source.transaction(store, "readonly").objectStore(store).openCursor();
+            cursor.onsuccess = () => {
+              const at = cursor.result;
+              if (!at) return resolve(out);
+              out.push([at.primaryKey, at.value]);
+              at.continue();
+            };
+            cursor.onerror = () => reject(cursor.error);
+          });
+          for (const [key, value] of read) {
+            rows.push({
+              to: spec.to,
+              key: spec.key ? spec.key(key, value) : String(key),
+              value: spec.value ? await spec.value(value) : value,
+            });
+          }
+        }
+      } finally {
+        source.close();
+      }
+    }
+  }
+  const targets = [...new Set(rows.map((row) => row.to)), MIGRATION_STORE];
+  const write = database.transaction(targets, "readwrite");
+  for (const row of rows) write.objectStore(row.to).put(row.value, row.key);
+  write.objectStore(MIGRATION_STORE).put({ from: legacy.name, rows: rows.length }, "done");
+  await new Promise<void>((resolve, reject) => {
+    write.oncomplete = () => resolve();
+    write.onerror = () => reject(write.error);
+    write.onabort = () => reject(write.error ?? new Error("Legacy copy aborted"));
   });
 }
 
@@ -103,10 +256,11 @@ async function runTransaction<T>(
     async clear(store) {
       await requestResult(access(store).clear());
     },
-    entries(store) {
+    entries(store, prefix) {
       return new Promise((resolve, reject) => {
         const rows: [string, unknown][] = [];
-        const request = access(store).openCursor();
+        const range = prefix ? IDBKeyRange.bound(prefix, prefix + "\uffff") : undefined;
+        const request = access(store).openCursor(range);
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor) return resolve(rows);

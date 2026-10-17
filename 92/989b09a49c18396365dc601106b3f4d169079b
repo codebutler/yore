@@ -1,0 +1,29 @@
+scripts/native/app-catalog-sweep.ts
+  s_ac29daa494f9df::t_58816be378ebbd 38,80-93,111,129
+  s_ac29daa494f9df::t_6cd0964f956f6f 1-37,39-79,94-110,112-128,130-147
+scripts/native/desktop.test.ts
+  s_ac29daa494f9df::t_a89a66ab0d9515 132-138
+apps/glyphs/store.ts
+  s_ac29daa494f9df::t_ec53e59a285d61 141-145,147-150
+scripts/native/desktop.ts
+  s_ac29daa494f9df::t_501db93d31d4be 291-300,306-308
+sdk/net/chat/internal/sounds.ts
+  s_ac29daa494f9df::t_a647e27c1d50f1 1-5,8,11-17,30-34,59
+  s_ac29daa494f9df::t_66e41a6771b2d2 19-27,48,52,56,61-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "92989b09a49c18396365dc601106b3f4d169079b",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

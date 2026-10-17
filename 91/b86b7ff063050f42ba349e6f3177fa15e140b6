@@ -1,0 +1,47 @@
+sdk/wren/generated/system/packages/PackageInfo.ts
+  s_ac29daa494f9df::t_0ff1f65764e6db 20,33-35
+shell/bootstrap-packages.ts
+  s_ac29daa494f9df::t_5f1d437acc7a82 5-9
+  s_ac29daa494f9df::t_50813f15c7de2c 1-4
+sdk/system/packages/internal/status.test.ts
+  s_ac29daa494f9df::t_eb056aa808c1ce 1-33
+sdk/system/packages/internal/install.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 426-427,431
+sdk/wren/runtime/test-shelf.ts
+  s_ac29daa494f9df::t_0ff1f65764e6db 43,91
+sdk/system/packages/internal/file-store.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 20-47
+sdk/system/packages/internal/status.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 11,39,44-45,48-50,52-53
+docs/wren/SIGNATURES.md
+  s_ac29daa494f9df::t_0ff1f65764e6db 6910-6911
+shell/main.ts
+  s_ac29daa494f9df::t_5f1d437acc7a82 12
+docs/wren/declarations/system/packages.wren
+  s_ac29daa494f9df::t_0ff1f65764e6db 56-57,60-61
+  s_ac29daa494f9df::t_6e439cb01d51bb 62
+apps/settings-packages/view.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 132-138,148,150
+  s_ac29daa494f9df::t_5f1d437acc7a82 147,149
+  s_ac29daa494f9df::t_50813f15c7de2c 142-145,190
+sdk/system/packages/internal/manage.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 10,87
+sdk/system/packages.ts
+  s_ac29daa494f9df::t_e4ebc70a0144e3 75-76,78-79,93,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91b86b7ff063050f42ba349e6f3177fa15e140b6",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

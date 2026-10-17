@@ -1,0 +1,22 @@
+scripts/native/file-receive.test.mm
+  s_ac29daa494f9df::t_dce43e0325eb8c 6,137-150
+  s_ac29daa494f9df::t_fac6a2e9d1d72a 151
+docs/native-file-drag.md
+  s_ac29daa494f9df::t_da8dd6255375df 111-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1639d5d274bce328aad8631775cfffc42e7f6ad6",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

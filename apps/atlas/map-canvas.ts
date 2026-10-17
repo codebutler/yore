@@ -1,4 +1,5 @@
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
@@ -200,7 +201,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   function scheduleDraw(): void {
     if (drawScheduled) return;
     drawScheduled = true;
-    requestAnimationFrame(() => {
+    nextFrame(canvasEl, () => {
       drawScheduled = false;
       draw();
     });

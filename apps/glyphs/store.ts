@@ -138,10 +138,16 @@ export interface Pair {
 // statusbar look up by). Each fetch degrades to {} so a missing sidecar file
 // never blanks the whole browser.
 export async function loadGlyphData(): Promise<GlyphData> {
-  const json = (url: string) =>
-    fetch(url)
+  // Resolved against this module, not the page: the native desktop has no
+  // page URL, and a bare "img/icons/…" fetch failed there, leaving the
+  // browser empty with nothing said.
+  const json = (path: string) =>
+    fetch(new URL(`../../${path}`, import.meta.url))
       .then((r) => r.json())
-      .catch(() => ({}));
+      .catch((error: unknown) => {
+        console.warn(`[glyphs] could not load ${path}:`, error);
+        return {};
+      });
   const [manifest, dottoMap, nounAttribution] = await Promise.all([
     json(ICONS_ROOT + "manifest.json"),
     json(ICONS_ROOT + "dotto/emoji-map.json"),

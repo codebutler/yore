@@ -7,7 +7,7 @@
 
 import { ensurePackage, CancelError } from "./install.ts";
 import { removeFiles } from "./files-install.ts";
-import { cacheFileStore } from "./file-store.ts";
+import { requirePackageFileStore } from "./file-store.ts";
 import type { Pkg, PkgEntry, DiscRec } from "./status.ts";
 import {
   ownerOfPackage,
@@ -84,7 +84,7 @@ export async function installPackage(pkg: Pkg): Promise<{ cancelled: boolean }> 
  *  paths the row declares (#401). Assumes the running-owner guard already ran. */
 export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
   if (pkg.kind === "files" && pkg.manifest) {
-    await removeFiles(pkg as PkgEntry, (await pkg.manifest()).default, cacheFileStore());
+    await removeFiles(pkg as PkgEntry, (await pkg.manifest()).default, requirePackageFileStore());
     return;
   }
   if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first

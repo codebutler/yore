@@ -1,0 +1,76 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+// Widget.observeVisibility on Skia: the renderer's IntersectionObserver. A
+// lazy tile grid (Glyphs) loads only what comes into view, so Skia must say
+// what is in view; it used to say nothing and every tile stayed empty.
+test("observed widgets hear whether they meet the scroller's viewport, grown by the margin, as it scrolls", async () => {
+  const root = new Box().w(100).h(100).scroll();
+  const seen: string[] = [];
+  const rows = Array.from({ length: 10 }, (_, i) =>
+    new Box()
+      .w(100)
+      .h(50)
+      .flexNone()
+      .observeVisibility(
+        root,
+        20,
+        () => seen.push(`show ${i}`),
+        () => seen.push(`hide ${i}`),
+      ),
+  );
+  root.flexCol();
+  for (const row of rows) root.child(row);
+  const surface = kit.MakeSurface(100, 100)!;
+  const renderer = new SkiaWidgetRenderer();
+  root.mount(renderer, {
+    kit,
+    surface,
+    text: new SkiaText(kit, {}),
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    tree.flush();
+    await Promise.resolve();
+    // Rows 0–1 fill the viewport; row 2 starts at 100, inside the 20px margin.
+    expect(seen.filter((s) => s.startsWith("show")).sort()).toEqual(["show 0", "show 1", "show 2"]);
+    expect(seen.filter((s) => s.startsWith("hide"))).toHaveLength(7);
+    seen.length = 0;
+    tree.scrollTo(root.id, 0, 200);
+    await Promise.resolve();
+    // Now rows 4–5 fill it; 3 and 6 are within the margin; 0–2 left it.
+    expect(seen.sort()).toEqual(
+      ["hide 0", "hide 1", "hide 2", "show 3", "show 4", "show 5", "show 6"].sort(),
+    );
+    seen.length = 0;
+    tree.flush();
+    await Promise.resolve();
+    expect(seen).toEqual([]); // nothing changed, nothing reported
+  } finally {
+    renderer.dispose?.();
+    surface.delete();
+  }
+});

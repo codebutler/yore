@@ -1,3 +1,4 @@
+import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
@@ -3524,15 +3525,7 @@ export class SkiaWidgetRenderer
     return (
       path.find((id) => {
         const node = tree.scene.get(id);
-        return (
-          node.kind === "button" ||
-          node.kind === "checkbox" ||
-          node.kind === "radio" ||
-          node.kind === "slider" ||
-          node.kind in frameIntents ||
-          node.state.interactions.press ||
-          node.state.interactions.pointer
-        );
+        return isPressTarget(node.kind, node.state.interactions);
       }) ?? null
     );
   }

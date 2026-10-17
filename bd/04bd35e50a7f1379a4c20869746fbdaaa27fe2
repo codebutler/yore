@@ -1,0 +1,33 @@
+scripts/native/desktop.ts
+  s_555f6714a3b8d7::t_d144cfbbbecacc 365-367,434-444,495-497,643-644,709-711,791,815-816,821-827,829-856,1549-1551
+  s_555f6714a3b8d7::t_d5540f977908dd 519-521
+  s_555f6714a3b8d7::t_9c32c68e09a729 645-646
+scripts/native/headless-window.ts
+  s_555f6714a3b8d7::t_d144cfbbbecacc 14
+  s_555f6714a3b8d7::t_6fbd1129eed06f 32,58,64,81,193
+  s_555f6714a3b8d7::t_3e5256fad23300 1-13,15-31,33-57,59-63,65-80,82-192,194-215
+scripts/native/headless-cursor.ts
+  s_555f6714a3b8d7::t_f2f7669d426216 8-12,29-30
+  s_555f6714a3b8d7::t_5ae7244abe0e19 1-7,13-28,31-96
+  s_555f6714a3b8d7::t_d1c50cc2cbcc40 97-99
+scripts/native/record-desktop.ts
+  s_555f6714a3b8d7::t_866079ec33624a 13-14,53-55,179,183,185,304-309,344
+  s_555f6714a3b8d7::t_352854a1f4dc0d 1-12,15-52,56-178,180-182,184,186-303,310-343,345-363
+  s_555f6714a3b8d7::t_509b823f1499ea 364-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd04bd35e50a7f1379a4c20869746fbdaaa27fe2",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

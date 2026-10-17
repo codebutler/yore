@@ -314,6 +314,7 @@ export const RETAINED_CSS =
 ` +
   `
 [hidden] { display:none !important; }
+@media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }

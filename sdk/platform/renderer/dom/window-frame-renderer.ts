@@ -40,11 +40,8 @@ import {
   FRAME_INACTIVE_OPACITY,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
-import {
-  WINDOW_BODY_HOST_CLASS,
-  WINDOW_BODY_HOST_SELECTOR,
-  WINDOW_CONTROL_HOST_SELECTOR,
-} from "./host-classes.ts";
+import { cssColor } from "./css-color.ts";
+import { WINDOW_BODY_HOST_CLASS, WINDOW_CONTROL_HOST_SELECTOR } from "./host-classes.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
@@ -168,27 +165,6 @@ export const WINDOW_FRAME_CSS = `
  * maximized, collapsed) is resolved inline from the shared frame style
  * (frame-chrome-style.ts), and the window-control marks are elements kept in
  * each control; none of it is a rule here. */
-/* Bottom accent is a body ::after so it paints above full-bleed content
- * (Stickies' ruled textarea) and overflow still clips it on collapse.
- * CSD and mobile zero its width (frameHidesBodyEdge). */
-${WINDOW_BODY_HOST_SELECTOR}::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--yore-frame-edge-width);
-  background: var(--yore-frame-edge-color);
-  pointer-events: none;
-  z-index: 1;
-}
-/* The accent is frame chrome: a printed window body is content only. */
-@media print {
-  ${WINDOW_BODY_HOST_SELECTOR}::after {
-    content: none;
-  }
-}
-
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -407,15 +383,35 @@ function frameHidesBodyEdge(
   );
 }
 
+const bodyEdges = new WeakMap<HTMLElement, HTMLElement>();
+
+/** The frame's bottom rule (FRAME_EDGE): an element laid over the end of
+ *  the body's own content, so it paints above full-bleed content (Stickies'
+ *  ruled paper) and the body's overflow still clips it on collapse. CSD,
+ *  phone and maximized frames hide it (frameHidesBodyEdge). */
 function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
-  const edge = `rgb(var(--c-accent) / ${FRAME_EDGE.color.opacity})`;
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
   body.style.overflowY = WINDOW_BODY_VIEWPORT_LAYOUT.overflowY;
-  // Color/width stay on the host so FRAME_EDGE remains the source of truth;
-  // the ::after overlay (WINDOW_FRAME_CSS) is what actually paints on top.
-  body.style.setProperty("--yore-frame-edge-color", hidden ? "transparent" : edge);
-  body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
+  const root: Node = body.shadowRoot ?? body;
+  let edge = bodyEdges.get(body);
+  if (!edge) {
+    edge = document.createElement("div");
+    edge.setAttribute("aria-hidden", "true");
+    edge.dataset.yoreFrameEdge = "";
+    Object.assign(edge.style, {
+      position: "absolute",
+      left: "0",
+      right: "0",
+      bottom: "0",
+      pointerEvents: "none",
+      zIndex: "1",
+      background: cssColor(FRAME_EDGE.color),
+    });
+    bodyEdges.set(body, edge);
+  }
+  if (edge.parentNode !== root || root.lastChild !== edge) root.appendChild(edge);
+  edge.style.height = hidden ? "0px" : `${FRAME_EDGE.width}px`;
 }
 
 /** The grip marks on every realized `window-resize` part — a live frame's

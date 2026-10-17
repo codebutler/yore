@@ -24,8 +24,8 @@ test("window frame styles retain shared chrome rules", () => {
   expect(WINDOW_FRAME_CSS).not.toContain(".yore-close");
   expect(WINDOW_FRAME_CSS).not.toContain("data-yore-frame-projected");
   expect(WINDOW_FRAME_CSS).not.toContain('.yore-window[skin="paper"]:not(.active) .yore-titlebar');
-  expect(WINDOW_FRAME_CSS).toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
-  expect(WINDOW_FRAME_CSS).toContain("pointer-events: none");
+  // The bottom accent is an element in the body (paintBodyBottomEdge).
+  expect(WINDOW_FRAME_CSS).not.toContain(`${WINDOW_BODY_HOST_SELECTOR}::after`);
   expect(WINDOW_FRAME_CSS).not.toContain("M2 9 L9 2");
   // CSD and mobile hide the accent by zeroing its width (frameHidesBodyEdge).
   expect(WINDOW_FRAME_CSS).not.toContain(`.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after`);
@@ -67,8 +67,7 @@ test("window frame bind paints the body edge and resize grip inline", async () =
   expect(source).toContain("function paintBodyBottomEdge");
   expect(source).toContain("function paintResizeGrip");
   expect(source).toContain("light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})");
-  expect(source).toContain("--yore-frame-edge-color");
-  expect(source).toContain("--yore-frame-edge-width");
+  expect(source).toContain("edge.dataset.yoreFrameEdge");
   expect(source).toContain("${FRAME_EDGE.width}px");
 });
 

@@ -289,6 +289,9 @@ async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
   }
 }
 
+/** The site's root (where blog/ and apps/ sit), from this module's address. */
+const SITE_ROOT = new URL("../../../", import.meta.url);
+
 /**
  * Fetch + parse one RSS/Atom feed, dereference Atom `<content src>`, and
  * absolutize item HTML. Returns the channel title and BeaconEvent-shaped
@@ -296,10 +299,13 @@ async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
  * out-of-line body degrades to the entry's summary.
  */
 export async function fetchRssFeed(url: string): Promise<RssFeed> {
-  const res = await fetch(url, { cache: "no-cache" });
+  // A relative feed (the built-in dev blog, "blog/feed.xml") is the site's
+  // own: resolve it against the site root this module is served from, not
+  // the page. The native desktop has no page, and its fetch refused it.
+  const base = new URL(url, SITE_ROOT);
+  const res = await fetch(base, { cache: "no-cache" });
   if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
   const feed = parseRssFeed(await res.text(), url);
-  const base = new URL(url, globalThis.location?.href || "http://localhost/");
   await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
   const resolve = (rel: string) => resolveUrl(rel, base);
   for (const item of feed.items) {

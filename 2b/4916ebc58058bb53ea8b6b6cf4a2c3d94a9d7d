@@ -1,0 +1,19 @@
+blog/2026-10-17-moving-house-without-losing-the-mail.md
+  s_ac29daa494f9df::t_3ac55a6790c2cf 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b4916ebc58058bb53ea8b6b6cf4a2c3d94a9d7d",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

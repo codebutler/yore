@@ -37,14 +37,9 @@ import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_EDGE,
-  FRAME_CONTROL_PATHS,
-  FRAME_CONTROL_RULE,
   FRAME_INACTIVE_OPACITY,
-  FRAME_PAPER,
-  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
-import { cssColor } from "./css-color.ts";
 import {
   WINDOW_BODY_HOST_CLASS,
   WINDOW_BODY_HOST_SELECTOR,
@@ -54,7 +49,7 @@ import { Z_LAYERS } from "../../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 
-const frameMask = (path: string) =>
+export const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
 
 /** The attribute the DOM renderer projects from a widget's
@@ -169,77 +164,10 @@ export const WINDOW_FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-/* The unsaved close mark (FRAME_UNSAVED_CLOSE); its fill is resolved inline
- * with the frame state (frame-chrome-style.ts). */
-.yore-window[data-dirty] .yore-close::after {
-  background-color: ${cssColor(FRAME_UNSAVED_CLOSE.mark)};
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::after,
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse)::before {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-:is(.yore-close, .yore-minimize, .yore-maximize, .yore-collapse):hover::after {
-  opacity: 1;
-}
-.yore-close::after {
-  inset: 0;
-  background-color: rgb(var(--c-fg));
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.close)}") center/contain no-repeat;
-}
-.yore-minimize::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  bottom: 1px;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-}
-.yore-maximize::after {
-  inset: 1px;
-  background-color: currentColor;
-  mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-  -webkit-mask: url("${frameMask(FRAME_CONTROL_PATHS.maximize)}") center/contain no-repeat;
-}
-.yore-collapse::after {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: currentColor;
-  transform: translateY(-50%);
-}
-.yore-window.collapsed .yore-collapse::after {
-  display: none;
-}
-.yore-window.collapsed .yore-collapse::before {
-  left: ${FRAME_CONTROL_RULE.inset}px;
-  right: ${FRAME_CONTROL_RULE.inset}px;
-  top: 50%;
-  height: ${FRAME_CONTROL_RULE.thickness}px;
-  background: transparent;
-  transform: translateY(-50%);
-  box-shadow: 0 -${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor, 0 ${FRAME_CONTROL_RULE.collapsedOffset}px 0 currentColor;
-}
-.yore-window.collapsed .yore-collapse:hover::before {
-  opacity: 1;
-}
-
-/* A paper window's close mark is in the paper's accent (FRAME_PAPER). Its
- * active titlebar, and every part hidden or muted by the frame state, are
- * resolved inline with the shared chrome style (frame-chrome-style.ts). */
-.yore-window[skin="paper"] .yore-close::after {
-  background-color: ${cssColor(FRAME_PAPER.closeMark)};
-}
-/* A client-decorated guest (a Wayland CSD app) draws its own frame, corners
- * and shadow inside a buffer with transparent margins, so the host frame has
- * no fill, edge or shadow (frameRootBase, which Skia applies too); the
- * Wayland shell tags the window .wl-csd after it mounts. */
-/* A CSD host contributes no titlebar or resize grip either (Wine's primary
- * window mounts with them and hands the frame over at adoption): the shared
- * chrome style hides them inline once .wl-csd is set. */
+/* Frame state that changes how chrome looks (inactive, paper, unsaved, CSD,
+ * maximized, collapsed) is resolved inline from the shared frame style
+ * (frame-chrome-style.ts), and the window-control marks are elements kept in
+ * each control; none of it is a rule here. */
 /* Bottom accent is a body ::after so it paints above full-bleed content
  * (Stickies' ruled textarea) and overflow still clips it on collapse.
  * CSD and mobile zero its width (frameHidesBodyEdge). */
@@ -280,11 +208,6 @@ html.yore-window-dragging * {
 .yore-window.yore-dialog.fade-in.visible:not(.active),
 .yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
 
-/* Shared touch chrome uses a larger close target with an always-visible mark. */
-html.mobile .yore-dialog .yore-close::after {
-  inset: 9px;
-  opacity: 1;
-}
 `;
 
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
@@ -580,6 +503,10 @@ export class DomWindowFrameAttachment {
       clientDecorated: this.element.classList.contains("wl-csd"),
       maximized: state?.maximized ?? false,
       collapsed: state?.collapsed ?? false,
+      touchDialog:
+        (this.options.mobile === true || document.documentElement.classList.contains("mobile")) &&
+        !!this.options.dialog &&
+        this.options.dialog !== "floating",
       separator:
         this.options.mobile === true || document.documentElement.classList.contains("mobile")
           ? ((this.element.getAttribute("mobile-cluster-separator") as

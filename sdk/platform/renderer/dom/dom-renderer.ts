@@ -7,7 +7,7 @@ import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
-import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
+import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
@@ -36,6 +36,7 @@ import {
 import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
 import { ICON_ASSETS } from "../icon-assets.ts";
 import {
+  frameControlMark,
   frameChromeStyle,
   frameRootBase,
   frameRootOverride,
@@ -106,6 +107,7 @@ import {
   applyWindowFrameDetach,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
+  frameMask,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -1385,6 +1387,7 @@ function restyle(attachment: Attachment): void {
   );
   const element = attachment.windowContent ?? attachment.element;
   syncMenuCaret(attachment, caret);
+  syncControlMark(attachment, nextPaint, context.hovered === true);
   const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
   if (layout) {
     const write = () => {
@@ -1462,6 +1465,80 @@ function syncMenuCaret(attachment: Attachment, caret: "corner" | "trailing" | nu
   else element.style.top = `calc(50% - ${MENU_CARET_TRAILING.height / 2}px)`;
   host.append(element);
   menuCarets.set(attachment, { element, kind: caret });
+}
+
+const controlMarks = new WeakMap<Attachment, { element: HTMLElement; key: string }>();
+
+/** Keep a window control's hover mark (frameControlMark, which Skia draws
+ *  too) as an element in the control: a glyph masked in its colour, or one
+ *  or two rules, faded in while the control is hovered. */
+function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boolean): void {
+  const frame = enclosingFrame(attachment);
+  const env = frame?.chromeEnvironment();
+  const mark = env
+    ? frameControlMark(attachment.kind, {
+        unsaved: env.unsaved,
+        paper: env.options.paper === true,
+        collapsed: env.collapsed ?? false,
+        touchDialog: env.touchDialog ?? false,
+      })
+    : null;
+  const host = attachment.element;
+  const current = controlMarks.get(attachment);
+  if (!mark) {
+    current?.element.remove();
+    controlMarks.delete(attachment);
+    return;
+  }
+  // The shared inset is from the border box; the element sits in the padding box.
+  const border = paint.border?.width ?? 0;
+  const key = JSON.stringify([mark.shape, mark.inset - border, mark.color]);
+  let element = current?.element;
+  if (!element || current?.key !== key) {
+    element?.remove();
+    element = document.createElement("span");
+    element.setAttribute("aria-hidden", "true");
+    element.dataset.yoreControlMark = mark.shape;
+    const ink =
+      "token" in mark.color && mark.color.token === "inherit" ? "currentColor" : color(mark.color);
+    const style: Partial<CSSStyleDeclaration> = {
+      position: "absolute",
+      pointerEvents: "none",
+      transition: "opacity 0.15s ease",
+    };
+    if (mark.shape === "close" || mark.shape === "maximize") {
+      const mask = `url("${frameMask(FRAME_CONTROL_PATHS[mark.shape])}") center/contain no-repeat`;
+      Object.assign(style, {
+        inset: `${mark.inset - border}px`,
+        backgroundColor: ink,
+        mask,
+        webkitMask: mask,
+      });
+    } else {
+      const rule = FRAME_CONTROL_RULE;
+      Object.assign(style, {
+        left: `${rule.inset}px`,
+        right: `${rule.inset}px`,
+        height: `${rule.thickness}px`,
+      });
+      if (mark.shape === "rule-bottom")
+        Object.assign(style, { bottom: `${3 - border - rule.thickness}px`, background: ink });
+      else
+        Object.assign(style, {
+          top: "50%",
+          transform: "translateY(-50%)",
+          background: mark.shape === "rule-double" ? "transparent" : ink,
+          boxShadow:
+            mark.shape === "rule-double"
+              ? `0 -${rule.collapsedOffset}px 0 ${ink}, 0 ${rule.collapsedOffset}px 0 ${ink}`
+              : "",
+        });
+    }
+    Object.assign(element.style, style);
+    controlMarks.set(attachment, { element, key });
+  }
+  if (element.parentNode !== host) host.append(element);
+  element.style.opacity = hovered || mark.alwaysShown ? "1" : "0";
 }
 
 /** The window frame a widget is part of, if any. */

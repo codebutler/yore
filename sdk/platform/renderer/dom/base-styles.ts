@@ -88,19 +88,6 @@ html, body {
 #yore-screen {
   display: contents;
 }
-canvas#yore-screen.yore-screen-host {
-  display: block;
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  z-index: 0;
-  /* layoutsubtree children are hit-tested; the canvas bitmap is what paints. */
-  pointer-events: auto;
-}
 canvas.yore-win-host {
   margin: 0;
   padding: 0;
@@ -347,6 +334,23 @@ export function iconsSheet() {
 }
 export function scrollbarSheet() {
   return (scrollbar ??= buildSheet(SCROLLBAR_CSS));
+}
+
+// Reduced motion inside every isolation root, unlayered so it outranks the
+// layered base: it stops every transition and animation of a `yore-` element
+// and its descendants. (The last live rule of the retired toolkit style-rule
+// sheet; its `[hidden]` rule duplicated the renderer sheet's.)
+const ROOT_MECHANICS_CSS = `@media (prefers-reduced-motion: reduce) {
+  [class*="yore-"], [class*="yore-"] * {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
+  }
+}`;
+let rootMechanics: CSSStyleSheet | null = null;
+export function rootMechanicsSheet() {
+  return (rootMechanics ??= buildSheet(ROOT_MECHANICS_CSS));
 }
 
 // Window-body variant: the same text wrapped in `@layer ${layerName}`, so

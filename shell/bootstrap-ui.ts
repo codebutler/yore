@@ -1,7 +1,6 @@
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
 // Browser-owned realization. Application and window policy live in the common owner.
 import { bootstrapDomUi } from "../sdk/platform/renderer/dom-bootstrap.ts";
-import { installDomStyles } from "../sdk/platform/renderer/dom/dom-styles.ts";
 import { browserWindowComposition } from "../sdk/system/windows/internal/semantic-window.ts";
 import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
@@ -21,7 +20,6 @@ async function bootstrapBrowserUi() {
     );
   try {
     host = bootstrapDomUi();
-    installDomStyles();
     const owner = await createDesktopRuntime({
       environment: host.environment,
       vfs,

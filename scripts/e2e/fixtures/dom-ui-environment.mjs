@@ -1,8 +1,7 @@
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 import { Box, Button, Surface, Window } from "/sdk/gui/toolkit.ts";
 import { WindowBody } from "/sdk/gui/internal/widgets/window-body.ts";
-import { styleSheet } from "/sdk/platform/renderer/dom/style-rule.ts";
-import { resolveStyleSheetResource } from "/sdk/platform/renderer/dom/dom-styles.ts";
+import { rootMechanicsSheet } from "/sdk/platform/renderer/dom/base-styles.ts";
 import { openMenu } from "/sdk/gui/menu.ts";
 
 export async function runDomOwnedWindowBaseContract() {
@@ -22,7 +21,7 @@ export async function runDomOwnedWindowBaseContract() {
     const outer = host.querySelector(".yore-window-body");
     const firstRoot = outer?.shadowRoot;
     if (!firstRoot) throw new Error("direct WindowBody shadow root is missing");
-    const liveRules = resolveStyleSheetResource(styleSheet());
+    const liveRules = rootMechanicsSheet();
     if (
       firstRoot.adoptedStyleSheets.length !== 5 ||
       !firstRoot.adoptedStyleSheets.includes(liveRules)

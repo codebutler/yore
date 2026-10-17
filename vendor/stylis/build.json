@@ -1,5 +1,0 @@
-{
-  "packages": ["stylis"],
-  "expects": ["compile", "serialize", "stringify", "middleware", "prefixer"],
-  "tsNoCheck": true
-}

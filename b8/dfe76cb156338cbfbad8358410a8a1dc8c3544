@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_a3dc30b2d08a3a 317
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_c66145142c0dc7::t_ba9407be93b21a 27-28,70
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c66145142c0dc7::t_9bdd168be2058a 43-44,386-391,396-414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8dfe76cb156338cbfbad8358410a8a1dc8c3544",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

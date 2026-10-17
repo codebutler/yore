@@ -29,6 +29,7 @@ import {
   ICON_LAYOUT_DEFAULTS,
   resolveWidgetStyle,
   type WidgetPaintContext,
+  widgetPaintContext,
 } from "./widget-defaults.ts";
 import type {
   LayoutState,
@@ -379,34 +380,22 @@ export class SceneLayout {
                       node.state.control.progress == null,
                     )
                   : undefined;
-        // A menu button holds down while its menu is open (the DOM draws the
-        // same from aria-expanded).
-        const held =
-          node.state.semantics.pressed === true ||
-          (node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true);
         const resolved = resolveWidgetStyle(
           node.state.layout,
           node.state.paint,
-          {
-            ...interaction,
-            kind: node.kind,
-            enabled: node.state.control.enabled,
-            selected: node.state.semantics.selected || held,
-            semanticPressed: held,
-            menuOpen:
-              node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true,
-            semanticSelected: node.state.semantics.selected === true,
-            fileDropActive: node.state.interactions.fileDropActive === true,
-            multiline: node.kind === "text-area",
-            firstSibling: siblingIndex === 0,
-            lastSibling: siblingIndex === siblings.length - 1,
-            directIconChild:
-              node.state.paint.recipe === "tool-button" &&
-              node.children.some((child) => {
+          widgetPaintContext(
+            node.kind,
+            node.state,
+            {
+              siblingIndex,
+              siblingCount: siblings.length,
+              iconChild: node.children.some((child) => {
                 const candidate = scene.get(child);
                 return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
               }),
-          },
+            },
+            interaction,
+          ),
           frame,
         );
         // DOM block boxes establish an inline formatting context when their

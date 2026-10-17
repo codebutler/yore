@@ -7,7 +7,6 @@ import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
-import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
@@ -16,7 +15,7 @@ import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
 import { boldTypography, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
-import { linearGradient, SPIN_KEYFRAMES_CSS, transform } from "./paint-css.ts";
+import { SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -25,7 +24,14 @@ import { supportsTextSelection } from "../../text-selection.ts";
 // one stable native node per mounted widget identity and updates it in place;
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
-import { WINDOW_FOREGROUND } from "../widget-defaults.ts";
+import {
+  recipeDefaults,
+  resolveWidgetStyle,
+  WINDOW_FOREGROUND,
+  widgetPaintContext,
+} from "../widget-defaults.ts";
+import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
   CameraSourceAction,
@@ -35,7 +41,6 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
-  PaintRefinementState,
   RichTextAction,
   RichTextEmbedInfo,
   RichTextProfile,
@@ -68,7 +73,7 @@ import type {
 import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
-import { fileDropActiveCss, paintRecipeCss, placeholderCss, progressCss } from "./recipe-css.ts";
+import { placeholderCss, progressCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -142,7 +147,17 @@ import type {
 installDomStyles();
 
 interface Attachment {
+  /** The widget's authored state as the renderer last received it: what its
+   *  look is resolved from (`restyle`). */
+  layoutState: LayoutState;
   paintState: PaintState;
+  controlState: ControlState;
+  semanticsState: SemanticsState;
+  /** The layout and paint `restyle` last wrote inline. */
+  resolvedLayout: LayoutState;
+  resolvedPaint: PaintState;
+  /** The tree the attachment is in now (a subtree may move between trees). */
+  home: DomTree;
   insetBackground?: InsetBackground;
   titledFrameDisposer?: () => void;
   edgeStrokesDisposer?: () => void;
@@ -290,7 +305,6 @@ export const RETAINED_CSS =
 ` +
   `
 [hidden] { display:none !important; }
-${fileDropActiveCss()}
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
@@ -302,7 +316,6 @@ ${fileDropActiveCss()}
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 ${placeholderCss()}
-${paintRecipeCss()}
 ${progressCss()}
 @property --yore-progress-phase { syntax:"<length>"; inherits:true; initial-value:0px; }
 [data-yore-recipe^="progress"]:indeterminate, [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-image:linear-gradient(${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%); background-position:var(--yore-progress-phase) 0; background-size:${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px; }
@@ -311,80 +324,9 @@ ${progressCss()}
 [data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
 @keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
-[data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
-[data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
-[data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
-[data-yore-paint-hover~="borderBottom"]:hover:not(:disabled) { border-bottom:var(--yore-hover-borderBottom) !important; }
-[data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
-[data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
-[data-yore-paint-hover~="weight"]:hover:not(:disabled) { font-weight:var(--yore-hover-weight) !important; }
-[data-yore-paint-hover~="transform"]:hover:not(:disabled) { transform:var(--yore-hover-transform) !important; }
-[data-yore-paint-hover~="linearGradient"]:hover:not(:disabled) { background-image:var(--yore-hover-linearGradient) !important; }
-[data-yore-paint-hover~="cursor"]:hover:not(:disabled) { cursor:var(--yore-hover-cursor) !important; }
-*:hover > [data-yore-paint-parentHover~="background"] { background-color:var(--yore-parentHover-background) !important; }
-*:hover > [data-yore-paint-parentHover~="foreground"] { color:var(--yore-parentHover-foreground) !important; }
-*:hover > [data-yore-paint-parentHover~="border"] { border:var(--yore-parentHover-border) !important; }
-*:hover > [data-yore-paint-parentHover~="borderBottom"] { border-bottom:var(--yore-parentHover-borderBottom) !important; }
-*:hover > [data-yore-paint-parentHover~="shadow"] { box-shadow:var(--yore-parentHover-shadow) !important; }
-*:hover > [data-yore-paint-parentHover~="opacity"] { opacity:var(--yore-parentHover-opacity) !important; }
-*:hover > [data-yore-paint-parentHover~="weight"] { font-weight:var(--yore-parentHover-weight) !important; }
-*:hover > [data-yore-paint-parentHover~="transform"] { transform:var(--yore-parentHover-transform) !important; }
-*:hover > [data-yore-paint-parentHover~="linearGradient"] { background-image:var(--yore-parentHover-linearGradient) !important; }
-*:hover > [data-yore-paint-parentHover~="cursor"] { cursor:var(--yore-parentHover-cursor) !important; }
-[data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
-[data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
-[data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
-[data-yore-paint-pressed~="borderBottom"]:active:not(:disabled) { border-bottom:var(--yore-pressed-borderBottom) !important; }
-[data-yore-paint-pressed~="shadow"]:active:not(:disabled) { box-shadow:var(--yore-pressed-shadow) !important; }
-[data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
-[data-yore-paint-pressed~="weight"]:active:not(:disabled) { font-weight:var(--yore-pressed-weight) !important; }
-[data-yore-paint-pressed~="transform"]:active:not(:disabled) { transform:var(--yore-pressed-transform) !important; }
-[data-yore-paint-pressed~="linearGradient"]:active:not(:disabled) { background-image:var(--yore-pressed-linearGradient) !important; }
-[data-yore-paint-pressed~="cursor"]:active:not(:disabled) { cursor:var(--yore-pressed-cursor) !important; }
 /* The repeated :is raises selected to the same specificity as hover's
  * :hover:not(:disabled); source order then preserves the retained contract
  * that signal-selected paint wins while the pointer rests on the row. */
-[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { background-color:var(--yore-selected-background) !important; }
-[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { color:var(--yore-selected-foreground) !important; }
-[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { border:var(--yore-selected-border) !important; }
-[data-yore-paint-selected~="borderBottom"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { border-bottom:var(--yore-selected-borderBottom) !important; }
-[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
-[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { opacity:var(--yore-selected-opacity) !important; }
-[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { font-weight:var(--yore-selected-weight) !important; }
-[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { transform:var(--yore-selected-transform) !important; }
-[data-yore-paint-selected~="linearGradient"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { background-image:var(--yore-selected-linearGradient) !important; }
-[data-yore-paint-selected~="cursor"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { cursor:var(--yore-selected-cursor) !important; }
-[data-yore-paint-selected~="outline"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { outline:var(--yore-selected-outline) !important; outline-offset:var(--yore-selected-outline-offset) !important; }
-[data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
-[data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
-[data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
-[data-yore-paint-focus~="borderBottom"]:focus { border-bottom:var(--yore-focus-borderBottom) !important; }
-[data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
-[data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
-[data-yore-paint-focus~="weight"]:focus { font-weight:var(--yore-focus-weight) !important; }
-[data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
-[data-yore-paint-focus~="linearGradient"]:focus { background-image:var(--yore-focus-linearGradient) !important; }
-[data-yore-paint-focus~="cursor"]:focus { cursor:var(--yore-focus-cursor) !important; }
-[data-yore-paint-focus~="outline"]:focus { outline:var(--yore-focus-outline) !important; outline-offset:var(--yore-focus-outline-offset) !important; }
-[data-yore-paint-focusWithin~="background"]:focus-within { background-color:var(--yore-focusWithin-background) !important; }
-[data-yore-paint-focusWithin~="foreground"]:focus-within { color:var(--yore-focusWithin-foreground) !important; }
-[data-yore-paint-focusWithin~="border"]:focus-within { border:var(--yore-focusWithin-border) !important; }
-[data-yore-paint-focusWithin~="borderBottom"]:focus-within { border-bottom:var(--yore-focusWithin-borderBottom) !important; }
-[data-yore-paint-focusWithin~="shadow"]:focus-within { box-shadow:var(--yore-focusWithin-shadow) !important; }
-[data-yore-paint-focusWithin~="opacity"]:focus-within { opacity:var(--yore-focusWithin-opacity) !important; }
-[data-yore-paint-focusWithin~="weight"]:focus-within { font-weight:var(--yore-focusWithin-weight) !important; }
-[data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
-[data-yore-paint-focusWithin~="linearGradient"]:focus-within { background-image:var(--yore-focusWithin-linearGradient) !important; }
-[data-yore-paint-focusWithin~="cursor"]:focus-within { cursor:var(--yore-focusWithin-cursor) !important; }
-[data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
-[data-yore-paint-hover~="underline"]:hover { text-decoration:underline !important; }
-[data-yore-paint-hover~="underlineColor"]:hover { text-decoration-color:var(--yore-hover-underlineColor) !important; }
-*:hover > [data-yore-paint-parentHover~="underline"] { text-decoration:underline !important; }
-*:hover > [data-yore-paint-parentHover~="underlineColor"] { text-decoration-color:var(--yore-parentHover-underlineColor) !important; }
-[data-yore-paint-pressed~="underlineColor"]:active:not(:disabled) { text-decoration-color:var(--yore-pressed-underlineColor) !important; }
-[data-yore-paint-selected~="underlineColor"]:is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]):is([aria-selected="true"],[aria-pressed="true"],[aria-haspopup="menu"][aria-expanded="true"]) { text-decoration-color:var(--yore-selected-underlineColor) !important; }
-[data-yore-paint-focus~="underlineColor"]:focus { text-decoration-color:var(--yore-focus-underlineColor) !important; }
-[data-yore-paint-focusWithin~="underlineColor"]:focus-within { text-decoration-color:var(--yore-focusWithin-underlineColor) !important; }
 `;
 
 let retainedStyleSheet: CSSStyleSheet | null = null;
@@ -603,6 +545,7 @@ function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
     from.elements.delete(element);
     if (attachment.windowContent) from.elements.delete(attachment.windowContent);
     tree.attachments.set(attachment.id, attachment);
+    attachment.home = tree;
     tree.elements.set(element, attachment.id);
     if (attachment.windowContent) tree.elements.set(attachment.windowContent, attachment.id);
     // Listeners bound in `from` keep reporting there; send them on.
@@ -1250,92 +1193,192 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style.setProperty("white-space-collapse", "preserve");
     }
   }
-  if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
 }
 
-function applyPaintRefinement(
-  element: HTMLElement,
-  name: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
-  refinement: PaintRefinementState | undefined,
-): void {
-  const prefix = `--yore-${name}-`;
-  setStyle(
-    element.style,
-    `${prefix}background`,
-    refinement?.background && color(refinement.background),
-  );
-  setStyle(
-    element.style,
-    `${prefix}foreground`,
-    refinement?.foreground && color(refinement.foreground),
-  );
-  setStyle(
-    element.style,
-    `${prefix}border`,
-    refinement?.border &&
-      `${refinement.border.width}px ${refinement.border.pattern} ${color(refinement.border.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}borderBottom`,
-    refinement?.borderBottom &&
-      `${refinement.borderBottom.width}px ${refinement.borderBottom.pattern} ${color(refinement.borderBottom.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}shadow`,
-    refinement?.shadow &&
-      `${refinement.shadow.inset ? "inset " : ""}${refinement.shadow.offsetX}px ${refinement.shadow.offsetY}px ${refinement.shadow.blur}px ${refinement.shadow.spread}px ${color(refinement.shadow.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}outline`,
-    refinement?.outline &&
-      `${refinement.outline.width}px ${refinement.outline.pattern ?? "solid"} ${color(refinement.outline.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}outline-offset`,
-    refinement?.outline === undefined ? undefined : `${refinement.outline.offset}px`,
-  );
-  setStyle(element.style, `${prefix}opacity`, refinement?.opacity?.toString());
-  setStyle(
-    element.style,
-    `${prefix}weight`,
-    refinement?.weight === "medium" ? "500" : refinement?.weight?.toString(),
-  );
-  setStyle(
-    element.style,
-    `${prefix}underline`,
-    refinement?.underline === undefined ? undefined : refinement.underline ? "underline" : "none",
-  );
-  setStyle(
-    element.style,
-    `${prefix}underlineColor`,
-    refinement?.underlineColor && color(refinement.underlineColor),
-  );
-  setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
-  setStyle(element.style, `${prefix}linearGradient`, linearGradient(refinement?.linearGradient));
-  setStyle(element.style, `${prefix}cursor`, refinement?.cursor && cssCursor(refinement.cursor));
-  setAttribute(
-    element,
-    `data-yore-paint-${name}`,
-    refinement
-      ? Object.keys(refinement)
-          .filter((key) => key !== "linearGradient" || refinement.linearGradient !== undefined)
-          .join(" ") || undefined
-      : undefined,
-  );
+// Where the pointer and focus are, across every tree the renderer mounts
+// (one pointer, one focus). Fed by `trackInteractions` once a tree mounts.
+const interactions = new InteractionTracker<Attachment>();
+const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
+let interactionEvents: InteractionEvents | null = null;
+
+function ensureInteractionEvents(): void {
+  if (interactionEvents || typeof document === "undefined") return;
+  interactionEvents = trackInteractions(interactions, {
+    widget: (element) => {
+      const attachment = attachmentOfElement.get(element);
+      return attachment && !attachment.home.stopped ? attachment : undefined;
+    },
+    pressTarget: (path) =>
+      path.find((attachment) => isPressTarget(attachment.kind, attachment.interactions)) ?? null,
+    spacePresses: (attachment) =>
+      attachment.kind === "button" || attachment.kind === "checkbox" || attachment.kind === "radio",
+    changed: (changed) => {
+      for (const attachment of changed) {
+        restyle(attachment);
+        // A child's parent-hover look follows its parent's hover.
+        for (const id of attachment.children) {
+          const child = attachment.home.attachments.get(id);
+          if (child?.paintState.states?.parentHover) restyle(child);
+        }
+      }
+    },
+  });
 }
 
-function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"]): void {
-  applyPaintRefinement(element, "hover", states?.hover);
-  applyPaintRefinement(element, "parentHover", states?.parentHover);
-  applyPaintRefinement(element, "pressed", states?.pressed);
-  applyPaintRefinement(element, "selected", states?.selected);
-  applyPaintRefinement(element, "focus", states?.focus);
-  applyPaintRefinement(element, "focusWithin", states?.focusWithin);
+// Inline keys that one CSS shorthand writes together with others: when one
+// changes, the whole group is written again, shorthand first (the order
+// `layoutDeclarations`/`paintDeclarations` emit in), so a shorthand never
+// clears a longhand still in force.
+const LAYOUT_GROUPS: readonly (readonly string[])[] = [
+  ["mode", "inline", "position"],
+  [
+    "padding",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "paddingTopSafeArea",
+    "paddingBottomSafeArea",
+  ],
+  ["margin", "marginLeft", "marginRight"],
+];
+const PAINT_GROUPS: readonly (readonly string[])[] = [
+  [
+    "background",
+    "ruledLines",
+    "gridLines",
+    "linearGradient",
+    "repeatingLinearGradient",
+    "radialGradient",
+    "texture",
+    "maskImage",
+  ],
+  ["border", "borderTop", "borderRight", "borderBottom", "borderLeft"],
+  ["shadow", "shadows"],
+  ["brightness", "saturation"],
+];
+
+/** What differs between two resolved states, as two writes: the keys that
+ *  are gone (removed first, so a removed shorthand cannot clear a value the
+ *  second write sets) and the keys that are new or changed, with their
+ *  shorthand groups. */
+function styleChanges<T extends object>(
+  before: T,
+  after: T,
+  groups: readonly (readonly string[])[],
+): { removed: Partial<T>; set: Partial<T> } | null {
+  const was = before as Record<string, unknown>;
+  const now = after as Record<string, unknown>;
+  const removed: Record<string, undefined> = {};
+  const set: Record<string, unknown> = {};
+  let changed = false;
+  for (const key of Object.keys(was))
+    if (!(key in now)) {
+      removed[key] = undefined;
+      changed = true;
+    }
+  for (const key of Object.keys(now))
+    if (!(key in was) || JSON.stringify(was[key]) !== JSON.stringify(now[key])) {
+      set[key] = now[key];
+      changed = true;
+    }
+  if (!changed) return null;
+  for (const group of groups) {
+    if (!group.some((key) => key in set || key in removed)) continue;
+    for (const key of group) if (key in now) set[key] = now[key];
+  }
+  return { removed: removed as Partial<T>, set: set as Partial<T> };
+}
+
+function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+}
+
+function hasDecoration(typography: PaintState["typography"]): boolean {
+  return typography !== undefined && ("underline" in typography || "strike" in typography);
+}
+
+const WINDOW_FRAME_BASE = { layout: { position: "absolute" } } as const;
+
+/** Write a widget's look inline: its authored state over its recipe's typed
+ *  defaults, in the states it is in now — hover, press, focus, selection,
+ *  enablement, its place among its siblings — resolved by
+ *  `resolveWidgetStyle`, exactly as the Skia renderer resolves it. */
+function restyle(attachment: Attachment): void {
+  const tree = attachment.home;
+  if (tree.stopped || tree.attachments.get(attachment.id) !== attachment) return;
+  const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
+  const siblings = parent?.children ?? [attachment.id];
+  const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
+  const context = widgetPaintContext(
+    attachment.kind,
+    {
+      paint: attachment.paintState,
+      control: attachment.controlState,
+      semantics: attachment.semanticsState,
+      interactions: attachment.interactions as InteractionState,
+    },
+    {
+      siblingIndex,
+      siblingCount: Math.max(1, siblings.length),
+      iconChild: attachment.children.some((id) => {
+        const child = tree.attachments.get(id);
+        return child?.kind === "icon" && child.iconClass !== null;
+      }),
+    },
+    {
+      ...interactions.observe(attachment),
+      parentHovered: parent ? interactions.observe(parent).hovered : false,
+    },
+  );
+  const resolved = resolveWidgetStyle(
+    attachment.layoutState,
+    attachment.paintState,
+    context,
+    attachment.windowFrame ? WINDOW_FRAME_BASE : undefined,
+  );
+  const { states: _states, ...paint } = resolved.paint;
+  const nextPaint = defined({
+    ...paint,
+    ...(paint.typography && Object.keys(paint.typography).length
+      ? { typography: defined(paint.typography) }
+      : { typography: undefined }),
+  }) as PaintState;
+  const nextLayout = defined(resolved.layout);
+  const element = attachment.windowContent ?? attachment.element;
+  const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
+  if (layout) {
+    const write = () => {
+      applyLayout(element, layout.removed);
+      applyLayout(element, layout.set);
+    };
+    if (attachment.windowFrame)
+      attachment.windowFrame.applyAuthoredLayout(write, "height" in attachment.layoutState);
+    else write();
+    attachment.resolvedLayout = nextLayout;
+  }
+  const paintChanges = styleChanges(attachment.resolvedPaint, nextPaint, PAINT_GROUPS);
+  if (paintChanges) {
+    applyPaint(element, paintChanges.removed);
+    applyPaint(element, paintChanges.set);
+    // A decoration the typography no longer names is the element's own again.
+    if (hasDecoration(attachment.resolvedPaint.typography) && !hasDecoration(nextPaint.typography))
+      element.style.removeProperty("text-decoration");
+    attachment.resolvedPaint = nextPaint;
+  }
+}
+
+/** Restyle the children whose look depends on their place among their
+ *  siblings, and the parent whose look depends on an icon child. */
+function restyleRelations(tree: DomTree, parent: Attachment): void {
+  for (const id of parent.children) {
+    const child = tree.attachments.get(id);
+    const defaults = child && recipeDefaults(child.paintState.recipe);
+    if (defaults && (defaults.firstSibling || defaults.lastSibling || defaults.nonFirstSibling))
+      restyle(child!);
+  }
+  if (recipeDefaults(parent.paintState.recipe)?.disabledDirectIcon) restyle(parent);
 }
 
 function setLeadingText(element: HTMLElement, text: string): void {
@@ -1715,12 +1758,6 @@ function applyInteractions(
     if (value === undefined) delete attachment.interactions[key];
     else Object.assign(attachment.interactions, { [key]: value });
   }
-  if ("fileDropActive" in changes)
-    setAttribute(
-      attachment.element,
-      "data-yore-file-drop-active",
-      changes.fileDropActive ? "" : undefined,
-    );
   if ("resize" in changes) {
     if (changes.resize) {
       tree.resizeObserver.observe(attachment.element);
@@ -1859,22 +1896,14 @@ function projectTitledFrame(
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
+  attachment.layoutState = snapshot.state.layout;
   attachment.paintState = snapshot.state.paint;
+  attachment.controlState = snapshot.state.control;
+  attachment.semanticsState = snapshot.state.semantics;
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
-  const layout = attachment.windowFrame
-    ? { position: "absolute" as const, ...snapshot.state.layout }
-    : snapshot.state.layout;
-  const applySnapshotLayout = () =>
-    applyLayout(attachment.windowContent ?? attachment.element, layout);
-  if (attachment.windowFrame)
-    attachment.windowFrame.applyAuthoredLayout(
-      applySnapshotLayout,
-      "height" in snapshot.state.layout,
-    );
-  else applySnapshotLayout();
-  applyPaint(attachment.windowContent ?? attachment.element, snapshot.state.paint);
+  restyle(attachment);
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
@@ -1889,6 +1918,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
     applySemantics(semanticsControl(attachment), ordinary, attachment.element);
   } else applySemantics(semanticsControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
+  if (snapshot.state.interactions.fileDropActive) restyle(attachment);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
   projectTitledFrame(tree, attachment, snapshot.state.paint);
@@ -1997,7 +2027,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     kind: snapshot.kind,
     checkIsolationApplied: false,
     element,
+    layoutState: snapshot.state.layout,
     paintState: snapshot.state.paint,
+    controlState: snapshot.state.control,
+    semanticsState: snapshot.state.semantics,
+    resolvedLayout: {},
+    resolvedPaint: {},
+    home: tree,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
@@ -2033,6 +2069,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
+  attachmentOfElement.set(attachment.element, attachment);
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }
@@ -2047,6 +2084,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       contentRoot.append(style, windowContent);
       attachment.windowContent = windowContent;
       tree.elements.set(windowContent, snapshot.id);
+      attachmentOfElement.set(windowContent, attachment);
       applyWindowBodyStyles(attachment);
     }
     tree.surfaceRoots.add(contentRoot);
@@ -2499,6 +2537,7 @@ function refreshSiblingPositions(tree: DomTree, parent: Attachment): void {
     if (child)
       projectSiblingPosition(child.element, index === 0, index === parent.children.length - 1);
   });
+  restyleRelations(tree, parent);
 }
 
 function reconcileChildren(
@@ -2556,6 +2595,7 @@ function reconcileChildren(
     child.parent = parent.id;
   }
   parent.children = nextIds;
+  restyleRelations(tree, parent);
 }
 
 function forget(tree: DomTree, id: WidgetId, preserve = false): void {
@@ -2570,6 +2610,9 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.titleLabelEditCancel?.(false);
   attachment.titleLabelEditCancel = null;
   attachment.windowFrame?.dispose();
+  interactions.forget(attachment);
+  attachmentOfElement.delete(attachment.element);
+  if (attachment.windowContent) attachmentOfElement.delete(attachment.windowContent);
   for (const [pointerId, record] of tree.genericPointerCaptures) {
     if (record.attachment !== attachment) continue;
     tree.genericPointerCaptures.delete(pointerId);
@@ -4124,6 +4167,7 @@ export class DomWidgetRenderer
     const nativeTarget = target instanceof ModalHost ? modalHostElement(target) : target;
     // A shadow-root target inherits through its host.
     if (nativeTarget instanceof HTMLElement) applyRootDefaults(nativeTarget);
+    ensureInteractionEvents();
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
     nativeTarget.append(styleElement);
@@ -4551,10 +4595,12 @@ export class DomWidgetRenderer
         return capabilityFocusRequestResult(focusedWithin(current) !== null);
       }
       const control = nativeControl(current);
+      interactionEvents?.expectFocus(request.focusVisible);
       control.focus({
         preventScroll: request.preventScroll,
         focusVisible: request.focusVisible,
       });
+      interactionEvents?.expectFocus(undefined);
       const root = control.getRootNode();
       const active =
         root instanceof ShadowRoot ? root.activeElement : control.ownerDocument.activeElement;
@@ -4676,20 +4722,12 @@ export class DomWidgetRenderer
       const current = attachment(tree, patch.id);
       switch (patch.type) {
         case "layout":
-          {
-            const layout = current.windowFrame
-              ? { position: "absolute" as const, ...patch.changes }
-              : patch.changes;
-            const applyPatchLayout = () =>
-              applyLayout(current.windowContent ?? current.element, layout);
-            if (current.windowFrame)
-              current.windowFrame.applyAuthoredLayout(applyPatchLayout, "height" in patch.changes);
-            else applyPatchLayout();
-          }
+          current.layoutState = { ...current.layoutState, ...patch.changes };
+          restyle(current);
           break;
         case "paint":
           current.paintState = { ...current.paintState, ...patch.changes };
-          applyPaint(current.windowContent ?? current.element, patch.changes);
+          restyle(current);
           projectTitledFrame(tree, current, patch.changes);
           projectEdgeStrokes(current, patch.changes);
           break;
@@ -4702,6 +4740,8 @@ export class DomWidgetRenderer
           }
           break;
         case "control":
+          current.controlState = { ...current.controlState, ...patch.changes };
+          if ("enabled" in patch.changes) restyle(current);
           if (current.kind === "checkbox" || current.kind === "radio") {
             const { checked: _checked, group: _group, ...ordinary } = patch.changes;
             applyControl(current, ordinary);
@@ -4716,6 +4756,8 @@ export class DomWidgetRenderer
           } else applyControl(current, patch.changes);
           break;
         case "semantics":
+          current.semanticsState = { ...current.semanticsState, ...patch.changes };
+          restyle(current);
           if (
             (current.kind === "checkbox" || current.kind === "radio") &&
             "checked" in patch.changes
@@ -4739,6 +4781,7 @@ export class DomWidgetRenderer
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);
+          if ("fileDropActive" in patch.changes || "press" in patch.changes) restyle(current);
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);

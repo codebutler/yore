@@ -10,7 +10,8 @@ summary: >
   and nobody could say how. Measuring pixels found two separate causes: an
   inherited text colour that dropped the document's 90% alpha, and icon
   artwork snapped to CSS pixels when it should have been snapped to device
-  pixels. Part two removes the hand-written CSS that hid the first one.
+  pixels. Part two removes the hand-written CSS that hid the first one, and
+  part three removes the hover, pressed and focus selectors too.
 ---
 
 The bug report was a feeling: compared side by side, something about icons and
@@ -230,6 +231,118 @@ which loads before any module exists. The code editor's inline colours
 Skia's Page has no empty-document placeholder. Both are listed as follow-ups
 rather than folded into this change.
 
+## Part three: hover was never a stylesheet's job
+
+Part two still left the DOM with one kind of look that came from selectors
+rather than values: interaction states. A button's hover wash was a
+generated `:hover` rule, a pressed face was `:active`, a focus ring was
+`:focus-visible`, and an authored `.hover(...)` refinement went through 71
+hand-written projection rules (`[data-yore-paint-hover~="background"]:hover`
+and so on) that read custom properties the renderer set. Skia had none of
+that. It hit-tests its own scene, knows which widget is under the pointer,
+and passes `hovered`, `pressed` and `focused` into the same
+`resolveWidgetStyle` that resolves everything else.
+
+So the question was why the DOM couldn't do the same. It can. The browser
+already tells the page where the pointer and focus are; it only needed
+someone to listen.
+
+### Asking the browser, and finding it won't say
+
+The first idea was the cheapest: keep the events, and ask
+`element.matches(":hover")` whenever something changed. Measured under the
+driven browser, that returns `false` inside pointer handlers even while the
+`:hover` rule is visibly painting. The selector state and the script-visible
+answer do not agree at the moment you would want to read it. So the DOM
+keeps its own record.
+
+That record is `InteractionTracker`, a pure class with no browser in it:
+
+- `hover(path)` takes the widgets under the pointer, innermost first;
+- `press(target)` and `release()` hold one press target;
+- `focus(path, { self, textField, visible })` records focus, and whether
+  the ring shows;
+- each call returns the widgets whose observation changed, so only those
+  are restyled.
+
+`dom/interaction-events.ts` feeds it from capture listeners on the document
+(`pointerover`/`pointerout`, `pointerdown`/`pointerup`, `keydown`/`keyup`,
+`focusin`/`focusout`), mapping `composedPath()` to widgets, shadow roots
+included.
+
+### One rule for "what did I press"
+
+CSS's `:active` covers the pressed element and all of its ancestors. Skia
+presses one widget: the nearest button, check box, radio, slider, caption
+button, or widget with a press handler. Copying CSS into the tracker would
+have kept the DOM and Skia different by design. Instead the rule moved into
+a shared `isPressTarget(kind, interactions)`, which Skia's own hit test now
+calls too, and the tracker presses only that one widget. For the cases that
+matter (a tool button with an icon inside it, a row with a handler) both
+models pick the same widget, so nothing visible moved.
+
+Focus needed one detail from CSS kept on purpose. A compound check box is a
+`<label>` widget around a native `<input>`; when the input has focus, the
+widget has focus *within* it, not focus itself. The tracker gets `self`
+from where the event's target sits relative to the widget's element: the
+element itself, or inside its shadow root (a shadow host matches `:focus`),
+but not a plain child.
+
+### Writing the result inline
+
+`restyle(attachment)` builds the paint context with the shared
+`widgetPaintContext` (the same builder Skia's layout now uses), resolves,
+and diffs the result against what it last wrote. Two traps came out of
+reading `style-declarations.ts` before trusting a diff:
+
+- **Shorthands clear longhands.** Writing `padding` again resets
+  `padding-top`, and removing `background` wipes `background-color`. So a
+  change to one key of a group (padding, margin, borders, the background
+  family) rewrites the whole group, shorthand first, and removals go in
+  their own pass before the writes.
+- **A hover underline outlives the hover.** The text-decoration declaration
+  is only written when the typography names `underline` or `strike`, so an
+  unhover that drops the key would leave the line. The restyle clears it
+  explicitly.
+
+Then the recipe stylesheet, the file-drop rule and all 71 projection rules
+were deleted.
+
+The cost is small: dispatching 4,000 `pointerover` events across 400
+different elements of a Filer window took 0.018 ms each, tracker, path
+mapping and restyle together.
+
+### Proving nothing moved
+
+The gate was not "the hover looks right". It was the same scripted session
+against a frozen copy of the part-two branch and of this one, the same CDP
+pointer positions, and a byte comparison: Filer at rest, hovering a view
+button, holding it pressed, and after three Tabs. Every pair was identical
+except the clock in the taskbar.
+
+Then the whole desktop: every window of every app, in the DOM before and
+after, and in Skia after (98 scenes at 2×). Most differences were animated
+games, screensavers and live data (a random host name, a signal count, a
+list order that changes per run). Two were real, and both went the same way:
+
+- **Selected sidebar rows are bold now.** `Sidebar` has always asked for a
+  bold selected row. The old projection rule set `font-weight: bold`, but in a
+  face with no bold cut that draws nothing unless the faux-bold marker is
+  there too, and only the inline path sets it. Skia drew the bold all along.
+- **Sticky note titlebars show their paper colour between the stripes.** A
+  frame rule outranked the `paper-window` recipe's background in the cascade.
+  Inline, the recipe wins, as it does in Skia, and the two are now identical
+  to the pixel.
+
+![A selected sidebar row: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/selected-row.png)
+
+![A sticky's titlebar: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/sticky-paper.png)
+
+Across the 79 app windows, every change that was not animation or data
+moved the DOM toward Skia. The DOM's faux bold still looks heavier than
+Skia's at 2× (660 dark pixels against 560 on "All Items"). That gap predates
+this change and is the same one as the handwriting weight, already filed.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G
@@ -247,6 +360,10 @@ rather than folded into this change.
 - **A default nobody writes down is a default only one renderer has.** Every
   Skia mismatch in part two was a value the DOM got from a selector rule
   rather than from a typed default.
+- **When a policy exists in two renderers, move it before porting it.**
+  The DOM's press model came from CSS and Skia's from its own hit test.
+  Sharing `isPressTarget` first meant the DOM implemented one rule instead
+  of a third.
 - **Capture before deleting anything, from frozen worktrees.** The three
   regressions passed every static gate; only a before/after picture found
   them.

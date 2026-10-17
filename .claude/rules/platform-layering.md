@@ -215,8 +215,8 @@ today. Epic #1491 tracks the fixes.
    and never painted them, so the author view opened with invisible objects
    (A2). Admission refused them (#1493); #1513 then deleted both kinds and
    composed Slide from widgets Skia already paints. A paint recipe is
-   `realized` (typed defaults both renderers resolve, DOM CSS generated
-   from them by `recipe-css.ts`) or `structural` in
+   `realized` (typed defaults both renderers resolve with
+   `resolveWidgetStyle`; the DOM writes the result inline) or `structural` in
    `SKIA_RECIPE_DISPOSITION`; there is no third value, and a recipe any DOM
    stylesheet styles must be `realized` (`skia-degradation.test.ts`). A new
    recipe whose look the generator cannot lower fails at load, not on

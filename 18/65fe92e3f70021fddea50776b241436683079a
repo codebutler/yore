@@ -1,0 +1,19 @@
+blog/2026-10-17-ninety-one-windows.md
+  s_ac29daa494f9df::t_48c6d619767f9c 1-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1865fe92e3f70021fddea50776b241436683079a",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -23,6 +23,22 @@ function hexToBytes(hex: string) {
   return out;
 }
 
+/** `#rrggbb` for an HSL colour. SVG 1.1 colours only: Skia's SVG parser (the
+ *  native desktop's) reads no CSS Color 4 `hsl(h s% l%)`, and drew black. */
+export function hslHex(hue: number, sat: number, light: number): string {
+  const s = sat / 100;
+  const l = light / 100;
+  const a = s * Math.min(l, 1 - l);
+  const channel = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
 export async function identiconSvg(pubkeyHex: string, size = 32) {
   const cacheKey = pubkeyHex + ":" + size;
   if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
@@ -36,8 +52,8 @@ export async function identiconSvg(pubkeyHex: string, size = 32) {
   const hue = ((hash[3] * 360) / 256) | 0;
   const sat = 55 + (hash[4] % 25); // 55-80%
   const light = 38 + (hash[5] % 18); // 38-56%
-  const fill = `hsl(${hue} ${sat}% ${light}%)`;
-  const bg = `hsl(${hue} 30% 94%)`;
+  const fill = hslHex(hue, sat, light);
+  const bg = hslHex(hue, 30, 94);
 
   const cell = size / 5;
   let rects = `<rect width="${size}" height="${size}" fill="${bg}"/>`;

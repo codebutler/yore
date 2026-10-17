@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/interaction-events.ts
+  s_c66145142c0dc7::t_377ba965927e79 74-78,82-92,97-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e98034c02374aaf84dc37c3c2c5f50d04a2f8027",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

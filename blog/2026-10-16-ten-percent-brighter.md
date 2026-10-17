@@ -475,6 +475,29 @@ Animation keeps running, and keeps the page's clock ticking for nothing.
 That is a cost no screenshot would show, so the DOM stayed on generated
 keyframes.
 
+## Part nine: a link's hover is a format
+
+A styled-text link can carry a hover look: `run("x").link(url).hover(run().underline())`.
+Skia draws it by laying the hover format over each of the link's runs,
+`{ ...format, ...hover }`, while the pointer is over it. The DOM did
+something else: nine `:hover` rules over custom properties, one per kind
+of change. The two disagreed at the edges. A struck link that underlines
+on hover lost its strike in the DOM, because the rule set the whole
+decoration. A link that turns bold on hover got the browser's synthesized
+bold instead of the doubled-pixel bold every other bold run gets.
+
+The DOM now does Skia's merge. Pointer enter and leave on the anchor
+redraw the link's runs, and the anchor's base look is inline. The first
+version hovered the wrong link. Each run was added to the current
+anchor's list before `place()` had started the anchor that run belonged
+to, so hovering the first link restyled the second.
+
+Testing it in Skia turned up a bug of its own. Moving the pointer
+straight from one link onto another in the same paragraph left the first
+one lit. Neither the hover path nor the cursor had changed, and those
+were the only things that asked for a draw. Skia now asks for one
+whenever the hovered link changes, and a test drives exactly that move.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

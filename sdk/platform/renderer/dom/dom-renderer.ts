@@ -15,8 +15,8 @@ import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import { boldTypography, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
-import { SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
+import { layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
+import { LOOP_KEYFRAMES_CSS, SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -308,24 +308,14 @@ function absoluteDownloadUrl(url: string): string {
 
 export const RETAINED_CSS =
   STYLED_TEXT_CSS +
-  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
-  // bold cut is the glyph doubled one pixel to the right. The face travels
-  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
-  // font role is; an explicit text shadow (inline) still wins.
-  `
-[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
-` +
   `
 [hidden] { display:none !important; }
 @media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }
-@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
-@keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
 [data-yore-animation="attention"] { will-change:opacity,transform; }
-@keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
-@keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${LOOP_KEYFRAMES_CSS}
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 ${placeholderCss()}
@@ -1195,7 +1185,6 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
   if ("scrollbars" in changes) setAttribute(element, "data-yore-scrollbars", changes.scrollbars);
   if ("typography" in changes) {
-    element.toggleAttribute("data-yore-bold", boldTypography(changes.typography));
     if (alignedButtons.has(element)) {
       style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
       // The white-space shorthand just reset its collapse half.

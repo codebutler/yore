@@ -10,6 +10,7 @@
 import type { StyledTextState, TextRangeFormat } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
+import { FAUX_BOLD_SHADOW, FAUX_BOLD_SYNTHESIS } from "./style-declarations.ts";
 import { paintIconMask } from "./icon-mask.ts";
 
 /** Static rules for run links, installed with the renderer's document sheet. */
@@ -57,8 +58,11 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
 
 function styled(element: HTMLElement, format: TextRangeFormat): HTMLElement {
   for (const [property, value] of rangeCss(format)) element.style.setProperty(property, value);
-  // Bold in a face with no bold cut is faux bold (the retained sheet).
-  if (format.weight === "bold") element.setAttribute("data-yore-bold", "");
+  // Bold in a face with no bold cut is faux bold, as in a widget's text.
+  if (format.weight === "bold") {
+    element.style.setProperty("text-shadow", FAUX_BOLD_SHADOW);
+    element.style.setProperty("font-synthesis-weight", FAUX_BOLD_SYNTHESIS);
+  }
   return element;
 }
 

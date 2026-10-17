@@ -11,6 +11,17 @@ export class CommandSurface implements DrawingSurface {
   readonly #resourceNamespace = crypto.randomUUID();
   readonly #resourceKeys = new WeakMap<object, string>();
   #nextResource = 0;
+  /** The last frame presented, so a read can draw it again. */
+  #last: DrawingPicture | null = null;
+
+  get lastPicture(): DrawingPicture | null {
+    return this.#last;
+  }
+
+  /** The size the surface draws at now. */
+  get sizeValue(): DrawingSurfaceSize {
+    return this.size;
+  }
 
   #resourceKey(value: object): string {
     let key = this.#resourceKeys.get(value);
@@ -48,6 +59,15 @@ export class CommandSurface implements DrawingSurface {
           op: "drawImage",
           args: [bytes, x, y, width, height, paint, key ?? this.#resourceKey(bytes)],
         }),
+      // Copied now: the caller may refill its buffer before the frame is sent.
+      drawPixels: (pixels, ...rest) =>
+        record({
+          op: "drawPixels",
+          args: [
+            { width: pixels.width, height: pixels.height, data: pixels.data.slice() },
+            ...rest,
+          ],
+        }),
       drawText: (...args) => record({ op: "drawText", args }),
       save: (...args) => record({ op: "save", args }),
       saveLayer: (...args) => record({ op: "saveLayer", args }),
@@ -78,12 +98,13 @@ export class CommandSurface implements DrawingSurface {
     const picture = this.#commands;
     this.#commands = null;
     this.#presented = this.#frame;
-    this.present({
+    this.#last = {
       frame: this.#frame,
       size: this.size,
       appearance: this.appearanceValue,
       picture,
-    });
+    };
+    this.present(this.#last);
     return true;
   }
   resize(size: DrawingSurfaceSize): void {
@@ -94,6 +115,7 @@ export class CommandSurface implements DrawingSurface {
   }
   dispose(): void {
     this.#commands = null;
+    this.#last = null;
     this.metrics.dispose();
   }
 }

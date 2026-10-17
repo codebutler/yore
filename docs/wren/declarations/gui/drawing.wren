@@ -3,6 +3,12 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record Pixels {
+  width as Num
+  height as Num
+  data as Bytes
+}
+
 // Colours blended along a line, around a centre or across a circle, or mixed
 // in a halftone: a paint's shader (`paint.shader(…)`).
 class Gradient {
@@ -417,6 +423,24 @@ class Painter {
 
   // Draws a picture stretched to fill bounds.
   drawImageRect(bitmap as Bitmap, bounds as Bounds, paint as Paint)
+
+  // Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a
+  // program computed) with their top-left at x, y, one pixel per unit; they
+  // are copied, so the buffer may be refilled at once.
+  drawPixels(pixels as Pixels, x as Num, y as Num)
+
+  // Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a
+  // program computed) with their top-left at x, y, one pixel per unit; they
+  // are copied, so the buffer may be refilled at once.
+  drawPixels(pixels as Pixels, x as Num, y as Num, paint as Paint)
+
+  // Draws straight RGBA pixels stretched to fill bounds; with antialias off
+  // they stay square.
+  drawPixelsRect(pixels as Pixels, bounds as Bounds)
+
+  // Draws straight RGBA pixels stretched to fill bounds; with antialias off
+  // they stay square.
+  drawPixelsRect(pixels as Pixels, bounds as Bounds, paint as Paint)
 
   // Draws text with its baseline starting at x, y, in font (the desktop's UI
   // font unless given).

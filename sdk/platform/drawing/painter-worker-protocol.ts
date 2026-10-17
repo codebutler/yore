@@ -3,6 +3,7 @@
 // browser types, so the worker's side and sdk/gui compile without the DOM.
 
 import type { DrawingPicture } from "./thread.ts";
+import type { PixelsSpec } from "./surfaces.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { DrawingFrame, SurfaceRequest } from "./thread.ts";
 
@@ -20,5 +21,12 @@ export type PainterWorkerResponse =
   /** The worker ran the frame the canvas asked for (drawn or not). */
   | { readonly type: "idle"; readonly surface: number }
   | { readonly type: "message"; readonly data: JsonValue }
+  /** The answer to a surface `read`: null when the surface is not held. */
+  | {
+      readonly type: "pixels";
+      readonly surface: number;
+      readonly request: number;
+      readonly pixels: PixelsSpec | null;
+    }
   | { readonly type: "error"; readonly message: string }
   | { readonly type: "trace"; readonly text: string };

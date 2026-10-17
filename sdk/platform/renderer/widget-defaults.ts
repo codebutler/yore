@@ -953,8 +953,9 @@ export function widgetPaintContext(
   kind: WidgetKind,
   state: Pick<WidgetState, "paint" | "control" | "semantics" | "interactions">,
   relations: {
-    readonly siblingIndex: number;
-    readonly siblingCount: number;
+    /** It is its parent's first / last child (a lone child is both). */
+    readonly firstSibling: boolean;
+    readonly lastSibling: boolean;
     /** An icon with a glyph is one of its direct children. */
     readonly iconChild: boolean;
   },
@@ -973,8 +974,8 @@ export function widgetPaintContext(
     semanticSelected: state.semantics.selected === true,
     fileDropActive: state.interactions.fileDropActive === true,
     multiline: kind === "text-area",
-    firstSibling: relations.siblingIndex === 0,
-    lastSibling: relations.siblingIndex === relations.siblingCount - 1,
+    firstSibling: relations.firstSibling,
+    lastSibling: relations.lastSibling,
     directIconChild: state.paint.recipe === "tool-button" && relations.iconChild,
   };
 }

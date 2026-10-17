@@ -499,7 +499,7 @@ export class SkiaParagraphText {
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
       ...(decoration ? { decoration, decorationColor: color, decorationThickness: 1 } : {}),
     };
-    const builder = this.kit.ParagraphBuilder.MakeFromFontProvider(
+    const builder = this.kit.ParagraphBuilder.MakeFromFontCollection(
       new this.kit.ParagraphStyle({
         disableHinting: true,
         applyRoundingHack: false,
@@ -525,7 +525,7 @@ export class SkiaParagraphText {
         textStyle: baseTextStyle,
         strutStyle,
       }),
-      this.fonts.provider,
+      this.fonts.collection,
     );
     return {
       builder,

@@ -1,6 +1,6 @@
 // Canvas widget (#950). A program paints it (onPaint/Painter, in a worker);
 // its other surface modes — pixel blits, persistent Painter artwork,
-// the camera surface, a worker transfer, a window mirror — are private here
+// a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
 import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
@@ -19,7 +19,6 @@ import {
 import type {
   CanvasPixels,
   CanvasWorkerTransfer,
-  CanvasCameraSurface,
 } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
@@ -45,7 +44,7 @@ export interface CanvasBlitTarget {
   ): void;
 }
 
-type CanvasMode = "unset" | "blit" | "drawing" | "worker" | "mirror" | "camera";
+type CanvasMode = "unset" | "blit" | "drawing" | "worker" | "mirror";
 
 /** The renderer profile a mode is realized as: claimed lazily, once. */
 const PROFILE_OF: Record<CanvasMode, CanvasSurfaceProfile> = {
@@ -54,13 +53,12 @@ const PROFILE_OF: Record<CanvasMode, CanvasSurfaceProfile> = {
   drawing: "drawing",
   worker: "worker",
   mirror: "mirror",
-  camera: "camera",
 };
 
 let paintingOf: (canvas: Canvas) => CanvasPainting;
 
 /** A canvas's surface modes besides painting: pixel blits, the pixel
- *  editor, the camera surface, a worker or painter-worker transfer, and a
+ *  editor, a worker or painter-worker transfer, and a
  *  window mirror. Internal: programs
  *  reach them through sdk/gui/canvas-surface.ts (TypeScript only — in Wren
  *  every canvas is a Painter canvas). */
@@ -86,7 +84,6 @@ export interface CanvasModes {
   drawingAction(action: CanvasSurfaceAction): RenderResult;
   size(): { width: number; height: number };
   whenReady(): Promise<void>;
-  cameraSurface(): CanvasCameraSurface;
   mirrorWindow(
     frameId: WidgetId,
     maxWidth: number,
@@ -153,7 +150,6 @@ export class Canvas extends Widget {
   #mode: CanvasMode = "unset";
   #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
-  #camera: CanvasCameraSurface | null = null;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
   #painting: CanvasPainting | null = null;
 
@@ -181,7 +177,6 @@ export class Canvas extends Widget {
       drawingAction: (action) => canvas.#write(action),
       size: () => ({ width: canvas.#width, height: canvas.#height }),
       whenReady: () => canvas.whenReady(),
-      cameraSurface: () => canvas.#cameraSurface(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
       stopMirror: () => canvas.#stopMirror(),
@@ -435,54 +430,6 @@ export class Canvas extends Widget {
   ): void {
     if (this.lifecycle === "disposed") return;
     (this.#blit ??= this.#blitTarget()).blitPixels(data, x, y, dirty);
-  }
-
-  #cameraSurface(): CanvasCameraSurface {
-    this.#claim("camera");
-    const width = () => this.#width;
-    const height = () => this.#height;
-    this.#camera ??= {
-      get width() {
-        return width();
-      },
-      get height() {
-        return height();
-      },
-      resize: (width, height) => {
-        this.backing(width, height);
-      },
-      sample: (frame, width, height, mirror) => {
-        const result = this.#write({ type: "camera-sample", frame, width, height, mirror });
-        if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
-        return result.pixels;
-      },
-      show: (frame, width, height, mirror) => {
-        this.#write({ type: "camera-frame", frame, width, height, mirror });
-      },
-      overlay: (color, composite = "source-over", scanlines) => {
-        this.#expectNone(this.#write({ type: "camera-overlay", color, composite, scanlines }));
-      },
-      writePixels: (pixels) => {
-        this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 }));
-      },
-      readPixels: () => {
-        const result = this.#write({ type: "camera-pixels" });
-        if (result.type !== "canvas-pixels") throw new Error("renderer returned no camera pixels");
-        return result.pixels;
-      },
-      applyMask: (mask, mirror, background) => {
-        this.#expectNone(this.#write({ type: "camera-mask", mask, mirror, background }));
-      },
-      textGrid: (grid) => {
-        // The surface takes the grid's size, as the renderer will.
-        const columns = grid.lines.reduce((n, line) => Math.max(n, line.length), 0);
-        const w = Math.max(1, Math.ceil(columns * grid.cellWidth));
-        const h = Math.max(1, Math.ceil(grid.lines.length * grid.cellHeight));
-        if (w !== this.#width || h !== this.#height) this.backing(w, h);
-        this.#expectNone(this.#write({ type: "camera-text", grid }));
-      },
-    };
-    return this.#camera;
   }
 
   /** Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back. */

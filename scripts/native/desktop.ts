@@ -278,8 +278,9 @@ export function createNativeServiceStorage(
           async clear(store) {
             tx.clear(scope(store));
           },
-          async entries(store) {
-            return tx.entries(scope(store));
+          async entries(store, prefix) {
+            const rows = tx.entries(scope(store));
+            return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
           },
         });
       });
@@ -499,11 +500,13 @@ export async function createNativeRenderer(options: {
     // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
+    const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
       workerSurfaces,
       pointerLockHost,
+      audioMedia: createAudioMedia,
       editingHost: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
@@ -708,6 +711,11 @@ export async function startNativeDesktop(options: {
     const pdf = createPdfKitEngine(options.library);
     cleanups.push(bindPdfEngine(pdf.engine));
     cleanups.push(() => pdf.dispose());
+    const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([
+      import("../../sdk/platform/camera.ts"),
+      import("../../sdk/platform/native/camera.ts"),
+    ]);
+    cleanups.push(bindCameraHost(createNativeCameraHost(options.library)));
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const [{ bindDiskJournalHost }, { createNativeDiskJournal }] = await Promise.all([
@@ -1169,8 +1177,8 @@ export async function startNativeDesktop(options: {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;
         }
-        if (kind >= 13 && kind <= 16) {
-          externalDrop.event(kind, v[2], v[3], text);
+        if ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27) {
+          externalDrop.event(kind, v[2], v[3], text, v[4]);
           continue;
         }
         options.trace?.({

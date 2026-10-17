@@ -33,6 +33,7 @@ import {
   unregisterSurface,
   type PictureCommand,
   type FontSpec,
+  type PixelsSpec,
 } from "./surfaces.ts";
 
 /** Where this thread fetches CanvasKit and fonts from: the site's root URL
@@ -216,6 +217,9 @@ function fontKey(name: string): string {
 }
 
 const surfaces = new Map<number, KitSurface | CommandSurface>();
+/** How to read each surface's pixels: its own, or (a surface that streams
+ *  its pictures to a renderer) its last picture drawn again in raster. */
+const readers = new Map<number, () => PixelsSpec | null>();
 
 /** A canvas the page handed over: load CanvasKit (once) and the UI face,
  *  then register the surface its painters name. */
@@ -247,6 +251,29 @@ export async function attachSurface(
         present,
       );
   surfaces.set(id, surface);
+  readers.set(
+    id,
+    surface instanceof KitSurface
+      ? () => surface.pixels()
+      : () => {
+          const last = surface.lastPicture;
+          const size = last?.size ?? surface.sizeValue;
+          const raster = new KitSurface(
+            kit,
+            (w, h) => kit.MakeSurface(w, h),
+            size,
+            last?.appearance ?? appearance,
+            fonts,
+          );
+          try {
+            replayPicture(raster.begin(1), last?.picture ?? []);
+            raster.flush();
+            return raster.pixels();
+          } finally {
+            raster.dispose();
+          }
+        },
+  );
   registerSurface(id, surface);
   trace(
     `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density})`,
@@ -274,10 +301,16 @@ export function drawPicture(
   return surface.flush();
 }
 
+/** What a surface shows now (straight RGBA), or null for one not held here. */
+export function readSurface(id: number): PixelsSpec | null {
+  return readers.get(id)?.() ?? null;
+}
+
 export function detachSurface(id: number): void {
   const surface = surfaces.get(id);
   if (!surface) return;
   surfaces.delete(id);
+  readers.delete(id);
   unregisterSurface(id);
   surface.dispose();
 }

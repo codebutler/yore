@@ -33,7 +33,6 @@ import type {
   CodeEditorState,
 } from "./code-editor-contract.ts";
 import type { MediaPlayerAction } from "./media-player-contract.ts";
-import type { CameraFrame, CameraSourceAction, DrawableFrame } from "./camera-source-contract.ts";
 import type {
   CheckExecutorConfig,
   CheckHostInputContract,
@@ -73,17 +72,8 @@ import type {
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
-import type {
-  CanvasPixels,
-  CanvasTextGrid,
-  CanvasWorkerTransfer,
-} from "./canvas-values-contract.ts";
-export type {
-  CanvasCameraSurface,
-  CanvasPixels,
-  CanvasTextGrid,
-  CanvasWorkerTransfer,
-} from "./canvas-values-contract.ts";
+import type { CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+export type { CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import type {
   WindowFrameCommand,
   WindowFrameCommandResult,
@@ -96,12 +86,6 @@ export type {
   EngineSurfaceLocationChange,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
-export type {
-  CameraConstraints,
-  CameraFrame,
-  CameraSourceAction,
-  DrawableFrame,
-} from "./camera-source-contract.ts";
 export type {
   InteractiveTerminalState,
   TerminalConsoleState,
@@ -119,6 +103,7 @@ export type {
 export type {
   ExternalDropFile,
   FileDragSnapshot,
+  FileDragRefusal,
   FileDragExport,
   FileDragEntry,
   FileDragSource,
@@ -500,13 +485,7 @@ export interface AdaptiveColor {
 /** `unclaimed` is a canvas whose mode is not chosen yet (the toolkit Canvas
  * claims lazily); a renderer lets it take one profile, once. `drawing` holds
  * persistent artwork painted with closed Painter commands. */
-export type CanvasSurfaceProfile =
-  | "unclaimed"
-  | "blit"
-  | "drawing"
-  | "worker"
-  | "mirror"
-  | "camera";
+export type CanvasSurfaceProfile = "unclaimed" | "blit" | "drawing" | "worker" | "mirror";
 
 export interface CanvasSurfaceState {
   /** Closed realization family claimed before the widget enters a renderer.
@@ -569,34 +548,6 @@ export type CanvasSurfaceAction =
       readonly dirty?: readonly [number, number, number, number];
       readonly destWidth?: number;
       readonly destHeight?: number;
-    }
-  | {
-      readonly type: "camera-sample";
-      readonly mirror: boolean;
-      readonly frame: DrawableFrame;
-      readonly width: number;
-      readonly height: number;
-    }
-  | {
-      readonly type: "camera-frame";
-      readonly frame: DrawableFrame;
-      readonly width: number;
-      readonly height: number;
-      readonly mirror: boolean;
-    }
-  | {
-      readonly type: "camera-overlay";
-      readonly color: ThemeColor;
-      readonly composite?: "source-over" | "screen";
-      readonly scanlines?: { readonly step: number; readonly height: number };
-    }
-  | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
-  | { readonly type: "camera-pixels" }
-  | {
-      readonly type: "camera-mask";
-      readonly mask: DrawableFrame;
-      readonly mirror: boolean;
-      readonly background: ThemeColor;
     }
   | { readonly type: "draw"; readonly commands: readonly PainterCommand[] }
   | {
@@ -1067,7 +1018,6 @@ export interface ContentState {
   readonly mediaMuted?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
-  readonly cameraSource?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
   /** What the page may do; absent, the page is not sandboxed. */
@@ -1337,7 +1287,6 @@ export interface InteractionState {
   readonly mediaTime?: boolean;
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
-  readonly cameraStartResult?: boolean;
   readonly pdfPageHighlight?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
@@ -1519,11 +1468,6 @@ export type RenderCommand =
       readonly action: MediaPlayerAction;
     }
   | {
-      readonly type: "camera-source";
-      readonly id: WidgetId;
-      readonly action: CameraSourceAction;
-    }
-  | {
       readonly type: "canvas-surface";
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
@@ -1582,7 +1526,6 @@ export type RenderResult =
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
   | { readonly type: "canvas-bytes"; readonly bytes: Uint8Array }
   | { readonly type: "canvas-size"; readonly width: number; readonly height: number }
-  | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";
       readonly bounds: VectorCanvasBounds | null;
@@ -1699,6 +1642,11 @@ export type WidgetEvent =
     }
   | {
       readonly type: "file-drag-end";
+      readonly id: WidgetId;
+    }
+  | {
+      /** A drag whose export the source refused has left the desktop. */
+      readonly type: "file-drag-refused";
       readonly id: WidgetId;
     }
   | {
@@ -1957,15 +1905,6 @@ export type WidgetEvent =
       readonly error: string | null;
     }
   | {
-      readonly type: "camera-start-result";
-      readonly id: WidgetId;
-      readonly requestId: number;
-      readonly error: {
-        readonly name: string;
-        readonly message: string;
-      } | null;
-    }
-  | {
       readonly type: "pdf-page-highlight";
       readonly id: WidgetId;
       readonly placement: PdfHighlightPlacement;
@@ -2112,6 +2051,8 @@ export type WidgetEventResponse =
       readonly paths: readonly string[];
       readonly itemId?: string;
       readonly export: FileDragSnapshot | null;
+      /** The source refused to export these items (an alias among them). */
+      readonly exportRefused?: true;
     }
   | {
       readonly type: "file-drop-over";

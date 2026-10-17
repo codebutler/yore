@@ -6,7 +6,6 @@ import { compact, handleClass, literal, nul, opt } from "../../../bindings/marsh
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
-import { membersBox } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.EngineSurface> => {
@@ -212,27 +211,6 @@ export const wrapTerminalSurface = handleClass(
   M.TerminalSurface,
   membersTerminalSurface,
 );
-export const membersCameraSource = (o: M.CameraSource): ClassImpl<typeof D.CameraSource> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      start: async (a, _c) => {
-        await o.start(((r) => (r == null ? undefined : { ...compact(r) }))(a.constraints));
-      },
-      stop: (_a, _c) => {
-        o.stop();
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapCameraSource = handleClass(D.CameraSource, M.CameraSource, membersCameraSource);
 function out_TerminalSurfaceSize(v: unknown): unknown {
   const r = v as Record<string, never>;
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
@@ -261,5 +239,4 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.CameraSource, { new: (_a, _c) => wrapCameraSource.wrap(new M.CameraSource()) }),
 ];

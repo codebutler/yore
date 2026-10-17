@@ -1,5 +1,6 @@
 // CSS lowering of retained layout and paint values, shared by the DOM
 // renderer's inline styles and its generated recipe stylesheet.
+import { ANIMATION_FRAMES } from "../animation-frames.ts";
 import type { Insets, LayoutState, Length, PaintState, ShadowState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 
@@ -137,6 +138,25 @@ export function transform(value: PaintState["transform"]): string | undefined {
 export function spinKeyframes(axis: "z" | "y"): string {
   return axis === "z" ? "yore-retained-spin-z" : "yore-retained-spin-y";
 }
+
+/** The looping widget animations' keyframes, from the table Skia samples
+ *  too (animation-frames.ts): start, middle and end frames of each. */
+const threeFrames = (name: string, frame: (i: number) => string) =>
+  `@keyframes ${name} { 0% { ${frame(0)} } 50% { ${frame(1)} } 100% { ${frame(2)} } }`;
+export const LOOP_KEYFRAMES_CSS = [
+  "@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }",
+  threeFrames("yore-retained-pulse", (i) => `opacity:${ANIMATION_FRAMES.pulse.opacity[i]};`),
+  threeFrames(
+    "yore-widget-attention",
+    (i) =>
+      `opacity:${ANIMATION_FRAMES.attention.opacity[i]}; transform:scale(${ANIMATION_FRAMES.attention.scale[i]});`,
+  ),
+  threeFrames(
+    "yore-widget-background-pulse",
+    (i) =>
+      `background-color:var(${ANIMATION_FRAMES["background-pulse"].mix[i] ? "--yore-animation-to" : "--yore-animation-from"});`,
+  ),
+].join("\n");
 
 export const SPIN_KEYFRAMES_CSS = `@keyframes yore-retained-spin-z { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
 @keyframes yore-retained-spin-y { from { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(0deg); } to { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(360deg); } }`;

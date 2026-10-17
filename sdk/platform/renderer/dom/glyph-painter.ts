@@ -15,6 +15,7 @@ import {
 import type { GlyphState, Rect } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { spinKeyframes } from "./paint-css.ts";
+import { paintIconMask } from "./icon-mask.ts";
 
 // glyph-layout's geometry is laid out on a nominal box; Skia runs it on the
 // glyph's laid-out box. A layer keeps the edge or centre it hangs from (an
@@ -113,6 +114,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     icon.className = `px-icon px-${layer.icon.replace(/^px-/, "")}${role}`;
     const [x, y] = LAYER_ANCHOR[layer.role];
     place(icon, layer.rect, glyph.metrics.box, x, y);
+    paintIconMask(icon, layer.icon.replace(/^px-/, ""), { display: false, align: false });
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
     if (layer.role === "overlay") {
       // A halo in the window colour keeps the overlay legible on the base.

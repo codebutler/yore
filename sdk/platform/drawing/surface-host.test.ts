@@ -26,7 +26,17 @@ test("a command-stream surface attaches in a Bun worker and its frame reaches th
   expect(result.failures).toEqual([]);
   expect(result.drawError).toBeNull();
   expect(result.flushed).toEqual([1]);
-  expect(result.pictures).toEqual([[{ op: "clear", args: ["#102030"] }]]);
+  expect(result.pictures).toHaveLength(1);
+  expect(result.pictures[0]![0]).toEqual({ op: "clear", args: ["#102030"] });
+  expect(result.pictures[0]![1]!.op).toBe("drawPixels");
+  // A read draws the last frame again in raster: the clear on the left, the
+  // pixels on the right (#1803's camera snapshot).
+  expect(result.read).toEqual({
+    width: 20,
+    height: 10,
+    first: [0x10, 0x20, 0x30, 255],
+    last: [255, 0, 0, 255],
+  });
 }, 30_000);
 
 test("a surface that failed to attach tells its Painter why", async () => {
@@ -35,4 +45,5 @@ test("a surface that failed to attach tells its Painter why", async () => {
   expect(result.drawError).toStartWith("Painter: this canvas's surface failed to attach: ");
   expect(result.drawError).not.toContain("is not drawn here");
   expect(result.flushed).toEqual([]);
+  expect(result.read).toBeNull();
 }, 30_000);

@@ -1,8 +1,8 @@
 # Native external file transfer (#1394)
 
 This is a bounded follow-up to the shared native desktop epic #1264. It adds
-regular-file ingress through SDL and single-file egress through AppKit file
-promises. It does **not** establish complete Filer GUI or physical Finder/HID
+regular-file ingress through SDL, inbound file promises (virtual files) through
+a private AppKit destination, and egress through AppKit file promises. It does **not** establish complete Filer GUI or physical Finder/HID
 acceptance. The remaining gates below must stay visible.
 
 ## Operation
@@ -19,7 +19,10 @@ Skia and SDL remain in the external caches described in
 [native-desktop-manual.md](native-desktop-manual.md). There are no vendor changes,
 runtime downloads, or separate native application implementations.
 
-Drop regular files onto the Desktop or a writable Filer folder body. The shared
+Drop regular files onto the Desktop or a writable Filer folder body. Files that
+do not exist yet — a Mail attachment, a Photos picture, an image from a
+browser — arrive as file promises and are imported the same way once the
+source app has written them. The shared
 importer classifies the copied bytes and creates the same records as the browser:
 text for Text, raster images for Brush, and appropriate media/file records.
 Imported names follow the existing policy: remove the last extension from the
@@ -37,6 +40,40 @@ file promise are awaited before storage and native resources are released.
 Enable `YORE_NATIVE_FILE_DRAG_TRACE=1` for private AppKit handoff/write diagnostics.
 Read and write errors remain errors and are logged; no placeholder file is
 substituted for failed content.
+
+## Inbound file promises
+
+SDL's Cocoa window accepts only existing paths: a promise-only drag reaches its
+`performDragOperation` and is refused. SDL is not patched. Instead
+`file-receive.mm` places one transparent view above SDL's content view. It is
+never a hit-test, cursor or accessibility target, and it registers for
+`NSFilePromiseReceiver.readableDraggedTypes` **only**, so a drag of existing
+files never meets it and SDL's window handles it exactly as before.
+
+- A drag that reaches the view and whose items are all existing files (a
+  source that offers both) is forwarded, call for call, to SDL's window.
+- Any other drag is handled whole: each pasteboard item becomes its existing
+  file's URL when it has one (an alias resolved as SDL resolves it), otherwise
+  its promise, so a mixed drag never loses its promised items.
+- Hover uses the SDL drop kinds (13 begin, 14 over, 16 leave) in the same
+  top-left window points. A drop emits **26** at once: the toolkit target is
+  captured then, as a one-shot receipt, and stays highlighted while the source
+  writes. Each promise is received into its own numbered directory of a fresh
+  `mkdtemp` root (mode 0700) on one serial queue. When every promised file
+  has reported, **27** carries `{root, paths}` or `{root, error}`.
+- The shared reader (`external-file-drop.ts`) reads those paths exactly as it
+  reads an SDL batch, delivers them to the receipt, and removes the root
+  afterwards — on success, failure, a refused target or retirement.
+- Any reader error, a file that lands outside its own directory, or AppKit
+  refusing the receive fails the **whole drop**: nothing is delivered and the
+  failure is reported (`File transfer failed: …`). There is no partial batch.
+- A later drag invalidates a receipt still waiting; its files are read by
+  nobody and removed. Closing the desktop does not wait for another app to
+  finish writing: the destination detaches, ignores late callbacks and
+  deletes every root it made (the source sees a failed write).
+- Dropped names are precomposed (NFC) by the shared reader. macOS file URLs
+  return decomposed names, so before this an `é` dropped from Finder through
+  SDL arrived as `e` plus a combining accent.
 
 ## Ownership and boundaries
 
@@ -68,14 +105,34 @@ substituted for failed content.
 - Native Filer now renders imported files in aligned List columns and switches
   through Icon and Column views in the SDL/Metal test. The test checks exact
   persisted names, types and bytes before inspecting the rendered rows.
-- Inbound promised/virtual files are not implemented. The pinned SDL Cocoa backend
-  accepts existing file paths, not `NSFilePromiseReceiver` materialization.
+- Inbound file promises are tested two ways. `file-receive.test.ts` runs the
+  production destination against stand-in receivers (ordering, exact bytes,
+  folders, failures, escaping names, mixed drags, SDL forwarding, detach during
+  a write) and needs no console. It also asks AppKit's own drag hit test
+  (the private `-[NSView _hitTest:dragTypes:]`, checked only where it exists)
+  which view a drag reaches: the destination for promise types, even though
+  its `hitTest:` is nil, and no view for file URLs, which go to SDL's window. `external-file-promise-gpu.test.ts` drags from
+  an independent AppKit source app through the real drag server into Yore's
+  Desktop (files, folder, failure, cancel); it needs an unlocked console and
+  had **not run yet** when this landed — the console was locked.
+- A promise whose source never answers keeps its target highlighted until the
+  next drag or shutdown. There is no timeout.
 - Directories are rejected explicitly. There is no recursive import. If any host
   read fails, none of that batch is delivered to the toolkit. Existing shared
   classification/write errors are reported by the shared importer.
 - This development host is not App Sandbox packaged. A path does not claim a
   security-scoped grant; unreadable files fail. Security-scoped bookmark/grant
   acquisition belongs with a deliberately sandboxed native host.
+- **Aliases are not exported** (decided for #1394). An alias has no portable
+  payload: a Finder alias would point nowhere on the host, and a copy of its
+  target is a different item. A selection holding an alias, or a folder that
+  contains one, prepares a refusal instead of a snapshot (`FileDragRefusal`,
+  `ALIAS_EXPORT_REFUSAL`). The drag still moves the items within Yore. On
+  Skia, leaving the desktop reports "Couldn’t export selection: Aliases can’t
+  be exported. Drag the original instead." once, through the source's own
+  `onExportError`; nothing is reported on hover or for drags that stay
+  inside. The DOM renderer refuses the same way but says nothing: a browser
+  drag gives no reliable signal that the pointer left the page.
 - Export uses the existing **single-file** toolkit contract. Directory and
   multi-selection exports are not implied. Unsupported filenames are rejected.
 - After handing an export to AppKit, moving it back into Yore cancels; it does not
@@ -94,12 +151,13 @@ bun test sdk/platform/renderer/skia-file-drag.test.ts \
 # Set this to a library built from this checkout by the documented native recipe.
 export YORE_SKIA_FFI_LIBRARY="$HOME/Library/Caches/Yore Native/skia/ffi/libyore-skia.dylib"
 YORE_SKIA_GPU_TESTS=1 bun test scripts/native/external-file-drop-gpu.test.ts
-bun test scripts/native/file-promise.test.ts
+bun test scripts/native/file-promise.test.ts scripts/native/file-receive.test.ts
 
 # Interactive macOS console + accessibility permission for the Bun test driver.
 # This posts OS input; it is NOT physical HID evidence.
 YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
-  YORE_NATIVE_FILE_DRAG_TRACE=1 bun test scripts/native/external-file-export-gpu.test.ts
+  YORE_NATIVE_FILE_DRAG_TRACE=1 bun test scripts/native/external-file-export-gpu.test.ts \
+  scripts/native/external-file-promise-gpu.test.ts
 
 bun run lint
 bun run format:check
@@ -147,3 +205,14 @@ write. Physical Finder input and physical HID movement remain untested.
 The final rebuilt-library import, AppKit promise, desktop and session subset
 passes **15 tests / 93 assertions**, including fresh-process persistence and
 natural shutdown. These checks do not replace the pending interactive gates.
+
+Verification checkpoint (2026-10-17, inbound promises): the stand-in
+destination fixture, the shared reader's promise protocol (11 tests), the
+existing AppKit export controls, the SDL/Metal ingress test (with the new
+destination installed above SDL's view) and the native build-recipe tests
+pass against a library rebuilt from this checkout. The OS-queued promise
+suite is written but skipped: the console was locked
+(`console_available() == 0`), so no real drag server or NSFilePromiseReceiver
+has been exercised yet. `filer-workflows-gpu.test.ts` fails the same way on
+`origin/main` (`acceptExternalFileDrop` returns null at its chosen point); it
+is not caused by this change.

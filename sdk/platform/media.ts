@@ -1,21 +1,11 @@
 import { browserAudioMedia } from "./media/browser.ts";
-import type { AudioMediaFactory, AudioMediaPeer, MediaEvent } from "./media-contract.ts";
-export type Dispose = () => void;
-export interface AudioMedia {
-  source(value: string | null): void;
-  readonly currentTime: number;
-  readonly duration: number;
-  play(): Promise<void>;
-  pause(): void;
-  seek(seconds: number): void;
-  /** Output gain, 0 (silent) to 1 (as decoded); it carries over to a new source. */
-  volume: number;
-  onLoadedMetadata(handler: () => void): Dispose;
-  onTimeUpdate(handler: () => void): Dispose;
-  onEnded(handler: () => void): Dispose;
-  onError(handler: (error: unknown) => void): Dispose;
-  dispose(): Promise<void>;
-}
+import type {
+  AudioMedia,
+  AudioMediaFactory,
+  AudioMediaPeer,
+  MediaEvent,
+} from "./media-contract.ts";
+export type { AudioMedia, Dispose } from "./media-contract.ts";
 let factory: AudioMediaFactory = browserAudioMedia;
 export function bindAudioMedia(create: AudioMediaFactory) {
   if (factory !== browserAudioMedia) throw new Error("Audio media host already bound");
@@ -72,7 +62,8 @@ export function createAudioMedia(): AudioMedia {
   let disposed = false;
   let failure: { error: unknown } | null = null;
   let disposal: Promise<void> | null = null;
-  let volume = 1;
+  let volume = 1,
+    rate = 1;
   const retiring = new Set<Promise<void>>(),
     errors: unknown[] = [];
   const listeners = new Map<MediaEvent, Set<() => void>>();
@@ -169,6 +160,7 @@ export function createAudioMedia(): AudioMedia {
       else {
         peer = acquired;
         if (volume !== 1) acquired.setVolume(volume);
+        if (rate !== 1) acquired.setPlaybackRate(rate);
       }
     },
     get currentTime() {
@@ -185,6 +177,15 @@ export function createAudioMedia(): AudioMedia {
       if (!Number.isFinite(value)) throw new RangeError("Invalid volume");
       volume = Math.min(1, Math.max(0, value));
       peer?.setVolume(volume);
+    },
+    get playbackRate() {
+      return rate;
+    },
+    set playbackRate(value) {
+      alive();
+      if (!Number.isFinite(value) || value <= 0) throw new RangeError("Invalid playback rate");
+      rate = Math.min(4, Math.max(0.25, value));
+      peer?.setPlaybackRate(rate);
     },
     async play() {
       alive();

@@ -4,7 +4,17 @@
 import { boundFileSystem } from "./files-binding.ts";
 import type { AppVfs } from "./vfs-instance.ts";
 import { transferZip } from "./transfer-zip.ts";
-import type { FileDragExport, FileDragEntry, FileDragSnapshot } from "../../../gui/toolkit.ts";
+import type {
+  FileDragExport,
+  FileDragEntry,
+  FileDragRefusal,
+  FileDragSnapshot,
+} from "../../../gui/toolkit.ts";
+
+/** Why a selection holding an alias does not leave Yore (decided for #1394).
+ *  An alias has no portable payload: a Finder alias would point nowhere on
+ *  the host, and a copy of its target would be a different item. */
+export const ALIAS_EXPORT_REFUSAL = "Aliases can’t be exported. Drag the original instead.";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",
@@ -72,8 +82,8 @@ async function snapshotEntry(
   const entry = await owner.stat(path);
   if (!entry) throw new Error(`Export item no longer exists: ${path}`);
   // An alias is meaningful inside Yore, but has no portable file payload.
-  // Keep its VFS path available for internal drops without reporting an
-  // export failure when a drag is prepared on hover.
+  // Keep its VFS path available for internal drops; the refusal is reported
+  // only if the drag leaves the desktop, never when it is prepared on hover.
   if (entry.type === "alias") return null;
   const name = basename(path);
   checkName(name);
@@ -98,7 +108,7 @@ async function snapshotEntry(
 async function snapshotFiles(
   paths: readonly string[],
   owner: AppVfs,
-): Promise<FileDragSnapshot | null> {
+): Promise<FileDragSnapshot | FileDragRefusal | null> {
   if (!paths.length) return null;
   const files: FileDragEntry[] = [];
   const names = new Set<string>();
@@ -106,7 +116,7 @@ async function snapshotFiles(
     const file = await snapshotEntry(path, owner);
     // A selection containing an alias cannot be exported faithfully. An
     // incomplete archive would silently drop part of the selection.
-    if (!file) return null;
+    if (!file) return { refused: ALIAS_EXPORT_REFUSAL };
     let name = file.name;
     for (let suffix = 2; names.has(name); suffix++) {
       const dot = "children" in file ? -1 : file.name.lastIndexOf(".");
@@ -126,13 +136,13 @@ async function snapshotFiles(
 }
 
 function createExportSession() {
-  const pending = new Set<Promise<FileDragSnapshot | null>>();
+  const pending = new Set<Promise<FileDragSnapshot | FileDragRefusal | null>>();
   let closing: Promise<void> | null = null;
   return {
     get closing() {
       return closing !== null;
     },
-    prepare(paths: readonly string[]): Promise<FileDragSnapshot | null> {
+    prepare(paths: readonly string[]): Promise<FileDragSnapshot | FileDragRefusal | null> {
       if (closing) return Promise.reject(new Error("File export session has ended"));
       const result = snapshotFiles([...paths], boundFileSystem());
       pending.add(result);
@@ -162,6 +172,6 @@ export function beginFileExports(): () => Promise<void> {
 }
 export function prepareFileDragSnapshot(
   paths: readonly string[],
-): Promise<FileDragSnapshot | null> {
+): Promise<FileDragSnapshot | FileDragRefusal | null> {
   return exportSession.prepare(paths);
 }

@@ -343,6 +343,47 @@ moved the DOM toward Skia. The DOM's faux bold still looks heavier than
 Skia's at 2× (660 dark pixels against 560 on "All Items"). That gap predates
 this change and is the same one as the handwriting weight, already filed.
 
+## Part four: what was left, and what was dead
+
+With the widget looks gone, the question became how much CSS was left and
+why. A survey of every remaining stylesheet found about 2,600 lines outside
+vendored code, plus about 330 generated icon rules, and sorted them: rules
+only a stylesheet can reach (scroll bar parts, `@font-face`), document
+content that really is HTML, state toggled by a class that could be inline,
+and dead code. The plan became an epic of seven pull requests, the first of
+which only deletes.
+
+The biggest dead piece was the toolkit's own style-rule emitter: a CSS-in-JS
+compiler built on a vendored copy of stylis, a stylesheet registry, a
+renderer sink to insert rules, and an adoption host. Every widget that once
+emitted rules through it had moved to typed values. What it still did was
+register three rules on start-up.
+
+The survey had called all three dead. Checking them one by one said
+otherwise. A cascade-layer order statement ordered nothing, and a `[hidden]`
+rule duplicated the renderer's own. The third was a reduced-motion gate whose
+comment justified it with a spinner class nothing sets any more, but its
+selector, `[class*="yore-"]`, matches every element the desktop renders
+inside a window. Deleting it would have quietly turned animations back on
+for people who asked the system to reduce motion. It moved to a tiny sheet
+of its own, and the emitter, the registry, the sink and stylis went, about a
+thousand lines in all.
+
+The smaller deletions were rules the inline styles already wrote (the
+screen-host canvas, hidden scroll bars, the screensaver's z-index), a rename
+rule reading variables nothing has set since part three, a dialog rule
+whose own comment admitted the rule it guarded against did not exist, and
+classes that only CSS used to read. One of those classes,
+`yore-dialog-resizable`, turned out to be read by four end-to-end scripts
+as a marker, so it stayed. Grepping the stylesheets is not enough; grep
+the probes too.
+
+The check for a pull request that should change nothing is that it changes
+nothing: 71 of 85 windows were identical, and the other 14 were the usual
+moving targets (games, a random card deal, a random host name, a live
+count). Reduced motion, the boot curtain and the html-in-canvas screen host
+were checked separately, because the window capture sees none of them.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G
@@ -364,6 +405,9 @@ this change and is the same one as the handwriting weight, already filed.
   The DOM's press model came from CSS and Skia's from its own hit test.
   Sharing `isPressTarget` first meant the DOM implemented one rule instead
   of a third.
+- **"Dead" is a claim to check, not a category.** A rule justified by a
+  class nobody sets can still match everything through a broader selector,
+  and a class no stylesheet reads can still be a test's marker.
 - **Capture before deleting anything, from frozen worktrees.** The three
   regressions passed every static gate; only a before/after picture found
   them.

@@ -11,16 +11,11 @@ import { Z_LAYERS } from "../../z-bands.ts";
 // `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
 // file.
 //
-// tokens.css and cursors.css are deliberately NOT here — see those files:
-//   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
-//     `document.styleSheets` for a sheet whose `.href` ends
-//     "sdk/platform/renderer/dom/styles/cursors.css" so it can rewrite the custom cursors' relative
-//     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
-//     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
-//     hard requirement to stay a real linked file.
+// tokens.css is deliberately NOT here (the cursors are cursor-sheet.js,
+// installed by boot.js):
 //   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
 //     iframe (a separate document) and links tokens.css by a real
-//     `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">` — that also requires
+//     `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">` — that requires
 //     tokens.css to exist as a fetchable file at that URL, independent of
 //     the main document's adoptedStyleSheets (which an iframe doesn't see).
 //   - tokens.css's custom properties cross the shadow boundary for free via

@@ -24,30 +24,18 @@ function declarations(scheme, only) {
 export function cursorSheetCss() {
   return `:root{${declarations("light")}}
 @media (prefers-color-scheme: dark){:root{${declarations("dark", (entry) => entry.dark)}}}
-:root, html, body { cursor: var(--cursor-default); }
-a[href], button, summary, label[for],
-input[type="submit"], input[type="reset"], input[type="button"],
-input[type="checkbox"], input[type="radio"],
-select, [role="button"], [role="link"], [role="menuitem"], [role="tab"] {
-  cursor: var(--cursor-pointer);
-}
-input[type="text"], input[type="search"], input[type="email"],
-input[type="password"], input[type="url"], input[type="tel"],
-input[type="number"], input:not([type]),
-textarea, [contenteditable="true"], [contenteditable=""] {
-  cursor: var(--cursor-text);
-}
-button:disabled, select:disabled, input:disabled, textarea:disabled,
-[aria-disabled="true"] {
-  cursor: var(--cursor-not-allowed);
-}`;
+:root, html, body { cursor: var(--cursor-default); }`;
 }
 
-/** Put the cursor sheet in the document, once. The interactive-control rules
- *  override the browser's own pointer and text cursors, which would otherwise
- *  mask the inherited arrow. They go right after main.css, where the
- *  stylesheet they replace was imported; boot.js may run before the parser
- *  has reached that link, and then they go at the end of the head. */
+/** Put the cursor sheet in the document, once: right after main.css, where
+ *  the stylesheet it replaces was imported. boot.js may run before the
+ *  parser has reached that link, and then it goes at the end of the head.
+ *
+ *  A control's own cursor (a button's pointer, a field's text bar) is its
+ *  recipe's, written inline by the renderer as Skia draws it. The rules
+ *  cursors.css kept for `a[href], button, [role=…]` and text fields never
+ *  reached a window body's shadow root, and no element outside one took
+ *  its cursor from them, so they went. */
 export function installCursorSheet(document) {
   if (document.querySelector("style[data-yore-cursors]")) return;
   const style = document.createElement("style");

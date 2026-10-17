@@ -550,6 +550,16 @@ the stylesheet scan are gone, along with the shell import of it that the
 DOM-import gate's ledger was carrying. A test checks every file the table
 names exists in both schemes.
 
+`cursors.css` also had element rules giving `a[href]`, `button`,
+`[role=tab]` and text fields the pointer or text cursor, which the issue
+for this phase suspected of diverging from Skia. I measured before
+deciding. With the rules removed on a live desktop (Calc, Filer and Text
+open, a confirm dialog up, the Start menu, the Run dialog), no element's
+computed cursor changed. Window bodies, dialogs and menus live in shadow
+roots that a document rule cannot reach, and the three controls outside
+one already carry a cursor of their own. So the rules were dead. A
+control's cursor now comes only from the widget's look, as in Skia.
+
 The native desktop still maps these names to SDL's system cursors. The
 table is now there for it to draw Yore's own set instead.
 

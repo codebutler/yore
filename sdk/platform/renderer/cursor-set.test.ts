@@ -30,4 +30,6 @@ test("the sheet defines every cursor, and a dark override for each dark variant"
     );
   }
   expect(dark).toContain("default-dark.svg");
+  // Controls take their cursor from their recipe, not from element rules.
+  expect(css).not.toContain("button");
 });

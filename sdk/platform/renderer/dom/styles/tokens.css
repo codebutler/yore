@@ -7,34 +7,10 @@
      drift). The UI face stays VT323 (--font-ui, when set). */
   --font-mono: 'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace;
 
-  /* Z-index layers — mirrors sdk/platform/z-bands.ts `Z_LAYERS` (the one
-     table; sdk/platform/z-bands.test.ts fails when these drift).
-     Taskbar sits ABOVE modals (start menu, context menus, toasts) so the
-     bar is always visible. Modals geometrically anchor above the bar so
-     this only affects unusual overlap (e.g. a wide context menu at the
-     bottom edge of the screen wouldn't paint over the taskbar). */
-  --z-background:      0;
-  --z-desktop:        10;
-  --z-sticky:         50;
-  --z-window-base:   100;
-  --z-always-on-top: 700;
-  --z-dock-guide:    790;
-  --z-modal:         800;
-  --z-taskbar:      1000;
-  --z-vignette:     1800;
-  --z-presentation: 10000;
-  /* Boot curtain (css/boot-session.css).
-     Dialogs sit above the curtain (distinct band, no DOM-order reliance);
-     the screensaver deliberately paints above an open dialog (a
-     full-screen takeover always wins), so --z-saver jumps well past
-     --z-dialog rather than sitting near --z-vignette. */
-  --z-curtain:    100000;
-  --z-dialog:     100500;
-  --z-saver:      100600;
-  --z-lock:       100700;
-  --z-menu:       110000;
-  --z-tooltip:    110100;
-  --z-crash:      120000;
+  /* The boot curtain's layer, for boot-session.css, which loads before any
+     module. Mirrors Z_LAYERS.curtain (sdk/platform/z-bands.ts); the test
+     there fails when they drift. Everything else reads Z_LAYERS itself. */
+  --z-curtain: 100000;
 }
 
 :root[data-mono-font='krypton'] {

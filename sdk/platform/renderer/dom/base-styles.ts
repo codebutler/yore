@@ -1,4 +1,5 @@
 import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "../widget-defaults.ts";
+import { Z_LAYERS } from "../../z-bands.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "../icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -168,7 +169,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 #content {
   position: fixed;
   inset: 0;
-  z-index: var(--z-desktop);
+  z-index: ${Z_LAYERS.desktop};
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;

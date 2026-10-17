@@ -129,6 +129,13 @@ test("native checkout asset reads honor containment and cancellation", async () 
     expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
     await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
     await expect(assets.read("https://example.com/file")).rejects.toThrow("outside checkout");
+    // A data: URL carries its bytes, percent-encoded or base64.
+    expect(
+      new TextDecoder().decode(await assets.read("data:image/svg+xml;utf8,%3Csvg%2F%3E")),
+    ).toBe("<svg/>");
+    expect([...(await assets.read("data:application/octet-stream;base64,AP8R"))]).toEqual([
+      0, 255, 17,
+    ]);
     const cancellation = new AbortController();
     cancellation.abort(new Error("test cancelled"));
     await expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");

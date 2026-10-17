@@ -155,6 +155,12 @@ const IDENTITY_PAINT_TRANSFORM: PaintTransform = Object.freeze([1, 0, 0, 1, 0, 0
  * pointer event) then costs a clean `calculate`, not a relayout of every box
  * and a re-measure of every string.
  */
+/** Two containing blocks of one size, as the stability check reads them. */
+function sameSize(a: Rect | undefined, b: Rect | undefined): boolean {
+  if (!a || !b) return a === b;
+  return Math.abs(a.width - b.width) <= 0.001 && Math.abs(a.height - b.height) <= 0.001;
+}
+
 export class SceneLayout {
   readonly #rootContainingBox = new YogaLayoutBox();
   readonly #boxes = new Map<WidgetId, YogaLayoutBox>();
@@ -182,9 +188,15 @@ export class SceneLayout {
   #rawOutput = new Map<WidgetId, LaidOutNode>();
   #output = new Map<WidgetId, LaidOutNode>();
   #disposed = false;
+  #passes = 0;
 
   get size(): number {
     return this.#boxes.size;
+  }
+
+  /** How many passes the last flush took to settle. */
+  get lastFlushPasses(): number {
+    return this.#passes;
   }
   get(id: WidgetId): LaidOutNode {
     if (this.#disposed) throw new Error("Scene layout is disposed");
@@ -304,7 +316,17 @@ export class SceneLayout {
     let previousFloatBottoms = this.#floatBottoms;
     let previousInlineHeights = this.#inlineHeights;
     for (let pass = 0; pass < 8; pass++) {
+      this.#passes = pass + 1;
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
+      // What this pass reads from the one before it. When every read equals
+      // what this pass itself produced, another pass would compute the same
+      // inputs, so it is settled even though boxes moved (a scroll moves
+      // them all). Flow containers read previous positions too: they keep
+      // the whole-rect comparison.
+      const containingReads = new Map<WidgetId, Rect | undefined>();
+      const viewportReads = new Map<WidgetId, Rect | undefined>();
+      const inlineReads = new Map<WidgetId, number | undefined>();
+      let readsFlow = false;
       const inlineContexts = new Set<WidgetId>();
       const inlineDescendants = new Set<WidgetId>();
       // `flow` containers met so far this pass: where their flow has got to.
@@ -323,6 +345,8 @@ export class SceneLayout {
             : node.parent === null
               ? undefined
               : previous.get(node.parent)?.contentRect;
+        if (node.kind === "window-body") viewportReads.set(id, parentBounds);
+        else if (node.parent !== null) containingReads.set(node.parent, parentBounds);
         const metrics = {
           ...environment.metrics,
           containingWidth: parentBounds?.width ?? environment.metrics.containingWidth,
@@ -330,7 +354,7 @@ export class SceneLayout {
         };
         const interaction = environment.interaction?.(id);
         const siblings = node.parent === null ? [id] : scene.get(node.parent).children;
-        const siblingIndex = siblings.indexOf(id);
+
         const bareCheck =
           (node.kind === "checkbox" || node.kind === "radio") &&
           node.state.content.text === undefined;
@@ -392,8 +416,8 @@ export class SceneLayout {
             node.kind,
             node.state,
             {
-              siblingIndex,
-              siblingCount: siblings.length,
+              firstSibling: siblings[0] === id,
+              lastSibling: siblings[siblings.length - 1] === id,
               iconChild: node.children.some((child) => {
                 const candidate = scene.get(child);
                 return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
@@ -423,6 +447,7 @@ export class SceneLayout {
           ) {
             inlineContexts.add(id);
             const height = previousInlineHeights.get(id);
+            inlineReads.set(id, height);
             if (height !== undefined && resolved.layout.height === undefined) {
               const border = resolved.paint.border?.width ?? 0;
               const edge =
@@ -550,6 +575,8 @@ export class SceneLayout {
             height: rootLength(resolved.layout.height, "y"),
           };
         }
+        if (resolved.layout.mode === "flow" || (node.parent !== null && flows.has(node.parent)))
+          readsFlow = true;
         const textWrap = this.#placeInFlow(
           id,
           node,
@@ -1019,6 +1046,14 @@ export class SceneLayout {
           if (height !== null) inlineHeights.set(id, height);
         }
       if (!plainEqual([...inlineHeights], [...previousInlineHeights])) stable = false;
+      if (
+        !stable &&
+        !readsFlow &&
+        [...containingReads].every(([id, read]) => sameSize(read, next.get(id)?.contentRect)) &&
+        [...viewportReads].every(([id, read]) => sameSize(read, viewportRects.get(id))) &&
+        [...inlineReads].every(([id, read]) => read === inlineHeights.get(id))
+      )
+        stable = true;
       previous = next;
       previousViewports = viewportRects;
       previousFloatBottoms = floatBottoms;

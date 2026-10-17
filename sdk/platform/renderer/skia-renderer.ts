@@ -29,7 +29,7 @@ import {
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
-import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
+import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
@@ -1389,6 +1389,8 @@ export class SkiaTree {
     for (let current = start; current !== ancestor; current = this.scene.get(current).parent) {
       if (current === null) throw new Error("Projection target is not an ancestor");
       const matrix = this.layout.get(current).transform;
+      // Nearly every node has none; a scroll extent projects every descendant.
+      if (isIdentityTransform(matrix)) continue;
       const projected = points.map((point) => transformPoint(matrix, point));
       points = overflow ? corners(bounds([...points, ...projected])) : projected;
     }

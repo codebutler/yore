@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   repository,
   sha256,
+  patchSetSha256,
   verifyBytes,
   verifyArtifacts,
   archivePathsFromGraph,
@@ -35,7 +36,7 @@ function fixture() {
       kind: "native-skia",
       sourceManifestSha256: sha256(readFileSync(pinPath)),
       sourceCommit: pin.commit,
-      patchSha256: pin.patch.sha256,
+      patchSha256: patchSetSha256(pin),
       argsSha256: pin.argsSha256,
       artifacts: [{ path, bytes: bytes.length, sha256: sha256(bytes) }],
     },
@@ -106,18 +107,20 @@ describe("pinned native Skia dependencies", () => {
       ).toThrow("Unexpected native artifact path");
   });
 
-  test("native and browser use the same Skia source and CSS patch", () => {
+  test("native and browser use the same Skia source and source patches", () => {
     const native = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
     const browser = JSON.parse(
       readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
     );
     expect(native.commit).toBe(browser.sourceCommit);
-    expect(native.patch.sha256).toBe(browser.patches["css-line-height.patch"]);
-    verifyBytes(
-      readFileSync(join(repository, native.patch.path)),
-      native.patch.sha256,
-      "CSS patch",
-    );
+    expect(native.patches.map((patch) => patch.path.split("/").pop())).toEqual([
+      "css-line-height.patch",
+      "paragraph-cache-unresolved.patch",
+    ]);
+    for (const patch of native.patches) {
+      expect(patch.sha256).toBe(browser.patches[patch.path.split("/").pop()]);
+      verifyBytes(readFileSync(join(repository, patch.path)), patch.sha256, patch.path);
+    }
     verifyBytes(
       readFileSync(join(repository, "vendor/skia/native.gn")),
       native.argsSha256,

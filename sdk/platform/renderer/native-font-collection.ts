@@ -1,5 +1,6 @@
 import type {
   SkiaApi as CanvasKit,
+  SkiaFontCollection,
   SkiaTypefaceFontProvider as TypefaceFontProvider,
 } from "./skia-api.ts";
 import { MISSING_GLYPH_FACE, type NativeFontAssets } from "../font-assets.ts";
@@ -32,9 +33,12 @@ function documentKey(family: string): string {
   return family.toLowerCase();
 }
 
-/** Owns the single provider shared by every native paragraph measure and paint path. */
+/** Owns the single provider shared by every native paragraph measure and paint path,
+ *  and the one Skia font collection over it that every paragraph is built with. */
 export class NativeFontCollection {
   readonly provider: TypefaceFontProvider;
+  readonly #kit: CanvasKit;
+  #collection: SkiaFontCollection | null = null;
   readonly #stacks = new Map<FontFamily, readonly string[]>();
   readonly #registered = new Set<string>();
   readonly #systemFamilies = new Map<string, readonly string[] | null>();
@@ -43,6 +47,7 @@ export class NativeFontCollection {
   #disposed = false;
 
   constructor(kit: CanvasKit, assets: NativeFontAssets<FontFamily>) {
+    this.#kit = kit;
     const entries: [FontFamily, readonly string[]][] = [];
     const faceFiles = (id: string): readonly ArrayBuffer[] => {
       const files = assets.faces[id];
@@ -99,6 +104,32 @@ export class NativeFontCollection {
     }
   }
 
+  /** The Skia collection paragraphs are built with. Held, not made per
+   *  paragraph: Skia keeps its typeface lookups and shaped runs in it, and a
+   *  fresh one per build cost ~1 ms a paragraph (#1557). */
+  get collection(): SkiaFontCollection {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    if (!this.#collection) {
+      const collection = this.#kit.FontCollection.Make();
+      try {
+        collection.setDefaultFontManager(this.provider);
+        collection.enableFontFallback();
+      } catch (error) {
+        collection.delete();
+        throw error;
+      }
+      this.#collection = collection;
+    }
+    return this.#collection;
+  }
+
+  /** Drops the held collection, so the next paragraph looks its faces up again. */
+  #retireCollection(): void {
+    const collection = this.#collection;
+    this.#collection = null;
+    collection?.delete();
+  }
+
   /** Whether this collection carries a stack for role. */
   has(role: FontFamily): boolean {
     return this.#stacks.has(role);
@@ -123,6 +154,8 @@ export class NativeFontCollection {
     if (this.provider.countFamilies() !== before + 1)
       throw new Error(`Unable to load native fallback font ${id}`);
     this.#registered.add(id);
+    // Lookups cached before the face existed must not outlive it.
+    this.#retireCollection();
     for (const [role, stack] of this.#stacks) this.#stacks.set(role, Object.freeze([...stack, id]));
     if (this.#documentFamilies)
       for (const [name, stack] of this.#documentFamilies)
@@ -176,6 +209,16 @@ export class NativeFontCollection {
     this.#systemFamilies.clear();
     this.#documentFamilies?.clear();
     this.#registered.clear();
-    this.provider.delete();
+    // Release both owners; neither failure hides the other.
+    const errors: unknown[] = [];
+    for (const release of [() => this.#retireCollection(), () => this.provider.delete()])
+      try {
+        release();
+      } catch (error) {
+        errors.push(error);
+      }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1)
+      throw new AggregateError(errors, "Native font collection disposal failed");
   }
 }

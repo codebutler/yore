@@ -16,7 +16,7 @@ const sha256 = Object.fromEntries(
 );
 const expected = {
   "canvaskit.cjs": "01f0c5a127b2594679f07f668fab842765097c83c04d1428c8c1aa90f0148499",
-  "canvaskit.wasm": "21fcde9bd758d2e2770d2bb5a7741c7e9a202febb9c69de8093801277eb68adb",
+  "canvaskit.wasm": "7fdb8eab06d2c82815a12de1d6467ac3066d8eb2790a6e96df439e2295abc612",
   "canvaskit.d.cts": "c8345dbec2542b91c765dc36fe2635364506bd05120a17552d125b7c3d5cff86",
   LICENSE: "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
 };
@@ -33,6 +33,7 @@ const recipe = {
     "css-line-height.patch": "40746d8b083d8269c0e7f3849a9c5ef7e67e3a5eae673246df5fca13e760dd61",
     "memory.patch": "7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9",
     "mesh.patch": "be8dda7c1495edf83ce668bdf5ad3e09a1419a0c8ba20d847174fe306bd39272",
+    "paragraph-cache-unresolved.patch": "edb094494d0752576ec1c13d451e8ac6f0ff258babc0e54ced993aa44659b589",
   },
   flags: [
     "release",

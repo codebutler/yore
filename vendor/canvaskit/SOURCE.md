@@ -1,6 +1,6 @@
 # CanvasKit 0.42.0
 
-Built from Skia tag `canvaskit/0.42.0`, commit `e2def78fa232884d4aedcf3ad92d4a0dd673b898`, with three recorded patches. BSD-3-Clause; see LICENSE.
+Built from Skia tag `canvaskit/0.42.0`, commit `e2def78fa232884d4aedcf3ad92d4a0dd673b898`, with four recorded patches. BSD-3-Clause; see LICENSE.
 
 - `patches/css-line-height.patch` — the reviewed generic CSS line-height strut.
 - `patches/memory.patch` — a 16 MB initial heap (upstream declares 128 MB)
@@ -21,6 +21,17 @@ Built from Skia tag `canvaskit/0.42.0`, commit `e2def78fa232884d4aedcf3ad92d4a0d
   hash in `build-source.sh` and `write-source-manifest.mjs`. New JS names in
   the binding must also be listed in `externs.js`, or the release build's
   Closure pass renames them away.
+- `patches/paragraph-cache-unresolved.patch` — SkParagraph's `ParagraphCache`
+  restores a paragraph's shaped runs but not `fUnresolvedGlyphs` or
+  `fUnresolvedCodepoints`, so a paragraph shaped from the cache reports no
+  missing characters and our missing-glyph boxes vanish. Upstream Skia `main`
+  still drops them (checked 2026-10-16). The patch carries both through the
+  cache value. It matters because paragraphs are built over one held font
+  collection (`NativeFontCollection.collection`), whose cache a fresh
+  per-paragraph collection never hit (#1557). Native Skia applies it too
+  (`vendor/skia/manifest.json`); it applies after `css-line-height.patch`, which
+  also edits `ParagraphCache.cpp`. Regression: `skia-missing-glyph.test.ts`
+  (both CanvasKit and the native binding).
 
 Refresh from a clean pinned source checkout with `vendor/canvaskit/build-source.sh <checkout>`.
 The script verifies source and DEPS emsdk commits, applies the recorded patches,

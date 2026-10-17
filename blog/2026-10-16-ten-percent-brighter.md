@@ -498,6 +498,38 @@ one lit. Neither the hover path nor the cursor had changed, and those
 were the only things that asked for a draw. Skia now asks for one
 whenever the hovered link changes, and a test drives exactly that move.
 
+## Part ten: the curtain, the bands and a darker wash
+
+Three smaller pieces went out between the parts above. Their PRs merged
+before this section was written, so they are recorded here.
+
+`tokens.css` declared all eighteen z-index bands as CSS variables mirroring
+`Z_LAYERS`. Five were ever read, and four of those by TypeScript, two of
+them by asking `getComputedStyle` for a number the module already had.
+They read `Z_LAYERS` now. The one variable left, `--z-curtain`, is for
+`boot-progress.js`, which runs before any module can load.
+
+The boot curtain was two different pictures. The DOM's early curtain had
+scanlines, a 24-segment bar with a light running along it, ruler ticks
+and the "YoreOS" title. Skia's showed a gradient and a bare "label NN%".
+Both are now built from one `BOOT_LOOK` table. It is plain JavaScript so
+the early curtain can read it, and `boot-session.css` is gone.
+
+Comparing the two curtains surfaced a difference that was not about
+curtains. Skia's 160° accent wash came out up to 30 levels darker than
+the DOM's. CSS blends gradient stops in premultiplied colour, and
+CanvasKit's `MakeLinearGradient` was called without
+`kInterpolateColorsInPremul`, the flag the radial gradient already
+passed. From a translucent accent to an opaque window colour, the
+unpremultiplied midpoint keeps far more accent. With the flag set, the
+two renderers agree within one level on every row without a scanline.
+The rest of the difference was the scanline texture, which the boot look
+had just brought to Skia.
+
+Last, the dialog host's adopted stylesheet went. The modal layer, its
+backdrop and a sheet's dim are written inline, and showing or hiding sets
+the opacity their transition runs to.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

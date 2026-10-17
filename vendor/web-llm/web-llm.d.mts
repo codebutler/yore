@@ -8,5 +8,3 @@ export {
   prebuiltAppConfig,
 } from "@mlc-ai/web-llm";
 export { webLLM } from "@browser-ai/web-llm";
-export { streamText, generateText, tool, stepCountIs, hasToolCall } from "ai";
-export { z } from "zod";

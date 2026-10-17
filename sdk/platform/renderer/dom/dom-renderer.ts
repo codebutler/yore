@@ -1,5 +1,5 @@
 import { prepareCopiedText } from "../../clipboard.ts";
-import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
+import { InsetBackground } from "./inset-background.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
@@ -303,7 +303,6 @@ function absoluteDownloadUrl(url: string): string {
 }
 
 export const RETAINED_CSS =
-  INSET_BACKGROUND_CSS +
   STYLED_TEXT_CSS +
   // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
   // bold cut is the glyph doubled one pixel to the right. The face travels
@@ -1208,6 +1207,20 @@ const interactions = new InteractionTracker<Attachment>();
 const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
 let interactionEvents: InteractionEvents | null = null;
 
+// `localStorage["yore.dom.interactionDebug"] = "1"` → every observation
+// change the tracker reports, with the widgets it restyles.
+let interactionDebugFlag: boolean | null = null;
+function interactionDebug(): boolean {
+  if (interactionDebugFlag === null) {
+    try {
+      interactionDebugFlag = localStorage.getItem("yore.dom.interactionDebug") === "1";
+    } catch {
+      interactionDebugFlag = false;
+    }
+  }
+  return interactionDebugFlag;
+}
+
 function ensureInteractionEvents(): void {
   if (interactionEvents || typeof document === "undefined") return;
   interactionEvents = trackInteractions(interactions, {
@@ -1220,6 +1233,11 @@ function ensureInteractionEvents(): void {
     spacePresses: (attachment) =>
       attachment.kind === "button" || attachment.kind === "checkbox" || attachment.kind === "radio",
     changed: (changed) => {
+      if (interactionDebug())
+        console.debug(
+          "[dom-interaction] changed",
+          [...changed].map((a) => `${a.kind}#${a.id} ${JSON.stringify(interactions.observe(a))}`),
+        );
       for (const attachment of changed) {
         restyle(attachment);
         // A child's parent-hover look follows its parent's hover.
@@ -1380,9 +1398,11 @@ function restyle(attachment: Attachment): void {
       : { typography: undefined }),
   }) as PaintState;
   const caret = menuCaretOf(attachment, nextPaint, iconChild);
-  // A caret is placed against the button's own box.
+  // An inset fill is drawn by a peer behind the content; the node has none.
+  const elementPaint = insetFill(attachment, nextPaint);
+  // A caret or an inset fill is placed against the node's own box.
   const nextLayout = defined(
-    caret && resolved.layout.position === undefined
+    (caret || elementPaint !== nextPaint) && resolved.layout.position === undefined
       ? { ...resolved.layout, position: "relative" as const }
       : resolved.layout,
   );
@@ -1400,15 +1420,38 @@ function restyle(attachment: Attachment): void {
     else write();
     attachment.resolvedLayout = nextLayout;
   }
-  const paintChanges = styleChanges(attachment.resolvedPaint, nextPaint, PAINT_GROUPS);
+  const paintChanges = styleChanges(attachment.resolvedPaint, elementPaint, PAINT_GROUPS);
   if (paintChanges) {
     applyPaint(element, paintChanges.removed);
     applyPaint(element, paintChanges.set);
     // A decoration the typography no longer names is the element's own again.
-    if (hasDecoration(attachment.resolvedPaint.typography) && !hasDecoration(nextPaint.typography))
+    if (
+      hasDecoration(attachment.resolvedPaint.typography) &&
+      !hasDecoration(elementPaint.typography)
+    )
       element.style.removeProperty("text-decoration");
-    attachment.resolvedPaint = nextPaint;
+    attachment.resolvedPaint = elementPaint;
   }
+}
+
+/** Hand a node's inset fill (`backgroundInset`) to its peer and return the
+ *  paint the node itself keeps: without its fill. */
+function insetFill(attachment: Attachment, paint: PaintState): PaintState {
+  if (!paint.backgroundInset) {
+    attachment.insetBackground?.dispose();
+    attachment.insetBackground = undefined;
+    return paint;
+  }
+  attachment.insetBackground ??= new InsetBackground(attachment.element);
+  attachment.insetBackground.update(paint);
+  const {
+    background: _background,
+    linearGradient: _linear,
+    radialGradient: _radial,
+    repeatingLinearGradient: _repeating,
+    ...rest
+  } = paint;
+  return rest;
 }
 
 /** Which caret a button draws (MENU_CARET), as Skia decides it: an
@@ -2043,12 +2086,6 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
-function projectInsetBackground(attachment: Attachment): void {
-  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
-    attachment.insetBackground = new InsetBackground(attachment.element);
-  attachment.insetBackground?.update(attachment.paintState);
-}
-
 function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
   if (!("edgeStrokes" in changes)) return;
   attachment.edgeStrokesDisposer?.();
@@ -2113,7 +2150,6 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
   projectTitledFrame(tree, attachment, snapshot.state.paint);
   projectEdgeStrokes(attachment, snapshot.state.paint);
-  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -4984,7 +5020,6 @@ export class DomWidgetRenderer
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
-      projectInsetBackground(current);
     }
   }
 

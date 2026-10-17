@@ -7,6 +7,8 @@ import type {
   PaintRefinementState,
   PaintState,
   ThemeColor,
+  WidgetKind,
+  WidgetState,
 } from "./types.ts";
 
 /** The colour text and icons inherit when no widget names one: the desktop's
@@ -942,6 +944,39 @@ export interface WidgetPaintContext {
   readonly fileDropActive?: boolean;
   /** The node is a multi-line text field (its `input` recipe differs). */
   readonly multiline?: boolean;
+}
+
+/** A widget's paint context from its retained state, where it sits among its
+ *  siblings, and what its renderer observed of the pointer and focus. Both
+ *  renderers build it here, so a state means the same in each. */
+export function widgetPaintContext(
+  kind: WidgetKind,
+  state: Pick<WidgetState, "paint" | "control" | "semantics" | "interactions">,
+  relations: {
+    readonly siblingIndex: number;
+    readonly siblingCount: number;
+    /** An icon with a glyph is one of its direct children. */
+    readonly iconChild: boolean;
+  },
+  interaction: WidgetPaintContext = {},
+): WidgetPaintContext {
+  const menuOpen = state.semantics.hasPopup === "menu" && state.semantics.expanded === true;
+  // A menu button holds down while its menu is open.
+  const held = state.semantics.pressed === true || menuOpen;
+  return {
+    ...interaction,
+    kind,
+    enabled: state.control.enabled,
+    selected: state.semantics.selected || held,
+    semanticPressed: held,
+    menuOpen,
+    semanticSelected: state.semantics.selected === true,
+    fileDropActive: state.interactions.fileDropActive === true,
+    multiline: kind === "text-area",
+    firstSibling: relations.siblingIndex === 0,
+    lastSibling: relations.siblingIndex === relations.siblingCount - 1,
+    directIconChild: state.paint.recipe === "tool-button" && relations.iconChild,
+  };
 }
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as

@@ -320,6 +320,29 @@ pointer positions, and a byte comparison: Filer at rest, hovering a view
 button, holding it pressed, and after three Tabs. Every pair was identical
 except the clock in the taskbar.
 
+Then the whole desktop: every window of every app, in the DOM before and
+after, and in Skia after (98 scenes at 2×). Most differences were animated
+games, screensavers and live data (a random host name, a signal count, a
+list order that changes per run). Two were real, and both went the same way:
+
+- **Selected sidebar rows are bold now.** `Sidebar` has always asked for a
+  bold selected row. The old projection rule set `font-weight: bold`, but in a
+  face with no bold cut that draws nothing unless the faux-bold marker is
+  there too, and only the inline path sets it. Skia drew the bold all along.
+- **Sticky note titlebars show their paper colour between the stripes.** A
+  frame rule outranked the `paper-window` recipe's background in the cascade.
+  Inline, the recipe wins, as it does in Skia, and the two are now identical
+  to the pixel.
+
+![A selected sidebar row: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/selected-row.png)
+
+![A sticky's titlebar: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/sticky-paper.png)
+
+Across the 79 app windows, every change that was not animation or data
+moved the DOM toward Skia. The DOM's faux bold still looks heavier than
+Skia's at 2× (660 dark pixels against 560 on "All Items"). That gap predates
+this change and is the same one as the handwriting weight, already filed.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

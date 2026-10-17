@@ -13,7 +13,57 @@ import {
   FRAME_PAPER,
   FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
-import type { LayoutState, PaintState, WidgetKind } from "./types.ts";
+
+/** The mark a window control shows (on hover, or always on a touch
+ *  dialog's close): a glyph from FRAME_CONTROL_PATHS inset `inset` px from
+ *  the control's border box, or one or two rules (FRAME_CONTROL_RULE). */
+export interface FrameControlMark {
+  readonly shape: "close" | "maximize" | "rule-bottom" | "rule-middle" | "rule-double";
+  readonly inset: number;
+  /** The mark's colour; `inherit` is the control's own colour. */
+  readonly color: ThemeColor;
+  readonly alwaysShown: boolean;
+}
+
+/** What a window control's mark looks like under the frame's state. */
+export function frameControlMark(
+  kind: WidgetKind,
+  frame: {
+    readonly unsaved: boolean;
+    readonly paper: boolean;
+    readonly collapsed: boolean;
+    readonly touchDialog: boolean;
+  },
+): FrameControlMark | null {
+  const inherit = { token: "inherit" } as const;
+  switch (kind) {
+    case "window-close":
+      return {
+        shape: "close",
+        inset: frame.touchDialog ? 9 : 1,
+        color: frame.unsaved
+          ? FRAME_UNSAVED_CLOSE.mark
+          : frame.paper
+            ? FRAME_PAPER.closeMark
+            : { token: "foreground", opacity: 1 },
+        alwaysShown: frame.touchDialog,
+      };
+    case "window-maximize":
+      return { shape: "maximize", inset: 2, color: inherit, alwaysShown: false };
+    case "window-minimize":
+      return { shape: "rule-bottom", inset: 0, color: inherit, alwaysShown: false };
+    case "window-collapse":
+      return {
+        shape: frame.collapsed ? "rule-double" : "rule-middle",
+        inset: 0,
+        color: inherit,
+        alwaysShown: false,
+      };
+    default:
+      return null;
+  }
+}
+import type { LayoutState, PaintState, ThemeColor, WidgetKind } from "./types.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
 export interface FrameChromeEnvironment {
@@ -26,6 +76,8 @@ export interface FrameChromeEnvironment {
   readonly maximized?: boolean;
   /** Collapsed to its titlebar. */
   readonly collapsed?: boolean;
+  /** A dialog on a phone: its close mark always shows, larger. */
+  readonly touchDialog?: boolean;
   /** On a phone, the rule between it and the window above it in a stacked
    *  group (null: none). */
   readonly separator?: "subtle" | "strong" | null;

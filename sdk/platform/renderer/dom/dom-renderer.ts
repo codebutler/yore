@@ -1,5 +1,6 @@
 import { prepareCopiedText } from "../../clipboard.ts";
-import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
+import { InsetBackground } from "./inset-background.ts";
+import { paintIconMask } from "./icon-mask.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
@@ -7,15 +8,15 @@ import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
-import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
+import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
-import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { renderStyledText } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import { boldTypography, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
-import { SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
+import { layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
+import { LOOP_KEYFRAMES_CSS, SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -25,13 +26,19 @@ import { supportsTextSelection } from "../../text-selection.ts";
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
 import {
+  drawsMenuCaret,
+  ICON_LAYOUT_DEFAULTS,
+  MENU_CARET,
+  MENU_CARET_TRAILING,
   recipeDefaults,
   resolveWidgetStyle,
   WINDOW_FOREGROUND,
   widgetPaintContext,
 } from "../widget-defaults.ts";
 import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import { ICON_ASSETS } from "../icon-assets.ts";
 import {
+  frameControlMark,
   frameChromeStyle,
   frameRootBase,
   frameRootOverride,
@@ -102,6 +109,7 @@ import {
   applyWindowFrameDetach,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
+  frameMask,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -194,6 +202,8 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
+  /** The `px-` icon this widget shows, as restyle paints it. */
+  iconName: string | null;
   glyph: GlyphState | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
@@ -296,26 +306,14 @@ function absoluteDownloadUrl(url: string): string {
   }
 }
 
-export const RETAINED_CSS =
-  INSET_BACKGROUND_CSS +
-  STYLED_TEXT_CSS +
-  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
-  // bold cut is the glyph doubled one pixel to the right. The face travels
-  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
-  // font role is; an explicit text shadow (inline) still wins.
-  `
-[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
-` +
-  `
+export const RETAINED_CSS = `
 [hidden] { display:none !important; }
+@media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }
-@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
-@keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
 [data-yore-animation="attention"] { will-change:opacity,transform; }
-@keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
-@keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${LOOP_KEYFRAMES_CSS}
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 ${placeholderCss()}
@@ -1180,13 +1178,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         .join(" ") || undefined,
     );
   }
-  if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("scrollbar" in changes) setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
   // A marker only: a `scrollbar-width` here would give Chromium's native
   // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
   if ("scrollbars" in changes) setAttribute(element, "data-yore-scrollbars", changes.scrollbars);
   if ("typography" in changes) {
-    element.toggleAttribute("data-yore-bold", boldTypography(changes.typography));
     if (alignedButtons.has(element)) {
       style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
       // The white-space shorthand just reset its collapse half.
@@ -1202,6 +1198,20 @@ const interactions = new InteractionTracker<Attachment>();
 const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
 let interactionEvents: InteractionEvents | null = null;
 
+// `localStorage["yore.dom.interactionDebug"] = "1"` → every observation
+// change the tracker reports, with the widgets it restyles.
+let interactionDebugFlag: boolean | null = null;
+function interactionDebug(): boolean {
+  if (interactionDebugFlag === null) {
+    try {
+      interactionDebugFlag = localStorage.getItem("yore.dom.interactionDebug") === "1";
+    } catch {
+      interactionDebugFlag = false;
+    }
+  }
+  return interactionDebugFlag;
+}
+
 function ensureInteractionEvents(): void {
   if (interactionEvents || typeof document === "undefined") return;
   interactionEvents = trackInteractions(interactions, {
@@ -1214,6 +1224,11 @@ function ensureInteractionEvents(): void {
     spacePresses: (attachment) =>
       attachment.kind === "button" || attachment.kind === "checkbox" || attachment.kind === "radio",
     changed: (changed) => {
+      if (interactionDebug())
+        console.debug(
+          "[dom-interaction] changed",
+          [...changed].map((a) => `${a.kind}#${a.id} ${JSON.stringify(interactions.observe(a))}`),
+        );
       for (const attachment of changed) {
         restyle(attachment);
         // A child's parent-hover look follows its parent's hover.
@@ -1320,6 +1335,10 @@ function restyle(attachment: Attachment): void {
   const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
   const siblings = parent?.children ?? [attachment.id];
   const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
+  const iconChild = attachment.children.some((id) => {
+    const child = tree.attachments.get(id);
+    return child?.kind === "icon" && child.iconClass !== null;
+  });
   const context = widgetPaintContext(
     attachment.kind,
     {
@@ -1331,10 +1350,7 @@ function restyle(attachment: Attachment): void {
     {
       siblingIndex,
       siblingCount: Math.max(1, siblings.length),
-      iconChild: attachment.children.some((id) => {
-        const child = tree.attachments.get(id);
-        return child?.kind === "icon" && child.iconClass !== null;
-      }),
+      iconChild,
     },
     {
       ...interactions.observe(attachment),
@@ -1345,7 +1361,11 @@ function restyle(attachment: Attachment): void {
     attachment.layoutState,
     attachment.paintState,
     context,
-    attachment.windowFrame ? windowFrameBase(attachment.windowFrame) : undefined,
+    attachment.windowFrame
+      ? windowFrameBase(attachment.windowFrame)
+      : attachment.kind === "icon" && attachment.glyph === null
+        ? ICON_BASE
+        : undefined,
   );
   if (attachment.windowFrame)
     resolved = {
@@ -1372,8 +1392,24 @@ function restyle(attachment: Attachment): void {
       ? { typography: defined(paint.typography) }
       : { typography: undefined }),
   }) as PaintState;
-  const nextLayout = defined(resolved.layout);
+  const caret = menuCaretOf(attachment, nextPaint, iconChild);
+  // An inset fill is drawn by a peer behind the content; the node has none.
+  const elementPaint = insetFill(attachment, nextPaint);
+  // A caret or an inset fill is placed against the node's own box.
+  const nextLayout = defined(
+    (caret || elementPaint !== nextPaint) && resolved.layout.position === undefined
+      ? { ...resolved.layout, position: "relative" as const }
+      : resolved.layout,
+  );
   const element = attachment.windowContent ?? attachment.element;
+  syncMenuCaret(attachment, caret);
+  if (attachment.kind === "icon" && attachment.glyph === null)
+    paintIconMask(element, attachment.iconName, {
+      fill: elementPaint.background === undefined,
+      display: nextLayout.mode === undefined,
+      align: nextLayout.lineAlign === undefined,
+    });
+  syncControlMark(attachment, nextPaint, context.hovered === true);
   const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
   if (layout) {
     const write = () => {
@@ -1385,15 +1421,172 @@ function restyle(attachment: Attachment): void {
     else write();
     attachment.resolvedLayout = nextLayout;
   }
-  const paintChanges = styleChanges(attachment.resolvedPaint, nextPaint, PAINT_GROUPS);
+  const paintChanges = styleChanges(attachment.resolvedPaint, elementPaint, PAINT_GROUPS);
   if (paintChanges) {
     applyPaint(element, paintChanges.removed);
     applyPaint(element, paintChanges.set);
     // A decoration the typography no longer names is the element's own again.
-    if (hasDecoration(attachment.resolvedPaint.typography) && !hasDecoration(nextPaint.typography))
+    if (
+      hasDecoration(attachment.resolvedPaint.typography) &&
+      !hasDecoration(elementPaint.typography)
+    )
       element.style.removeProperty("text-decoration");
-    attachment.resolvedPaint = nextPaint;
+    attachment.resolvedPaint = elementPaint;
   }
+}
+
+/** An icon's box, as Skia gives it (scene-layout). */
+const ICON_BASE = { layout: ICON_LAYOUT_DEFAULTS } as const;
+
+/** Hand a node's inset fill (`backgroundInset`) to its peer and return the
+ *  paint the node itself keeps: without its fill. */
+function insetFill(attachment: Attachment, paint: PaintState): PaintState {
+  if (!paint.backgroundInset) {
+    attachment.insetBackground?.dispose();
+    attachment.insetBackground = undefined;
+    return paint;
+  }
+  attachment.insetBackground ??= new InsetBackground(attachment.element);
+  attachment.insetBackground.update(paint);
+  const {
+    background: _background,
+    linearGradient: _linear,
+    radialGradient: _radial,
+    repeatingLinearGradient: _repeating,
+    ...rest
+  } = paint;
+  return rest;
+}
+
+/** Which caret a button draws (MENU_CARET), as Skia decides it: an
+ *  icon-only tool button that opens a menu draws one in its corner, a
+ *  labeled picker (`menuCaret: "trailing"`) one after its label. */
+function menuCaretOf(
+  attachment: Attachment,
+  paint: PaintState,
+  iconChild: boolean,
+): "corner" | "trailing" | null {
+  if (paint.menuCaret === "trailing") return "trailing";
+  return drawsMenuCaret(
+    paint.recipe,
+    attachment.semanticsState.hasPopup,
+    iconChild,
+    paint.menuCaret,
+  )
+    ? "corner"
+    : null;
+}
+
+const menuCarets = new WeakMap<Attachment, { element: HTMLElement; kind: string }>();
+
+/** Keep a button's caret element (a sprite masked in its own colour,
+ *  outside its accessibility tree and hit testing) in step with `caret`. */
+function syncMenuCaret(attachment: Attachment, caret: "corner" | "trailing" | null): void {
+  const host = attachment.element;
+  const current = menuCarets.get(attachment);
+  if (!caret) {
+    current?.element.remove();
+    menuCarets.delete(attachment);
+    return;
+  }
+  if (current?.kind === caret) {
+    if (current.element.parentNode !== host) host.append(current.element);
+    return;
+  }
+  current?.element.remove();
+  const geometry = caret === "corner" ? MENU_CARET : MENU_CARET_TRAILING;
+  const element = document.createElement("span");
+  element.setAttribute("aria-hidden", "true");
+  element.dataset.yoreMenuCaret = caret;
+  const mask = `url("${new URL(`../../../../${ICON_ASSETS[geometry.icon]}`, import.meta.url).href}") center/contain no-repeat`;
+  Object.assign(element.style, {
+    position: "absolute",
+    right: `${geometry.right}px`,
+    width: `${geometry.width}px`,
+    height: `${geometry.height}px`,
+    backgroundColor: "currentColor",
+    mask,
+    webkitMask: mask,
+    pointerEvents: "none",
+  });
+  if (caret === "corner") element.style.bottom = `${MENU_CARET.bottom}px`;
+  else element.style.top = `calc(50% - ${MENU_CARET_TRAILING.height / 2}px)`;
+  host.append(element);
+  menuCarets.set(attachment, { element, kind: caret });
+}
+
+const controlMarks = new WeakMap<Attachment, { element: HTMLElement; key: string }>();
+
+/** Keep a window control's hover mark (frameControlMark, which Skia draws
+ *  too) as an element in the control: a glyph masked in its colour, or one
+ *  or two rules, faded in while the control is hovered. */
+function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boolean): void {
+  const frame = enclosingFrame(attachment);
+  const env = frame?.chromeEnvironment();
+  const mark = env
+    ? frameControlMark(attachment.kind, {
+        unsaved: env.unsaved,
+        paper: env.options.paper === true,
+        collapsed: env.collapsed ?? false,
+        touchDialog: env.touchDialog ?? false,
+      })
+    : null;
+  const host = attachment.element;
+  const current = controlMarks.get(attachment);
+  if (!mark) {
+    current?.element.remove();
+    controlMarks.delete(attachment);
+    return;
+  }
+  // The shared inset is from the border box; the element sits in the padding box.
+  const border = paint.border?.width ?? 0;
+  const key = JSON.stringify([mark.shape, mark.inset - border, mark.color]);
+  let element = current?.element;
+  if (!element || current?.key !== key) {
+    element?.remove();
+    element = document.createElement("span");
+    element.setAttribute("aria-hidden", "true");
+    element.dataset.yoreControlMark = mark.shape;
+    const ink =
+      "token" in mark.color && mark.color.token === "inherit" ? "currentColor" : color(mark.color);
+    const style: Partial<CSSStyleDeclaration> = {
+      position: "absolute",
+      pointerEvents: "none",
+      transition: "opacity 0.15s ease",
+    };
+    if (mark.shape === "close" || mark.shape === "maximize") {
+      const mask = `url("${frameMask(FRAME_CONTROL_PATHS[mark.shape])}") center/contain no-repeat`;
+      Object.assign(style, {
+        inset: `${mark.inset - border}px`,
+        backgroundColor: ink,
+        mask,
+        webkitMask: mask,
+      });
+    } else {
+      const rule = FRAME_CONTROL_RULE;
+      Object.assign(style, {
+        left: `${rule.inset}px`,
+        right: `${rule.inset}px`,
+        height: `${rule.thickness}px`,
+      });
+      if (mark.shape === "rule-bottom")
+        Object.assign(style, { bottom: `${3 - border - rule.thickness}px`, background: ink });
+      else
+        Object.assign(style, {
+          top: "50%",
+          transform: "translateY(-50%)",
+          background: mark.shape === "rule-double" ? "transparent" : ink,
+          boxShadow:
+            mark.shape === "rule-double"
+              ? `0 -${rule.collapsedOffset}px 0 ${ink}, 0 ${rule.collapsedOffset}px 0 ${ink}`
+              : "",
+        });
+    }
+    Object.assign(element.style, style);
+    controlMarks.set(attachment, { element, key });
+  }
+  if (element.parentNode !== host) host.append(element);
+  element.style.opacity = hovered || mark.alwaysShown ? "1" : "0";
 }
 
 /** The window frame a widget is part of, if any. */
@@ -1897,12 +2090,6 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
-function projectInsetBackground(attachment: Attachment): void {
-  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
-    attachment.insetBackground = new InsetBackground(attachment.element);
-  attachment.insetBackground?.update(attachment.paintState);
-}
-
 function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
   if (!("edgeStrokes" in changes)) return;
   attachment.edgeStrokesDisposer?.();
@@ -1947,6 +2134,11 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
+  if (snapshot.kind === "icon") {
+    attachment.glyph = snapshot.state.content.glyph ?? null;
+    // An empty name is no icon (a tree's leaf spacer).
+    attachment.iconName = snapshot.state.content.icon || null;
+  }
   restyle(attachment);
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -1967,7 +2159,6 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
   projectTitledFrame(tree, attachment, snapshot.state.paint);
   projectEdgeStrokes(attachment, snapshot.state.paint);
-  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2103,6 +2294,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
+    iconName: null,
     glyph: null,
     interactions: {},
     visibilityObserver: null,
@@ -4779,6 +4971,12 @@ export class DomWidgetRenderer
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.kind === "icon" && ("icon" in patch.changes || "glyph" in patch.changes)) {
+            current.iconName = current.iconClass?.slice("px-".length) ?? null;
+            restyle(current);
+          }
+          // Content may have replaced the children a caret sits among.
+          else if (menuCarets.has(current)) restyle(current);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {
@@ -4836,7 +5034,6 @@ export class DomWidgetRenderer
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
-      projectInsetBackground(current);
     }
   }
 

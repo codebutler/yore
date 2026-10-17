@@ -1,3 +1,5 @@
+import { animationSample, pulseBackground } from "./animation-frames.ts";
+import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
@@ -34,11 +36,9 @@ import type {
 } from "./skia-api.ts";
 import {
   FRAME_CONTROL_PATHS,
-  FRAME_PAPER,
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
-  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -840,8 +840,8 @@ export class SkiaPainter {
     });
     const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
       const node = scene.get(id),
-        item = layout.get(id),
-        style = item.paint;
+        item = layout.get(id);
+      let style = item.paint;
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
@@ -856,15 +856,33 @@ export class SkiaPainter {
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
-        if (style.animation?.kind === "spin" && this.reducedMotion() !== true) {
-          if (!this.now) throw new Error("Skia spin animation requires a host clock");
+        if (style.animation && this.reducedMotion() !== true) {
+          if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();
           if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
           const start = this.#spins.get(id) ?? time;
           this.#spins.set(id, start);
           activeSpins.add(id);
-          const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
-          canvas.concat(spinMatrix(style.animation, rect, turn));
+          const animation = style.animation;
+          if (animation.kind === "spin") {
+            const turn = ((time - start) % animation.durationMs) / animation.durationMs;
+            canvas.concat(spinMatrix(animation, rect, turn));
+          } else {
+            // The loops the DOM runs as Web Animations (animation-frames.ts).
+            const sample = animationSample(animation, time - start);
+            if (sample.translateX) canvas.translate(sample.translateX * rect.width, 0);
+            if (sample.scale !== undefined && sample.scale !== 1) {
+              const cx = (rect.left + rect.right) / 2,
+                cy = (rect.top + rect.bottom) / 2;
+              canvas.translate(cx, cy);
+              canvas.scale(sample.scale, sample.scale);
+              canvas.translate(-cx, -cy);
+            }
+            // A running animation's opacity replaces the widget's own, as CSS does.
+            if (sample.opacity !== undefined) style = { ...style, opacity: sample.opacity };
+            if (animation.kind === "background-pulse" && sample.mix !== undefined)
+              style = { ...style, background: pulseBackground(animation, sample.mix) };
+          }
         }
         if (
           (style.opacity !== undefined && style.opacity !== 1) ||
@@ -1651,29 +1669,21 @@ export class SkiaPainter {
               foreground,
             );
           }
-          if ((item.hovered || item.frameTouchDialog) && node.kind.startsWith("window-")) {
+          const mark = frameControlMark(node.kind, {
+            unsaved: item.frameUnsaved,
+            paper: item.framePaper,
+            collapsed: item.frameCollapsed,
+            touchDialog: item.frameTouchDialog,
+          });
+          if (mark && (item.hovered || mark.alwaysShown)) {
             const rule = FRAME_CONTROL_RULE;
-            paint.setColor(
-              this.#color(
-                node.kind === "window-close"
-                  ? item.frameUnsaved
-                    ? FRAME_UNSAVED_CLOSE.mark
-                    : item.framePaper
-                      ? FRAME_PAPER.closeMark
-                      : { token: "foreground", opacity: 1 }
-                  : { token: "inherit" },
-                foreground,
-              ),
-            );
-            if (node.kind === "window-close" || node.kind === "window-maximize") {
-              const path = this.kit.Path.MakeFromSVGString(
-                FRAME_CONTROL_PATHS[node.kind === "window-close" ? "close" : "maximize"],
-              );
+            paint.setColor(this.#color(mark.color, foreground));
+            if (mark.shape === "close" || mark.shape === "maximize") {
+              const path = this.kit.Path.MakeFromSVGString(FRAME_CONTROL_PATHS[mark.shape]);
               if (!path) throw new Error("Invalid frame glyph path");
               canvas.save();
               try {
-                const inset = node.kind === "window-close" ? (item.frameTouchDialog ? 9 : 1) : 2;
-                const extent = Math.min(rect.width, rect.height) - inset * 2;
+                const extent = Math.min(rect.width, rect.height) - mark.inset * 2;
                 canvas.translate(
                   rect.left + (rect.width - extent) / 2,
                   rect.top + (rect.height - extent) / 2,
@@ -1686,12 +1696,12 @@ export class SkiaPainter {
                 canvas.restore();
                 path.delete();
               }
-            } else if (node.kind === "window-minimize" || node.kind === "window-collapse") {
+            } else {
               const center = (rect.top + rect.bottom) / 2;
               const lines =
-                node.kind === "window-minimize"
+                mark.shape === "rule-bottom"
                   ? [rect.bottom - 3]
-                  : item.frameCollapsed
+                  : mark.shape === "rule-double"
                     ? [
                         center - rule.thickness / 2 - rule.collapsedOffset,
                         center - rule.thickness / 2 + rule.collapsedOffset,

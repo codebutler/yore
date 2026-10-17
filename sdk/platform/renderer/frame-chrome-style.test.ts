@@ -10,6 +10,7 @@ import {
 import {
   type FrameChromeEnvironment,
   frameChromeStyle,
+  frameControlMark,
   frameRootBase,
   frameRootOverride,
 } from "./frame-chrome-style.ts";
@@ -83,4 +84,22 @@ test("the grip hides while collapsed or maximized; a phone stack draws its separ
     pattern: "solid",
     color: FRAME_MOBILE_SEPARATOR.strong,
   });
+});
+
+test("window-control marks: close glyph coloured by the frame state, rules for the rest", () => {
+  const frame = { unsaved: false, paper: false, collapsed: false, touchDialog: false };
+  expect(frameControlMark("window-close", { ...frame, unsaved: true })?.color).toEqual(
+    FRAME_UNSAVED_CLOSE.mark,
+  );
+  expect(frameControlMark("window-close", { ...frame, paper: true })?.color).toEqual(
+    FRAME_PAPER.closeMark,
+  );
+  expect(frameControlMark("window-close", { ...frame, touchDialog: true })).toMatchObject({
+    inset: 9,
+    alwaysShown: true,
+  });
+  expect(frameControlMark("window-collapse", { ...frame, collapsed: true })?.shape).toBe(
+    "rule-double",
+  );
+  expect(frameControlMark("window-title", frame)).toBeNull();
 });

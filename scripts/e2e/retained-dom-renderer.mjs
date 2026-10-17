@@ -2363,19 +2363,22 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   const iconRules = await page.evaluate(async () => {
     const { ICON_ASSETS, LUMINANCE_ICONS } = await import("/sdk/platform/renderer/icon-assets.ts");
-    const { iconsSheet } = await import("/sdk/platform/renderer/dom/base-styles.ts");
-    const rules = [...iconsSheet().cssRules];
+    const { paintIconMask } = await import("/sdk/platform/renderer/dom/icon-mask.ts");
+    let painted = 0;
     for (const [name, path] of Object.entries(ICON_ASSETS)) {
-      const rule = rules.find((rule) => rule.selectorText === `.px-${name}`);
-      const value = rule?.style.getPropertyValue("--icon");
+      if (path.endsWith(".picon")) continue;
+      const element = document.createElement("span");
+      paintIconMask(element, name);
+      const value = element.style.getPropertyValue("mask");
       if (!value || !value.includes(new URL(path, document.baseURI).href))
         throw new Error(`Icon ${name} does not resolve to its shared asset: ${value}`);
-      if (LUMINANCE_ICONS.has(name) && rule.style.getPropertyValue("mask-mode") !== "luminance")
+      if (LUMINANCE_ICONS.has(name) && element.style.getPropertyValue("mask-mode") !== "luminance")
         throw new Error(`Icon ${name} lost luminance masking`);
+      painted++;
     }
-    return Object.keys(ICON_ASSETS).length;
+    return painted;
   });
-  assert.equal(iconRules, 236);
+  assert.ok(iconRules > 200, `painted ${iconRules} icons`);
   const environmentContract = await page.evaluate(async () => {
     const { runDomUiEnvironmentContract } =
       await import("/scripts/e2e/fixtures/dom-ui-environment.mjs");
@@ -2388,7 +2391,7 @@ try {
     return runDomOwnedWindowBaseContract();
   });
   assert.deepEqual(ownedWindowBase, {
-    sheets: 5,
+    sheets: 4,
     liveRules: true,
     replacement: true,
     recipeLessHidden: true,

@@ -22,7 +22,6 @@ import "./long-press.ts";
 // Module-load order = listener-registration order on the same node.
 import "./bootstrap-meta.ts";
 import { desktopUi } from "./bootstrap-ui.ts";
-import { installCursorPaths } from "../sdk/platform/renderer/dom/cursor-paths.ts";
 import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-styles.ts";
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
@@ -30,10 +29,10 @@ import "../sdk/system/appearance/internal/anim-speed.ts";
 import { mountBootCurtain, reportBootProgress } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
-// Install base.css + icons.css into the document FIRST, before anything
-// else runs — synchronous <style> insertion positioned BEFORE the main.css
+// Install the base sheets into the document FIRST, before anything else
+// runs — synchronous <style> insertion positioned BEFORE the tokens.css
 // <link>, so the cascade order matches the old @import chain exactly and
-// nothing JS-built can paint without them. See js/base-sheet.js.
+// nothing JS-built can paint without them. See dom/base-styles.ts.
 const releaseSession = bindSessionHost(
   createSessionHost({
     stop: () => desktopUi.dispose(),
@@ -53,10 +52,6 @@ try {
   installDocumentBaseSheets();
   // Cover the screen before anything renders; the desktop builds behind it.
   mountBootCurtain();
-  // Rewrite the custom cursor URLs to absolute so they survive subpath hosting
-  // (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
-  // document base and drop the subpath). Best-effort + self-polling.
-  installCursorPaths();
 
   // The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
   // isolation-header stamp) is registered by boot.js BEFORE this module is

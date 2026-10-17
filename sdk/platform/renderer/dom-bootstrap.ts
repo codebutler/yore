@@ -1,6 +1,6 @@
 import { createBrowserDesktopInput } from "./dom/browser-desktop-input.ts";
 import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
-import { adoptStartMenuRendererStyles, adoptTaskbarRendererStyles } from "./dom/shell-styles.ts";
+import { adoptShellRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
 import { setDomScreenAmbience } from "./dom/screen-ambience.ts";
@@ -29,8 +29,7 @@ export function bootstrapDomUi(): {
   desktop: { shellMounted(): void; desktopLaidOut(): void };
   dispose(): void;
 } {
-  adoptTaskbarRendererStyles();
-  adoptStartMenuRendererStyles();
+  adoptShellRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();
   const unbindAmbience = bindScreenAmbience({ set: setDomScreenAmbience });
   // Taskbar previews mirror a window only through the html-in-canvas hosts.

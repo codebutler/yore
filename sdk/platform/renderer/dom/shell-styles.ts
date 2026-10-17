@@ -1,47 +1,26 @@
-// Renderer-owned document/media rules for semantic shell surfaces. Widget
-// layout and paint remain in the widget tree; selectors and stylesheet
-// adoption are private browser-renderer mechanics.
+// Renderer-owned document rules for semantic shell surfaces. Widget layout
+// and paint remain in the widget tree; these rules only stop the taskbar's
+// and Start menu's motion when the user asks for reduced motion.
 
-import { adoptStyleSheetResources, createStyleSheetResource } from "./stylesheets.ts";
-
-const TASKBAR_STYLES = createStyleSheetResource(
-  "taskbar",
-  `
-@media (prefers-reduced-motion: reduce) {
-  #yore-taskbar,
-  #yore-taskbar * {
+const SHELL_MOTION_CSS = ["#yore-taskbar", "#yore-start-menu"]
+  .map(
+    (id) => `@media (prefers-reduced-motion: reduce) {
+  ${id},
+  ${id} * {
     animation-duration: 0s !important;
     transition-duration: 0s !important;
   }
-}
-`,
-);
+}`,
+  )
+  .join("\n");
 
-const START_MENU_STYLES = createStyleSheetResource(
-  "start-menu",
-  `
-@media (prefers-reduced-motion: reduce) {
-  #yore-start-menu,
-  #yore-start-menu * {
-    animation-duration: 0s !important;
-    transition-duration: 0s !important;
-  }
-}
-`,
-);
+let adopted = false;
 
-const adopted = new Set<string>();
-
-function adoptOnce(id: string, resources: Parameters<typeof adoptStyleSheetResources>[0]): void {
-  if (adopted.has(id)) return;
-  adopted.add(id);
-  adoptStyleSheetResources(resources);
-}
-
-export function adoptTaskbarRendererStyles(): void {
-  adoptOnce("taskbar", [TASKBAR_STYLES]);
-}
-
-export function adoptStartMenuRendererStyles(): void {
-  adoptOnce("start-menu", [START_MENU_STYLES]);
+/** Adopt the shell's motion rules into the document, once. */
+export function adoptShellRendererStyles(): void {
+  if (adopted || typeof document === "undefined") return;
+  adopted = true;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(SHELL_MOTION_CSS);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }

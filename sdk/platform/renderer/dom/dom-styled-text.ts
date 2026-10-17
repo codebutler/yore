@@ -4,26 +4,16 @@
 // sizes a shared baseline and a line as tall as its tallest range for free.
 //
 // A link is an `<a data-yore-run-link>` without a real navigation: the click
-// router (dom-renderer.ts) turns it into a retained `link` event. Hover styles
-// ride CSS custom properties on the anchor and the static rules below.
+// router (dom-renderer.ts) turns it into a retained `link` event. While the
+// pointer is over a link, its runs are drawn in their format with the link's
+// hover format laid over it, the same merge the Skia paragraph makes
+// (skia-paragraph.ts `#effective`).
 
 import type { StyledTextState, TextRangeFormat } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
-
-/** Static rules for run links, installed with the renderer's document sheet. */
-export const STYLED_TEXT_CSS = `
-a[data-yore-run-link] { color:inherit; text-decoration:inherit; cursor:var(--cursor-pointer, pointer); }
-a[data-yore-run-link][data-yore-link-hover~="foreground"]:hover { color:var(--yore-link-hover-foreground) !important; }
-a[data-yore-run-link][data-yore-link-hover~="foreground"]:hover [data-yore-run] { color:inherit !important; }
-a[data-yore-run-link][data-yore-link-hover~="background"]:hover { background-color:var(--yore-link-hover-background) !important; }
-a[data-yore-run-link][data-yore-link-hover~="underline"]:hover { text-decoration-line:underline !important; }
-a[data-yore-run-link][data-yore-link-hover~="underline"]:hover [data-yore-run] { text-decoration-line:underline !important; }
-a[data-yore-run-link][data-yore-link-hover~="weight"]:hover { font-weight:var(--yore-link-hover-weight) !important; }
-a[data-yore-run-link][data-yore-link-hover~="italic"]:hover { font-style:var(--yore-link-hover-font-style, italic) !important; }
-a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yore-link-hover-opacity) !important; }
-[data-yore-run-icon].px-icon { width:1em; height:1em; vertical-align:-0.125em; flex:none; }
-`;
+import { FAUX_BOLD_SHADOW, FAUX_BOLD_SYNTHESIS } from "./style-declarations.ts";
+import { paintIconMask } from "./icon-mask.ts";
 
 /** Inline style for one range, as property/value pairs. */
 export function rangeCss(format: TextRangeFormat): [string, string][] {
@@ -55,49 +45,51 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
   return out;
 }
 
-function styled(element: HTMLElement, format: TextRangeFormat): HTMLElement {
-  for (const [property, value] of rangeCss(format)) element.style.setProperty(property, value);
-  // Bold in a face with no bold cut is faux bold (the retained sheet).
-  if (format.weight === "bold") element.setAttribute("data-yore-bold", "");
-  return element;
+/** Draw one run in `format`, replacing whatever it was drawn in before. */
+function paintRun(node: HTMLElement, format: TextRangeFormat, icon: string | undefined): void {
+  node.removeAttribute("style");
+  if (icon) paintIconMask(node, icon, { box: true });
+  for (const [property, value] of rangeCss(format)) node.style.setProperty(property, value);
+  // Bold in a face with no bold cut is faux bold, as in a widget's text.
+  if (format.weight === "bold") {
+    node.style.setProperty("text-shadow", FAUX_BOLD_SHADOW);
+    node.style.setProperty("font-synthesis-weight", FAUX_BOLD_SYNTHESIS);
+  }
 }
 
-function linkAnchor(document: Document, state: StyledTextState, index: number): HTMLAnchorElement {
+interface LinkRun {
+  readonly node: HTMLElement;
+  readonly format: TextRangeFormat;
+  readonly icon: string | undefined;
+}
+
+function linkAnchor(
+  document: Document,
+  state: StyledTextState,
+  index: number,
+  runs: LinkRun[],
+): HTMLAnchorElement {
   const link = state.links[index];
   const anchor = document.createElement("a");
   anchor.setAttribute("href", link.href);
   anchor.setAttribute("data-yore-run-link", String(index));
+  anchor.style.color = "inherit";
+  anchor.style.textDecoration = "inherit";
+  anchor.style.cursor = "var(--cursor-pointer, pointer)";
   const hover = link.hover;
   if (hover) {
-    const flags: string[] = [];
-    if (hover.foreground) {
-      flags.push("foreground");
-      anchor.style.setProperty("--yore-link-hover-foreground", cssColor(hover.foreground));
-    }
-    if (hover.background) {
-      flags.push("background");
-      anchor.style.setProperty("--yore-link-hover-background", cssColor(hover.background));
-    }
-    if (hover.underline) flags.push("underline");
-    if (hover.weight) {
-      flags.push("weight");
-      anchor.style.setProperty(
-        "--yore-link-hover-weight",
-        String(hover.weight === "bold" ? 700 : hover.weight === "normal" ? 400 : hover.weight),
-      );
-    }
-    if (hover.fontStyle || hover.italic !== undefined) {
-      flags.push("italic");
-      anchor.style.setProperty(
-        "--yore-link-hover-font-style",
-        hover.fontStyle ?? (hover.italic ? "italic" : "normal"),
-      );
-    }
-    if (hover.opacity !== undefined) {
-      flags.push("opacity");
-      anchor.style.setProperty("--yore-link-hover-opacity", String(hover.opacity));
-    }
-    if (flags.length) anchor.setAttribute("data-yore-link-hover", flags.join(" "));
+    let hovered = false;
+    const show = (on: boolean) => {
+      if (hovered === on) return;
+      hovered = on;
+      for (const run of runs)
+        paintRun(run.node, on ? { ...run.format, ...hover } : run.format, run.icon);
+    };
+    // pointermove as well as pointerenter: Chromium sends no enter to an
+    // anchor rebuilt under a resting pointer (interaction-events.ts).
+    anchor.addEventListener("pointerenter", () => show(true));
+    anchor.addEventListener("pointermove", () => show(true));
+    anchor.addEventListener("pointerleave", () => show(false));
   }
   return anchor;
 }
@@ -110,6 +102,7 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
   let at = 0;
   let anchor: HTMLAnchorElement | null = null;
   let anchorIndex = -1;
+  let anchorRuns: LinkRun[] = [];
   const place = (node: Node, link: number | undefined) => {
     if (link === undefined) {
       anchor = null;
@@ -117,7 +110,8 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
       return;
     }
     if (!anchor || anchorIndex !== link) {
-      anchor = linkAnchor(document, state, link);
+      anchorRuns = [];
+      anchor = linkAnchor(document, state, link, anchorRuns);
       anchorIndex = link;
       nodes.push(anchor);
     }
@@ -136,7 +130,11 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
       node.textContent = text.slice(range.start, range.end);
     }
     node.setAttribute("data-yore-run", "");
-    place(styled(node, range.format), range.link);
+    paintRun(node, range.format, range.icon);
+    place(node, range.link);
+    // After place(): the run belongs to the anchor place() put it in.
+    if (range.link !== undefined && state.links[range.link]?.hover)
+      anchorRuns.push({ node, format: range.format, icon: range.icon });
     at = range.end;
   }
   if (at < text.length) place(document.createTextNode(text.slice(at)), undefined);

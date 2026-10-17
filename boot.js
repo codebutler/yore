@@ -73,6 +73,15 @@
     return true;
   };
 
+  // The custom cursors (sdk/platform/renderer/cursor-set.js), as early as a
+  // module can load. A failure leaves the browser's own cursors.
+  const cursors = async () => {
+    const { installCursorSheet } = await import(
+      new URL("sdk/platform/renderer/dom/cursor-sheet.js", base).href
+    );
+    installCursorSheet(document);
+  };
+
   const progress = async (label) => {
     const { showEarlyBootProgress } = await import(
       new URL("sdk/platform/renderer/dom/boot-progress.js", base).href
@@ -81,6 +90,7 @@
   };
 
   const boot = async () => {
+    void cursors().catch((error) => console.warn("[boot] cursors", error));
     await progress("Preparing the runtime…");
     const sw = navigator.serviceWorker;
     if (viteDev) {

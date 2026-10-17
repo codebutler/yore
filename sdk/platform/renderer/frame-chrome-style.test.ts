@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import {
+  FRAME_DEFAULTS,
+  FRAME_INACTIVE_OPACITY,
+  FRAME_INACTIVE_PAINT,
+  FRAME_MOBILE_SEPARATOR,
+  FRAME_PAPER,
+  FRAME_UNSAVED_CLOSE,
+} from "./frame-defaults.ts";
+import {
+  type FrameChromeEnvironment,
+  frameChromeStyle,
+  frameControlMark,
+  frameRootBase,
+  frameRootOverride,
+} from "./frame-chrome-style.ts";
+
+const base = { layout: {}, paint: { background: { token: "button" } } } as const;
+const env = (changes: Partial<FrameChromeEnvironment> = {}): FrameChromeEnvironment => ({
+  options: {},
+  active: true,
+  unsaved: false,
+  clientDecorated: false,
+  ...changes,
+});
+
+test("an inactive window's titlebar and title lose their fill, a dialog's do not", () => {
+  for (const kind of ["window-titlebar", "window-title"] as const) {
+    expect(frameChromeStyle(kind, base, env({ active: false }), false).paint).toMatchObject({
+      background: FRAME_INACTIVE_PAINT.background,
+    });
+    expect(
+      frameChromeStyle(kind, base, env({ active: false, options: { dialog: "floating" } }), false)
+        .paint.background,
+    ).toEqual(base.paint.background);
+  }
+  // No accepted state yet is not inactive.
+  expect(
+    frameChromeStyle("window-titlebar", base, env({ active: undefined }), false).paint.background,
+  ).toEqual(base.paint.background);
+});
+
+test("an unsaved window's close button is red, darker while pressed", () => {
+  const close = (pressed: boolean) =>
+    frameChromeStyle("window-close", base, env({ unsaved: true }), pressed).paint.background;
+  expect(close(false)).toEqual(FRAME_UNSAVED_CLOSE.background);
+  expect(close(true)).toEqual(FRAME_UNSAVED_CLOSE.pressedBackground);
+});
+
+test("a paper window stripes its active titlebar and hides it while inactive", () => {
+  const paper = { paper: true } as const;
+  expect(
+    frameChromeStyle("window-titlebar", base, env({ options: paper }), false).paint,
+  ).toMatchObject(FRAME_PAPER.activeTitlebar);
+  expect(
+    frameChromeStyle("window-titlebar", base, env({ options: paper, active: false }), false).layout
+      .hidden,
+  ).toBe(true);
+  expect(
+    frameChromeStyle("window-resize", base, env({ options: paper, active: false }), false).paint,
+  ).toMatchObject({ opacity: 0, pointerEvents: "none" });
+});
+
+test("a client-decorated window hides the host's titlebar and grip", () => {
+  for (const kind of ["window-titlebar", "window-resize"] as const)
+    expect(frameChromeStyle(kind, base, env({ clientDecorated: true }), false).layout.hidden).toBe(
+      true,
+    );
+});
+
+test("the frame's own look: full chrome, none for CSD, no edge while maximized", () => {
+  expect(frameRootBase(env())).toEqual(FRAME_DEFAULTS);
+  expect(frameRootBase(env({ active: false })).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+  expect(frameRootBase(env({ clientDecorated: true })).paint).toEqual({});
+  const maximized = frameRootBase(env({ maximized: true })).paint;
+  expect(maximized).toEqual({ background: FRAME_DEFAULTS.paint.background });
+});
+
+test("the grip hides while collapsed or maximized; a phone stack draws its separator", () => {
+  for (const state of [{ collapsed: true }, { maximized: true }])
+    expect(frameChromeStyle("window-resize", base, env(state), false).layout.hidden).toBe(true);
+  expect(frameRootOverride(env({ separator: "strong" })).borderTop).toEqual({
+    width: 1,
+    pattern: "solid",
+    color: FRAME_MOBILE_SEPARATOR.strong,
+  });
+});
+
+test("window-control marks: close glyph coloured by the frame state, rules for the rest", () => {
+  const frame = { unsaved: false, paper: false, collapsed: false, touchDialog: false };
+  expect(frameControlMark("window-close", { ...frame, unsaved: true })?.color).toEqual(
+    FRAME_UNSAVED_CLOSE.mark,
+  );
+  expect(frameControlMark("window-close", { ...frame, paper: true })?.color).toEqual(
+    FRAME_PAPER.closeMark,
+  );
+  expect(frameControlMark("window-close", { ...frame, touchDialog: true })).toMatchObject({
+    inset: 9,
+    alwaysShown: true,
+  });
+  expect(frameControlMark("window-collapse", { ...frame, collapsed: true })?.shape).toBe(
+    "rule-double",
+  );
+  expect(frameControlMark("window-title", frame)).toBeNull();
+});

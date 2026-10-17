@@ -10,7 +10,6 @@ const browserModules = new Set([
   "sdk/platform/storage.ts",
   "sdk/platform/renderer/dom/window-frame-renderer.ts",
   "sdk/platform/renderer/dom/app-styles.ts",
-  "sdk/platform/renderer/dom/toolkit-styles.ts",
 ]);
 const vendorRoots = [
   "vendor/yoga/",

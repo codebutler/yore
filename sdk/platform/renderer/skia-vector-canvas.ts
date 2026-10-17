@@ -33,14 +33,15 @@ import {
   vectorPathData,
   vectorTextLines,
 } from "./vector-canvas-svg.ts";
-import { vectorShapeBounds, vectorViewTransform } from "./vector-canvas-geometry.ts";
+import {
+  VECTOR_CANVAS_CHECKER,
+  vectorShapeBounds,
+  vectorViewTransform,
+} from "./vector-canvas-geometry.ts";
 import { vectorFontRole } from "./vector-canvas-fonts.ts";
 import { Color } from "../../std/color.ts";
 
-/** The checkerboard behind a `checker` scene: 8px squares, white at the
- *  origin, the DOM stage's `#ddd`. */
-const CHECKER_SQUARE = 8;
-const CHECKER_GRAY = [221, 221, 221] as const;
+const CHECKER_SQUARE = VECTOR_CANVAS_CHECKER.square;
 const IMAGE_CACHE_LIMIT = 64;
 
 type Shape = Extract<VectorCanvasNode, { kind: "rectangle" | "ellipse" | "path" }>;
@@ -198,9 +199,9 @@ export class SkiaVectorCanvasPainter {
   #checker(canvas: Canvas, width: number, height: number): void {
     const paint = new this.kit.Paint();
     try {
-      paint.setColor(this.kit.WHITE);
+      paint.setColor(this.kit.Color(...VECTOR_CANVAS_CHECKER.light, 1));
       canvas.drawRect(this.kit.XYWHRect(0, 0, width, height), paint);
-      paint.setColor(this.kit.Color(...CHECKER_GRAY, 1));
+      paint.setColor(this.kit.Color(...VECTOR_CANVAS_CHECKER.dark, 1));
       for (let y = 0; y * CHECKER_SQUARE < height; y++)
         for (let x = (y + 1) % 2; x * CHECKER_SQUARE < width; x += 2)
           canvas.drawRect(

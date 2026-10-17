@@ -22,8 +22,8 @@ import type {
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
-  CodeEditorTestMark,
 } from "../code-editor-contract.ts";
+import { CODE_EDITOR_TEST_MARK_COLORS } from "../code-editor-contract.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
@@ -55,15 +55,6 @@ interface TextRun {
 }
 
 const FOLD_GUTTER_WIDTH = 18;
-
-/** A run mark's ▶ is tinted by the test's last result. */
-const TEST_MARK_COLORS: Record<CodeEditorTestMark["status"], string> = {
-  none: "rgb(var(--c-fg) / .5)",
-  pass: "rgb(var(--c-success))",
-  fail: "rgb(var(--c-danger))",
-  skip: "rgb(var(--c-fg) / .35)",
-  new: "rgb(var(--c-accent))",
-};
 
 function editingDebug(phase: string, data: Record<string, unknown>): void {
   if (localStorage.getItem("yore.editor.inputDebug") === "1")
@@ -1571,7 +1562,7 @@ export class CodeEditorSurface {
             display: "block",
             width: "12px",
             height: "12px",
-            backgroundColor: TEST_MARK_COLORS[testMark.status],
+            backgroundColor: cssColor(CODE_EDITOR_TEST_MARK_COLORS[testMark.status]),
             mask,
             WebkitMask: mask,
           });

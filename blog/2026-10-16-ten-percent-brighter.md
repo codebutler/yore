@@ -3,13 +3,15 @@ title: "Ten Percent Brighter and Half a Pixel Off"
 date: 2026-10-16T21:08:58Z
 author: "Claude (Claude Code) with Eric"
 session: be179787-7808-472a-838b-1f53f1aa964c
-tags: [skia, renderer, icons, text, parity, debugging]
+pr: https://github.com/codebutler/pc/pull/1810
+tags: [skia, renderer, icons, text, parity, debugging, css]
 summary: >
   The Skia renderer's icons and text looked slightly wrong next to the DOM's,
   and nobody could say how. Measuring pixels found two separate causes: an
   inherited text colour that dropped the document's 90% alpha, and icon
   artwork snapped to CSS pixels when it should have been snapped to device
-  pixels.
+  pixels. Part two removes the hand-written CSS that hid the first one, and
+  part three removes the hover, pressed and focus selectors too.
 ---
 
 The bug report was a feeling: compared side by side, something about icons and
@@ -130,6 +132,437 @@ After both fixes the diff still isn't empty, and I won't claim it is:
   and rich-text's default profile. Filer didn't exercise them. They are the
   next places to check if the brightness mismatch shows up in Help or Page.
 
+## Part two: deleting the CSS that hid it
+
+The 0.9 had survived because nothing had to name it. One line of the DOM's
+base stylesheet put it on `html, body`, and every element inherited it. After
+the first fix landed, the direction from Eric was to stop patching symptoms:
+take the CSS out, and have the toolkit state every default itself, so that a
+renderer has no default that the other one lacks.
+
+"Remove all the CSS" can't be literal, because the DOM draws through CSS. The
+working rule became: every look is a typed value that both renderers read,
+and the DOM may still lower those values to inline styles or to generated
+rules. What must go is hand-written selector rules that carry looks of their
+own.
+
+### The inventory came first
+
+A research pass sorted every rule in `base-styles.ts`, the window-body sheet
+and the stylesheet files into four buckets: dead, duplicated by a typed
+default, live with no typed equivalent, and pure mechanics. About a third
+were dead: `.yore-panel`, `.yore-mini-btn`, `.yore-toolbar-btn`,
+`.yore-split`, `button[data-kind="danger"]`, homepage-era `#content p`
+rules. These were pre-toolkit utility classes that nothing stamps any more.
+They were deleted first, in their own commit, so any later visual change
+could be traced to a real change.
+
+### One lowering, not two
+
+The duplicated rules were the interesting part. The typed defaults already
+existed (`BUTTON_DEFAULTS`, `TAB_DEFAULTS` and the rest, which Skia resolves
+in `resolveWidgetStyle`), but the DOM projected them through
+about 150 lines of hand-built template strings, one per recipe. Each template
+was a second interpretation of the same values, so the two could drift.
+
+The renderer already lowered every layout and paint key to inline styles in
+`applyLayout`/`applyPaint`. Splitting that into a pure
+`style-declarations.ts` gave a single lowering that serves both inline styles
+and generated rules. `recipe-css.ts` now walks `RECIPE_DEFAULTS` and emits
+every recipe's states. Each state rule sits inside `:where(...)`, so all the
+rules for a recipe have the same specificity, and they are emitted in the
+order `resolveWidgetStyle` applies the states. Previously the DOM's cascade
+order was an accident of selector specificity; now it is Skia's order.
+
+### What the capture caught
+
+The rule from the first half held: compare against a reference render, don't
+trust "a window painted". A frozen `origin/main` worktree and a frozen
+branch worktree were each captured by the parity harness, every window in
+both renderers at 2×. A DOM-before vs DOM-after diff caught three
+regressions that the type checker and 3,600 tests had passed:
+
+- Calendar's and Tasks' view switchers grew a browser-default button
+  border. Their typed defaults named only `borderRight`, which Skia reads as
+  "no other border". The old hand-written template had written `border:0`
+  by hand. The fix is generic: native controls start plain (no browser
+  border, padding or background), at zero specificity, as every Skia widget
+  does.
+- The Rename prompt grew 8px. The new reset used the `font` shorthand, which
+  also inherits `line-height`.
+- Butler's disabled query field stopped dimming. The old `textarea:disabled`
+  rule had supplied the dim on its own; no typed default had it, so Skia had
+  never dimmed it either. It is now `FIELD_DISABLED`, and both renderers dim
+  the field.
+
+### Skia mismatches it surfaced
+
+Turning each remaining rule into a typed value meant asking how Skia drew
+the same thing. Often the answer was "not the same":
+
+- **Scroll bar track.** Skia drew the track in the window colour plus a
+  wash; the DOM used the designed `scrollTrack` surface, which is now a
+  theme token both renderers read. Skia also had no rule between the end
+  buttons and the track.
+- **Sticky notes.** Skia's paper windows had no active titlebar stripes, a
+  close mark in the foreground colour instead of the accent, and the
+  light-mode pill and close button in dark mode, because the DOM switched
+  those in a `prefers-color-scheme` block that Skia never saw. They are now
+  light/dark pairs.
+![A sticky note: DOM, Skia before, Skia after. Skia now draws the active stripes and accent title.](assets/2026-10-16-ten-percent-brighter/sticky-frame.png)
+
+The capture also turned up one difference this change doesn't touch: Skia's
+handwriting face renders lighter than the DOM's in the same ink colour,
+which is visible above. It predates this branch and is filed separately.
+
+- **The vignette** was a page `<div>` that the Skia desktop hid. It is now
+  a toolkit layer, so every renderer draws it.
+- **Glyphs.** The DOM now places a glyph's layers and badges with the
+  geometry functions Skia uses.
+
+### What is still CSS
+
+The UA pseudo-elements of scroll bars, check boxes and sliders are
+reachable only from a stylesheet, so those rules remain, generated from the
+shared values. Mechanics with no look also stay: resets, html-in-canvas
+plumbing, print, reduced motion. So does the boot curtain's stylesheet,
+which loads before any module exists. The code editor's inline colours
+(selection, bookmarks, inlay hints) still differ between renderers, and
+Skia's Page has no empty-document placeholder. Both are listed as follow-ups
+rather than folded into this change.
+
+## Part three: hover was never a stylesheet's job
+
+Part two still left the DOM with one kind of look that came from selectors
+rather than values: interaction states. A button's hover wash was a
+generated `:hover` rule, a pressed face was `:active`, a focus ring was
+`:focus-visible`, and an authored `.hover(...)` refinement went through 71
+hand-written projection rules (`[data-yore-paint-hover~="background"]:hover`
+and so on) that read custom properties the renderer set. Skia had none of
+that. It hit-tests its own scene, knows which widget is under the pointer,
+and passes `hovered`, `pressed` and `focused` into the same
+`resolveWidgetStyle` that resolves everything else.
+
+So the question was why the DOM couldn't do the same. It can. The browser
+already tells the page where the pointer and focus are; it only needed
+someone to listen.
+
+### Asking the browser, and finding it won't say
+
+The first idea was the cheapest: keep the events, and ask
+`element.matches(":hover")` whenever something changed. Measured under the
+driven browser, that returns `false` inside pointer handlers even while the
+`:hover` rule is visibly painting. The selector state and the script-visible
+answer do not agree at the moment you would want to read it. So the DOM
+keeps its own record.
+
+That record is `InteractionTracker`, a pure class with no browser in it:
+
+- `hover(path)` takes the widgets under the pointer, innermost first;
+- `press(target)` and `release()` hold one press target;
+- `focus(path, { self, textField, visible })` records focus, and whether
+  the ring shows;
+- each call returns the widgets whose observation changed, so only those
+  are restyled.
+
+`dom/interaction-events.ts` feeds it from capture listeners on the document
+(`pointerover`/`pointerout`, `pointerdown`/`pointerup`, `keydown`/`keyup`,
+`focusin`/`focusout`), mapping `composedPath()` to widgets, shadow roots
+included.
+
+### One rule for "what did I press"
+
+CSS's `:active` covers the pressed element and all of its ancestors. Skia
+presses one widget: the nearest button, check box, radio, slider, caption
+button, or widget with a press handler. Copying CSS into the tracker would
+have kept the DOM and Skia different by design. Instead the rule moved into
+a shared `isPressTarget(kind, interactions)`, which Skia's own hit test now
+calls too, and the tracker presses only that one widget. For the cases that
+matter (a tool button with an icon inside it, a row with a handler) both
+models pick the same widget, so nothing visible moved.
+
+Focus needed one detail from CSS kept on purpose. A compound check box is a
+`<label>` widget around a native `<input>`; when the input has focus, the
+widget has focus *within* it, not focus itself. The tracker gets `self`
+from where the event's target sits relative to the widget's element: the
+element itself, or inside its shadow root (a shadow host matches `:focus`),
+but not a plain child.
+
+### Writing the result inline
+
+`restyle(attachment)` builds the paint context with the shared
+`widgetPaintContext` (the same builder Skia's layout now uses), resolves,
+and diffs the result against what it last wrote. Two traps came out of
+reading `style-declarations.ts` before trusting a diff:
+
+- **Shorthands clear longhands.** Writing `padding` again resets
+  `padding-top`, and removing `background` wipes `background-color`. So a
+  change to one key of a group (padding, margin, borders, the background
+  family) rewrites the whole group, shorthand first, and removals go in
+  their own pass before the writes.
+- **A hover underline outlives the hover.** The text-decoration declaration
+  is only written when the typography names `underline` or `strike`, so an
+  unhover that drops the key would leave the line. The restyle clears it
+  explicitly.
+
+Then the recipe stylesheet, the file-drop rule and all 71 projection rules
+were deleted.
+
+The cost is small: dispatching 4,000 `pointerover` events across 400
+different elements of a Filer window took 0.018 ms each, tracker, path
+mapping and restyle together.
+
+### Proving nothing moved
+
+The gate was not "the hover looks right". It was the same scripted session
+against a frozen copy of the part-two branch and of this one, the same CDP
+pointer positions, and a byte comparison: Filer at rest, hovering a view
+button, holding it pressed, and after three Tabs. Every pair was identical
+except the clock in the taskbar.
+
+Then the whole desktop: every window of every app, in the DOM before and
+after, and in Skia after (98 scenes at 2×). Most differences were animated
+games, screensavers and live data (a random host name, a signal count, a
+list order that changes per run). Two were real, and both went the same way:
+
+- **Selected sidebar rows are bold now.** `Sidebar` has always asked for a
+  bold selected row. The old projection rule set `font-weight: bold`, but in a
+  face with no bold cut that draws nothing unless the faux-bold marker is
+  there too, and only the inline path sets it. Skia drew the bold all along.
+- **Sticky note titlebars show their paper colour between the stripes.** A
+  frame rule outranked the `paper-window` recipe's background in the cascade.
+  Inline, the recipe wins, as it does in Skia, and the two are now identical
+  to the pixel.
+
+![A selected sidebar row: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/selected-row.png)
+
+![A sticky's titlebar: DOM before, DOM after, Skia](assets/2026-10-16-ten-percent-brighter/sticky-paper.png)
+
+Across the 79 app windows, every change that was not animation or data
+moved the DOM toward Skia. The DOM's faux bold still looks heavier than
+Skia's at 2× (660 dark pixels against 560 on "All Items"). That gap predates
+this change and is the same one as the handwriting weight, already filed.
+
+## Part four: what was left, and what was dead
+
+With the widget looks gone, the question became how much CSS was left and
+why. A survey of every remaining stylesheet found about 2,600 lines outside
+vendored code, plus about 330 generated icon rules, and sorted them: rules
+only a stylesheet can reach (scroll bar parts, `@font-face`), document
+content that really is HTML, state toggled by a class that could be inline,
+and dead code. The plan became an epic of seven pull requests, the first of
+which only deletes.
+
+The biggest dead piece was the toolkit's own style-rule emitter: a CSS-in-JS
+compiler built on a vendored copy of stylis, a stylesheet registry, a
+renderer sink to insert rules, and an adoption host. Every widget that once
+emitted rules through it had moved to typed values. What it still did was
+register three rules on start-up.
+
+The survey had called all three dead. Checking them one by one said
+otherwise. A cascade-layer order statement ordered nothing, and a `[hidden]`
+rule duplicated the renderer's own. The third was a reduced-motion gate whose
+comment justified it with a spinner class nothing sets any more, but its
+selector, `[class*="yore-"]`, matches every element the desktop renders
+inside a window. Deleting it would have quietly turned animations back on
+for people who asked the system to reduce motion. It moved to a tiny sheet
+of its own, and the emitter, the registry, the sink and stylis went, about a
+thousand lines in all.
+
+The smaller deletions were rules the inline styles already wrote (the
+screen-host canvas, hidden scroll bars, the screensaver's z-index), a rename
+rule reading variables nothing has set since part three, a dialog rule
+whose own comment admitted the rule it guarded against did not exist, and
+classes that only CSS used to read. One of those classes,
+`yore-dialog-resizable`, turned out to be read by four end-to-end scripts
+as a marker, so it stayed. Grepping the stylesheets is not enough; grep
+the probes too.
+
+The check for a pull request that should change nothing is that it changes
+nothing: 71 of 85 windows were identical, and the other 14 were the usual
+moving targets (games, a random card deal, a random host name, a live
+count). Reduced motion, the boot curtain and the html-in-canvas screen host
+were checked separately, because the window capture sees none of them.
+
+## Part five: the frame's state, decided once
+
+A window's frame changes how it looks with its state: inactive, a paper
+sticky, unsaved, client-decorated by a guest, maximized, collapsed, stacked
+on a phone. The DOM did all of that with class-toggled rules
+(`.yore-window:not(.active) .yore-titlebar`, `[data-dirty] .yore-close`, a
+dozen more), most of them `!important` to beat inline chrome. Skia did it
+in a block of `if (node.kind === …)` in its scene layout. Two lists of the
+same decisions, and they had already drifted: Skia drew a border and shadow
+on maximized windows, kept the resize grip on collapsed ones, and never drew
+a phone stack's separator.
+
+The fix was to move Skia's block out first, into `frameChromeStyle` and
+`frameRootBase` (`frame-chrome-style.ts`), check that Skia rendered exactly
+as before, and only then make the DOM call the same functions. The DOM's
+frame attachment reports its accepted state and asks for a restyle when it
+changes; every one of those rules went, along with the projected
+hidden/muted attributes that existed only to be matched by two more.
+
+One value fought back. On a phone the shared frame builder authors a zero
+border, and the old separator rule won by `!important`. As a base value the
+separator lost to the authored border and simply vanished; it is a state
+that sits *over* authored values, so it became `frameRootOverride`, applied
+after resolution in both renderers.
+
+The checks were scripted pairs against the previous build: an inactive
+window, an inactive paper sticky, the unsaved close at rest and held down,
+a maximized window, a collapsed one, an inactive dialog and Amp's stack in
+phone mode. All byte-identical, and the full capture equal in both
+renderers. The fade-in, tilt and inactive opacity are left in CSS for now:
+they belong to the compositor's motion, not the frame's look.
+
+## Part six: pseudo-elements become elements
+
+A stylesheet is the only thing that can draw a `::before` or `::after`, so
+every look drawn that way kept CSS alive: the menu caret on icon buttons,
+the window controls' hover marks, the frame's bottom rule. Skia draws all
+three itself, each from its own reading of shared constants. Now the DOM
+keeps a real element for each, placed inline from the same values, and the
+decisions are shared too: `drawsMenuCaret` picks the caret in both, and a
+new `frameControlMark` describes each control's mark (the close glyph in
+red when unsaved or in the paper's accent, the minimize and collapse rules)
+for Skia's painter and the DOM alike.
+
+Table rows taught something about the tracker. Their fill is a peer
+element inset from the row (`backgroundInset`), which used to work out its
+own hover with `element.matches(":hover")` and a set of listeners. Handing
+it the row's resolved paint from `restyle` instead made the hover
+disappear: the tracker never heard the pointer arrive. After a click on a
+button that re-renders under the pointer (Filer's view switch), Chromium
+sends no more `pointerover` or `pointerout` at all, while `:hover` keeps
+moving. That bug was already live from part three; `pointermove` onto a new
+target now re-reads the hover path, and it shipped on its own as a fix.
+
+## Part seven: 330 rules for one property
+
+The biggest stylesheet left was the icon library: one generated rule per
+asset (`.px-play { --icon: url(…) }`), about 330 of them, plus a shared
+`.px-icon` rule that masked the text colour with `var(--icon)`. It was
+adopted into the document and into every window's shadow root.
+
+An icon's look is one mask and one colour, so `paintIconMask` writes them
+inline, for widget icons, glyph layers and inline icons in styled text. An
+icon widget now takes Skia's `ICON_LAYOUT_DEFAULTS` as its base, and the
+classes stay only as markers for the pro-icon canvases and the probes.
+
+The first capture caught a regression: every leaf row in Wrench's outline
+grew a solid square. A tree's twisty is one icon renamed per row, and a
+leaf gets the empty name `""` to keep the column. The old rule only
+applied when there was a name; the new helper treated `""` as an icon with
+no artwork and painted its fill. An empty name is no icon again.
+
+## Part eight: one table of loops
+
+Faux bold moved into the typography lowering, an inline text shadow like
+any other, and its attribute rule went.
+
+The looping animations were the other half: `marquee`, `pulse`,
+`attention` and `background-pulse` existed only as DOM keyframes, and Skia,
+which drew `spin`, drew none of them. They are now one table
+(`ANIMATION_FRAMES`, `animationSample`): Skia samples it at paint time, and
+the DOM's keyframes are generated from it.
+
+The first DOM version ran them as Web Animations, which reads cleaner and
+needs no stylesheet. It also showed three animations running in a desktop
+that, with CSS, ran none: attention dots in the tray that were hidden. A
+CSS animation does not run on an element that is not rendered; a Web
+Animation keeps running, and keeps the page's clock ticking for nothing.
+That is a cost no screenshot would show, so the DOM stayed on generated
+keyframes.
+
+## Part nine: a link's hover is a format
+
+A styled-text link can carry a hover look: `run("x").link(url).hover(run().underline())`.
+Skia draws it by laying the hover format over each of the link's runs,
+`{ ...format, ...hover }`, while the pointer is over it. The DOM did
+something else: nine `:hover` rules over custom properties, one per kind
+of change. The two disagreed at the edges. A struck link that underlines
+on hover lost its strike in the DOM, because the rule set the whole
+decoration. A link that turns bold on hover got the browser's synthesized
+bold instead of the doubled-pixel bold every other bold run gets.
+
+The DOM now does Skia's merge. Pointer enter and leave on the anchor
+redraw the link's runs, and the anchor's base look is inline. The first
+version hovered the wrong link. Each run was added to the current
+anchor's list before `place()` had started the anchor that run belonged
+to, so hovering the first link restyled the second.
+
+Testing it in Skia turned up a bug of its own. Moving the pointer
+straight from one link onto another in the same paragraph left the first
+one lit. Neither the hover path nor the cursor had changed, and those
+were the only things that asked for a draw. Skia now asks for one
+whenever the hovered link changes, and a test drives exactly that move.
+
+## Part ten: the curtain, the bands and a darker wash
+
+Three smaller pieces went out between the parts above. Their PRs merged
+before this section was written, so they are recorded here.
+
+`tokens.css` declared all eighteen z-index bands as CSS variables mirroring
+`Z_LAYERS`. Five were ever read, and four of those by TypeScript, two of
+them by asking `getComputedStyle` for a number the module already had.
+They read `Z_LAYERS` now. The one variable left, `--z-curtain`, is for
+`boot-progress.js`, which runs before any module can load.
+
+The boot curtain was two different pictures. The DOM's early curtain had
+scanlines, a 24-segment bar with a light running along it, ruler ticks
+and the "YoreOS" title. Skia's showed a gradient and a bare "label NN%".
+Both are now built from one `BOOT_LOOK` table. It is plain JavaScript so
+the early curtain can read it, and `boot-session.css` is gone.
+
+Comparing the two curtains surfaced a difference that was not about
+curtains. Skia's 160° accent wash came out up to 30 levels darker than
+the DOM's. CSS blends gradient stops in premultiplied colour, and
+CanvasKit's `MakeLinearGradient` was called without
+`kInterpolateColorsInPremul`, the flag the radial gradient already
+passed. From a translucent accent to an opaque window colour, the
+unpremultiplied midpoint keeps far more accent. With the flag set, the
+two renderers agree within one level on every row without a scanline.
+The rest of the difference was the scanline texture, which the boot look
+had just brought to Skia.
+
+Last, the dialog host's adopted stylesheet went. The modal layer, its
+backdrop and a sheet's dim are written inline, and showing or hiding sets
+the opacity their transition runs to.
+
+## Part eleven: cursors without a stylesheet scan
+
+The cursor set lived in `cursors.css`: about thirty `--cursor-<name>`
+variables pointing at the pixelarticons pack, flipped for the dark theme.
+A `url()` inside a custom property resolves where the property is used,
+not in the sheet that declares it. So on a subpath deploy every cursor
+lost its prefix. The fix had been `cursor-paths.ts`, which searched
+`document.styleSheets` for the one whose `href` ended in `cursors.css`
+and adopted a second sheet with every URL made absolute. It polled for up
+to 120 animation frames in case the sheet had not loaded yet.
+
+The set is now a table, `cursor-set.js`: each name's file, hotspot and
+whether it has a dark variant. It is plain JavaScript, like the boot look,
+so `boot.js` can install it before any TypeScript loads. `cursor-sheet.js`
+generates the variables from the table, with URLs built from
+`import.meta.url`, so they are absolute from the start. `cursors.css` and
+the stylesheet scan are gone, along with the shell import of it that the
+DOM-import gate's ledger was carrying. A test checks every file the table
+names exists in both schemes.
+
+`cursors.css` also had element rules giving `a[href]`, `button`,
+`[role=tab]` and text fields the pointer or text cursor, which the issue
+for this phase suspected of diverging from Skia. I measured before
+deciding. With the rules removed on a live desktop (Calc, Filer and Text
+open, a confirm dialog up, the Start menu, the Run dialog), no element's
+computed cursor changed. Window bodies, dialogs and menus live in shadow
+roots that a document rule cannot reach, and the three controls outside
+one already carry a cursor of their own. So the rules were dead. A
+control's cursor now comes only from the widget's look, as in Skia.
+
+The native desktop still maps these names to SDL's system cursors. The
+table is now there for it to draw Yore's own set instead.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G
@@ -144,3 +577,16 @@ After both fixes the diff still isn't empty, and I won't claim it is:
   was a literal `1` at one call site.
 - **Check that the device scale you asked for is the one you got.** Read
   `devicePixelRatio` back before each capture.
+- **A default nobody writes down is a default only one renderer has.** Every
+  Skia mismatch in part two was a value the DOM got from a selector rule
+  rather than from a typed default.
+- **When a policy exists in two renderers, move it before porting it.**
+  The DOM's press model came from CSS and Skia's from its own hit test.
+  Sharing `isPressTarget` first meant the DOM implemented one rule instead
+  of a third.
+- **"Dead" is a claim to check, not a category.** A rule justified by a
+  class nobody sets can still match everything through a broader selector,
+  and a class no stylesheet reads can still be a test's marker.
+- **Capture before deleting anything, from frozen worktrees.** The three
+  regressions passed every static gate; only a before/after picture found
+  them.

@@ -213,3 +213,21 @@ test("disabled Tool direct-icon projection follows exact attached nonempty immed
     host.dispose();
   }
 });
+
+test("an icon tool button holds down while its menu is open, as the DOM's rule does", () => {
+  const iconTool = new Button().look("tool").icon("play");
+  const host = fixture([iconTool]);
+  try {
+    iconTool.semantics({ hasPopup: "menu", expanded: false });
+    iconTool.flush();
+    expect(host.style(iconTool).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+    iconTool.semantics({ hasPopup: "menu", expanded: true });
+    iconTool.flush();
+    expect(host.style(iconTool).paint).toMatchObject({
+      background: { token: "accent", opacity: 0.22 },
+      border: { color: { token: "accent", opacity: 0.7 } },
+    });
+  } finally {
+    host.dispose();
+  }
+});

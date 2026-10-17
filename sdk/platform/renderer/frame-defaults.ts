@@ -57,6 +57,70 @@ export const FRAME_INACTIVE_PAINT = {
   repeatingLinearGradient: undefined,
 } as const satisfies PaintState;
 
+// A paper window (a sticky note) draws its frame in its own accent: the
+// palette swaps `accent` for the paper's. Both renderers paint these; the
+// shared chrome (buildWindowChrome) carries the pill and close button, and
+// the renderers apply the active titlebar from the frame's active state.
+const WHITE = { rgb: [255, 255, 255], opacity: 1 } as const;
+const BLACK = { rgb: [0, 0, 0], opacity: 1 } as const;
+const ACCENT = { token: "accent", opacity: 1 } as const;
+const paperTint = (light: number, dark: number): ThemeColor => ({
+  light: { mix: [ACCENT, WHITE], ratio: light },
+  dark: { mix: [ACCENT, BLACK], ratio: dark },
+});
+const stripe = (opacity: number) => {
+  const color = { token: "accent", opacity } as const;
+  return {
+    angleDegrees: 0,
+    stops: [
+      { color: { rgb: [0, 0, 0], opacity: 0 }, position: { unit: "px", value: 0 } },
+      { color: { rgb: [0, 0, 0], opacity: 0 }, position: { unit: "px", value: 1 } },
+      { color, position: { unit: "px", value: 1 } },
+      { color, position: { unit: "px", value: 2 } },
+    ],
+  } as const;
+};
+/** The titlebar's pin-stripes: 1px of nothing, then 1px of accent, running
+ *  up from the bottom of the bar's padding box (above its bottom rule), so the
+ *  row just above the rule is clear. Every renderer draws them from these
+ *  stops and that origin. */
+export const FRAME_TITLEBAR = {
+  stripes: stripe(0.25),
+  rule: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.55 } },
+} as const satisfies {
+  stripes: NonNullable<PaintState["repeatingLinearGradient"]>;
+  rule: NonNullable<PaintState["borderBottom"]>;
+};
+
+export const FRAME_PAPER = {
+  /** The title pill: a tint of the paper's accent, and its text. */
+  title: paperTint(0.22, 0.28),
+  titleText: { light: ACCENT, dark: { mix: [ACCENT, WHITE], ratio: 0.6 } },
+  /** The close button, and its mark. */
+  close: paperTint(0.18, 0.28),
+  closeBorder: { token: "accent", opacity: 0.75 },
+  closeMark: ACCENT,
+  /** The active window's titlebar: its stripes and rule stronger, so the
+   *  accent reads as a coloured header strip. */
+  activeTitlebar: {
+    repeatingLinearGradient: stripe(0.5),
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.75 } },
+  },
+} as const satisfies {
+  title: ThemeColor;
+  titleText: ThemeColor;
+  close: ThemeColor;
+  closeBorder: ThemeColor;
+  closeMark: ThemeColor;
+  activeTitlebar: PaintState;
+};
+
+/** Phone mode: the rule a window in a cluster may ask for above itself. */
+export const FRAME_MOBILE_SEPARATOR = {
+  subtle: { token: "accent", opacity: 0.35 },
+  strong: { token: "accent", opacity: 0.55 },
+} as const satisfies Record<string, ThemeColor>;
+
 /** The close control of a window with unsaved changes (`unsaved` frame
  *  state): a red wash under the button, deeper while it is pressed, and a red
  *  close mark. Both renderers paint it from these values. */

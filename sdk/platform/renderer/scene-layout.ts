@@ -2,13 +2,7 @@ import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defau
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
 import { paintTransform, type PaintTransform } from "./paint-transform.ts";
-import {
-  FRAME_DEFAULTS,
-  FRAME_INACTIVE_OPACITY,
-  FRAME_INACTIVE_PAINT,
-  FRAME_UNSAVED_CLOSE,
-  WINDOW_BODY_VIEWPORT_LAYOUT,
-} from "./frame-defaults.ts";
+import { WINDOW_BODY_VIEWPORT_LAYOUT } from "./frame-defaults.ts";
 import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
@@ -28,6 +22,7 @@ import {
   ICON_LAYOUT_DEFAULTS,
   resolveWidgetStyle,
   type WidgetPaintContext,
+  widgetPaintContext,
 } from "./widget-defaults.ts";
 import type {
   LayoutState,
@@ -37,7 +32,13 @@ import type {
   TypographyState,
   WidgetId,
 } from "./types.ts";
-import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
+import { type WindowFrameOptions } from "./window-frame-contract.ts";
+import {
+  frameChromeStyle,
+  frameRootBase,
+  frameRootOverride,
+  isFrameChromeKind,
+} from "./frame-chrome-style.ts";
 
 export interface SceneLayoutEnvironment {
   readonly metrics: LayoutMetrics;
@@ -79,10 +80,15 @@ export interface SceneLayoutEnvironment {
   readonly frameActive?: boolean;
   /** The guest paints the frame and chrome into its own transparent buffer. */
   readonly frameClientDecorated?: boolean;
-  readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
+  readonly frameOptions?: Pick<
+    WindowFrameOptions,
+    "paper" | "dialog" | "mobile" | "mobileClusterSeparator"
+  >;
   readonly frameCollapsed?: boolean;
   /** The window's accepted `unsaved` frame state (its close control's mark). */
   readonly frameUnsaved?: boolean;
+  /** The window is maximized: its frame has no edge or shadow. */
+  readonly frameMaximized?: boolean;
   readonly frameGeometry?: { readonly width: number; readonly height: number };
   /** Private application-window presentation. It changes only realized Yoga
    * input; the retained authored scene remains untouched. */
@@ -118,6 +124,8 @@ export interface LaidOutNode {
   readonly frameCollapsed: boolean;
   readonly frameTouchDialog: boolean;
   readonly frameUnsaved: boolean;
+  /** Part of a paper window's frame (FRAME_PAPER). */
+  readonly framePaper: boolean;
 }
 
 interface InlineRect {
@@ -326,84 +334,76 @@ export class SceneLayout {
         const bareCheck =
           (node.kind === "checkbox" || node.kind === "radio") &&
           node.state.content.text === undefined;
-        const frame =
+        const frameEnv =
           node.kind === "application-window"
-            ? environment.frameClientDecorated
+            ? {
+                options: environment.frameOptions ?? {},
+                active: environment.frameActive,
+                unsaved: environment.frameUnsaved ?? false,
+                clientDecorated: environment.frameClientDecorated ?? false,
+                maximized: environment.frameMaximized ?? false,
+                separator: environment.frameOptions?.mobile
+                  ? environment.frameOptions.mobileClusterSeparator
+                  : null,
+              }
+            : null;
+        const frame = frameEnv
+          ? frameRootBase(frameEnv)
+          : bareCheck
+            ? {
+                layout: {
+                  width: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
+                  height: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
+                  grow: 0,
+                  shrink: 0,
+                },
+                paint: {
+                  ...checkControlPaint(
+                    node.state.control.checked ?? false,
+                    node.state.control.enabled !== false,
+                    interaction?.focusVisible ?? false,
+                  ),
+                  ...(node.kind === "radio" ? { radius: CHECK_CONTROL_DEFAULTS.size / 2 } : {}),
+                },
+              }
+            : node.kind === "slider"
               ? {
-                  layout: FRAME_DEFAULTS.layout,
+                  layout: sliderLayout(node.state.control.orientation),
                   paint:
-                    environment.frameActive === false ? { opacity: FRAME_INACTIVE_OPACITY } : {},
+                    node.state.control.enabled === false
+                      ? {
+                          opacity: SLIDER_DEFAULTS.disabledOpacity,
+                          cursor: SLIDER_DEFAULTS.disabledCursor,
+                        }
+                      : {
+                          cursor: SLIDER_DEFAULTS.cursor,
+                        },
                 }
-              : environment.frameActive === false && !environment.frameOptions?.dialog
-                ? {
-                    layout: FRAME_DEFAULTS.layout,
-                    paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
-                  }
-                : FRAME_DEFAULTS
-            : bareCheck
-              ? {
-                  layout: {
-                    width: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
-                    height: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
-                    grow: 0,
-                    shrink: 0,
-                  },
-                  paint: {
-                    ...checkControlPaint(
-                      node.state.control.checked ?? false,
-                      node.state.control.enabled !== false,
-                      interaction?.focusVisible ?? false,
-                    ),
-                    ...(node.kind === "radio" ? { radius: CHECK_CONTROL_DEFAULTS.size / 2 } : {}),
-                  },
-                }
-              : node.kind === "slider"
-                ? {
-                    layout: sliderLayout(node.state.control.orientation),
-                    paint:
-                      node.state.control.enabled === false
-                        ? {
-                            opacity: SLIDER_DEFAULTS.disabledOpacity,
-                            cursor: SLIDER_DEFAULTS.disabledCursor,
-                          }
-                        : {
-                            cursor: SLIDER_DEFAULTS.cursor,
-                          },
-                  }
-                : node.kind === "progress"
-                  ? progressDefaults(
-                      node.state.paint.recipe === "progress-chunky",
-                      node.state.control.progress == null,
-                    )
-                  : undefined;
-        // A menu button holds down while its menu is open (the DOM draws the
-        // same from aria-expanded).
-        const held =
-          node.state.semantics.pressed === true ||
-          (node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true);
+              : node.kind === "progress"
+                ? progressDefaults(
+                    node.state.paint.recipe === "progress-chunky",
+                    node.state.control.progress == null,
+                  )
+                : undefined;
         const resolved = resolveWidgetStyle(
           node.state.layout,
           node.state.paint,
-          {
-            ...interaction,
-            kind: node.kind,
-            enabled: node.state.control.enabled,
-            selected: node.state.semantics.selected || held,
-            semanticPressed: held,
-            semanticSelected: node.state.semantics.selected === true,
-            fileDropActive: node.state.interactions.fileDropActive === true,
-            multiline: node.kind === "text-area",
-            firstSibling: siblingIndex === 0,
-            lastSibling: siblingIndex === siblings.length - 1,
-            directIconChild:
-              node.state.paint.recipe === "tool-button" &&
-              node.children.some((child) => {
+          widgetPaintContext(
+            node.kind,
+            node.state,
+            {
+              siblingIndex,
+              siblingCount: siblings.length,
+              iconChild: node.children.some((child) => {
                 const candidate = scene.get(child);
                 return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
               }),
-          },
+            },
+            interaction,
+          ),
           frame,
         );
+        if (frameEnv) resolved.paint = { ...resolved.paint, ...frameRootOverride(frameEnv) };
         // DOM block boxes establish an inline formatting context when their
         // children are inline elements. Yoga defaults to a column and would
         // stack those runs vertically (chat transcripts expose this clearly).
@@ -446,31 +446,22 @@ export class SceneLayout {
         }
         if (node.parent !== null && inlineContexts.has(node.parent))
           resolved.layout = { ...resolved.layout, position: "absolute" };
-        if (
-          environment.frameOptions &&
-          (node.kind === "window-titlebar" ||
-            node.kind === "window-resize" ||
-            node.kind === "window-collapse")
-        ) {
-          const projected = windowFramePartPresentation(
-            environment.frameOptions,
-            { active: environment.frameActive ?? false },
+        if (isFrameChromeKind(node.kind)) {
+          const chrome = frameChromeStyle(
             node.kind,
+            resolved,
+            {
+              options: environment.frameOptions ?? {},
+              active: environment.frameActive,
+              unsaved: environment.frameUnsaved ?? false,
+              clientDecorated: environment.frameClientDecorated ?? false,
+              maximized: environment.frameMaximized ?? false,
+              collapsed: environment.frameCollapsed ?? false,
+            },
+            interaction?.pressed ?? false,
           );
-          if (projected.hidden) resolved.layout = { ...resolved.layout, hidden: true };
-          if (
-            environment.frameClientDecorated &&
-            (node.kind === "window-titlebar" || node.kind === "window-resize")
-          )
-            resolved.layout = { ...resolved.layout, hidden: true };
-          if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
-            resolved.paint = {
-              ...resolved.paint,
-              ...(projected.opacity === undefined ? {} : { opacity: projected.opacity }),
-              ...(projected.pointerEvents === undefined
-                ? {}
-                : { pointerEvents: projected.pointerEvents }),
-            };
+          resolved.layout = chrome.layout;
+          resolved.paint = chrome.paint;
         }
         if (id === scene.rootId && environment.frameGeometry) {
           resolved.layout = {
@@ -505,19 +496,6 @@ export class SceneLayout {
             overflowX: overflowX === "visible" ? "auto" : overflowX,
             overflowY: overflowY === "visible" ? "auto" : overflowY,
           };
-        if (node.kind === "window-close" && environment.frameUnsaved)
-          resolved.paint = {
-            ...resolved.paint,
-            background: interaction?.pressed
-              ? FRAME_UNSAVED_CLOSE.pressedBackground
-              : FRAME_UNSAVED_CLOSE.background,
-          };
-        if (
-          environment.frameActive === false &&
-          !environment.frameOptions?.dialog &&
-          (node.kind === "window-titlebar" || node.kind === "window-title")
-        )
-          resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
         const inherited = parentStyle?.paint.typography ?? environment.typography;
         const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
         const size = typography.size;
@@ -667,6 +645,7 @@ export class SceneLayout {
             !!environment.frameOptions?.dialog &&
             environment.frameOptions.dialog !== "floating",
           frameUnsaved: environment.frameUnsaved ?? false,
+          framePaper: environment.frameOptions?.paper === true,
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;

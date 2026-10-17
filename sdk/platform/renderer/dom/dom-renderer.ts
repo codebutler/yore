@@ -1,35 +1,22 @@
 import { prepareCopiedText } from "../../clipboard.ts";
-import { InsetBackground, INSET_BACKGROUND_CSS } from "./inset-background.ts";
+import { InsetBackground } from "./inset-background.ts";
+import { paintIconMask } from "./icon-mask.ts";
 import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
-import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
+import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
-import { cssCursor } from "./css-cursor.ts";
-import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
+import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
-import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { renderStyledText } from "./dom-styled-text.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
-import { isBoldWeight } from "../../font-assets.ts";
+import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import {
-  borderRadius,
-  boxShadows,
-  insets,
-  length,
-  linearGradient,
-  radialGradient,
-  repeatingLinearGradient,
-  alignContent,
-  alignItems,
-  justifyContent,
-  SPIN_KEYFRAMES_CSS,
-  spinKeyframes,
-  transform,
-} from "./paint-css.ts";
+import { layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
+import { LOOP_KEYFRAMES_CSS, SPIN_KEYFRAMES_CSS } from "./paint-css.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -39,40 +26,33 @@ import { supportsTextSelection } from "../../text-selection.ts";
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
 import {
-  BUTTON_DEFAULTS,
-  DATA_TABLE_HEADER_DEFAULTS,
-  DATA_TABLE_HEADER_SORTABLE_DEFAULTS,
-  GHOST_BUTTON_DEFAULTS,
-  SEGMENTED_BAR_DEFAULTS,
-  SEGMENTED_ITEM_DEFAULTS,
-  SEGMENTED_PILL_BAR_DEFAULTS,
-  SEGMENTED_PILL_ITEM_DEFAULTS,
-  STATUS_BAR_DEFAULTS,
-  TAB_DEFAULTS,
-  TABS_DEFAULTS,
-  TABS_SUBTLE_DEFAULTS,
-  TAB_SUBTLE_DEFAULTS,
-  TABS_CONNECTED_DEFAULTS,
-  TAB_CONNECTED_DEFAULTS,
-  TAB_PANEL_DEFAULTS,
-  TABS_CONNECTED_BOTTOM_DEFAULTS,
-  TAB_CONNECTED_BOTTOM_DEFAULTS,
-  TAB_PANEL_BOTTOM_DEFAULTS,
-  TINT_BUTTON_DEFAULTS,
-  TOOL_BUTTON_DEFAULTS,
-  TOOLBAR_DEFAULTS,
+  drawsMenuCaret,
+  ICON_LAYOUT_DEFAULTS,
+  MENU_CARET,
+  MENU_CARET_TRAILING,
+  recipeDefaults,
+  resolveWidgetStyle,
+  WINDOW_FOREGROUND,
+  widgetPaintContext,
 } from "../widget-defaults.ts";
+import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import { ICON_ASSETS } from "../icon-assets.ts";
+import {
+  frameControlMark,
+  frameChromeStyle,
+  frameRootBase,
+  frameRootOverride,
+  isFrameChromeKind,
+} from "../frame-chrome-style.ts";
+import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
   CodeEditorAction,
   ContentState,
   ControlState,
-  Insets,
   InteractionState,
   LayoutState,
-  Length,
   PaintState,
-  PaintRefinementState,
   RichTextAction,
   RichTextEmbedInfo,
   RichTextProfile,
@@ -96,17 +76,16 @@ import type {
   TerminalMark,
   TerminalViewport,
   TextStyle,
-  ThemeColor,
   WidgetId,
   WidgetKind,
-  GlyphSpec,
+  GlyphState,
   WebViewMessage,
   WebViewSandbox,
 } from "../types.ts";
 import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
-import { fileDropActiveCss, paintRecipeCss } from "./recipe-css.ts";
+import { placeholderCss, progressCss } from "./recipe-css.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -121,7 +100,6 @@ import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
-import { installDomStyles } from "./dom-styles.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
 import { clickRouteIndex, shouldRouteAtRoot } from "../event-routing.ts";
@@ -129,6 +107,7 @@ import {
   applyWindowFrameDetach,
   DomWindowFrameAttachment,
   DRAG_BLOCK_ATTRIBUTE,
+  frameMask,
   paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
@@ -154,7 +133,7 @@ import {
   validateGridAutoFillSnapshot,
 } from "../layout-contract.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
-import { paintGlyph } from "./glyph-painter.ts";
+import { glyphBoxStyle, paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
 import { registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
@@ -176,10 +155,18 @@ import type {
   SliderRendererContract,
 } from "../slider-control-contract.ts";
 
-installDomStyles();
-
 interface Attachment {
+  /** The widget's authored state as the renderer last received it: what its
+   *  look is resolved from (`restyle`). */
+  layoutState: LayoutState;
   paintState: PaintState;
+  controlState: ControlState;
+  semanticsState: SemanticsState;
+  /** The layout and paint `restyle` last wrote inline. */
+  resolvedLayout: LayoutState;
+  resolvedPaint: PaintState;
+  /** The tree the attachment is in now (a subtree may move between trees). */
+  home: DomTree;
   insetBackground?: InsetBackground;
   titledFrameDisposer?: () => void;
   edgeStrokesDisposer?: () => void;
@@ -212,7 +199,9 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
-  glyphSpec: GlyphSpec | null;
+  /** The `px-` icon this widget shows, as restyle paints it. */
+  iconName: string | null;
+  glyph: GlyphState | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
@@ -314,210 +303,18 @@ function absoluteDownloadUrl(url: string): string {
   }
 }
 
-// Project shared semantic defaults into the existing low-specificity recipe
-// rules. Authored inline styles and named refinements retain their precedence.
-export function buttonRecipeCss(): string {
-  const { layout, paint, disabled } = BUTTON_DEFAULTS;
-  const padding = layout.padding;
-  const type = paint.typography;
-  const border = paint.border;
-  const focus = paint.states.focus.outline;
-  return `
-[data-yore-recipe="button"] { box-sizing:${layout.boxSizing}; min-width:${length(layout.minWidth)}; border:${border.width}px ${border.pattern} ${color(border.color)}; border-radius:${paint.radius}px; padding:${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:inherit; text-align:${type.align}; font-size:${type.size}px; letter-spacing:${type.letterSpacing}em; line-height:${length(type.lineHeight)}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="button"]:hover:not(:disabled) { background:${color(paint.states.hover.background)}; }
-[data-yore-recipe="button"]:active:not(:disabled) { background:${color(paint.states.pressed.background)}; }
-[data-yore-recipe="button"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
-[data-yore-recipe="button"]:disabled { opacity:${disabled.opacity}; cursor:var(--cursor-${disabled.cursor}, ${disabled.cursor}); pointer-events:${disabled.pointerEvents}; }
-${toolButtonRecipeCss()}
-${tintButtonRecipeCss()}
-${ghostButtonRecipeCss()}
-`;
-}
-
-function toolButtonRecipeCss(): string {
-  const { layout, paint, semanticPressed, disabled, disabledDirectIcon } = TOOL_BUTTON_DEFAULTS;
-  const padding = layout.padding;
-  const type = paint.typography;
-  const border = paint.border;
-  const selectedBorder = semanticPressed.border;
-  return `
-[data-yore-recipe="tool-button"] { box-sizing:${layout.boxSizing}; display:${layout.inline ? "inline-" : ""}flex; align-items:${layout.align}; justify-content:${layout.justify}; flex:${layout.grow} ${layout.shrink} auto; min-width:${length(layout.minWidth)}; gap:${layout.gap}px; border:${border.width}px ${border.pattern} ${color(border.color)}; border-radius:${paint.radius}px; padding:${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; letter-spacing:${type.letterSpacing}em; line-height:${length(type.lineHeight)}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="tool-button"]:hover:not(:disabled) { background:${color(paint.states.hover.background)}; }
-[data-yore-recipe="tool-button"]:active:not(:disabled) { background:${color(paint.states.pressed.background)}; }
-[data-yore-recipe="tool-button"][aria-pressed="true"] { background:${color(semanticPressed.background)}; border-color:${color(selectedBorder.color)}; }
-[data-yore-recipe="tool-button"]:disabled { opacity:${disabled.opacity}; cursor:var(--cursor-${disabled.cursor}, ${disabled.cursor}); pointer-events:${disabled.pointerEvents}; }
-[data-yore-recipe="tool-button"]:disabled:has(> .px-icon) { background:${color(disabledDirectIcon.background)} !important; }
-`;
-}
-
-function tintButtonRecipeCss(): string {
-  const { layout, paint, disabled } = TINT_BUTTON_DEFAULTS;
-  const padding = layout.padding;
-  const type = paint.typography;
-  const border = paint.border;
-  return `
-[data-yore-recipe="tint-button"] { box-sizing:${layout.boxSizing}; min-width:${length(layout.minWidth)}; border:${border.width}px ${border.pattern} ${color(border.color)}; border-radius:${paint.radius}px; padding:${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:inherit; text-align:${type.align}; font-size:${type.size}px; letter-spacing:${type.letterSpacing}em; line-height:${type.lineHeight}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="tint-button"]:hover:not(:disabled) { background:${color(paint.states.hover.background)}; }
-[data-yore-recipe="tint-button"]:active:not(:disabled) { background:${color(paint.states.pressed.background)}; }
-[data-yore-recipe="tint-button"]:disabled { opacity:${disabled.opacity}; cursor:var(--cursor-${disabled.cursor}, ${disabled.cursor}); pointer-events:${disabled.pointerEvents}; }
-`;
-}
-
-function ghostButtonRecipeCss(): string {
-  const { layout, paint, disabled } = GHOST_BUTTON_DEFAULTS;
-  const padding = layout.padding;
-  const type = paint.typography;
-  const border = paint.border;
-  return `
-[data-yore-recipe="ghost-button"] { box-sizing:${layout.boxSizing}; min-width:${length(layout.minWidth)}; border:${border.width}px ${border.pattern} ${color(border.color)}; border-radius:${paint.radius}px; padding:${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:inherit; text-align:${type.align}; font-size:${type.size}px; letter-spacing:${type.letterSpacing}em; line-height:${length(type.lineHeight)}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="ghost-button"]:disabled { opacity:${disabled.opacity}; }
-`;
-}
-
-function tabsSegmentedRecipeCss(): string {
-  const segmentedBar = SEGMENTED_BAR_DEFAULTS;
-  const segmented = SEGMENTED_ITEM_DEFAULTS;
-  const pillBar = SEGMENTED_PILL_BAR_DEFAULTS;
-  const pill = SEGMENTED_PILL_ITEM_DEFAULTS;
-  const tabs = TABS_DEFAULTS;
-  const tab = TAB_DEFAULTS;
-  const subtleTabs = TABS_SUBTLE_DEFAULTS;
-  const subtleTab = TAB_SUBTLE_DEFAULTS;
-  const rule = (value: { width: number; pattern: string; color: ThemeColor }) =>
-    `${value.width}px ${value.pattern} ${color(value.color)}`;
-  const pad = (value: Insets) =>
-    `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
-  const line = (value: number | Length | "normal") =>
-    typeof value === "number" ? `${value}` : value === "normal" ? value : length(value);
-  const item = segmented.paint;
-  const itemType = item.typography;
-  const pillPaint = pill.paint;
-  const pillType = pillPaint.typography;
-  const tabPaint = tab.paint;
-  const subtlePaint = subtleTab.paint;
-  return `
-[data-yore-recipe="segmented-bar"] { box-sizing:${segmentedBar.layout.boxSizing}; display:flex; align-items:${segmentedBar.layout.align}; justify-content:${segmentedBar.layout.justify}; border-bottom:${rule(segmentedBar.paint.borderBottom)}; }
-[data-yore-recipe="segmented-item"] { box-sizing:${segmented.layout.boxSizing}; display:block; min-width:${length(segmented.layout.minWidth)}; border:${rule(item.border)}; border-radius:${borderRadius(item.radius)}; background:${color(item.background)}; color:${color(item.foreground)}; padding:${pad(segmented.layout.padding)}; font-family:inherit; text-align:${itemType.align}; font-size:${itemType.size}px; letter-spacing:${itemType.letterSpacing}em; line-height:${line(itemType.lineHeight)}; cursor:var(--cursor-${item.cursor}, ${item.cursor}); }
-[data-yore-recipe="segmented-item"][aria-pressed="true"] { background:${color(segmented.semanticPressed.background)}; }
-[data-yore-recipe="segmented-item"]:disabled { opacity:${segmented.disabled.opacity}; }
-[data-yore-recipe="segmented-pill-bar"] { box-sizing:${pillBar.layout.boxSizing}; display:flex; align-items:${pillBar.layout.align}; gap:${pillBar.layout.gap}px; overflow:hidden; border:${rule(pillBar.paint.border)}; border-radius:${borderRadius(pillBar.paint.radius)}; }
-[data-yore-recipe="segmented-pill-item"] { box-sizing:${pill.layout.boxSizing}; display:block; flex:${pill.layout.grow} ${pill.layout.shrink} ${length(pill.layout.basis)}; min-width:${length(pill.layout.minWidth)}; border:0; border-right:${rule(pillPaint.borderRight)}; border-radius:${borderRadius(pillPaint.radius)}; padding:${pad(pill.layout.padding)}; background:${color(pillPaint.background)}; color:${color(pillPaint.foreground)}; font-family:inherit; text-align:${pillType.align}; font-size:${pillType.size}px; letter-spacing:${pillType.letterSpacing}em; line-height:${line(pillType.lineHeight)}; cursor:var(--cursor-${pillPaint.cursor}, ${pillPaint.cursor}); }
-[data-yore-recipe="segmented-pill-item"][data-yore-last-sibling] { border-right:${rule(pill.lastSibling.borderRight)}; }
-[data-yore-recipe="segmented-pill-item"]:hover { background:${color(pillPaint.states.hover.background)}; }
-[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { background:${color(pill.semanticPressed.background)}; color:${color(pill.semanticPressed.foreground)}; }
-[data-yore-recipe="segmented-pill-item"]:disabled { opacity:${pill.disabled.opacity}; }
-${tabsCss("tabs", tabs)}
-${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
-${tabsCss("tabs-subtle", subtleTabs)}
-${tabCss("tab-subtle", subtlePaint, subtleTab.layout, subtleTab.semanticSelected)}
-${connectedTabsCss()}
-${connectedBottomTabsCss()}
-`;
-
-  // Connected tabs (see TABS_CONNECTED_DEFAULTS). No overflow declaration:
-  // the selected tab's overhang must paint over the strip's rule, which a
-  // scroll container would clip.
-  function connectedTabsCss() {
-    const strip = TABS_CONNECTED_DEFAULTS;
-    const tab = TAB_CONNECTED_DEFAULTS;
-    const panel = TAB_PANEL_DEFAULTS;
-    const paint = tab.paint;
-    const type = paint.typography;
-    const hover = paint.states.hover;
-    const focus = paint.states.focus.outline;
-    const selected = tab.semanticSelected;
-    const lifted = tab.semanticSelectedLayout;
-    return `[data-yore-recipe="tabs-connected"] { box-sizing:${strip.layout.boxSizing}; display:flex; flex-wrap:nowrap; align-items:flex-end; gap:${strip.layout.gap}px; padding:${pad(strip.layout.padding)}; border-bottom:${rule(strip.paint.borderBottom)}; background:${color(strip.paint.background)}; }
-[data-yore-recipe="tab-connected"] { box-sizing:${tab.layout.boxSizing}; display:inline-flex; align-items:${tab.layout.align}; flex:${tab.layout.grow} ${tab.layout.shrink} ${length(tab.layout.basis)}; min-width:${length(tab.layout.minWidth)}; gap:${tab.layout.gap}px; margin:${pad(tab.layout.margin)}; border:${rule(paint.border)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(tab.layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="tab-connected"]:hover { background:${color(hover.background)}; color:${color(hover.foreground)}; }
-[data-yore-recipe="tab-connected"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
-[data-yore-recipe="tab-connected"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
-[data-yore-recipe="tab-panel"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
-  }
-
-  function connectedBottomTabsCss() {
-    const strip = TABS_CONNECTED_BOTTOM_DEFAULTS;
-    const tab = TAB_CONNECTED_BOTTOM_DEFAULTS;
-    const panel = TAB_PANEL_BOTTOM_DEFAULTS;
-    const paint = tab.paint;
-    const type = paint.typography;
-    const hover = paint.states.hover;
-    const focus = paint.states.focus.outline;
-    const selected = tab.semanticSelected;
-    const lifted = tab.semanticSelectedLayout;
-    return `[data-yore-recipe="tabs-connected-bottom"] { box-sizing:${strip.layout.boxSizing}; display:flex; flex-wrap:nowrap; align-items:flex-start; gap:${strip.layout.gap}px; padding:${pad(strip.layout.padding)}; border-top:${rule(strip.paint.borderTop)}; background:${color(strip.paint.background)}; }
-[data-yore-recipe="tab-connected-bottom"] { box-sizing:${tab.layout.boxSizing}; display:inline-flex; align-items:${tab.layout.align}; flex:${tab.layout.grow} ${tab.layout.shrink} ${length(tab.layout.basis)}; min-width:${length(tab.layout.minWidth)}; gap:${tab.layout.gap}px; margin:${pad(tab.layout.margin)}; border:${rule(paint.border)}; border-top:${rule(paint.borderTop)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(tab.layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="tab-connected-bottom"]:hover { background:${color(hover.background)}; color:${color(hover.foreground)}; }
-[data-yore-recipe="tab-connected-bottom"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-top:${rule(selected.borderTop)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
-[data-yore-recipe="tab-connected-bottom"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
-[data-yore-recipe="tab-panel-bottom"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
-  }
-
-  function tabsCss(recipe: string, value: typeof TABS_DEFAULTS | typeof TABS_SUBTLE_DEFAULTS) {
-    return `[data-yore-recipe="${recipe}"] { box-sizing:${value.layout.boxSizing}; display:flex; flex-wrap:${value.layout.wrap ? "wrap" : "nowrap"}; gap:${value.layout.gap}px; padding:${pad(value.layout.padding)}; border-bottom:${rule(value.paint.borderBottom)}; background:${color(value.paint.background)}; overflow-x:${value.layout.overflowX}; overflow-y:${value.layout.overflowY}; scrollbar-width:${value.paint.scrollbar}; }`;
-  }
-
-  function tabCss(
-    recipe: string,
-    paint: typeof TAB_DEFAULTS.paint | typeof TAB_SUBTLE_DEFAULTS.paint,
-    layout: typeof TAB_DEFAULTS.layout | typeof TAB_SUBTLE_DEFAULTS.layout,
-    selected: typeof TAB_DEFAULTS.semanticSelected | typeof TAB_SUBTLE_DEFAULTS.semanticSelected,
-  ) {
-    const type = paint.typography;
-    const focus = paint.states.focus.outline;
-    return `
-[data-yore-recipe="${recipe}"] { box-sizing:${layout.boxSizing}; display:inline-flex; align-items:${layout.align}; flex:${layout.grow} ${layout.shrink} ${length(layout.basis)}; gap:${layout.gap}px; margin:${pad(layout.margin)}; border:${rule(paint.border)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
-[data-yore-recipe="${recipe}"]:hover { color:${color(paint.states.hover.foreground)}; }
-[data-yore-recipe="${recipe}"][aria-selected="true"] { border-color:${color(selected.border.color)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; font-weight:${selected.weight}; }
-[data-yore-recipe="${recipe}"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }`;
-  }
-}
-
-function statusHeaderRecipeCss(): string {
-  const status = STATUS_BAR_DEFAULTS;
-  const header = DATA_TABLE_HEADER_DEFAULTS.paint;
-  const sortable = DATA_TABLE_HEADER_SORTABLE_DEFAULTS;
-  const padding = status.layout.padding;
-  return `
-[data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background-color:${color(header.background)}; background-image:${linearGradient(header.linearGradient)}; }
-[data-yore-recipe="data-table-header-sortable"]:hover { background-image:${linearGradient(sortable.paint.states.hover.linearGradient)}; }
-[data-yore-recipe="status-bar"] { box-sizing:${status.layout.boxSizing}; display:flex; align-items:${status.layout.align}; min-height:${length(status.layout.minHeight)}; padding:${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px; border-top:${status.paint.borderTop.width}px ${status.paint.borderTop.pattern} ${color(status.paint.borderTop.color)}; background:${color(status.paint.background)}; color:${color(status.paint.foreground)}; font-size:${status.paint.typography.size}px; white-space:${status.paint.typography.nowrap ? "nowrap" : "normal"}; }
-`;
-}
-
-export const RETAINED_CSS =
-  INSET_BACKGROUND_CSS +
-  STYLED_TEXT_CSS +
-  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
-  // bold cut is the glyph doubled one pixel to the right. The face travels
-  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
-  // font role is; an explicit text shadow (inline) still wins.
-  `
-[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
-` +
-  `
+export const RETAINED_CSS = `
 [hidden] { display:none !important; }
-${fileDropActiveCss()}
+@media print { [data-yore-frame-edge] { display:none; } }
 [data-yore-animation="marquee"] { will-change:transform; }
-@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
-@keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
 [data-yore-animation="attention"] { will-change:opacity,transform; }
-@keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
 [data-yore-animation="background-pulse"] { will-change:background-color; }
-@keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
+${LOOP_KEYFRAMES_CSS}
 ${SPIN_KEYFRAMES_CSS}
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
-[data-yore-recipe="toolbar"] { box-sizing:${TOOLBAR_DEFAULTS.layout.boxSizing}; display:flex; align-items:${TOOLBAR_DEFAULTS.layout.align}; min-width:${length(TOOLBAR_DEFAULTS.layout.minWidth)}; min-height:${length(TOOLBAR_DEFAULTS.layout.minHeight)}; gap:${TOOLBAR_DEFAULTS.layout.gap}px; padding:${TOOLBAR_DEFAULTS.layout.padding.top}px ${TOOLBAR_DEFAULTS.layout.padding.right}px ${TOOLBAR_DEFAULTS.layout.padding.bottom}px ${TOOLBAR_DEFAULTS.layout.padding.left}px; border-bottom:${TOOLBAR_DEFAULTS.paint.borderBottom.width}px ${TOOLBAR_DEFAULTS.paint.borderBottom.pattern} ${color(TOOLBAR_DEFAULTS.paint.borderBottom.color)}; background:${color(TOOLBAR_DEFAULTS.paint.background)}; overflow-x:${TOOLBAR_DEFAULTS.layout.overflowX}; overflow-y:${TOOLBAR_DEFAULTS.layout.overflowY}; }
-${buttonRecipeCss()}
-${paintRecipeCss()}
-${statusHeaderRecipeCss()}
-${tabsSegmentedRecipeCss()}
-[data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:${PROGRESS_DEFAULTS.height}px; appearance:none; border:1px solid rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.borderOpacity}); border-radius:0; overflow:hidden; background:var(--bg-input); }
-[data-yore-recipe="progress-chunky"] { height:${PROGRESS_DEFAULTS.chunkyHeight}px; border-color:rgb(var(--c-fg) / .4); }
-[data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
-[data-yore-recipe="progress"]::-webkit-progress-value { background:rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.fillOpacity}); transition:width ${PROGRESS_DEFAULTS.transitionMs}ms linear; }
-[data-yore-recipe="progress-chunky"]::-webkit-progress-value { background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / ${PROGRESS_DEFAULTS.chunkyOpacity}) 0 ${PROGRESS_DEFAULTS.chunkWidth}px, transparent ${PROGRESS_DEFAULTS.chunkWidth}px ${PROGRESS_DEFAULTS.chunkPeriod}px); transition:width ${PROGRESS_DEFAULTS.transitionMs}ms linear; }
+${placeholderCss()}
+${progressCss()}
 @property --yore-progress-phase { syntax:"<length>"; inherits:true; initial-value:0px; }
 [data-yore-recipe^="progress"]:indeterminate, [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-image:linear-gradient(${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%); background-position:var(--yore-progress-phase) 0; background-size:${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px; }
 [data-yore-recipe^="progress"]:indeterminate { background-color:transparent; }
@@ -525,80 +322,6 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
 @keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
-[data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
-[data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
-[data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
-[data-yore-paint-hover~="borderBottom"]:hover:not(:disabled) { border-bottom:var(--yore-hover-borderBottom) !important; }
-[data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
-[data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
-[data-yore-paint-hover~="weight"]:hover:not(:disabled) { font-weight:var(--yore-hover-weight) !important; }
-[data-yore-paint-hover~="transform"]:hover:not(:disabled) { transform:var(--yore-hover-transform) !important; }
-[data-yore-paint-hover~="linearGradient"]:hover:not(:disabled) { background-image:var(--yore-hover-linearGradient) !important; }
-[data-yore-paint-hover~="cursor"]:hover:not(:disabled) { cursor:var(--yore-hover-cursor) !important; }
-*:hover > [data-yore-paint-parentHover~="background"] { background-color:var(--yore-parentHover-background) !important; }
-*:hover > [data-yore-paint-parentHover~="foreground"] { color:var(--yore-parentHover-foreground) !important; }
-*:hover > [data-yore-paint-parentHover~="border"] { border:var(--yore-parentHover-border) !important; }
-*:hover > [data-yore-paint-parentHover~="borderBottom"] { border-bottom:var(--yore-parentHover-borderBottom) !important; }
-*:hover > [data-yore-paint-parentHover~="shadow"] { box-shadow:var(--yore-parentHover-shadow) !important; }
-*:hover > [data-yore-paint-parentHover~="opacity"] { opacity:var(--yore-parentHover-opacity) !important; }
-*:hover > [data-yore-paint-parentHover~="weight"] { font-weight:var(--yore-parentHover-weight) !important; }
-*:hover > [data-yore-paint-parentHover~="transform"] { transform:var(--yore-parentHover-transform) !important; }
-*:hover > [data-yore-paint-parentHover~="linearGradient"] { background-image:var(--yore-parentHover-linearGradient) !important; }
-*:hover > [data-yore-paint-parentHover~="cursor"] { cursor:var(--yore-parentHover-cursor) !important; }
-[data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
-[data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
-[data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
-[data-yore-paint-pressed~="borderBottom"]:active:not(:disabled) { border-bottom:var(--yore-pressed-borderBottom) !important; }
-[data-yore-paint-pressed~="shadow"]:active:not(:disabled) { box-shadow:var(--yore-pressed-shadow) !important; }
-[data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
-[data-yore-paint-pressed~="weight"]:active:not(:disabled) { font-weight:var(--yore-pressed-weight) !important; }
-[data-yore-paint-pressed~="transform"]:active:not(:disabled) { transform:var(--yore-pressed-transform) !important; }
-[data-yore-paint-pressed~="linearGradient"]:active:not(:disabled) { background-image:var(--yore-pressed-linearGradient) !important; }
-[data-yore-paint-pressed~="cursor"]:active:not(:disabled) { cursor:var(--yore-pressed-cursor) !important; }
-/* The repeated :is raises selected to the same specificity as hover's
- * :hover:not(:disabled); source order then preserves the retained contract
- * that signal-selected paint wins while the pointer rests on the row. */
-[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
-[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
-[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
-[data-yore-paint-selected~="borderBottom"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border-bottom:var(--yore-selected-borderBottom) !important; }
-[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
-[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
-[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
-[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
-[data-yore-paint-selected~="linearGradient"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-image:var(--yore-selected-linearGradient) !important; }
-[data-yore-paint-selected~="cursor"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { cursor:var(--yore-selected-cursor) !important; }
-[data-yore-paint-selected~="outline"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { outline:var(--yore-selected-outline) !important; outline-offset:var(--yore-selected-outline-offset) !important; }
-[data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
-[data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
-[data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
-[data-yore-paint-focus~="borderBottom"]:focus { border-bottom:var(--yore-focus-borderBottom) !important; }
-[data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
-[data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
-[data-yore-paint-focus~="weight"]:focus { font-weight:var(--yore-focus-weight) !important; }
-[data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
-[data-yore-paint-focus~="linearGradient"]:focus { background-image:var(--yore-focus-linearGradient) !important; }
-[data-yore-paint-focus~="cursor"]:focus { cursor:var(--yore-focus-cursor) !important; }
-[data-yore-paint-focus~="outline"]:focus { outline:var(--yore-focus-outline) !important; outline-offset:var(--yore-focus-outline-offset) !important; }
-[data-yore-paint-focusWithin~="background"]:focus-within { background-color:var(--yore-focusWithin-background) !important; }
-[data-yore-paint-focusWithin~="foreground"]:focus-within { color:var(--yore-focusWithin-foreground) !important; }
-[data-yore-paint-focusWithin~="border"]:focus-within { border:var(--yore-focusWithin-border) !important; }
-[data-yore-paint-focusWithin~="borderBottom"]:focus-within { border-bottom:var(--yore-focusWithin-borderBottom) !important; }
-[data-yore-paint-focusWithin~="shadow"]:focus-within { box-shadow:var(--yore-focusWithin-shadow) !important; }
-[data-yore-paint-focusWithin~="opacity"]:focus-within { opacity:var(--yore-focusWithin-opacity) !important; }
-[data-yore-paint-focusWithin~="weight"]:focus-within { font-weight:var(--yore-focusWithin-weight) !important; }
-[data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
-[data-yore-paint-focusWithin~="linearGradient"]:focus-within { background-image:var(--yore-focusWithin-linearGradient) !important; }
-[data-yore-paint-focusWithin~="cursor"]:focus-within { cursor:var(--yore-focusWithin-cursor) !important; }
-[data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
-[data-yore-paint-hover~="underline"]:hover { text-decoration:underline !important; }
-[data-yore-paint-hover~="underlineColor"]:hover { text-decoration-color:var(--yore-hover-underlineColor) !important; }
-*:hover > [data-yore-paint-parentHover~="underline"] { text-decoration:underline !important; }
-*:hover > [data-yore-paint-parentHover~="underlineColor"] { text-decoration-color:var(--yore-parentHover-underlineColor) !important; }
-[data-yore-paint-pressed~="underlineColor"]:active:not(:disabled) { text-decoration-color:var(--yore-pressed-underlineColor) !important; }
-[data-yore-paint-selected~="underlineColor"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { text-decoration-color:var(--yore-selected-underlineColor) !important; }
-[data-yore-paint-focus~="underlineColor"]:focus { text-decoration-color:var(--yore-focus-underlineColor) !important; }
-[data-yore-paint-focusWithin~="underlineColor"]:focus-within { text-decoration-color:var(--yore-focusWithin-underlineColor) !important; }
 `;
 
 let retainedStyleSheet: CSSStyleSheet | null = null;
@@ -651,11 +374,10 @@ function isWebViewMessage(value: unknown): value is WebViewMessage {
   return Object.values(value).every(isWebViewMessage);
 }
 
-let retainedGlyphProvider: ((element: HTMLElement, spec: GlyphSpec | null) => void) | null =
-  paintGlyph;
+let retainedGlyphProvider: ((element: HTMLElement, glyph: GlyphState) => void) | null = paintGlyph;
 
 export function setWidgetGlyphProvider(
-  provider: (element: HTMLElement, spec: GlyphSpec | null) => void,
+  provider: (element: HTMLElement, glyph: GlyphState) => void,
 ): void {
   retainedGlyphProvider = provider;
   for (const tree of mountedTrees) {
@@ -663,7 +385,7 @@ export function setWidgetGlyphProvider(
       if (attachment.kind !== "icon" || !attachment.element.classList.contains("yore-glyph"))
         continue;
       attachment.element.replaceChildren();
-      provider(attachment.element, attachment.glyphSpec);
+      if (attachment.glyph) provider(attachment.element, attachment.glyph);
     }
   }
 }
@@ -818,6 +540,7 @@ function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
     from.elements.delete(element);
     if (attachment.windowContent) from.elements.delete(attachment.windowContent);
     tree.attachments.set(attachment.id, attachment);
+    attachment.home = tree;
     tree.elements.set(element, attachment.id);
     if (attachment.windowContent) tree.elements.set(attachment.windowContent, attachment.id);
     // Listeners bound in `from` keep reporting there; send them on.
@@ -1280,17 +1003,9 @@ function sandboxTokens(sandbox: WebViewSandbox | undefined): string | undefined 
   return tokens.join(" ");
 }
 
-function userSelectCss(selectable: boolean | undefined): string | undefined {
-  return selectable === undefined ? undefined : selectable ? "text" : "none";
-}
-
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
-}
-
-function px(value: number | undefined): string | undefined {
-  return value === undefined ? undefined : `${value}px`;
 }
 
 function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
@@ -1335,183 +1050,7 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
-  if ("boxSizing" in changes) setStyle(style, "box-sizing", changes.boxSizing);
-  if ("mode" in changes) {
-    const mode = changes.mode;
-    setStyle(
-      style,
-      "display",
-      mode === undefined
-        ? undefined
-        : mode === "row" || mode === "column"
-          ? changes.inline
-            ? "inline-flex"
-            : "flex"
-          : mode === "grid"
-            ? "grid"
-            : mode === "flow"
-              ? // A block formatting context: it contains its floats.
-                changes.inline
-                ? "inline-block"
-                : "flow-root"
-              : changes.inline
-                ? "inline-block"
-                : "block",
-    );
-    setStyle(
-      style,
-      "flex-direction",
-      mode === "row" ? "row" : mode === "column" ? "column" : undefined,
-    );
-    if (mode === "stack") setStyle(style, "position", "relative");
-  }
-  if ("position" in changes) setStyle(style, "position", changes.position);
-  if ("float" in changes) setStyle(style, "float", changes.float);
-  if ("clear" in changes) setStyle(style, "clear", changes.clear);
-  if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
-  const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
-    ["top", "top"],
-    ["right", "right"],
-    ["bottom", "bottom"],
-    ["left", "left"],
-    ["width", "width"],
-    ["height", "height"],
-    ["minWidth", "min-width"],
-    ["minHeight", "min-height"],
-    ["maxWidth", "max-width"],
-    ["maxHeight", "max-height"],
-  ];
-  for (const [key, property] of lengths) {
-    if (key in changes) {
-      const value = changes[key] as Length | undefined;
-      setStyle(style, property, value && length(value));
-    }
-  }
-  if ("grow" in changes) setStyle(style, "flex-grow", changes.grow?.toString());
-  if ("shrink" in changes) setStyle(style, "flex-shrink", changes.shrink?.toString());
-  if ("basis" in changes) setStyle(style, "flex-basis", changes.basis && length(changes.basis));
-  if ("gap" in changes) setStyle(style, "gap", px(changes.gap));
-  if ("rowGap" in changes) setStyle(style, "row-gap", px(changes.rowGap));
-  if ("columnGap" in changes) setStyle(style, "column-gap", px(changes.columnGap));
-  if ("padding" in changes) setStyle(style, "padding", changes.padding && insets(changes.padding));
-  const paddingEdges = [
-    ["paddingTop", "padding-top"],
-    ["paddingRight", "padding-right"],
-    ["paddingBottom", "padding-bottom"],
-    ["paddingLeft", "padding-left"],
-  ] as const;
-  for (const [key, property] of paddingEdges) {
-    if (key in changes) setStyle(style, property, px(changes[key]));
-  }
-  if ("paddingTopSafeArea" in changes) {
-    const base = changes.paddingTopSafeArea;
-    setStyle(
-      style,
-      "padding-top",
-      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-top))`,
-    );
-  }
-  if ("paddingBottomSafeArea" in changes) {
-    const base = changes.paddingBottomSafeArea;
-    setStyle(
-      style,
-      "padding-bottom",
-      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-bottom))`,
-    );
-  }
-  if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
-  if ("marginLeft" in changes) {
-    setStyle(style, "margin-left", changes.marginLeft && length(changes.marginLeft));
-  }
-  if ("marginRight" in changes) {
-    setStyle(style, "margin-right", changes.marginRight && length(changes.marginRight));
-  }
-  if ("align" in changes)
-    setStyle(style, "align-items", changes.align && alignItems(changes.align));
-  if ("alignSelf" in changes) {
-    const align =
-      changes.alignSelf === "start" || changes.alignSelf === "end"
-        ? `flex-${changes.alignSelf}`
-        : changes.alignSelf;
-    setStyle(style, "align-self", align);
-  }
-  if ("justify" in changes)
-    setStyle(style, "justify-content", changes.justify && justifyContent(changes.justify));
-  if ("contentAlign" in changes)
-    setStyle(style, "align-content", changes.contentAlign && alignContent(changes.contentAlign));
-  if ("wrap" in changes)
-    setStyle(
-      style,
-      "flex-wrap",
-      changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap",
-    );
-  if (
-    "columns" in changes ||
-    "columnTracks" in changes ||
-    "columnSubgrid" in changes ||
-    "autoColumnsMin" in changes ||
-    "autoFillColumnWidth" in changes
-  ) {
-    const template = changes.columnSubgrid
-      ? "subgrid"
-      : changes.columnTracks !== undefined
-        ? changes.columnTracks.map(length).join(" ")
-        : changes.autoFillColumnWidth !== undefined
-          ? `repeat(auto-fill, ${changes.autoFillColumnWidth}px)`
-          : changes.autoColumnsMin !== undefined
-            ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
-            : changes.columns !== undefined
-              ? `repeat(${changes.columns}, minmax(0, 1fr))`
-              : undefined;
-    setStyle(style, "grid-template-columns", template);
-  }
-  if ("rowTracks" in changes) {
-    setStyle(style, "grid-template-rows", changes.rowTracks?.map(length).join(" "));
-  }
-  if ("autoRowTrack" in changes) {
-    const track = changes.autoRowTrack;
-    setStyle(
-      style,
-      "grid-auto-rows",
-      typeof track === "string" || track === undefined ? track : length(track),
-    );
-  }
-  if ("columnSpan" in changes)
-    setStyle(
-      style,
-      "grid-column",
-      changes.columnSpan === undefined ? undefined : `span ${changes.columnSpan}`,
-    );
-  if ("overflowX" in changes) setStyle(style, "overflow-x", changes.overflowX);
-  if ("overflowY" in changes) setStyle(style, "overflow-y", changes.overflowY);
-  if ("contentVisibility" in changes)
-    setStyle(style, "content-visibility", changes.contentVisibility);
-  if ("intrinsicWidth" in changes || "intrinsicHeight" in changes) {
-    setStyle(
-      style,
-      "contain-intrinsic-size",
-      changes.intrinsicWidth === undefined || changes.intrinsicHeight === undefined
-        ? undefined
-        : `${changes.intrinsicWidth}px ${changes.intrinsicHeight}px`,
-    );
-  }
-  if ("containLayout" in changes)
-    setStyle(style, "contain", changes.containLayout ? "layout" : undefined);
-  if ("pageBreakBefore" in changes)
-    setStyle(style, "break-before", changes.pageBreakBefore ? "page" : undefined);
-  if ("resize" in changes) setStyle(style, "resize", changes.resize);
-  if ("aspectRatio" in changes) setStyle(style, "aspect-ratio", changes.aspectRatio?.toString());
-  if ("zIndex" in changes) setStyle(style, "z-index", changes.zIndex?.toString());
-  if ("stickyTop" in changes) {
-    setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
-    setStyle(style, "top", px(changes.stickyTop));
-  }
-  if ("lineAlign" in changes)
-    setStyle(
-      style,
-      "vertical-align",
-      typeof changes.lineAlign === "number" ? `${changes.lineAlign}em` : changes.lineAlign,
-    );
+  for (const [property, value] of layoutDeclarations(changes)) setStyle(style, property, value);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
@@ -1610,161 +1149,9 @@ function composedParent(node: Node): Node | null {
 
 function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   const style = element.style;
-  if ("foreground" in changes)
-    setStyle(style, "color", changes.foreground && color(changes.foreground));
-  if ("background" in changes)
-    setStyle(style, "background-color", changes.background && color(changes.background));
-  if ("linearGradient" in changes)
-    setStyle(style, "background-image", linearGradient(changes.linearGradient));
-  if ("repeatingLinearGradient" in changes)
-    setStyle(style, "background-image", repeatingLinearGradient(changes.repeatingLinearGradient));
-  if ("radialGradient" in changes)
-    setStyle(style, "background-image", radialGradient(changes.radialGradient));
-  if ("border" in changes) {
-    const border = changes.border;
-    setStyle(
-      style,
-      "border",
-      border && `${border.width}px ${border.pattern} ${color(border.color)}`,
-    );
-  }
-  const borderEdges = [
-    ["borderTop", "border-top"],
-    ["borderRight", "border-right"],
-    ["borderBottom", "border-bottom"],
-    ["borderLeft", "border-left"],
-  ] as const;
-  for (const [key, property] of borderEdges) {
-    if (!(key in changes)) continue;
-    const border = changes[key];
-    setStyle(
-      style,
-      property,
-      border && `${border.width}px ${border.pattern} ${color(border.color)}`,
-    );
-  }
-  if ("shadow" in changes) {
-    const shadow = changes.shadow;
-    setStyle(
-      style,
-      "box-shadow",
-      shadow &&
-        `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
-    );
-  }
-  if ("shadows" in changes) {
-    const shadows = changes.shadows;
-    setStyle(style, "box-shadow", shadows && boxShadows(shadows));
-  }
-  if ("outline" in changes) {
-    const outline = changes.outline;
-    setStyle(
-      style,
-      "outline",
-      outline === "none"
-        ? "none"
-        : outline && `${outline.width}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
-    );
-    setStyle(
-      style,
-      "outline-offset",
-      outline && outline !== "none" ? `${outline.offset}px` : undefined,
-    );
-  }
-  if ("transform" in changes) {
-    setStyle(style, "transform", transform(changes.transform));
-    setStyle(
-      style,
-      "transform-origin",
-      changes.transform?.originX !== undefined || changes.transform?.originY !== undefined
-        ? `${typeof changes.transform.originX === "number" ? `${changes.transform.originX * 100}%` : (changes.transform.originX ?? "center")} ${typeof changes.transform.originY === "number" ? `${changes.transform.originY * 100}%` : (changes.transform.originY ?? "center")}`
-        : undefined,
-    );
-  }
-  if ("animation" in changes) {
-    const animation = changes.animation;
-    setAttribute(element, "data-yore-animation", animation?.kind);
-    setStyle(
-      style,
-      "--yore-animation-from",
-      animation?.kind === "background-pulse" ? color(animation.from) : undefined,
-    );
-    setStyle(
-      style,
-      "--yore-animation-to",
-      animation?.kind === "background-pulse" ? color(animation.to) : undefined,
-    );
-    setStyle(
-      style,
-      "--yore-spin-perspective",
-      animation?.kind === "spin" && animation.axis === "y"
-        ? `${animation.perspective}px`
-        : undefined,
-    );
-    setStyle(
-      style,
-      "--yore-spin-tilt",
-      animation?.kind === "spin" && animation.axis === "y"
-        ? `${animation.tiltXDegrees}deg`
-        : undefined,
-    );
-    setStyle(
-      style,
-      "animation",
-      animation?.kind === "marquee"
-        ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
-        : animation?.kind === "pulse"
-          ? `yore-retained-pulse ${animation.durationMs}ms ease-in-out infinite`
-          : animation?.kind === "attention"
-            ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
-            : animation?.kind === "background-pulse"
-              ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
-              : animation?.kind === "spin"
-                ? `${spinKeyframes(animation.axis)} ${animation.durationMs}ms linear infinite`
-                : undefined,
-    );
-  }
-  if ("motion" in changes) {
-    const motion = changes.motion;
-    const properties = {
-      width: "width",
-      height: "height",
-      minWidth: "min-width",
-      minHeight: "min-height",
-      maxWidth: "max-width",
-      maxHeight: "max-height",
-      padding: "padding",
-      margin: "margin",
-      marginLeft: "margin-left",
-      marginRight: "margin-right",
-      opacity: "opacity",
-      brightness: "filter",
-      transform: "transform",
-      background: "background-color",
-      foreground: "color",
-      border: "border-color",
-      borderTop: "border-top",
-      borderRight: "border-right",
-      borderBottom: "border-bottom",
-      borderLeft: "border-left",
-      shadow: "box-shadow",
-    } as const;
-    setStyle(
-      style,
-      "transition",
-      motion &&
-        motion.properties
-          .map(
-            (property) =>
-              `${properties[property]} ${motion.durationMs}ms ${motion.easing} ${motion.delayMs ?? 0}ms`,
-          )
-          .join(", "),
-    );
-  }
-  if ("radius" in changes) setStyle(style, "border-radius", borderRadius(changes.radius));
-  if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  for (const [property, value] of paintDeclarations(changes)) setStyle(style, property, value);
+  if ("animation" in changes) setAttribute(element, "data-yore-animation", changes.animation?.kind);
   if ("colorScheme" in changes) applyColorScheme(element, changes.colorScheme);
-  if ("visibility" in changes) setStyle(style, "visibility", changes.visibility);
   if ("brightness" in changes)
     setStyle(
       style,
@@ -1788,268 +1175,450 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         .join(" ") || undefined,
     );
   }
-  if ("backdropBlur" in changes)
-    setStyle(
-      style,
-      "backdrop-filter",
-      changes.backdropBlur === undefined ? undefined : `blur(${changes.backdropBlur}px)`,
-    );
-  if ("texture" in changes)
-    setStyle(
-      style,
-      "background",
-      changes.texture === "checkerboard"
-        ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px"
-        : undefined,
-    );
-  if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
-  if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
-  if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
-  if ("ownsTouch" in changes)
-    setStyle(style, "touch-action", changes.ownsTouch ? "none" : undefined);
-  if ("selectableText" in changes)
-    setStyle(style, "user-select", userSelectCss(changes.selectableText));
-  if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
-  if ("objectFit" in changes) setStyle(style, "object-fit", changes.objectFit);
-  if ("willChange" in changes) setStyle(style, "will-change", changes.willChange);
-  if ("maskImage" in changes) {
-    const mask = changes.maskImage
-      ? `url(${encodeURI(changes.maskImage)}) center/contain no-repeat`
-      : undefined;
-    setStyle(style, "background-color", changes.maskImage ? "currentColor" : undefined);
-    setStyle(style, "-webkit-mask", mask);
-    setStyle(style, "mask", mask);
-  }
-  if ("scrollbar" in changes) {
-    setStyle(style, "scrollbar-width", scrollbarWidthStyleValue(changes.scrollbar));
-    setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
-  }
+  if ("scrollbar" in changes) setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
   // A marker only: a `scrollbar-width` here would give Chromium's native
   // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
   if ("scrollbars" in changes) setAttribute(element, "data-yore-scrollbars", changes.scrollbars);
   if ("typography" in changes) {
-    const typography = changes.typography;
-    setStyle(style, "font-family", domFontFamily(typography?.family));
-    setFauxBoldFace(style, typography?.family);
-    setStyle(
-      style,
-      "font-size",
-      typeof typography?.size === "number"
-        ? px(typography.size)
-        : typography?.size === "inherit"
-          ? "inherit"
-          : typography?.size && length(typography.size),
-    );
-    setStyle(
-      style,
-      "font-weight",
-      typography?.weight === "medium" ? "500" : typography?.weight?.toString(),
-    );
-    element.toggleAttribute("data-yore-bold", isBoldWeight(typography?.weight));
-    setStyle(
-      style,
-      "line-height",
-      typeof typography?.lineHeight === "number"
-        ? typography.lineHeight.toString()
-        : typography?.lineHeight === "normal"
-          ? "normal"
-          : typography?.lineHeight && length(typography.lineHeight),
-    );
-    setStyle(style, "text-align", typography?.align);
-    if (alignedButtons.has(element))
+    if (alignedButtons.has(element)) {
       style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
-    setStyle(
-      style,
-      "text-transform",
-      typography?.uppercase === undefined ? undefined : typography.uppercase ? "uppercase" : "none",
-    );
-    setStyle(
-      style,
-      "white-space",
-      typography?.pre
-        ? "pre"
-        : typography?.preLine
-          ? "pre-line"
-          : typography?.preWrap
-            ? "pre-wrap"
-            : typography?.nowrap === undefined
-              ? undefined
-              : typography.nowrap
-                ? "nowrap"
-                : "normal",
-    );
-    setStyle(style, "word-break", typography?.wordBreak);
-    if (typography && ("strike" in typography || "underline" in typography)) {
-      const decorations = [
-        typography.strike ? "line-through" : null,
-        typography.underline ? "underline" : null,
-      ].filter(Boolean);
-      setStyle(style, "text-decoration", decorations.join(" ") || "none");
+      // The white-space shorthand just reset its collapse half.
+      style.setProperty("white-space-collapse", "preserve");
     }
-    setStyle(
-      style,
-      "text-decoration-color",
-      typography?.underlineColor && color(typography.underlineColor),
-    );
-    setStyle(
-      style,
-      "overflow-wrap",
-      typography?.wrapAnywhere === undefined
-        ? undefined
-        : typography.wrapAnywhere
-          ? "anywhere"
-          : "normal",
-    );
-    setStyle(
-      style,
-      "font-style",
-      typography?.fontStyle ??
-        (typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal"),
-    );
-    setStyle(
-      style,
-      "letter-spacing",
-      typography?.letterSpacing === undefined
-        ? undefined
-        : typography.letterSpacing === "inherit"
-          ? "inherit"
-          : `${typography.letterSpacing}em`,
-    );
-    const textShadow = typography?.textShadow;
-    setStyle(
-      style,
-      "text-shadow",
-      textShadow &&
-        `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`,
-    );
-    setStyle(
-      style,
-      "text-overflow",
-      typography?.ellipsis === undefined ? undefined : typography.ellipsis ? "ellipsis" : "clip",
-    );
-    setStyle(
-      style,
-      "writing-mode",
-      typography?.vertical === undefined
-        ? undefined
-        : typography.vertical
-          ? "vertical-rl"
-          : "horizontal-tb",
-    );
-    setStyle(
-      style,
-      "font-variant-numeric",
-      typography?.tabularNumbers === undefined
-        ? undefined
-        : typography.tabularNumbers
-          ? "tabular-nums"
-          : "normal",
-    );
-    if (typography?.ellipsis !== undefined) {
-      setStyle(style, "white-space", typography.ellipsis ? "nowrap" : "normal");
-      setStyle(style, "overflow", typography.ellipsis ? "hidden" : "visible");
-    }
-    // The white-space shorthand just reset its collapse half.
-    if (alignedButtons.has(element)) style.setProperty("white-space-collapse", "preserve");
   }
-  if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
 }
 
-/** Keep the classic WebKit scrollbar skin authoritative for the compact
- * variant. Chromium gives a non-auto `scrollbar-width` declaration precedence
- * over `::-webkit-scrollbar`, which turns our custom 10px rail into the native
- * overlay scrollbar. The semantic data marker still selects the exact compact
- * dimensions in SCROLLBAR_CSS. `none` remains native too for engines that do
- * not expose the WebKit pseudo-elements. */
-export function scrollbarWidthStyleValue(
-  value: PaintState["scrollbar"],
-): "auto" | "none" | undefined {
-  return value === "thin" ? undefined : value;
+// Where the pointer and focus are, across every tree the renderer mounts
+// (one pointer, one focus). Fed by `trackInteractions` once a tree mounts.
+const interactions = new InteractionTracker<Attachment>();
+const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
+let interactionEvents: InteractionEvents | null = null;
+
+// `localStorage["yore.dom.interactionDebug"] = "1"` → every observation
+// change the tracker reports, with the widgets it restyles.
+let interactionDebugFlag: boolean | null = null;
+function interactionDebug(): boolean {
+  if (interactionDebugFlag === null) {
+    try {
+      interactionDebugFlag = localStorage.getItem("yore.dom.interactionDebug") === "1";
+    } catch {
+      interactionDebugFlag = false;
+    }
+  }
+  return interactionDebugFlag;
 }
 
-function applyPaintRefinement(
-  element: HTMLElement,
-  name: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
-  refinement: PaintRefinementState | undefined,
-): void {
-  const prefix = `--yore-${name}-`;
-  setStyle(
-    element.style,
-    `${prefix}background`,
-    refinement?.background && color(refinement.background),
-  );
-  setStyle(
-    element.style,
-    `${prefix}foreground`,
-    refinement?.foreground && color(refinement.foreground),
-  );
-  setStyle(
-    element.style,
-    `${prefix}border`,
-    refinement?.border &&
-      `${refinement.border.width}px ${refinement.border.pattern} ${color(refinement.border.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}borderBottom`,
-    refinement?.borderBottom &&
-      `${refinement.borderBottom.width}px ${refinement.borderBottom.pattern} ${color(refinement.borderBottom.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}shadow`,
-    refinement?.shadow &&
-      `${refinement.shadow.inset ? "inset " : ""}${refinement.shadow.offsetX}px ${refinement.shadow.offsetY}px ${refinement.shadow.blur}px ${refinement.shadow.spread}px ${color(refinement.shadow.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}outline`,
-    refinement?.outline &&
-      `${refinement.outline.width}px ${refinement.outline.pattern ?? "solid"} ${color(refinement.outline.color)}`,
-  );
-  setStyle(
-    element.style,
-    `${prefix}outline-offset`,
-    refinement?.outline === undefined ? undefined : `${refinement.outline.offset}px`,
-  );
-  setStyle(element.style, `${prefix}opacity`, refinement?.opacity?.toString());
-  setStyle(
-    element.style,
-    `${prefix}weight`,
-    refinement?.weight === "medium" ? "500" : refinement?.weight?.toString(),
-  );
-  setStyle(
-    element.style,
-    `${prefix}underline`,
-    refinement?.underline === undefined ? undefined : refinement.underline ? "underline" : "none",
-  );
-  setStyle(
-    element.style,
-    `${prefix}underlineColor`,
-    refinement?.underlineColor && color(refinement.underlineColor),
-  );
-  setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
-  setStyle(element.style, `${prefix}linearGradient`, linearGradient(refinement?.linearGradient));
-  setStyle(element.style, `${prefix}cursor`, refinement?.cursor && cssCursor(refinement.cursor));
-  setAttribute(
-    element,
-    `data-yore-paint-${name}`,
-    refinement
-      ? Object.keys(refinement)
-          .filter((key) => key !== "linearGradient" || refinement.linearGradient !== undefined)
-          .join(" ") || undefined
-      : undefined,
-  );
+function ensureInteractionEvents(): void {
+  if (interactionEvents || typeof document === "undefined") return;
+  interactionEvents = trackInteractions(interactions, {
+    widget: (element) => {
+      const attachment = attachmentOfElement.get(element);
+      return attachment && !attachment.home.stopped ? attachment : undefined;
+    },
+    pressTarget: (path) =>
+      path.find((attachment) => isPressTarget(attachment.kind, attachment.interactions)) ?? null,
+    spacePresses: (attachment) =>
+      attachment.kind === "button" || attachment.kind === "checkbox" || attachment.kind === "radio",
+    changed: (changed) => {
+      if (interactionDebug())
+        console.debug(
+          "[dom-interaction] changed",
+          [...changed].map((a) => `${a.kind}#${a.id} ${JSON.stringify(interactions.observe(a))}`),
+        );
+      for (const attachment of changed) {
+        restyle(attachment);
+        // A child's parent-hover look follows its parent's hover.
+        for (const id of attachment.children) {
+          const child = attachment.home.attachments.get(id);
+          if (child?.paintState.states?.parentHover) restyle(child);
+        }
+      }
+    },
+  });
 }
 
-function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"]): void {
-  applyPaintRefinement(element, "hover", states?.hover);
-  applyPaintRefinement(element, "parentHover", states?.parentHover);
-  applyPaintRefinement(element, "pressed", states?.pressed);
-  applyPaintRefinement(element, "selected", states?.selected);
-  applyPaintRefinement(element, "focus", states?.focus);
-  applyPaintRefinement(element, "focusWithin", states?.focusWithin);
+// Inline keys that one CSS shorthand writes together with others: when one
+// changes, the whole group is written again, shorthand first (the order
+// `layoutDeclarations`/`paintDeclarations` emit in), so a shorthand never
+// clears a longhand still in force.
+const LAYOUT_GROUPS: readonly (readonly string[])[] = [
+  ["mode", "inline", "position"],
+  [
+    "padding",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "paddingTopSafeArea",
+    "paddingBottomSafeArea",
+  ],
+  ["margin", "marginLeft", "marginRight"],
+];
+const PAINT_GROUPS: readonly (readonly string[])[] = [
+  [
+    "background",
+    "ruledLines",
+    "gridLines",
+    "linearGradient",
+    "repeatingLinearGradient",
+    "radialGradient",
+    "texture",
+    "maskImage",
+  ],
+  ["border", "borderTop", "borderRight", "borderBottom", "borderLeft"],
+  ["shadow", "shadows"],
+  ["brightness", "saturation"],
+];
+
+/** What differs between two resolved states, as two writes: the keys that
+ *  are gone (removed first, so a removed shorthand cannot clear a value the
+ *  second write sets) and the keys that are new or changed, with their
+ *  shorthand groups. */
+function styleChanges<T extends object>(
+  before: T,
+  after: T,
+  groups: readonly (readonly string[])[],
+): { removed: Partial<T>; set: Partial<T> } | null {
+  const was = before as Record<string, unknown>;
+  const now = after as Record<string, unknown>;
+  const removed: Record<string, undefined> = {};
+  const set: Record<string, unknown> = {};
+  let changed = false;
+  for (const key of Object.keys(was))
+    if (!(key in now)) {
+      removed[key] = undefined;
+      changed = true;
+    }
+  for (const key of Object.keys(now))
+    if (!(key in was) || JSON.stringify(was[key]) !== JSON.stringify(now[key])) {
+      set[key] = now[key];
+      changed = true;
+    }
+  if (!changed) return null;
+  for (const group of groups) {
+    if (!group.some((key) => key in set || key in removed)) continue;
+    for (const key of group) if (key in now) set[key] = now[key];
+  }
+  return { removed: removed as Partial<T>, set: set as Partial<T> };
+}
+
+function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+}
+
+function hasDecoration(typography: PaintState["typography"]): boolean {
+  return typography !== undefined && ("underline" in typography || "strike" in typography);
+}
+
+/** A window frame's base style: the shared frame look under its state,
+ *  less the opacity, which the frame's fade owns in this renderer. */
+function windowFrameBase(frame: DomWindowFrameAttachment): {
+  layout: LayoutState;
+  paint: PaintState;
+} {
+  const { layout, paint } = frameRootBase(frame.chromeEnvironment());
+  const { opacity: _opacity, ...rest } = paint;
+  return { layout: { ...layout, position: "absolute" }, paint: rest };
+}
+
+/** Write a widget's look inline: its authored state over its recipe's typed
+ *  defaults, in the states it is in now — hover, press, focus, selection,
+ *  enablement, its place among its siblings — resolved by
+ *  `resolveWidgetStyle`, exactly as the Skia renderer resolves it. */
+function restyle(attachment: Attachment): void {
+  const tree = attachment.home;
+  if (tree.stopped || tree.attachments.get(attachment.id) !== attachment) return;
+  const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
+  const siblings = parent?.children ?? [attachment.id];
+  const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
+  const iconChild = attachment.children.some((id) => {
+    const child = tree.attachments.get(id);
+    return child?.kind === "icon" && child.iconClass !== null;
+  });
+  const context = widgetPaintContext(
+    attachment.kind,
+    {
+      paint: attachment.paintState,
+      control: attachment.controlState,
+      semantics: attachment.semanticsState,
+      interactions: attachment.interactions as InteractionState,
+    },
+    {
+      siblingIndex,
+      siblingCount: Math.max(1, siblings.length),
+      iconChild,
+    },
+    {
+      ...interactions.observe(attachment),
+      parentHovered: parent ? interactions.observe(parent).hovered : false,
+    },
+  );
+  let resolved = resolveWidgetStyle(
+    attachment.layoutState,
+    attachment.paintState,
+    context,
+    attachment.windowFrame
+      ? windowFrameBase(attachment.windowFrame)
+      : attachment.kind === "icon" && attachment.glyph === null
+        ? ICON_BASE
+        : undefined,
+  );
+  if (attachment.windowFrame)
+    resolved = {
+      ...resolved,
+      paint: {
+        ...resolved.paint,
+        ...frameRootOverride(attachment.windowFrame.chromeEnvironment()),
+      },
+    };
+  if (isFrameChromeKind(attachment.kind)) {
+    const frame = enclosingFrame(attachment);
+    if (frame)
+      resolved = frameChromeStyle(
+        attachment.kind,
+        resolved,
+        frame.chromeEnvironment(),
+        context.pressed ?? false,
+      );
+  }
+  const { states: _states, ...paint } = resolved.paint;
+  const nextPaint = defined({
+    ...paint,
+    ...(paint.typography && Object.keys(paint.typography).length
+      ? { typography: defined(paint.typography) }
+      : { typography: undefined }),
+  }) as PaintState;
+  const caret = menuCaretOf(attachment, nextPaint, iconChild);
+  // An inset fill is drawn by a peer behind the content; the node has none.
+  const elementPaint = insetFill(attachment, nextPaint);
+  // A caret or an inset fill is placed against the node's own box.
+  const nextLayout = defined(
+    (caret || elementPaint !== nextPaint) && resolved.layout.position === undefined
+      ? { ...resolved.layout, position: "relative" as const }
+      : resolved.layout,
+  );
+  const element = attachment.windowContent ?? attachment.element;
+  syncMenuCaret(attachment, caret);
+  if (attachment.kind === "icon" && attachment.glyph === null)
+    paintIconMask(element, attachment.iconName, {
+      fill: elementPaint.background === undefined,
+      display: nextLayout.mode === undefined,
+      align: nextLayout.lineAlign === undefined,
+    });
+  syncControlMark(attachment, nextPaint, context.hovered === true);
+  const layout = styleChanges(attachment.resolvedLayout, nextLayout, LAYOUT_GROUPS);
+  if (layout) {
+    const write = () => {
+      applyLayout(element, layout.removed);
+      applyLayout(element, layout.set);
+    };
+    if (attachment.windowFrame)
+      attachment.windowFrame.applyAuthoredLayout(write, "height" in attachment.layoutState);
+    else write();
+    attachment.resolvedLayout = nextLayout;
+  }
+  const paintChanges = styleChanges(attachment.resolvedPaint, elementPaint, PAINT_GROUPS);
+  if (paintChanges) {
+    applyPaint(element, paintChanges.removed);
+    applyPaint(element, paintChanges.set);
+    // A decoration the typography no longer names is the element's own again.
+    if (
+      hasDecoration(attachment.resolvedPaint.typography) &&
+      !hasDecoration(elementPaint.typography)
+    )
+      element.style.removeProperty("text-decoration");
+    attachment.resolvedPaint = elementPaint;
+  }
+}
+
+/** An icon's box, as Skia gives it (scene-layout). */
+const ICON_BASE = { layout: ICON_LAYOUT_DEFAULTS } as const;
+
+/** Hand a node's inset fill (`backgroundInset`) to its peer and return the
+ *  paint the node itself keeps: without its fill. */
+function insetFill(attachment: Attachment, paint: PaintState): PaintState {
+  if (!paint.backgroundInset) {
+    attachment.insetBackground?.dispose();
+    attachment.insetBackground = undefined;
+    return paint;
+  }
+  attachment.insetBackground ??= new InsetBackground(attachment.element);
+  attachment.insetBackground.update(paint);
+  const {
+    background: _background,
+    linearGradient: _linear,
+    radialGradient: _radial,
+    repeatingLinearGradient: _repeating,
+    ...rest
+  } = paint;
+  return rest;
+}
+
+/** Which caret a button draws (MENU_CARET), as Skia decides it: an
+ *  icon-only tool button that opens a menu draws one in its corner, a
+ *  labeled picker (`menuCaret: "trailing"`) one after its label. */
+function menuCaretOf(
+  attachment: Attachment,
+  paint: PaintState,
+  iconChild: boolean,
+): "corner" | "trailing" | null {
+  if (paint.menuCaret === "trailing") return "trailing";
+  return drawsMenuCaret(
+    paint.recipe,
+    attachment.semanticsState.hasPopup,
+    iconChild,
+    paint.menuCaret,
+  )
+    ? "corner"
+    : null;
+}
+
+const menuCarets = new WeakMap<Attachment, { element: HTMLElement; kind: string }>();
+
+/** Keep a button's caret element (a sprite masked in its own colour,
+ *  outside its accessibility tree and hit testing) in step with `caret`. */
+function syncMenuCaret(attachment: Attachment, caret: "corner" | "trailing" | null): void {
+  const host = attachment.element;
+  const current = menuCarets.get(attachment);
+  if (!caret) {
+    current?.element.remove();
+    menuCarets.delete(attachment);
+    return;
+  }
+  if (current?.kind === caret) {
+    if (current.element.parentNode !== host) host.append(current.element);
+    return;
+  }
+  current?.element.remove();
+  const geometry = caret === "corner" ? MENU_CARET : MENU_CARET_TRAILING;
+  const element = document.createElement("span");
+  element.setAttribute("aria-hidden", "true");
+  element.dataset.yoreMenuCaret = caret;
+  const mask = `url("${new URL(`../../../../${ICON_ASSETS[geometry.icon]}`, import.meta.url).href}") center/contain no-repeat`;
+  Object.assign(element.style, {
+    position: "absolute",
+    right: `${geometry.right}px`,
+    width: `${geometry.width}px`,
+    height: `${geometry.height}px`,
+    backgroundColor: "currentColor",
+    mask,
+    webkitMask: mask,
+    pointerEvents: "none",
+  });
+  if (caret === "corner") element.style.bottom = `${MENU_CARET.bottom}px`;
+  else element.style.top = `calc(50% - ${MENU_CARET_TRAILING.height / 2}px)`;
+  host.append(element);
+  menuCarets.set(attachment, { element, kind: caret });
+}
+
+const controlMarks = new WeakMap<Attachment, { element: HTMLElement; key: string }>();
+
+/** Keep a window control's hover mark (frameControlMark, which Skia draws
+ *  too) as an element in the control: a glyph masked in its colour, or one
+ *  or two rules, faded in while the control is hovered. */
+function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boolean): void {
+  const frame = enclosingFrame(attachment);
+  const env = frame?.chromeEnvironment();
+  const mark = env
+    ? frameControlMark(attachment.kind, {
+        unsaved: env.unsaved,
+        paper: env.options.paper === true,
+        collapsed: env.collapsed ?? false,
+        touchDialog: env.touchDialog ?? false,
+      })
+    : null;
+  const host = attachment.element;
+  const current = controlMarks.get(attachment);
+  if (!mark) {
+    current?.element.remove();
+    controlMarks.delete(attachment);
+    return;
+  }
+  // The shared inset is from the border box; the element sits in the padding box.
+  const border = paint.border?.width ?? 0;
+  const key = JSON.stringify([mark.shape, mark.inset - border, mark.color]);
+  let element = current?.element;
+  if (!element || current?.key !== key) {
+    element?.remove();
+    element = document.createElement("span");
+    element.setAttribute("aria-hidden", "true");
+    element.dataset.yoreControlMark = mark.shape;
+    const ink =
+      "token" in mark.color && mark.color.token === "inherit" ? "currentColor" : color(mark.color);
+    const style: Partial<CSSStyleDeclaration> = {
+      position: "absolute",
+      pointerEvents: "none",
+      transition: "opacity 0.15s ease",
+    };
+    if (mark.shape === "close" || mark.shape === "maximize") {
+      const mask = `url("${frameMask(FRAME_CONTROL_PATHS[mark.shape])}") center/contain no-repeat`;
+      Object.assign(style, {
+        inset: `${mark.inset - border}px`,
+        backgroundColor: ink,
+        mask,
+        webkitMask: mask,
+      });
+    } else {
+      const rule = FRAME_CONTROL_RULE;
+      Object.assign(style, {
+        left: `${rule.inset}px`,
+        right: `${rule.inset}px`,
+        height: `${rule.thickness}px`,
+      });
+      if (mark.shape === "rule-bottom")
+        Object.assign(style, { bottom: `${3 - border - rule.thickness}px`, background: ink });
+      else
+        Object.assign(style, {
+          top: "50%",
+          transform: "translateY(-50%)",
+          background: mark.shape === "rule-double" ? "transparent" : ink,
+          boxShadow:
+            mark.shape === "rule-double"
+              ? `0 -${rule.collapsedOffset}px 0 ${ink}, 0 ${rule.collapsedOffset}px 0 ${ink}`
+              : "",
+        });
+    }
+    Object.assign(element.style, style);
+    controlMarks.set(attachment, { element, key });
+  }
+  if (element.parentNode !== host) host.append(element);
+  element.style.opacity = hovered || mark.alwaysShown ? "1" : "0";
+}
+
+/** The window frame a widget is part of, if any. */
+function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null {
+  for (let current: Attachment | undefined = attachment; current; ) {
+    if (current.windowFrame) return current.windowFrame;
+    current = current.parent === null ? undefined : current.home.attachments.get(current.parent);
+  }
+  return null;
+}
+
+/** Restyle a window's chrome parts after its frame state changed. Nested
+ *  windows have their own frame and are left alone. */
+function restyleChrome(window: Attachment): void {
+  restyle(window);
+  const visit = (attachment: Attachment) => {
+    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    for (const id of attachment.children) {
+      const child = attachment.home.attachments.get(id);
+      if (child && !child.windowFrame) visit(child);
+    }
+  };
+  visit(window);
+}
+
+/** Restyle the children whose look depends on their place among their
+ *  siblings, and the parent whose look depends on an icon child. */
+function restyleRelations(tree: DomTree, parent: Attachment): void {
+  for (const id of parent.children) {
+    const child = tree.attachments.get(id);
+    const defaults = child && recipeDefaults(child.paintState.recipe);
+    if (defaults && (defaults.firstSibling || defaults.lastSibling || defaults.nonFirstSibling))
+      restyle(child!);
+  }
+  if (recipeDefaults(parent.paintState.recipe)?.disabledDirectIcon) restyle(parent);
 }
 
 function setLeadingText(element: HTMLElement, text: string): void {
@@ -2125,14 +1694,8 @@ function applyContent(
 
   if ("glyph" in changes && kind === "icon") {
     const glyph = changes.glyph;
-    attachment.glyphSpec = glyph?.spec ?? null;
+    attachment.glyph = glyph ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);
-    element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
-    element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
-    element.classList.toggle(
-      "yore-shared-glyph",
-      !glyph?.isAlias && !glyph?.isSyncing && (glyph?.isShared ?? false),
-    );
     const metric = (name: string, value: string | number | undefined) => {
       if (value === undefined) element.style.removeProperty(name);
       else element.style.setProperty(name, String(value));
@@ -2147,9 +1710,9 @@ function applyContent(
     metric("--yore-glyph-inside", glyph?.metrics.inside && `${glyph.metrics.inside}px`);
     metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
     metric("--yore-glyph-accent", glyph?.metrics.accent);
-    setStyle(element.style, "color", glyph?.inheritForeground ? "inherit" : undefined);
+    glyphBoxStyle(element.style, glyph);
     element.replaceChildren();
-    if (glyph) retainedGlyphProvider?.(element, glyph.spec);
+    if (glyph) retainedGlyphProvider?.(element, glyph);
   }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {
@@ -2429,12 +1992,6 @@ function applyInteractions(
     if (value === undefined) delete attachment.interactions[key];
     else Object.assign(attachment.interactions, { [key]: value });
   }
-  if ("fileDropActive" in changes)
-    setAttribute(
-      attachment.element,
-      "data-yore-file-drop-active",
-      changes.fileDropActive ? "" : undefined,
-    );
   if ("resize" in changes) {
     if (changes.resize) {
       tree.resizeObserver.observe(attachment.element);
@@ -2530,12 +2087,6 @@ function isolateSlider(
   control.tabIndex = -1;
 }
 
-function projectInsetBackground(attachment: Attachment): void {
-  if (attachment.paintState.backgroundInset && !attachment.insetBackground)
-    attachment.insetBackground = new InsetBackground(attachment.element);
-  attachment.insetBackground?.update(attachment.paintState);
-}
-
 function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>): void {
   if (!("edgeStrokes" in changes)) return;
   attachment.edgeStrokesDisposer?.();
@@ -2573,22 +2124,19 @@ function projectTitledFrame(
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
+  attachment.layoutState = snapshot.state.layout;
   attachment.paintState = snapshot.state.paint;
+  attachment.controlState = snapshot.state.control;
+  attachment.semanticsState = snapshot.state.semantics;
   if (snapshot.kind === "surface") {
     applySurfaceStyles(attachment);
   }
-  const layout = attachment.windowFrame
-    ? { position: "absolute" as const, ...snapshot.state.layout }
-    : snapshot.state.layout;
-  const applySnapshotLayout = () =>
-    applyLayout(attachment.windowContent ?? attachment.element, layout);
-  if (attachment.windowFrame)
-    attachment.windowFrame.applyAuthoredLayout(
-      applySnapshotLayout,
-      "height" in snapshot.state.layout,
-    );
-  else applySnapshotLayout();
-  applyPaint(attachment.windowContent ?? attachment.element, snapshot.state.paint);
+  if (snapshot.kind === "icon") {
+    attachment.glyph = snapshot.state.content.glyph ?? null;
+    // An empty name is no icon (a tree's leaf spacer).
+    attachment.iconName = snapshot.state.content.icon || null;
+  }
+  restyle(attachment);
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
@@ -2603,11 +2151,11 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
     applySemantics(semanticsControl(attachment), ordinary, attachment.element);
   } else applySemantics(semanticsControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
+  if (snapshot.state.interactions.fileDropActive) restyle(attachment);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
   projectTitledFrame(tree, attachment, snapshot.state.paint);
   projectEdgeStrokes(attachment, snapshot.state.paint);
-  projectInsetBackground(attachment);
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
@@ -2711,7 +2259,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     kind: snapshot.kind,
     checkIsolationApplied: false,
     element,
+    layoutState: snapshot.state.layout,
     paintState: snapshot.state.paint,
+    controlState: snapshot.state.control,
+    semanticsState: snapshot.state.semantics,
+    resolvedLayout: {},
+    resolvedPaint: {},
+    home: tree,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
@@ -2736,7 +2290,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
-    glyphSpec: null,
+    iconName: null,
+    glyph: null,
     interactions: {},
     visibilityObserver: null,
     fileDragDisposer: null,
@@ -2746,6 +2301,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
+  attachmentOfElement.set(attachment.element, attachment);
+  if (attachment.windowFrame)
+    attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }
@@ -2760,6 +2318,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       contentRoot.append(style, windowContent);
       attachment.windowContent = windowContent;
       tree.elements.set(windowContent, snapshot.id);
+      attachmentOfElement.set(windowContent, attachment);
       applyWindowBodyStyles(attachment);
     }
     tree.surfaceRoots.add(contentRoot);
@@ -3203,6 +2762,7 @@ function refreshSiblingPositions(tree: DomTree, parent: Attachment): void {
     if (child)
       projectSiblingPosition(child.element, index === 0, index === parent.children.length - 1);
   });
+  restyleRelations(tree, parent);
 }
 
 function reconcileChildren(
@@ -3260,6 +2820,7 @@ function reconcileChildren(
     child.parent = parent.id;
   }
   parent.children = nextIds;
+  restyleRelations(tree, parent);
 }
 
 function forget(tree: DomTree, id: WidgetId, preserve = false): void {
@@ -3274,6 +2835,9 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.titleLabelEditCancel?.(false);
   attachment.titleLabelEditCancel = null;
   attachment.windowFrame?.dispose();
+  interactions.forget(attachment);
+  attachmentOfElement.delete(attachment.element);
+  if (attachment.windowContent) attachmentOfElement.delete(attachment.windowContent);
   for (const [pointerId, record] of tree.genericPointerCaptures) {
     if (record.attachment !== attachment) continue;
     tree.genericPointerCaptures.delete(pointerId);
@@ -4724,6 +4288,19 @@ function windowTitleLabelCommand(
   element.focus();
 }
 
+/** The type and ink every root on a mount target inherits when no widget
+ *  names its own: the same `WINDOW_TYPOGRAPHY` a Skia scene starts its
+ *  layout from and the `WINDOW_FOREGROUND` its painter seeds. Written on the
+ *  target so window bodies in shadow roots inherit it through their hosts. */
+function applyRootDefaults(target: HTMLElement): void {
+  const style = target.style;
+  style.fontFamily = domFontFamily(WINDOW_TYPOGRAPHY.family)!;
+  style.fontSize = `${WINDOW_TYPOGRAPHY.size}px`;
+  style.letterSpacing = `${WINDOW_TYPOGRAPHY.letterSpacing}em`;
+  style.color = color(WINDOW_FOREGROUND);
+  setFauxBoldFace(style, WINDOW_TYPOGRAPHY.family);
+}
+
 export class DomWidgetRenderer
   implements
     WidgetRenderer<EventRouteRoot | ModalHost, DomTree>,
@@ -4776,6 +4353,9 @@ export class DomWidgetRenderer
     validateWindowFrameSnapshotGeometry(admittedRoot);
     validateGridAutoFillSnapshot(admittedRoot);
     const nativeTarget = target instanceof ModalHost ? modalHostElement(target) : target;
+    // A shadow-root target inherits through its host.
+    if (nativeTarget instanceof HTMLElement) applyRootDefaults(nativeTarget);
+    ensureInteractionEvents();
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
     nativeTarget.append(styleElement);
@@ -5203,10 +4783,12 @@ export class DomWidgetRenderer
         return capabilityFocusRequestResult(focusedWithin(current) !== null);
       }
       const control = nativeControl(current);
+      interactionEvents?.expectFocus(request.focusVisible);
       control.focus({
         preventScroll: request.preventScroll,
         focusVisible: request.focusVisible,
       });
+      interactionEvents?.expectFocus(undefined);
       const root = control.getRootNode();
       const active =
         root instanceof ShadowRoot ? root.activeElement : control.ownerDocument.activeElement;
@@ -5328,25 +4910,23 @@ export class DomWidgetRenderer
       const current = attachment(tree, patch.id);
       switch (patch.type) {
         case "layout":
-          {
-            const layout = current.windowFrame
-              ? { position: "absolute" as const, ...patch.changes }
-              : patch.changes;
-            const applyPatchLayout = () =>
-              applyLayout(current.windowContent ?? current.element, layout);
-            if (current.windowFrame)
-              current.windowFrame.applyAuthoredLayout(applyPatchLayout, "height" in patch.changes);
-            else applyPatchLayout();
-          }
+          current.layoutState = { ...current.layoutState, ...patch.changes };
+          restyle(current);
           break;
         case "paint":
           current.paintState = { ...current.paintState, ...patch.changes };
-          applyPaint(current.windowContent ?? current.element, patch.changes);
+          restyle(current);
           projectTitledFrame(tree, current, patch.changes);
           projectEdgeStrokes(current, patch.changes);
           break;
         case "content":
           applyContent(current, patch.changes, tree.loadCanvasKit);
+          if (current.kind === "icon" && ("icon" in patch.changes || "glyph" in patch.changes)) {
+            current.iconName = current.iconClass?.slice("px-".length) ?? null;
+            restyle(current);
+          }
+          // Content may have replaced the children a caret sits among.
+          else if (menuCarets.has(current)) restyle(current);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.kind === "surface" && "surface" in patch.changes) {
@@ -5354,6 +4934,8 @@ export class DomWidgetRenderer
           }
           break;
         case "control":
+          current.controlState = { ...current.controlState, ...patch.changes };
+          if ("enabled" in patch.changes) restyle(current);
           if (current.kind === "checkbox" || current.kind === "radio") {
             const { checked: _checked, group: _group, ...ordinary } = patch.changes;
             applyControl(current, ordinary);
@@ -5368,6 +4950,8 @@ export class DomWidgetRenderer
           } else applyControl(current, patch.changes);
           break;
         case "semantics":
+          current.semanticsState = { ...current.semanticsState, ...patch.changes };
+          restyle(current);
           if (
             (current.kind === "checkbox" || current.kind === "radio") &&
             "checked" in patch.changes
@@ -5391,6 +4975,7 @@ export class DomWidgetRenderer
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);
+          if ("fileDropActive" in patch.changes || "press" in patch.changes) restyle(current);
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);
@@ -5399,7 +4984,6 @@ export class DomWidgetRenderer
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);
           break;
       }
-      projectInsetBackground(current);
     }
   }
 

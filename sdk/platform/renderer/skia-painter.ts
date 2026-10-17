@@ -1,3 +1,5 @@
+import { animationSample, pulseBackground } from "./animation-frames.ts";
+import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
@@ -10,6 +12,7 @@ import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
 import { radialGeometry, radialRamp } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
+  GLYPH_DEFAULTS,
   glyphIconLayers,
   glyphMetrics,
   glyphRaster,
@@ -36,7 +39,6 @@ import {
   FRAME_CONTROL_RULE,
   FRAME_EDGE,
   FRAME_RESIZE_GRIP_MARKS,
-  FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import type {
   BorderState,
@@ -54,9 +56,16 @@ import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
 import { skiaScrollbarGeometry, type SkiaScrollbarMetrics } from "./skia-scrollbar.ts";
+import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
+
+/** SkGradientShader's kInterpolateColorsInPremul flag: CSS blends a
+ *  gradient's stops in premultiplied space, so a stop with transparency
+ *  does not tint its neighbours (a translucent accent fading into an opaque
+ *  window colour stays light midway, as in the browser). */
+const INTERPOLATE_PREMUL = 1;
 
 /** The 3×3 matrix (row-major) a `spin` animation applies to its box at
  *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
@@ -119,6 +128,9 @@ export class SkiaPainter {
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
+  /** Inside a paper window: its scroll bar thumb, and whether the window is
+   *  active (`SCROLLBAR_DEFAULTS.paper`). */
+  paperScrollbar: () => { readonly thumb: RgbColor; readonly active: boolean } | null = () => null;
   /** Guest-owned window chrome suppresses the host body's bottom rule. */
   clientDecorated: () => boolean = () => false;
   /** The boxes drawn over a PDF page: Find's highlights and the selection. */
@@ -200,31 +212,26 @@ export class SkiaPainter {
     const geometry = skiaScrollbarGeometry(metrics, overflowX, overflowY, size);
     if (!geometry.vertical && !geometry.horizontal) return;
     paint.setStyle(this.kit.PaintStyle.Fill);
-    const palette = this.#themePalette();
-    const accent = palette.accent.rgb;
-    const background = palette.window.rgb;
-    const draw = (rect: Rect, rgb: readonly number[], opacity = 1) => {
+    const S = SCROLLBAR_DEFAULTS;
+    const paper = this.paperScrollbar();
+    // An inactive paper window keeps the gutter and paints nothing in it.
+    if (paper && !paper.active) return;
+    const draw = (rect: Rect, value: ThemeColor) => {
       if (rect.width <= 0 || rect.height <= 0) return;
-      paint.setColor(this.kit.Color(rgb[0], rgb[1], rgb[2], opacity));
+      paint.setColor(this.themeColor(value));
       canvas.drawRect(this.#rect(rect), paint);
     };
-    const arrow = (rect: Rect, direction: "up" | "down" | "left" | "right") => {
+    const arrow = (rect: Rect, direction: keyof typeof SCROLLBAR_CHEVRONS) => {
       if (rect.width <= 0 || rect.height <= 0) return;
-      const paths = {
-        up: "M 5 9 L 8 6 L 11 9",
-        down: "M 5 7 L 8 10 L 11 7",
-        left: "M 9 5 L 6 8 L 9 11",
-        right: "M 7 5 L 10 8 L 7 11",
-      };
-      const path = this.kit.Path.MakeFromSVGString(paths[direction]);
+      const path = this.kit.Path.MakeFromSVGString(SCROLLBAR_CHEVRONS[direction]);
       if (!path) return;
       canvas.save();
       try {
         canvas.translate(rect.left + (rect.width - size) / 2, rect.top + (rect.height - size) / 2);
         canvas.scale(size / 16, size / 16);
-        paint.setColor(this.kit.Color(...palette.foreground.rgb, palette.foreground.opacity));
+        paint.setColor(this.themeColor(S.arrow));
         paint.setStyle(this.kit.PaintStyle.Stroke);
-        paint.setStrokeWidth(1.3);
+        paint.setStrokeWidth(S.arrowStroke);
         paint.setAntiAlias(true);
         canvas.drawPath(path, paint);
       } finally {
@@ -235,29 +242,33 @@ export class SkiaPainter {
       }
     };
     const axis = (bar: NonNullable<typeof geometry.vertical>, upright: boolean) => {
-      draw(bar.track, background);
-      draw(bar.track, accent, 0.035);
-      draw(bar.start, accent, 0.08);
-      draw(bar.end, accent, 0.08);
+      // The track spans the whole axis; the buttons tint it.
+      draw(bar.track, S.track);
+      draw(bar.start, S.button);
+      draw(bar.end, S.button);
       if (upright) {
-        draw({ ...bar.track, right: bar.track.left + 1, width: 1 }, accent, 0.3);
-        draw({ ...bar.start, top: bar.start.bottom - 1, height: 1 }, accent, 0.4);
-        draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, accent, 0.4);
+        draw({ ...bar.track, right: bar.track.left + 1, width: 1 }, S.trackRule);
+        draw({ ...bar.start, right: bar.start.left + 1, width: 1 }, S.buttonRule);
+        draw({ ...bar.start, top: bar.start.bottom - 1, height: 1 }, S.buttonRule);
+        draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, S.buttonRule);
+        draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, S.buttonRule);
       } else {
-        draw({ ...bar.track, bottom: bar.track.top + 1, height: 1 }, accent, 0.3);
-        draw({ ...bar.start, left: bar.start.right - 1, width: 1 }, accent, 0.4);
-        draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, accent, 0.4);
+        draw({ ...bar.track, bottom: bar.track.top + 1, height: 1 }, S.trackRule);
+        draw({ ...bar.start, bottom: bar.start.top + 1, height: 1 }, S.buttonRule);
+        draw({ ...bar.start, left: bar.start.right - 1, width: 1 }, S.buttonRule);
+        draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, S.buttonRule);
+        draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, S.buttonRule);
       }
-      draw(bar.thumb, accent, this.colorScheme() === "dark" ? 0.18 : 0.25);
+      draw(bar.thumb, paper ? paper.thumb : S.thumb);
       arrow(bar.start, upright ? "up" : "left");
       arrow(bar.end, upright ? "down" : "right");
     };
     if (geometry.vertical) axis(geometry.vertical, true);
     if (geometry.horizontal) axis(geometry.horizontal, false);
     if (geometry.corner) {
-      draw(geometry.corner, background);
-      draw({ ...geometry.corner, right: geometry.corner.left + 1, width: 1 }, accent, 0.3);
-      draw({ ...geometry.corner, bottom: geometry.corner.top + 1, height: 1 }, accent, 0.3);
+      draw(geometry.corner, S.track);
+      draw({ ...geometry.corner, right: geometry.corner.left + 1, width: 1 }, S.trackRule);
+      draw({ ...geometry.corner, bottom: geometry.corner.top + 1, height: 1 }, S.trackRule);
     }
   }
 
@@ -829,8 +840,8 @@ export class SkiaPainter {
     });
     const visit = (id: typeof scene.rootId, inherited: RgbColor, thinScope = false) => {
       const node = scene.get(id),
-        item = layout.get(id),
-        style = item.paint;
+        item = layout.get(id);
+      let style = item.paint;
       if (item.layout.hidden || style.visibility === "hidden") return;
       const rect = item.rect,
         content = item.contentRect;
@@ -845,15 +856,33 @@ export class SkiaPainter {
       try {
         const [a, b, c, d, e, f] = item.transform;
         canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
-        if (style.animation?.kind === "spin" && this.reducedMotion() !== true) {
-          if (!this.now) throw new Error("Skia spin animation requires a host clock");
+        if (style.animation && this.reducedMotion() !== true) {
+          if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();
           if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
           const start = this.#spins.get(id) ?? time;
           this.#spins.set(id, start);
           activeSpins.add(id);
-          const turn = ((time - start) % style.animation.durationMs) / style.animation.durationMs;
-          canvas.concat(spinMatrix(style.animation, rect, turn));
+          const animation = style.animation;
+          if (animation.kind === "spin") {
+            const turn = ((time - start) % animation.durationMs) / animation.durationMs;
+            canvas.concat(spinMatrix(animation, rect, turn));
+          } else {
+            // The loops the DOM runs as Web Animations (animation-frames.ts).
+            const sample = animationSample(animation, time - start);
+            if (sample.translateX) canvas.translate(sample.translateX * rect.width, 0);
+            if (sample.scale !== undefined && sample.scale !== 1) {
+              const cx = (rect.left + rect.right) / 2,
+                cy = (rect.top + rect.bottom) / 2;
+              canvas.translate(cx, cy);
+              canvas.scale(sample.scale, sample.scale);
+              canvas.translate(-cx, -cy);
+            }
+            // A running animation's opacity replaces the widget's own, as CSS does.
+            if (sample.opacity !== undefined) style = { ...style, opacity: sample.opacity };
+            if (animation.kind === "background-pulse" && sample.mix !== undefined)
+              style = { ...style, background: pulseBackground(animation, sample.mix) };
+          }
         }
         if (
           (style.opacity !== undefined && style.opacity !== 1) ||
@@ -934,6 +963,8 @@ export class SkiaPainter {
                 colors,
                 line.offsets,
                 mode,
+                undefined,
+                INTERPOLATE_PREMUL,
               );
               canvas.save();
               try {
@@ -964,7 +995,7 @@ export class SkiaPainter {
               ramp.stops.map((stop) => stop.position),
               this.kit.TileMode.Clamp,
               [geometry.rx, 0, geometry.x, 0, geometry.ry, geometry.y, 0, 0, 1],
-              1,
+              INTERPOLATE_PREMUL,
             );
             try {
               paint.setColor(this.kit.WHITE);
@@ -1050,11 +1081,12 @@ export class SkiaPainter {
               const layerPaint = new this.kit.Paint();
               try {
                 if (layer.role === "overlay") {
+                  const h = GLYPH_DEFAULTS.overlayHalo;
                   for (const [dx, dy] of [
-                    [1, 0],
-                    [-1, 0],
-                    [0, 1],
-                    [0, -1],
+                    [h, 0],
+                    [-h, 0],
+                    [0, h],
+                    [0, -h],
                   ]) {
                     const filter = this.kit.ImageFilter.MakeDropShadow(
                       dx,
@@ -1252,7 +1284,9 @@ export class SkiaPainter {
               this.#color(
                 {
                   token: "accent",
-                  opacity: item.hovered ? 1 : SLIDER_DEFAULTS.thumbOpacity,
+                  opacity: item.hovered
+                    ? SLIDER_DEFAULTS.thumbHoverOpacity
+                    : SLIDER_DEFAULTS.thumbOpacity,
                 },
                 foreground,
               ),
@@ -1350,7 +1384,7 @@ export class SkiaPainter {
                 const top = checkRect.top + (checkRect.height - size) / 2;
                 this.#icons.draw(
                   canvas,
-                  "check",
+                  CHECK_CONTROL_DEFAULTS.checkIcon,
                   {
                     left,
                     top,
@@ -1573,7 +1607,11 @@ export class SkiaPainter {
                 metrics,
                 item.layout.overflowX ?? "visible",
                 item.layout.overflowY ?? "visible",
-                style.scrollbar === "thin" || thinScope || style.scrollbars === "thin" ? 10 : 16,
+                this.paperScrollbar()
+                  ? SCROLLBAR_DEFAULTS.paper.size
+                  : style.scrollbar === "thin" || thinScope || style.scrollbars === "thin"
+                    ? SCROLLBAR_DEFAULTS.thinSize
+                    : SCROLLBAR_DEFAULTS.size,
               );
           }
           if (style.edgeStrokes) {
@@ -1631,27 +1669,21 @@ export class SkiaPainter {
               foreground,
             );
           }
-          if ((item.hovered || item.frameTouchDialog) && node.kind.startsWith("window-")) {
+          const mark = frameControlMark(node.kind, {
+            unsaved: item.frameUnsaved,
+            paper: item.framePaper,
+            collapsed: item.frameCollapsed,
+            touchDialog: item.frameTouchDialog,
+          });
+          if (mark && (item.hovered || mark.alwaysShown)) {
             const rule = FRAME_CONTROL_RULE;
-            paint.setColor(
-              this.#color(
-                node.kind === "window-close"
-                  ? item.frameUnsaved
-                    ? FRAME_UNSAVED_CLOSE.mark
-                    : { token: "foreground", opacity: 1 }
-                  : { token: "inherit" },
-                foreground,
-              ),
-            );
-            if (node.kind === "window-close" || node.kind === "window-maximize") {
-              const path = this.kit.Path.MakeFromSVGString(
-                FRAME_CONTROL_PATHS[node.kind === "window-close" ? "close" : "maximize"],
-              );
+            paint.setColor(this.#color(mark.color, foreground));
+            if (mark.shape === "close" || mark.shape === "maximize") {
+              const path = this.kit.Path.MakeFromSVGString(FRAME_CONTROL_PATHS[mark.shape]);
               if (!path) throw new Error("Invalid frame glyph path");
               canvas.save();
               try {
-                const inset = node.kind === "window-close" ? (item.frameTouchDialog ? 9 : 1) : 2;
-                const extent = Math.min(rect.width, rect.height) - inset * 2;
+                const extent = Math.min(rect.width, rect.height) - mark.inset * 2;
                 canvas.translate(
                   rect.left + (rect.width - extent) / 2,
                   rect.top + (rect.height - extent) / 2,
@@ -1664,12 +1696,12 @@ export class SkiaPainter {
                 canvas.restore();
                 path.delete();
               }
-            } else if (node.kind === "window-minimize" || node.kind === "window-collapse") {
+            } else {
               const center = (rect.top + rect.bottom) / 2;
               const lines =
-                node.kind === "window-minimize"
+                mark.shape === "rule-bottom"
                   ? [rect.bottom - 3]
-                  : item.frameCollapsed
+                  : mark.shape === "rule-double"
                     ? [
                         center - rule.thickness / 2 - rule.collapsedOffset,
                         center - rule.thickness / 2 + rule.collapsedOffset,

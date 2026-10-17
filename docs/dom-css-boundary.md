@@ -43,6 +43,42 @@ The existing public-import and layer-direction ledgers have only path translatio
 
 Removed dead source files: `css/clipart.css`, `css/yore-shareinfo.css`, `sdk/system/scripting/internal/droplet-console.css`. Removed `css/yore-file-picker-dialog.css` after its sizing moved into the semantic dialog/frame contract. Remaining `css/` sources moved to `dom/styles/`; no top-level desktop CSS directory remains. Asset URLs were rebased to the existing root font/image assets and checked in the browser.
 
+## Every look is a typed value
+
+Inside the DOM backend, CSS is a realization, not a source of looks. Every
+colour, size and state a widget shows is a typed value the Skia renderer
+reads too, and the DOM's CSS is generated from it:
+
+- **Recipes and their states** — no stylesheet. The renderer resolves each
+  widget's look with `resolveWidgetStyle` (its recipe's `RECIPE_DEFAULTS`,
+  the states it is in, its authored values) and writes it inline through
+  `style-declarations.ts`, exactly as Skia resolves it. Hover, press and
+  focus come from an `InteractionTracker` fed by browser events
+  (`dom/interaction-events.ts`), not from `:hover`/`:active`/`:focus`; the
+  press target is the shared `isPressTarget` rule both renderers use.
+- **Root type and ink** — `WINDOW_TYPOGRAPHY` and `WINDOW_FOREGROUND`,
+  written on each mount target (Skia starts its scene from them). There is
+  no `html, body` font or colour rule.
+- **Native parts** — check box, radio and range (`native-controls-css.ts`,
+  from `CHECK_CONTROL_DEFAULTS`/`SLIDER_DEFAULTS`), scroll bars
+  (`scrollbar-css.ts`, from `SCROLLBAR_DEFAULTS`), progress bars
+  (`progressCss`, from `progressDefaults`), the frame's paper skin and
+  titlebar (`FRAME_PAPER`, `FRAME_TITLEBAR`), phone-mode touch sizes
+  (`MOBILE_CONTROL_DEFAULTS`). Only a stylesheet reaches a UA
+  pseudo-element, so these stay rules; their values are the shared ones.
+- **Glyphs** are placed inline with Skia's geometry (`glyph-layout.ts`);
+  the vignette is a toolkit layer (`shell/desktop/vignette.ts`).
+
+Native form controls start plain (`NATIVE_CONTROL_RESET_CSS`): the face and
+ink of where they sit, no browser border, padding or background. A recipe
+that names no border therefore has none, as in Skia.
+
+What remains hand-written is mechanics with no look: resets, text
+selection, html-in-canvas host plumbing, window visibility and drag
+states, print, reduced motion, the pre-module boot curtain
+(`styles/boot-session.css`, loaded before any module), theme tokens,
+fonts and cursors.
+
 ## Reviewed exclusions
 
 The vendor-adapter directory is an explicitly deferred integration area. The other exclusions below distinguish content and development tooling from desktop styling.

@@ -360,8 +360,9 @@ covers only toolbar/button/tab/segmented/status/data-table-header
 **Fix:** typed `*_DEFAULTS` in `widget-defaults.ts` with DOM CSS generated
 from them, as `buttonRecipeCss()` already is.
 **Resolution (#1553, #1508):** done. Every recipe with a look is a typed
-`*_DEFAULTS` value both renderers resolve; the DOM rules are generated from
-them (`recipe-css.ts`), including the sticky's `paper-window`/`ruled-note`
+`*_DEFAULTS` value both renderers resolve with `resolveWidgetStyle` (the
+DOM writes the result inline, states included, since the interaction-state
+change that followed #1810), including the sticky's `paper-window`/`ruled-note`
 (paper tokens, `ruledLines`), `empty-state` and the icon grid (`gridLines`,
 the drop-target refinement). `SkiaRecipeDisposition` has no `unrealized`:
 a recipe is realized or structural, and one a DOM stylesheet styles must be

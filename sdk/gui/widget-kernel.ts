@@ -104,6 +104,7 @@ import type {
   WidgetId,
   WidgetKind,
   FileDragSnapshot,
+  FileDragRefusal,
   FileDragSource,
   FileDropTarget,
   ButtonControlInput,
@@ -461,7 +462,12 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "image-error") return "imageError";
   if (type === "file-drop" || type === "file-drop-over" || type === "file-drop-leave")
     return "fileDropTarget";
-  if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
+  if (
+    type === "file-drag-prepare" ||
+    type === "file-drag-start" ||
+    type === "file-drag-end" ||
+    type === "file-drag-refused"
+  )
     return "fileDragSource";
   if (type === "word") return "word";
   if (type === "terminal-data") return "terminalData";
@@ -562,7 +568,7 @@ export class WidgetNode {
   #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
-  #fileDragExport: FileDragSnapshot | null = null;
+  #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
   #fileDragPaths: readonly string[] = [];
   #fileDragFailure: { error: unknown } | null = null;
   #fileDragPrepared = false;
@@ -2000,16 +2006,26 @@ export class WidgetNode {
           )
             return response;
           this.#fileDragOwner = source;
+          const prepared =
+            paths.length === this.#fileDragPaths.length &&
+            paths.every((path, index) => path === this.#fileDragPaths[index])
+              ? this.#fileDragExport
+              : null;
+          const refused = prepared !== null && "refused" in prepared;
           response = strongerEventResponse(response, {
             type: "file-drag-start",
             paths,
             ...(source.itemId ? { itemId: source.itemId } : {}),
-            export:
-              paths.length === this.#fileDragPaths.length &&
-              paths.every((path, index) => path === this.#fileDragPaths[index])
-                ? this.#fileDragExport
-                : null,
+            export: refused ? null : prepared,
+            ...(refused ? { exportRefused: true as const } : {}),
           });
+        }
+      } else if (event.type === "file-drag-refused") {
+        const source = this.#fileDragOwner;
+        const prepared = this.#fileDragExport;
+        if (source && this.#fileDragSource === source && prepared && "refused" in prepared) {
+          source.onExportError?.(new Error(prepared.refused));
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drag-end") {
         const source = this.#fileDragOwner;

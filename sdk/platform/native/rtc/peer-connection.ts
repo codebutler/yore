@@ -285,8 +285,17 @@ class NativeDataChannel extends EventTarget {
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       result = this.library.rtc.rtcSendMessage(this.id, bytes, bytes.byteLength);
     } else throw new TypeError("This RTCDataChannel sends strings and bytes, not Blobs");
-    if (result < 0)
+    if (result < 0) {
+      // The remote end closed the channel and its close event is still
+      // queued. A browser's send() drops the message then, and the close
+      // event follows; throwing here crashed the desktop from inside a
+      // peer library's callback.
+      if (!this.library.rtc.rtcIsOpen(this.id)) {
+        this.readyState = "closing";
+        return;
+      }
       throw new DOMException(`The message was not sent (${result})`, "OperationError");
+    }
   }
 
   close(): void {

@@ -65,6 +65,7 @@
     "solid-js": "1.9.3",
     "style-mod": "4.1.4",
     "stylis": "4.4.0",
+    "matter-js": "0.20.0",
     "sucrase": "3.35.0",
     "tcpip": "0.4.0",
     "tree-sitter-bash": "0.25.1",

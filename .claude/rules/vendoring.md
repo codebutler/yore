@@ -19,7 +19,7 @@ update procedure is in [vendor/ghostty/README.md](../../vendor/ghostty/README.md
 
 - **Vendor by kind:**
   - **npm ES module** → bun-bundle it (`entry.mjs` + `build.json`, below) → import `vendor/<name>/<name>.mjs`.
-  - **UMD/global script** → copy the build to `vendor/<name>/` + `<script src="vendor/<name>/…">` (e.g. `vendor/matter/`, `vendor/tonejs-midi/`), or a worklet/Emscripten asset loaded by URL (`vendor/js-synthesizer/`).
+  - **UMD/global script** → copy the build to `vendor/<name>/` and load it with the runtime-bundle seam (`vendor/tonejs-midi/`), or a worklet/Emscripten asset loaded by URL (`vendor/js-synthesizer/`). A global from an `index.html` `<script>` exists only in the browser (the native desktop has no page), so prefer bundling the package as an ES module whenever it can be bundled — `vendor/matter/` moved to a bundle for this.
   - **Web fonts** → mirror the woff2 + `@font-face` into `fonts/` + `css/fonts.css` (relative `src:` URLs); link `css/fonts.css`. Never `@import`/`<link>` Google Fonts.
   - **wasm + sidecar assets** (model/data files fetched at runtime, e.g. MediaPipe) → copy the whole asset set into `vendor/<name>/` and point the library's `locateFile`/base URL at it (`vendor/mediapipe-selfie/`).
   - Always add a `SOURCE.md` (provenance + refresh steps) + the upstream `LICENSE`.

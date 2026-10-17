@@ -1169,8 +1169,8 @@ export async function startNativeDesktop(options: {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;
         }
-        if (kind >= 13 && kind <= 16) {
-          externalDrop.event(kind, v[2], v[3], text);
+        if ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27) {
+          externalDrop.event(kind, v[2], v[3], text, v[4]);
           continue;
         }
         options.trace?.({

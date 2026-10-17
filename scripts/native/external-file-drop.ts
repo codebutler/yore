@@ -1,7 +1,14 @@
-import { open, readdir, lstat } from "node:fs/promises";
+import { open, readdir, lstat, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, join } from "node:path";
 import type { ExternalDropFile } from "../../sdk/platform/renderer/file-transfer-contract.ts";
+
+/** A dropped item's name as Yore shows it. macOS file URLs decompose names
+ * (NFD), so an "é" typed in Finder would otherwise arrive as "e" plus a
+ * combining accent; the file system finds the file under either form. */
+function droppedName(path: string): string {
+  return basename(path).normalize("NFC");
+}
 
 export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
   const info = await lstat(path);
@@ -9,7 +16,7 @@ export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
   if (info.isDirectory()) {
     const children: ExternalDropFile[] = [];
     for (const name of await readdir(path)) children.push(await readDroppedFile(join(path, name)));
-    return { name: basename(path), children };
+    return { name: droppedName(path), children };
   }
   // Validate and read the same descriptor. O_NONBLOCK prevents a raced-in
   // FIFO from hanging admission before fstat can reject it.
@@ -18,7 +25,7 @@ export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
     if (!(await file.stat()).isFile())
       throw new Error(`Only regular file drops are supported: ${path}`);
     return {
-      name: basename(path),
+      name: droppedName(path),
       mime: Bun.file(path).type || "application/octet-stream",
       bytes: new Uint8Array(await file.readFile()),
     };
@@ -27,21 +34,40 @@ export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
   }
 }
 
-/** Own SDL's ordered drop batch and all asynchronous file reads. The renderer
- * captures a target before reading; retirement invalidates that exact receipt. */
+/** A promise drop's materialized files, from the native host (kind 27). */
+interface PromisedFiles {
+  root: string;
+  paths?: string[];
+  error?: string;
+}
+
+/** Own SDL's ordered drop batch, the native host's promise drops and all
+ * asynchronous file reads. The renderer captures a target before reading;
+ * retirement invalidates that exact receipt.
+ *
+ * Kinds: 13 begin, 14 over, 15 a dropped path, 16 dropped (or left) at x,y —
+ * SDL's. 26 a promise drop accepted at x,y as `token`, its target captured
+ * now; 27 that drop's files, materialized by the host into a temporary
+ * directory this side removes once they are read. */
 export function createExternalFileDrop(options: {
   over(x: number, y: number): boolean;
   accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
   cancel(): void;
   read?: typeof readDroppedFile;
+  remove?: (root: string) => Promise<void>;
   onError(error: unknown): void;
 }) {
   let paths: string[] = [];
   let generation = 0;
   let retired = false;
   const pending = new Set<Promise<void>>();
+  const promised = new Map<
+    number,
+    { receipt: ((files: readonly ExternalDropFile[]) => boolean) | null; acquired: number }
+  >();
   const reportingFailures: unknown[] = [];
   let closing: Promise<void> | null = null;
+  const remove = options.remove ?? ((root: string) => rm(root, { recursive: true, force: true }));
   function report(error: unknown) {
     try {
       options.onError(error);
@@ -54,12 +80,84 @@ export function createExternalFileDrop(options: {
     paths = [];
     options.cancel();
   }
+  function track(task: Promise<void>) {
+    pending.add(task);
+    void task.then(
+      () => pending.delete(task),
+      (error) => {
+        pending.delete(task);
+        report(error);
+      },
+    );
+  }
+  /** Reads `batch` and hands it to `receipt`, or reports why not. */
+  async function deliver(
+    batch: readonly string[],
+    receipt: (files: readonly ExternalDropFile[]) => boolean,
+    acquired: number,
+  ) {
+    // Await every read even after one fails, so teardown never abandons IO.
+    const results = await Promise.allSettled(batch.map(options.read ?? readDroppedFile));
+    if (retired || generation !== acquired) return;
+    const failures = results.flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : [],
+    );
+    if (failures.length) {
+      try {
+        cancel();
+      } catch (error) {
+        failures.push(error);
+      }
+      report(
+        failures.length === 1
+          ? failures[0]
+          : new AggregateError(failures, "Could not read dropped files"),
+      );
+      return;
+    }
+    receipt(results.map((result) => (result as PromiseFulfilledResult<ExternalDropFile>).value));
+  }
+  function promisedFiles(token: number, text: string) {
+    const entry = promised.get(token);
+    promised.delete(token);
+    let files: PromisedFiles;
+    try {
+      files = JSON.parse(text) as PromisedFiles;
+    } catch {
+      report(new Error("The native host sent an unreadable promise drop"));
+      return;
+    }
+    track(
+      (async () => {
+        try {
+          if (!entry) return;
+          if (files.error !== undefined) {
+            if (generation === entry.acquired) cancel();
+            report(new Error(`Could not receive dropped files: ${files.error}`));
+            return;
+          }
+          if (!entry.receipt || !files.paths?.length) {
+            if (generation === entry.acquired) cancel();
+            return;
+          }
+          await deliver(files.paths, entry.receipt, entry.acquired);
+        } finally {
+          await remove(files.root);
+        }
+      })(),
+    );
+  }
   return {
-    event(kind: number, x: number, y: number, path: string): void {
+    event(kind: number, x: number, y: number, text: string, token = 0): void {
       if (retired) return;
       if (kind === 13) cancel();
       else if (kind === 14) options.over(x, y);
-      else if (kind === 15) paths.push(path);
+      else if (kind === 15) paths.push(text);
+      else if (kind === 26) {
+        const receipt = options.accept(x, y);
+        if (!receipt) cancel();
+        promised.set(token, { receipt, acquired: generation });
+      } else if (kind === 27) promisedFiles(token, text);
       else if (kind === 16) {
         const batch = paths;
         paths = [];
@@ -68,39 +166,7 @@ export function createExternalFileDrop(options: {
           cancel();
           return;
         }
-        const acquired = generation;
-        const task = (async () => {
-          // Await every read even after one fails, so teardown never abandons IO.
-          const results = await Promise.allSettled(batch.map(options.read ?? readDroppedFile));
-          if (retired || generation !== acquired) return;
-          const failures = results.flatMap((result) =>
-            result.status === "rejected" ? [result.reason] : [],
-          );
-          if (failures.length) {
-            try {
-              cancel();
-            } catch (error) {
-              failures.push(error);
-            }
-            report(
-              failures.length === 1
-                ? failures[0]
-                : new AggregateError(failures, "Could not read dropped files"),
-            );
-            return;
-          }
-          receipt(
-            results.map((result) => (result as PromiseFulfilledResult<ExternalDropFile>).value),
-          );
-        })();
-        pending.add(task);
-        void task.then(
-          () => pending.delete(task),
-          (error) => {
-            pending.delete(task);
-            report(error);
-          },
-        );
+        track(deliver(batch, receipt, generation));
       }
     },
     cancel,
@@ -109,6 +175,8 @@ export function createExternalFileDrop(options: {
       retired = true;
       generation++;
       paths = [];
+      // The host deletes the directories of drops it never finished.
+      promised.clear();
       // Publish retirement before entering user leave callbacks, which may
       // reenter dispose. Always settle acquired reads even if leave throws.
       return (closing = Promise.resolve().then(async () => {

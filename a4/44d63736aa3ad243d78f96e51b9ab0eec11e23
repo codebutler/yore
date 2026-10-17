@@ -1,0 +1,30 @@
+docs/wren/declarations/net/chat.wren
+  s_555f6714a3b8d7::t_9dd32759de3fb3 62-63,66-67
+sdk/net/chat/internal/storage.test.ts
+  s_555f6714a3b8d7::t_9dd32759de3fb3 5,94-101
+  s_555f6714a3b8d7::t_335a14f18b24ef 102
+docs/wren/SIGNATURES.md
+  s_555f6714a3b8d7::t_9dd32759de3fb3 5564-5565
+sdk/net/chat.ts
+  s_555f6714a3b8d7::t_9dd32759de3fb3 228
+sdk/wren/generated/net/chat/ChatRoom.ts
+  s_555f6714a3b8d7::t_9dd32759de3fb3 48
+sdk/net/chat/internal/storage.ts
+  s_555f6714a3b8d7::t_9dd32759de3fb3 12-14,63-65,114-115,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a444d63736aa3ad243d78f96e51b9ab0eec11e23",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

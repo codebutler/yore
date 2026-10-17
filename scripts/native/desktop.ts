@@ -708,6 +708,11 @@ export async function startNativeDesktop(options: {
     const pdf = createPdfKitEngine(options.library);
     cleanups.push(bindPdfEngine(pdf.engine));
     cleanups.push(() => pdf.dispose());
+    const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([
+      import("../../sdk/platform/camera.ts"),
+      import("../../sdk/platform/native/camera.ts"),
+    ]);
+    cleanups.push(bindCameraHost(createNativeCameraHost(options.library)));
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
     const [{ bindDiskJournalHost }, { createNativeDiskJournal }] = await Promise.all([

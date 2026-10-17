@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom/base-styles.ts
+  s_c66145142c0dc7::t_62975b1b6fa93b 1
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_82dcd297d35f5d 28-30,37,1326-1329,1341,1379-1385,1387,1410-1466,4850-4851
+sdk/platform/renderer/dom/pro-icon-canvases.ts
+  s_c66145142c0dc7::t_e7711a2fbe243b 136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d0e72f1f573121f796a86854cb86a62c4708c9f",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

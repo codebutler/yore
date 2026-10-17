@@ -1,0 +1,23 @@
+sdk/std/identicon.test.ts
+  s_555f6714a3b8d7::t_00d284c9c1afb4 1-16
+sdk/platform/native/rtc/peer-connection.ts
+  s_555f6714a3b8d7::t_00d284c9c1afb4 288-296,298
+sdk/std/identicon.ts
+  s_555f6714a3b8d7::t_00d284c9c1afb4 26-41,55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7863af04d449720f8299f1b5987d9b7944e5200e",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

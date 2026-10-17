@@ -12,6 +12,7 @@ import {
 } from "./external-drop.ts";
 import { beginMagicSnifferSession } from "../../sdk/system/files/internal/magic.ts";
 import {
+  ALIAS_EXPORT_REFUSAL,
   beginFileExports,
   prepareFileDragSnapshot,
 } from "../../sdk/system/files/internal/file-transfer.ts";
@@ -54,6 +55,13 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
       0,
     );
     expect(exported?.download.mime).toBe("application/zip");
+    // An alias anywhere in the selection, or inside a selected folder,
+    // refuses the whole export instead of shipping part of it.
+    await files.mkAlias(paths[0] + "/link", paths[0] + "/é.bin");
+    expect(await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/link"])).toEqual({
+      refused: ALIAS_EXPORT_REFUSAL,
+    });
+    expect(await prepareFileDragSnapshot([paths[0]])).toEqual({ refused: ALIAS_EXPORT_REFUSAL });
     expect(
       (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".import-")),
     ).toBe(false);

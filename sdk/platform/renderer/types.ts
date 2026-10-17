@@ -103,6 +103,7 @@ export type {
 export type {
   ExternalDropFile,
   FileDragSnapshot,
+  FileDragRefusal,
   FileDragExport,
   FileDragEntry,
   FileDragSource,
@@ -1644,6 +1645,11 @@ export type WidgetEvent =
       readonly id: WidgetId;
     }
   | {
+      /** A drag whose export the source refused has left the desktop. */
+      readonly type: "file-drag-refused";
+      readonly id: WidgetId;
+    }
+  | {
       readonly type: "file-drop-over";
       readonly id: WidgetId;
       readonly paths: readonly string[];
@@ -2045,6 +2051,8 @@ export type WidgetEventResponse =
       readonly paths: readonly string[];
       readonly itemId?: string;
       readonly export: FileDragSnapshot | null;
+      /** The source refused to export these items (an alias among them). */
+      readonly exportRefused?: true;
     }
   | {
       readonly type: "file-drop-over";

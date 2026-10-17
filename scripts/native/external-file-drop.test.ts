@@ -133,3 +133,134 @@ test("a throwing leave callback cannot abandon an in-flight read during retireme
   finish({ name: "file", mime: "application/octet-stream", bytes: new Uint8Array() });
   expect(await stopped).toBe(failure);
 });
+
+function promiseDrop(
+  read?: (path: string) => Promise<Awaited<ReturnType<typeof readDroppedFile>>>,
+) {
+  const log: string[] = [];
+  const delivered: string[][] = [];
+  const errors: unknown[] = [];
+  let accepting = true;
+  const drop = createExternalFileDrop({
+    over: () => true,
+    accept: (x, y) => {
+      log.push(`accept ${x},${y}`);
+      return accepting
+        ? (files) => {
+            delivered.push(files.map((file) => file.name));
+            return true;
+          }
+        : null;
+    },
+    cancel: () => log.push("cancel"),
+    read: read ?? (async (path) => ({ name: path, mime: "text/plain", bytes: new Uint8Array() })),
+    remove: async (root) => {
+      log.push(`remove ${root}`);
+    },
+    onError: (error) => errors.push(error),
+  });
+  return {
+    drop,
+    log,
+    delivered,
+    errors,
+    refuse: () => (accepting = false),
+  };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a promise drop captures its target when dropped and delivers the materialized files, then removes them", async () => {
+  const t = promiseDrop();
+  t.drop.event(13, 5, 6, "");
+  t.drop.event(14, 5, 6, "");
+  t.drop.event(26, 40, 50, "", 1);
+  expect(t.log).toEqual(["cancel", "accept 40,50"]);
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/r", paths: ["/t/r/0/a", "/t/r/1/b"] }), 1);
+  await settle();
+  expect(t.delivered).toEqual([["/t/r/0/a", "/t/r/1/b"]]);
+  expect(t.log.at(-1)).toBe("remove /t/r");
+  expect(t.errors).toEqual([]);
+  await t.drop.dispose();
+});
+
+test("a failed promise is an error for the whole drop: nothing is delivered, the target is released and the files removed", async () => {
+  const t = promiseDrop();
+  t.drop.event(26, 1, 2, "", 7);
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/f", error: "Mail could not write" }), 7);
+  await settle();
+  expect(t.delivered).toEqual([]);
+  expect(String(t.errors[0])).toContain("Mail could not write");
+  expect(t.log).toEqual(["accept 1,2", "cancel", "remove /t/f"]);
+  await t.drop.dispose();
+});
+
+test("a later drag invalidates a promise still materializing; its files are still removed", async () => {
+  const t = promiseDrop();
+  t.drop.event(26, 1, 2, "", 3);
+  t.drop.event(13, 0, 0, "");
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/s", paths: ["/t/s/0/a"] }), 3);
+  await settle();
+  expect(t.delivered).toEqual([]);
+  expect(t.log.at(-1)).toBe("remove /t/s");
+  await t.drop.dispose();
+});
+
+test("a promise dropped where nothing accepts files is read by nobody and removed", async () => {
+  let reads = 0;
+  const t = promiseDrop(async (path) => {
+    reads++;
+    return { name: path, mime: "text/plain", bytes: new Uint8Array() };
+  });
+  t.refuse();
+  t.drop.event(26, 1, 2, "", 4);
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/n", paths: ["/t/n/0/a"] }), 4);
+  await settle();
+  expect(reads).toBe(0);
+  expect(t.delivered).toEqual([]);
+  expect(t.log.at(-1)).toBe("remove /t/n");
+  await t.drop.dispose();
+});
+
+test("an unreadable materialized promise fails the drop like a path read failure, and is removed", async () => {
+  const t = promiseDrop(async (path) => {
+    throw new Error(`gone ${path}`);
+  });
+  t.drop.event(26, 1, 2, "", 5);
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/u", paths: ["/t/u/0/a"] }), 5);
+  await settle();
+  expect(t.delivered).toEqual([]);
+  expect(String(t.errors[0])).toContain("gone /t/u/0/a");
+  expect(t.log.at(-1)).toBe("remove /t/u");
+  await t.drop.dispose();
+});
+
+test("retirement waits for a promise's reads and its removal", async () => {
+  let finish!: (file: Awaited<ReturnType<typeof readDroppedFile>>) => void;
+  const t = promiseDrop(() => new Promise((resolve) => (finish = resolve)));
+  t.drop.event(26, 1, 2, "", 6);
+  t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/w", paths: ["/t/w/0/a"] }), 6);
+  let stopped = false;
+  const disposal = t.drop.dispose().then(() => (stopped = true));
+  await settle();
+  expect(stopped).toBe(false);
+  finish({ name: "a", mime: "text/plain", bytes: new Uint8Array() });
+  await disposal;
+  expect(t.delivered).toEqual([]);
+  expect(t.log.at(-1)).toBe("remove /t/w");
+});
+
+test("dropped names read as typed: a decomposed (NFD) name from a macOS file URL arrives precomposed", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "yore-file-drop-nfd-"));
+  try {
+    const decomposed = "e\u0301t\u00e9.txt".normalize("NFD");
+    await mkdir(join(directory, "cafe\u0301"));
+    await writeFile(join(directory, "cafe\u0301", decomposed), new Uint8Array([1]));
+    const file = await readDroppedFile(join(directory, "cafe\u0301", decomposed));
+    expect(file.name).toBe("\u00e9t\u00e9.txt");
+    const tree = await readDroppedFile(join(directory, "cafe\u0301"));
+    expect(tree.name).toBe("caf\u00e9");
+    expect("children" in tree && tree.children[0]!.name).toBe("\u00e9t\u00e9.txt");
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+});

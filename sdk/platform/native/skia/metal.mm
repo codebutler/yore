@@ -1,6 +1,7 @@
 #include "../macos-helper/native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
+#import "file-receive.h"
 #import "print.h"
 #import "text-accessibility.h"
 #import "accessibility-tree.h"
@@ -42,6 +43,7 @@ struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
   YoreFileDragPeer *fileDrag = nil;
+  YoreFilePromiseDestination *filePromises = nil;
   YorePrintPeer *print = nil;
   YoreTextAccessibilityPeer *textAccessibility = nil;
   YoreAccessibilityTree *accessibilityTree = nil;
@@ -245,6 +247,8 @@ struct MetalHost : Host {
       textAccessibility = nil;
       [fileDrag detach];
       fileDrag = nil;
+      [filePromises detach];
+      filePromises = nil;
       [print detach];
       print = nil;
       for (auto &p : pending)
@@ -313,6 +317,20 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
       host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
       host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
       MetalHost *owner = host.get();
+      // Above SDL's Metal view; SDL's window still takes every path drop.
+      host->filePromises = [[YoreFilePromiseDestination alloc] initWithContent:nativeWindow.contentView emit:^(int kind, double x, double y, uint64_t token, NSString *text) {
+        Event event;
+        event.values[0] = kind;
+        event.values[2] = x;
+        event.values[3] = y;
+        event.values[4] = token;
+        if (text) {
+          NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+          event.text.assign(static_cast<const char *>(data.bytes), data.length);
+        }
+        event.values[12] = event.text.size();
+        owner->events.push_back(std::move(event));
+      }];
       host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
         Event event;
         event.values[0] = 16 + kind;

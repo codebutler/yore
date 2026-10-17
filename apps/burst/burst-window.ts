@@ -3,6 +3,7 @@
 // SVG scene and returns semantic pointer/text events; native SVG nodes, pointer
 // capture, measurement, and the floating textarea remain renderer-private.
 
+import { nextFrame } from "../../sdk/gui/environment.ts";
 import {
   newDoc,
   bbox,
@@ -920,7 +921,7 @@ function commitText(entry: BurstEntry, text: string): void {
   ed.obj.text = text;
   renderAll(entry);
   if (ed.isNew) setTool(entry, "select");
-  requestAnimationFrame(() => {
+  nextFrame(entry.view.canvas, () => {
     const bounds = entry.view.canvas.measureNode(String(ed.obj.id));
     if (bounds) {
       ed.obj.x = bounds.x;

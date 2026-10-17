@@ -1,93 +1,37 @@
-// Sounds synthesized via Tone.js. No audio files — small synth recipes
-// for sign-on/sign-off chimes, message ding, and invite knock. Tone.js
-// is loaded lazily on first sound play so users who never sign on
-// don't pay for it.
+// Buzz's sounds: sign-on/sign-off chimes, the message ding and the invite
+// knock, each a few notes of the desktop's own synthesizer
+// (`sdk/system/audio.ts`'s `tone`), so they play on every host. They were
+// Tone.js recipes once; Tone needs a browser Web Audio graph, and the native
+// desktop has none, so Buzz was silent there.
 
 import { getAppValue } from "../../../system/prefs.ts";
+import { now, tone } from "../../../system/audio.ts";
 import { isPageHidden } from "../../../platform/lifecycle.ts";
 
-// Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
-// this is a narrow structural view of exactly the surface this file
-// touches — same "loose local interface" reasoning as apps/beacon/service/net.ts's
-// BeaconRoom for an untyped third-party shape.
-interface ToneParam {
-  value: number;
-  setValueAtTime(value: number, time: number): ToneParam;
-  linearRampToValueAtTime(value: number, time: number): ToneParam;
-  exponentialRampToValueAtTime(value: number, time: number): ToneParam;
-}
-interface ToneNode {
-  connect(destination: ToneNode): this;
-  dispose(): void;
-}
-interface ToneSynth extends ToneNode {
-  volume: ToneParam;
-  toDestination(): ToneSynth;
-  triggerAttackRelease(note: string, duration: number, time: number): void;
-}
-interface ToneFilter extends ToneNode {
-  toDestination(): ToneFilter;
-}
-interface ToneNoise extends ToneNode {
-  start(time: number): ToneNoise;
-  stop(time: number): ToneNoise;
-}
-interface ToneGain extends ToneNode {
-  gain: ToneParam;
-}
-interface ToneStatic {
-  now(): number;
-  start(): Promise<void>;
-  Destination: ToneNode;
-  Synth: new (opts: {
-    oscillator: { type: string };
-    envelope: { attack: number; decay: number; sustain: number; release: number };
-  }) => ToneSynth;
-  Filter: new (opts: { frequency: number; type: string }) => ToneFilter;
-  Noise: new (type: string) => ToneNoise;
-  Gain: new (initial: number) => ToneGain;
-}
+// Note frequencies (equal temperament, A4 = 440 Hz).
+const C5 = 523.25;
+const G5 = 783.99;
+const A5 = 880;
+const D6 = 1174.66;
+/** Tone.js's -8 dB synth volume. */
+const CHIME = 0.4;
 
-// Tone.js is loaded lazily on first sound play. If the CDN flakes
-// (network drop, transient 5xx, mid-deploy), sounds silently no-op
-// instead of throwing — getTone() catches the import failure once and
-// returns null forever after so the chat app keeps working without
-// audio. Try a couple of CDNs in order before giving up.
-let TonePromise: Promise<ToneStatic | null> | null = null;
-function getTone(): Promise<ToneStatic | null> {
-  if (TonePromise) return TonePromise;
-  // Vendored Tone.js (issue #72) — local bundle, no CDN.
-  const candidates = [new URL("../../../../vendor/tone/tone.mjs", import.meta.url).href];
-  TonePromise = (async () => {
-    let lastErr;
-    for (const url of candidates) {
-      try {
-        const mod = await import(/* @vite-ignore */ url);
-        return (mod.default || mod) as ToneStatic;
-      } catch (e) {
-        lastErr = e;
-      }
-    }
-    console.warn("[Buzz] Tone.js failed to load — sounds disabled.", lastErr);
-    return null;
-  })();
-  return TonePromise;
-}
-
-let started = false;
-async function ensureStarted(): Promise<ToneStatic | null> {
-  const Tone = await getTone();
-  if (!Tone) return null;
-  if (!started) {
-    try {
-      await Tone.start();
-      started = true;
-    } catch (e) {
-      console.warn("[Buzz] Tone.start() failed — sounds disabled.", e);
-      return null;
-    }
+/** Plays a sound; a sound that cannot play is a warning, never a failure of
+ *  the chat code awaiting it (message handling awaits the ding). */
+function play(name: string, sound: () => void): void {
+  if (!isAllowed()) return;
+  try {
+    sound();
+  } catch (error) {
+    console.warn(`[Buzz] ${name} failed`, error);
   }
-  return Tone;
+}
+
+/** Two plucked sine notes, the second `gap` seconds after the first. */
+function chime(first: number, second: number, gap: number, decay: number): void {
+  const t = now();
+  tone({ freq: first, decay, volume: CHIME, at: t });
+  tone({ freq: second, decay: decay * 1.3, volume: CHIME, at: t + gap });
 }
 
 function isAllowed(): boolean {
@@ -101,88 +45,29 @@ function isAllowed(): boolean {
 // Rising = arrival, falling = departure. Function names retain the
 // AIM "door" framing for historical continuity with the presence code.
 export async function doorOpen(): Promise<void> {
-  if (!isAllowed()) return;
-  const Tone = await ensureStarted();
-  if (!Tone) return;
-  try {
-    const now = Tone.now();
-    const synth = new Tone.Synth({
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.2 },
-    }).toDestination();
-    synth.volume.value = -8;
-    synth.triggerAttackRelease("C5", 0.14, now);
-    synth.triggerAttackRelease("G5", 0.22, now + 0.12);
-    setTimeout(() => synth.dispose(), 600);
-  } catch (e) {
-    console.warn("[Buzz] doorOpen failed", e);
-  }
+  play("doorOpen", () => chime(C5, G5, 0.12, 0.18));
 }
 
 export async function doorSlam(): Promise<void> {
-  if (!isAllowed()) return;
-  const Tone = await ensureStarted();
-  if (!Tone) return;
-  try {
-    const now = Tone.now();
-    const synth = new Tone.Synth({
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.2 },
-    }).toDestination();
-    synth.volume.value = -8;
-    synth.triggerAttackRelease("G5", 0.14, now);
-    synth.triggerAttackRelease("C5", 0.22, now + 0.12);
-    setTimeout(() => synth.dispose(), 600);
-  } catch (e) {
-    console.warn("[Buzz] doorSlam failed", e);
-  }
+  play("doorSlam", () => chime(G5, C5, 0.12, 0.18));
 }
 
 export async function messageDing(): Promise<void> {
-  if (!isAllowed()) return;
-  const Tone = await ensureStarted();
-  if (!Tone) return;
-  try {
-    const now = Tone.now();
-    const synth = new Tone.Synth({
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.005, decay: 0.12, sustain: 0, release: 0.1 },
-    }).toDestination();
-    synth.volume.value = -8;
-    synth.triggerAttackRelease("A5", 0.08, now);
-    synth.triggerAttackRelease("D6", 0.12, now + 0.09);
-    setTimeout(() => synth.dispose(), 500);
-  } catch (e) {
-    console.warn("[Buzz] messageDing failed", e);
-  }
+  play("messageDing", () => chime(A5, D6, 0.09, 0.12));
 }
 
+/** Two soft thumps: pink noise through a low-pass, as a knuckle on a door. */
 export async function knock(): Promise<void> {
-  if (!isAllowed()) return;
-  const Tone = await ensureStarted();
-  if (!Tone) return;
-  try {
-    const now = Tone.now();
-    const filter = new Tone.Filter({ frequency: 250, type: "lowpass" }).toDestination();
-    const noise = new Tone.Noise("pink").connect(filter);
-    const gain = new Tone.Gain(0);
-    filter.connect(gain);
-    gain.connect(Tone.Destination);
-    function thump(t: number) {
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.35, t + 0.005);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    }
-    thump(now);
-    thump(now + 0.18);
-    noise.start(now);
-    noise.stop(now + 0.3);
-    setTimeout(() => {
-      noise.dispose();
-      filter.dispose();
-      gain.dispose();
-    }, 500);
-  } catch (e) {
-    console.warn("[Buzz] knock failed", e);
-  }
+  play("knock", () => {
+    const t = now();
+    for (const at of [t, t + 0.18])
+      tone({
+        type: "noise",
+        noise: "pink",
+        decay: 0.08,
+        volume: 0.35,
+        at,
+        filter: { type: "lowpass", freq: 250 },
+      });
+  });
 }

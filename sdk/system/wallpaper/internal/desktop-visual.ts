@@ -13,6 +13,7 @@ import { canvasPainterWorker, type PainterWorker } from "../../../gui/canvas-sur
 import { mountDesktopLayer, type DesktopLayer, type DesktopLayerKind } from "./desktop-layer.ts";
 import { getObstacleRects } from "./desktop-obstacles.ts";
 import { pushHandler } from "../../keyboard.ts";
+import { nextFrame } from "../../../gui/environment.ts";
 import type { KeySample } from "../../../platform/input.ts";
 
 /** What `obstacles: true` posts the worker: the windows (not minimized),
@@ -35,8 +36,13 @@ export interface DesktopVisualOptions {
   readonly worker: URL;
   /** Ask for a frame every display frame (default true). */
   readonly animate?: boolean;
-  /** Runs once the worker is up: post it what it needs from the page. */
-  readonly onStart?: (worker: PainterWorker) => void;
+  /** Runs once the worker is up: post it what it needs from the page.
+   *  `frame` schedules page-side work for the next display frame on the
+   *  desktop's own clock (requestAnimationFrame exists only in a browser). */
+  readonly onStart?: (
+    worker: PainterWorker,
+    frame: (fn: (time: number) => void) => () => void,
+  ) => void;
   /** Runs when it stops: end what onStart began. */
   readonly onStop?: () => void;
   /** Keys while it runs (the keyboard broker, below any menu or dialog):
@@ -102,7 +108,7 @@ export function desktopVisual(options: DesktopVisualOptions): DesktopVisual {
       if (options.obstacles) cleanups.push(feedObstacles(worker));
       const onKey = options.onKey;
       if (onKey) cleanups.push(pushHandler("desktop-visual", (e) => onKey(e, { worker, stop })));
-      options.onStart?.(worker);
+      options.onStart?.(worker, (fn) => nextFrame(canvas, fn));
     },
     stop,
     isActive: () => layer !== null,

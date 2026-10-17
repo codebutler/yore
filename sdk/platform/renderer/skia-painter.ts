@@ -146,6 +146,8 @@ export class SkiaPainter {
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
+  /** A widget's decoded `maskImage`, or null until it has loaded. */
+  maskImage: (id: WidgetId) => Image | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -848,8 +850,7 @@ export class SkiaPainter {
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      if (style.texture || style.maskImage)
-        throw new Error(`Unsupported Skia paint feature on ${id}`);
+      if (style.texture) throw new Error(`Unsupported Skia paint feature on ${id}`);
       canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
@@ -1168,6 +1169,38 @@ export class SkiaPainter {
               canvas.restore();
               imagePaint.delete();
               filter?.delete();
+            }
+          }
+          // A mask paints the widget in its foreground wherever the image is
+          // opaque: the image contained and centred in the border box, as
+          // the DOM's `mask: url() center/contain` over `currentColor`.
+          if (style.maskImage) {
+            const mask = this.maskImage(id);
+            if (mask && rect.width > 0 && rect.height > 0) {
+              const width = mask.width(),
+                height = mask.height();
+              const scale = Math.min(rect.width / width, rect.height / height);
+              const left = rect.left + (rect.width - width * scale) / 2;
+              const top = rect.top + (rect.height - height * scale) / 2;
+              const tint = new this.kit.Paint();
+              const filter = this.kit.ColorFilter.MakeBlend(
+                this.kit.Color(...foreground.rgb, foreground.opacity),
+                this.kit.BlendMode.SrcIn,
+              );
+              tint.setColorFilter(filter);
+              try {
+                canvas.drawImageRectOptions(
+                  mask,
+                  this.kit.LTRBRect(0, 0, width, height),
+                  this.kit.LTRBRect(left, top, left + width * scale, top + height * scale),
+                  this.kit.FilterMode.Linear,
+                  this.kit.MipmapMode.None,
+                  tint,
+                );
+              } finally {
+                tint.delete();
+                filter.delete();
+              }
             }
           }
           if (node.kind === "pdf-page") this.#pdfOverlay(canvas, id, content, foreground);

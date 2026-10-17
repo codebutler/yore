@@ -20,6 +20,7 @@ import * as host from "./host.ts";
 import * as client from "./client.ts";
 
 let booted = false;
+let unsubscribe: Array<() => unknown> = [];
 // The resolved value is never read (see ensureNetworkForBrowse below) — only
 // used as an in-flight guard — so `unknown` rather than typing out
 // ensureOnline()'s (untyped-JS) resolution value.
@@ -44,20 +45,21 @@ export async function start() {
     quit: () => setServingEnabled(false),
   });
 
-  networkState.on((next: string, prev: string) => {
-    if (prev === undefined) return;
-    if (next === "online" && prev !== "online") {
-      startAll().catch((e) => console.warn("[net-web] start failed:", e));
-    }
-    if (prev === "online" && next !== "online") stopAll();
-  });
-
-  // Re-announce + refresh the Task Manager row when serving is toggled.
-  servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
-    if (prev === undefined) return;
-    notifyServicesChanged();
-    if (lobby.isStarted()) lobby.broadcastHello();
-  });
+  unsubscribe = [
+    networkState.on((next: string, prev: string) => {
+      if (prev === undefined) return;
+      if (next === "online" && prev !== "online") {
+        startAll().catch((e) => console.warn("[net-web] start failed:", e));
+      }
+      if (prev === "online" && next !== "online") stopAll();
+    }),
+    // Re-announce + refresh the Task Manager row when serving is toggled.
+    servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
+      if (prev === undefined) return;
+      notifyServicesChanged();
+      if (lobby.isStarted()) lobby.broadcastHello();
+    }),
+  ];
 
   if (getState() === "online") await startAll();
 }
@@ -74,6 +76,22 @@ async function startAll() {
   } catch (e) {
     console.error("[net-web] bootstrap failed:", e);
   }
+}
+
+/** Undoes start() when the desktop session ends (see shell-server's). */
+export function stop() {
+  if (!booted) return;
+  booted = false;
+  for (const off of unsubscribe.splice(0)) off();
+  try {
+    client.stop();
+  } catch {}
+  try {
+    host.stop();
+  } catch {}
+  try {
+    lobby.stop();
+  } catch {}
 }
 
 function stopAll() {

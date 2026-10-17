@@ -554,30 +554,36 @@ function createDesktop() {
     // safe — once the user dials (via Buzz / the tray icon / the
     // Neighbors desktop icon below), the yore-netfs lobby joins and peers
     // populate /Neighbors.
-    import("../../sdk/system/neighbors/internal/bootstrap.ts")
-      .then((m) => {
-        if (!disposed) return m.start();
-      })
-      .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
-    // Same deal for the in-world web (net-web): joins its room once online so
-    // Surf can discover peers' servers, and serves our own site if configured.
-    import("../../sdk/system/web/internal/bootstrap.ts")
-      .then((m) => {
-        if (!disposed) return m.start();
-      })
-      .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
-    // Shell server (vnet telnet → pc ash; later P2P/SSH). Starts listening only
-    // when Sharing → "Allow remote shell" is on.
-    import("../../sdk/system/shell-server/internal/bootstrap.ts")
-      .then((m) => {
-        if (!disposed) return m.start();
-      })
-      .catch((e) => console.warn("[desktop] shell-server bootstrap failed:", e));
-    import("../../sdk/system/sync/internal/bootstrap.ts")
-      .then((m) => {
-        if (!disposed) return m.start();
-      })
-      .catch((e) => console.warn("[desktop] folder-sync bootstrap failed:", e));
+    // The background network services: each starts once its module loads
+    // and stops with this desktop, so a finished session leaves no lobby
+    // heartbeat running (it once announced into a released app runtime).
+    const services: Array<[string, () => Promise<{ start(): Promise<void>; stop(): unknown }>]> = [
+      ["net-fs", () => import("../../sdk/system/neighbors/internal/bootstrap.ts")],
+      ["net-web", () => import("../../sdk/system/web/internal/bootstrap.ts")],
+      ["shell-server", () => import("../../sdk/system/shell-server/internal/bootstrap.ts")],
+      ["folder-sync", () => import("../../sdk/system/sync/internal/bootstrap.ts")],
+    ];
+    for (const [name, load] of services)
+      load()
+        .then((m) => {
+          if (disposed) return;
+          stops.push(
+            () =>
+              void Promise.resolve(m.stop()).catch((e) =>
+                console.warn(`[desktop] ${name} stop failed:`, e),
+              ),
+          );
+          return m.start();
+        })
+        .catch((e) => console.warn(`[desktop] ${name} bootstrap failed:`, e));
+    // Mail's transport starts on demand (Mail, Calendar invites) and has
+    // no owner to stop it: it leaves its room with the session.
+    stops.push(
+      () =>
+        void import("../../sdk/system/mail/internal/net.ts")
+          .then((m) => m.stop())
+          .catch((e) => console.warn("[desktop] mail transport stop failed:", e)),
+    );
     await rerender();
     if (disposed) return;
     // Re-inset + reflow when the taskbar is re-docked to another edge — the

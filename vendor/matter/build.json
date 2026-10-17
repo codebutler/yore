@@ -1,0 +1,1 @@
+{ "packages": ["matter-js"], "expects": ["default"], "tsNoCheck": true }

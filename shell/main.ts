@@ -9,6 +9,7 @@ import "./bootstrap-mono-font.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
 import "./bootstrap-pdf.ts";
+import "./bootstrap-packages.ts";
 import "./bootstrap-camera.ts";
 import { runDesktop } from "./run-desktop.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.

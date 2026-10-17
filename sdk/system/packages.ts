@@ -72,8 +72,11 @@ export interface PackageInfo {
   readonly bytes: number;
   /** The version the catalog offers. */
   readonly version: string;
-  /** "missing", "current" or "stale" (an update is available). */
+  /** "missing", "current", "stale" (an update is available) or "unavailable"
+   *  (this desktop cannot install it; `unavailableReason` says why). */
   readonly state: string;
+  /** Why an "unavailable" package cannot be installed here, else null. */
+  readonly unavailableReason: string | null;
   /** The version installed, or null when none is. */
   readonly installedVersion: string | null;
   /** The app that uses it (an app id), or null. */
@@ -87,7 +90,7 @@ export interface PackageInfo {
 /** Every package the desktop offers, with what is installed (a channel package's live version when online). */
 export async function packages(): Promise<PackageInfo[]> {
   const rows = await loadPackageRows();
-  return rows.map(({ pkg, state, rec }) => ({
+  return rows.map(({ pkg, state, rec, reason }) => ({
     id: pkg.pkgId,
     title: pkg.title,
     icon: pkg.icon || "px-cd",
@@ -95,6 +98,7 @@ export async function packages(): Promise<PackageInfo[]> {
     bytes: pkg.bytes ?? 0,
     version: String(pkg.version ?? ""),
     state,
+    unavailableReason: reason ?? null,
     installedVersion:
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
     owner: (ownerOfPackage(pkg.pkgId) as string | null) ?? null,

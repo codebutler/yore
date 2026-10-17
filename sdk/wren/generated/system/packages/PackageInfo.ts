@@ -17,6 +17,7 @@ export const PackageInfo = defineValue("PackageInfo", {
     bytes: t.num,
     version: t.string,
     state: t.string,
+    unavailableReason: t.optional(t.string),
     installedVersion: t.optional(t.string),
     owner: t.optional(t.string),
     ownerTitle: t.string,
@@ -29,7 +30,9 @@ export const PackageInfo = defineValue("PackageInfo", {
     kind: '"disc" (a mounted image) or "files" (cached files).',
     bytes: "How much it downloads, in bytes (0 when unknown).",
     version: "The version the catalog offers.",
-    state: '"missing", "current" or "stale" (an update is available).',
+    state:
+      '"missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).',
+    unavailableReason: 'Why an "unavailable" package cannot be installed here, else null.',
     installedVersion: "The version installed, or null when none is.",
     owner: "The app that uses it (an app id), or null.",
     ownerTitle: 'That app\'s name ("—" when none).',

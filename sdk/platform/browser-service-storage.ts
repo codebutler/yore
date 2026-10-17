@@ -1,6 +1,7 @@
 import {
   STORES,
   orderedKey,
+  orderedKeyTime,
   validateServiceStores,
   validateServiceRow,
 } from "./service-storage-host.ts";
@@ -69,15 +70,19 @@ const LEGACY: Partial<Record<ServiceDatabaseName, LegacyDatabase>> = {
       messages: {
         to: "messages",
         key: (_key, value) => {
-          const row = value as { scope: string; ts: number };
-          return orderedKey(row.scope, row.ts);
+          const row = value as { scope: string; ts: unknown };
+          const ts = orderedKeyTime(row.ts);
+          if (ts === null) throw new TypeError("message without a usable ts");
+          return orderedKey(row.scope, ts);
         },
       },
       warnings: {
         to: "warnings",
         key: (_key, value) => {
-          const row = value as { target: string; signer: string; ts: number };
-          return orderedKey(row.target, row.signer, row.ts);
+          const row = value as { target: string; signer: string; ts: unknown };
+          const ts = orderedKeyTime(row.ts);
+          if (ts === null) throw new TypeError("warning without a usable ts");
+          return orderedKey(row.target, row.signer, ts);
         },
       },
     },
@@ -117,7 +122,12 @@ function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error ?? new Error("Service database open failed"));
   }).then(async (database) => {
     const legacy = LEGACY[name];
-    if (legacy) await migrateLegacy(database, legacy);
+    // A failed copy must never keep the program's database from opening:
+    // it is retried on the next open (no marker was written).
+    if (legacy)
+      await migrateLegacy(database, legacy).catch((error) =>
+        console.warn(`[service-storage] copying ${legacy.name} failed; retrying next open`, error),
+      );
     return database;
   });
 }
@@ -134,6 +144,7 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
   const known = typeof indexedDB.databases === "function" ? await indexedDB.databases() : null;
   const exists = known ? known.some((info) => info.name === legacy.name) : true;
   const rows: Array<{ to: ServiceStoreName; key: string; value: unknown }> = [];
+  let skipped = 0;
   if (exists) {
     const source = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(legacy.name);
@@ -161,11 +172,17 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
             cursor.onerror = () => reject(cursor.error);
           });
           for (const [key, value] of read) {
-            rows.push({
-              to: spec.to,
-              key: spec.key ? spec.key(key, value) : String(key),
-              value: spec.value ? await spec.value(value) : value,
-            });
+            // One row that cannot be carried over (an old message with no
+            // usable timestamp) is skipped and counted, never fatal.
+            try {
+              rows.push({
+                to: spec.to,
+                key: spec.key ? spec.key(key, value) : String(key),
+                value: spec.value ? await spec.value(value) : value,
+              });
+            } catch {
+              skipped++;
+            }
           }
         }
       } finally {
@@ -176,7 +193,9 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
   const targets = [...new Set(rows.map((row) => row.to)), MIGRATION_STORE];
   const write = database.transaction(targets, "readwrite");
   for (const row of rows) write.objectStore(row.to).put(row.value, row.key);
-  write.objectStore(MIGRATION_STORE).put({ from: legacy.name, rows: rows.length }, "done");
+  write.objectStore(MIGRATION_STORE).put({ from: legacy.name, rows: rows.length, skipped }, "done");
+  if (skipped)
+    console.warn(`[service-storage] ${legacy.name}: ${skipped} rows could not be copied`);
   await new Promise<void>((resolve, reject) => {
     write.oncomplete = () => resolve();
     write.onerror = () => reject(write.error);

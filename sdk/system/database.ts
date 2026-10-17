@@ -14,6 +14,7 @@ import {
   STORES,
   orderedKey,
   orderedKeyPrefix,
+  orderedKeyTime,
   serviceStorageHost,
 } from "../platform/service-storage-host.ts";
 import type {
@@ -21,7 +22,7 @@ import type {
   ServiceStoreName,
 } from "../platform/service-storage-host.ts";
 
-export { orderedKey, orderedKeyPrefix };
+export { orderedKey, orderedKeyPrefix, orderedKeyTime };
 
 /** The program databases there are, and each one's stores. */
 export type ProgramDatabases = {

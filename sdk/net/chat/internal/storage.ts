@@ -1,4 +1,9 @@
-import { orderedKey, orderedKeyPrefix, programDatabase } from "../../../system/database.ts";
+import {
+  orderedKey,
+  orderedKeyPrefix,
+  orderedKeyTime,
+  programDatabase,
+} from "../../../system/database.ts";
 
 // The chat store: the `chat` program database (every host) of buddies,
 // messages (IMs under `dm:<pubkey>`, room lines under `room:<slug>`), room
@@ -83,19 +88,33 @@ export async function addMessage(
     signedTs?: number;
   },
 ) {
-  await db.put("messages", orderedKey(scope, ts), { scope, ts, ...rec });
+  // Peers choose ts: one that is not a finite number is not stored (and
+  // never throws into a backfill loop); any other is a valid key part.
+  const key = messageKey(scope, ts);
+  if (key === null) {
+    console.warn("[chat] ignoring a message with no usable ts", scope, ts);
+    return;
+  }
+  await db.put("messages", key, { scope, ts, ...rec });
+}
+
+function messageKey(scope: string, ts: number): string | null {
+  const part = orderedKeyTime(ts);
+  return part === null ? null : orderedKey(scope, part);
 }
 
 export async function updateMessage(scope: string, ts: number, patch: { state: string }) {
+  const key = messageKey(scope, ts);
+  if (key === null) return;
   await db.transaction(["messages"], "readwrite", async (tx) => {
-    const key = orderedKey(scope, ts);
     const existing = await tx.get<StoredMessage>("messages", key);
     if (existing) await tx.put("messages", key, { ...existing, ...patch });
   });
 }
 
 export async function getMessage(scope: string, ts: number) {
-  return (await db.get<StoredMessage>("messages", orderedKey(scope, ts))) ?? undefined;
+  const key = messageKey(scope, ts);
+  return key === null ? undefined : ((await db.get<StoredMessage>("messages", key)) ?? undefined);
 }
 
 /** One scope's messages since `sinceTs`, oldest first: the newest `limit`. */
@@ -138,7 +157,12 @@ export async function setRoomMeta(
 }
 
 export async function recordWarning(target: string, signer: string, ts: number) {
-  await db.put("warnings", orderedKey(target, signer, ts), { target, signer, ts });
+  const part = orderedKeyTime(ts);
+  if (part === null) {
+    console.warn("[chat] ignoring a warning with no usable ts", target, ts);
+    return;
+  }
+  await db.put("warnings", orderedKey(target, signer, part), { target, signer, ts });
 }
 
 export async function warningsFor(target: string): Promise<WarningRecord[]> {

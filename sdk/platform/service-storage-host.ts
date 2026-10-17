@@ -45,6 +45,14 @@ export function orderedKey(...parts: (string | number)[]): string {
     .join("\0");
 }
 
+/** A timestamp as an ordered key part, from untrusted data (a peer's
+ *  message, an old row): floored into [0, MAX_SAFE_INTEGER], or null when it
+ *  is not a finite number. orderedKey itself refuses anything else. */
+export function orderedKeyTime(ts: unknown): number | null {
+  if (typeof ts !== "number" || !Number.isFinite(ts)) return null;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(ts)));
+}
+
 /** The prefix of every key `orderedKey(...parts, …)` makes. */
 export function orderedKeyPrefix(...parts: (string | number)[]): string {
   return orderedKey(...parts) + "\0";

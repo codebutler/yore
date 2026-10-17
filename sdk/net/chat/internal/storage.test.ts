@@ -48,3 +48,18 @@ test("buddies carry their pubkey; warnings are found by target", async () => {
     { target: "t1", signer: "s2", ts: 6 },
   ]);
 });
+
+test("a peer's unusable ts is ignored, not thrown; a fractional or negative one still stores", async () => {
+  await addMessage("room:z", Number.NaN, line("nan"));
+  await addMessage("room:z", Number.POSITIVE_INFINITY, line("inf"));
+  await addMessage("room:z", -5, line("neg"));
+  await addMessage("room:z", 12.7, line("frac"));
+  await recordWarning("t2", "s", Number.NaN);
+  expect((await messagesFor("room:z", { sinceTs: -10 })).map((m) => m.msgId)).toEqual([
+    "neg",
+    "frac",
+  ]);
+  expect((await getMessage("room:z", 12.7))?.msgId).toBe("frac");
+  expect(await getMessage("room:z", Number.NaN)).toBeUndefined();
+  expect(await warningsFor("t2")).toEqual([]);
+});

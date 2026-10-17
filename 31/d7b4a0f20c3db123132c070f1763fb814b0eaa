@@ -1,0 +1,37 @@
+apps/snow/index.ts
+  s_ac29daa494f9df::t_3dffae798db963 92-96,225,227,234,246-247
+  s_ac29daa494f9df::t_a775eec2906ac4 9-10,16-18,20
+  s_ac29daa494f9df::t_3b6872e23fe5da 70
+sdk/system/wallpaper/internal/desktop-visual.ts
+  s_ac29daa494f9df::t_3dffae798db963 16,39-45,111
+.claude/rules/vendoring.md
+  s_ac29daa494f9df::t_3b6872e23fe5da 22
+vendor/matter/LICENSE
+  s_ac29daa494f9df::t_a8f96d05ccc775 1-4,25
+vendor/matter/SOURCE.md
+  s_ac29daa494f9df::t_5733eb31dd9b31 3,5,7-21
+vendor/matter/build.json
+  s_ac29daa494f9df::t_0a38bf7f55e32d 1
+vendor/matter/entry.mjs
+  s_ac29daa494f9df::t_742e6052c6c1a8 1-5
+vendor/matter/matter.mjs
+  s_ac29daa494f9df::t_22cc6d4b32e404 1-28
+vendor/package.json
+  s_ac29daa494f9df::t_c38571d647e40e 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31d7b4a0f20c3db123132c070f1763fb814b0eaa",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

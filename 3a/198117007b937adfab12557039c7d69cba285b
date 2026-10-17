@@ -1,0 +1,221 @@
+sdk/platform/renderer/dom/base-styles.ts
+  s_c66145142c0dc7::t_ec0e32d0e9eced 232-233
+  s_c66145142c0dc7::t_1c77c31479380a 174-175,203,205
+  s_c66145142c0dc7::t_578c464956e9a3 192
+  s_c66145142c0dc7::t_57c093df80dc90 352-354
+  s_c66145142c0dc7::t_9443f7f5819b52 44,320-323
+  s_c66145142c0dc7::t_26976db1cf0cd3 198-201
+  s_c66145142c0dc7::t_1878b2e749a306 41,132-133,136,160,163
+  s_c66145142c0dc7::t_1f94e48a0e96fd 42
+  s_c66145142c0dc7::t_513243d5460551 196
+  s_c66145142c0dc7::t_37465964d8e20e 1
+  s_c66145142c0dc7::t_8c37248500e15c 208
+  s_c66145142c0dc7::t_e4f82f240de43d 43,195
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c66145142c0dc7::t_b95cd79485f6f4 4060-4072
+  s_c66145142c0dc7::t_5ac9d103f21c14 16
+  s_c66145142c0dc7::t_db8a2813561b40 4125-4126
+  s_c66145142c0dc7::t_cd03ac8b80dbd7 1115,1214-1215,1241,1246-1247,1249-1250
+  s_c66145142c0dc7::t_68ce6c8f986013 304
+  s_c66145142c0dc7::t_2145e011ad5312 64
+  s_c66145142c0dc7::t_5af5b49f461980 443,1436,1438
+  s_c66145142c0dc7::t_3b141a5a192f7f 120,179,451,1414,2026
+  s_c66145142c0dc7::t_37465964d8e20e 18-19,28,440
+  s_c66145142c0dc7::t_59c24d90cf79f9 347-357,385
+  s_c66145142c0dc7::t_e9dc1b2ba3d087 8
+  s_c66145142c0dc7::t_91abddec494c1c 306
+  s_c66145142c0dc7::t_adb40e53b41bff 71
+sdk/platform/renderer/widget-defaults.ts
+  s_c66145142c0dc7::t_e82fcdb49dce60 15-17
+  s_c66145142c0dc7::t_68ce6c8f986013 627,632
+  s_c66145142c0dc7::t_715965bbdf09f0 673-675
+  s_c66145142c0dc7::t_120cc7adb891ad 78-80,141-144,936-937
+  s_c66145142c0dc7::t_37465964d8e20e 628-631
+  s_c66145142c0dc7::t_1270a4bf66e7ff 1056-1058
+  s_c66145142c0dc7::t_8c37248500e15c 606-626
+  s_c66145142c0dc7::t_ef5642c8083372 597-598,652,670,688
+  s_c66145142c0dc7::t_dd8a33a82469db 10-11,949-979
+  s_c66145142c0dc7::t_252d06465cd68c 980-981
+sdk/platform/renderer/skia-editor.ts
+  s_c66145142c0dc7::t_68ce6c8f986013 23,1331
+  s_c66145142c0dc7::t_51caf18836914c 28
+  s_c66145142c0dc7::t_64f5123c53426c 22
+sdk/platform/renderer/dom/dom-renderer.test.ts
+  s_c66145142c0dc7::t_54d378dbd385d1 9
+sdk/platform/renderer/dom/recipe-css.ts
+  s_c66145142c0dc7::t_98ee0feb3fcdfe 1-12,16,20,26,28-37,39,42,44,48-49,53-56,59-67,70-76,80-96,98-102,104-107,110,112-113,115-123,125-140,150-159,174,226-228,230-238
+  s_c66145142c0dc7::t_68ce6c8f986013 17,221-225
+  s_c66145142c0dc7::t_120cc7adb891ad 97,141-149
+  s_c66145142c0dc7::t_37465964d8e20e 124
+  s_c66145142c0dc7::t_8c37248500e15c 18,204-220
+  s_c66145142c0dc7::t_de4d4bf657c5a2 221
+  s_c66145142c0dc7::t_91abddec494c1c 25,177-202
+  s_c66145142c0dc7::t_e886437399908f 203
+  s_c66145142c0dc7::t_55c6d62422e965 168-173,175
+sdk/platform/renderer/skia-capability-admission.ts
+  s_c66145142c0dc7::t_f15dbe099f5913 209
+sdk/platform/renderer/dom/recipe-css.test.ts
+  s_c66145142c0dc7::t_9eebf0b20ee3ef 2-8,15-16,18,20,22-33,36-37,41,45-47,51-55,58,62,66-69,74-75,79-89,92,105-107
+  s_c66145142c0dc7::t_430545b318bc6e 21
+sdk/platform/renderer/dom/style-declarations.ts
+  s_c66145142c0dc7::t_039cb8eac44baf 11,38
+  s_c66145142c0dc7::t_3efe1b5423261e 1-10,12-37,39-153,158-183,188-203,206-287,290-321,325-444,449-502,512-515
+  s_c66145142c0dc7::t_37465964d8e20e 154-157,184-187,204-205,288-289,322-324,445-448
+  s_c66145142c0dc7::t_86af2e3e5e08ce 503-511
+sdk/platform/renderer/skia-renderer.ts
+  s_c66145142c0dc7::t_c62ef14ff433e9 821-824,3912-3914
+  s_c66145142c0dc7::t_c98f5081d900ae 2,3915-3916
+sdk/platform/renderer/types.ts
+  s_c66145142c0dc7::t_0b480f055116d5 459-461,471
+sdk/platform/theme-palette.ts
+  s_c66145142c0dc7::t_0b480f055116d5 169
+  s_c66145142c0dc7::t_79bc1237c5df65 200
+sdk/platform/renderer/scrollbar-defaults.ts
+  s_c66145142c0dc7::t_116b0d9c3ab935 1-29,36-43
+  s_c66145142c0dc7::t_c62ef14ff433e9 30-35
+sdk/platform/renderer/dom/css-color.ts
+  s_c66145142c0dc7::t_0b480f055116d5 32
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_c66145142c0dc7::t_e8dc68cd9d3889 33
+docs/wren/SIGNATURES.md
+  s_c66145142c0dc7::t_e8dc68cd9d3889 3786
+sdk/platform/renderer/dom/scrollbar-art.ts
+  s_c66145142c0dc7::t_ab19dbbc0b9e11 1-2,4,8
+docs/wren/declarations/gui/toolkit.wren
+  s_c66145142c0dc7::t_e8dc68cd9d3889 3630
+sdk/platform/renderer/skia-painter.ts
+  s_c66145142c0dc7::t_c98f5081d900ae 59,209,213,215,218,220,226,228,240-242,244-248,250-254,263-265
+  s_c66145142c0dc7::t_c62ef14ff433e9 125-126,210-212,256,1584-1588
+  s_c66145142c0dc7::t_78c89206094b16 239
+  s_c66145142c0dc7::t_513243d5460551 1261-1263,1361
+  s_c66145142c0dc7::t_5af5b49f461980 1058,1060-1063
+  s_c66145142c0dc7::t_37465964d8e20e 127
+  s_c66145142c0dc7::t_2145e011ad5312 13
+  s_c66145142c0dc7::t_8a93f569723112 37,1653-1655
+sdk/platform/renderer/dom/app-styles.ts
+  s_c66145142c0dc7::t_91c5e1228aa492 1,3-10
+  s_c66145142c0dc7::t_e124bf28eee0a9 16
+sdk/platform/renderer/dom/scrollbar-css.ts
+  s_c66145142c0dc7::t_ab19dbbc0b9e11 1-15,19-22,26-28,34-81,97
+  s_c66145142c0dc7::t_e124bf28eee0a9 29-33,82-96
+  s_c66145142c0dc7::t_37465964d8e20e 16-18,23-25
+shell/desktop-session.ts
+  s_c66145142c0dc7::t_64f7faca783aee 4,97-98
+sdk/platform/renderer/slider-defaults.ts
+  s_c66145142c0dc7::t_513243d5460551 17-18
+shell/desktop/vignette.ts
+  s_c66145142c0dc7::t_64f7faca783aee 1-28
+sdk/platform/renderer/glyph-layout.ts
+  s_c66145142c0dc7::t_5af5b49f461980 13-14
+sdk/platform/renderer/dom/glyph-painter.ts
+  s_c66145142c0dc7::t_f8c85eb2d8883e 1-4,7-17,26-27,30-34,47,50,73-85,87-88,93,95-96,103-104,109-110,116-130,132-135,137-142,144-152
+  s_c66145142c0dc7::t_37465964d8e20e 89-92
+  s_c66145142c0dc7::t_3b141a5a192f7f 41-46,48-49,51-71
+  s_c66145142c0dc7::t_7c2badbac588c6 111-113
+  s_c66145142c0dc7::t_607cb3c0279907 19-25,28-29,35-40,136,143
+  s_c66145142c0dc7::t_05a883b9392585 97-102,114-115
+sdk/platform/renderer/check-control-defaults.ts
+  s_c66145142c0dc7::t_513243d5460551 12-16
+sdk/platform/renderer/dom/native-controls-css.ts
+  s_c66145142c0dc7::t_3f2453342d3ac5 1-95,110,117-135,138-144
+  s_c66145142c0dc7::t_1f94e48a0e96fd 96-109,111-116,136-137
+sdk/platform/renderer/dom/screen-ambience.ts
+  s_c66145142c0dc7::t_1878b2e749a306 4
+  s_c66145142c0dc7::t_ed0b43140ce05d 8-9,11-18,21,27,34-54,57-58
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_c66145142c0dc7::t_fed0cfa2ddbdf2 216-233
+sdk/platform/renderer/dom/compositor.test.ts
+  s_c66145142c0dc7::t_504b05355d6fd6 130
+sdk/platform/renderer/dom/compositor.ts
+  s_c66145142c0dc7::t_64f7faca783aee 1749
+sdk/platform/renderer/skia-titlebar-stripes.test.ts
+  s_c66145142c0dc7::t_85b028fc155bb1 11-14,143-147
+sdk/platform/renderer/frame-defaults.ts
+  s_c66145142c0dc7::t_a2da7aa702aba4 83-94
+  s_c66145142c0dc7::t_86af2e3e5e08ce 118-123
+  s_c66145142c0dc7::t_c0dac733a52005 60-82,95-117
+sdk/platform/renderer/scene-layout.ts
+  s_c66145142c0dc7::t_8a93f569723112 9,123-124,515-520,670
+  s_c66145142c0dc7::t_dd8a33a82469db 32,386-392,396-398
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c66145142c0dc7::t_86af2e3e5e08ce 45-47,52-53
+  s_c66145142c0dc7::t_399ce82f5e7b9a 279-283,285-286,288,353,357,385,388
+sdk/platform/renderer/scene-layout.test.ts
+  s_c66145142c0dc7::t_84fcd376d96547 2,525-535
+  s_c66145142c0dc7::t_745e695cd9361d 536-541
+sdk/gui/internal/window-frame/frame-button.ts
+  s_c66145142c0dc7::t_8a93f569723112 1,34-37
+  s_c66145142c0dc7::t_02d6a684dabab8 3
+sdk/gui/internal/window-frame/application-window.ts
+  s_c66145142c0dc7::t_8a93f569723112 193,195-199
+  s_c66145142c0dc7::t_a2da7aa702aba4 13
+  s_c66145142c0dc7::t_85b028fc155bb1 154-159,166
+sdk/gui/internal/window-frame/frame-button.test.ts
+  s_c66145142c0dc7::t_e3452ee58542b8 48,52-65
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_c66145142c0dc7::t_07acbe2996522c 242-249
+sdk/platform/renderer/skia-rich-profile.ts
+  s_c66145142c0dc7::t_dc16881829cf49 2-6,170,177-178,180-182,184-186,190-191,193-197
+sdk/platform/renderer/dialog-layout.ts
+  s_c66145142c0dc7::t_1680decead8d78 4-6
+sdk/platform/renderer/rich-text-profiles.ts
+  s_c66145142c0dc7::t_dc16881829cf49 54-82
+  s_c66145142c0dc7::t_5f1c960472c1f6 91
+  s_c66145142c0dc7::t_3cbd793f8e48b3 85-90
+  s_c66145142c0dc7::t_a157e9e279b74f 83-84
+sdk/platform/renderer/dom/dialog-host.ts
+  s_c66145142c0dc7::t_f04668f306811a 17-23
+  s_c66145142c0dc7::t_1680decead8d78 51,53,59,61
+sdk/platform/screen-ambience.ts
+  s_c66145142c0dc7::t_ed0b43140ce05d 6-18
+sdk/platform/renderer/rich-text-typography.ts
+  s_c66145142c0dc7::t_dc16881829cf49 1,90-93,96
+sdk/platform/renderer/skia-rich-text.ts
+  s_c66145142c0dc7::t_dc16881829cf49 9,557
+  s_c66145142c0dc7::t_3cbd793f8e48b3 349-353,355,358,365-372,620-622
+sdk/platform/renderer/rich-foreground.ts
+  s_c66145142c0dc7::t_dc16881829cf49 1,43-44
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_c66145142c0dc7::t_d62b5cbda03d3d 8-9,50,53-58,60-63,67-70,73,76
+  s_c66145142c0dc7::t_3cbd793f8e48b3 77-78,80,82,84
+  s_c66145142c0dc7::t_d6307f4191f9e0 45-46
+sdk/platform/renderer/dom/vector-canvas-surface.ts
+  s_c66145142c0dc7::t_07acbe2996522c 5,64-85,112-126,129,137-140
+  s_c66145142c0dc7::t_6c0949a12e1a04 141-144
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_c66145142c0dc7::t_07acbe2996522c 36-40,44,202,204
+sdk/platform/renderer/dom/rich-text.ts
+  s_c66145142c0dc7::t_366eb1b406fa1f 118
+  s_c66145142c0dc7::t_3cbd793f8e48b3 774,811
+sdk/platform/renderer/code-editor-contract.ts
+  s_c66145142c0dc7::t_51caf18836914c 322-330
+  s_c66145142c0dc7::t_64f5123c53426c 4
+sdk/platform/renderer/progress-defaults.ts
+  s_c66145142c0dc7::t_91abddec494c1c 7-8,34-35,45,51
+sdk/platform/renderer/dom/code-editor.ts
+  s_c66145142c0dc7::t_51caf18836914c 1565
+  s_c66145142c0dc7::t_75c045a3f790df 26
+docs/dom-css-boundary.md
+  s_c66145142c0dc7::t_8e86b1740b6fee 46-79
+CLAUDE.md
+  s_c66145142c0dc7::t_40d6973ed24536 158
+blog/2026-10-16-ten-percent-brighter.md
+  s_c66145142c0dc7::t_78b81ffb305c73 7,13,134-232,247-252
+  s_c66145142c0dc7::t_ee26381f694fed 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a198117007b937adfab12557039c7d69cba285b",
+  "prompts": {},
+  "sessions": {
+    "s_c66145142c0dc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be179787-7808-472a-838b-1f53f1aa964c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

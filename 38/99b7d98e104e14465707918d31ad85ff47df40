@@ -1,0 +1,22 @@
+scripts/native/desktop.test.ts
+  s_ac29daa494f9df::t_9e7c29556c23ae 131
+  s_ac29daa494f9df::t_d9089c895678ad 139-154
+scripts/native/desktop.ts
+  s_ac29daa494f9df::t_9e7c29556c23ae 309-315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3899b7d98e104e14465707918d31ad85ff47df40",
+  "prompts": {},
+  "sessions": {
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

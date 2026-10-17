@@ -6897,7 +6897,8 @@ A package the desktop offers, and whether it is installed.
 - `kind` — `kind as String`. "disc" (a mounted image) or "files" (cached files).
 - `bytes` — `bytes as Num`. How much it downloads, in bytes (0 when unknown).
 - `version` — `version as String`. The version the catalog offers.
-- `state` — `state as String`. "missing", "current" or "stale" (an update is available).
+- `state` — `state as String`. "missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).
+- `unavailableReason` — `unavailableReason as String or Null`. Why an "unavailable" package cannot be installed here, else null.
 - `installedVersion` — `installedVersion as String or Null`. The version installed, or null when none is.
 - `owner` — `owner as String or Null`. The app that uses it (an app id), or null.
 - `ownerTitle` — `ownerTitle as String`. That app's name ("—" when none).

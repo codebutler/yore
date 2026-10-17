@@ -20,3 +20,16 @@ export function environmentOf(widget: WidgetNode): UiEnvironment {
 export function mountedEnvironmentOf(widget: WidgetNode): UiEnvironment | null {
   return widgetKernel(widget).environment;
 }
+
+/**
+ * Calls `callback` once at the next display frame of the desktop `widget` is
+ * on, with the frame's time; returns a function that cancels it.
+ *
+ * The frame clock is the host's (the browser's animation frame, the native
+ * desktop's own presentation loop), so an animation loop runs on every host.
+ * The global `requestAnimationFrame` exists only in a browser. Throws when
+ * `widget` is not mounted.
+ */
+export function nextFrame(widget: WidgetNode, callback: (time: number) => void): () => void {
+  return environmentOf(widget).services.scheduler.frame(callback);
+}

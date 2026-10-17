@@ -289,11 +289,31 @@ export function createNativeServiceStorage(
   };
 }
 
+/** The bytes of a `data:` URL (RFC 2397): base64 or percent-encoded. */
+export function decodeDataUrl(url: string): Uint8Array {
+  const comma = url.indexOf(",");
+  if (comma < 0) throw new Error("Malformed data: URL");
+  const header = url.slice(5, comma);
+  const payload = url.slice(comma + 1);
+  if (/;base64$/i.test(header)) return new Uint8Array(Buffer.from(payload, "base64"));
+  return new TextEncoder().encode(decodeURIComponent(payload));
+}
+
 export function checkoutAssets(repository: string) {
   const root = resolve(repository);
   return {
     async read(path: string, signal?: AbortSignal) {
       if (signal?.aborted) throw signal.reason;
+      // A data: URL carries its own bytes (an inline SVG icon, a generated
+      // thumbnail): decode it, as a browser would, instead of refusing it.
+      if (path.startsWith("data:")) return decodeDataUrl(path);
+      // A remote image (a catalog's thumbnail) is fetched, as the browser's
+      // <img> would load it. Only http(s); any other scheme is refused below.
+      if (/^https?:\/\//i.test(path)) {
+        const response = await fetch(path, { signal });
+        if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
+        return new Uint8Array(await response.arrayBuffer());
+      }
       const clean = path.startsWith("/") ? path.slice(1) : path;
       const file = resolve(root, clean),
         relation = relative(root, file);

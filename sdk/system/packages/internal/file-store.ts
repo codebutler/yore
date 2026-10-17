@@ -17,6 +17,34 @@ export interface FileStore {
   delete: (scope: string, key: string) => Promise<boolean>;
 }
 
+/** Why a host without a package file store refuses "files" packages. */
+export const NO_FILE_STORE =
+  "This desktop has no store for downloaded package files (the browser's Cache API).";
+
+let bound: FileStore | null = null;
+
+/** The host binds its store for "files" packages: the browser its Cache API
+ *  (`shell/bootstrap-packages.ts`). The native desktop binds none — those
+ *  packages feed WebLLM, which needs a browser — and reports them as
+ *  unavailable rather than reaching for a missing global. Returns the unbind. */
+export function bindPackageFileStore(store: FileStore): () => void {
+  bound = store;
+  return () => {
+    if (bound === store) bound = null;
+  };
+}
+
+/** The bound store, or null when this host has none. */
+export function packageFileStore(): FileStore | null {
+  return bound;
+}
+
+/** The bound store; throws, naming the gap, when this host has none. */
+export function requirePackageFileStore(): FileStore {
+  if (!bound) throw new Error(NO_FILE_STORE);
+  return bound;
+}
+
 export function cacheFileStore(): FileStore {
   return {
     async has(scope: string, key: string) {

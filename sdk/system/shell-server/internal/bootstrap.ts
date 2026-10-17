@@ -12,6 +12,7 @@ import * as lobby from "./lobby.ts";
 import * as p2pHost from "./p2p-host.ts";
 
 let booted = false;
+let unsubscribe: Array<() => unknown> = [];
 
 function isActive() {
   return getServingEnabledSync() && (sessionCount() > 0 || isTelnetListening() || isSshListening());
@@ -71,18 +72,19 @@ export async function start() {
     quit: () => setServingEnabled(false),
   });
 
-  networkState.on((next: string, prev: string) => {
-    if (prev === undefined) return;
-    if (next === "online" && prev !== "online") {
-      startLobbyIfOnline().catch((e) => console.warn("[shell-server] start failed:", e));
-    }
-    if (prev === "online" && next !== "online") stopLobby();
-  });
-
-  servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
-    if (prev === undefined) return;
-    applyServing(getServingEnabledSync());
-  });
+  unsubscribe = [
+    networkState.on((next: string, prev: string) => {
+      if (prev === undefined) return;
+      if (next === "online" && prev !== "online") {
+        startLobbyIfOnline().catch((e) => console.warn("[shell-server] start failed:", e));
+      }
+      if (prev === "online" && next !== "online") stopLobby();
+    }),
+    servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
+      if (prev === undefined) return;
+      applyServing(getServingEnabledSync());
+    }),
+  ];
 
   // vnet telnet/ssh do NOT need Trystero. Start them before (and independently
   // of) the P2P lobby — otherwise a hung lobby.start() (mocknet / no relays)
@@ -97,6 +99,22 @@ export async function start() {
   // Lobby is best-effort for peer discovery; never gate local listeners on it.
   if (getState() === "online") {
     startLobbyIfOnline().catch((e) => console.warn("[shell-server] lobby start failed:", e));
+  }
+}
+
+/** Undoes start() when the desktop session ends: listeners closed, lobby
+ *  left, subscriptions dropped, so nothing announces into a finished session
+ *  and the next session starts it again. */
+export function stop() {
+  if (!booted) return;
+  booted = false;
+  for (const off of unsubscribe.splice(0)) off();
+  stopListeners();
+  kickAll();
+  try {
+    lobby.stop();
+  } catch {
+    /* already stopped */
   }
 }
 

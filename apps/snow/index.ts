@@ -6,17 +6,18 @@
 // can grip. No cellular shift / probability / accumulator code — the
 // stick/slide behavior emerges from `friction` + `frictionStatic`.
 //
-// The simulation runs on the page, on its own animation-frame loop: it needs
-// the Matter global index.html loads and the desktop's obstacles with their
-// ids. Each frame it snaps body positions to the 10px grid so the pixel-art
+// The simulation runs on the page, on the desktop's frame clock: it needs
+// Matter and the desktop's obstacles with their ids. Each frame it snaps body positions to the 10px grid so the pixel-art
 // feel is preserved even though physics is continuous, collapses the bodies
 // in one cell into one (so a tall pile reads as a clean column of pixels
 // instead of a fuzzy stack), and posts those cells to its painter worker
 // (snow-worker.ts), which draws them on the desktop layer.
 //
-// Matter.js is loaded via <script> per CLAUDE.md's "third-party JS goes in
-// as a script global" convention; its type surface stays local to Snow below.
+// Matter.js is the vendored ES module (vendor/matter/matter.mjs, bundled from
+// matter-js); its type surface stays local to Snow below. It was a script
+// global from index.html once, which the native desktop does not load.
 
+import MatterModule from "../../vendor/matter/matter.mjs";
 import { desktopVisual, getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { height as screenHeight, width as screenWidth } from "../../sdk/system/screen.ts";
 import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
@@ -66,9 +67,7 @@ const FLAKE_SIZE = 7; // px — slightly smaller than CELL
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-function matter(): MatterApi | undefined {
-  return (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter;
-}
+const Matter: MatterApi = MatterModule;
 
 function makeWindowBody(Matter: MatterApi, cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
@@ -90,7 +89,11 @@ interface WindowBodyEntry {
 }
 
 /** One run of Snow: its world, stepped once per animation frame. */
-function runSnow(Matter: MatterApi, worker: PainterWorker) {
+function runSnow(
+  Matter: MatterApi,
+  worker: PainterWorker,
+  nextFrame: (fn: (time: number) => void) => () => void,
+) {
   const engine = Matter.Engine.create({
     gravity: { x: 0, y: 1, scale: 0.0008 },
     enableSleeping: false,
@@ -102,7 +105,6 @@ function runSnow(Matter: MatterApi, worker: PainterWorker) {
   // element reference (#627: DOM-free).
   const windowBodies = new Map<string, WindowBodyEntry>();
   let paused = false;
-  let frame = 0;
   let lastTime = 0;
 
   function syncWindows(dt: number) {
@@ -220,16 +222,16 @@ function runSnow(Matter: MatterApi, worker: PainterWorker) {
 
   function loop(now: number) {
     step(now);
-    frame = requestAnimationFrame(loop);
+    cancelFrame = nextFrame(loop);
   }
-  frame = requestAnimationFrame(loop);
+  let cancelFrame = nextFrame(loop);
 
   return {
     togglePause() {
       paused = !paused;
     },
     stop() {
-      cancelAnimationFrame(frame);
+      cancelFrame();
       bodies.length = 0;
       windowBodies.clear();
     },
@@ -241,13 +243,8 @@ export function create() {
   return desktopVisual({
     kind: "wallpaper",
     worker: new URL("./snow-worker.ts", import.meta.url),
-    onStart(worker) {
-      const Matter = matter();
-      if (!Matter) {
-        console.warn("Snow: Matter.js global not loaded");
-        return;
-      }
-      run = runSnow(Matter, worker);
+    onStart(worker, frame) {
+      run = runSnow(Matter, worker, frame);
     },
     onStop() {
       run?.stop();

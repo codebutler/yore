@@ -30,6 +30,7 @@ import { onWindowResize } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
@@ -75,7 +76,7 @@ export function create() {
   let canvas: Canvas | null = null;
   let blit: CanvasBlitTarget | null = null;
   let imageData: CanvasPixels | null = null;
-  let rafId: number | null = null;
+  let cancelFrame: (() => void) | null = null;
   let layer: DesktopLayer | null = null;
   let unregisterKey: Dispose | null = null;
   let unregisterPointer: Dispose | null = null;
@@ -105,15 +106,15 @@ export function create() {
     cam = { ...OVERVIEW };
     target = { ...OVERVIEW };
     attach();
-    rafId = requestAnimationFrame(loop);
+    cancelFrame = nextFrame(canvas!, loop);
   }
 
   function stop() {
     if (!active) return;
     active = false;
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (cancelFrame) {
+      cancelFrame();
+      cancelFrame = null;
     }
     detach();
     // Disposes the canvas with the layer.
@@ -349,7 +350,7 @@ export function create() {
       computeField();
     }
     render();
-    rafId = requestAnimationFrame(loop);
+    cancelFrame = nextFrame(canvas!, loop);
   }
 
   function attach() {

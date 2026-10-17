@@ -71,15 +71,32 @@ export function trackInteractions<K>(
   const report = (changed: ReadonlySet<K>) => {
     if (changed.size) host.changed(changed);
   };
+  let hoverTarget: EventTarget | null = null;
+  const hoverAt = (event: Event) => {
+    hoverTarget = event.composedPath()[0] ?? null;
+    report(tracker.hover(widgets(event).path));
+  };
   let focusedWidget: K | null = null;
   let requested: boolean | undefined;
   const listeners: Array<[EventTarget, string, (event: Event) => void]> = [
-    [doc, "pointerover", (event) => report(tracker.hover(widgets(event).path))],
+    [doc, "pointerover", hoverAt],
+    // Chromium sends no boundary events after the element under the pointer
+    // is replaced (a view switch re-rendering the button just clicked), while
+    // `:hover` follows. A move onto a new target re-reads the path.
+    [
+      doc,
+      "pointermove",
+      (event) => {
+        if (event.composedPath()[0] !== hoverTarget) hoverAt(event);
+      },
+    ],
     [
       doc,
       "pointerout",
       (event) => {
-        if ((event as PointerEvent).relatedTarget === null) report(tracker.hover([]));
+        if ((event as PointerEvent).relatedTarget !== null) return;
+        hoverTarget = null;
+        report(tracker.hover([]));
       },
     ],
     [

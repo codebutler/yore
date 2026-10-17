@@ -28,7 +28,7 @@ import {
   resolveWindowFrameLength,
   validateWindowFrameBodySize,
 } from "../window-frame-contract.ts";
-import { windowFramePartPresentation } from "../window-frame-contract.ts";
+import type { FrameChromeEnvironment } from "../frame-chrome-style.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
@@ -40,17 +40,13 @@ import {
   FRAME_SHADOW,
   FRAME_CONTROL_PATHS,
   FRAME_CONTROL_RULE,
-  FRAME_INACTIVE_PAINT,
   FRAME_INACTIVE_OPACITY,
   FRAME_MOBILE_SEPARATOR,
   FRAME_PAPER,
-  FRAME_TITLEBAR,
   FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "../frame-defaults.ts";
 import { cssColor } from "./css-color.ts";
-import { repeatingLinearGradient } from "./paint-css.ts";
-import { importantDeclarations, paintDeclarations } from "./style-declarations.ts";
 import {
   WINDOW_BODY_HOST_CLASS,
   WINDOW_BODY_HOST_SELECTOR,
@@ -175,21 +171,8 @@ export const WINDOW_FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-.yore-window:not(.active) .yore-titlebar {
-  background: rgb(${FRAME_INACTIVE_PAINT.background.rgb.join(" ")} / ${FRAME_INACTIVE_PAINT.background.opacity}) !important;
-}
-.yore-window:not(.active) .yore-title {
-  background: rgb(${FRAME_INACTIVE_PAINT.background.rgb.join(" ")} / ${FRAME_INACTIVE_PAINT.background.opacity}) !important;
-}
-/* The accepted "unsaved" frame state (FRAME_UNSAVED_CLOSE, which Skia paints
- * too). WinButton supplies the neutral fill inline, so the state must win
- * that declaration while leaving clean close buttons untouched. */
-.yore-window[data-dirty] .yore-close:active {
-  background: ${cssColor(FRAME_UNSAVED_CLOSE.pressedBackground)} !important;
-}
-.yore-window[data-dirty] .yore-close {
-  background: ${cssColor(FRAME_UNSAVED_CLOSE.background)} !important;
-}
+/* The unsaved close mark (FRAME_UNSAVED_CLOSE); its fill is resolved inline
+ * with the frame state (frame-chrome-style.ts). */
 .yore-window[data-dirty] .yore-close::after {
   background-color: ${cssColor(FRAME_UNSAVED_CLOSE.mark)};
 }
@@ -257,28 +240,11 @@ export const WINDOW_FRAME_CSS = `
   content: none;
 }
 
-/* Accepted frame state derives the generic hidden/muted part presentation
- * shared with retained layout and semantic eligibility. These private markers
- * realize that projection above authored inline display/pointer paint. Paper
- * color/stripe rules below remain DOM presentation debt for the next paired
- * paint slice. Its shadow scrollbar half remains in app-styles.ts. */
-[data-yore-frame-projected-hidden] {
-  display: none !important;
-}
-[data-yore-frame-projected-muted] {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-/* A paper window's frame (FRAME_PAPER, which Skia paints too): its close
- * mark in the paper's accent, and the active titlebar's stronger stripes and
- * rule. The titlebar's own stripes and rule are inline, so the active state
- * must be important to win them. The pill and close fills are light/dark
- * pairs set inline by the shared chrome. */
+/* A paper window's close mark is in the paper's accent (FRAME_PAPER). Its
+ * active titlebar, and every part hidden or muted by the frame state, are
+ * resolved inline with the shared chrome style (frame-chrome-style.ts). */
 .yore-window[skin="paper"] .yore-close::after {
   background-color: ${cssColor(FRAME_PAPER.closeMark)};
-}
-.yore-window[skin="paper"].active .yore-titlebar {
-  ${importantDeclarations(paintDeclarations(FRAME_PAPER.activeTitlebar))}
 }
 /* Client-side-decorated guest surface (a wayland CSD app — e.g. a GTK
  * headerbar window). The guest draws its OWN frame, rounded corners, and
@@ -297,20 +263,9 @@ export const WINDOW_FRAME_CSS = `
   border-width: 0 !important;
   box-shadow: none !important;
 }
-/* A CSD host contributes NO titlebar either. Most CSD windows mount
- * noTitlebar (wayland, executor, wine's secondaries) so this is a no-op for
- * them; wine's PRIMARY window is the case that needs it — it mounts WITH pc
- * chrome so a mid-boot reveal (taskbar button, Show Desktop, relaunch) shows
- * a titled window with a boot panel instead of a blank frameless box, and
- * hands the frame over to the guest by tagging .wl-csd at adoption. */
-.yore-window.wl-csd .yore-titlebar {
-  display: none !important;
-}
-/* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
- * resize grip — it is created at mount when noResize is false. */
-.yore-window.wl-csd .yore-resize {
-  display: none !important;
-}
+/* A CSD host contributes no titlebar or resize grip either (Wine's primary
+ * window mounts with them and hands the frame over at adoption): the shared
+ * chrome style hides them inline once .wl-csd is set. */
 /* Bottom accent is a body ::after so it paints above full-bleed content
  * (Stickies' ruled textarea) and overflow still clips it on collapse.
  * CSD and mobile zero its width (frameHidesBodyEdge). */
@@ -355,16 +310,11 @@ html.yore-window-dragging * {
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host; a sheet/Run loses focus only by
  * being dismissed), so they never reliably get the .active class. Without
- * this they render dimmed and destriped. Force the active presentation. Higher specificity than the inactive rules
- * (no !important) so the fade-in start state is preserved. */
+ * this they would render dimmed. Their chrome keeps the active look through
+ * the shared chrome style; this keeps the frame opaque. Higher specificity
+ * than the inactive rule (no !important) so the fade-in start state holds. */
 .yore-window.yore-dialog.fade-in.visible:not(.active),
 .yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
-.yore-window.yore-dialog:not(.active) .yore-titlebar,
-.yore-window.yore-floating-dialog:not(.active) .yore-titlebar {
-  background: ${repeatingLinearGradient(FRAME_TITLEBAR.stripes)} !important;
-}
-.yore-window.yore-dialog:not(.active) .yore-title,
-.yore-window.yore-floating-dialog:not(.active) .yore-title { background: ${cssColor({ token: "button" })} !important; }
 
 /* Shared touch chrome uses a larger close target with an always-visible mark. */
 html.mobile .yore-dialog .yore-close::after {
@@ -636,6 +586,22 @@ export class DomWindowFrameAttachment {
   private frameProjectionAcceptedState: WindowFrameProjectionInput["state"] | null = null;
   private appearancePending = true;
   private disposed = false;
+  /** Called after the frame state its chrome's look follows changes (an
+   *  accepted projection, a rolled-back one, client decoration). */
+  onChromeChange: (() => void) | null = null;
+  /** The frame state the chrome was last styled for. */
+  private chromeState: WindowFrameProjectionInput["state"] | null = null;
+
+  /** What the frame's chrome parts look like under (frame-chrome-style.ts). */
+  chromeEnvironment(): FrameChromeEnvironment {
+    const state = this.chromeState;
+    return {
+      options: this.options,
+      active: state?.active,
+      unsaved: state?.unsaved ?? false,
+      clientDecorated: this.element.classList.contains("wl-csd"),
+    };
+  }
 
   constructor(
     readonly element: HTMLElement,
@@ -1257,6 +1223,7 @@ export class DomWindowFrameAttachment {
         setAppearance(this.element, command.appearance);
         if (this.bodyHost)
           paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
+        if (command.appearance.clientDecorated !== undefined) this.onChromeChange?.();
         return { type: "none" };
       case "set-owner":
         // Window.owner already published ownership to shared desktop policy.
@@ -1380,9 +1347,6 @@ export class DomWindowFrameAttachment {
           ? { width: capturedFrame.width, height: capturedFrame.height }
           : null,
       bodyStyle: body.getAttribute("style"),
-      titlebarProjectedHidden:
-        capturedTitlebar?.getAttribute("data-yore-frame-projected-hidden") ?? null,
-      resizeProjectedMuted: capturedResize?.getAttribute("data-yore-frame-projected-muted") ?? null,
       collapsedFromHeight: this.element.getAttribute("data-collapsed-from-height"),
       collapsedExpandedHeight: this.collapsedExpandedHeight,
     };
@@ -1425,24 +1389,10 @@ export class DomWindowFrameAttachment {
         this.element.toggleAttribute("no-task-button", state.taskButtonHidden || state.pinned);
         if (state.unsaved) this.element.setAttribute("data-dirty", "1");
         else this.element.removeAttribute("data-dirty");
-        const titlebarPresentation = windowFramePartPresentation(
-          this.options,
-          state,
-          "window-titlebar",
-        );
-        const resizePresentation = windowFramePartPresentation(
-          this.options,
-          state,
-          "window-resize",
-        );
-        capturedTitlebar?.toggleAttribute(
-          "data-yore-frame-projected-hidden",
-          titlebarPresentation.hidden === true,
-        );
-        capturedResize?.toggleAttribute(
-          "data-yore-frame-projected-muted",
-          resizePresentation.opacity === 0 || resizePresentation.pointerEvents === "none",
-        );
+        // The chrome's look follows the state just written (the titlebar of
+        // an inactive paper window hides, an unsaved close turns red).
+        this.chromeState = state;
+        this.onChromeChange?.();
         // Hiding a focused native title descendant may synchronously dispatch
         // focus observations. Continue only while this exact projection owns
         // the bound chrome and accepted renderer revision.
@@ -1475,24 +1425,6 @@ export class DomWindowFrameAttachment {
         restoreAttribute("no-task-button", snapshot.noTaskButton);
         restoreAttribute("sticky", snapshot.sticky);
         restoreAttribute("data-dirty", snapshot.unsaved);
-        if (capturedTitlebar) {
-          if (snapshot.titlebarProjectedHidden === null)
-            capturedTitlebar.removeAttribute("data-yore-frame-projected-hidden");
-          else
-            capturedTitlebar.setAttribute(
-              "data-yore-frame-projected-hidden",
-              snapshot.titlebarProjectedHidden,
-            );
-        }
-        if (capturedResize) {
-          if (snapshot.resizeProjectedMuted === null)
-            capturedResize.removeAttribute("data-yore-frame-projected-muted");
-          else
-            capturedResize.setAttribute(
-              "data-yore-frame-projected-muted",
-              snapshot.resizeProjectedMuted,
-            );
-        }
         this.appearancePending = snapshot.appearancePending;
         if (snapshot.rootStyle === null) this.element.removeAttribute("style");
         else this.element.setAttribute("style", snapshot.rootStyle);
@@ -1524,6 +1456,8 @@ export class DomWindowFrameAttachment {
         }
         this.frameProjectionAcceptedRevision = previousRevision;
         this.frameProjectionAcceptedState = previousState;
+        this.chromeState = previousState;
+        this.onChromeChange?.();
         rolledBack = true;
       },
       publish: () => {

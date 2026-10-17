@@ -31,6 +31,7 @@ import {
   widgetPaintContext,
 } from "../widget-defaults.ts";
 import { InteractionTracker, isPressTarget } from "../interaction-tracker.ts";
+import { frameChromeStyle, isFrameChromeKind } from "../frame-chrome-style.ts";
 import { type InteractionEvents, trackInteractions } from "./interaction-events.ts";
 
 import type {
@@ -1326,12 +1327,22 @@ function restyle(attachment: Attachment): void {
       parentHovered: parent ? interactions.observe(parent).hovered : false,
     },
   );
-  const resolved = resolveWidgetStyle(
+  let resolved = resolveWidgetStyle(
     attachment.layoutState,
     attachment.paintState,
     context,
     attachment.windowFrame ? WINDOW_FRAME_BASE : undefined,
   );
+  if (isFrameChromeKind(attachment.kind)) {
+    const frame = enclosingFrame(attachment);
+    if (frame)
+      resolved = frameChromeStyle(
+        attachment.kind,
+        resolved,
+        frame.chromeEnvironment(),
+        context.pressed ?? false,
+      );
+  }
   const { states: _states, ...paint } = resolved.paint;
   const nextPaint = defined({
     ...paint,
@@ -1361,6 +1372,28 @@ function restyle(attachment: Attachment): void {
       element.style.removeProperty("text-decoration");
     attachment.resolvedPaint = nextPaint;
   }
+}
+
+/** The window frame a widget is part of, if any. */
+function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null {
+  for (let current: Attachment | undefined = attachment; current; ) {
+    if (current.windowFrame) return current.windowFrame;
+    current = current.parent === null ? undefined : current.home.attachments.get(current.parent);
+  }
+  return null;
+}
+
+/** Restyle a window's chrome parts after its frame state changed. Nested
+ *  windows have their own frame and are left alone. */
+function restyleChrome(window: Attachment): void {
+  const visit = (attachment: Attachment) => {
+    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    for (const id of attachment.children) {
+      const child = attachment.home.attachments.get(id);
+      if (child && !child.windowFrame) visit(child);
+    }
+  };
+  visit(window);
 }
 
 /** Restyle the children whose look depends on their place among their
@@ -2058,6 +2091,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
   attachmentOfElement.set(attachment.element, attachment);
+  if (attachment.windowFrame)
+    attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }

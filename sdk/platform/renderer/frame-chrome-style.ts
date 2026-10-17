@@ -1,0 +1,73 @@
+// How a window's frame state changes the look of its chrome parts: an
+// inactive titlebar loses its stripes, a paper window's titlebar stripes
+// harder while active, an unsaved window's close button turns red, and a
+// client-decorated (CSD) guest window hides the host's titlebar and grip.
+// Both renderers resolve each part's style and then apply this, so the
+// frame states look the same in DOM and Skia.
+
+import { FRAME_INACTIVE_PAINT, FRAME_PAPER, FRAME_UNSAVED_CLOSE } from "./frame-defaults.ts";
+import type { LayoutState, PaintState, WidgetKind } from "./types.ts";
+import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
+
+export interface FrameChromeEnvironment {
+  readonly options: Pick<WindowFrameOptions, "paper" | "dialog">;
+  /** The accepted active state; undefined before the frame has one. */
+  readonly active: boolean | undefined;
+  readonly unsaved: boolean;
+  readonly clientDecorated: boolean;
+}
+
+/** Whether a widget kind is frame chrome whose look follows the frame state. */
+export function isFrameChromeKind(kind: WidgetKind): boolean {
+  return (
+    kind === "window-titlebar" ||
+    kind === "window-title" ||
+    kind === "window-resize" ||
+    kind === "window-collapse" ||
+    kind === "window-close"
+  );
+}
+
+/** A frame part's resolved style under the frame's state. `pressed`: the
+ *  part is being pressed (the unsaved close button darkens). */
+export function frameChromeStyle(
+  kind: WidgetKind,
+  resolved: { readonly layout: LayoutState; readonly paint: PaintState },
+  frame: FrameChromeEnvironment,
+  pressed: boolean,
+): { layout: LayoutState; paint: PaintState } {
+  let layout = resolved.layout;
+  let paint = resolved.paint;
+  if (kind === "window-titlebar" || kind === "window-resize" || kind === "window-collapse") {
+    const projected = windowFramePartPresentation(
+      frame.options,
+      { active: frame.active ?? false },
+      kind,
+    );
+    if (projected.hidden) layout = { ...layout, hidden: true };
+    if (frame.clientDecorated && (kind === "window-titlebar" || kind === "window-resize"))
+      layout = { ...layout, hidden: true };
+    if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
+      paint = {
+        ...paint,
+        ...(projected.opacity === undefined ? {} : { opacity: projected.opacity }),
+        ...(projected.pointerEvents === undefined
+          ? {}
+          : { pointerEvents: projected.pointerEvents }),
+      };
+  }
+  if (kind === "window-close" && frame.unsaved)
+    paint = {
+      ...paint,
+      background: pressed ? FRAME_UNSAVED_CLOSE.pressedBackground : FRAME_UNSAVED_CLOSE.background,
+    };
+  if (
+    frame.active === false &&
+    !frame.options.dialog &&
+    (kind === "window-titlebar" || kind === "window-title")
+  )
+    paint = { ...paint, ...FRAME_INACTIVE_PAINT };
+  if (frame.active === true && frame.options.paper === true && kind === "window-titlebar")
+    paint = { ...paint, ...FRAME_PAPER.activeTitlebar };
+  return { layout, paint };
+}

@@ -5,9 +5,6 @@ import { paintTransform, type PaintTransform } from "./paint-transform.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_INACTIVE_OPACITY,
-  FRAME_INACTIVE_PAINT,
-  FRAME_PAPER,
-  FRAME_UNSAVED_CLOSE,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "./frame-defaults.ts";
 import { RetainedScene, type SceneNode } from "./retained-scene.ts";
@@ -39,7 +36,8 @@ import type {
   TypographyState,
   WidgetId,
 } from "./types.ts";
-import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
+import { type WindowFrameOptions } from "./window-frame-contract.ts";
+import { frameChromeStyle, isFrameChromeKind } from "./frame-chrome-style.ts";
 
 export interface SceneLayoutEnvironment {
   readonly metrics: LayoutMetrics;
@@ -440,31 +438,20 @@ export class SceneLayout {
         }
         if (node.parent !== null && inlineContexts.has(node.parent))
           resolved.layout = { ...resolved.layout, position: "absolute" };
-        if (
-          environment.frameOptions &&
-          (node.kind === "window-titlebar" ||
-            node.kind === "window-resize" ||
-            node.kind === "window-collapse")
-        ) {
-          const projected = windowFramePartPresentation(
-            environment.frameOptions,
-            { active: environment.frameActive ?? false },
+        if (isFrameChromeKind(node.kind)) {
+          const chrome = frameChromeStyle(
             node.kind,
+            resolved,
+            {
+              options: environment.frameOptions ?? {},
+              active: environment.frameActive,
+              unsaved: environment.frameUnsaved ?? false,
+              clientDecorated: environment.frameClientDecorated ?? false,
+            },
+            interaction?.pressed ?? false,
           );
-          if (projected.hidden) resolved.layout = { ...resolved.layout, hidden: true };
-          if (
-            environment.frameClientDecorated &&
-            (node.kind === "window-titlebar" || node.kind === "window-resize")
-          )
-            resolved.layout = { ...resolved.layout, hidden: true };
-          if (projected.opacity !== undefined || projected.pointerEvents !== undefined)
-            resolved.paint = {
-              ...resolved.paint,
-              ...(projected.opacity === undefined ? {} : { opacity: projected.opacity }),
-              ...(projected.pointerEvents === undefined
-                ? {}
-                : { pointerEvents: projected.pointerEvents }),
-            };
+          resolved.layout = chrome.layout;
+          resolved.paint = chrome.paint;
         }
         if (id === scene.rootId && environment.frameGeometry) {
           resolved.layout = {
@@ -499,25 +486,6 @@ export class SceneLayout {
             overflowX: overflowX === "visible" ? "auto" : overflowX,
             overflowY: overflowY === "visible" ? "auto" : overflowY,
           };
-        if (node.kind === "window-close" && environment.frameUnsaved)
-          resolved.paint = {
-            ...resolved.paint,
-            background: interaction?.pressed
-              ? FRAME_UNSAVED_CLOSE.pressedBackground
-              : FRAME_UNSAVED_CLOSE.background,
-          };
-        if (
-          environment.frameActive === false &&
-          !environment.frameOptions?.dialog &&
-          (node.kind === "window-titlebar" || node.kind === "window-title")
-        )
-          resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
-        if (
-          environment.frameActive === true &&
-          environment.frameOptions?.paper === true &&
-          node.kind === "window-titlebar"
-        )
-          resolved.paint = { ...resolved.paint, ...FRAME_PAPER.activeTitlebar };
         const inherited = parentStyle?.paint.typography ?? environment.typography;
         const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
         const size = typography.size;

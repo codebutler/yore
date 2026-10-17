@@ -500,15 +500,6 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
   return out;
 }
 
-/** Declarations as one important rule body (the unset ones left out): for a
- *  state that must win over inline (authored) values. */
-export function importantDeclarations(declarations: readonly Declaration[]): string {
-  return declarations
-    .filter((declaration): declaration is readonly [string, string] => declaration[1] !== undefined)
-    .map(([property, value]) => `${property}: ${value} !important;`)
-    .join(" ");
-}
-
 /** Whether a typography value draws the faux-bold doubled glyph. */
 export function boldTypography(typography: PaintState["typography"]): boolean {
   return isBoldWeight(typography?.weight);

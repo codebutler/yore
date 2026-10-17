@@ -128,7 +128,7 @@ test("native checkout asset reads honor containment and cancellation", async () 
     const assets = checkoutAssets(directory);
     expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
     await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
-    await expect(assets.read("https://example.com/file")).rejects.toThrow("outside checkout");
+    await expect(assets.read("ftp://example.com/file")).rejects.toThrow("outside checkout");
     // A data: URL carries its bytes, percent-encoded or base64.
     expect(
       new TextDecoder().decode(await assets.read("data:image/svg+xml;utf8,%3Csvg%2F%3E")),
@@ -136,6 +136,22 @@ test("native checkout asset reads honor containment and cancellation", async () 
     expect([...(await assets.read("data:application/octet-stream;base64,AP8R"))]).toEqual([
       0, 255, 17,
     ]);
+    // A remote image is fetched, as a browser's <img> loads it.
+    const server = Bun.serve({
+      port: 0,
+      fetch: (request) =>
+        new URL(request.url).pathname === "/thumb.png"
+          ? new Response(new Uint8Array([7, 8, 9]))
+          : new Response("missing", { status: 404 }),
+    });
+    try {
+      expect([...(await assets.read(`http://127.0.0.1:${server.port}/thumb.png`))]).toEqual([
+        7, 8, 9,
+      ]);
+      await expect(assets.read(`http://127.0.0.1:${server.port}/gone.png`)).rejects.toThrow("404");
+    } finally {
+      server.stop(true);
+    }
     const cancellation = new AbortController();
     cancellation.abort(new Error("test cancelled"));
     await expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");

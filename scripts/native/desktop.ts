@@ -306,6 +306,13 @@ export function checkoutAssets(repository: string) {
       // A data: URL carries its own bytes (an inline SVG icon, a generated
       // thumbnail): decode it, as a browser would, instead of refusing it.
       if (path.startsWith("data:")) return decodeDataUrl(path);
+      // A remote image (a catalog's thumbnail) is fetched, as the browser's
+      // <img> would load it. Only http(s); any other scheme is refused below.
+      if (/^https?:\/\//i.test(path)) {
+        const response = await fetch(path, { signal });
+        if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
+        return new Uint8Array(await response.arrayBuffer());
+      }
       const clean = path.startsWith("/") ? path.slice(1) : path;
       const file = resolve(root, clean),
         relation = relative(root, file);

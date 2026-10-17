@@ -1,0 +1,19 @@
+apps/executor/rootless-window.ts
+  s_555f6714a3b8d7::t_09254557ab757b 156-157,159-162,521-536
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad170cdc3c9f75a9d33fb229a32b6923a894dae8",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-10-17-a-desktop-with-no-window.md
+  s_555f6714a3b8d7::t_551d9333188eb1 39-44,46-50,52-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e840f6383ecb56ae9dec84c87164fb1496535d23",
+  "prompts": {},
+  "sessions": {
+    "s_555f6714a3b8d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea7707d9-4386-409b-9165-1f1cd9d21b0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

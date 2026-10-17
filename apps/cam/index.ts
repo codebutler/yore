@@ -2,13 +2,12 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
-// window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
-// window, the driver (cam-window.ts) drives the webcam pipeline (canvas /
-// video / getUserMedia / render loop / segmenter) entirely through
-// sdk/platform capability hosts — no DOM type crosses either file. The
-// camera stream is acquired on show() (a user gesture, so the browser prompt
-// fires) and released whenever the window hides/quits — keeps the hardware
-// indicator honest.
+// window. The view (view.ts) builds the toolkit window; the driver
+// (cam-window.ts) reads frames from the camera service and paints them with
+// the Painter, so Cam runs the same on every renderer (#1803). The camera is
+// opened on show() (a user gesture, so the browser prompt fires) and
+// released whenever the window hides/quits — keeps the hardware indicator
+// honest.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -57,7 +56,7 @@ export function create(context: AppFactoryContext) {
         onSnapshot: () => driver.snapshot(),
         onDetail: (v) => driver.setDetail(v),
       });
-      driver = createCamDriver(view.output, view.sampler, view.camera, {
+      driver = createCamDriver(view.output, {
         onStatus: (m) => view.setStatus(m),
         onFilterLabel: (l) => view.setFilterLabel(l),
         onOverlay: (m) => view.setOverlay(m),

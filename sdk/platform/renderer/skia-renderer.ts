@@ -2845,8 +2845,10 @@ export class SkiaWidgetRenderer
           case "encode-png":
           case "decode-image":
             return tree.canvasSurface(command.id).command(command.action);
-          default:
-            throw new Error(`Skia Canvas does not support ${command.action.type}`);
+          default: {
+            const action: never = command.action;
+            throw new Error(`Skia Canvas does not support ${JSON.stringify(action)}`);
+          }
         }
       }
       case "vector-canvas": {

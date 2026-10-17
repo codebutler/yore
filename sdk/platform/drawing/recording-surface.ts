@@ -17,6 +17,7 @@ import type {
   FontSpec,
   PaintSpec,
   PathSpec,
+  PixelsSpec,
 } from "./surfaces.ts";
 
 /** The size text is measured at when a Painter gives no font. */
@@ -98,6 +99,16 @@ export type PainterCommand =
       readonly paint: PaintSpec | null;
     }
   | {
+      /** Straight RGBA pixels, copied when drawn. */
+      readonly op: "drawPixels";
+      readonly pixels: PixelsSpec;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number | null;
+      readonly height: number | null;
+      readonly paint: PaintSpec | null;
+    }
+  | {
       /** Text with its baseline starting at x, y. */
       readonly op: "drawText";
       readonly text: string;
@@ -167,6 +178,16 @@ export class RecordingSurface implements DrawingSurface {
           op: "drawImage",
           bytes: image.byteLength,
           ...(options.images === "bytes" ? { encoded: new Uint8Array(image) } : {}),
+          x,
+          y,
+          width,
+          height,
+          paint,
+        }),
+      drawPixels: (pixels, x, y, width, height, paint) =>
+        push({
+          op: "drawPixels",
+          pixels: { width: pixels.width, height: pixels.height, data: pixels.data.slice() },
           x,
           y,
           width,
@@ -263,6 +284,9 @@ export function replayCommands(backend: DrawingBackend, commands: readonly Paint
         break;
       case "drawImage":
         if (c.encoded) backend.drawImage(c.encoded, c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "drawPixels":
+        backend.drawPixels(c.pixels, c.x, c.y, c.width, c.height, c.paint);
         break;
       case "drawText":
         backend.drawText(c.text, c.x, c.y, c.paint, c.font);

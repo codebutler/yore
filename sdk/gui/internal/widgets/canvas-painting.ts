@@ -29,7 +29,7 @@ import type {
   DrawingSurfaceSize,
   DrawingThread,
 } from "../../../platform/drawing/thread.ts";
-import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
+import type { PictureCommand, PixelsSpec } from "../../../platform/drawing/surfaces.ts";
 import { canvasModes, type Canvas } from "./canvas.ts";
 import { mountedEnvironmentOf } from "../../environment.ts";
 
@@ -160,6 +160,16 @@ export class CanvasPainting {
   picture(commands: readonly PictureCommand[]): void {
     this.#picture = commands;
     if (!this.#claim()) this.#sendPicture();
+  }
+
+  /** What the canvas shows now, as straight RGBA at its pixel size: read by
+   *  the thread that draws it, after the frames already asked for. */
+  read(): Promise<PixelsSpec> {
+    if (this.#surface === null)
+      return Promise.reject(new Error("Canvas: nothing is drawn on it yet"));
+    if (!this.#thread?.read)
+      return Promise.reject(new Error("Canvas: its drawing thread cannot read pixels back"));
+    return this.#thread.read(this.#surface);
   }
 
   /** The retained picture shown (or about to be), if any (test harnesses). */

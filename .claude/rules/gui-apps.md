@@ -113,16 +113,22 @@ HTMLElement — using it fails the gate). What you use instead:
   `sdk/gui/drawing.ts` Painter (theme `Color`s resolve there); send it state
   with `post` and ask for a frame with `refresh()`. Clock's face is the
   reference (`apps/clock/face-worker.ts`). The worker is app code: DOM-free.
-  A Canvas's other surface modes — pixel blits, Brush's pixel editor, Cam's
-  camera surface, an engine worker's transfer, a window mirror — are
-  TypeScript-only functions in `sdk/gui/canvas-surface.ts` (in Wren every
-  Canvas is a Painter canvas). There is no retained scene of primitives any
+  A Canvas's other surface modes — a retained picture (`canvasPicture`,
+  recorded with a Painter on the page by `recordPicture` and read back by
+  `readCanvasPicture`), pixel blits, Brush's pixel editor, an engine worker's
+  transfer, a window mirror — are TypeScript-only functions in
+  `sdk/gui/canvas-surface.ts` (in Wren every Canvas is a Painter canvas).
+  Raw RGBA (a camera frame, computed pixels) is drawn with
+  `Painter.drawPixels` / `drawPixelsRect`. A camera is a system service, not
+  a widget: `openCamera()` (`sdk/system/camera.ts`) gives frames and a
+  person/background mask as pixels; Cam filters them and paints a picture
+  (#1803), so it runs on every renderer. There is no retained scene of primitives any
   more (G5 deleted `canvasScene`): every picture is drawn with `onPaint`.
   A canvas's size is its `onResize` sample (or `measureLayout()`), and the
   display's density is its environment's `geometry.read().scale`
   (`environmentOf(canvas)`, `sdk/gui/environment.ts`).
 - **Native/vendor behavior** → a first-class capability widget with a narrow
-  domain contract. Rich text, code editing, media, web views, cameras,
+  domain contract. Rich text, code editing, media, web views,
   spreadsheets, slides, engines/emulators, PDF, and similar integrations are
   realized only below `sdk/platform/`. No `hostEl`, `attachPlatform`, generic
   host, structural browser stand-in, cast through `unknown`, or app-local DOM
@@ -903,10 +909,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
-  `MediaControls` (shared play/pause, SeekBar, clock, mute, volume, and video fullscreen chrome; Escape exits its shared Overlay), `CameraSource` (renderer-owned camera acquisition; shows the
-  live picture, and `frame()` is a drawable frame capability with live
-  dimensions, never a video node or MediaStream — Cam hides the source and
-  draws filtered frames), `TerminalSurface`
+  `MediaControls` (shared play/pause, SeekBar, clock, mute, volume, and video fullscreen chrome; Escape exits its shared Overlay), `TerminalSurface`
   (renderer-owned byte-duplex terminal with semantic write/input/resize/focus
   operations; xterm.js and its native host remain private), `PdfPages`
   (a PDF's pages as values: `open(bytes)`,

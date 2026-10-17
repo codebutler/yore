@@ -484,7 +484,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
-  if (type === "camera-start-result") return "cameraStartResult";
   if (type === "pdf-page-highlight") return "pdfPageHighlight";
   if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
@@ -1130,13 +1129,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-play-result", handler, phase);
-  }
-
-  protected onCameraStartResultEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "camera-start-result" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("camera-start-result", handler, phase);
   }
 
   protected onPdfPageHighlightEvent(

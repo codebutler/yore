@@ -803,6 +803,16 @@ export class Path {
 
 let bitmapBytes: (b: Bitmap) => Uint8Array;
 
+/** Straight RGBA pixels for `drawPixels`: `width` × `height`, four bytes (red, green, blue, alpha) a pixel, row by row. */
+export interface Pixels {
+  /** Pixels across. */
+  readonly width: number;
+  /** Pixels down. */
+  readonly height: number;
+  /** The bytes: width × height × 4. */
+  readonly data: Uint8Array;
+}
+
 /**
  * A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
  *
@@ -1069,6 +1079,32 @@ export class Painter {
   drawImageRect(bitmap: Bitmap, bounds: Bounds, paint?: Paint): void {
     this.draw().drawImage(
       bitmapBytes(bitmap),
+      bounds.x,
+      bounds.y,
+      bounds.width,
+      bounds.height,
+      paint ? specOf(paint) : null,
+    );
+  }
+
+  /**
+   * Draws straight RGBA pixels (a camera frame, a framebuffer, pixels a program computed) with their top-left at x, y, one pixel per unit; they are copied, so the buffer may be refilled at once.
+   *
+   * @example
+   * ```ts
+   * import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
+   * const red = { width: 2, height: 1, data: new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255]) };
+   * workerCanvas().onPaint(({ painter }) => painter.drawPixels(red, 0, 0));
+   * ```
+   */
+  drawPixels(pixels: Pixels, x: number, y: number, paint?: Paint): void {
+    this.draw().drawPixels(pixels, x, y, null, null, paint ? specOf(paint) : null);
+  }
+
+  /** Draws straight RGBA pixels stretched to fill bounds; with antialias off they stay square. */
+  drawPixelsRect(pixels: Pixels, bounds: Bounds, paint?: Paint): void {
+    this.draw().drawPixels(
+      pixels,
       bounds.x,
       bounds.y,
       bounds.width,

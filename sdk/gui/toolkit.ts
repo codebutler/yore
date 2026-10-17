@@ -212,7 +212,6 @@ export {
   type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
-  CanvasCameraSurface,
   CanvasPixels,
   CanvasWorkerTransfer,
   ExternalDropFile,
@@ -221,7 +220,7 @@ export type {
   FileDragSnapshot,
   FileDragSource,
   FileDropTarget,
-  // Renderer colour values (a camera text grid's, a rich-text colour's).
+  // Renderer colour values (a rich-text colour's).
   // Everything else in the toolkit takes std/color's Color, lowered with
   // colorPaint.
   ThemeColor,

@@ -1,14 +1,12 @@
 // Cam body view — the toolkit window for the webcam window: a Toolbar (filter
-// picker + SNAP + a DETAIL slider) over a retained camera stage and statusbar.
-// The stage composes output/sampler Canvas widgets, a renderer-owned
-// CameraSource, and the "NO SIGNAL" overlay. The driver receives only those
-// semantic capabilities. Zero app CSS and zero native-node handoffs.
+// picker + SNAP + a DETAIL slider) over the camera stage and a statusbar.
+// The stage is one picture Canvas, its backing fixed at Cam's output size,
+// under the "NO SIGNAL" overlay. Zero app CSS and zero native-node handoffs.
 
 import {
   Box,
   Icon,
   Canvas,
-  CameraSource,
   Toolbar,
   Spacer,
   Slider,
@@ -23,6 +21,7 @@ import {
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "./filters.ts";
 
 export interface CamViewOpts {
   /** The filter button was clicked — open the filter menu anchored at these
@@ -35,8 +34,6 @@ export interface CamViewOpts {
 export interface CamViewHandle {
   root: Window;
   output: Canvas;
-  sampler: Canvas;
-  camera: CameraSource;
   setStatus(msg: string): void;
   setFilterLabel(label: string): void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors
@@ -123,20 +120,17 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .bindVisible(overlayShown)
     .child(new Text().bindText(overlayMsg));
 
-  // The live-video host: relative + black, filled by the driver. grow so the
-  // window resize flows into it (toolbar/status are flexNone).
+  // The filtered picture: a fixed backing every filter is fitted into, scaled
+  // to the stage (contain). grow so the window resize flows into it.
   const output = new Canvas()
     .absolute()
     .inset()
     .wFull()
     .hFull()
+    .backing(OUTPUT_WIDTH, OUTPUT_HEIGHT)
     .objectFit("contain")
     .background(hex("#000"))
     .imageRendering("auto");
-  const sampler = new Canvas().absolute().top(0).left(0).w(1).h(1).opacity(0).noPointer();
-  // Cam shows its filtered output, not the camera's own picture: the source
-  // stays in the tree (it must be mounted to run) but out of sight.
-  const camera = new CameraSource().absolute().inset().opacity(0).noPointer();
   const host = new Box()
     .grow()
     .relative()
@@ -144,8 +138,6 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .background(hex("#000"))
     .minH(0)
     .child(output)
-    .child(sampler)
-    .child(camera)
     .child(overlay);
 
   const status = new Text().text("—");
@@ -164,8 +156,6 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   return {
     root,
     output,
-    sampler,
-    camera,
     setStatus: (msg) => status.text(msg),
     setFilterLabel: (label) => filterLabel.text(label),
     setOverlay: (msg) => {

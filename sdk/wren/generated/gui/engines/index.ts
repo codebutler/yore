@@ -4,7 +4,6 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { EngineSurface } from "./EngineSurface.ts";
 import { TerminalSurface } from "./TerminalSurface.ts";
-import { CameraSource } from "./CameraSource.ts";
 import { EngineSurfaceBusySample } from "./EngineSurfaceBusySample.ts";
 import { EngineSurfaceLocationSample } from "./EngineSurfaceLocationSample.ts";
 import { TerminalSurfaceSize } from "./TerminalSurfaceSize.ts";
@@ -28,7 +27,6 @@ import { TerminalSurfaceMarksChangeEvent } from "./TerminalSurfaceMarksChangeEve
 export {
   EngineSurface,
   TerminalSurface,
-  CameraSource,
   EngineSurfaceBusySample,
   EngineSurfaceLocationSample,
   TerminalSurfaceSize,
@@ -51,14 +49,13 @@ export {
   TerminalSurfaceMarksChangeEvent,
 };
 
-/** `import "gui/engines" for EngineSurface, TerminalSurface, CameraSource, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalSurfaceReady, TerminalNotification, TerminalKeySample, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent` */
+/** `import "gui/engines" for EngineSurface, TerminalSurface, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalSurfaceReady, TerminalNotification, TerminalKeySample, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent` */
 export const MODULE = {
   path: "gui/engines",
   file: "sdk/gui/engines.ts",
   descriptors: [
     EngineSurface,
     TerminalSurface,
-    CameraSource,
     EngineSurfaceBusySample,
     EngineSurfaceLocationSample,
     TerminalSurfaceSize,

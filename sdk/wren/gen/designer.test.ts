@@ -34,7 +34,6 @@ describe("designer metadata", () => {
       "Badge",
       "Box",
       "Button",
-      "CameraSource",
       "Canvas",
       "Checkbox",
       "CodeEditor",

@@ -203,6 +203,14 @@ always-mirrored sample, JPEG at quality 0.9 (`dom/canvas-surface.ts:418-425,
 the `default` throw in `skia-renderer.ts` (by absence).
 **Fix:** mirror and mask become parameters; encoding moves out; longer term
 the camera is a `DrawableFrame` drawn through Painter.
+**Resolved (#1803):** there is no camera widget or camera canvas profile any
+more. The host camera service (`sdk/platform/camera.ts`, bound by the browser
+and native hosts) gives frames and masks as copied RGBA, read
+asynchronously; Cam samples and filters them in plain code and paints a
+picture with `Painter.drawPixels`, rects, text and blend modes; a snapshot
+reads the picture back (`readCanvasPicture`). The six `camera-*` operations,
+`DrawableFrame` and its DOM WeakMaps, and Skia's `camera-surface` refusal are
+deleted.
 
 ### A14. FancyText converter
 FancyText → SVG markup lives in the DOM renderer (`dom/fancy-text.ts:1-5`)
@@ -604,7 +612,7 @@ submit retained rectangle pictures through `canvasPicture`, using the shared
 picture worker and the same renderer-owned drawing targets; the CPU
 rasterizer and its rectangle type are deleted.
 
-**Camera follow-up (A13 / F1):** #1545 moved mirror, mask-background and
+**Camera follow-up (A13 / F1), resolved by #1803 (see A13):** #1545 moved mirror, mask-background and
 snapshot encoding choices out of the renderer. The remaining operations are
 `camera-sample`, `camera-frame`, `camera-overlay`, `camera-text`,
 `camera-pixels` and `camera-mask`. They are not a clean command-only migration:
@@ -725,7 +733,6 @@ Patterns to copy:
 - `onLocalChange` timing impact on native (E8); whether native's wider
   context-menu shield is deliberate (E3).
 - Whether native resolves VFS `blob:` URLs for `Image`.
-- Where a `CameraSource` failure surfaces on Skia (A13).
 
 ## Rules this audit argues for
 

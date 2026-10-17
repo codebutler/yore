@@ -1,12 +1,7 @@
 // Renderer-private realization of the Canvas pixel and worker capabilities.
 // Native canvas objects never cross this boundary.
 
-import type {
-  CanvasSurfaceAction,
-  CanvasSurfaceState,
-  RenderResult,
-  ThemeColor,
-} from "../types.ts";
+import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../types.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "../canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
@@ -14,9 +9,7 @@ import {
   validateCanvasSurfaceState,
 } from "../canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../../canvas.ts";
-import { MONO_FONT_STACK } from "../../font-assets.ts";
-import { schemeAt, computedRgba } from "./computed-color.ts";
-import { themeChannelVar } from "./theme-channel.ts";
+import { computedRgba } from "./computed-color.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
@@ -28,25 +21,7 @@ import {
   windowHostBitmap,
   windowHostSize,
 } from "./compositor.ts";
-import { drawableFrameSource } from "../../camera-frame.ts";
 import { executeCanvasDrawing } from "../canvas-drawing.ts";
-
-function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
-  if ("rgb" in value)
-    return `rgb(${value.rgb[0]} ${value.rgb[1]} ${value.rgb[2]} / ${value.opacity})`;
-  if ("mix" in value)
-    return `color-mix(in srgb, ${resolveCanvasColor(element, value.mix[0])} ${value.ratio * 100}%, ${resolveCanvasColor(element, value.mix[1])})`;
-  // A 2D context has no colour scheme of its own, so pick the half here.
-  if ("light" in value)
-    return resolveCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
-  const styles = getComputedStyle(element);
-  if ("opacity" in value && "token" in value) {
-    const channels = styles.getPropertyValue(themeChannelVar(value.token)).trim();
-    return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
-  }
-  if (value.token === "inherit") return styles.color;
-  return styles.getPropertyValue(`--bg-${value.token}`).trim() || "transparent";
-}
 
 /** Minimum spacing of frame callbacks for a surface only a thumbnail shows:
  *  just under two 60 Hz frames, so it lands on every other one (~30/s). */
@@ -341,91 +316,6 @@ export class DomCanvasSurface {
         }
         invalidateHostedDescendant(this.#element);
         return { type: "none" };
-      case "camera-sample": {
-        const width = Math.max(1, Math.floor(action.width));
-        const height = Math.max(1, Math.floor(action.height));
-        this.#setBacking(width, height);
-        const context = this.#ensureNativeContext();
-        context.save();
-        if (action.mirror) {
-          context.translate(width, 0);
-          context.scale(-1, 1);
-        }
-        context.drawImage(drawableFrameSource(action.frame), 0, 0, width, height);
-        context.restore();
-        const image = context.getImageData(0, 0, width, height);
-        return {
-          type: "canvas-pixels",
-          pixels: { width, height, data: new Uint8ClampedArray(image.data) },
-        };
-      }
-      case "camera-frame": {
-        const width = Math.max(1, Math.floor(action.width));
-        const height = Math.max(1, Math.floor(action.height));
-        this.#setBacking(width, height);
-        const context = this.#ensureNativeContext();
-        context.save();
-        if (action.mirror) {
-          context.translate(width, 0);
-          context.scale(-1, 1);
-        }
-        context.drawImage(drawableFrameSource(action.frame), 0, 0, width, height);
-        context.restore();
-        return { type: "none" };
-      }
-      case "camera-overlay": {
-        const context = this.#ensureNativeContext();
-        context.save();
-        context.globalCompositeOperation = action.composite ?? "source-over";
-        context.fillStyle = resolveCanvasColor(this.#element, action.color);
-        if (action.scanlines) {
-          for (let y = 0; y < this.#element.height; y += action.scanlines.step)
-            context.fillRect(0, y, this.#element.width, action.scanlines.height);
-        } else {
-          context.fillRect(0, 0, this.#element.width, this.#element.height);
-        }
-        context.restore();
-        return { type: "none" };
-      }
-      case "camera-text": {
-        const { lines, cellWidth, cellHeight, size, color, background } = action.grid;
-        const columns = lines.reduce((n, line) => Math.max(n, line.length), 0);
-        const width = Math.max(1, Math.ceil(columns * cellWidth));
-        const height = Math.max(1, Math.ceil(lines.length * cellHeight));
-        this.#setBacking(width, height);
-        const context = this.#ensureNativeContext();
-        context.save();
-        context.fillStyle = resolveCanvasColor(this.#element, background);
-        context.fillRect(0, 0, width, height);
-        context.font = `${size}px ${MONO_FONT_STACK}`;
-        context.textBaseline = "top";
-        context.fillStyle = resolveCanvasColor(this.#element, color);
-        lines.forEach((line, row) => context.fillText(line, 0, row * cellHeight));
-        context.restore();
-        return { type: "none" };
-      }
-      case "camera-pixels": {
-        const { width, height } = this.#element;
-        const image = this.#ensureNativeContext().getImageData(0, 0, width, height);
-        return { type: "canvas-pixels", pixels: { width, height, data: image.data } };
-      }
-      case "camera-mask": {
-        const context = this.#ensureNativeContext();
-        const width = this.#element.width;
-        context.save();
-        context.globalCompositeOperation = "destination-in";
-        if (action.mirror) {
-          context.translate(width, 0);
-          context.scale(-1, 1);
-        }
-        context.drawImage(drawableFrameSource(action.mask), 0, 0, width, this.#element.height);
-        context.restore();
-        context.globalCompositeOperation = "destination-over";
-        context.fillStyle = resolveCanvasColor(this.#element, action.background);
-        context.fillRect(0, 0, width, this.#element.height);
-        context.globalCompositeOperation = "source-over";
-        return { type: "none" };
-      }
       case "request-pointer-lock":
         if (!this.#isPointerLocked()) this.#element.requestPointerLock?.();
         return { type: "none" };

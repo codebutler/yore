@@ -70,6 +70,9 @@ export interface ToyHost {
    *  `painter`), which draws it with a Painter, and asks for a Paint. The
    *  frame is the game's own plain-JSON snapshot of what to draw. */
   paint(frame: JsonValue): void;
+  /** Calls `fn` once at the next display frame (the host's clock, so a game
+   *  loop runs on every host); returns a function that cancels it. */
+  frame(fn: (time: number) => void): () => void;
   readonly isWindowed: boolean;
   getWidth(): number;
   getHeight(): number;

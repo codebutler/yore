@@ -4,6 +4,7 @@
 // helpers stay in butler-model.ts.
 
 import { createVoice } from "../../sdk/system/speech.ts";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../sdk/std/signal.ts";
@@ -88,7 +89,7 @@ export function createButlerDriver(
   let onUtteranceStart: (() => void) | null = null;
   voice.onPrepare(() => store.synth.set(true));
   voice.onStart(() => onUtteranceStart?.());
-  let mouthRaf = 0;
+  let cancelMouth: (() => void) | null = null;
   let speaking = false;
   let speechGeneration = 0;
   let replyWidgets: Widget[] = [];
@@ -99,10 +100,8 @@ export function createButlerDriver(
     character.waveform(null);
   }
   function cancelMouthLoop(): void {
-    if (mouthRaf) {
-      cancelAnimationFrame(mouthRaf);
-      mouthRaf = 0;
-    }
+    cancelMouth?.();
+    cancelMouth = null;
   }
 
   // ── reply rendering ──────────────────────────────────────────────────────
@@ -271,7 +270,7 @@ export function createButlerDriver(
         const wave = voice.waveform();
         character.waveform(wave.length ? wave : null);
         revealTo(Math.round(voice.progress() * text.length));
-        mouthRaf = requestAnimationFrame(tick);
+        cancelMouth = nextFrame(character, tick);
       };
 
       onUtteranceStart = () => {
@@ -279,7 +278,7 @@ export function createButlerDriver(
         speaking = true;
         store.speaking.set(true);
         cancelMouthLoop();
-        mouthRaf = requestAnimationFrame(tick);
+        cancelMouth = nextFrame(character, tick);
       };
       voice
         .speak(text)

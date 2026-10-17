@@ -2,6 +2,7 @@
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
 import { signal } from "../../sdk/std/signal.ts";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -512,7 +513,7 @@ export function createTerminalDriver(
       .onViewportChange(() => drawGutter(rec))
       .onTerminalResize((size) => {
         rec.session?.resize(size.cols, size.rows);
-        requestAnimationFrame(() => drawGutter(rec));
+        nextFrame(rec.terminal, () => drawGutter(rec));
       })
       .onKey((key) => {
         if (!rec.handleKey(key)) key.consume();

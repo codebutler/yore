@@ -3,10 +3,14 @@
 Source: https://skia.googlesource.com/skia.git at
 `e2def78fa232884d4aedcf3ad92d4a0dd673b898` (m153), the same source as the
 repository's CanvasKit 0.42.0 build. `manifest.json` pins the native dependencies,
-GN, CSS line-height patch outputs and build arguments. The existing
-`vendor/canvaskit/patches/css-line-height.patch` is verified and applied to this
-exact source. Browser CanvasKit is rebuilt from the same patch; see
-[the patch notes](../canvaskit/CSS-LINE-HEIGHT-PATCH.md).
+GN, the ordered source patches, the files they produce, and build arguments. Two
+of CanvasKit's patches are verified and applied, in order, to this exact source:
+`vendor/canvaskit/patches/css-line-height.patch` (see
+[the patch notes](../canvaskit/CSS-LINE-HEIGHT-PATCH.md)) and
+`vendor/canvaskit/patches/paragraph-cache-unresolved.patch` (SkParagraph's shaping
+cache keeps the characters no font resolved; see
+[CanvasKit's SOURCE.md](../canvaskit/SOURCE.md)). Browser CanvasKit is rebuilt
+from the same patches.
 
 The production native binding is `sdk/platform/native/skia/`: a thin C ABI over
 compiled Skia, called by Bun FFI. Ganesh Metal presents directly into the SDL3
@@ -60,7 +64,7 @@ cannot enter the FFI link.
 
 ### Updating an existing cache
 
-A cache carrying an older CSS source patch is intentionally rejected by exact
+A cache carrying an older patch set is intentionally rejected by exact
 source verification. The offline builder does not reset or rewrite that patched
 checkout. For a patch revision change, use a new explicit cache with `--fetch`
 and `--build`, or an isolated source checkout prepared from the pinned commit

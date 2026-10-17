@@ -1334,7 +1334,6 @@ function restyle(attachment: Attachment): void {
   if (tree.stopped || tree.attachments.get(attachment.id) !== attachment) return;
   const parent = attachment.parent === null ? undefined : tree.attachments.get(attachment.parent);
   const siblings = parent?.children ?? [attachment.id];
-  const siblingIndex = Math.max(0, siblings.indexOf(attachment.id));
   const iconChild = attachment.children.some((id) => {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
@@ -1348,8 +1347,8 @@ function restyle(attachment: Attachment): void {
       interactions: attachment.interactions as InteractionState,
     },
     {
-      siblingIndex,
-      siblingCount: Math.max(1, siblings.length),
+      firstSibling: siblings[0] === attachment.id,
+      lastSibling: siblings[siblings.length - 1] === attachment.id,
       iconChild,
     },
     {

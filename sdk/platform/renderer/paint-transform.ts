@@ -58,6 +58,18 @@ export function inverseTransformPoint(matrix: PaintTransform, point: { x: number
   return { x: (d * x - c * y) / determinant, y: (a * y - b * x) / determinant };
 }
 
+/** Whether a transform moves no point: projecting through it can be skipped. */
+export function isIdentityTransform(matrix: PaintTransform): boolean {
+  return (
+    matrix[0] === 1 &&
+    matrix[1] === 0 &&
+    matrix[2] === 0 &&
+    matrix[3] === 1 &&
+    matrix[4] === 0 &&
+    matrix[5] === 0
+  );
+}
+
 export function transformPoint(matrix: PaintTransform, point: { x: number; y: number }) {
   const [a, b, c, d, e, f] = matrix;
   return { x: a * point.x + c * point.y + e, y: b * point.x + d * point.y + f };

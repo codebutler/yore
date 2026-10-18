@@ -1067,6 +1067,15 @@ host. Tests decode the results in CanvasKit and in the native binding, check
 the output dimensions and JPEG type, and verify native Skia resources return
 to their baseline count.
 
+## Part fifty-two: imported image sizes on native Burst and Slide
+
+Burst and Slide insert images as data URLs, then ask the shared canvas API for
+their intrinsic dimensions. The browser had an `Image` decoder for that call;
+native had no decoder bound and used fallback sizes. The native canvas-image
+host now measures raster data URLs with Skia and SVG data URLs with its SVG
+module. Both renderers keep the same `measureImage` call, and the native test
+checks PNG and SVG sizes plus Skia resource cleanup.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom/recipe-css.ts
+  s_e073c0e897409a::t_3983fb2ae5e3ae 32-33
+apps/tips/view.ts
+  s_e073c0e897409a::t_b39fe36de64a79 88
+sdk/platform/renderer/widget-defaults.ts
+  s_e073c0e897409a::t_b39fe36de64a79 33-35,199-201,223-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3542bc22ef3041b8cc6395401f208f6a3d620a17",
+  "prompts": {},
+  "sessions": {
+    "s_e073c0e897409a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a150a7-f6f3-7261-bd26-71048c9511f5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

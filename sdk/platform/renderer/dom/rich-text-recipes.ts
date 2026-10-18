@@ -30,6 +30,7 @@ const TEXT_BOX_CSS = `
 
 const WORD_PROCESSOR_CSS = `
 .write-editor {
+  position: relative;
   flex: 1 1 auto;
   overflow-y: auto;
   padding: ${edges(PAGE.padding)};
@@ -41,10 +42,13 @@ const WORD_PROCESSOR_CSS = `
   outline: 0;
   cursor: var(--cursor-text);
 }
-.write-editor:empty::before {
+.write-editor[data-empty-document]::before {
   content: ${JSON.stringify(B.placeholder.text)};
   color: ${cssColor(B.placeholder.color)};
   pointer-events: none;
+  position: absolute;
+  top: ${PAGE.padding.top}px;
+  left: ${PAGE.padding.left}px;
 }
 .write-editor[aria-readonly="true"] {
   background: linear-gradient(${cssColor(B.readOnlyWash)}, ${cssColor(B.readOnlyWash)}), var(--bg-window);

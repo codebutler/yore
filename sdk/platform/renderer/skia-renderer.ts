@@ -699,6 +699,7 @@ export class SkiaTree {
           kit: this.target.kit,
           text: this.target.text,
           look: RICH_TEXT_PROFILE_LOOKS[node.state.content.richTextProfile ?? "word-processor"],
+          profile: node.state.content.richTextProfile ?? "word-processor",
           attach: (prepare) => this.inputs.attachRichEditing!(id, prepare),
           origin: () => ({ left: this.left, top: this.top }),
           emit: (event) => this.events(event),

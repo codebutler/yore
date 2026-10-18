@@ -61,6 +61,7 @@ const js =
   `    const mode = dark.matches ? "dark" : "light";\n` +
   `    const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;\n` +
   `    for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);\n` +
+  `    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');\n` +
   `    root.style.setProperty("--font-mono", root.getAttribute("data-mono-font") === "krypton" ? mono.krypton : mono.default);\n` +
   `  };\n` +
   `  paint();\n` +

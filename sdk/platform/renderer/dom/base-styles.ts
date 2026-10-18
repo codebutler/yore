@@ -95,16 +95,6 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 ${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}
 
-/* A blueprint glyph image (a { img } spec) is tinted by the shared filter for
-   the colour scheme (img/filters.svg; Skia applies BLUEPRINT_FILTERS, built
-   from the same file). Its placement is inline (glyph-painter.ts). */
-.yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-light); }
-
-/* Dark mode swaps the blueprint tint filter. */
-@media (prefers-color-scheme: dark) {
-  .yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-dark); }
-}
-
 /* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are
    independent. */

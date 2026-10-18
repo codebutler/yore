@@ -10,6 +10,7 @@
     const mode = dark.matches ? "dark" : "light";
     const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;
     for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);
+    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');
     root.style.setProperty("--font-mono", root.getAttribute("data-mono-font") === "krypton" ? mono.krypton : mono.default);
   };
   paint();

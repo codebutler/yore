@@ -963,6 +963,16 @@ native and headless callers retain the immediate timer fallback. Wire's
 background library work keeps the browser's idle callback and timeout without
 putting a browser global in its shared scheduling import.
 
+## Part forty-one: the audio graph gets its context from the host
+
+The shared audio graph still reached into `window` to construct two kinds of
+`AudioContext`, and into `navigator` to decide whether a click could resume
+one. Those two capabilities now come from a browser audio-environment host.
+The graph, synthesis, gain, analysis and PCM scheduling stay in the same shared
+module; native graph workers still bind their own context without creating a
+browser one. This removes the page globals from the shared audio mechanism
+without changing its output graph.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

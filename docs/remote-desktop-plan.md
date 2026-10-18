@@ -282,6 +282,27 @@ sessions, all four DPR 1/2 host-client combinations have live frame evidence;
 the mixed and DPR-2 sessions have logical pointer checks. Resize and zoom
 combinations remain in the full matrix.
 
+A further production-service-worker browser DOM → DOM loopback session used an
+html-in-canvas host and a client without that hosting feature. A fixed red
+body-level canvas pixel arrived as exact RGBA `(207, 18, 102, 255)`. For a
+whole-frame comparison, the host hashed the RGBA bytes returned by its
+capture source before sending, and the client hashed the decoded bytes it
+received. Thirty sampled client frames matched host SHA-256 capture hashes at
+1280 × 577 logical / 640 × 289 stream pixels; after the host viewport changed,
+another thirty matched at 1100 × 650 logical / 550 × 325 stream pixels. This
+proves complete-frame byte equality for those delivered frames, including the
+body-level canvas, across one host resize. The scene was live rather than a
+frozen fixture, and browser zoom and the other scene items remain open.
+
+In a separate browser DOM → DOM session with the real screensaver enabled, a
+locally invoked Lock Screen ended an approved viewing session: the host's
+screensaver became active, its sharing session became null, and the client
+reported `Host ended sharing`. Dismissing the saver restored host availability;
+a new viewing request required fresh local consent and received a new frame.
+After a separate control approval, locking again ended the session and removed
+the client's control grant. This covers lock teardown and recovery on the
+loopback baseline, not compositor loss or host sleep/wake.
+
 Validation in this worktree: `bun run lint`, `bun run format:check`,
 `bun run typecheck`, and `bun run test` pass. The complete test command must
 run with loopback binding permitted because an existing native asset test
@@ -290,9 +311,9 @@ passes the ten `scripts/native/desktop.test.ts` tests with
 `YORE_SKIA_GPU_TESTS=1`, including the production Remote Desktop PNG decoder.
 Browser worker checks under the production service worker confirmed PNG decode
 and exact deflated tile reconstruction. The latest four-shard `bun run test`
-passed with 11,568 tests, 102 optional skips, and no failures (shard pass
-counts: 2,159 / 3,754 / 2,832 / 2,823). Lint, format, typecheck, and
-`git diff --check` also passed. The separate GPU interoperability checks passed
+completed with 11,649 passes, 109 opt-in skips, and no failures. Lint,
+format, typecheck, and `git diff --check` also passed. The separate GPU
+interoperability checks passed
 all three cases against the loopback relay after the bitmap-worker changes.
 Final opt-in GPU regressions passed both browser-host variants (three cases
 each): native Skia received and decoded browser DOM and browser Skia frames,
@@ -334,7 +355,7 @@ Remaining release gates for the 100% objective:
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, origin/subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
-| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence | Complete frozen-frame pixel comparisons for every scene item through host/client resize and zoom, plus compositor loss and lock transitions |
+| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus compositor-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; tile work is small | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure first frame, input-to-visible p95, and a 30-minute native-GPU run |
 
 These are validation and performance gaps, not a claim that another renderer

@@ -820,6 +820,16 @@ the checkout reader; a real CSS file and WOFF2 file both served successfully.
 The shared web service no longer imports renderer-specific document or asset
 modules, leaving three unrelated entries in the delete-only DOM-import ledger.
 
+## Part twenty-eight: browser startup installs its own document face
+
+The browser entry still imported the DOM renderer twice: once to adopt the
+base sheets and once to reveal the desktop after fonts loaded. Those calls now
+go through the browser bootstrap adapter. The browser entry names the startup
+steps it needs, while its platform module owns how the document performs them.
+The delete-only DOM-import ledger fell from three edges to one. Browser startup
+reached the desktop with the boot curtain retired and fonts ready; rollback
+tests still exercise failures at each startup stage.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

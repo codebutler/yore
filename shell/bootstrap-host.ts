@@ -9,6 +9,10 @@ import { bindShellStateHost } from "../sdk/platform/shell-state.ts";
 import { browserShellStateHost } from "../sdk/platform/browser-shell-state.ts";
 import { bindWebDocumentHost } from "../sdk/platform/web-document-host.ts";
 import { browserWebDocumentHost } from "../sdk/platform/browser-web-document-host.ts";
+export {
+  installBrowserDesktopSheets,
+  revealBrowserDesktopWhenFontsReady,
+} from "../sdk/platform/browser-desktop-bootstrap.ts";
 
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);

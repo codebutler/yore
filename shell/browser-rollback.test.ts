@@ -162,7 +162,11 @@ const original = new Error(stage + " failed");
 const calls = [];
 const module = (path, exports) => mock.module(root + path, () => exports);
 module("shell/bootstrap-input.ts", { releaseBrowserInput: () => {}, browserInputContext: {} });
-for (const path of ["shell/bootstrap-host.ts", "shell/bootstrap-preferences.ts", "shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
+module("shell/bootstrap-host.ts", {
+  installBrowserDesktopSheets: () => {},
+  revealBrowserDesktopWhenFontsReady: onReady => onReady(),
+});
+for (const path of ["shell/bootstrap-preferences.ts", "shell/bootstrap-storage.ts", "shell/bootstrap-files.ts", "shell/bootstrap-identity.ts",
   "shell/bootstrap-pdf.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});
@@ -182,7 +186,6 @@ module("shell/boot.ts", { startDesktop: async () => {
   if (stage === "desktop" || stage === "cleanup") throw original;
   return { dispose: async () => { calls.push("shell-dispose"); } };
 } });
-module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
 module("shell/ui-sounds/index.ts", { armUiSounds: () => () => {} });
 module("sdk/system/urls.ts", { dispatchUrl: async () => {} });
 module("shell/boot-session.ts", {
@@ -194,7 +197,6 @@ module("shell/boot-session.ts", {
 module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
-module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: onReady => onReady() });
 let settled = false;
 const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));

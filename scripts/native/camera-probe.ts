@@ -15,7 +15,13 @@ if (!library) throw new Error("Set YORE_SKIA_FFI_LIBRARY to the built libyore-sk
 const out = process.argv[2];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const host = createNativeCameraHost(library);
+// A short deadline makes unattended TCC attribution probes terminate; the
+// desktop keeps the ordinary two-minute window for a human to answer.
+const probeTimeout = process.env.YORE_CAMERA_PERMISSION_TIMEOUT_MS;
+const host = createNativeCameraHost(
+  library,
+  probeTimeout ? { permissionTimeoutMs: Number(probeTimeout) } : {},
+);
 console.log("opening the camera (macOS may ask for permission now)…");
 const started = performance.now();
 const seconds = () => ((performance.now() - started) / 1000).toFixed(0);

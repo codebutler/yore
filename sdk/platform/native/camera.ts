@@ -16,6 +16,7 @@ import type {
   CameraPixels,
   CameraSegmentation,
 } from "../camera.ts";
+import { nativeCameraError as named, waitForCameraPermission } from "./camera-permission.ts";
 
 interface CameraSymbols {
   ys_error(): { toString(): string };
@@ -46,20 +47,11 @@ const symbols = {
 const dlopen: (path: string, descriptors: typeof symbols) => { symbols: CameraSymbols } =
   runtimeFFI.dlopen;
 
-/** How long to wait between looks at the user's camera-permission answer. */
-const PERMISSION_POLL_MS = 50;
-
-/** An error named as the browser names camera failures: the native side
- *  prefixes its message with the name (`NotFoundError: …`). */
-function named(message: string): Error {
-  const name = /^(NotFoundError|NotAllowedError): /.exec(message)?.[1];
-  const error = new Error(name ? message.slice(name.length + 2) : message);
-  if (name) error.name = name;
-  return error;
-}
-
 /** The camera host over the native library at `library`. */
-export function createNativeCameraHost(library: string): CameraHost {
+export function createNativeCameraHost(
+  library: string,
+  options: { permissionTimeoutMs?: number } = {},
+): CameraHost {
   const s = dlopen(library, symbols).symbols;
   const failure = () => String(s.ys_error());
 
@@ -83,18 +75,11 @@ export function createNativeCameraHost(library: string): CameraHost {
       handle = 0;
     };
     try {
-      for (;;) {
-        const state = s.ys_camera_state(handle);
-        if (state === 1) break;
-        if (state === -1) throw named("NotAllowedError: camera access was refused");
-        if (state === -3)
-          throw named(
-            "NotAllowedError: macOS will not ask for the camera on behalf of the app that started this desktop",
-          );
-        if (state === -2) throw named(failure());
-        await new Promise((resolve) => setTimeout(resolve, PERMISSION_POLL_MS));
-        if (!handle) throw named("NotAllowedError: the camera was closed while asking");
-      }
+      await waitForCameraPermission(
+        () => s.ys_camera_state(handle),
+        failure,
+        options.permissionTimeoutMs,
+      );
     } catch (error) {
       release();
       throw error;

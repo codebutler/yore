@@ -3,7 +3,7 @@
  * events, in a new private SQLite staging root. This stage is not activated
  * until the profile compositor verifies and promotes all sections. */
 import { Database } from "bun:sqlite";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseNdkCacheTransfer } from "../../sdk/system/nostr/internal/ndk-cache-transfer.ts";
 
@@ -50,6 +50,7 @@ export async function stageNdkCacheTransfer(
     inTransaction = false;
     database.close();
     database = null;
+    await chmod(join(root, "yore-ndk-cache.sqlite3"), 0o600);
     await writeFile(
       join(root, "ndk-cache-import-receipt.json"),
       JSON.stringify({ schema: 1, section: "ndk-cache", ...receipt }) + "\n",

@@ -98,5 +98,5 @@ snapshot. Keep programs idle during export; the compositor cannot prove that
 the files came from the same instant or the same browser account. It refuses
 unrecognized storage owners and nonempty folder grants because it cannot
 silently drop them. Real-profile transfer, clean native launch, program-by-program
-data acceptance, a native adapter for the staged NDK cache, upgrades and recovery still need evidence before #1264's
+data acceptance, upgrades and recovery still need evidence before #1264's
 browser-data migration milestone can be called complete.

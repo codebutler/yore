@@ -675,6 +675,18 @@ A frozen `main` desktop and this change matched in both colour schemes at
 Canvas-host mode was pixel-identical too, including the replacement of the
 virtual desktop container by a canvas.
 
+## Part eighteen: the window layer's reveal
+
+`#content` held the windows during boot. Its base-sheet rules pinned it to the
+viewport, placed it in the desktop z band, hid it until fonts loaded, and
+faded it in. The early document script now writes the initial geometry and
+opacity. Its z band is generated from `Z_LAYERS`, and the font-ready callback
+sets opacity to one while retaining the `fonts-loaded` readiness marker.
+
+The direct children still opt into pointer events through a browser selector:
+the parent must ignore hits across the empty desktop, while each window must
+accept them. That selector describes hit testing, not a second visual look.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

@@ -49,6 +49,7 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
     );
   };
   check("light", "blue");
+  expect(properties.get("--z-desktop")).toBe("10");
   expect(properties.get("--z-curtain")).toBe("100000");
   expect(properties.get("--font-mono")).toContain("Iosevka Term Slab");
   accent = "purple";

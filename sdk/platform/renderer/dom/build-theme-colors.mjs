@@ -54,6 +54,7 @@ const js =
   `  const values = ${JSON.stringify(values)};\n` +
   `  const mono = ${JSON.stringify(mono)};\n` +
   `  const root = document.documentElement;\n` +
+  `  root.style.setProperty("--z-desktop", "${Z_LAYERS.desktop}");\n` +
   `  root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}");\n` +
   `  const dark = matchMedia("(prefers-color-scheme: dark)");\n` +
   `  const paint = () => {\n` +

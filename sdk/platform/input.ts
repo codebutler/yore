@@ -1,4 +1,3 @@
-export { DESKTOP_BACKGROUND_CHROME, isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
 // Renderer-neutral browser input capabilities.
 //
 // Applications receive value-shaped samples and flow controls. Native event
@@ -353,7 +352,7 @@ export function desktopPointerActionService(mouseFamilyAvailable = false) {
 
 /** Take right clicks on the bare desktop: fn hears each, and the desktop's
  *  menu (`onDesktopContextRequest`) does not open for it. "Bare" is the
- *  desktop's own definition (`isDesktopBackgroundTarget`), so right clicks
+ *  host's background hit test, so right clicks
  *  on windows, the taskbar, icons, menus, popups and dialogs are left alone. */
 export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => void): Dispose {
   desktopRightClicks.add(fn);

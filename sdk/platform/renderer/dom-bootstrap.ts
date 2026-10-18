@@ -1,4 +1,5 @@
 import { createBrowserDesktopInput } from "./dom/browser-desktop-input.ts";
+import { bindBrowserDisplay } from "./dom/browser-display.ts";
 import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
 import { adoptShellRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
@@ -41,11 +42,18 @@ export function bootstrapDomUi(): {
   });
   let keyboard: BrowserKeyboardComposition | null = null;
   let environment: UiEnvironment;
+  let unbindDisplay: (() => void) | null = null;
   try {
+    unbindDisplay = bindBrowserDisplay();
     keyboard = new BrowserKeyboardComposition(window);
     environment = createDocumentUiEnvironment(keyboard);
   } catch (error) {
     const failures: unknown[] = [error];
+    try {
+      unbindDisplay?.();
+    } catch (cleanupError) {
+      failures.push(cleanupError);
+    }
     if (keyboard) {
       try {
         keyboard.dispose();
@@ -112,6 +120,7 @@ export function bootstrapDomUi(): {
       unbindAmbience();
       unregisterPreviews();
       unregisterTaskbar();
+      unbindDisplay?.();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "DOM UI bootstrap disposal failed");

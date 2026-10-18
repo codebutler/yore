@@ -44,4 +44,6 @@ test("display delegates real resize subscriptions and control geometry to its ow
   }
   const finalRelease = bindDisplayHost(host);
   finalRelease();
+  expect(() => controlBounds("control")).toThrow("Desktop display host is not bound");
+  expect(() => onWindowResize(() => {})).toThrow("Desktop display host is not bound");
 });

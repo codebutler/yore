@@ -2,8 +2,9 @@
 
 This is a bounded follow-up to the shared native desktop epic #1264. It adds
 regular-file and virtual-file ingress through a private AppKit destination,
-and egress through AppKit file promises. It does **not** establish physical Finder/HID
-acceptance. The remaining gates below must stay visible.
+and egress through AppKit file promises. Physical Finder transfers and a
+signed, sandboxed receiver have been exercised; the remaining limits below
+must stay visible.
 
 ## Operation
 
@@ -106,10 +107,13 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 
 ## Explicit limits and remaining acceptance
 
-- **Physical Finder/HID acceptance remains pending.** Unlocked-console,
-  OS-queued tests now pass Finder-origin binary and empty-file import, independent
-  AppKit promise import (files and folders), and export to an AppKit receiver.
-  These are not physical HID evidence.
+- On an unlocked console, physical Finder drags imported a Unicode-named
+  binary file and an empty text file into Desktop, then a binary file and a
+  two-file batch into Filer. A physical Desktop-to-Finder drag exported the
+  exact binary bytes. Pressing Escape while the Desktop showed its drop-target
+  hover cue imported nothing. Each native session closed with zero tracked
+  resources. OS-queued tests also pass independent AppKit promise import
+  (files and folders) and export to an AppKit receiver.
 - Native Filer now renders imported files in aligned List columns and switches
   through Icon and Column views in the SDL/Metal test. The test checks exact
   persisted names, types and bytes before inspecting the rendered rows.
@@ -130,10 +134,13 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 - Directories are imported recursively; symbolic links are rejected. If any
   host read fails, none of that batch is delivered to the toolkit. Existing
   shared classification/write errors are reported by the shared importer.
-- This development host is not App Sandbox packaged. The native destination
-  acquires a dropped URL's security scope for its copy, but a real sandboxed
-  Finder drop remains unverified until a signed host can receive one on an
-  unlocked console. Unreadable files fail the whole batch.
+- The Bun development host is not App Sandbox packaged. A signed, sandboxed
+  AppKit fixture compiled with the production `file-receive.mm` destination
+  received a physical Finder drop. Its source was unreadable before the drag;
+  the destination copied all five expected bytes into its container. This
+  tests the receiver's scoped copy, not a packaged Bun desktop. The source
+  became readable after the drop, so the fixture does not prove immediate
+  revocation when the scope closes. Unreadable files fail the whole batch.
 - **Aliases are not exported** (decided for #1394). An alias has no portable
   payload: a Finder alias would point nowhere on the host, and a copy of its
   target is a different item. A selection holding an alias, or a folder that
@@ -150,8 +157,9 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 - After handing an export to AppKit, moving it back into Yore cancels; it does not
   resume the retired internal gesture. Ordinary internal dragging remains shared.
 - Retained tests cover logical coordinates at scales 1 and 2. The native receipt
-  tests use the current display scale; live multi-display/scale transitions and
-  real outside-window HID capture remain separately tracked.
+  tests use the current display scale (2 in the physical run); live scale 1,
+  multi-display transitions and other-app physical promise sources remain
+  separately tracked.
 
 ## Reproducible checks
 
@@ -174,6 +182,14 @@ YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
 YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
   bun test scripts/native/external-finder-drop-gpu.test.ts
 # Run these separately: each drives the global pointer and Finder/AppKit windows.
+
+# Optional physical App Sandbox check. Requires a local Apple Development
+# signing identity and an unlocked console. The script prints unique paths.
+YORE_FILE_GRANT_SIGNING_IDENTITY='Apple Development: Your Name (TEAMID)' \
+  bash scripts/native/build-file-grant-sandbox.sh
+# Run the printed .app/Contents/MacOS/YoreSandboxGrantProbe binary with the
+# printed grant-é.bin path as its one argument. Drag that file from Finder
+# into the visible probe window and inspect its stdout.
 
 bun run lint
 bun run format:check
@@ -250,5 +266,17 @@ exiting as soon as its write callback returned caused an intermittent AppKit
 read failure. The target is raised above unrelated windows before the drag,
 and the test waits for the final record rather than counting the transient
 `.import-*` staging record. The target includes captured child output in
-failure reports. This is OS-queued evidence; sandboxed security-scope grants
-and physical HID are still unverified.
+failure reports. This is OS-queued evidence; the later physical checks below
+are separate.
+
+Verification checkpoint (2026-10-18, physical input and sandbox): Finder
+imports to Desktop and Filer, a two-file Filer import, a Desktop-to-Finder
+export, and an Escape-cancelled hover were driven by a person with a physical
+mouse. Persisted names, MIME types and bytes matched their source fixtures.
+A signed App Sandbox probe using the production AppKit receiver could not read
+its Finder source before the drag (`SOURCE_READABLE_BEFORE 0`), received the
+drop, and copied `00 01 ff 80 00` (`COPIED ... size=5 exact=1`) into its
+container. The source read succeeded after the drag, so this only establishes
+the receiver's authorized copy. The fixture build is reproducible with
+`scripts/native/build-file-grant-sandbox.sh`. The full packaged Bun desktop,
+physical other-app promises and live display-scale changes remain untested.

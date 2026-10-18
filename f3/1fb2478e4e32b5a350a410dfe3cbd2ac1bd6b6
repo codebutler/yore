@@ -1,0 +1,42 @@
+sdk/system/windows/internal/desktop-window-binding.ts
+  s_312dd40744d809::t_2b5865bdc7def7 19-25
+shell/screensaver-runner.test.ts
+  s_312dd40744d809::t_4237b4462363ce 9-11,70-71
+sdk/system/windows.ts
+  s_312dd40744d809::t_2b5865bdc7def7 3
+shell/bootstrap-host.ts
+  s_312dd40744d809::t_27d978f0502c0c 8-9,15,23
+sdk/platform/headless-capabilities.test.ts
+  s_312dd40744d809::t_2b5865bdc7def7 4,22
+sdk/platform/shell-state.test.ts
+  s_312dd40744d809::t_27d978f0502c0c 1,3,5-22
+  s_312dd40744d809::t_338b55e3637000 4
+  s_312dd40744d809::t_2b5865bdc7def7 2
+sdk/platform/shell-state.ts
+  s_312dd40744d809::t_27d978f0502c0c 1,4-21,25
+  s_312dd40744d809::t_2b5865bdc7def7 2
+sdk/platform/browser-shell-state.ts
+  s_312dd40744d809::t_27d978f0502c0c 1-2,4-11
+  s_312dd40744d809::t_2b5865bdc7def7 3
+shell/run-dialog.ts
+  s_312dd40744d809::t_2b5865bdc7def7 30,425
+sdk/system/windows/internal/desktop-window-binding.test.ts
+  s_312dd40744d809::t_cf4fe356d1f27a 12,14,23-53
+  s_312dd40744d809::t_787608c9a27587 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f31fb2478e4e32b5a350a410dfe3cbd2ac1bd6b6",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

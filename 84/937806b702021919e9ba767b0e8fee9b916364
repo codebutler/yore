@@ -1,0 +1,63 @@
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 32,56-59
+sdk/platform/renderer/dom/theme.ts
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 5-10
+apps/settings-display/help.md
+  s_a1f5bceb04ff0f::t_8c570d729fa8f8 3,9-11,34
+sdk/system/appearance/internal/color-scheme-prefs.ts
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 1-14,16-18
+  s_a1f5bceb04ff0f::t_09e06ea3983daf 15
+sdk/platform/renderer/dom/boot-theme.js
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 6-14
+  s_a1f5bceb04ff0f::t_998ef6404a9724 2
+docs/wren/SIGNATURES.md
+  s_a1f5bceb04ff0f::t_ba1f1f1afcc9e5 6144-6145
+apps/settings-display/view.ts
+  s_a1f5bceb04ff0f::t_8c570d729fa8f8 41-43,86-90,361,370,425-442,453
+  s_a1f5bceb04ff0f::t_035b8a7b6cc104 443-452
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_a1f5bceb04ff0f::t_ba1f1f1afcc9e5 104-113
+sdk/wren/generated/system/appearance/host.ts
+  s_a1f5bceb04ff0f::t_ba1f1f1afcc9e5 39-42
+sdk/platform/renderer/dom/build-theme-colors.mjs
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 61,69
+sdk/system/appearance/internal/preferences.test.ts
+  s_a1f5bceb04ff0f::t_bf7998ebfc4937 12-15
+  s_a1f5bceb04ff0f::t_5ff2e17d992eba 43
+  s_a1f5bceb04ff0f::t_578a804b9a819d 1-11,16-42,44-45
+scripts/native/desktop.test.ts
+  s_a1f5bceb04ff0f::t_1082c794cd5353 410,412-418,420-427,429-440
+  s_a1f5bceb04ff0f::t_f8dccea9cc8ae8 366,371,374,382
+  s_a1f5bceb04ff0f::t_df9cbd0440b1e6 411,419,428
+sdk/platform/renderer/dom/boot-document.js
+  s_a1f5bceb04ff0f::t_b8be8d1a9f9d57 16
+docs/wren/declarations/system/appearance.wren
+  s_a1f5bceb04ff0f::t_ba1f1f1afcc9e5 72-77
+sdk/system/appearance/internal/preferences.ts
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 4,19,22,24-28,40,43-45,62,65
+  s_a1f5bceb04ff0f::t_f8dccea9cc8ae8 41-42
+  s_a1f5bceb04ff0f::t_5ff2e17d992eba 63-64,67
+sdk/platform/renderer/dom/cursor-sheet.js
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 26-27
+sdk/platform/renderer/dom/theme-vars.js
+  s_a1f5bceb04ff0f::t_9a45e68ca13892 10,18
+sdk/system/appearance.ts
+  s_a1f5bceb04ff0f::t_035b8a7b6cc104 59-62
+  s_a1f5bceb04ff0f::t_ed4c06a68ae0c7 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84937806b702021919e9ba767b0e8fee9b916364",
+  "prompts": {},
+  "sessions": {
+    "s_a1f5bceb04ff0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15124-95ff-7a12-8a19-362244c1a9b3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

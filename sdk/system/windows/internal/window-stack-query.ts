@@ -4,7 +4,13 @@
 // sdk/platform/window-stack.ts by the shell.
 
 import type { Window } from "../../../gui/toolkit.ts";
+import type { WidgetId } from "../../../platform/renderer/types.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+
+/** The semantic window's renderer frame identity, without exposing toolkit internals to hosts. */
+export function windowFrameId(win: Window): WidgetId {
+  return windowSystem(win).frameId();
+}
 
 /** What the query needs of a window — values only. */
 export interface StackedWindow {

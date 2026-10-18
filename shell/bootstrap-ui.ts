@@ -1,7 +1,7 @@
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
 // Browser-owned realization. Application and window policy live in the common owner.
 import { bootstrapDomUi } from "../sdk/platform/renderer/dom-bootstrap.ts";
-import { browserWindowComposition } from "../sdk/system/windows/internal/semantic-window.ts";
+import { browserWindowComposition } from "./browser-window-composition.ts";
 import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { desktopRendererChoice } from "../sdk/system/environment/internal/boot-flags.ts";

@@ -6,6 +6,10 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import {
+  availableDiskBytes,
+  nativeDiskCapacity,
+} from "../../../../scripts/native/disk-capacity.ts";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
@@ -23,6 +27,62 @@ const catalog = Object.freeze({
     module: async () => ({}),
   }),
 }) satisfies NativeFileCatalog;
+
+test("large native writes require confirmed space, including headroom", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-capacity-"));
+  let available = 0;
+  let fail = false;
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    storageEstimate: async () => {
+      if (fail) throw new Error("statfs failed");
+      return { kind: "disk", available };
+    },
+  });
+  try {
+    await vfs.init();
+    const headroom = 256 * 1024 * 1024;
+    available = headroom + 100;
+    expect(await vfs.storageQuotaShortfall(100)).toBeNull();
+    expect(await vfs.storageQuotaShortfall(101)).toContain("Not enough disk space");
+    fail = true;
+    expect(await vfs.storageQuotaShortfall(100)).toContain("capacity check failed");
+    expect(await vfs.storageQuotaShortfall(0)).toBeNull();
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("missing or malformed capacity estimates cannot authorize a large write", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-unknown-capacity-"));
+  const withoutEstimate = createNativeVfs({ rootDirectory, catalog: {} });
+  const malformed = createNativeVfs({
+    rootDirectory: mkdtempSync(join(tmpdir(), "yore-vfs-bad-capacity-")),
+    catalog: {},
+    storageEstimate: async () => ({ kind: "disk", available: NaN }),
+  });
+  try {
+    await withoutEstimate.init();
+    await malformed.init();
+    expect(await withoutEstimate.storageQuotaShortfall(100)).toContain("capacity is unknown");
+    expect(await malformed.storageQuotaShortfall(100)).toContain("capacity is unknown");
+  } finally {
+    await Promise.all([withoutEstimate.dispose(), malformed.dispose()]);
+  }
+});
+
+test("native capacity uses space available to the process on its profile filesystem", async () => {
+  expect(availableDiskBytes({ bavail: 3n, bsize: 4096n })).toBe(12_288);
+  expect(availableDiskBytes({ bavail: 1n << 60n, bsize: 4096n })).toBe(Number.MAX_SAFE_INTEGER);
+  expect(() => availableDiskBytes({ bavail: -1n, bsize: 4096n })).toThrow();
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-statfs-"));
+  const capacity = await nativeDiskCapacity(rootDirectory);
+  expect(capacity.kind).toBe("disk");
+  expect(capacity.available).toBeGreaterThan(0);
+  expect(Number.isSafeInteger(capacity.available)).toBe(true);
+  await expect(nativeDiskCapacity(join(rootDirectory, "missing"))).rejects.toThrow();
+});
 
 test("native app VFS keeps document sessions and restored versions across profile reopen", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-app-history-"));

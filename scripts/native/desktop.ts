@@ -16,6 +16,7 @@ import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
+import { nativeDiskCapacity } from "./disk-capacity.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
@@ -800,6 +801,7 @@ export async function startNativeDesktop(options: {
       bundledWaps: SHIPPED_WRAP_PROJECTS,
       readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
       participants: identityParticipants,
+      storageEstimate: () => nativeDiskCapacity(options.profile),
     });
     cleanups.push(() => files.dispose());
     await files.init();

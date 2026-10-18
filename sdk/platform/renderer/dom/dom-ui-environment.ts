@@ -1,5 +1,5 @@
 import { UiEnvironment } from "../../ui-environment.ts";
-import { keyContextFromPath } from "../../input.ts";
+import { keyContextFromPath } from "../../browser-key-input.ts";
 import type { BrowserKeyboardComposition } from "../browser-keyboard-composition.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
 import { DomWidgetRenderer } from "./dom-renderer.ts";

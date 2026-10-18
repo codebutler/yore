@@ -4,7 +4,6 @@
 // objects, composed-path inspection, and the browser's global listeners stay
 // inside this capability host.
 
-import type { KeyInputContext } from "./keyboard.ts";
 import type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
 export type { DesktopPointerSample, DesktopRightClickSample } from "./input-contract.ts";
 
@@ -97,6 +96,7 @@ export type RawInputSample =
 export interface InputObservers {
   onInput(callback: (sample: RawInputSample) => void): Dispose;
   isAppInputCaptured(): boolean;
+  hasSelectedText?(): boolean;
 }
 
 let inputObservers: InputObservers | null = null;
@@ -161,77 +161,6 @@ export function bindInputObservers(host: InputObservers): Dispose {
     inputObservers = null;
     off();
   };
-}
-
-export function eventInText(event: Event): boolean {
-  return targetInText(event.composedPath()[0] ?? event.target);
-}
-
-function targetInText(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") {
-    return true;
-  }
-  return target instanceof HTMLElement && target.isContentEditable;
-}
-
-/** A textarea or a contentEditable host (CodeMirror, the rich-text editor):
- *  somewhere Enter inserts a line. */
-export function eventInMultilineText(event: Event): boolean {
-  return targetInMultilineText(event.composedPath()[0] ?? event.target);
-}
-
-function targetInMultilineText(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target.tagName === "TEXTAREA") return true;
-  return target instanceof HTMLElement && target.isContentEditable;
-}
-
-/** Resolve browser target context from the one path captured for initial routing. */
-export function keyContextFromPath(
-  event: KeyboardEvent,
-  path: readonly EventTarget[],
-): KeyInputContext {
-  return Object.freeze({
-    inText: targetInText(path[0] ?? event.target),
-    inMultilineText: targetInMultilineText(path[0] ?? event.target),
-    inLocalControl: path.some(
-      (node) => node instanceof Element && node.hasAttribute("data-yore-local-keys"),
-    ),
-  });
-}
-
-/** Convert one native transition using context already selected by its owner. */
-export function keySampleWithContextFrom(
-  event: KeyboardEvent,
-  kind: "down" | "up",
-  context: KeyInputContext,
-): KeySample {
-  return {
-    kind,
-    key: event.key,
-    code: event.code,
-    keyCode: event.keyCode,
-    location: event.location,
-    repeat: event.repeat,
-    shift: event.shiftKey,
-    alt: event.altKey,
-    ctrl: event.ctrlKey,
-    meta: event.metaKey,
-    ...context,
-    composing: event.isComposing,
-    preventDefault: () => event.preventDefault(),
-    stopPropagation: () => event.stopPropagation(),
-    consume: () => {
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  };
-}
-
-export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
-  const path = event.composedPath();
-  return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
 }
 
 /** Observe all key transitions, regardless of which app element has focus. */
@@ -376,65 +305,6 @@ export function isAppInputCaptured(): boolean {
   return requireObservers().isAppInputCaptured();
 }
 
-/** Install the mobile long-press gesture that emits the platform context-menu action. */
-export function installLongPressContextMenu(holdMs = 500, moveTolerancePx = 8): Dispose {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let startX = 0;
-  let startY = 0;
-  let target: EventTarget | null = null;
-  let pointerId: number | null = null;
-
-  const cancel = (): void => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    target = null;
-    pointerId = null;
-  };
-  const down = (event: PointerEvent): void => {
-    if (event.pointerType !== "touch" || (event.button !== 0 && event.button !== -1)) return;
-    cancel();
-    startX = event.clientX;
-    startY = event.clientY;
-    target = event.target;
-    pointerId = event.pointerId;
-    timer = setTimeout(() => {
-      timer = null;
-      if (!target) return;
-      target.dispatchEvent(
-        new PointerEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: startX,
-          clientY: startY,
-          pointerType: "touch",
-          button: 2,
-        }),
-      );
-      target = null;
-      pointerId = null;
-    }, holdMs);
-  };
-  const move = (event: PointerEvent): void => {
-    if (pointerId === null || event.pointerId !== pointerId) return;
-    const dx = event.clientX - startX;
-    const dy = event.clientY - startY;
-    if (dx * dx + dy * dy > moveTolerancePx * moveTolerancePx) cancel();
-  };
-  document.addEventListener("pointerdown", down, true);
-  document.addEventListener("pointermove", move, true);
-  document.addEventListener("pointerup", cancel, true);
-  document.addEventListener("pointercancel", cancel, true);
-  document.addEventListener("contextmenu", cancel, true);
-  return () => {
-    cancel();
-    document.removeEventListener("pointerdown", down, true);
-    document.removeEventListener("pointermove", move, true);
-    document.removeEventListener("pointerup", cancel, true);
-    document.removeEventListener("pointercancel", cancel, true);
-    document.removeEventListener("contextmenu", cancel, true);
-  };
-}
-
 /** Observe context-menu requests that land on the desktop background itself. */
 export function onDesktopContextRequest(
   handler: (point: { readonly x: number; readonly y: number }) => void,
@@ -445,7 +315,7 @@ export function onDesktopContextRequest(
   };
 }
 
-/** Whether the browser currently has a non-empty text selection. */
+/** Whether the selected host currently has a non-empty text selection. */
 export function hasSelectedText(): boolean {
-  return Boolean(window.getSelection()?.toString());
+  return inputObservers?.hasSelectedText?.() ?? false;
 }

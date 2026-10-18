@@ -911,6 +911,18 @@ an in-memory picker handle and successfully listed and read a file through
 the shared path API. With no host bound, folder capability remains absent and
 remembered grants remain empty.
 
+## Part thirty-six: input policy stops reading browser events
+
+The shared input module still classified `KeyboardEvent` paths using DOM
+elements, installed document-level long-press listeners, and read the browser's
+text selection. Browser key-event classification now lives beside the browser
+keyboard composition used by both DOM and Skia. The long-press listener has a
+browser host module, and selected-text state comes from the bound input
+observer. The shared input module now accepts value-shaped samples without
+reading `window`, `document` or DOM element classes. A browser selection check
+returned false, true, then false as a selectable range was added and removed;
+the focused input and keyboard tests passed.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

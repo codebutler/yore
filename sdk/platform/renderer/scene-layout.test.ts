@@ -6,6 +6,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { TextArea } from "../../gui/internal/widgets/text-area.ts";
@@ -81,6 +82,38 @@ test("inline children of a plain block share a line", () => {
       nameRect.top,
     ]);
     expect(layout.get(following.id).rect.top).toBeGreaterThan(nameRect.top);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("an inline icon keeps its parent's line box and authored alignment", () => {
+  const plainIcon = new Icon("gear").w(14).h(14);
+  const plain = new Box()
+    .w(60)
+    .size(12)
+    .lineHeight(1.5)
+    .padY(3)
+    .items("center")
+    .justify("center")
+    .child(plainIcon);
+  const buttonIcon = new Icon("gear").w(14).h(14);
+  const button = new Button().w(60).child(buttonIcon);
+  const root = new Box().flexCol().children([plain, button]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    for (const [parent, icon, height] of [
+      [plain, plainIcon, 24],
+      [button, buttonIcon, 26],
+    ] as const) {
+      const outer = layout.get(parent.id).rect;
+      const inner = layout.get(icon.id).rect;
+      expect(outer.height).toBe(height);
+      expect((inner.left + inner.right) / 2).toBeCloseTo((outer.left + outer.right) / 2);
+      expect((inner.top + inner.bottom) / 2).toBeCloseTo((outer.top + outer.bottom) / 2);
+    }
   } finally {
     layout.dispose();
   }

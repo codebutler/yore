@@ -85,7 +85,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .padX(0)
     .background(accent(0.1))
     .borderRight(fg(0.15))
-    .child(new Icon("lightbulb").w(44).h(44).background(accent(0.95)));
+    .child(new Icon("lightbulb").w(44).h(44).foreground(accent(0.95)));
 
   const content = new Box()
     .flexCol()

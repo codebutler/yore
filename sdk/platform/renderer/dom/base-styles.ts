@@ -33,7 +33,7 @@ import { Z_LAYERS } from "../../z-bands.ts";
 
 import { absolutizeUrls } from "./css-import.ts";
 import { NATIVE_CONTROLS_CSS } from "./native-controls-css.ts";
-import { mobileControlsCss, NATIVE_CONTROL_RESET_CSS } from "./recipe-css.ts";
+import { NATIVE_CONTROL_RESET_CSS } from "./recipe-css.ts";
 import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
 
 // Base URL every relative url() in the embedded text below resolves
@@ -146,8 +146,6 @@ ${NATIVE_CONTROLS_CSS}
 @media (prefers-color-scheme: dark) {
   .yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-dark); }
 }
-
-${mobileControlsCss()}
 
 /* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are

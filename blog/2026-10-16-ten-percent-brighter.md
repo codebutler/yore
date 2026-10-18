@@ -591,6 +591,23 @@ case where deleting a rule exposed a rendering-engine constraint: a single
 source of truth for the *value* does not mean every backend can realize it
 through the same primitive.
 
+## Part thirteen: a field that can take a finger
+
+The phone-size CSS still selected `html.mobile input` and `button` after
+the rest of the widget looks became typed. It could not reach a prompt's
+field inside its window shadow root. In a live phone-mode prompt, the field
+was 24 pixels tall. The dialog buttons were already 48 pixels tall because
+`Button.dialog({ mobile })` set their size in the toolkit.
+
+The DOM renderer now applies the shared phone field values while resolving
+text-field and text-area widgets. A prompt field grows to 44 pixels and a
+text area has an 88-pixel floor; explicit widget styles still win. Standard
+dialog buttons read their existing 48-pixel size from the same table. The
+unreachable phone CSS is gone, along with its blanket rule for every button.
+At 390 by 844 pixels, the prompt's field changed from 24 to 44 pixels while
+its Cancel and OK buttons remained at 48 pixels and an unrelated button
+remained at 26.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

@@ -8,8 +8,7 @@
 // `resolveWidgetStyle`, as Skia does, and writes it inline (`restyle` in
 // dom-renderer.ts).
 
-import type { LayoutState, PaintState } from "../types.ts";
-import { FIELD_PLACEHOLDER, MOBILE_CONTROL_DEFAULTS } from "../widget-defaults.ts";
+import { FIELD_PLACEHOLDER } from "../widget-defaults.ts";
 import { cssColor as color } from "./css-color.ts";
 import { PROGRESS_DEFAULTS, progressDefaults } from "../progress-defaults.ts";
 import { type Declaration, layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
@@ -57,24 +56,6 @@ export function progressCss(): string {
       `repeating-linear-gradient(90deg, ${accent(P.chunkyOpacity)} 0 ${P.chunkWidth}px, transparent ${P.chunkWidth}px ${P.chunkPeriod}px)`,
     ),
   ].join("\n");
-}
-
-/** Phone mode's touch sizes (`MOBILE_CONTROL_DEFAULTS`) under the mobile
- *  document marker. They outrank recipe defaults, not authored values. */
-export function mobileControlsCss(): string {
-  const rules = (selector: string, value: { layout: LayoutState; paint: PaintState }) =>
-    cssRule(selector, [...layoutDeclarations(value.layout), ...paintDeclarations(value.paint)]);
-  const { field, textArea, button } = MOBILE_CONTROL_DEFAULTS;
-  return [
-    rules(
-      `html.mobile :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select)`,
-      field,
-    ),
-    rules("html.mobile textarea", textArea),
-    rules("html.mobile button", button),
-  ]
-    .filter(Boolean)
-    .join("\n");
 }
 
 /** An empty text field's hint, in `FIELD_PLACEHOLDER`. */

@@ -1,0 +1,38 @@
+scripts/e2e/retained-canvas.mjs
+  s_312dd40744d809::t_cd122d8f6deea9 31
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_312dd40744d809::t_cd122d8f6deea9 5
+docs/repros/rich-paragraph-direction.mjs
+  s_312dd40744d809::t_615d33437d95c1 5
+sdk/platform/renderer/dom-bootstrap.ts
+  s_312dd40744d809::t_50d995b66b0e1d 12
+sdk/gui/gui-realization-imports-gate.test.ts
+  s_312dd40744d809::t_cd122d8f6deea9 42
+sdk/platform/renderer/dom/canvas-presentation.ts
+  s_312dd40744d809::t_cd122d8f6deea9 6-128
+  s_312dd40744d809::t_a85de3df157e49 1-5
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_312dd40744d809::t_cd122d8f6deea9 97
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_312dd40744d809::t_cd122d8f6deea9 1
+sdk/platform/renderer/dom/canvas-ui-environment.ts
+  s_312dd40744d809::t_cd122d8f6deea9 1
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_312dd40744d809::t_cd122d8f6deea9 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1bd69f01302c1a8dd08fbc61f69d26d90f4f2cb",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

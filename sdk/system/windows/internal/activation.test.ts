@@ -117,7 +117,7 @@ function frameResult(left = 0) {
 }
 
 describe("DesktopWindowSystem", () => {
-  test("activation publishes the new lead after updating the stack", () => {
+  test("activation publishes the new lead after updating the stack", async () => {
     const leads: Array<string | null> = [];
     let system!: DesktopWindowSystem;
     system = new DesktopWindowSystem(new ManualUiScheduler(), {
@@ -133,11 +133,15 @@ describe("DesktopWindowSystem", () => {
     leads.length = 0;
     try {
       system.bringToFront(wine.window);
+      await Promise.resolve();
       system.bringToFront(buzz.window);
+      await Promise.resolve();
       system.bringToFront(wine.window);
+      await Promise.resolve();
       expect(wine.state().active).toBe(true);
       expect(buzz.state().active).toBe(false);
       system.deactivateDesktop();
+      await Promise.resolve();
       expect(leads).toEqual(["wine-1", "buzz-1", "wine-1", null]);
       expect(wine.state().active).toBe(false);
       expect(buzz.state().active).toBe(false);

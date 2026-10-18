@@ -1,0 +1,31 @@
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_312dd40744d809::t_b6bb25f6efddcc 4-5,22,36-44,47,57-60,90-91
+sdk/system/windows/internal/window-stack-query.ts
+  s_1f16ca1e44bcb2::t_1c72531f28a16a 7,10-14
+shell/browser-window-composition.ts
+  s_1f16ca1e44bcb2::t_d6d0806d04078c 17,110,155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbacb91e1b18824bab448180f3bc688a04964962",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

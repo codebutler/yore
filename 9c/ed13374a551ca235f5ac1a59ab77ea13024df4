@@ -1,0 +1,41 @@
+sdk/system/files/internal/vfs-instance.ts
+  s_1f16ca1e44bcb2::t_ea83536806ea0e 71-73,673-674,676-680,683-690,694-696,699
+  s_1f16ca1e44bcb2::t_803ad1433381f7 669-670
+sdk/system/files.ts
+  s_1f16ca1e44bcb2::t_803ad1433381f7 388-390
+sdk/system/files/internal/vfs-instance.test.ts
+  s_1f16ca1e44bcb2::t_02725655fe47d1 31-56,75,79-85
+  s_1f16ca1e44bcb2::t_f81550c5f27aac 57-74
+  s_1f16ca1e44bcb2::t_83811906e1ccb5 9-10,12,76-78
+  s_1f16ca1e44bcb2::t_8a5fe4d85fea17 11,86
+scripts/native/desktop.ts
+  s_1f16ca1e44bcb2::t_fb739da823691b 19,804
+sdk/system/apps/internal/native-app-vfs.ts
+  s_1f16ca1e44bcb2::t_fb739da823691b 20,32,39
+scripts/native/disk-capacity.ts
+  s_1f16ca1e44bcb2::t_83811906e1ccb5 3-4,6-11,20
+  s_1f16ca1e44bcb2::t_fb739da823691b 1-2,12-19,21-22
+  s_1f16ca1e44bcb2::t_4680b3a6f491af 5
+docs/wren/SIGNATURES.md
+  s_1f16ca1e44bcb2::t_b087d555e83ece 6352
+docs/wren/declarations/system/files.wren
+  s_1f16ca1e44bcb2::t_398d22283b2425 124-127
+sdk/wren/generated/system/files/Files.ts
+  s_1f16ca1e44bcb2::t_403fdc5b2270f4 169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ced13374a551ca235f5ac1a59ab77ea13024df4",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

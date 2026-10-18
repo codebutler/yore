@@ -603,9 +603,8 @@ const FIELD_RING = {
   offset: -1,
 } as const;
 
-/** Phone mode (the browser shell's mobile layout): text fields and buttons
- *  sized for a fingertip. The DOM applies them under its mobile document
- *  marker; the Skia desktops have no phone mode. */
+/** Phone mode (the browser shell's mobile layout): editable fields and
+ * standard dialog buttons sized for a fingertip. */
 export const MOBILE_CONTROL_DEFAULTS = {
   field: {
     layout: {
@@ -615,14 +614,39 @@ export const MOBILE_CONTROL_DEFAULTS = {
     paint: { typography: { size: 18 } },
   },
   textArea: { layout: { minHeight: { unit: "px", value: 88 } }, paint: {} },
-  button: {
+  dialogButton: {
     layout: {
-      padding: { top: 10, right: 18, bottom: 10, left: 18 },
-      minHeight: { unit: "px", value: 44 },
+      padding: { top: 12, right: 18, bottom: 12, left: 18 },
+      minHeight: { unit: "px", value: 48 },
     },
-    paint: { typography: { size: 16, lineHeight: 1 } },
+    paint: { typography: { size: 16 } },
   },
 } as const satisfies Record<string, { layout: LayoutState; paint: PaintState }>;
+
+/** Apply phone field defaults after recipe resolution. Authored values keep
+ * precedence, including a caller's explicit typography or padding. */
+export function phoneTextControlStyle(
+  kind: "text-field" | "text-area",
+  resolved: { layout: LayoutState; paint: PaintState },
+  authored: { layout: LayoutState; paint: PaintState },
+): { layout: LayoutState; paint: PaintState } {
+  const field = MOBILE_CONTROL_DEFAULTS.field;
+  const area = kind === "text-area" ? MOBILE_CONTROL_DEFAULTS.textArea : undefined;
+  return {
+    layout: {
+      ...resolved.layout,
+      padding: authored.layout.padding ?? field.layout.padding,
+      minHeight: authored.layout.minHeight ?? area?.layout.minHeight ?? field.layout.minHeight,
+    },
+    paint: {
+      ...resolved.paint,
+      typography: {
+        ...resolved.paint.typography,
+        size: authored.paint.typography?.size ?? field.paint.typography.size,
+      },
+    },
+  };
+}
 
 /** An empty text field's hint (its placeholder). */
 export const FIELD_PLACEHOLDER = {

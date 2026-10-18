@@ -8,12 +8,42 @@ import {
   TABS_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
   drawsMenuCaret,
+  phoneTextControlStyle,
   resolveWidgetStyle,
 } from "./widget-defaults.ts";
 import type { LinearGradientState, PaintState } from "./types.ts";
 
 const accent = (opacity: number) => ({ token: "accent", opacity }) as const;
 describe("shared widget defaults", () => {
+  test("phone sizing grows editable fields while respecting authored styles", () => {
+    const authored = {
+      layout: { height: { unit: "px" as const, value: 26 } },
+      paint: { recipe: "input" as const },
+    };
+    const field = phoneTextControlStyle(
+      "text-field",
+      resolveWidgetStyle(authored.layout, authored.paint, { kind: "text-field" }),
+      authored,
+    );
+    expect(field.layout.height).toEqual({ unit: "px", value: 26 });
+    expect(field.layout.minHeight).toEqual({ unit: "px", value: 44 });
+    expect(field.layout.padding).toEqual({ top: 10, right: 12, bottom: 10, left: 12 });
+    expect(field.paint.typography?.size).toBe(18);
+
+    const area = phoneTextControlStyle(
+      "text-area",
+      resolveWidgetStyle({}, { recipe: "input" }, { kind: "text-area" }),
+      { layout: {}, paint: {} },
+    );
+    expect(area.layout.minHeight).toEqual({ unit: "px", value: 88 });
+
+    const custom = phoneTextControlStyle("text-field", field, {
+      layout: { minHeight: { unit: "px", value: 60 } },
+      paint: { typography: { size: 20 } },
+    });
+    expect(custom.layout.minHeight).toEqual({ unit: "px", value: 60 });
+    expect(custom.paint.typography?.size).toBe(20);
+  });
   test("cleared frame paint and layout reveal the shared base", () => {
     const result = resolveWidgetStyle(
       { boxSizing: undefined },

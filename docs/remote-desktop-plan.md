@@ -303,6 +303,13 @@ After a separate control approval, locking again ended the session and removed
 the client's control grant. This covers lock teardown and recovery on the
 loopback baseline, not compositor loss or host sleep/wake.
 
+A separate approved browser DOM → DOM loopback session received two frames
+before the host's live html-in-canvas screen canvas was detached. Capture
+availability immediately became `capture-unavailable`; the host session
+became null, the client reported `Host ended sharing`, and its frame count
+stayed at two. This covers DOM compositor retirement during viewing. It does
+not cover GPU context loss or the other host renderers.
+
 Validation in this worktree: `bun run lint`, `bun run format:check`,
 `bun run typecheck`, and `bun run test` pass. The complete test command must
 run with loopback binding permitted because an existing native asset test
@@ -355,7 +362,7 @@ Remaining release gates for the 100% objective:
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, origin/subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
-| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus compositor-loss and wider lock-transition coverage |
+| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; tile work is small | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure first frame, input-to-visible p95, and a 30-minute native-GPU run |
 
 These are validation and performance gaps, not a claim that another renderer

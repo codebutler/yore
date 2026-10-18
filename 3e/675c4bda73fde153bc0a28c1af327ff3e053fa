@@ -1,0 +1,32 @@
+scripts/profile/export-browser-ndk-cache.ts
+  s_1f16ca1e44bcb2::t_48431d4231714d 1-114
+docs/native-ndk-cache-transfer.md
+  s_1f16ca1e44bcb2::t_a0f74fb4c8c8bd 1-35
+sdk/system/nostr/internal/ndk-cache-transfer.ts
+  s_1f16ca1e44bcb2::t_749127507e447b 100-102,113-118,183-191,200-205
+  s_1f16ca1e44bcb2::t_4ec6215aac7b93 137-138,154-155,159-160,166,179
+  s_1f16ca1e44bcb2::t_f24b1182bd120b 1-99,103-112,119-136,139-153,156-158,161-165,167-178,180-182,192-199,206-225
+scripts/native/stage-ndk-cache-transfer.ts
+  s_1f16ca1e44bcb2::t_de9af96d15aa5b 1-16,18-89
+  s_1f16ca1e44bcb2::t_e77afb23651b84 17
+scripts/native/stage-ndk-cache-transfer.test.ts
+  s_1f16ca1e44bcb2::t_010c464fbe0955 3,113-127
+  s_1f16ca1e44bcb2::t_749127507e447b 55-57,74-80,84-86,99-103,110-112
+  s_1f16ca1e44bcb2::t_c1faf79d6a1e5f 1-2,4-54,58-73,81-83,87-98,104-109,128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e675c4bda73fde153bc0a28c1af327ff3e053fa",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

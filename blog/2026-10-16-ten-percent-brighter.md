@@ -982,6 +982,15 @@ The shared bridge stores an opaque binding and attaches it to a worker
 message; it does not inspect the renderer's surface type. The bounded frame
 port protocol and payload field names are unchanged.
 
+## Part forty-three: one controller snapshot, two input hosts
+
+The shared gamepad module mixed browser `navigator.getGamepads()` polling with
+native SDL event state and chose between them by checking which had pads.
+It now only exposes standard-layout snapshots from a selected host. Browser
+startup selects browser polling; the native desktop selects its SDL event
+adapter and releases it on shutdown. No native controller event or browser
+permission check lives in the shared snapshot API.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

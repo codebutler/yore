@@ -23,6 +23,8 @@ import { bindIdleSchedulerHost } from "../sdk/platform/scheduling.ts";
 import { browserIdleScheduler } from "../sdk/platform/browser-scheduling.ts";
 import { bindAudioEnvironmentHost } from "../sdk/platform/audio.ts";
 import { browserAudioEnvironment } from "../sdk/platform/browser-audio-environment.ts";
+import { bindGamepadHost } from "../sdk/platform/gamepads.ts";
+import { browserGamepadHost } from "../sdk/platform/browser-gamepads.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -42,6 +44,7 @@ const unbindPage = bindPageHost(browserPageHost);
 const unbindCanvasImage = bindCanvasImageHost(browserCanvasImageHost);
 const unbindIdleScheduler = bindIdleSchedulerHost(browserIdleScheduler);
 const unbindAudioEnvironment = bindAudioEnvironmentHost(browserAudioEnvironment);
+const unbindGamepads = bindGamepadHost(browserGamepadHost);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -59,5 +62,6 @@ export function releaseBrowserHost(): void {
   unbindCanvasImage();
   unbindIdleScheduler();
   unbindAudioEnvironment();
+  unbindGamepads();
   unbindBootPresentation();
 }

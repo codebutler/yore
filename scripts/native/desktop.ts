@@ -57,7 +57,12 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
-import { clearNativeGamepads, nativeGamepadEvent } from "../../sdk/platform/gamepads.ts";
+import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
+import {
+  clearNativeGamepads,
+  nativeGamepadEvent,
+  nativeGamepadHost,
+} from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
 
@@ -413,6 +418,7 @@ export async function createNativeRenderer(options: {
   const cleanups: Array<() => void | Promise<void>> = [];
   clearNativeGamepads();
   cleanups.push(clearNativeGamepads);
+  cleanups.push(bindGamepadHost(nativeGamepadHost));
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let disposing: Promise<void> | null = null;

@@ -5,7 +5,9 @@
 // commit (before the first configure). Mapping that dummy as a pc window, and
 // inventing the title "Wayland" when the client never called set_title, put a
 // fake WAYLAND chip in the taskbar. Untitled-but-real surfaces (a GTK warning
-// dialog with no WM_NAME) still map — they just stay off the taskbar.
+// dialog with no WM_NAME) still map — they just stay off the taskbar. Tiny
+// untitled surfaces are compositor helpers such as an XEmbed tray manager,
+// whose pixels belong in the tray rather than in a desktop window.
 //
 // DOM-free leaf so bun test can cover the policy without the compositor.
 
@@ -28,7 +30,9 @@ export function shouldMapToplevel(opts: {
   bufferHeight?: number;
 }): boolean {
   if (opts.title) return true;
-  return bufferLooksLikeClient(opts.bufferWidth ?? 0, opts.bufferHeight ?? 0);
+  const width = opts.bufferWidth ?? 0;
+  const height = opts.bufferHeight ?? 0;
+  return bufferLooksLikeClient(width, height) && (width > 32 || height > 32);
 }
 
 /** Untitled surfaces can still be real windows (dialogs). They must not mint

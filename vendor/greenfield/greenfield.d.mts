@@ -24,6 +24,8 @@ export interface UserShellApiEvents {
   surfaceTitleUpdated?: (compositorSurface: CompositorSurface, title: string) => void;
   surfaceAppIdUpdated?: (compositorSurface: CompositorSurface, appId: string) => void;
   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void;
+  surfaceAttentionRequested?: (compositorSurface: CompositorSurface, requested: boolean) => void;
+  surfaceFocusRequested?: (compositorSurface: CompositorSurface) => void;
   surfaceContentUpdated?: (
     compositorSurface: CompositorSurface,
     content: {

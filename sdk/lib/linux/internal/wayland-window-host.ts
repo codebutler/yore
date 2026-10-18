@@ -5,6 +5,7 @@ import {
   minimizeWindow,
   maximizeWindow,
   unmaximizeWindow,
+  requestAttention,
 } from "../../../system/windows.ts";
 import { workingArea } from "../../../system/windows/internal/index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -253,6 +254,11 @@ export const waylandWindowHost: WaylandWindowHost = {
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
+  },
+  setAttention: (frame, requested) => {
+    const appWindow = windowOf(frame);
+    if (requested) requestAttention(appWindow);
+    else windowSystem(appWindow).applyFrameState({ attention: false });
   },
   frameState: (frame) => {
     const state = windowSystem(windowOf(frame)).frameState();

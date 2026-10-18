@@ -26,6 +26,22 @@
 > The VFS uses the shared live-writer registry, allowing the
 > progress toast to show an active 9P copy before it closes and persists.
 >
+> **2026-10-18 — guest desktop integration draft PRs.**
+> [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
+> tray, menu, notification, activation, and taskbar-attention paths.
+> [nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) adds a guest
+> D-Bus session bus, SNI watcher and menu projection, desktop notification
+> service, and X11/Wayland attention forwarding. The XEmbed manager is still a
+> fallback while the upstream proxy evaluation remains open. The host checks
+> and native guest service tests pass; all four guest image variants evaluate
+> in Nix. The actual guest image build, browser and native end-to-end tests,
+> and upstream proxy decision are release gates. The published Linux channel
+> does not yet contain this work.
+> XChat 2.8.8's fresh-profile default is `gui_tray = 1`, and its GTK frontend
+> initializes the tray plugin at startup. A saved profile may disable it.
+> See the [full integration plan](./linux-guest-tray-attention-plan.md) for the
+> remaining gates. Polari is a stretch goal after the platform features ship.
+>
 > **2026-10-16 — guest cursors and the clipboard.**
 > Guest cursors now show on every renderer and host: Greenfield's cursor (a
 > picture with a hotspot, or a name) leaves the worker as a value and the
@@ -666,6 +682,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | `sdk/lib/linux/internal/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
 | `sdk/system/packages/internal/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `sdk/lib/linux/internal/guest-fs.ts` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `sdk/system/files/internal/backends/guest-9p.ts` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
+| `sdk/lib/linux/internal/guest-tray.ts` | Listens on vsock port **1026** for the guest XEmbed tray manager, mirrors its 24×24 RGBA icons into Yore's app-owned tray, returns left/right clicks with screen coordinates, and removes icons when the connection or kernel ends. The counterpart is on the isolated nix-wasm `feat/x11-tray-bridge-main` branch; no published channel includes it yet. |
 | `sdk/system/files/internal/backends/guest-9p.ts` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
 | `vendor/linux-wasm/runtime/ninep/server.js` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
 | `vendor/linux-wasm/runtime/boot.js` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |

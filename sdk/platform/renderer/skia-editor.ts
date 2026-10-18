@@ -24,6 +24,11 @@ import {
   CODE_EDITOR_TEST_MARK_COLORS,
   type CodeEditorTestMark,
 } from "./code-editor-contract.ts";
+import {
+  CODE_EDITOR_PRESENTATION as EDITOR,
+  codeEditorGutterWidth,
+  codeEditorLineNumberWidth,
+} from "./code-editor-presentation.ts";
 import { FIELD_PLACEHOLDER } from "./widget-defaults.ts";
 import type { SkiaText } from "./skia-text.ts";
 
@@ -167,6 +172,7 @@ export class SkiaEditorSurface {
   #hintKey = "";
   #hintRanges: (TextRangeState & { hint: EditingPresentation["inlayHints"][number] })[] = [];
   isCodeEditor = false;
+  drawFoldIcon?: (canvas: SkiaCanvas, name: "chevron-right" | "chevron-down", rect: Rect) => void;
   #rangeSource: { syntax: readonly TextRangeState[]; projection: number } | null = null;
   #projectedRanges: TextRangeState[] = [];
   #rangeColors: ThemeColor[] = [];
@@ -258,14 +264,15 @@ export class SkiaEditorSurface {
   password = false;
   readOnly = false;
   get #gutter(): number {
-    return (
-      (this.#presentation?.diagnostics.length ? 16 : 0) +
-      (this.folding ? 14 : 0) +
-      (this.breakpoints ? 16 : 0) +
-      (this.testMarks !== null ? 16 : 0) +
-      (this.codeActions ? 16 : 0) +
-      (this.lineNumbers ? String(this.#lineCount).length * 9 + 12 : 0)
-    );
+    return codeEditorGutterWidth({
+      lineCount: this.#lineCount,
+      lineNumbers: this.lineNumbers,
+      diagnostics: (this.#presentation?.diagnostics.length ?? 0) > 0,
+      folding: this.folding,
+      breakpoints: this.breakpoints,
+      testMarks: this.testMarks !== null,
+      codeActions: this.codeActions,
+    });
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
   transparentBackground = false;
@@ -1353,6 +1360,35 @@ export class SkiaEditorSurface {
           paint,
         );
       }
+      if (this.isCodeEditor && this.#gutter) {
+        const gutter = this.colorFor?.({
+          mix: [{ token: "input" }, { token: "accent", opacity: 1 }],
+          ratio: 1 - EDITOR.gutterAccentMix,
+        });
+        if (gutter) {
+          paint.setColor(gutter);
+          canvas.drawRect(
+            this.kit.LTRBRect(box.left, box.top, box.left + this.#gutter, box.bottom),
+            paint,
+          );
+        }
+        const border = this.colorFor?.({
+          token: "foreground",
+          opacity: EDITOR.gutterBorderOpacity,
+        });
+        if (border) {
+          paint.setColor(border);
+          canvas.drawRect(
+            this.kit.LTRBRect(
+              box.left + this.#gutter - 1,
+              box.top,
+              box.left + this.#gutter,
+              box.bottom,
+            ),
+            paint,
+          );
+        }
+      }
       // Search only prepared viewport blocks. Wrapped offscreen heights are
       // estimates, not permission to shape the whole document for a gutter.
       const viewport = this.#shaped!.viewportRange(
@@ -1379,30 +1415,32 @@ export class SkiaEditorSurface {
         else high = middle;
       }
       const visible = [];
+      let previousTop = -Infinity;
       for (let index = Math.max(firstLine, low - 1); index < this.#lines.length; index++) {
         const line = this.#lines[index];
         const rendered = this.#toRendered(line.from);
         if (rendered >= viewport.to && rendered !== this.#toRendered(this.#source.length)) break;
         const position = this.#shaped!.row(rendered);
-        if (position.top + y >= box.bottom) break;
-        if (position.top + y + position.height >= box.top) visible.push({ ...line, position });
+        // The next source line can project onto the folded line's visual row.
+        // Keep its gutter row distinct, as the DOM editor does for a collapsed range.
+        const top = Math.max(position.top, previousTop + position.height);
+        previousTop = top;
+        if (top + y >= box.bottom) break;
+        if (top + y + position.height >= box.top)
+          visible.push({ ...line, position: { ...position, top } });
       }
       if (this.lineNumbers) {
-        paint.setColor(color);
+        paint.setColor(
+          this.kit.Color4f(color[0], color[1], color[2], color[3] * EDITOR.lineNumberOpacity),
+        );
         for (const { number, position } of visible) {
           this.text.draw(
             canvas,
             String(number),
-            this.style,
-            box.left + 4 + (geometry.view.diagnostics.length ? 16 : 0),
+            { ...this.style, align: "right" },
+            box.left + (geometry.view.diagnostics.length ? EDITOR.markerGutterWidth : 0),
             position.top + y,
-            this.#gutter -
-              (geometry.view.diagnostics.length ? 16 : 0) -
-              6 -
-              (this.folding ? 14 : 0) -
-              (this.breakpoints ? 16 : 0) -
-              (this.testMarks !== null ? 16 : 0) -
-              (this.codeActions ? 16 : 0),
+            codeEditorLineNumberWidth(this.#lineCount),
             paint,
           );
         }
@@ -1458,7 +1496,7 @@ export class SkiaEditorSurface {
             paint,
           );
         }
-        const right = box.left + this.#gutter - (this.folding ? 14 : 0);
+        const right = box.left + this.#gutter - (this.folding ? EDITOR.foldGutterWidth : 0);
         const control = (
           kind: "breakpoint" | "action" | "test",
           left: number,
@@ -1512,8 +1550,17 @@ export class SkiaEditorSurface {
           const position = this.#shaped!.row(rendered);
           const top = y + position.top;
           if (top + position.height < box.top || top >= box.bottom) continue;
-          const left = box.left + this.#gutter - 14;
-          this.text.draw(canvas, fold.collapsed ? ">" : "v", this.style, left, top, 14, paint);
+          const left = box.left + this.#gutter - EDITOR.foldGutterWidth;
+          const iconLeft = left + 1;
+          const iconTop = top + (position.height - 12) / 2;
+          this.drawFoldIcon?.(canvas, fold.collapsed ? "chevron-right" : "chevron-down", {
+            left: iconLeft,
+            top: iconTop,
+            right: iconLeft + 12,
+            bottom: iconTop + 12,
+            width: 12,
+            height: 12,
+          });
           this.#foldTargets.push({
             from: fold.from,
             box: {

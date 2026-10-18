@@ -4,7 +4,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/kcp.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/kcp.js
 var IKCP_RTO_NDL = 30;
 var IKCP_RTO_MIN = 100;
 var IKCP_RTO_DEF = 200;
@@ -849,7 +849,7 @@ var Kcp = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/websocket-events.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/websocket-events.js
 var Event = class {
   constructor(type, target) {
     this.target = target;
@@ -872,7 +872,7 @@ var CloseEvent = class extends Event {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/reconnecting-websocket.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/reconnecting-websocket.js
 var getGlobalWebSocket = () => {
   if (typeof WebSocket !== "undefined") {
     return WebSocket;
@@ -1195,7 +1195,7 @@ var ReconnectingWebSocket = class _ReconnectingWebSocket {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/Channel.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/Channel.js
 var MTU = 64e3;
 var MAX_BUFFERED_AMOUNT = 2949120;
 var SND_WINDOW_SIZE = 1024;
@@ -1344,7 +1344,7 @@ var ARQChannel = class {
   }
 };
 
-// ../../../workspace/greenfield/libs/common/dist/Connection.js
+// ../../../../../../private/tmp/greenfield-attention/libs/common/dist/Connection.js
 var textDecoder = new TextDecoder("utf8");
 var WlObject = class {
   constructor(id) {
@@ -1755,7 +1755,7 @@ ${e.stack}
   }
 };
 
-// ../../../workspace/greenfield/libs/compositor-protocol/dist/westfield-runtime-server.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/westfield-runtime-server.js
 var SERVER_OBJECT_ID_BASE = 4278190080;
 var Client = class {
   constructor(display, id) {
@@ -1987,7 +1987,7 @@ var SyncCallbackResource = class extends Resource {
   }
 };
 
-// ../../../workspace/greenfield/libs/compositor-protocol/dist/protocol/wayland.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/wayland.js
 var WlCallbackResource = class extends Resource {
   done(callbackData) {
     this.client.marshall(this.id, 0, [uint(callbackData)]);
@@ -2652,7 +2652,7 @@ var WlSubsurfaceError;
   WlSubsurfaceError2[WlSubsurfaceError2["badSurface"] = 0] = "badSurface";
 })(WlSubsurfaceError || (WlSubsurfaceError = {}));
 
-// ../../../workspace/greenfield/libs/compositor-protocol/dist/protocol/web_bitmapbuf.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/web_bitmapbuf.js
 var WebBitmapbufFactoryResource = class extends Resource {
   constructor(client, id, version) {
     super(client, id, version);
@@ -2663,7 +2663,7 @@ var WebBitmapbufFactoryResource = class extends Resource {
 };
 WebBitmapbufFactoryResource.protocolName = "web_bitmapbuf_factory";
 
-// ../../../workspace/greenfield/libs/compositor-protocol/dist/protocol/xdg_shell.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/xdg_shell.js
 var XdgWmBaseResource = class extends Resource {
   ping(serial) {
     this.client.marshall(this.id, 0, [uint(serial)]);
@@ -2885,7 +2885,7 @@ var XdgPopupError;
   XdgPopupError2[XdgPopupError2["invalidGrab"] = 0] = "invalidGrab";
 })(XdgPopupError || (XdgPopupError = {}));
 
-// ../../../workspace/greenfield/libs/compositor-protocol/dist/protocol/xdg_decoration_unstable_v1.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/xdg_decoration_unstable_v1.js
 var ZxdgDecorationManagerV1Resource = class extends Resource {
   constructor(client, id, version) {
     super(client, id, version);
@@ -2928,7 +2928,134 @@ var ZxdgToplevelDecorationV1Mode;
   ZxdgToplevelDecorationV1Mode2[ZxdgToplevelDecorationV1Mode2["serverSide"] = 2] = "serverSide";
 })(ZxdgToplevelDecorationV1Mode || (ZxdgToplevelDecorationV1Mode = {}));
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/RemoteOutOfBandChannel.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/aura_shell.js
+var ZauraShellResource = class extends Resource {
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+  [0](message) {
+    return this.implementation.getAuraSurface(this, n(message), o(message, this.client.connection));
+  }
+  [1](message) {
+    return this.implementation.getAuraOutput(this, n(message), o(message, this.client.connection));
+  }
+};
+ZauraShellResource.protocolName = "zaura_shell";
+var ZauraSurfaceResource = class extends Resource {
+  occlusionChanged(occlusionFraction, occlusionReason) {
+    this.client.marshall(this.id, 0, [fixed(occlusionFraction), uint(occlusionReason)]);
+  }
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+  [0](message) {
+    return this.implementation.setFrame(this, u(message));
+  }
+  [1](message) {
+    return this.implementation.setParent(this, oOptional(message, this.client.connection), i(message), i(message));
+  }
+  [2](message) {
+    return this.implementation.setFrameColors(this, u(message), u(message));
+  }
+  [3](message) {
+    return this.implementation.setStartupId(this, sOptional(message));
+  }
+  [4](message) {
+    return this.implementation.setApplicationId(this, sOptional(message));
+  }
+  [5](message) {
+    return this.implementation.setClientSurfaceId(this, i(message));
+  }
+  [6](message) {
+    return this.implementation.setOcclusionTracking(this);
+  }
+  [7](message) {
+    return this.implementation.unsetOcclusionTracking(this);
+  }
+  [8](message) {
+    return this.implementation.activate(this);
+  }
+  [9](message) {
+    return this.implementation.drawAttention(this);
+  }
+};
+ZauraSurfaceResource.protocolName = "zaura_surface";
+var ZauraOutputResource = class extends Resource {
+  scale(flags, scale) {
+    this.client.marshall(this.id, 0, [uint(flags), uint(scale)]);
+  }
+  connection(connection) {
+    this.client.marshall(this.id, 1, [uint(connection)]);
+  }
+  deviceScaleFactor(scale) {
+    this.client.marshall(this.id, 2, [uint(scale)]);
+  }
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+};
+ZauraOutputResource.protocolName = "zaura_output";
+
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/xdg_activation_v1.js
+var XdgActivationV1Resource = class extends Resource {
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+  [0](message) {
+    return this.implementation.destroy(this);
+  }
+  [1](message) {
+    return this.implementation.getActivationToken(this, n(message));
+  }
+  [2](message) {
+    return this.implementation.activate(this, s(message), o(message, this.client.connection));
+  }
+};
+XdgActivationV1Resource.protocolName = "xdg_activation_v1";
+var XdgActivationTokenV1Resource = class extends Resource {
+  done(token) {
+    this.client.marshall(this.id, 0, [string(token)]);
+  }
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+  [0](message) {
+    return this.implementation.setSerial(this, u(message), o(message, this.client.connection));
+  }
+  [1](message) {
+    return this.implementation.setAppId(this, s(message));
+  }
+  [2](message) {
+    return this.implementation.setSurface(this, o(message, this.client.connection));
+  }
+  [3](message) {
+    return this.implementation.commit(this);
+  }
+  [4](message) {
+    return this.implementation.destroy(this);
+  }
+};
+XdgActivationTokenV1Resource.protocolName = "xdg_activation_token_v1";
+var XdgActivationTokenV1Error;
+(function(XdgActivationTokenV1Error2) {
+  XdgActivationTokenV1Error2[XdgActivationTokenV1Error2["alreadyUsed"] = 0] = "alreadyUsed";
+})(XdgActivationTokenV1Error || (XdgActivationTokenV1Error = {}));
+
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-protocol/dist/protocol/yore_window_attention_v1.js
+var ZyoreWindowAttentionV1Resource = class extends Resource {
+  constructor(client, id, version) {
+    super(client, id, version);
+  }
+  [0](message) {
+    return this.implementation.destroy(this);
+  }
+  [1](message) {
+    return this.implementation.setAttention(this, o(message, this.client.connection), u(message));
+  }
+};
+ZyoreWindowAttentionV1Resource.protocolName = "zyore_window_attention_v1";
+
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/RemoteOutOfBandChannel.js
 var RemoteOutOfBandChannel = class _RemoteOutOfBandChannel {
   static create(session, onOutOfBandSend) {
     return new _RemoteOutOfBandChannel(session, onOutOfBandSend);
@@ -2963,7 +3090,7 @@ var RemoteOutOfBandChannel = class _RemoteOutOfBandChannel {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/EncoderFeedback.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/EncoderFeedback.js
 var refreshInterval = 0;
 var previousPresentationTimestamp = 0;
 var clientEncodersFeedbacks = [];
@@ -3061,7 +3188,7 @@ var SurfaceEncoderFeedback = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/api.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/api.js
 function createRemoteAPI(baseURL, compositorSessionId) {
   return new RemoteWebSocketAPI(baseURL, compositorSessionId);
 }
@@ -3206,7 +3333,7 @@ var RemoteWebSocketAPI = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/RemoteInputOutput.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/RemoteInputOutput.js
 function isProxyFD(fd) {
   return typeof fd?.handle === "number" && typeof fd?.host === "string" && typeof fd?.type === "string";
 }
@@ -3279,14 +3406,14 @@ var RemoteInputOutputFD = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/EncodingMimeTypes.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/EncodingMimeTypes.js
 var encodingMimeTypes = {
   0: "video/h264",
   1: "image/png"
 };
 var EncodingMimeTypes_default = encodingMimeTypes;
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/EncodedFrame.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/EncodedFrame.js
 function createEncodedFrame(u8Buffer) {
   const dataView = new DataView(u8Buffer.buffer, u8Buffer.byteOffset);
   let offset = 0;
@@ -3322,7 +3449,7 @@ function createEncodedFrame(u8Buffer) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/BufferStream.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/BufferStream.js
 var eagerBufferContents = {};
 function deliverContentToBufferStream(client, messageData) {
   const bufferContentsDataView = new DataView(messageData);
@@ -3416,7 +3543,7 @@ var BufferStream = class _BufferStream {
   }
 };
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/struct.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/struct.js
 var rechk = /^([<>])?(([1-9]\d*)?([xcbB?hHiIfdsp]))*$/;
 var refmt = /([1-9]\d*)?([xcbB?hHiIfdsp])/g;
 var str = (v, o2, c) => {
@@ -3592,7 +3719,7 @@ var struct = (format) => {
 var pack = (format, ...values) => struct(format).pack(...values);
 var unpackFrom = (format, arrb, offset) => struct(format).unpack_from(arrb, offset);
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xjsbInternals.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xjsbInternals.js
 var errors = {};
 function xcbComplexList(buffer, offset, listLength, unmarshall) {
   const value = [];
@@ -3627,7 +3754,7 @@ function notUndefined(x) {
   return x !== void 0;
 }
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/connection.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/connection.js
 var textEncoder = new TextEncoder();
 var textDecoder2 = new TextDecoder();
 function chars(chars2) {
@@ -3874,7 +4001,7 @@ async function connect(setupConnection) {
   return new XConnection(xConnectionSocket, setup);
 }
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcb.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcb.js
 var unmarshallRECTANGLE = (buffer, offset = 0) => {
   const [x, y, width, height] = unpackFrom("<hhHH", buffer, offset);
   offset += 8;
@@ -6875,7 +7002,7 @@ errors[15] = [unmarshallNameError, BadName];
 errors[16] = [unmarshallLengthError, BadLength];
 errors[17] = [unmarshallImplementationError, BadImplementation];
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcbRender.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcbRender.js
 var xcbRender_exports = {};
 __export(xcbRender_exports, {
   BadGlyph: () => BadGlyph,
@@ -6941,7 +7068,7 @@ __export(xcbRender_exports, {
   unmarshallTRIANGLE: () => unmarshallTRIANGLE
 });
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/Protocol.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/Protocol.js
 var Protocol = class {
   constructor(xConnection, majorOpcode, firstEvent, firstError) {
     this.xConnection = xConnection;
@@ -6951,7 +7078,7 @@ var Protocol = class {
   }
 };
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcbRender.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcbRender.js
 var Render = class extends Protocol {
 };
 Render.MAJOR_VERSION = 0;
@@ -8046,7 +8173,7 @@ errorInits.push((firstError) => {
   errors[firstError + 4] = [unmarshallGlyphError, BadGlyph];
 });
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcbShape.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcbShape.js
 var Shape = class extends Protocol {
 };
 Shape.MAJOR_VERSION = 1;
@@ -8173,7 +8300,7 @@ Shape.prototype.getRectangles = function(window2, sourceKind) {
   return this.xConnection.sendRequest(requestParts, this.majorOpcode, unmarshallGetRectanglesReply, 8, "getRectangles");
 };
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcbXFixes.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcbXFixes.js
 var xcbXFixes_exports = {};
 __export(xcbXFixes_exports, {
   BadRegion: () => BadRegion,
@@ -8620,7 +8747,7 @@ errorInits2.push((firstError) => {
   errors[firstError + 0] = [unmarshallBadRegionError, BadRegion];
 });
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/xcbComposite.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/xcbComposite.js
 var xcbComposite_exports = {};
 __export(xcbComposite_exports, {
   Composite: () => Composite,
@@ -8722,7 +8849,7 @@ Composite.prototype.releaseOverlayWindow = function(window2) {
   return this.xConnection.sendVoidRequest(requestParts, this.majorOpcode, 8, "releaseOverlayWindow");
 };
 
-// ../../../workspace/greenfield/libs/xtsb/dist/module/webConnection.js
+// ../../../../../../private/tmp/greenfield-attention/libs/xtsb/dist/module/webConnection.js
 var textDecoder3 = new TextDecoder();
 function isSetup(setup) {
   return setup.rootsLen !== void 0 && setup.protocolMinorVersion !== void 0 && setup.protocolMajorVersion !== void 0 && setup.length !== void 0;
@@ -8759,34 +8886,34 @@ var webConnectionSetup = (channel) => async () => {
   });
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/e-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/e-resize.png
 var e_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/left_ptr.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/left_ptr.png
 var left_ptr_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAABOvAAATrwFj5o7DAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAABQNJREFUWIW9l89vE0cUx7+7s2vvbrATOxJRDAkSDZGIm1QEiUsvqRIOPSC1qhKpvYDEP5DYaaTeGqTeiq1IparKyVwaQVEFAokbERwIRaEGYR8tEUVOHP9Ym8Xe9e7sTg/xUhMS41C3TxrtaGc07zPfN/NmhsM/xmFvY/v874iRJuddAGwAfKM0A+0H96/NdcQBOAfguwaU0Pi6MP8ZBGkMzAMYBfATz/O1QCDw9NChQ3wwGOROnDjBNjc3gZ1QdBzCnSUhhIwyxr4EMGlZlhEKhf7iOI6TZRnBYBATExNIp9Mdh+ABIBwOu2FALBYDpXTx5cuX3w4ODsqyLHsJIWI6nSbT09MdDwcBwHd3d5NyuTzGGPvi3r176Onpwd27dz/N5/M4efLkmqIozOfzsUwmwzqthDsjiKL4ZsDZ2VnE43FUq9X5hw8fzvX19cnd3d3eI0eOdFwJfnp6GkePHn1nIBeiUqlEb9++Hent7ZUHBgY6DsG3anQhyuVy5Pr16xG/399xiDcAhJA9O7gQpVIpkkgkOg7RUoH/A6ItgP0gOrEwhYN0np2dBQDMzc1FEokEZmZmYm5bOp12q04Doq1DrG0FmiFcJZaXlyOyLMscx3kJIWI4HHYzK9CmEgcGaIYol8uRW7duzYmiKPv9fo8kScLp06d3n6SdB2iGqFQq0fv3788KguBVVVXM5XIC3j5lW1rba+DatWu4c+fOO/97e3tRLBbnV1dXjcHBwSVN02zs3CsY2lgH7wWwLAuiKOLUqVO4cOECurq6MpIkbVBKHbd4PB7bsqzx9fX1TxRFeYIdBZx2JtYSIB6PQ1VVXLp0CaOjozh79qyztrZWW1xc/D6fz9dzuVx9a2urrqqqUSgU6oVCwaCU7p55yx2x7xqIxWKIRCK4cuWKbRgGAGBhYYEvFosf37x58yNN06zXr1/XDcPQdV03dF2vG4ZheTye3fK3DMMbANu233I+Pz+PgYGB3yqVCpaXlwEAk5OTGBsbs5PJ5NemaVLTNE1d1+uUUoMxVlcUxcxmszZ25P+wPBCPxxGNRtHX1/fLxYsXf/b5fCuXL1+mbvvCwgJRVfWzZDIZkiTJVhSFArAMw7Cy2SzFzgJ0Ad4Lwd+4cQMbGxvMtm0GANFoFIFA4Mepqamr2Wy2duzYscSLFy+EBw8eAABmZmbQ399vP3/+/BtBEDhBEJggCExRFNdx285dBRgAOI7DAMDr9f4wPj5+dXt7u7a1tVUdHh7+U1GU1NLSkgMAjDFMTU0JtVrtq0wm000pbd7rDAdwDjRuxf39/XyhUBjhOC55/PjxX3VdtymlVq1WM03TtPL5fO3Zs2efq6rKnT9/nj5+/JiTZfkJIWQ1EAhs67pu6bpul0qltmPvmputiN/v9wuCQBVFERzH4TmOYz09Pczv90MUxa5Hjx49bdySfx8ZGfljaGhoXdM0vVgsVkulkg7ATKVS9KAKuHmAvXr1SgMgiKJoO47D8TzPVFVlhBDu8OHDdjAYPHfmzJmcoig8AFSrVWqaZp0QYqmq6gwPD7eVePZTANj7ScbC4TAnSZIAQPT5fCJpXJ1M03QIIZamaaZhGDSVSh1o+7nW/DZku4oDgOXzeRYKhVixWHQcx7EJIZRSaqmqam1ublqCINhNzj9Igb3q7/SbmJjgNU3jDMPgAECSJObz+djKyooLC3zAS7qdc7sVJNun3rb9DRYGhloHAJmqAAAAAElFTkSuQmCC";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/n-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/n-resize.png
 var n_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/ne-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/ne-resize.png
 var ne_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/nw-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/nw-resize.png
 var nw_resize_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAABOvAAATrwFj5o7DAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAABnVJREFUWIWtl01oW9kVx8+97/vZT0+OI5REwQQRozQLhUQYO1CDFoYuHBK6EFklWY6nheJKgrZkY7pJC7XU0qQtHUqgs3EQLXjRrLzQKnSRjEuHOGOqiNSRJ0os2ZKePt7H/ejClqvI9kST8R8uSO9e6fzuff9z7r0Ijhb6hr6PFe9/IH4g8AGIhYWFgSJ9YNw+SH8ABAAokUigra0tZFkWsm37O6+EqqrcMAwOAJDP51kPAO+fLYrH47hUKgmmaQqGYWCfz4c8z/toCEmSeKPR4JZlsWq1ykZHR+mzZ88YALDecQgAcDweFzVNW0YIkT3KY2miKLZ1Xf90ZmbGjMVieiwWkwAAAwDq9QAqlUqCbduz8/PzwtWrVz920geUyWS0p0+f/kDX9b8DABBCWDwe5/l8nu4DxONxZFmWwDkXpqamIJFIHBtALpeD1dVVRRRFlRBCt7e3iSRJFAAQhr13b1kWMgwDH1vUPiGEsCRJos/nEwzDwF1ziwC7KZPL5VAoFDpgNoSOpxz4fL6vGWOIEPLeH75XB45y+9mzZ/8WDAafe57HKKUHislhYoxxxhinlDIAqEcikX96nkcsy6K1Wo2rqsoPABylYDC4Nj4+/uXq6uoFQghnjHEAQBgf/sYYY8AY44Ig2KOjo/85d+7cq06nYzcaDY9zTnw+H1UUZTdDBgHwPI+trq5+b319/ZeDjO8KIQSvXr1yJUmKYYydVqvlttttQillhUKBA+zm4gdFCOGEEA4AwDkfqC0uLgIAgKZpWcdxOtVq1dvZ2fFarRYpFAoU9qrhQAAIoe6yD6RsNgupVApM07w/NTX1V0op9TyPNJtNqqpqtxRzAODfJu0GSodsNgvJZBJOnTr1p2vXrj2UJIkqikJs26ayLNPe2QMMaEIAgKMM16tMJgPpdBrGx8f/eOvWrc83NjbIXln3VFUlANAN3m2DA3wbYYy5KIpMURSqaRrhnBNd16kkSb074e7Y4wycTCYhk8nA+vr6jx48eHAHY8wFQeAjIyNckqRDPXTspXd+fh6y2Sxsbm5+urS09IlpmoKu62IoFBLq9TpOJBJdL6HvDJDJZCCTyRwKsbi4CJVK5SfLy8ufnD59WvH7/XI4HBbX1taERCKxH/ejPdA1XFfJZPK9/u73dDr9s0ePHvFEInHfNE2uKAovFov7JhxoBSilwNj/DzDdPA+Hw59FIpEHqVQK7t27d+B3XU9Uq9WfLy0t/dQwDJUxpsiyLMbjcQx72/EHxTnnbI8gk8lAKpWCM2fO/P7OnTsPb9++/fnY2Njv7t69+42vo16vpx4/fnzD5/PJfr9fKpVKwgGAo5xKCGGc8zYAQDqdBtM0szMzMw83NjZam5ubzRs3bvw5EAj8Jp1OHwoxNzcHFy5coM1m84eccxljLAQCARyPx3cBFhYWQFVV3mg0uKqqX9+8eRMQQvtnAU3T/jsyMvICY2zruv6raDT6WaVSab1586b57t07q1wuN69fv/6HkydP/rofot1uw+zsLH358mXnypUrvx0aGsK2bWPXdREAgNAdGIlEkGVZ2HXdf4ii+C+fz7dimubK2NjYXy5evPhvQRCqJ06cuO/3+58SQlzP85xWq+XUajUHY+wSQujk5OQXxWLRWV5e/r5hGHDp0iWYnZ2lT548saenp+disdhXlmW5nU7HbbfbRFEU2puT+Pz582IwGJQlSVKGh4cVWZZFxhiilLJKpUIbjQa1bZsJgsBs26aappHh4WEKABAKhQS/3y/ruq7mcrkfb29v/yISidBisdiZnp6em5yc/LJWq7XL5XKr0Wi0C4WCMzEx4Qk9ABCNRuH169cwNDTEHcehjuMQ27bdWq3mOo7jdDodt16ve67rehhjTxAEoqoqBQBWKpWYJEmMMcaj0egX5XK5UKlU1ImJiXQsFvuq2WzazWazs7OzY6uq6lJKycrKCjvyYhIIBHCr1cJdc759+5arqsoUReHPnz/vP/tDIpFAa2trQjgcFgVBkDVNUzDGkqqqgud5vNlseq1Wy3Ecxy2VSt7ly5dJLpdjh17N9kCQZVkIAMAwDJ7P56E3IPRtKnsQuFgsYlmWxUAgIFJKRdu2sSiKnFJKNU3zXrx4QbvB95f+EIj+z0cdRnqf7/updxVd10WyLPOtrS1mmiYLh8OsGxz67oaHqbd/kBPRPkT3gtvtCAQCPJfLHVjB/wEqlHTmVs2e2gAAAABJRU5ErkJggg==";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/s-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/s-resize.png
 var s_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/se-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/se-resize.png
 var se_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/sw-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/sw-resize.png
 var sw_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/w-resize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/w-resize.png
 var w_resize_default = "data:image/png;base64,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";
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/CursorType.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/CursorType.js
 var CursorType;
 (function(CursorType2) {
   CursorType2[CursorType2["XWM_CURSOR_TOP"] = 0] = "XWM_CURSOR_TOP";
@@ -8800,7 +8927,7 @@ var CursorType;
   CursorType2[CursorType2["XWM_CURSOR_LEFT_PTR"] = 8] = "XWM_CURSOR_LEFT_PTR";
 })(CursorType || (CursorType = {}));
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XConstants.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XConstants.js
 var TYPE_WM_PROTOCOLS = Atom.cutBuffer0;
 var TYPE_MOTIF_WM_HINTS = Atom.cutBuffer1;
 var TYPE_NET_WM_STATE = Atom.cutBuffer2;
@@ -8832,7 +8959,7 @@ var PSize = 8;
 var PMinSize = 16;
 var PMaxSize = 32;
 
-// ../../../workspace/greenfield/packages/compositor/dist/Loop.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Loop.js
 function queueCancellableMicrotask(handler) {
   let canceled = false;
   setTimeout(() => {
@@ -8846,7 +8973,7 @@ function queueCancellableMicrotask(handler) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/math/Rect.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/math/Rect.js
 function createRect(position, size) {
   return {
     x0: position.x,
@@ -8871,7 +8998,7 @@ function withSizeAndPosition(rect) {
   };
 }
 
-// ../../../workspace/greenfield/libs/compositor-wasm/dist/libpixman.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-wasm/dist/libpixman.js
 var Module = (() => {
   var _scriptDir = import.meta.url;
   return (function(moduleArg = {}) {
@@ -9309,7 +9436,7 @@ var Module = (() => {
 })();
 var libpixman_default = Module;
 
-// ../../../workspace/greenfield/libs/compositor-wasm/dist/libxkbcommon.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-wasm/dist/libxkbcommon.js
 var Module2 = (() => {
   var _scriptDir = import.meta.url;
   return (function(moduleArg = {}) {
@@ -12027,7 +12154,7 @@ var Module2 = (() => {
 })();
 var libxkbcommon_default = Module2;
 
-// ../../../workspace/greenfield/libs/compositor-wasm/dist/index.js
+// ../../../../../../private/tmp/greenfield-attention/libs/compositor-wasm/dist/index.js
 function isWasmSupported() {
   try {
     if (typeof WebAssembly === "object" && typeof WebAssembly.instantiate === "function") {
@@ -12055,7 +12182,7 @@ async function init() {
   }
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/Region.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Region.js
 function createPixmanRegion() {
   const pixmanRegion = lib.pixman._malloc(20);
   lib.pixman._pixman_region32_init(pixmanRegion);
@@ -12122,7 +12249,7 @@ var Region2 = class _Region {
 };
 var Region_default = Region2;
 
-// ../../../workspace/greenfield/packages/compositor/dist/math/Point.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/math/Point.js
 var ORIGIN = { x: 0, y: 0 };
 function plusPoint({ x: x0, y: y0 }, { x: x1, y: y1 }) {
   return {
@@ -12137,7 +12264,7 @@ function minusPoint({ x: x0, y: y0 }, { x: x1, y: y1 }) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/ButtonEvent.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/ButtonEvent.js
 var ButtonCode;
 (function(ButtonCode2) {
   ButtonCode2[ButtonCode2["MAIN"] = 0] = "MAIN";
@@ -12155,7 +12282,7 @@ function createButtonEventFromMouseEvent(mouseEvent, released, sceneId, maxX, ma
   return { x, y, timestamp: mouseEvent.timeStamp, buttonCode, released, buttons: mouseEvent.buttons, sceneId };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/dnd.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/dnd.js
 var dnd;
 var maxCursorWidth = 256;
 var maxCursorHeight = 256;
@@ -12275,7 +12402,7 @@ var BrowserDnD = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/web/WebInputOutput.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/web/WebInputOutput.js
 var WebShmFD = class {
   constructor(fd, type) {
     this.fd = fd;
@@ -12425,7 +12552,7 @@ var WebInputOutput = class {
 };
 var webInputOutput = new WebInputOutput();
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/BrowserDataSource.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/BrowserDataSource.js
 function createBrowserDataSource(offers) {
   const mimeTypes = offers.flatMap((offer) => offer.types);
   if (mimeTypes.includes("text/plain")) {
@@ -12484,7 +12611,7 @@ var BrowserDataSource = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/BrowserTextDataSource.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/BrowserTextDataSource.js
 var textEncoder2 = new TextEncoder();
 function createBrowserTextDataSource(offer) {
   return new BrowserTextDataSource(offer);
@@ -12535,7 +12662,7 @@ var BrowserTextDataSource = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/text-selection.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/text-selection.js
 var allowedMimeType = "text/plain";
 var browserTextOffer;
 var textDecoder4 = new TextDecoder();
@@ -12586,7 +12713,7 @@ function initBrowserTextSelection(session) {
   }
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/selection.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/selection.js
 var browserMimeTypes = ["text/plain", "text/html", "image/png"];
 var browserOffers;
 var browserOffersTotalSize = 0;
@@ -12677,7 +12804,7 @@ function initBrowserSelection(session) {
   }
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/input.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/input.js
 function addInputOutput(session, canvasCreator) {
   const scene = session.renderer.initScene(canvasCreator);
   const sceneId = scene.id;
@@ -12742,7 +12869,7 @@ function addInputOutput(session, canvasCreator) {
   window.onbeforeunload = () => true;
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/Xkb.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Xkb.js
 var XKB_KEYMAP_FORMAT_TEXT_V1 = 1;
 var XKB_KEYMAP_COMPILE_NO_FLAGS = 0;
 var XKB_KEY_UP = 0;
@@ -13032,7 +13159,7 @@ var EvDevKeyCode;
   EvDevKeyCode2[EvDevKeyCode2["ContextMenu"] = 127] = "ContextMenu";
 })(EvDevKeyCode || (EvDevKeyCode = {}));
 
-// ../../../workspace/greenfield/packages/compositor/dist/KeyEvent.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/KeyEvent.js
 var createKeyEventFromKeyboardEvent = (keyboardEvent, pressed) => {
   const evdevKeyCode = EvDevKeyCode[keyboardEvent.code];
   if (evdevKeyCode) {
@@ -13050,7 +13177,7 @@ var createKeyEventFromKeyboardEvent = (keyboardEvent, pressed) => {
   console.warn(`Unsupported keycode: ${keyboardEvent.code}. Ignoring.`);
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/UserShellApi.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/UserShellApi.js
 function toCompositorSurface(desktopSurface) {
   return { id: desktopSurface.surface.resource.id, client: { id: desktopSurface.surface.resource.client.id } };
 }
@@ -13147,7 +13274,7 @@ function createUserShellApi(session) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/pointer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/pointer.js
 var cursor;
 var cursorCanvasCtx = document.createElement("canvas").getContext("2d");
 if (cursorCanvasCtx === null) {
@@ -13186,13 +13313,13 @@ function setCursor(cursorType) {
   document.body.style.cursor = cursorType;
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/math/Size.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/math/Size.js
 var ZERO_SIZE = { width: 0, height: 0 };
 function sizeEquals(size, other) {
   return size.width === other.width && size.height === other.height;
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/Texture.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/Texture.js
 var Texture = class _Texture {
   constructor(gl, format, texture, size = ZERO_SIZE) {
     this.gl = gl;
@@ -13238,7 +13365,7 @@ var Texture = class _Texture {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/Decoration.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/Decoration.js
 var TITLEBAR_HEIGHT = 26;
 var BORDER = 1;
 var CLOSE_WIDTH = TITLEBAR_HEIGHT;
@@ -13326,7 +13453,7 @@ var Decoration = class _Decoration {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/desktop/FloatingDesktopSurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/desktop/FloatingDesktopSurface.js
 var ResizeGrab = class _ResizeGrab {
   constructor(desktopSurface, edges, geometry) {
     this.desktopSurface = desktopSurface;
@@ -13743,7 +13870,7 @@ var FloatingDesktopSurface = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/desktop/AlwaysFullScreenDesktopSurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/desktop/AlwaysFullScreenDesktopSurface.js
 var AlwaysFullscreenDesktopSurface = class {
   constructor(surface, role) {
     this.surface = surface;
@@ -13945,7 +14072,7 @@ var AlwaysFullscreenDesktopSurface = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/desktop/Desktop.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/desktop/Desktop.js
 function createDesktopSurface(surface, desktopSurfaceRole) {
   switch (surface.session.config.mode) {
     case "experimental-fullscreen":
@@ -13956,7 +14083,7 @@ function createDesktopSurface(surface, desktopSurfaceRole) {
   }
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/math/Mat4.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/math/Mat4.js
 var IDENTITY = {
   m00: 1,
   m10: 0,
@@ -14175,7 +14302,7 @@ function mat4ToArray(mat4) {
   ];
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/RenderState.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/RenderState.js
 var RenderState = class _RenderState {
   static create(gl, size, scene, visibleSceneRegion) {
     const texture = Texture.create(gl, gl.RGBA);
@@ -14198,7 +14325,7 @@ var RenderState = class _RenderState {
 };
 var RenderState_default = RenderState;
 
-// ../../../workspace/greenfield/packages/compositor/dist/View.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/View.js
 var View = class _View {
   constructor(surface, _transformation = IDENTITY, renderStates = {}, _positionOffset = { x: 0, y: 0 }, destroyed = false, mapped = true, _dirty = true, transformationUpdatedListeners = []) {
     this.surface = surface;
@@ -14355,7 +14482,7 @@ var View = class _View {
 View.cascadeIndex = 0;
 var View_default = View;
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWaylandShellSurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWaylandShellSurface.js
 var SurfaceState;
 (function(SurfaceState2) {
   SurfaceState2[SurfaceState2["NONE"] = 0] = "NONE";
@@ -14591,16 +14718,16 @@ var XWaylandShellSurface = class _XWaylandShellSurface {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/sign_close.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/sign_close.png
 var sign_close_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAL0lEQVR4AWPACkbBfygmLEdA0X984iQaguCT7BVCmsnxDuUuoDgMKI4FytPB8AIAx+gs1KE84HgAAAAASUVORK5CYII=";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/sign_maximize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/sign_maximize.png
 var sign_maximize_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAHElEQVR4AWMYXuA/qZgGBpAABq0BowaQjIcHAABLJzTMvkRTKQAAAABJRU5ErkJggg==";
 
-// ../../../workspace/greenfield/packages/compositor/dist/assets/sign_minimize.png
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/assets/sign_minimize.png
 var sign_minimize_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAFklEQVR4AWMYvmAUjIL/hDDlBgwvAAD8BhHvkN7ZFQAAAABJRU5ErkJggg==";
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWindowFrame.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWindowFrame.js
 function fetchIcon(url) {
   return fetch(url).then((value) => value.blob()).then((value) => value.arrayBuffer()).then((value) => new Uint8ClampedArray(value)).then((value) => new Blob([value], { type: "image/png" })).then((value) => createImageBitmap(value));
 }
@@ -15437,7 +15564,7 @@ async function frameCreate(session, theme, width, height, buttons, title, icon) 
   return xWindowFrame;
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWindow.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWindow.js
 var IcccmInputModel;
 (function(IcccmInputModel2) {
   IcccmInputModel2[IcccmInputModel2["LOCAL"] = 0] = "LOCAL";
@@ -16169,7 +16296,7 @@ var XWindow = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XDataSource.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XDataSource.js
 function createXDataSource(xWindowManager) {
   return new XDataSource(xWindowManager);
 }
@@ -16220,7 +16347,7 @@ var XDataSource = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XDnDDataSource.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XDnDDataSource.js
 function createXDnDDataSource(xWindowManager, window2, version) {
   return new XDnDDataSource(xWindowManager, window2, version);
 }
@@ -16286,7 +16413,7 @@ var XDnDDataSource = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWindowManager.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWindowManager.js
 var cursorImageNames = {
   [CursorType.XWM_CURSOR_BOTTOM]: { url: s_resize_default, xhot: 15, yhot: 27, width: 32, height: 32 },
   [CursorType.XWM_CURSOR_LEFT_PTR]: { url: left_ptr_default, xhot: 3, yhot: 2, width: 32, height: 32 },
@@ -17411,7 +17538,7 @@ var XWindowManager = class _XWindowManager {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWindowManagerConnection.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWindowManagerConnection.js
 var XWindowManagerConnection = class _XWindowManagerConnection {
   static create(session, xwmDataChannel) {
     return new Promise((resolve, reject) => {
@@ -17472,7 +17599,7 @@ var XWindowManagerConnection = class _XWindowManagerConnection {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/xwayland/XWaylandShell.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/xwayland/XWaylandShell.js
 var XWaylandShell = class _XWaylandShell {
   static create(session) {
     return new _XWaylandShell(session);
@@ -17486,7 +17613,7 @@ var XWaylandShell = class _XWaylandShell {
 };
 var XWaylandShell_default = XWaylandShell;
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/StreamingBuffer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/StreamingBuffer.js
 var StreamingBuffer = class _StreamingBuffer {
   constructor(resource, bufferStream, released = false, decodedFrame) {
     this.resource = resource;
@@ -17542,7 +17669,7 @@ var StreamingBuffer = class _StreamingBuffer {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/RemoteAppLauncher.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/RemoteAppLauncher.js
 var textDecoder5 = new TextDecoder();
 var textEncoder3 = new TextEncoder();
 function isSignalingMessage(messageObject) {
@@ -18015,7 +18142,7 @@ function deserializeFD(sourceBuf) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/math/Transformations.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/math/Transformations.js
 var NORMAL = IDENTITY;
 var _90 = {
   m00: 0,
@@ -18144,7 +18271,7 @@ var FLIPPED_270 = {
   m33: 1
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Subsurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Subsurface.js
 var Subsurface = class _Subsurface {
   static create(session, parentWlSurfaceResource, wlSurfaceResource, wlSubsurfaceResource) {
     const surface = wlSurfaceResource.implementation;
@@ -18300,7 +18427,7 @@ var Subsurface = class _Subsurface {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/SurfaceChild.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/SurfaceChild.js
 function createSurfaceChild(surface) {
   return {
     surface,
@@ -18308,7 +18435,7 @@ function createSurfaceChild(surface) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/Callback.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Callback.js
 function createCallback(client, resourceId, version) {
   const wlCallbackResource = new WlCallbackResource(client, resourceId, version);
   const callback = new DefaultCallback(wlCallbackResource);
@@ -18330,7 +18457,7 @@ var DefaultCallback = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Surface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Surface.js
 function mergeSurfaceState(targetState, sourceState) {
   targetState.dx = sourceState.dx;
   targetState.dy = sourceState.dy;
@@ -18712,7 +18839,7 @@ var Surface = class _Surface {
 };
 var Surface_default = Surface;
 
-// ../../../workspace/greenfield/packages/compositor/dist/Compositor.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Compositor.js
 var Compositor = class _Compositor {
   static create(session) {
     return new _Compositor(session);
@@ -18760,7 +18887,7 @@ var Compositor = class _Compositor {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/DataOffer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/DataOffer.js
 var { ask, none, copy, move } = WlDataDeviceManagerDndAction;
 function popCount(u2) {
   const uCount = u2 - (u2 >> 1 & 3681400539) - (u2 >> 2 & 1227133513);
@@ -18896,7 +19023,7 @@ var DataOffer = class _DataOffer {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/WaylandDataSource.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/WaylandDataSource.js
 var { copy: copy2, move: move2, ask: ask2, none: none2 } = WlDataDeviceManagerDndAction;
 var ALL_ACTIONS2 = copy2 | move2 | ask2;
 function createWaylandDataSource(session, wlDataSourceResource) {
@@ -18984,7 +19111,7 @@ var WaylandDataSource = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/DataDeviceManager.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/DataDeviceManager.js
 var DataDeviceManager = class _DataDeviceManager {
   static create(session) {
     return new _DataDeviceManager(session);
@@ -19026,7 +19153,7 @@ var DataDeviceManager = class _DataDeviceManager {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/capabilities.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/capabilities.js
 var orientationType;
 if (window.screen.orientation) {
   orientationType = window.screen.orientation.type;
@@ -19039,7 +19166,7 @@ var capabilities = {
   orientationType: window.screen.orientation ? window.screen.orientation.type : "landscape-primary"
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Keyboard.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Keyboard.js
 var { xkbV1 } = WlKeyboardKeymapFormat;
 var DefaultKeyboardGrab = class _DefaultKeyboardGrab {
   static create(keyboard2) {
@@ -19184,13 +19311,15 @@ var Keyboard = class _Keyboard {
       return;
     }
     const serial = this.seat.session.display.nextEventSerial();
+    if (event.pressed)
+      this.seat.session.globals.xdgActivation.noteInputSerial(this.focus.resource.client.id, serial);
     this.resources.filter((keyboardResource) => keyboardResource.client == this.focus?.resource.client).forEach((keyboardResource) => {
       keyboardResource.key(serial, event.timeStamp, event.keyCode.evdevKeyCode, event.pressed ? WlKeyboardKeyState.pressed : WlKeyboardKeyState.released);
     });
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Pointer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Pointer.js
 var { horizontalScroll, verticalScroll } = WlPointerAxis;
 var { wheel } = WlPointerAxisSource;
 var DefaultPointerGrab = class _DefaultPointerGrab {
@@ -19661,6 +19790,8 @@ var Pointer = class _Pointer {
       return;
     }
     const serial = this.seat.session.display.nextEventSerial();
+    if (!event.released)
+      this.seat.session.globals.xdgActivation.noteInputSerial(this.focus.surface.resource.client.id, serial);
     for (const pointerResource1 of this.resources.filter((pointerResource) => pointerResource.client === this.focus?.surface.resource.client)) {
       pointerResource1.button(serial, event.timestamp, linuxInput[event.buttonCode], event.released ? WlPointerButtonState.released : WlPointerButtonState.pressed);
     }
@@ -19753,7 +19884,7 @@ var Pointer = class _Pointer {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Touch.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Touch.js
 var Touch = class _Touch {
   static create(seat) {
     return new _Touch(seat);
@@ -19768,7 +19899,7 @@ var Touch = class _Touch {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Seat.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Seat.js
 var { keyboard, pointer, touch } = WlSeatCapability;
 var KeyboardModifier;
 (function(KeyboardModifier2) {
@@ -20350,7 +20481,7 @@ var Seat = class _Seat {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/ShellSurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/ShellSurface.js
 var { none: none3 } = WlShellSurfaceResize;
 var SurfaceStates;
 (function(SurfaceStates2) {
@@ -20536,7 +20667,7 @@ var ShellSurface = class _ShellSurface {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Shell.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Shell.js
 var Shell = class _Shell {
   static create(session) {
     return new _Shell(session);
@@ -20574,7 +20705,7 @@ var Shell = class _Shell {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Subcompositor.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Subcompositor.js
 var Subcompositor = class _Subcompositor {
   static create(session) {
     return new _Subcompositor(session);
@@ -20618,7 +20749,7 @@ var Subcompositor = class _Subcompositor {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgPositioner.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgPositioner.js
 var anchorCalculation = {
   0: (anchorRect) => {
     const x = Math.round(anchorRect.x0 + anchorRect.size.width / 2);
@@ -20835,13 +20966,13 @@ var XdgPositioner = class _XdgPositioner {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/browser/attributes.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/browser/attributes.js
 var hasTouch = "ontouchstart" in document.documentElement;
 var userAgent = window.navigator.userAgent;
 var clientWidth = () => window.document.body.clientWidth;
 var clientHeight = () => window.document.body.clientHeight;
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgToplevel.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgToplevel.js
 var XdgToplevel = class _XdgToplevel {
   constructor(resource, xdgSurface, session, view) {
     this.resource = resource;
@@ -21116,7 +21247,7 @@ var XdgToplevel = class _XdgToplevel {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgPopup.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgPopup.js
 var XdgPopup = class _XdgPopup {
   constructor(session, resource, xdgSurface, parent, positionerState, view, geometry) {
     this.session = session;
@@ -21220,7 +21351,7 @@ var XdgPopup = class _XdgPopup {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgSurface.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgSurface.js
 var { none: none4, slideX, slideY, flipX, flipY, resizeX, resizeY } = XdgPositionerConstraintAdjustment;
 var inverseY = {
   0: 0,
@@ -21459,7 +21590,7 @@ function ensureGeometryConstraints(parentXdgSurface, positionerState) {
   }
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgWmBase.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgWmBase.js
 var XdgWmBase = class _XdgWmBase {
   constructor(session, seat) {
     this.session = session;
@@ -21561,7 +21692,7 @@ var XdgWmBase = class _XdgWmBase {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/XdgDecorationManager.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgDecorationManager.js
 var ToplevelDecoration = class {
   constructor(resource, toplevel, session) {
     this.resource = resource;
@@ -21629,7 +21760,207 @@ var XdgDecorationManager = class _XdgDecorationManager {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/ImageBitmapBuffer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/AuraShell.js
+var AuraSurface = class {
+  constructor(session, surface) {
+    this.session = session;
+    this.surface = surface;
+  }
+  setFrame(_resource, _type) {
+  }
+  setParent(_resource, _parent, _x, _y) {
+  }
+  setFrameColors(_resource, _activeColor, _inactiveColor) {
+  }
+  setStartupId(_resource, _startupId) {
+  }
+  setApplicationId(_resource, _applicationId) {
+  }
+  setClientSurfaceId(_resource, _clientSurfaceId) {
+  }
+  setOcclusionTracking(_resource) {
+  }
+  unsetOcclusionTracking(_resource) {
+  }
+  activate(_resource) {
+    this.drawAttention(_resource);
+  }
+  drawAttention(_resource) {
+    this.session.userShell.events.surfaceAttentionRequested?.({
+      id: this.surface.id,
+      client: { id: this.surface.client.id }
+    }, true);
+  }
+};
+var AuraShell = class _AuraShell {
+  static create(session) {
+    return new _AuraShell(session);
+  }
+  constructor(session) {
+    this.session = session;
+  }
+  registerGlobal(registry) {
+    if (this.global)
+      return;
+    this.global = registry.createGlobal(this, ZauraShellResource.protocolName, 9, (client, id, version) => {
+      const resource = new ZauraShellResource(client, id, version);
+      resource.implementation = this;
+    });
+  }
+  unregisterGlobal() {
+    this.global?.destroy();
+    this.global = void 0;
+  }
+  getAuraSurface(resource, id, surface) {
+    const aura = new ZauraSurfaceResource(resource.client, id, resource.version);
+    aura.implementation = new AuraSurface(this.session, surface);
+  }
+  getAuraOutput(resource, id, _output) {
+    const aura = new ZauraOutputResource(resource.client, id, resource.version);
+    aura.scale(3, 1e3);
+    aura.connection(0);
+    aura.deviceScaleFactor(1e3);
+  }
+};
+
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/XdgActivation.js
+var INPUT_AGE_MS = 5e3;
+var TOKEN_AGE_MS = 1e4;
+var ActivationToken = class {
+  constructor(owner, resource) {
+    this.owner = owner;
+    this.resource = resource;
+    this.committed = false;
+  }
+  setSerial(_resource, serial, seat) {
+    if (!this.committed && seat.implementation === this.owner.session.globals.seat)
+      this.serial = serial;
+  }
+  setAppId(_resource, _appId) {
+  }
+  setSurface(_resource, surface) {
+    if (!this.committed)
+      this.source = surface;
+  }
+  commit(resource) {
+    if (this.committed) {
+      resource.postError(XdgActivationTokenV1Error.alreadyUsed, "Activation token already committed.");
+      return;
+    }
+    this.committed = true;
+    const client = resource.client.id;
+    const focused = this.owner.isFocusedClient(client);
+    const sourceMatches = !this.source || this.source.client.id === client;
+    const valid = focused && sourceMatches && this.serial !== void 0 && this.owner.validInput(client, this.serial);
+    const token = crypto.randomUUID();
+    this.owner.issue(token, valid);
+    resource.done(token);
+  }
+  destroy(resource) {
+    resource.destroy();
+  }
+};
+var XdgActivation = class _XdgActivation {
+  static create(session) {
+    return new _XdgActivation(session);
+  }
+  constructor(session) {
+    this.session = session;
+    this.inputSerials = /* @__PURE__ */ new Map();
+    this.tokens = /* @__PURE__ */ new Map();
+  }
+  registerGlobal(registry) {
+    if (this.global)
+      return;
+    this.global = registry.createGlobal(this, XdgActivationV1Resource.protocolName, 1, (client, id, version) => {
+      const resource = new XdgActivationV1Resource(client, id, version);
+      resource.implementation = this;
+    });
+  }
+  unregisterGlobal() {
+    this.global?.destroy();
+    this.global = void 0;
+    this.inputSerials.clear();
+    this.tokens.clear();
+  }
+  noteInputSerial(client, serial) {
+    const now = Date.now();
+    for (const [key, entry] of this.inputSerials)
+      if (now - entry.at > INPUT_AGE_MS)
+        this.inputSerials.delete(key);
+    this.inputSerials.set(serial, { client, at: now });
+    if (this.inputSerials.size > 1024)
+      this.inputSerials.delete(this.inputSerials.keys().next().value);
+  }
+  validInput(client, serial) {
+    const entry = this.inputSerials.get(serial);
+    return !!entry && entry.client === client && Date.now() - entry.at <= INPUT_AGE_MS;
+  }
+  isFocusedClient(client) {
+    const seat = this.session.globals.seat;
+    return seat.keyboard.focus?.resource.client.id === client || seat.pointer.focus?.surface.resource.client.id === client;
+  }
+  issue(token, valid) {
+    const now = Date.now();
+    for (const [key, entry] of this.tokens)
+      if (now - entry.at > TOKEN_AGE_MS)
+        this.tokens.delete(key);
+    this.tokens.set(token, { valid, at: now });
+    if (this.tokens.size > 1024)
+      this.tokens.delete(this.tokens.keys().next().value);
+  }
+  destroy(resource) {
+    resource.destroy();
+  }
+  getActivationToken(resource, id) {
+    const token = new XdgActivationTokenV1Resource(resource.client, id, resource.version);
+    token.implementation = new ActivationToken(this, token);
+  }
+  activate(_resource, token, surface) {
+    const issued = this.tokens.get(token);
+    this.tokens.delete(token);
+    const ref = { id: surface.id, client: { id: surface.client.id } };
+    if (issued?.valid && Date.now() - issued.at <= TOKEN_AGE_MS)
+      this.session.userShell.events.surfaceFocusRequested?.(ref);
+    else
+      this.session.userShell.events.surfaceAttentionRequested?.(ref, true);
+  }
+};
+
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/WindowAttention.js
+var WindowAttention = class _WindowAttention {
+  static create(session) {
+    return new _WindowAttention(session);
+  }
+  constructor(session) {
+    this.session = session;
+  }
+  registerGlobal(registry) {
+    if (this.global)
+      return;
+    this.global = registry.createGlobal(this, ZyoreWindowAttentionV1Resource.protocolName, 1, (client, id, version) => {
+      const resource = new ZyoreWindowAttentionV1Resource(client, id, version);
+      resource.implementation = this;
+    });
+  }
+  unregisterGlobal() {
+    this.global?.destroy();
+    this.global = void 0;
+  }
+  destroy(resource) {
+    resource.destroy();
+  }
+  setAttention(_resource, surface, requested) {
+    if (requested > 1)
+      return;
+    this.session.userShell.events.surfaceAttentionRequested?.({
+      id: surface.id,
+      client: { id: surface.client.id }
+    }, requested === 1);
+  }
+};
+
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/ImageBitmapBuffer.js
 function isImageBitmapBufferContent(bufferContent) {
   if (bufferContent) {
     return bufferContent.mimeType === "image/bitmap";
@@ -21696,7 +22027,7 @@ var ImageBitmapBuffer = class _ImageBitmapBuffer {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/web/WebBuffersFactory.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/web/WebBuffersFactory.js
 var WebBuffersFactory = class _WebBuffersFactory {
   static create(session) {
     return new _WebBuffersFactory(session);
@@ -21729,7 +22060,7 @@ var WebBuffersFactory = class _WebBuffersFactory {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Shm.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Shm.js
 var FORMATS = [WlShmFormat.argb8888, WlShmFormat.xrgb8888];
 var INT32_MAX = 2147483647;
 var Shm = class _Shm {
@@ -21873,7 +22204,7 @@ var ShmPool = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Globals.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Globals.js
 var Globals = class _Globals {
   static create(session) {
     const shm = Shm.create(session);
@@ -21884,10 +22215,13 @@ var Globals = class _Globals {
     const shell = Shell.create(session);
     const xdgWmBase = XdgWmBase.create(session, seat);
     const xdgDecorationManager = XdgDecorationManager.create(session);
+    const auraShell = AuraShell.create(session);
+    const xdgActivation = XdgActivation.create(session);
+    const windowAttention = WindowAttention.create(session);
     const webBuffersFactory = WebBuffersFactory.create(session);
-    return new _Globals(session, shm, seat, compositor, dataDeviceManager, subcompositor, shell, xdgWmBase, xdgDecorationManager, webBuffersFactory);
+    return new _Globals(session, shm, seat, compositor, dataDeviceManager, subcompositor, shell, xdgWmBase, xdgDecorationManager, auraShell, xdgActivation, windowAttention, webBuffersFactory);
   }
-  constructor(session, shm, seat, compositor, dataDeviceManager, subcompositor, shell, xdgWmBase, xdgDecorationManager, webBuffersFactory, outputs = []) {
+  constructor(session, shm, seat, compositor, dataDeviceManager, subcompositor, shell, xdgWmBase, xdgDecorationManager, auraShell, xdgActivation, windowAttention, webBuffersFactory, outputs = []) {
     this.session = session;
     this.shm = shm;
     this.seat = seat;
@@ -21897,6 +22231,9 @@ var Globals = class _Globals {
     this.shell = shell;
     this.xdgWmBase = xdgWmBase;
     this.xdgDecorationManager = xdgDecorationManager;
+    this.auraShell = auraShell;
+    this.xdgActivation = xdgActivation;
+    this.windowAttention = windowAttention;
     this.webBuffersFactory = webBuffersFactory;
     this.outputs = outputs;
   }
@@ -21917,6 +22254,9 @@ var Globals = class _Globals {
     this.subcompositor.registerGlobal(this.session.display.registry);
     this.xdgWmBase.registerGlobal(this.session.display.registry);
     this.xdgDecorationManager.registerGlobal(this.session.display.registry);
+    this.auraShell.registerGlobal(this.session.display.registry);
+    this.xdgActivation.registerGlobal(this.session.display.registry);
+    this.windowAttention.registerGlobal(this.session.display.registry);
     this.webBuffersFactory.registerGlobal(this.session.display.registry);
   }
   unregister() {
@@ -21928,12 +22268,15 @@ var Globals = class _Globals {
     this.subcompositor.unregisterGlobal();
     this.xdgWmBase.unregisterGlobal();
     this.xdgDecorationManager.unregisterGlobal();
+    this.auraShell.unregisterGlobal();
+    this.xdgActivation.unregisterGlobal();
+    this.windowAttention.unregisterGlobal();
     this.webBuffersFactory.unregisterGlobal();
   }
 };
 var Globals_default = Globals;
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/DecodedFrame.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/DecodedFrame.js
 function isDecodedFrame(buffer) {
   return buffer !== void 0 && (buffer.mimeType === "video/h264" || buffer.mimeType === "image/png") && buffer.pixelContent !== void 0 && buffer.size !== void 0;
 }
@@ -21946,7 +22289,7 @@ function createDecodedFrame(mimeType, pixelContent, size, serial) {
   };
 }
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/wasm-buffer-decoder.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/wasm-buffer-decoder.js
 function createWasmFrameDecoder() {
   return new WasmFrameDecoder();
 }
@@ -22162,7 +22505,7 @@ var WasmH264DecoderContext = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/remote/webcodec-buffer-decoder.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/remote/webcodec-buffer-decoder.js
 var softwareDecoderConfig = {
   codec: "avc1.64001f",
   optimizeForLatency: true,
@@ -22436,7 +22779,7 @@ var WebCodecH264DecoderContext = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Output.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Output.js
 var Output = class _Output {
   static create(canvas) {
     return new _Output(canvas);
@@ -22555,7 +22898,7 @@ var Output = class _Output {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/Program.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/Program.js
 var Program = class {
   constructor(gl) {
     this.gl = gl;
@@ -22594,7 +22937,7 @@ var Program = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/ShaderCompiler.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/ShaderCompiler.js
 var ShaderCompiler = class {
   static compile(gl, script) {
     let shader;
@@ -22617,7 +22960,7 @@ var ShaderCompiler = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/ShaderSources.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/ShaderSources.js
 var VERTEX_QUAD = {
   type: "x-shader/x-vertex",
   source: `
@@ -22663,7 +23006,7 @@ var FRAGMENT_ARGB8888 = {
 `
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/RGBandA2RGBAShader.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/RGBandA2RGBAShader.js
 var FRAGMENT_RGB_AND_A_TO_RGBA = {
   type: "x-shader/x-fragment",
   source: `
@@ -22788,7 +23131,7 @@ var RGBandA2RGBAShader = class _RGBandA2RGBAShader {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/RGBXandAToRGBA.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/RGBXandAToRGBA.js
 var RGBXandA2RGBA = class _RGBXandA2RGBA {
   static create(session, gl) {
     gl.clearColor(0, 0, 0, 0);
@@ -22850,7 +23193,7 @@ var RGBXandA2RGBA = class _RGBXandA2RGBA {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/SceneShader.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/SceneShader.js
 function initShaders2(gl) {
   const program = new Program(gl);
   program.attach(ShaderCompiler.compile(gl, VERTEX_QUAD_TRANSFORM));
@@ -23024,7 +23367,7 @@ var SceneShader = class _SceneShader {
 };
 var SceneShader_default = SceneShader;
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/YUV2RGBShader.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/YUV2RGBShader.js
 var FRAGMENT_YUV_TO_RGB = {
   type: "x-shader/x-fragment",
   source: `
@@ -23178,7 +23521,7 @@ var YUV2RGBShader = class _YUV2RGBShader {
 };
 var YUV2RGBShader_default = YUV2RGBShader;
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/YUVA2RGBAShader.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/YUVA2RGBAShader.js
 var FRAGMENT_YUVA_TO_RGBA = {
   type: "x-shader/x-fragment",
   source: `
@@ -23341,7 +23684,7 @@ var YUVA2RGBAShader = class _YUVA2RGBAShader {
 };
 var YUVA2RGBAShader_default = YUVA2RGBAShader;
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/YUVA2RGBA.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/YUVA2RGBA.js
 var YUVA2RGBA = class _YUVA2RGBA {
   static create(session, gl) {
     gl.clearColor(0, 0, 0, 0);
@@ -23454,7 +23797,7 @@ var YUVA2RGBA = class _YUVA2RGBA {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/Scene.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/Scene.js
 var Scene = class _Scene {
   constructor(session, canvas, gl, sceneShader, yuvaToRGBA, rgbaAnda2RGBA, output, id, needRender) {
     this.session = session;
@@ -23547,7 +23890,7 @@ var Scene = class _Scene {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/render/Renderer.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/render/Renderer.js
 function createRenderFrame() {
   return new Promise((resolve) => {
     requestAnimationFrame(resolve);
@@ -23807,7 +24150,7 @@ var Renderer = class _Renderer {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/InputQueue.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/InputQueue.js
 var InputQueue = class {
   constructor(session) {
     this.session = session;
@@ -23888,7 +24231,7 @@ var InputQueue = class {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/Session.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/Session.js
 async function webVideoDecoderConfig() {
   if ("VideoDecoder" in window) {
     const softwareDecoderSupport = await VideoDecoder.isConfigSupported(softwareDecoderConfig);
@@ -23973,7 +24316,7 @@ var Session = class _Session {
 };
 var Session_default = Session;
 
-// ../../../workspace/greenfield/packages/compositor/dist/web/WebConnectionHandler.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/web/WebConnectionHandler.js
 function instanceOfWebAppMessage(object2) {
   return Array.isArray(object2);
 }
@@ -24037,7 +24380,7 @@ var WebConnectionHandler = class _WebConnectionHandler {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/web/WebAppLauncher.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/web/WebAppLauncher.js
 var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function base32Encode(data) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -24165,7 +24508,7 @@ var WebAppLauncher = class _WebAppLauncher {
   }
 };
 
-// ../../../workspace/greenfield/packages/compositor/dist/AxisEvent.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/AxisEvent.js
 var createAxisEvent = (deltaMode, DOM_DELTA_LINE, DOM_DELTA_PAGE, DOM_DELTA_PIXEL, deltaX, deltaY, timestamp, sceneId) => ({
   deltaMode,
   DOM_DELTA_LINE,
@@ -24178,7 +24521,7 @@ var createAxisEvent = (deltaMode, DOM_DELTA_LINE, DOM_DELTA_PAGE, DOM_DELTA_PIXE
 });
 var createAxisEventFromWheelEvent = (wheelEvent, sceneId) => createAxisEvent(wheelEvent.deltaMode, wheelEvent.DOM_DELTA_LINE, wheelEvent.DOM_DELTA_PAGE, wheelEvent.DOM_DELTA_PIXEL, wheelEvent.deltaX, wheelEvent.deltaY, wheelEvent.timeStamp, sceneId);
 
-// ../../../workspace/greenfield/packages/compositor/dist/index.js
+// ../../../../../../private/tmp/greenfield-attention/packages/compositor/dist/index.js
 function createCompositorSession(sessionConfig, logger) {
   return Session_default.create(sessionConfig, logger);
 }

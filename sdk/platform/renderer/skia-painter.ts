@@ -55,7 +55,11 @@ import type { SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaVectorCanvasPainter } from "./skia-vector-canvas.ts";
-import { skiaScrollbarGeometry, type SkiaScrollbarMetrics } from "./skia-scrollbar.ts";
+import {
+  skiaScrollbarGeometry,
+  type SkiaScrollbarHover,
+  type SkiaScrollbarMetrics,
+} from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
@@ -146,6 +150,7 @@ export class SkiaPainter {
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
+  scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
   /** A widget's decoded `maskImage`, or null until it has loaded. */
   maskImage: (id: WidgetId) => Image | null = () => null;
   get animating(): boolean {
@@ -210,6 +215,7 @@ export class SkiaPainter {
     overflowX: "visible" | "hidden" | "auto" | "scroll",
     overflowY: "visible" | "hidden" | "auto" | "scroll",
     size: number,
+    hover: SkiaScrollbarHover | null,
   ): void {
     const geometry = skiaScrollbarGeometry(metrics, overflowX, overflowY, size);
     if (!geometry.vertical && !geometry.horizontal) return;
@@ -244,10 +250,11 @@ export class SkiaPainter {
       }
     };
     const axis = (bar: NonNullable<typeof geometry.vertical>, upright: boolean) => {
+      const hovered = hover?.axis === (upright ? "vertical" : "horizontal") ? hover.part : null;
       // The track spans the whole axis; the buttons tint it.
       draw(bar.track, S.track);
-      draw(bar.start, S.button);
-      draw(bar.end, S.button);
+      draw(bar.start, hovered === "start" ? S.buttonHover : S.button);
+      draw(bar.end, hovered === "end" ? S.buttonHover : S.button);
       if (upright) {
         draw({ ...bar.track, right: bar.track.left + 1, width: 1 }, S.trackRule);
         draw({ ...bar.start, right: bar.start.left + 1, width: 1 }, S.buttonRule);
@@ -261,7 +268,21 @@ export class SkiaPainter {
         draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, S.buttonRule);
         draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, S.buttonRule);
       }
-      draw(bar.thumb, paper ? paper.thumb : S.thumb);
+      const thumb = paper
+        ? hovered === "thumb"
+          ? {
+              rgb: [
+                paper.thumb.rgb[0] * S.paper.thumbHoverBrightness,
+                paper.thumb.rgb[1] * S.paper.thumbHoverBrightness,
+                paper.thumb.rgb[2] * S.paper.thumbHoverBrightness,
+              ] as const,
+              opacity: paper.thumb.opacity,
+            }
+          : paper.thumb
+        : hovered === "thumb"
+          ? S.thumbHover
+          : S.thumb;
+      draw(bar.thumb, thumb);
       arrow(bar.start, upright ? "up" : "left");
       arrow(bar.end, upright ? "down" : "right");
     };
@@ -1645,6 +1666,7 @@ export class SkiaPainter {
                   : style.scrollbar === "thin" || thinScope || style.scrollbars === "thin"
                     ? SCROLLBAR_DEFAULTS.thinSize
                     : SCROLLBAR_DEFAULTS.size,
+                this.scrollbarHover(id),
               );
           }
           if (style.edgeStrokes) {

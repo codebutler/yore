@@ -18,7 +18,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
-import { skiaScrollbarGeometry } from "./skia-scrollbar.ts";
+import { skiaScrollbarGeometry, skiaScrollbarHover } from "./skia-scrollbar.ts";
 import { themePalette } from "../theme-palette.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 const kit = await init({
@@ -52,6 +52,15 @@ test("scrollbar geometry shows overflowing axes and moves thumbs with the offset
   expect(skiaScrollbarGeometry(metrics, "hidden", "hidden", 16)).toMatchObject({
     vertical: null,
     horizontal: null,
+  });
+  expect(skiaScrollbarHover(initial, { x: 75, y: 20 })).toEqual({
+    axis: "vertical",
+    part: "thumb",
+  });
+  expect(skiaScrollbarHover(initial, { x: 75, y: 40 })).toBeNull();
+  expect(skiaScrollbarHover(initial, { x: 8, y: 75 })).toEqual({
+    axis: "horizontal",
+    part: "start",
   });
 });
 
@@ -114,6 +123,17 @@ test("Skia paints scrollbars above overflowing content and honors hidden chrome"
     expect(pixel(40, 40)).toEqual([255, 0, 0, 255]);
     expect(pixel(75, 30)).not.toEqual([255, 0, 0, 255]);
     expect(pixel(30, 75)).not.toEqual([255, 0, 0, 255]);
+    const thumbRest = pixel(75, 20);
+    const buttonRest = pixel(75, 8);
+    renderer.pointer(tree, { type: "move", x: 75, y: 20 });
+    expect(tree.scrollbarHover).toMatchObject({ id: root.id, axis: "vertical", part: "thumb" });
+    expect(pixel(75, 20)).not.toEqual(thumbRest);
+    renderer.pointer(tree, { type: "move", x: 75, y: 8 });
+    expect(tree.scrollbarHover).toMatchObject({ id: root.id, axis: "vertical", part: "start" });
+    expect(pixel(75, 8)).not.toEqual(buttonRest);
+    expect(pixel(75, 20)).toEqual(thumbRest);
+    renderer.pointer(tree, { type: "move", x: 40, y: 40 });
+    expect(tree.scrollbarHover).toBeNull();
     renderer.pointer(tree, { type: "down", x: 75, y: 55 });
     renderer.pointer(tree, { type: "up", x: 75, y: 55, buttons: 0 });
     expect(tree.scrollOffsets.get(root.id)?.top).toBe(40);

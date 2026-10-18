@@ -24,6 +24,27 @@ export interface SkiaScrollbarGeometry {
   readonly corner: Rect | null;
 }
 
+export interface SkiaScrollbarHover {
+  readonly axis: "vertical" | "horizontal";
+  readonly part: "start" | "end" | "thumb";
+}
+
+/** Identify only the chrome that has a DOM hover wash. */
+export function skiaScrollbarHover(
+  geometry: SkiaScrollbarGeometry,
+  point: { readonly x: number; readonly y: number },
+): SkiaScrollbarHover | null {
+  const contains = (rect: Rect) =>
+    point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
+  for (const axis of ["vertical", "horizontal"] as const) {
+    const bar = geometry[axis];
+    if (!bar) continue;
+    for (const part of ["thumb", "start", "end"] as const)
+      if (contains(bar[part])) return { axis, part };
+  }
+  return null;
+}
+
 function rect(left: number, top: number, right: number, bottom: number): Rect {
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }

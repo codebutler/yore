@@ -122,7 +122,7 @@ export async function stageUserFsTransfer(sourceFile: string, outputDirectory: s
   const source = Bun.file(resolve(sourceFile));
   if (!(await source.exists())) throw new Error("VFS transfer source file does not exist");
   await mkdir(root, { mode: 0o700 });
-  const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
+  let storage: ReturnType<typeof createNativeSqliteUserFsStorage> | undefined;
   const failures: unknown[] = [];
   let footer: Extract<UserFsTransferItem, { kind: "end" }> | null = null;
   let sawRoot = false;
@@ -130,6 +130,7 @@ export async function stageUserFsTransfer(sourceFile: string, outputDirectory: s
   const seenSessions = new Set<string>();
   const seenStates = new Set<string>();
   try {
+    storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
     await storage.ready();
     for await (const item of parseUserFsTransfer(source.stream())) {
       if (item.kind === "head") continue;
@@ -189,11 +190,12 @@ export async function stageUserFsTransfer(sourceFile: string, outputDirectory: s
   } catch (error) {
     failures.push(error);
   }
-  try {
-    await storage.dispose();
-  } catch (error) {
-    failures.push(error);
-  }
+  if (storage)
+    try {
+      await storage.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
   if (failures.length) {
     try {
       await rm(root, { recursive: true, force: true });

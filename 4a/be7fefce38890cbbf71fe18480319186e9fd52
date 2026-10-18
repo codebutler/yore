@@ -1,0 +1,23 @@
+scripts/native/app-catalog-sweep.ts
+  s_1f16ca1e44bcb2::t_0a6152f1381d2a 61,65-138,140,142,144-149
+  s_1f16ca1e44bcb2::t_83eb94155de739 58-60,62-64
+scripts/native/app-catalog-isolated-sweep.ts
+  s_1f16ca1e44bcb2::t_6160a3882820b5 1-10,12-26,55-72,75-130
+  s_1f16ca1e44bcb2::t_d006b53af68a19 11,27-54,73-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4abe7fefce38890cbbf71fe18480319186e9fd52",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

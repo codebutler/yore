@@ -435,6 +435,21 @@ sharing nor activate Stop current session. Both peers observed that the
 control grant remained in place before the host's subsequent physical click
 revoked it. This extends the protected setting/Stop evidence to a native host;
 other permission surfaces still need coverage.
+An opt-in native → native guest-input journey now opens DOSBox on the host,
+uses the approved remote pointer to focus its worker Canvas, and sends a
+physical key sequence including a held Shift modifier and Enter. DOSBox
+reported output redirection, and the host VFS contained `/Home/Library/DOS/A.TXT`
+with the expected `echo hi` CRLF bytes `[104, 105, 13, 10]`. A received
+frame showed the command and guest prompt. Opt-in browser DOM → native Skia
+and browser Skia → native Skia tests then repeated the approved pointer and
+physical key sequence through the real connection; DOSBox reported
+redirection and the native host read the same exact four VFS bytes. Native
+Skia client → browser DOM html-in-canvas and browser Skia host tests also
+passed: each host's DOSBox Canvas accepted the remote pointer and physical
+keys, and its VFS contained the expected four bytes. The DOM host run
+included an earlier canceled viewing request followed by fresh consent.
+These tests cover guest pointer/key delivery in every browser/native
+direction; pointer-lock content remains open.
 
 Validation in this worktree: `bun run lint`, `bun run format:check`,
 `bun run typecheck`, and `bun run test` pass. The complete test command must
@@ -499,7 +514,7 @@ Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
-| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and wider permission/control coverage |
+| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued, and fresh frames arrived after send recovery | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, actual WebRTC data-path/ICE flap, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |

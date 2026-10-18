@@ -5,6 +5,7 @@ import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DesktopKeySample, DesktopPointerSample } from "../../sdk/net/remote-desktop.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const browser = process.env.YORE_RD_BROWSER;
@@ -69,6 +70,65 @@ async function browserConsentVisible(label: string): Promise<boolean> {
 async function browserValue<T>(expression: string): Promise<T> {
   const output = await $`bunx agent-browser --session ${clientBrowser!} eval ${expression}`.text();
   return JSON.parse(output) as T;
+}
+
+async function browserHostValue<T>(expression: string): Promise<T> {
+  const output = await $`bunx agent-browser --session ${browser!} eval ${expression}`.text();
+  return JSON.parse(output) as T;
+}
+
+async function nativeGuestFileCommand(
+  connection: {
+    pointer(sample: DesktopPointerSample): void;
+    key(sample: DesktopKeySample): void;
+  },
+  x: number,
+  y: number,
+  name: string,
+): Promise<void> {
+  connection.pointer({ type: "down", x, y, button: 0, buttons: 1 });
+  connection.pointer({ type: "up", x, y, button: 0, buttons: 0 });
+  const send = (
+    kind: "down" | "up",
+    key: string,
+    code: string,
+    keyCode: number,
+    shift = false,
+    location = 0,
+  ) =>
+    connection.key({
+      kind,
+      key,
+      code,
+      keyCode,
+      location,
+      repeat: false,
+      composing: false,
+      modifiers: { ctrl: false, alt: false, shift, meta: false },
+    });
+  for (const character of `echo hi > ${name}.txt\n`) {
+    if (character === ">") send("down", "Shift", "ShiftLeft", 16, true, 1);
+    const letter = /^[a-z]$/.test(character);
+    const key = character === "\n" ? "Enter" : character;
+    const code = letter
+      ? `Key${character.toUpperCase()}`
+      : character === " "
+        ? "Space"
+        : character === ">" || character === "."
+          ? "Period"
+          : "Enter";
+    const keyCode = letter
+      ? character.toUpperCase().charCodeAt(0)
+      : character === " "
+        ? 32
+        : character === "\n"
+          ? 13
+          : 190;
+    send("down", key, code, keyCode, character === ">");
+    send("up", key, code, keyCode, character === ">");
+    if (character === ">") send("up", "Shift", "ShiftLeft", 16, false, 1);
+    await Bun.sleep(45);
+  }
 }
 
 gpu(
@@ -157,26 +217,72 @@ gpu(
       expect(received.pixels.height).toBeGreaterThan(0);
       expect(received.pixels.data.length).toBe(received.pixels.width * received.pixels.height * 4);
       expect(received.pixels.data.some((value) => value !== 0)).toBe(true);
-      if (!skiaHost) {
+      if (!skiaHost || process.env.YORE_RD_GUEST_INPUT === "1") {
         expect(connection.requestControl()).toBe(true);
         await clickBrowserConsent("Allow control");
         const controlDeadline = performance.now() + 10_000;
         while (!connection.control && performance.now() < controlDeadline) await Bun.sleep(50);
         expect(connection.control).toBe(true);
-        const icon = JSON.parse(
-          await $`bunx agent-browser --session ${browser!} eval ${"(()=>{const node=document.querySelector('[aria-label=Home]');const rect=node.getBoundingClientRect();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2}})()"}`.text(),
-        ) as { x: number; y: number };
-        connection.pointer({ type: "down", x: icon.x, y: icon.y, button: 0, buttons: 1 });
-        connection.pointer({ type: "up", x: icon.x, y: icon.y, button: 0, buttons: 0 });
-        const selectionDeadline = performance.now() + 10_000;
-        let selected = false;
-        while (!selected && performance.now() < selectionDeadline) {
-          selected = JSON.parse(
-            await $`bunx agent-browser --session ${browser!} eval ${"document.querySelector('[aria-label=Home]')?.getAttribute('aria-selected')==='true'"}`.text(),
-          ) as boolean;
-          if (!selected) await Bun.sleep(100);
+        if (!skiaHost) {
+          const icon = await browserHostValue<{ x: number; y: number }>(
+            "(()=>{const node=document.querySelector('[aria-label=Home]');const rect=node.getBoundingClientRect();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2}})()",
+          );
+          connection.pointer({ type: "down", x: icon.x, y: icon.y, button: 0, buttons: 1 });
+          connection.pointer({ type: "up", x: icon.x, y: icon.y, button: 0, buttons: 0 });
+          const selectionDeadline = performance.now() + 10_000;
+          let selected = false;
+          while (!selected && performance.now() < selectionDeadline) {
+            selected = await browserHostValue<boolean>(
+              "document.querySelector('[aria-label=Home]')?.getAttribute('aria-selected')==='true'",
+            );
+            if (!selected) await Bun.sleep(100);
+          }
+          expect(selected).toBe(true);
         }
-        expect(selected).toBe(true);
+      }
+      if (process.env.YORE_RD_GUEST_INPUT === "1") {
+        const fileName = Array.from({ length: 6 }, () =>
+          "abcdefghijklmnopqrstuvwxyz".charAt(Math.floor(Math.random() * 26)),
+        ).join("");
+        const canvas = await browserHostValue<{
+          left: number;
+          top: number;
+          width: number;
+          height: number;
+        }>(
+          `(async()=>{
+            await (await import('/sdk/system/apps.ts')).openApp('dosbox');
+            const engine=await import('/apps/dosbox/engine.ts');
+            for(let attempt=0;attempt<200 && !engine.getInstance();attempt++)
+              await new Promise(resolve=>setTimeout(resolve,100));
+            const rect=engine.getInstance()?.host.measure();
+            if(!rect) throw new Error('DOSBox guest canvas did not boot');
+            return rect;
+          })()`,
+        );
+        expect(canvas.width).toBeGreaterThan(100);
+        expect(canvas.height).toBeGreaterThan(100);
+        await nativeGuestFileCommand(
+          connection,
+          canvas.left + canvas.width / 2,
+          canvas.top + canvas.height / 2,
+          fileName,
+        );
+        const path = `/Home/Library/DOS/${fileName.toUpperCase()}.TXT`;
+        const fileDeadline = performance.now() + 30_000;
+        let bytes: number[] = [];
+        while (performance.now() < fileDeadline) {
+          bytes = await browserHostValue<number[]>(
+            `(async()=>{
+              const files=await import('/sdk/system/files.ts');
+              if(!(await files.stat('${path}'))) return [];
+              return [...new Uint8Array(await (await files.readBlob('${path}')).arrayBuffer())];
+            })()`,
+          );
+          if (bytes.length >= 4) break;
+          await Bun.sleep(100);
+        }
+        expect(bytes).toEqual([104, 105, 13, 10]);
       }
     } finally {
       connection?.close();
@@ -346,6 +452,58 @@ gpu(
         () => journey.trees().length > existingTrees,
         10_000,
       );
+      if (process.env.YORE_RD_GUEST_INPUT === "1") {
+        await (await import("../../sdk/system/apps.ts")).openApp("dosbox");
+        const guestCanvas = () =>
+          journey.find(
+            (content) =>
+              (content.canvasSurface as { profile?: string } | undefined)?.profile === "worker",
+          )?.rect;
+        await journey.until("native DOSBox guest canvas", () => !!guestCanvas(), 20_000);
+        await Bun.sleep(8_000);
+        const canvas = guestCanvas();
+        if (!canvas || canvas.width < 100 || canvas.height < 100)
+          throw new Error("Native DOSBox did not expose a usable guest canvas");
+        const guestX = canvas.left + canvas.width / 2;
+        const guestY = canvas.top + canvas.height / 2;
+        await browserValue<boolean>(
+          `(async()=>{
+            const connection=globalThis.__rdNativeProbe.connection;
+            connection.pointer({type:'down',x:${guestX},y:${guestY},button:0,buttons:1});
+            connection.pointer({type:'up',x:${guestX},y:${guestY},button:0,buttons:0});
+            const mods=shift=>({ctrl:false,alt:false,shift,meta:false});
+            const send=(kind,key,code,keyCode,shift=false,location=0)=>connection.key({
+              kind,key,code,keyCode,location,repeat:false,composing:false,modifiers:mods(shift)
+            });
+            for(const character of 'echo hi > a.txt\\n'){
+              if(character==='>') send('down','Shift','ShiftLeft',16,true,1);
+              const letter=/^[a-z]$/.test(character);
+              const key=character==='\\n'?'Enter':character;
+              const code=letter?'Key'+character.toUpperCase():
+                character===' '?'Space':character==='>'||character==='.'?'Period':'Enter';
+              const keyCode=letter?character.toUpperCase().charCodeAt(0):
+                character===' '?32:character==='\\n'?13:190;
+              send('down',key,code,keyCode,character==='>');
+              send('up',key,code,keyCode,character==='>');
+              if(character==='>') send('up','Shift','ShiftLeft',16,false,1);
+              await new Promise(resolve=>setTimeout(resolve,45));
+            }
+            return true;
+          })()`,
+        );
+        const path = "/Home/Library/DOS/A.TXT";
+        let bytes: number[] = [];
+        await journey.until(
+          "browser-controlled native DOSBox file contents",
+          async () => {
+            if (!(await journey.files.stat(path))) return false;
+            bytes = [...new Uint8Array(await (await journey.files.readBlob(path)).arrayBuffer())];
+            return bytes.length >= 4;
+          },
+          30_000,
+        );
+        expect(bytes).toEqual([104, 105, 13, 10]);
+      }
     } finally {
       await browserValue<boolean>(
         `(async()=>{

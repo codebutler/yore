@@ -15,6 +15,7 @@ const soakMs = Number(process.env.YORE_RD_SOAK_MS ?? 0);
 const soakSampleMs = Number(process.env.YORE_RD_SOAK_SAMPLE_MS ?? 5 * 60_000);
 const soakMaxRssMb = Number(process.env.YORE_RD_SOAK_MAX_RSS_MB ?? 3072);
 const protectedControls = process.env.YORE_RD_PROTECTED_CONTROLS === "1";
+const guestInput = process.env.YORE_RD_GUEST_INPUT === "1";
 if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
 if (!Number.isSafeInteger(soakMs) || soakMs < 0 || soakMs > 40 * 60_000)
@@ -25,6 +26,7 @@ if (!Number.isFinite(soakMaxRssMb) || soakMaxRssMb < 256)
   throw new Error("YORE_RD_SOAK_MAX_RSS_MB must be at least 256");
 if (protectedControls && soakMs)
   throw new Error("YORE_RD_PROTECTED_CONTROLS runs without the Page-editor soak");
+if (guestInput && soakMs) throw new Error("YORE_RD_GUEST_INPUT runs without the Page-editor soak");
 
 function soakSample(elapsedMs: number, extra: Record<string, number | Record<string, number>>) {
   if (process.env.YORE_RD_SOAK_FORCE_GC === "1") Bun.gc(true);
@@ -131,6 +133,55 @@ try {
     );
     await Bun.write(`${coordinateFile}.cancel`, "1");
     console.log("CONTROLLED host Page preedit cancelled");
+    if (guestInput) {
+      const { openApp } = await import("../../sdk/system/apps.ts");
+      await openApp("dosbox");
+      await journey.until(
+        "native DOSBox worker canvas",
+        () =>
+          !!journey.find(
+            (content) =>
+              (content.canvasSurface as { profile?: string } | undefined)?.profile === "worker",
+          )?.rect,
+        20_000,
+      );
+      // The guest's DOS prompt appears after the worker has mounted its
+      // canvas. The standalone native DOSBox persistence journey uses the
+      // same boot interval before sending its first command.
+      await Bun.sleep(8_000);
+      const canvas = journey.find(
+        (content) =>
+          (content.canvasSurface as { profile?: string } | undefined)?.profile === "worker",
+      )?.rect;
+      if (!canvas || canvas.width < 100 || canvas.height < 100)
+        throw new Error("Native DOSBox did not expose a usable guest canvas");
+      console.log("GUEST host canvas", JSON.stringify(canvas));
+      await Bun.write(
+        `${coordinateFile}.guest-canvas`,
+        JSON.stringify({ x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }),
+      );
+      await journey.until(
+        "remote DOSBox command",
+        async () =>
+          (await readFile(`${coordinateFile}.guest-command-sent`, "utf8").catch(() => "")) === "1",
+        30_000,
+      );
+      const path = "/Home/Library/DOS/A.TXT";
+      let bytes: number[] = [];
+      await journey.until(
+        "remote DOSBox guest file contents",
+        async () => {
+          if (!(await journey.files.stat(path))) return false;
+          bytes = [...new Uint8Array(await (await journey.files.readBlob(path)).arrayBuffer())];
+          return bytes.length >= 4;
+        },
+        30_000,
+      );
+      if (bytes.join(",") !== "104,105,13,10")
+        throw new Error(`Remote DOSBox guest wrote unexpected bytes: ${bytes}`);
+      await Bun.write(`${coordinateFile}.guest-done`, "1");
+      console.log("CONTROLLED host DOSBox received remote pointer and physical keys");
+    }
     if (protectedControls) {
       const { openApp } = await import("../../sdk/system/apps.ts");
       await openApp("settings-yorenet");
@@ -308,11 +359,15 @@ try {
     });
     let closedReason: string | null = null;
     let receivedFrames = 0;
+    let latestFrame: {
+      pixels: { width: number; height: number; data: Uint8ClampedArray };
+    } | null = null;
     let firstFrameAt: bigint | null = null;
     const connection = await directory.connect(
       host,
       (value) => {
         receivedFrames++;
+        latestFrame = value;
         firstFrameAt ??= process.hrtime.bigint();
         resolveFrame(value);
       },
@@ -491,6 +546,97 @@ try {
         if (!cancelled) await Bun.sleep(50);
       }
       if (!cancelled) throw new Error("Native host did not cancel remote preedit");
+      if (guestInput) {
+        const deadline = performance.now() + 30_000;
+        let canvas: { x: number; y: number } | null = null;
+        while (!canvas && performance.now() < deadline) {
+          try {
+            canvas = JSON.parse(await readFile(`${coordinateFile}.guest-canvas`, "utf8")) as {
+              x: number;
+              y: number;
+            };
+          } catch {
+            await Bun.sleep(50);
+          }
+        }
+        if (!canvas || !Number.isFinite(canvas.x) || !Number.isFinite(canvas.y))
+          throw new Error("Native host did not expose a valid DOSBox canvas coordinate");
+        connection.pointer({ type: "down", x: canvas.x, y: canvas.y, button: 0, buttons: 1 });
+        connection.pointer({ type: "up", x: canvas.x, y: canvas.y, button: 0, buttons: 0 });
+        for (const character of "echo hi > a.txt\n") {
+          if (character === ">")
+            connection.key({
+              kind: "down",
+              key: "Shift",
+              code: "ShiftLeft",
+              keyCode: 16,
+              location: 1,
+              repeat: false,
+              composing: false,
+              modifiers: { ctrl: false, alt: false, shift: true, meta: false },
+            });
+          const letter = /^[a-z]$/.test(character);
+          const key = character === "\n" ? "Enter" : character;
+          const code = letter
+            ? `Key${character.toUpperCase()}`
+            : character === " "
+              ? "Space"
+              : character === ">" || character === "."
+                ? "Period"
+                : "Enter";
+          const keyCode = letter
+            ? character.toUpperCase().charCodeAt(0)
+            : character === " "
+              ? 32
+              : character === "\n"
+                ? 13
+                : 190;
+          for (const kind of ["down", "up"] as const)
+            connection.key({
+              kind,
+              key,
+              code,
+              keyCode,
+              location: 0,
+              repeat: false,
+              composing: false,
+              modifiers: { ctrl: false, alt: false, shift: character === ">", meta: false },
+            });
+          if (character === ">")
+            connection.key({
+              kind: "up",
+              key: "Shift",
+              code: "ShiftLeft",
+              keyCode: 16,
+              location: 1,
+              repeat: false,
+              composing: false,
+              modifiers: { ctrl: false, alt: false, shift: false, meta: false },
+            });
+          await Bun.sleep(45);
+        }
+        if (process.env.YORE_RD_GUEST_SHOT && latestFrame) {
+          await Bun.sleep(1500);
+          const { compressedPngBytesFromRgba } = await import("../../sdk/platform/pixels-png.ts");
+          await Bun.write(
+            process.env.YORE_RD_GUEST_SHOT,
+            await compressedPngBytesFromRgba(
+              latestFrame.pixels.width,
+              latestFrame.pixels.height,
+              latestFrame.pixels.data,
+            ),
+          );
+          console.log("GUEST client received frames", receivedFrames);
+        }
+        await Bun.write(`${coordinateFile}.guest-command-sent`, "1");
+        const resultDeadline = performance.now() + 30_000;
+        while ((await readFile(`${coordinateFile}.guest-done`, "utf8").catch(() => "")) !== "1") {
+          if (performance.now() > resultDeadline)
+            throw new Error("Native host did not verify remote DOSBox guest input");
+          await Bun.sleep(50);
+        }
+        console.log("CONTROLLED client wrote DOSBox file through remote pointer and keys");
+      }
       if (protectedControls) {
         const point = async (suffix: string) => {
           const deadline = performance.now() + 10_000;

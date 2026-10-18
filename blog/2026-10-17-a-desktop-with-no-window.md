@@ -72,7 +72,7 @@ The recorder wraps that. A scenario module gets a driver (`move`, `click`,
 `drag`, `type`, `key`, `record(on)`), and a ticker writes the latest frame to
 ffmpeg at a fixed wall-clock rate, repeating unchanged ones. The SDL cursor is
 an OS cursor that no frame contains, so the recorder paints Yore's own cursor,
-reading files and hotspots from `cursors.css`. A test round-trips every
+reading files and hotspots from the same cursor table as the browser. A test round-trips every
 character a demo types through the same key mapper the pump uses.
 
 The first headless recording crashed opening a window: `effect meshes require

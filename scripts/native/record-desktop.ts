@@ -20,7 +20,6 @@ import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createCursorPainter, type HeadlessCursor } from "./headless-cursor.ts";
 import type { HeadlessFrame } from "./headless-window.ts";
 import type { startNativeDesktop } from "./desktop.ts";
@@ -192,7 +191,6 @@ function startEncoder(out: string, width: number, height: number, fps: number, c
 }
 
 async function main() {
-  const repository = fileURLToPath(new URL("../../", import.meta.url));
   const scenarioPath = argument("--scenario");
   const out = argument("--out");
   const library = argument("--library") ?? process.env.YORE_SKIA_FFI_LIBRARY;
@@ -230,7 +228,6 @@ async function main() {
   // The pointer, painted on every frame the desktop presents.
   const paintCursor = createCursorPainter({
     kit: desktop.renderer.native.kit,
-    repository,
     makeSvg: desktop.renderer.makeSvg,
   });
   headless.setOverlay((canvas) => {

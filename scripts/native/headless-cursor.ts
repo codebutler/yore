@@ -1,12 +1,12 @@
 // Draws the desktop's pointer into a headless frame. The SDL host shows its
 // cursor as an OS cursor, which no frame contains; a recording has to paint
 // one. Named cursors are Yore's own pixelarticons set
-// (sdk/platform/cursor-images.ts, which the DOM backend's cursors.css is
-// tested against); an image cursor (a guest program's) is its data: URL,
+// (sdk/platform/renderer/cursor-set.js, shared with the DOM cursor sheet);
+// an image cursor (a guest program's) is its data: URL,
 // PNG or SVG.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CURSOR_IMAGES, cursorImagePath } from "../../sdk/platform/cursor-images.ts";
+import { fileURLToPath } from "node:url";
+import { CURSOR_SET, cursorImageUrl } from "../../sdk/platform/renderer/cursor-set.js";
 import type { SkiaApi, SkiaCanvas, SkiaSvgDocument } from "../../sdk/platform/renderer/skia-api.ts";
 
 /** The toolkit's cursor value, as the desktop applies it. */
@@ -25,10 +25,9 @@ type Drawable =
 
 export function createCursorPainter(options: {
   readonly kit: SkiaApi;
-  readonly repository: string;
   readonly makeSvg: (bytes: Uint8Array) => SkiaSvgDocument;
 }) {
-  const { kit, repository, makeSvg } = options;
+  const { kit, makeSvg } = options;
   const cache = new Map<string, Drawable | null>();
   const svgDrawable = (bytes: Uint8Array, x: number, y: number): Drawable => {
     const svg = makeSvg(bytes);
@@ -57,9 +56,10 @@ export function createCursorPainter(options: {
         }
         if (!drawable) drawable = drawableFor(cursor.fallback);
       } else {
-        const entry = CURSOR_IMAGES[cursor ?? "default"] ?? CURSOR_IMAGES.default;
+        const name = cursor && cursor in CURSOR_SET ? cursor : "default";
+        const entry = CURSOR_SET[name as keyof typeof CURSOR_SET];
         drawable = svgDrawable(
-          new Uint8Array(readFileSync(join(repository, cursorImagePath(entry)))),
+          new Uint8Array(readFileSync(fileURLToPath(cursorImageUrl(name, "light")))),
           entry.hotspot[0],
           entry.hotspot[1],
         );

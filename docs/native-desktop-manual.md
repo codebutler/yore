@@ -137,7 +137,7 @@ writes it straight to a video file. The desktop draws into a CPU raster
 host provides). A scenario module drives it with input the host decodes as it
 decodes SDL's. ffmpeg encodes each presented frame at a fixed wall-clock rate,
 and a frame that did not change is repeated. Yore's pointer is painted into
-the frames from `cursors.css`.
+the frames from the browser's shared cursor table.
 
 ```sh
 YORE_SKIA_FFI_LIBRARY=…/libyore-skia.dylib \

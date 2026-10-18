@@ -25,9 +25,9 @@ import * as client from "./client.ts";
 import * as overlay from "./overlay.ts";
 
 let booted = false;
-let _unsubLobby = null;
-let _unsubNetwork = null;
-let _unsubEnabled = null;
+let _unsubLobby: (() => unknown) | null = null;
+let _unsubNetwork: (() => unknown) | null = null;
+let _unsubEnabled: (() => unknown) | null = null;
 let pendingEnsure: Promise<void> | null = null;
 
 // ── Lobby lifetime = a reason set, not the Sharing switch (plan L7) ─────────
@@ -154,6 +154,18 @@ function stopLobby() {
   } catch {}
   vfsInvalidate("/Neighbors");
   notifyServicesChanged();
+}
+
+/** Undoes start() when the desktop session ends: subscriptions dropped, the
+ *  lobby (and its presence heartbeat) stopped, so nothing announces into a
+ *  finished session and the next session starts it again. */
+export function stop() {
+  if (!booted) return;
+  booted = false;
+  for (const off of [_unsubLobby, _unsubNetwork, _unsubEnabled]) off?.();
+  _unsubLobby = _unsubNetwork = _unsubEnabled = null;
+  lobbyReasons.clear();
+  if (lobby.isStarted()) stopLobby();
 }
 
 // Lazy dial helper. The netFS backend calls this from `list('/')` (a real

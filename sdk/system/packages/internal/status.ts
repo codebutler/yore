@@ -8,7 +8,7 @@
 import { listPackages } from "./registry.ts";
 import { resolvePackageEntry } from "./channel.ts";
 import { filesStatus, removeFiles, readReceipt } from "./files-install.ts";
-import { cacheFileStore } from "./file-store.ts";
+import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
@@ -36,17 +36,22 @@ export interface DiscRec {
   id?: string;
   pkgVersion?: number | string;
 }
-export type PkgState = "missing" | "current" | "stale";
+export type PkgState = "missing" | "current" | "stale" | "unavailable";
 export interface Row {
   pkg: Pkg;
   state: PkgState;
   rec: DiscRec | null;
+  /** Why an "unavailable" package cannot be installed here. */
+  reason?: string;
 }
 
-export async function pkgStatus(pkg: Pkg): Promise<{ state: PkgState; rec: DiscRec | null }> {
+export async function pkgStatus(
+  pkg: Pkg,
+): Promise<{ state: PkgState; rec: DiscRec | null; reason?: string }> {
   if (pkg.kind === "files" && pkg.manifest) {
+    const store = packageFileStore();
+    if (!store) return { state: "unavailable", rec: null, reason: NO_FILE_STORE };
     const manifest = (await pkg.manifest()).default;
-    const store = cacheFileStore();
     const st = await filesStatus(pkg as PkgEntry, manifest, store);
     // Surface the installed version like an iso's recorded pkgVersion.
     const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);

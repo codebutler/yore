@@ -153,11 +153,13 @@ interface GuestView {
   shell: boolean;
 }
 
+/** A window's input mapping: its canvas and its guest origin (read on
+ *  every pointer event; the guest moves its windows). */
 interface InputView {
-  hwnd: number;
-  canvas: Canvas;
-  gx: number;
-  gy: number;
+  readonly hwnd: number;
+  readonly canvas: Canvas;
+  readonly gx: number;
+  readonly gy: number;
 }
 
 export interface RootlessCompositor {
@@ -516,7 +518,22 @@ export function createRootlessCompositor(
       // otherwise bottom-chain them under the strip (desk at y=mbarH,
       // untitled below the desk — identity-mapped guest coords lost).
       if (!view.canvas) return;
-      view.unwire = wireInput({ hwnd: view.hwnd, canvas: view.canvas, gx: view.gx, gy: view.gy });
+      // The view's guest origin, read live: the guest moves its window (a
+      // titlebar drag, MoveWindow), and the canvas follows. A copy taken here
+      // went stale on the first move, so a dragged window chased a pointer
+      // that retreated as it followed and stopped at half the drag; the next
+      // press then landed off its titlebar.
+      const canvas = view.canvas;
+      view.unwire = wireInput({
+        hwnd: view.hwnd,
+        canvas,
+        get gx() {
+          return view.gx;
+        },
+        get gy() {
+          return view.gy;
+        },
+      });
       // Show FIRST, then fit: windows mount minimized (display:none), and
       // measuring a hidden window reads 0 — the fit would silently skip
       // and the body inset would clip the canvas at the right/bottom.

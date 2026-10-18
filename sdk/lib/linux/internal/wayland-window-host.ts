@@ -8,7 +8,6 @@ import {
 } from "../../../system/windows.ts";
 import { workingArea } from "../../../system/windows/internal/index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
-import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
@@ -143,9 +142,17 @@ function windowOf(guest: WaylandWindow): Window {
   return semantic;
 }
 
+/** Windows whose frame the user is resizing right now (its grip or an edge),
+ *  from the frame's own resize-start/resize-end events. */
+const resizingWindows = new WeakSet<Window>();
+
 /** The compositor's view of a desktop window: the window system's own
  *  operations, so every renderer realizes them. */
 function waylandWindowFor(appWindow: Window): WaylandWindow {
+  windowSystem(appWindow).onFrameEvent((event) => {
+    if (event.type === "resize-start") resizingWindows.add(appWindow);
+    else if (event.type === "resize-end") resizingWindows.delete(appWindow);
+  });
   const guest: WaylandWindow = {
     label: () => appWindow.label(),
     setTitle: (title) => void appWindow.title(title),
@@ -251,10 +258,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     const state = windowSystem(windowOf(frame)).frameState();
     return { active: state.active, maximized: state.maximized };
   },
-  isResizing: (frame) => {
-    const resizing = getResizingWindow();
-    return resizing !== null && resizing === windowOf(frame);
-  },
+  isResizing: (frame) => resizingWindows.has(windowOf(frame)),
   workingArea: () => {
     const area = workingArea();
     return { width: area.width, height: area.height };

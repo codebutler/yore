@@ -129,12 +129,25 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   function buildRow(pkg: PackageInfo, row: ListViewRow): ListViewRow {
     const { state } = pkg;
     const statusText =
-      state === "current" ? "Installed" : state === "stale" ? "Update available" : "Not installed";
+      state === "current"
+        ? "Installed"
+        : state === "stale"
+          ? "Update available"
+          : state === "unavailable"
+            ? "Not available on this computer"
+            : "Not installed";
     // Show the INSTALLED version when present (the recorded pkgVersion) so the
     // currently-downloaded build is visible — the linux channel especially.
     const installedVer = pkg.installedVersion ? ` · v${fmtVersion(pkg.installedVersion)}` : "";
+    const statusLine = new Text()
+      .foreground(fg(0.65))
+      .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`);
+    if (pkg.unavailableReason) statusLine.tooltip(pkg.unavailableReason);
     const actions = new Box().flexNone().flexRow().gap(6);
-    if (state === "missing") {
+    // An unavailable package offers no button; its status line says why on hover.
+    if (state === "unavailable") {
+      // nothing to act on
+    } else if (state === "missing") {
       actions.child(actionBtn("Install", () => void doInstall(pkg)));
     } else {
       if (state === "stale") actions.child(actionBtn("Update", () => void doInstall(pkg)));
@@ -174,11 +187,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
             .minW(0)
             .flexCol()
             .child(new Text().weight("bold").text(pkg.title))
-            .child(
-              new Text()
-                .foreground(fg(0.65))
-                .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`),
-            ),
+            .child(statusLine),
         )
     );
   }

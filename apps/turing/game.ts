@@ -30,7 +30,7 @@ import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-con
 export function createGame(host: ToyHost) {
   let paused = false;
   let imageData: CanvasPixels | null = null;
-  let rafId: number | null = null;
+  let cancelFrame: (() => void) | null = null;
   let destroyed = false;
   let preset = PRESETS[0];
   let cols = 0,
@@ -219,7 +219,7 @@ export function createGame(host: ToyHost) {
       for (let s = 0; s < STEPS_PER_FRAME; s++) step();
     }
     render();
-    rafId = requestAnimationFrame(loop);
+    cancelFrame = host.frame(loop);
   }
 
   function cyclePreset(targetIdx: number) {
@@ -300,15 +300,15 @@ export function createGame(host: ToyHost) {
   });
 
   resetSim();
-  rafId = requestAnimationFrame(loop);
+  cancelFrame = host.frame(loop);
 
   return {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      if (cancelFrame) {
+        cancelFrame();
+        cancelFrame = null;
       }
       U = V = U2 = V2 = mask = imageData = null;
     },

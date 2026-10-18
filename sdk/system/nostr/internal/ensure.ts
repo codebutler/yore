@@ -132,11 +132,18 @@ async function buildNdk(): Promise<NostrHandle> {
   } = await import("../../../../vendor/ndk/ndk.mjs");
 
   const signer = new NDKPrivateKeySigner(me.nostrPrivKey);
-  const cacheAdapter = new NDKCacheAdapterDexie({ dbName: "yore-ndk-cache" });
+  // NDK's event cache is Dexie over IndexedDB, which only a browser host
+  // has. It is a cache: without one NDK asks the relays every time. The
+  // native desktop used to construct it anyway and log "IndexedDB API
+  // missing" from whichever app happened to start the Nostr service.
+  const cacheAdapter =
+    typeof indexedDB === "undefined"
+      ? undefined
+      : new NDKCacheAdapterDexie({ dbName: "yore-ndk-cache" });
   const ndk = new NDK({
     explicitRelayUrls: userRelays(),
     signer,
-    cacheAdapter,
+    ...(cacheAdapter ? { cacheAdapter } : {}),
     enableOutboxModel: true,
   });
   await ndk.connect(4000);

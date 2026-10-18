@@ -179,6 +179,9 @@ that Yore implements.
 
 ### Existing XEmbed implementation decision
 
+The current source inspection and pending guest tests are recorded in
+[linux-xembed-proxy-evaluation.md](linux-xembed-proxy-evaluation.md).
+
 Evaluate [KDE's xembed-sni-proxy](https://github.com/KDE/plasma-workspace/tree/master/xembed-sni-proxy)
 and [xembsni](https://github.com/jmylchreest/xembsni) against the pinned
 wasm32 Linux toolchain. KDE's current build lists Qt, KDE Frameworks, XCB

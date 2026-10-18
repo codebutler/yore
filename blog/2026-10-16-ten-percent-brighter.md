@@ -1073,8 +1073,10 @@ Burst and Slide insert images as data URLs, then ask the shared canvas API for
 their intrinsic dimensions. The browser had an `Image` decoder for that call;
 native had no decoder bound and used fallback sizes. The native canvas-image
 host now measures raster data URLs with Skia and SVG data URLs with its SVG
-module. Both renderers keep the same `measureImage` call, and the native test
-checks PNG and SVG sizes plus Skia resource cleanup.
+module. Skia also decodes raster bytes when the URL carries a generic MIME
+type, matching Chromium's image decoder. Both renderers keep the same
+`measureImage` call, and the native test checks PNG and SVG sizes plus Skia
+resource cleanup.
 
 ## Part fifty-three: the rasterizer selects its worker from a host
 

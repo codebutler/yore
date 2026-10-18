@@ -25,6 +25,10 @@ async function checkImageDimensions(kit: SkiaApi, supportsSvg: boolean): Promise
   const release = bindCanvasImageHost(createNativeCanvasImageHost(kit));
   try {
     expect(await measureImage(dataUrl)).toEqual({ width: 12, height: 7 });
+    expect(await measureImage(dataUrl.replace("image/png", "application/octet-stream"))).toEqual({
+      width: 12,
+      height: 7,
+    });
     await expect(measureImage("data:image/png;base64,AAAA")).rejects.toThrow("decoder");
     await expect(measureImage("https://example.com/image.png")).rejects.toThrow("data URL");
     if (supportsSvg) {

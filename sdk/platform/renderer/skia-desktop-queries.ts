@@ -161,6 +161,9 @@ export function skiaDesktopBackgroundAt(
     const { rect, visible } = root.measure();
     if (!visible || !inside(rect)) continue;
     const tree = host.renderer.tree(root.rootId);
+    // Wallpaper and effect surfaces can cover the desktop visually while
+    // passing input through. Use the same retained hit test as the router.
+    if (!host.renderer.pointerHit(tree, x, y)) continue;
     if (tree.scene.get(root.rootId).state.content.elementId !== "yore-desktop") return false;
     let icon = false;
     tree.scene.walk((node) => {

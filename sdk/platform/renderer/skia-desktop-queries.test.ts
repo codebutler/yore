@@ -77,6 +77,9 @@ test("a right click is on the bare desktop only where the desktop surface is top
   // Topmost first, as the input roots snapshot orders them.
   const roots = [
     root(1, rect(100, 100, 300, 300), [{ id: 1, rect: rect(100, 100, 300, 300) }]),
+    // A full-screen visual overlay paints above the desktop but passes input
+    // through; it must not turn a bare-desktop click into "over chrome".
+    root(4, rect(0, 0, 800, 600), [{ id: 4, rect: rect(0, 0, 800, 600) }]),
     root(2, rect(0, 0, 800, 600), [
       { id: 2, elementId: "yore-desktop", rect: rect(0, 0, 800, 600) },
       { id: 3, recipe: "desktop-icon", rect: rect(700, 20, 760, 80) },
@@ -93,10 +96,12 @@ test("a right click is on the bare desktop only where the desktop surface is top
       }),
     },
     renderer: {
+      pointerHit: (tree: { rootId: number }) => tree.rootId !== 4,
       tree: (rootId: number) => {
         const r = roots.find((candidate) => candidate.rootId === rootId)!;
         const byId = new Map(r.nodes.map((node) => [node.id, node]));
         return {
+          rootId,
           scene: {
             get: (id: number) => ({
               state: {

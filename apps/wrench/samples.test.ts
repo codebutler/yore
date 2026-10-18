@@ -37,6 +37,7 @@ import { APPS, bindAppRuntime, type AppManifest } from "../../sdk/system/apps.ts
 import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
+import type { AppWindow } from "../../sdk/system/scripting/apps.ts";
 
 import { Button, Checkbox, Input, Text, type WidgetNode } from "../../sdk/gui/toolkit.ts";
 
@@ -1286,6 +1287,49 @@ describe("Mines", () => {
 });
 
 describe("Arkanoid", () => {
+  test("desktop ball hits a window obstacle and moves its window", async () => {
+    const screen = await import("../../sdk/system/screen.ts");
+    let collapsed = 0;
+    let bounds: [number, number, number, number] = [300, 400, 40, 40];
+    const window = {
+      get bounds() {
+        return bounds;
+      },
+      async collapse() {
+        collapsed++;
+      },
+      async setBounds(next: [number, number, number, number]) {
+        bounds = next;
+      },
+    } as AppWindow;
+    const obstacles = spyOn(screen, "obstacles").mockResolvedValue([
+      { left: 300, top: 400, width: 40, height: 40, id: "window:calc", kind: "window", window },
+    ]);
+    try {
+      const project = loadProject("arkanoid.wrench");
+      const desktop = await run({
+        ...project,
+        project: { ...project.project, startup: "f_desktop" },
+      });
+      try {
+        await desktop.paint("desktopBoard", { width: 640, height: 480 });
+        await desktop.fire("desktopBoard", "MouseDown", { x: 320, y: 300, button: "left" });
+        await desktop.frame("desktopBoard", 0.016, { width: 640, height: 480 });
+        expect(collapsed).toBe(1);
+        expect(bounds.slice(0, 2)).not.toEqual([300, 400]);
+        const picture = await desktop.paint("desktopBoard", { width: 640, height: 480 });
+        expect(
+          picture.some((command) => command.op === "drawText" && command.text === "ARKANOID  1"),
+        ).toBe(true);
+        expect(desktop.vm.errors()).toEqual([]);
+      } finally {
+        desktop.vm.dispose();
+      }
+    } finally {
+      obstacles.mockRestore();
+    }
+  });
+
   test("both launch targets paint, launch, move the paddle, and pause", async () => {
     const project = loadProject("arkanoid.wrench");
     const desktop = await run({

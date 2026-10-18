@@ -790,6 +790,20 @@ sheet has an accepted lifetime. The DOM selector probe is gone. Focused tests
 cover both transient kinds and their teardown; browser checks showed an open
 dialog reporting true in both DOM and Skia.
 
+## Part twenty-six: the browser owns its frame handle
+
+The shared window system still contained `semantic-window.ts`, a browser-only
+composition that imported the DOM `WindowHandle`. It maps mounted frames to
+semantic windows and forwards frame disconnects and settled geometry back to
+the common window system. Only the browser shell installed it.
+
+That composition now lives in the browser shell. The shared system no longer
+imports a DOM renderer module for frame identity; its delete-only boundary
+ledger shrank from seven entries to six. The browser rollback and detach
+settlement tests follow the new owner. Opening Calc in the reference and
+changed browsers produced pixel-identical screenshots, including its window
+frame and controls.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

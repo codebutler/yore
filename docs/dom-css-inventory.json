@@ -3177,6 +3177,14 @@
       ]
     },
     {
+      "path": "sdk/platform/renderer/dom/browser-display.ts",
+      "owner": "dom-backend",
+      "findings": {},
+      "literalConsumers": [
+        "sdk/platform/renderer/dom-bootstrap.ts"
+      ]
+    },
+    {
       "path": "sdk/platform/renderer/dom/browser-input.ts",
       "owner": "dom-backend",
       "findings": {},
@@ -3320,9 +3328,10 @@
         ]
       },
       "literalConsumers": [
-        "sdk/platform/input.ts",
         "sdk/platform/renderer/dom/browser-input.ts",
-        "sdk/platform/renderer/dom/dom.ts"
+        "sdk/platform/renderer/dom/dom-renderer.ts",
+        "sdk/platform/renderer/dom/dom.ts",
+        "shell/desktop/marquee.test.ts"
       ]
     },
     {
@@ -3669,6 +3678,7 @@
         ]
       },
       "literalConsumers": [
+        "sdk/platform/browser-shell-state.ts",
         "sdk/platform/renderer/dom-bootstrap.ts",
         "sdk/platform/renderer/dom/canvas-surface.ts",
         "sdk/platform/renderer/dom/compositor.test.ts",
@@ -3683,8 +3693,7 @@
         "sdk/platform/renderer/dom/window-effects-wobbly.ts",
         "sdk/platform/renderer/dom/window-frame-renderer.ts",
         "sdk/platform/renderer/window-effects-contract.test.ts",
-        "sdk/platform/renderer/window-effects-reveal.test.ts",
-        "sdk/platform/shell-state.ts"
+        "sdk/platform/renderer/window-effects-reveal.test.ts"
       ]
     },
     {
@@ -3882,16 +3891,13 @@
           8
         ],
         "dom-measurement": [
-          16
-        ],
-        "selector": [
-          11
+          13
         ]
       },
       "literalConsumers": [
-        "sdk/platform/display.ts",
+        "sdk/platform/browser-shell-state.ts",
         "sdk/platform/mobile.ts",
-        "sdk/platform/shell-state.ts"
+        "sdk/platform/renderer/dom/browser-display.ts"
       ]
     },
     {
@@ -3922,146 +3928,146 @@
       "owner": "dom-backend",
       "findings": {
         "class-policy": [
-          386,
-          1369,
-          1696,
-          1699,
+          387,
+          1370,
+          1697,
           1700,
-          1706,
-          2245,
-          2247,
-          2252,
-          2254,
+          1701,
+          1707,
+          2246,
+          2248,
+          2253,
           2255,
-          2258,
+          2256,
           2259,
-          3273
+          2260,
+          3274
         ],
         "computed-style": [
-          1110,
-          1131,
-          1801,
-          1979,
-          5060
+          1111,
+          1132,
+          1802,
+          1980,
+          5061
         ],
         "css-rule": [
-          318,
-          320,
-          322,
-          323
+          319,
+          321,
+          323,
+          324
         ],
         "css-value": [
-          307,
-          315,
-          320,
-          322,
+          308,
+          316,
+          321,
           323,
-          1518
+          324,
+          1519
         ],
         "dom-measurement": [
-          413,
-          448,
-          991,
+          414,
+          449,
           992,
-          1108,
+          993,
           1109,
-          1140,
+          1110,
           1141,
           1142,
           1143,
-          1803,
-          1986,
-          2008,
+          1144,
+          1804,
+          1987,
           2009,
-          3338,
-          4221,
+          2010,
+          3339,
           4222,
-          4845,
-          5021,
-          5074,
+          4223,
+          4846,
+          5022,
           5075,
           5076,
           5077,
-          5086
+          5078,
+          5087
         ],
         "selector": [
-          1685,
-          1692,
-          2277,
-          2278
+          1686,
+          1693,
+          2278,
+          2279
         ],
         "style-property": [
-          834,
           835,
           836,
           837,
-          839,
-          841,
-          849,
-          860,
+          838,
+          840,
+          842,
+          850,
           861,
-          1007,
+          862,
           1008,
           1009,
-          1053,
+          1010,
           1054,
-          1078,
-          1083,
-          1087,
-          1090,
+          1055,
+          1079,
+          1084,
+          1088,
           1091,
           1092,
-          1095,
-          1152,
+          1093,
+          1096,
           1153,
-          1158,
-          1164,
-          1172,
-          1185,
-          1187,
-          1438,
-          1507,
-          1517,
+          1154,
+          1159,
+          1165,
+          1173,
+          1186,
+          1188,
+          1439,
+          1508,
           1518,
-          1557,
-          1564,
-          1572,
-          1578,
-          1580,
-          1590,
-          1594,
-          1665,
+          1519,
+          1558,
+          1565,
+          1573,
+          1579,
+          1581,
+          1591,
+          1595,
           1666,
-          1668,
-          1708,
+          1667,
+          1669,
           1709,
-          1721,
-          1731,
-          1750,
-          1752,
-          1800,
-          1812,
+          1710,
+          1722,
+          1732,
+          1751,
+          1753,
+          1801,
           1813,
-          1980,
-          1984,
+          1814,
+          1981,
           1985,
           1986,
-          2320,
-          2326,
-          4304,
-          4309,
-          5060
+          1987,
+          2321,
+          2327,
+          4305,
+          4310,
+          5061
         ],
         "stylesheet": [
-          328,
           329,
-          331,
+          330,
           332,
-          346,
-          357,
-          839,
-          2320,
-          4368
+          333,
+          347,
+          358,
+          840,
+          2321,
+          4369
         ]
       },
       "literalConsumers": [
@@ -4185,46 +4191,43 @@
       "owner": "dom-backend",
       "findings": {
         "class-policy": [
-          671
+          612
         ],
         "dom-measurement": [
-          551,
-          567
+          492,
+          508
         ],
         "selector": [
-          315,
-          361,
-          363,
-          472,
-          577,
-          600,
-          618,
-          785
+          256,
+          302,
+          304,
+          413,
+          518,
+          541,
+          559,
+          726
         ],
         "style-property": [
-          459,
-          477,
-          478,
-          633,
-          663
+          400,
+          418,
+          419,
+          574,
+          604
         ],
         "stylesheet": [
-          278,
-          293,
-          294,
-          298
+          219,
+          234,
+          235,
+          239
         ]
       },
       "literalConsumers": [
-        "sdk/lib/toy-shell.ts",
-        "sdk/lib/toy-shell/internal/types.ts",
         "sdk/platform/renderer/dom/dom-renderer.ts",
         "sdk/platform/renderer/dom/engine-host.ts",
         "sdk/platform/renderer/dom/rich-text.ts",
         "sdk/platform/renderer/dom/terminal-surface.ts",
         "sdk/platform/renderer/dom/window.ts",
         "sdk/platform/renderer/dom/word-at-point.test.ts",
-        "sdk/platform/tab.ts",
         "sdk/platform/text-input.ts"
       ]
     },
@@ -5201,16 +5204,6 @@
       ]
     },
     {
-      "path": "sdk/platform/renderer/dom/web-document-policy.ts",
-      "owner": "dom-backend",
-      "findings": {},
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/web-assets.ts",
-        "sdk/platform/renderer/dom/web-document.ts",
-        "sdk/system/web/document.ts"
-      ]
-    },
-    {
       "path": "sdk/platform/renderer/dom/web-document.ts",
       "owner": "dom-backend",
       "findings": {
@@ -5730,7 +5723,7 @@
         "sdk/platform/renderer/dom/window-frame-renderer.ts",
         "sdk/platform/renderer/dom/window.test.ts",
         "sdk/system/windows/internal/detach-settlement.test.ts",
-        "sdk/system/windows/internal/semantic-window.ts"
+        "shell/browser-window-composition.ts"
       ]
     },
     {
@@ -6841,6 +6834,7 @@
         "sdk/gui/widget-kernel.ts",
         "sdk/lib/gecko/session.ts",
         "sdk/lib/gecko/web-content-policy.ts",
+        "sdk/lib/toy-shell/internal/types.ts",
         "sdk/platform/desktop-input-routing.ts",
         "sdk/platform/desktop-obstacles.ts",
         "sdk/platform/native/cursor/artwork.ts",
@@ -6872,6 +6866,7 @@
         "sdk/platform/renderer/dom/dom-renderer.test.ts",
         "sdk/platform/renderer/dom/dom-renderer.ts",
         "sdk/platform/renderer/dom/dom-styled-text.ts",
+        "sdk/platform/renderer/dom/dom.ts",
         "sdk/platform/renderer/dom/edge-strokes.ts",
         "sdk/platform/renderer/dom/glyph-painter.ts",
         "sdk/platform/renderer/dom/inset-background.ts",
@@ -6970,11 +6965,11 @@
         "sdk/system/screen/internal/obstacles.test.ts",
         "sdk/system/screen/internal/obstacles.ts",
         "sdk/system/windows/internal/desktop-input-router.test.ts",
-        "sdk/system/windows/internal/semantic-window.ts",
         "sdk/system/windows/internal/window-title.ts",
         "sdk/wren/generated/gui/content/host.ts",
         "sdk/wren/generated/gui/toolkit/host.ts",
         "sdk/wren/runtime/testing/program-host.ts",
+        "shell/browser-window-composition.ts",
         "shell/taskbar/quick-launch-instance.test.ts",
         "shell/taskbar/tray.test.ts"
       ]

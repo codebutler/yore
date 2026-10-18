@@ -1,0 +1,19 @@
+blog/2026-10-18-the-last-window-left-no-focus.md
+  s_03f24209feab75::t_7bf0705aa5ce6e 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efff24ba16f209cfd2ceb5613a31a43ccea00413",
+  "prompts": {},
+  "sessions": {
+    "s_03f24209feab75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1513f-2aef-70d3-aa4b-d773bdc33ff0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

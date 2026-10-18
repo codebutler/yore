@@ -58,6 +58,8 @@ import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-sh
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
 import { clearNativeGamepads, nativeGamepadEvent } from "../../sdk/platform/gamepads.ts";
+import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
+import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -756,6 +758,8 @@ export async function startNativeDesktop(options: {
     return lifetime.dispose();
   };
   try {
+    const webAssets = checkoutAssets(repository);
+    cleanups.push(bindWebDocumentHost(createNativeWebDocumentHost((path) => webAssets.read(path))));
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));

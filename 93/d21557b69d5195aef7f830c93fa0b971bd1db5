@@ -1,0 +1,35 @@
+scripts/native/page-journey.ts
+  s_66753b2e0a4314::t_9e325ad4e41413 43,59
+scripts/native/remote-desktop-viewer-ime-child.ts
+  s_66753b2e0a4314::t_9e325ad4e41413 1-12,16-89,110-119,129-142,151-153,159,177,179-186
+  s_66753b2e0a4314::t_b2eb250805c745 91-105,164-175,178
+  s_66753b2e0a4314::t_7330b20acf7265 13-15,90,106-109,120-128,143-150,154-158,160-163,176
+package.json
+  s_66753b2e0a4314::t_bfe0446a228570 25
+apps/remote-desktop/view.ts
+  s_66753b2e0a4314::t_ac95fd66dbaff5 160
+  s_66753b2e0a4314::t_331c1424f7ee4b 157-159
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_3dd3993cd9de76 305-313
+  s_66753b2e0a4314::t_e90ab0a4197b04 319
+scripts/native/remote-desktop-viewer-ime.test.ts
+  s_66753b2e0a4314::t_9e325ad4e41413 1-13,27,35,38
+  s_66753b2e0a4314::t_7330b20acf7265 14,16-26,28-34,36-37,39-41
+  s_66753b2e0a4314::t_6ce592ea83a575 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93d21557b69d5195aef7f830c93fa0b971bd1db5",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

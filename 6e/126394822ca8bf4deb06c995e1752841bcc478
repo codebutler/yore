@@ -1,0 +1,23 @@
+sdk/platform/native/canvas-image-host.ts
+  s_312dd40744d809::t_30d2598b6cb614 17-38,40-43,49
+sdk/platform/native/canvas-image-host.test.ts
+  s_312dd40744d809::t_a328c9f4b50adb 25-36,44-47,55,58
+  s_312dd40744d809::t_b48c883a3663e5 48
+  s_312dd40744d809::t_35b0e46269a78d 56-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e126394822ca8bf4deb06c995e1752841bcc478",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

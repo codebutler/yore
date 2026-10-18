@@ -1,0 +1,26 @@
+sdk/net/remote-desktop/internal/server.ts
+  s_66753b2e0a4314::t_21e1fd17d5d71c 659-664,668-671,681-683,688,690-694
+  s_66753b2e0a4314::t_b96a3973836aa7 687
+  s_66753b2e0a4314::t_b367c13cc6bbb9 673-680,684-686,689
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_846f192607ec48 401-430
+  s_66753b2e0a4314::t_81a44adce7d8ff 562-568,574,577
+apps/remote-desktop/view.ts
+  s_66753b2e0a4314::t_be875a6cbc3005 105-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83d95072801ba66d4f11c46c0490957103152975",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

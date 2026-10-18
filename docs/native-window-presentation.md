@@ -115,8 +115,8 @@ menu readiness and dialog mount/resolve/close for future diagnosis.
 - Native text/IME/selection, filename entry, inline rename and clipboard need the
   separate editing milestone. Native saved-file Brush persistence does not prove
   every Save As/import/export/confirmation journey.
-- Native document version sessions still report `ENOTSUP` for
-  `beginSessionById`; no session history success is fabricated.
+- Native `/Home` document version sessions support `beginSessionById`, named
+  checkpoints and restore through SQLite. Read-only mounts still have no history.
 - Plain pre-wrap dialog text now preserves spaces and newlines. Tab stops,
   styled pre-wrap, `pre` and `pre-line` still reject explicitly.
 - Native interactive resize and animated frame movement remain renderer gaps;

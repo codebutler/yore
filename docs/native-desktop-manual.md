@@ -116,8 +116,9 @@ latency; measurements pair actual input timestamps with Metal presented times.
 
 Native editing/IME and selection-aware clipboard integration remain unfinished.
 Modal, sheet, document and grouped-window presentation use shared policy.
-Text still explicitly rejects its unsupported code-editor surface; native
-document version sessions report `ENOTSUP`. This launcher is a development path, not a distributable app
+Text still explicitly rejects its unsupported code-editor surface. Native
+`/Home` documents support version sessions, named checkpoints and restore through
+the SQLite-backed VFS; other mounts may not support history. This launcher is a development path, not a distributable app
 bundle or a claim of complete native host parity.
 
 Teapot runs natively through a shared worker-WebGL module over ANGLE/Metal (WebGL 1,

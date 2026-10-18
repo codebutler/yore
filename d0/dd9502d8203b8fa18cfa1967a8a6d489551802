@@ -723,6 +723,8 @@ sdk/system/remote-desktop/internal/server.ts
   s_66753b2e0a4314::t_2e2e8422f17bd8 493-496,517,710,731-732,734-735,737-738,743
   s_66753b2e0a4314::t_abe6e2e916b4ab 788,906-909
   s_66753b2e0a4314::t_f5a77aecbaf461 70,157,522,751
+package.json
+  s_66753b2e0a4314::t_f535c438632e44 25
 ---
 {
   "schema_version": "authorship/3.0.0",

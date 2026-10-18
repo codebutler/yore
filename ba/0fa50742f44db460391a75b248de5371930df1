@@ -1,0 +1,34 @@
+sdk/platform/renderer/dom/rich-text-recipes.ts
+  s_1f16ca1e44bcb2::t_cdc536d645aeb6 33,45,49-51
+sdk/platform/renderer/skia-renderer.ts
+  s_1f16ca1e44bcb2::t_96bd85d786b9ab 702
+sdk/platform/renderer/rich-text-profiles.ts
+  s_1f16ca1e44bcb2::t_cdc536d645aeb6 83
+sdk/platform/renderer/dom/rich-text.ts
+  s_1f16ca1e44bcb2::t_cdc536d645aeb6 2,610
+sdk/platform/renderer/skia-rich-surface.ts
+  s_1f16ca1e44bcb2::t_96bd85d786b9ab 426,460
+sdk/platform/renderer/skia-rich-text.ts
+  s_1f16ca1e44bcb2::t_96bd85d786b9ab 10,35,107,576-598
+sdk/platform/renderer/rich-page-placeholder.ts
+  s_1f16ca1e44bcb2::t_4be14dbf8b5ba1 1-17
+sdk/platform/renderer/rich-page-placeholder.test.ts
+  s_1f16ca1e44bcb2::t_bcfdb5ba0c4dfb 7-12
+  s_1f16ca1e44bcb2::t_fb2fb59806856c 1-6,13-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba0fa50742f44db460391a75b248de5371930df1",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

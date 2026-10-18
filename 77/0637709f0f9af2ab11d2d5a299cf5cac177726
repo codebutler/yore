@@ -1,0 +1,31 @@
+sdk/platform/display.test.ts
+  s_312dd40744d809::t_a8ac6e2112875b 47-48
+sdk/platform/display.ts
+  s_312dd40744d809::t_8380a8890e0e7c 21,33-37,39,44
+sdk/platform/input.ts
+  s_312dd40744d809::t_f2c15d04f130d3 355
+sdk/platform/renderer/dom-bootstrap.ts
+  s_312dd40744d809::t_3a742374f1ce9a 2,45,47,52-56,123
+sdk/platform/renderer/dom/browser-display.ts
+  s_312dd40744d809::t_d7a16d676a0ad4 1-13
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_312dd40744d809::t_32886493cc10ac 101-102
+shell/desktop/marquee.test.ts
+  s_312dd40744d809::t_c646651290e666 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "770637709f0f9af2ab11d2d5a299cf5cac177726",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

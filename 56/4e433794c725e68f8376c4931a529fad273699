@@ -1,0 +1,27 @@
+shell/bootstrap-workers.ts
+  s_312dd40744d809::t_ea2118ae45564d 3-4,6-14
+sdk/platform/browser-worker-host.ts
+  s_312dd40744d809::t_ea2118ae45564d 1,5
+sdk/platform/browser-module-worker.ts
+  s_312dd40744d809::t_ea2118ae45564d 1-17
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_c574e21edd7e86 948-957
+sdk/platform/make-worker.ts
+  s_312dd40744d809::t_ea2118ae45564d 1-17,20-21,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "564e433794c725e68f8376c4931a529fad273699",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

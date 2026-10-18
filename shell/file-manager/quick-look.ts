@@ -548,8 +548,8 @@ async function renderImage(entry: QlEntry, tk: Engine) {
   return wrap;
 }
 
-// Inject the token stylesheet + custom-scrollbar rules into a glimpsed .html
-// page's <head> so it renders with the desktop scrollbar. tokens.css needs a
+// Inject the content theme and token stylesheets plus custom-scrollbar rules
+// into a glimpsed .html page's <head>. The links need
 // relative href resolved against the page (the srcdoc iframe has no
 // <base>), same as wrapMarkdownHtml; the scrollbar rules are embedded
 // inline instead of linked — sdk/platform/renderer/dom/styles/scrollbar.css no longer exists as a
@@ -557,6 +557,7 @@ async function renderImage(entry: QlEntry, tk: Engine) {
 // copy, shared with wrapMarkdownHtml/surf's messageDoc).
 function injectQuickLookChrome(html: string) {
   const inject =
+    '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/theme-colors.css">' +
     '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">' +
     `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);

@@ -12,17 +12,11 @@ import { Z_LAYERS } from "../../z-bands.ts";
 // file.
 //
 // tokens.css is deliberately NOT here (the cursors are cursor-sheet.js,
-// installed by boot.js):
-//   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
-//     iframe (a separate document) and links tokens.css by a real
-//     `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">` — that requires
-//     tokens.css to exist as a fetchable file at that URL, independent of
-//     the main document's adoptedStyleSheets (which an iframe doesn't see).
-//   - tokens.css's custom properties cross the shadow boundary for free via
-//     inheritance (see app-styles.js), so it never needed shadow-adoption in
-//     the first place — leaving it a plain render-blocking <link> costs
-//     nothing and keeps every themed color available for the very first
-//     paint, with no JS-timing dependency at all.
+// installed by boot.js). It carries the boot band and monospace font as a
+// fetchable asset for sandboxed content documents. The desktop's theme
+// variables are set inline on <html> by theme-vars.js before first paint;
+// they inherit through window shadow roots. Sandboxed content cannot run that
+// script, so it links the matching generated theme-colors.css instead.
 //
 // base.css, icons.css, and scrollbar.css have neither blocker, so they move
 // here verbatim (byte-identical rule text — diff this file's embedded text

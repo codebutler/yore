@@ -23,5 +23,12 @@
   //
   // apps/help/sdk-index.json is Help's generated reference catalog, written
   // compact by scripts/build-help-index.mjs (pretty-printed it nearly doubles).
-  "ignorePatterns": ["**/*.css", "**/*.html", "**/*.md", "apps/help/sdk-index.json"]
+  "ignorePatterns": [
+    "**/*.css",
+    "**/*.html",
+    "**/*.md",
+    "apps/help/sdk-index.json",
+    // Generated compactly from theme-palette.ts; typecheck verifies freshness.
+    "sdk/platform/renderer/dom/theme-vars.js"
+  ]
 }

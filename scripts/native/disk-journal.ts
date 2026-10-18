@@ -10,12 +10,17 @@ export function createNativeDiskJournal(profile: string): DiskJournalHost {
     if (!/^[a-z0-9-]+$/.test(mode)) throw new Error(`Linux disk mode is not a name: ${mode}`);
     return `${root}/${mode}`;
   };
-  const file = (mode: string, path: string) => `${dir(mode)}/${encodeURIComponent(path)}`;
+  const file = (mode: string, path: string) => {
+    if (typeof path !== "string" || !path || path === "." || path === "..")
+      throw new Error("Linux disk chunk path is not a name");
+    return `${dir(mode)}/${encodeURIComponent(path)}`;
+  };
   return {
     async write(mode, chunks) {
+      const targets = chunks.map(({ path }) => file(mode, path));
       await mkdir(dir(mode), { recursive: true, mode: 0o700 });
-      for (const { path, blob } of chunks) {
-        const target = file(mode, path);
+      for (const [index, { blob }] of chunks.entries()) {
+        const target = targets[index]!;
         const temporary = `${target}.writing`;
         await writeFile(temporary, new Uint8Array(await blob.arrayBuffer()));
         await rename(temporary, target);

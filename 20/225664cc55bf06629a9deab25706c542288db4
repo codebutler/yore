@@ -1,0 +1,26 @@
+sdk/platform/native/image-scaling.ts
+  s_312dd40744d809::t_dfc615fb604cb3 1-53
+scripts/native/desktop.ts
+  s_312dd40744d809::t_dfc615fb604cb3 854-858
+sdk/platform/native/image-scaling.test.ts
+  s_312dd40744d809::t_e1e7ba90fc39b3 1-35,39-55,58-72
+  s_312dd40744d809::t_4323493791cef3 36-38,56-57
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_b709f03df7c77a 1059-1069
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20225664cc55bf06629a9deab25706c542288db4",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

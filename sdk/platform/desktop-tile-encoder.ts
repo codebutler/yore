@@ -7,6 +7,7 @@ export class DesktopTileEncoder {
   #worker: Worker | null = null;
   #pending: {
     id: number;
+    kind: "tiles" | "png";
     resolve: (patch: Uint8Array | null) => void;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
@@ -24,15 +25,26 @@ export class DesktopTileEncoder {
         id: number;
         patch?: Uint8Array | null;
         compressed?: Uint8Array | null;
+        png?: Uint8Array;
         error?: string;
       }>) => {
         const pending = this.#pending;
         if (!pending || pending.id !== data.id) return;
         clearTimeout(pending.timer);
         this.#pending = null;
-        if (data.error || (data.patch !== null && !(data.patch instanceof Uint8Array))) {
+        if (
+          data.error ||
+          (pending.kind === "tiles" &&
+            data.patch !== null &&
+            !(data.patch instanceof Uint8Array)) ||
+          (pending.kind === "png" && !(data.png instanceof Uint8Array))
+        ) {
           this.#fail(data.error ?? "invalid worker reply");
           pending.resolve(null);
+          return;
+        }
+        if (pending.kind === "png") {
+          pending.resolve(data.png!);
           return;
         }
         this.#compressed =
@@ -63,16 +75,29 @@ export class DesktopTileEncoder {
         ? pixels.data
         : new Uint8ClampedArray(pixels.data);
     return this.#request(
+      "tiles",
       (id) => ({ id, pixels: { width: pixels.width, height: pixels.height, data }, compress }),
       [data.buffer as ArrayBuffer],
     );
   }
 
   encodeBitmap(bitmap: DesktopCaptureBitmap, compress = false): Promise<Uint8Array | null> {
-    return this.#request((id) => ({ id, bitmap, compress }), [bitmap as Transferable], bitmap);
+    return this.#request(
+      "tiles",
+      (id) => ({ id, bitmap, compress }),
+      [bitmap as Transferable],
+      bitmap,
+    );
+  }
+
+  /** Encode the last compared frame on its worker, without copying it back
+   * onto the desktop thread. Null asks the capture adapter to fall back. */
+  encodePng(): Promise<Uint8Array | null> {
+    return this.#request("png", (id) => ({ id, mode: "png" }), []);
   }
 
   #request(
+    kind: "tiles" | "png",
     message: (id: number) => unknown,
     transfer: Transferable[],
     bitmap?: DesktopCaptureBitmap,
@@ -87,7 +112,7 @@ export class DesktopTileEncoder {
     const id = ++this.#serial;
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.#fail("tile worker timed out"), 5000);
-      this.#pending = { id, resolve, timer };
+      this.#pending = { id, kind, resolve, timer };
       try {
         worker.postMessage(message(id), transfer);
       } catch (error) {

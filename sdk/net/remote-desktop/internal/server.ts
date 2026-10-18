@@ -13,7 +13,10 @@ import { desktopImageDecoder } from "../../../platform/desktop-image.ts";
 import { DesktopTileEncoder } from "../../../platform/desktop-tile-encoder.ts";
 import { acquireRemoteDesktopLobby } from "./lobby.ts";
 import { remoteDesktopFramesDebug, remoteDesktopTransportDebug } from "./transport-debug.ts";
-import { desktopRemoteInput } from "../../../platform/desktop-remote-input.ts";
+import {
+  desktopRemoteInput,
+  remoteDesktopInputActive,
+} from "../../../platform/desktop-remote-input.ts";
 import { notifyServicesChanged, registerService } from "../../../system/apps.ts";
 import { enabled } from "../../../system/remote-desktop/internal/config.ts";
 import { RemoteDesktopInvites } from "../../../system/remote-desktop/internal/invites.ts";
@@ -161,10 +164,12 @@ function closeSession(expected = session): void {
 }
 
 export function stopRemoteDesktopSession(): void {
+  if (remoteDesktopInputActive()) return;
   closeSession();
 }
 
 export function revokeRemoteDesktopControl(): void {
+  if (remoteDesktopInputActive()) return;
   const current = session;
   if (!current || !current.control) return;
   current.control = false;
@@ -304,8 +309,15 @@ async function sendFrame(current: HostedSession): Promise<void> {
     // A small delta can go straight from the RGBA worker to the wire. Larger
     // changes still compare against a PNG so full-window redraws stay compact.
     let png = preencoded;
+    let pngSource = preencoded ? "capture" : "none";
     if (!png && (!canUseTiles || tilePayload!.length > 64 * 1024)) {
-      png = await image.encodePng!();
+      png = (await current.tileEncoder.encodePng()) ?? undefined;
+      if (current.closed) return;
+      if (png) pngSource = "worker";
+      else {
+        png = await image.encodePng!();
+        pngSource = "capture-fallback";
+      }
       if (current.closed) return;
     }
     if (png && (!png.length || png.length > MAX_IMAGE_BYTES))
@@ -326,6 +338,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
     remoteDesktopFramesDebug("host-frame", {
       frame,
       encoding: useTiles ? (payload === compressed ? "tiles-deflate" : "tiles") : "png",
+      pngSource,
       width: image.width,
       height: image.height,
       logicalWidth: image.logicalWidth,

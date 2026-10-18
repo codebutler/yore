@@ -24,6 +24,23 @@ export function remoteDesktopPointerId(id = 1): number {
 }
 
 let bound: DesktopRemoteInput | null = null;
+let remoteInputDepth = 0;
+
+/** Synchronous provenance for callbacks entered by an authorized remote
+ * sample. A retained widget action can consult this without renderer names or
+ * synthetic browser events. Asynchronous work must carry its own receipt. */
+export function remoteDesktopInputActive(): boolean {
+  return remoteInputDepth > 0;
+}
+
+function duringRemoteInput<T>(deliver: () => T): T {
+  remoteInputDepth++;
+  try {
+    return deliver();
+  } finally {
+    remoteInputDepth--;
+  }
+}
 
 export function desktopRemoteInput(): DesktopRemoteInput | null {
   return bound;
@@ -31,8 +48,17 @@ export function desktopRemoteInput(): DesktopRemoteInput | null {
 
 export function bindDesktopRemoteInput(input: DesktopRemoteInput): () => void {
   if (bound) throw new Error("Desktop remote input already bound");
-  bound = input;
+  const routed: DesktopRemoteInput = {
+    pointer: (sample) => duringRemoteInput(() => input.pointer(sample)),
+    wheel: (sample) => duringRemoteInput(() => input.wheel(sample)),
+    key: (sample) => duringRemoteInput(() => input.key(sample)),
+    text: (value) => duringRemoteInput(() => input.text(value)),
+    preedit: (value, start, length) => duringRemoteInput(() => input.preedit(value, start, length)),
+    cancelComposition: () => duringRemoteInput(() => input.cancelComposition()),
+    cancel: () => duringRemoteInput(() => input.cancel()),
+  };
+  bound = routed;
   return () => {
-    if (bound === input) bound = null;
+    if (bound === routed) bound = null;
   };
 }

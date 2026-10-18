@@ -1,6 +1,7 @@
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { encodeTiles } from "./desktop-tiles.ts";
 import { deflateTiles } from "./desktop-tile-compression.ts";
+import { compressedPngBytesFromRgba } from "./pixels-png.ts";
 
 const scope = self as unknown as {
   onmessage:
@@ -10,6 +11,7 @@ const scope = self as unknown as {
           pixels?: CanvasPixels;
           bitmap?: ImageBitmap;
           compress: boolean;
+          mode?: "png";
         }>,
       ) => void)
     | null;
@@ -20,8 +22,14 @@ let bitmapCanvas: OffscreenCanvas | null = null;
 let bitmapContext: OffscreenCanvasRenderingContext2D | null = null;
 
 scope.onmessage = async (event) => {
-  const { id, bitmap, compress } = event.data;
+  const { id, bitmap, compress, mode } = event.data;
   try {
+    if (mode === "png") {
+      if (!previous) throw new Error("No desktop frame for PNG keyframe");
+      const png = await compressedPngBytesFromRgba(previous.width, previous.height, previous.data);
+      scope.postMessage({ id, png }, [png.buffer]);
+      return;
+    }
     let pixels = event.data.pixels;
     if (bitmap) {
       if (

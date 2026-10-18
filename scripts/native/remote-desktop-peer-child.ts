@@ -14,6 +14,7 @@ const phaseFile = process.env.YORE_RD_NETWORK_PHASE_FILE;
 const soakMs = Number(process.env.YORE_RD_SOAK_MS ?? 0);
 const soakSampleMs = Number(process.env.YORE_RD_SOAK_SAMPLE_MS ?? 5 * 60_000);
 const soakMaxRssMb = Number(process.env.YORE_RD_SOAK_MAX_RSS_MB ?? 3072);
+const protectedControls = process.env.YORE_RD_PROTECTED_CONTROLS === "1";
 if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
 if (!Number.isSafeInteger(soakMs) || soakMs < 0 || soakMs > 40 * 60_000)
@@ -22,6 +23,8 @@ if (!Number.isSafeInteger(soakSampleMs) || soakSampleMs < 1000 || soakSampleMs >
   throw new Error("YORE_RD_SOAK_SAMPLE_MS must be between one second and 40 minutes");
 if (!Number.isFinite(soakMaxRssMb) || soakMaxRssMb < 256)
   throw new Error("YORE_RD_SOAK_MAX_RSS_MB must be at least 256");
+if (protectedControls && soakMs)
+  throw new Error("YORE_RD_PROTECTED_CONTROLS runs without the Page-editor soak");
 
 function soakSample(elapsedMs: number, extra: Record<string, number | Record<string, number>>) {
   if (process.env.YORE_RD_SOAK_FORCE_GC === "1") Bun.gc(true);
@@ -45,7 +48,8 @@ const journey = await startPageJourney(library, `remote-desktop-${role}`, { prof
 let directory: RemoteDesktopDirectory | null = null;
 try {
   if (role === "host") {
-    const { setRemoteDesktopEnabled } = await import("../../sdk/system/remote-desktop.ts");
+    const { remoteDesktopEnabled, setRemoteDesktopEnabled } =
+      await import("../../sdk/system/remote-desktop.ts");
     setRemoteDesktopEnabled(true);
     console.log("READY host");
     await journey.until(
@@ -127,6 +131,62 @@ try {
     );
     await Bun.write(`${coordinateFile}.cancel`, "1");
     console.log("CONTROLLED host Page preedit cancelled");
+    if (protectedControls) {
+      const { openApp } = await import("../../sdk/system/apps.ts");
+      await openApp("settings-yorenet");
+      await journey.until(
+        "native Remote Desktop Settings tab",
+        () => !!journey.find((content) => content.text === "Remote Desktop")?.rect,
+      );
+      const tab = journey.find((content) => content.text === "Remote Desktop")!.rect!;
+      await Bun.write(
+        `${coordinateFile}.settings-tab`,
+        JSON.stringify({ x: tab.left + tab.width / 2, y: tab.top + tab.height / 2 }),
+      );
+      await journey.until(
+        "remote Settings tab selection",
+        () => !!journey.find((content) => content.text === "Enabled")?.rect,
+      );
+      const enabledControl = journey.find((content) => content.text === "Enabled")!.rect!;
+      await Bun.write(
+        `${coordinateFile}.settings-enabled`,
+        JSON.stringify({
+          x: enabledControl.left + enabledControl.width / 2,
+          y: enabledControl.top + enabledControl.height / 2,
+        }),
+      );
+      await journey.until(
+        "remote persistent sharing attempt",
+        async () =>
+          (await readFile(`${coordinateFile}.settings-enabled-sent`, "utf8").catch(() => "")) ===
+          "1",
+      );
+      await Bun.sleep(100);
+      if (!remoteDesktopEnabled.get())
+        throw new Error("Native remote click changed the persistent sharing permission");
+      const stop = journey.find((content) => content.text === "Stop current session")?.rect;
+      if (!stop) throw new Error("Native Settings did not expose Stop current session");
+      await Bun.write(
+        `${coordinateFile}.settings-stop`,
+        JSON.stringify({ x: stop.left + stop.width / 2, y: stop.top + stop.height / 2 }),
+      );
+      await journey.until(
+        "remote Stop current session attempt",
+        async () =>
+          (await readFile(`${coordinateFile}.settings-stop-sent`, "utf8").catch(() => "")) === "1",
+      );
+      await Bun.sleep(100);
+      const { activeRemoteDesktopSession } = await import("../../sdk/net/remote-desktop-host.ts");
+      if (!activeRemoteDesktopSession()?.control)
+        throw new Error("Native remote click stopped or revoked the host session");
+      await Bun.write(`${coordinateFile}.protected-done`, "1");
+      await journey.until(
+        "native client observes protected controls",
+        async () =>
+          (await readFile(`${coordinateFile}.protected-observed`, "utf8").catch(() => "")) === "1",
+      );
+      console.log("PROTECTED host sharing and Stop controls refused remote input");
+    }
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, 5, 5);
     await Bun.write(`${coordinateFile}.revoked`, "1");
     await journey.until(
@@ -431,6 +491,44 @@ try {
         if (!cancelled) await Bun.sleep(50);
       }
       if (!cancelled) throw new Error("Native host did not cancel remote preedit");
+      if (protectedControls) {
+        const point = async (suffix: string) => {
+          const deadline = performance.now() + 10_000;
+          while (performance.now() < deadline) {
+            try {
+              const value = JSON.parse(await readFile(`${coordinateFile}.${suffix}`, "utf8")) as {
+                x: number;
+                y: number;
+              };
+              if (Number.isFinite(value.x) && Number.isFinite(value.y)) return value;
+            } catch {
+              await Bun.sleep(50);
+            }
+          }
+          throw new Error(`Native host did not expose ${suffix} coordinate`);
+        };
+        const click = ({ x, y }: { x: number; y: number }) => {
+          connection.pointer({ type: "down", x, y, button: 0, buttons: 1 });
+          connection.pointer({ type: "up", x, y, button: 0, buttons: 0 });
+        };
+        click(await point("settings-tab"));
+        click(await point("settings-enabled"));
+        await Bun.write(`${coordinateFile}.settings-enabled-sent`, "1");
+        click(await point("settings-stop"));
+        await Bun.write(`${coordinateFile}.settings-stop-sent`, "1");
+        const deadline = performance.now() + 10_000;
+        while (
+          (await readFile(`${coordinateFile}.protected-done`, "utf8").catch(() => "")) !== "1"
+        ) {
+          if (performance.now() > deadline)
+            throw new Error("Native host did not verify protected controls");
+          await Bun.sleep(50);
+        }
+        if (!connection.control)
+          throw new Error("Native protected control attempt unexpectedly revoked viewing control");
+        await Bun.write(`${coordinateFile}.protected-observed`, "1");
+        console.log("PROTECTED client could not change host sharing controls");
+      }
       const takeoverDeadline = performance.now() + 10_000;
       let takeoverSent = false;
       while (!takeoverSent && performance.now() < takeoverDeadline) {

@@ -219,8 +219,8 @@ export function buildSharingTabs(): SharingTabsHandle {
   }
 
   function toggleRemote(on: boolean): void {
-    setRemoteDesktopEnabled(on);
-    notify(on ? "Remote Desktop sharing on." : "Remote Desktop sharing off.");
+    if (setRemoteDesktopEnabled(on))
+      notify(on ? "Remote Desktop sharing on." : "Remote Desktop sharing off.");
   }
 
   const remoteDesktopWidget = new Box()

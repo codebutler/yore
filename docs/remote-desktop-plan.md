@@ -38,9 +38,11 @@ client tile reconstruction run in session-owned workers when module workers
 are available. An authenticated client can negotiate deflated tile updates,
 with a strict decompressed-size bound and raw-tile fallback for older clients.
 Browser PNG keyframe decoding and RGBA readback now run in a module worker
-with a desktop-thread fallback; PNG capture and native decode still run on the
-desktop thread. Measured pressure tuning remains. A bounded capture-cost delay
-provides initial adaptive pacing. Broader lock-state integration and
+with a desktop-thread fallback. Host PNG keyframes encode from the tile
+worker's retained pixels, with capture-adapter fallback; compositor/GPU
+readback and native decode still run on the desktop thread. Measured pressure
+tuning remains. A bounded capture-cost delay provides initial adaptive pacing.
+Broader lock-state integration and
 capability/status detail also remain. A freshly built native Skia GPU test
 proves the production PNG capture/decode path and exact frame dimensions.
 Four independent two-peer browser sessions were exercised through the
@@ -339,8 +341,18 @@ edits and a side room returned 59 of 60 pings. Host RSS was 802/874/881/
 from 762 to 818 MB. After the first 20 frames, capture time was 24 ms median
 and 41 ms p95; worker comparison was 15/27 ms median/p95, and all 625 sampled
 ordinary frames used compressed tiles without a main-thread PNG encode. The
-initial PNG took about 83 ms, so the provisional 50 ms main-thread task target
-is not yet met for keyframes. A GPU test independently confirmed the new raw
+original initial PNG took about 83 ms on the desktop thread. Keyframes now
+encode from the retained tile-worker pixels using lossless DEFLATE, with the
+capture adapter as a fallback if that worker is unavailable. A production
+service-worker browser probe decoded the worker PNG byte-for-byte. On a fresh
+60-second native → native Metal run, all eight PNG candidates used the worker
+and no native PNG fallback; the client again received 657 frames, while the
+host made 93 bounded Page edits and the side room returned 59/60 pings. The
+first worker PNG took 44 ms off-thread, and the local approval-to-first-frame
+interval was 1,418 ms. Capture readback was 21 ms median / 36 ms p95 with a
+57 ms maximum, so the strict no-main-task-over-50-ms target still needs a
+host-thread trace rather than an inference from these stage timings. A GPU
+test independently confirmed the new raw
 readback equals the established PNG decode byte-for-byte. The optimized path
 also passed a 30-minute native → native Metal soak with 2,797 bounded Page
 edits, 19,499 received frames (about 10.8 fps), and 1,800/1,800 side-room
@@ -354,6 +366,17 @@ The taskbar clock produces one distinct text value each minute, and the
 shared paragraph paint cache has a tested 256-entry soft bound. This explains
 the minute-scale handle trend without evidence of an unbounded streaming
 resource leak; a longer run must still demonstrate the eventual plateau.
+The worker-PNG path then passed its own 30-minute native → native Metal soak:
+18,640 received frames (about 10.4 fps), 2,791 bounded Page edits, and
+1,799/1,799 side-room pongs. The nine PNG candidates all encoded on the tile
+worker, with no capture-adapter fallback; one became the transmitted keyframe
+and the other 18,639 transmitted frames used compressed tiles. Host RSS began
+at 938 MB, ranged 478–949 MB, and ended at 700 MB; client RSS began at
+716 MB, ranged 387–742 MB, and ended at 521 MB. The only native handle
+growth was cached Paragraphs (host 66 → 98, client 16 → 46), approximately
+one per minute as the taskbar clock changed. Font, SVG document, and Path
+counts stayed flat. This confirms bounded RSS and uninterrupted transport
+over the run, but the paragraph cache had not reached its eventual plateau.
 Five additional native → native loopback journeys measured the time from the
 host's local viewing-approval click to the client's first valid frame on this
 same macOS machine using its shared monotonic clock. The values were
@@ -381,7 +404,37 @@ fresh viewing approval, and frame delivery over the separate loopback YoreNet
 relay. After a separate control grant, a click from the second origin selected
 the host's Home icon and the received frame displayed that selection. This
 checks cross-port origins with real independent browser profiles; a deployed
-subpath and a non-loopback TURN route remain untested.
+Remote Desktop session through a subpath and a non-loopback TURN route remain
+untested.
+The PR preview at `/pr-1905/` booted a full DOM desktop under its scoped
+service worker and displayed build `849955d1` in a read-only browser smoke
+check. That verifies subpath asset and boot loading, not a Remote Desktop
+session from the deployed origin; the deployed two-peer test remains open.
+
+A local DOM html-in-canvas host and independent DOM client then tested the
+host's protected sharing controls through a real approved session. After
+separate viewing and control consent, a remote click on Settings → YoreNet →
+Remote Desktop → Enabled left the saved preference `1` and the live control
+grant intact. A remote click on Stop current session also left sharing active;
+a physical host click on that same button ended the session while preserving
+the enabled preference. The input binding now scopes synchronous callbacks
+to their remote source, and the host setting/Stop/Revoke operations reject
+that source. During setup, a physical tab click exposed an html-in-canvas hit
+bug: the desktop root's inline `pointer-events: auto` overrode the generic
+window-host CSS. The DOM renderer now gives the permanent desktop hit layer a
+scoped `pointer-events: none !important`; a clean reload confirmed the
+computed value was `none` and a physical click selected the tab. This covers
+these controls on the DOM host, not every permission surface or native host.
+A separate clean html-in-canvas browser also double-clicked the Home desktop
+icon and opened its complete window, confirming the desktop layer still lets
+interactive icon children receive local input.
+An opt-in two-native-Skia-peer run repeated the protected-control check after
+remote Page text, selection, undo, and preedit/cancel: remote clicks opened the
+host's Settings tab but could neither disable persistent Remote Desktop
+sharing nor activate Stop current session. Both peers observed that the
+control grant remained in place before the host's subsequent physical click
+revoked it. This extends the protected setting/Stop evidence to a native host;
+other permission surfaces still need coverage.
 
 Validation in this worktree: `bun run lint`, `bun run format:check`,
 `bun run typecheck`, and `bun run test` pass. The complete test command must
@@ -391,7 +444,7 @@ passes the ten `scripts/native/desktop.test.ts` tests with
 `YORE_SKIA_GPU_TESTS=1`, including the production Remote Desktop PNG decoder.
 Browser worker checks under the production service worker confirmed PNG decode
 and exact deflated tile reconstruction. The latest four-shard `bun run test`
-completed with 11,650 passes, 109 opt-in skips, and no failures. Lint,
+completed with 11,652 passes, 109 opt-in skips, and no failures. Lint,
 format, typecheck, and `git diff --check` also passed. The separate GPU
 interoperability checks passed
 all three cases against the loopback relay after the bitmap-worker changes.
@@ -429,14 +482,27 @@ it no longer depends on the host's 30-second frame-ACK timeout for this case.
 This covers an unresolved asynchronous decoder, not a blocked browser main
 thread or a real transport stall.
 
+Two further local DOM html-in-canvas → DOM real-peer interruptions exercised
+host authority under a stalled client. A seven-second client browser
+main-thread block stopped its heartbeats; the host revoked control while
+viewing stayed open, and the resumed client showed control false. A new
+control request opened a fresh local host prompt; denying it kept the session
+view-only. In the same peer pair, a seven-second client-side data-channel send
+gate dropped eight outgoing sends. The host again revoked control without
+ending viewing; after restoring sends, a host Home launch delivered five more
+frames, and client close cleared the host session. This tests the real peer
+state machine with a deliberately stalled send seam, not a failed ICE/UDP
+path. Chromium's DevTools offline switch left an established data channel
+alive and therefore did not provide a data-path flap test.
+
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
-| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, deployed subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
+| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and wider permission/control coverage |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued, and fresh frames arrived after send recovery | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, actual WebRTC data-path/ICE flap, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
-| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; a 30-minute native Metal pair received 19,499 frames at about 10.8 fps with bounded RSS, 2,797 Page edits, and 1,800/1,800 side-room pongs; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |
+| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |
 
 These are validation and performance gaps, not a claim that another renderer
 fallback or test-only app workaround is needed. The detailed checklist below

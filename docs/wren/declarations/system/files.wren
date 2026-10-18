@@ -121,8 +121,10 @@ class Files {
   // to), as a FileWriter.
   static openWrite(path as String, opts as OpenWriteOpts) as FileWriter
 
-  // null when bytesNeeded more bytes fit in the browser's storage, else why
-  // they do not.
+  // Returns null when the host confirms enough space for `bytesNeeded` more
+  // bytes; otherwise explains why the write cannot safely start. Keeps
+  // capacity in reserve for other files. An unavailable capacity estimate
+  // also refuses.
   static storageQuotaShortfall(bytesNeeded as Num) as String or Null
 
   // Creates the folder at path (its parent must exist) and returns it; a

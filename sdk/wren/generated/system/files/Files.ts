@@ -166,7 +166,7 @@ export const Files = defineService("Files", {
     storageQuotaShortfall: method(
       { bytesNeeded: t.num },
       t.optional(t.string),
-      "null when bytesNeeded more bytes fit in the browser's storage, else why they do not.",
+      "Returns null when the host confirms enough space for `bytesNeeded` more bytes; otherwise explains why the write cannot safely start. Keeps capacity in reserve for other files. An unavailable capacity estimate also refuses.",
       {
         docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.storageQuotaShortfall(10)) //> null\n```',
       },

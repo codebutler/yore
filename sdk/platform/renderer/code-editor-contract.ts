@@ -328,6 +328,15 @@ export const CODE_EDITOR_TEST_MARK_COLORS = {
   new: { token: "accent", opacity: 1 },
 } as const satisfies Record<CodeEditorTestMark["status"], ThemeColor>;
 
+/** Decoration colors shared by the DOM and Skia code-editor projections. */
+export const CODE_EDITOR_MARK_LOOK = {
+  bookmark: { token: "accent", opacity: 0.12 },
+  search: { token: "accent", opacity: 0.12 },
+  selection: { token: "accent", opacity: 0.25 },
+  inlayBackground: { token: "accent", opacity: 0.12 },
+  inlayOpacity: 0.6,
+} as const;
+
 /** A foldable region: `from` is the line that stays visible (a member's
  *  header), `to` its last line, both 1-BASED. A last line that ends in a
  *  closing bracket keeps that bracket visible (`foo() {…}`). */

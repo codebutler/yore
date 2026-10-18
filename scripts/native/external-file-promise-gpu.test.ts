@@ -23,6 +23,7 @@ function input(path: string) {
     },
     console_available: { args: [], returns: FFIType.i32 },
     screen_height: { args: [], returns: FFIType.f64 },
+    activate_source: { args: [FFIType.f64, FFIType.f64], returns: FFIType.void },
     escape: { args: [FFIType.i32], returns: FFIType.void },
   });
 }
@@ -63,6 +64,9 @@ if (import.meta.main && process.argv[2] === "target") {
     const rootsBefore = await promiseRoots();
     const position = desktop.renderer.window.windowInfo();
     assert.ok(position.left > 280, "test display must leave room for the source left of Yore");
+    // Put Yore ahead of unrelated app windows before the source floats above
+    // it. Otherwise the queued release can land on an occluding window.
+    host.symbols.activate_source(420, 320);
     source = Bun.spawn([join(root, "source"), mode], { stdout: "pipe", stderr: "inherit" });
     const reader = (source.stdout as ReadableStream<Uint8Array>).getReader();
     assert.equal(new TextDecoder().decode((await reader.read()).value), "READY\n");
@@ -90,7 +94,9 @@ if (import.meta.main && process.argv[2] === "target") {
     assert.match(done, /^SOURCE_DONE/);
     assert.equal(await source.exited, 0);
     const added = async () =>
-      (await files.list("/Home/Desktop")).filter((entry) => !before.has(entry.name));
+      (await files.list("/Home/Desktop")).filter(
+        (entry) => !before.has(entry.name) && !entry.name.startsWith(".import-"),
+      );
     if (mode === "files" || mode === "folder") {
       const want = mode === "files" ? 2 : 1;
       let entries = await added();
@@ -108,7 +114,7 @@ if (import.meta.main && process.argv[2] === "target") {
         const binary = byOrig.get("promised-é.bin");
         assert.ok(binary, `no promised-é.bin among ${[...byOrig.keys()]}`);
         assert.deepEqual(
-          new Uint8Array(await binary.blob.arrayBuffer()),
+          new Uint8Array(await (await files.readBlob(binary.path!)).arrayBuffer()),
           new Uint8Array([0, 255, 17]),
         );
         const empty = byOrig.get("empty.txt");
@@ -118,9 +124,12 @@ if (import.meta.main && process.argv[2] === "target") {
         assert.equal(entries[0]!.name, "Promised Folder");
         const inner = await files.list("/Home/Desktop/Promised Folder");
         assert.equal(inner.length, 1);
-        const record = await files.read(`/Home/Desktop/Promised Folder/${inner[0]!.name}`);
         assert.deepEqual(
-          new Uint8Array(await record.blob.arrayBuffer()),
+          new Uint8Array(
+            await (
+              await files.readBlob(`/Home/Desktop/Promised Folder/${inner[0]!.name}`)
+            ).arrayBuffer(),
+          ),
           new Uint8Array([9, 8, 7]),
         );
       }
@@ -203,7 +212,9 @@ if (import.meta.main && process.argv[2] === "target") {
             target.exited,
             new Response(target.stdout).text(),
           ]);
-          expect(code).toBe(0);
+          if (code !== 0)
+            throw new Error(`target exited ${code}:
+${output}`);
           expect(output).toContain(`PROMISE_CLOSED ${mode}`);
         } finally {
           await rm(root, { recursive: true, force: true });

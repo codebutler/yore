@@ -10,11 +10,26 @@
 static NSString *mode;
 static int expectedWrites = 0, writes = 0;
 static BOOL ended = NO;
+static BOOL finishing = NO;
+static NSMutableSet<NSString *> *destinationRoots;
+static void finishAfterReceive() {
+  // NSFilePromiseReceiver can still be opening the staged file after the
+  // provider's write callback returns. Wait until Yore has read the batch and
+  // removed its staging root before this independent source app exits.
+  for (NSString *root in destinationRoots)
+    if ([[NSFileManager defaultManager] fileExistsAtPath:root]) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC),
+                     dispatch_get_main_queue(), ^{ finishAfterReceive(); });
+      return;
+    }
+  exit(0);
+}
 static void finishIfDone() {
-  if (ended && writes >= expectedWrites) {
+  if (ended && writes >= expectedWrites && !finishing) {
+    finishing = YES;
     fprintf(stdout, "SOURCE_DONE %d\n", writes);
     fflush(stdout);
-    exit(0);
+    finishAfterReceive();
   }
 }
 
@@ -39,6 +54,7 @@ static void finishIfDone() {
   fprintf(stderr, "SOURCE_WRITE %s %s\n", url.path.UTF8String, error ? error.localizedDescription.UTF8String : "ok");
   done(error);
   dispatch_async(dispatch_get_main_queue(), ^{
+    [destinationRoots addObject:url.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent.path];
     writes++;
     finishIfDone();
   });
@@ -83,6 +99,7 @@ static void finishIfDone() {
 
 int main(int argc, char **argv) { @autoreleasepool {
   mode = [NSString stringWithUTF8String:argv[1]];
+  destinationRoots = [NSMutableSet set];
   [NSApplication sharedApplication];
   [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
   Source *source = [[Source alloc] initWithFrame:NSMakeRect(0, 0, 260, 260)];

@@ -9,10 +9,13 @@
 // frame.
 
 import type { Window } from "../sdk/gui/toolkit.ts";
-import {
-  WindowHandle,
-  type WindowHandle as WindowHandleType,
-} from "../sdk/platform/renderer/dom/window.ts";
+/** The browser renderer's frame-lifetime signals. The host composition needs
+ * these capabilities, not the DOM handle class or an element. */
+interface WindowFrameHandle {
+  onFlagsChange(listener: () => void): () => void;
+  onDisconnect(listener: () => void): () => void;
+  emitGeomSettled(): void;
+}
 import { desktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { windowFrameId } from "../sdk/system/windows/internal/window-stack-query.ts";
 import type {
@@ -24,45 +27,37 @@ import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { WidgetRenderer } from "../sdk/platform/renderer/types.ts";
 
-const handles = new WeakMap<object, WindowHandleType>();
-const windows = new WeakMap<WindowHandleType, Window>();
+const handles = new WeakMap<object, WindowFrameHandle>();
+const windows = new WeakMap<WindowFrameHandle, Window>();
 
-export function registerSemanticWindow(semanticWindow: Window, handle: WindowHandleType): void {
+export function registerSemanticWindow(semanticWindow: Window, handle: WindowFrameHandle): void {
   handles.set(semanticWindow, handle);
   windows.set(handle, semanticWindow);
 }
 
-export function semanticWindowHandle(semanticWindow: Window): WindowHandleType | null {
+export function semanticWindowHandle(semanticWindow: Window): WindowFrameHandle | null {
   return handles.get(semanticWindow) ?? null;
 }
 
-export function semanticWindowForHandle(handle: WindowHandleType): Window | null {
+export function semanticWindowForHandle(handle: WindowFrameHandle): Window | null {
   return windows.get(handle) ?? null;
 }
 
 /** Resolve a browser/guest frame at the presentation boundary before policy dispatch. */
-export function requireSemanticWindow(handle: WindowHandleType): Window {
+export function requireSemanticWindow(handle: WindowFrameHandle): Window {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("window has no semantic identity");
   return win;
 }
 
-/** Resolve a window identity for browser presentation code, never for policy. */
-export function nativeWindowHandle(semanticWindow: Window | WindowHandleType): WindowHandleType {
-  if (semanticWindow instanceof WindowHandle) return semanticWindow;
-  const handle = semanticWindowHandle(semanticWindow);
-  if (!handle) throw new Error("window is not mounted");
-  return handle;
-}
-
-const flagDisposers = new WeakMap<WindowHandleType, () => void>();
-const registrations = new WeakMap<WindowHandleType, DesktopWindowRegistration>();
+const flagDisposers = new WeakMap<WindowFrameHandle, () => void>();
+const registrations = new WeakMap<WindowFrameHandle, DesktopWindowRegistration>();
 
 /** Register a browser frame's semantic Window and observe the DOM frame for
  *  the two things only it can report: marker changes the window list shows,
  *  and removal by something other than the window system. */
 export function registerWindow(
-  frame: WindowHandleType,
+  frame: WindowFrameHandle,
   system: DesktopWindowSystem = desktopWindowSystem(),
 ): DesktopWindowRegistration {
   const existing = registrations.get(frame);
@@ -80,13 +75,13 @@ export function registerWindow(
   return registration;
 }
 
-export function unregisterWindow(frame: WindowHandleType): void {
+export function unregisterWindow(frame: WindowFrameHandle): void {
   const registration = registrations.get(frame);
   if (registration) unregisterRegistration(frame, registration);
 }
 
 function unregisterRegistration(
-  frame: WindowHandleType,
+  frame: WindowFrameHandle,
   registration: DesktopWindowRegistration,
 ): void {
   if (!registration.current()) return;
@@ -100,7 +95,7 @@ function unregisterRegistration(
 /** Bind a mounted browser frame to its semantic Window's registration. */
 export function bindWindowFrame(
   semanticWindow: Window,
-  frame: WindowHandleType,
+  frame: WindowFrameHandle,
   system: DesktopWindowSystem = desktopWindowSystem(),
 ): void {
   const registration = registerWindow(frame, system);
@@ -114,7 +109,7 @@ export function bindWindowFrame(
  *  DOM window root installs them as the renderer's bridges (its
  *  DomDesktopPolicy, checked where browserWindowRoot hands it over). */
 export const browserDesktopPolicy = Object.freeze({
-  detach(frame: WindowHandleType) {
+  detach(frame: WindowFrameHandle) {
     // The renderer invokes this immediately BEFORE native removal. Capture
     // semantic identity now, but publish settlement from the handle's real
     // disconnect boundary. app-mount's earlier disconnect owner disposes the
@@ -143,7 +138,7 @@ export const browserDesktopPolicy = Object.freeze({
 export const browserWindowComposition = {
   policy: browserDesktopPolicy,
   register: registerSemanticWindow,
-  attach: (win: Window, frame: WindowHandleType) => bindWindowFrame(win, frame),
+  attach: (win: Window, frame: WindowFrameHandle) => bindWindowFrame(win, frame),
   mount<TTarget, TTree>(
     win: Window,
     renderer: WidgetRenderer<TTarget, TTree>,

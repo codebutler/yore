@@ -5722,8 +5722,7 @@
         "sdk/platform/renderer/dom/window-effects-wobbly.ts",
         "sdk/platform/renderer/dom/window-frame-renderer.ts",
         "sdk/platform/renderer/dom/window.test.ts",
-        "sdk/system/windows/internal/detach-settlement.test.ts",
-        "shell/browser-window-composition.ts"
+        "sdk/system/windows/internal/detach-settlement.test.ts"
       ]
     },
     {
@@ -6965,6 +6964,7 @@
         "sdk/system/screen/internal/obstacles.test.ts",
         "sdk/system/screen/internal/obstacles.ts",
         "sdk/system/windows/internal/desktop-input-router.test.ts",
+        "sdk/system/windows/internal/window-stack-query.ts",
         "sdk/system/windows/internal/window-title.ts",
         "sdk/wren/generated/gui/content/host.ts",
         "sdk/wren/generated/gui/toolkit/host.ts",

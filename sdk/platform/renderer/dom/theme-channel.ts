@@ -1,5 +1,6 @@
 // The CSS custom property that carries a channel token's `r g b` triple.
-// sdk/platform/renderer/dom/styles/theme-colors.css names them `--c-fg`, `--c-bg` and `--c-warn`, not after
+// The generated early-boot palette and content theme sheet name them
+// `--c-fg`, `--c-bg` and `--c-warn`, not after
 // the token, so every lowering goes through this one table.
 
 const CHANNEL_VARS = {

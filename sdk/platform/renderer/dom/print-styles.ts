@@ -71,13 +71,9 @@ export function printPageCss(setup: PrintOptions): string {
 
 const triplet = (value: readonly number[]): string => value.join(" ");
 
-/** Ink-and-paper token overrides, scoped to the printing root.
- *
- *  Specificity matters: the dark-mode block in `sdk/platform/renderer/dom/styles/theme-colors.css` is
- *  `:root[data-accent="x"]` (0-2-0) inside `@media (prefers-color-scheme:
- *  dark)`, and `color-scheme: light dark` sits on `:root` (0-1-0). The
- *  `html.<class>[data-accent]` selector (0-2-1) and plain `html.<class>`
- *  (0-1-1) both win without `!important`. */
+/** Ink-and-paper token overrides, scoped to the printing root. The palette
+ * lives in the root's inline style, so these print-only declarations need
+ * `!important` to win while the print class is present. */
 export function printPaletteCss(docClass: string): string {
   const status = THEME_PALETTES.light.colors;
   const vars = [
@@ -94,7 +90,7 @@ export function printPaletteCss(docClass: string): string {
     `--c-success: ${triplet(status.success)}`,
     `--c-danger: ${triplet(status.danger)}`,
   ];
-  return `html.${docClass}, html.${docClass}[data-accent] {\n${vars.map((line) => `  ${line};`).join("\n")}\n}`;
+  return `html.${docClass} {\n${vars.map((line) => `  ${line} !important;`).join("\n")}\n}`;
 }
 
 // Everything the path must forget so a clipped, absolutely-positioned,

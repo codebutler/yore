@@ -1,6 +1,3 @@
-/* Theme colors are generated from sdk/platform/theme-palette.ts. */
-@import "theme-colors.css";
-
 :root {
   /* The system monospace stack — mirrors sdk/platform/font-assets.ts
      MONO_FONT_STACK (sdk/platform/font-assets.test.ts fails when these

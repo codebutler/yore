@@ -5972,14 +5972,14 @@
       "owner": "shared-policy-or-data",
       "findings": {
         "style-property": [
-          55,
-          65,
-          72,
-          786,
-          788,
-          790,
-          891,
-          1033
+          56,
+          66,
+          73,
+          795,
+          797,
+          799,
+          900,
+          1042
         ]
       },
       "literalConsumers": [

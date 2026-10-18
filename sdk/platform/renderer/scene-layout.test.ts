@@ -6,7 +6,9 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
+import { Input } from "../../gui/internal/widgets/input.ts";
 import { Slider } from "../../gui/internal/widgets/slider.ts";
+import { TextArea } from "../../gui/internal/widgets/text-area.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
@@ -1046,6 +1048,28 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
       scene.dispose();
       window.dispose();
     }
+  }
+});
+
+test("phone windows give editable fields the same touch sizes as the DOM", () => {
+  const field = new Input().w(120);
+  const area = new TextArea().w(120).h(40);
+  const root = new Box().flexRow().items("start").w(320).h(100).child(field).child(area);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, frameOptions: { mobile: false } });
+    expect(layout.get(field.id).rect.height).toBe(26);
+    expect(layout.get(area.id).rect.height).toBe(40);
+
+    layout.flush(scene, { ...environment, frameOptions: { mobile: true } });
+    expect(layout.get(field.id).rect.height).toBe(44);
+    expect(layout.get(area.id).rect.height).toBe(88);
+    expect(layout.get(field.id).paint.typography?.size).toBe(18);
+    expect(layout.get(area.id).paint.typography?.size).toBe(18);
+  } finally {
+    layout.dispose();
+    scene.dispose();
   }
 });
 

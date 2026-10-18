@@ -1,0 +1,30 @@
+scripts/native/ndk-cache.test.ts
+  s_1f16ca1e44bcb2::t_0840b7460465f3 69,79-84
+  s_1f16ca1e44bcb2::t_8667bc09b9ea4a 70-78
+scripts/native/ndk-cache.ts
+  s_1f16ca1e44bcb2::t_68f1655fc04d56 2,105-113
+  s_1f16ca1e44bcb2::t_9db8a8972b8180 42-45,119-121,158,176,181,183
+  s_1f16ca1e44bcb2::t_e3b077dc98e978 175
+  s_1f16ca1e44bcb2::t_8667bc09b9ea4a 159-163
+  s_1f16ca1e44bcb2::t_a946786617e647 171-174
+scripts/native/stage-ndk-cache-transfer.test.ts
+  s_1f16ca1e44bcb2::t_893bfb94321ab3 3,67
+scripts/native/stage-ndk-cache-transfer.ts
+  s_1f16ca1e44bcb2::t_68f1655fc04d56 6,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70fdc80a6e5c2dd6489d189b6e800302fe82d6f5",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

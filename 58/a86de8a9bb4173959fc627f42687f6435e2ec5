@@ -1,0 +1,62 @@
+sdk/platform/renderer/dom/build-theme-colors.mjs
+  s_312dd40744d809::t_7a7cce34cc892f 4-5,10,55,57,63,67,76,86-87
+scripts/e2e/check-guest-filter.mjs
+  s_312dd40744d809::t_2ede3014897872 83
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_9ffc7a64f46473 42,1648,2788-2802,3043-3045,3048-3050,3053,3056-3057,3060,3062,3066-3067,3070-3071,3227-3228,3231,3234,3765,3768-3769,3772,3926,3960-3961,3965-3966,4034,4045,4984,4998,5089,5092-5094,5099-5102,6781,6802,8558,8561
+sdk/platform/renderer/dom/base-styles.ts
+  s_312dd40744d809::t_225b2f76b6e1fd 14-18,223,231
+  s_312dd40744d809::t_b036fdf56e544d 217-221
+sdk/platform/font-assets.ts
+  s_312dd40744d809::t_1d6a679d2a90d3 276-278,283-286,292
+  s_312dd40744d809::t_8afdc0ca915a8c 279-282
+shell/main.ts
+  s_312dd40744d809::t_225b2f76b6e1fd 35-36
+sdk/platform/z-bands.test.ts
+  s_312dd40744d809::t_3ed697607d12c4 32-34
+sdk/std/internal/markdown-source.ts
+  s_312dd40744d809::t_38b2510c63c0e5 178
+scripts/check-dom-css-boundary.test.mjs
+  s_312dd40744d809::t_2ede3014897872 59
+sdk/platform/z-bands.ts
+  s_312dd40744d809::t_2ede3014897872 6-7
+scripts/e2e/check-guest-filter.test.js
+  s_312dd40744d809::t_2ede3014897872 36,67
+docs/dom-css-boundary.md
+  s_312dd40744d809::t_491bb85cf1c5d3 80-82
+sdk/platform/renderer/dom/theme-vars.js
+  s_312dd40744d809::t_26350df3671591 4,6,12,16
+sdk/platform/font-assets.test.ts
+  s_312dd40744d809::t_3ed697607d12c4 119-121,125,130
+sdk/platform/renderer/dom/styles/theme-colors.css
+  s_312dd40744d809::t_26350df3671591 20,127-129,150,257-258
+  s_312dd40744d809::t_4684980e9b00dd 259
+shell/file-manager/quick-look.ts
+  s_312dd40744d809::t_38b2510c63c0e5 551-554
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_3edf6354aa8a5e 648-663
+sdk/lib/markdown.test.ts
+  s_312dd40744d809::t_3ed697607d12c4 75-76
+scripts/e2e/fixtures/float-flow.html
+  s_312dd40744d809::t_2ede3014897872 5-6
+sdk/platform/renderer/dom/theme-vars.test.ts
+  s_312dd40744d809::t_d28bff140f2df9 11,17-18,52-53,60-62
+sdk/platform/renderer/dom/cursor-sheet.js
+  s_312dd40744d809::t_225b2f76b6e1fd 30-31,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58a86de8a9bb4173959fc627f42687f6435e2ec5",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

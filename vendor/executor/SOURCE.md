@@ -14,15 +14,22 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `25fd1b7a21229d4814a3427df725ec864c012ac4` (codebutler/executor —
+- Pinned revision: `ee78c2b93fd3dd82d3783f4daaef41b9a7dd63a7` (codebutler/executor —
   `master`; [#8](https://github.com/codebutler/executor/pull/8) publishes the
   MacTCP resolver in a discoverable System Folder resource file;
   [#9](https://github.com/codebutler/executor/pull/9) retargets screen drawing
   ports after framebuffer resize and preserves SDL pixel depth;
   [#10](https://github.com/codebutler/executor/pull/10) preserves scrollbar
-  drawing destinations instead of redirecting offscreen bitmaps to the screen)
+  drawing destinations instead of redirecting offscreen bitmaps to the screen;
+  [#11](https://github.com/codebutler/executor/pull/11) mirrors offscreen
+  control erases into rootless window buffers;
+  [#12](https://github.com/codebutler/executor/pull/12) reconciles the actual
+  List Manager scrollbar controls after `LSize`, even when a caller has
+  already changed the view rectangle)
   + the submodule SHAs recorded by that revision.
-- Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
+- Built with emscripten 3.1.74, boost 1.86.0, SDL2 source 2.32.10. The
+  build script uses Emscripten's local-port override to keep that SDL source
+  pinned even though emscripten 3.1.74's default SDL port names 2.30.9.
 - **No app-specific hacks.** An emulator must behave the same no matter which
   program is loaded — no creator/title matching, no per-app engine carve-outs,
   no guest-binary patches that dodge missing Toolbox behaviour.

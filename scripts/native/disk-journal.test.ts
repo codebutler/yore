@@ -18,6 +18,14 @@ test("the native disk journal keeps chunks as files per mode", async () => {
     await journal.delete("mmu");
     expect(await journal.read("mmu", path)).toBeUndefined();
     await expect(journal.write("../x", [])).rejects.toThrow("not a name");
+    await expect(
+      journal.write("mmu", [
+        { path, blob: new Blob(["first"]) },
+        { path: "..", blob: new Blob(["bad"]) },
+      ]),
+    ).rejects.toThrow("path is not a name");
+    expect(await journal.read("mmu", path)).toBeUndefined();
+    await expect(journal.read("mmu", ".")).rejects.toThrow("path is not a name");
   } finally {
     await rm(profile, { recursive: true, force: true });
   }

@@ -33,6 +33,8 @@ import { bindImageScalingHost } from "../sdk/platform/blob.ts";
 import { browserImageScaling } from "../sdk/platform/browser-image-scaling.ts";
 import { bindPixelEncodingHost } from "../sdk/platform/pixel-encoding.ts";
 import { browserPixelEncoding } from "../sdk/platform/browser-pixel-encoding.ts";
+import { bindSerializationHost } from "../sdk/platform/serialization.ts";
+import { browserSerialization } from "../sdk/platform/browser-serialization.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -57,6 +59,7 @@ const unbindSpeechAudio = bindSpeechAudio(createBrowserSpeechAudio);
 const unbindSystemInfo = bindSystemInfoHost(browserSystemInfo);
 const unbindImageScaling = bindImageScalingHost(browserImageScaling);
 const unbindPixelEncoding = bindPixelEncodingHost(browserPixelEncoding);
+const unbindSerialization = bindSerializationHost(browserSerialization);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -79,5 +82,6 @@ export function releaseBrowserHost(): void {
   unbindSystemInfo();
   unbindImageScaling();
   unbindPixelEncoding();
+  unbindSerialization();
   unbindBootPresentation();
 }

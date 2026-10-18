@@ -1038,6 +1038,15 @@ The bundled CanvasKit build used by tests can encode PNG but returns no JPEG
 bytes, so the native JPEG check runs against the native binding. Unsupported
 WebP requests on native fail explicitly instead of trying a browser canvas.
 
+## Part forty-nine: JSON boundaries ask the host about document nodes
+
+The shared JSON serializer discarded DOM nodes by reading the browser's
+`Node` constructor directly. It now asks a small serialization host whether
+a value belongs to a document tree. Browser startup supplies the `instanceof
+Node` check; native and headless runtimes keep ordinary objects. A test checks
+both sides of the binding, and a browser smoke test confirms a real element is
+omitted from a JSON result.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

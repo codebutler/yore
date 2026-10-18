@@ -1,0 +1,35 @@
+sdk/platform/native/skia/pixel-encoding.ts
+  s_1f16ca1e44bcb2::t_d9152adecf1031 1-46
+scripts/native/desktop.ts
+  s_1f16ca1e44bcb2::t_d9152adecf1031 841-845
+docs/native-camera-acceptance.md
+  s_1f16ca1e44bcb2::t_d9ca72e4cb111e 1-26
+apps/cam/index.ts
+  s_1f16ca1e44bcb2::t_b4d0a0d813633c 56-61
+scripts/native/cam-fake-gpu.test.ts
+  s_1f16ca1e44bcb2::t_2ffdbc69b0a8f6 1-6,9-59,64-74,79-80,108-140,142-156
+  s_1f16ca1e44bcb2::t_d68156544070c4 7-8,60-63,87
+  s_1f16ca1e44bcb2::t_7476729bd5a4fe 81,83-86,88-106
+  s_1f16ca1e44bcb2::t_efe2cc87f8e274 141
+  s_1f16ca1e44bcb2::t_140c47981f4dee 75-78,82,107
+package.json
+  s_1f16ca1e44bcb2::t_8516a3565d09b5 25
+sdk/platform/pixel-encoding.ts
+  s_1f16ca1e44bcb2::t_d9152adecf1031 9-20,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc2f5dffea8b2e7981b8be5a43056a28aae79435",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

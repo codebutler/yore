@@ -27,9 +27,8 @@ export function cursorSheetCss() {
 :root, html, body { cursor: var(--cursor-default); }`;
 }
 
-/** Put the cursor sheet in the document, once: right after tokens.css, where
- *  the stylesheet it replaces was imported. boot.js may run before the
- *  parser has reached that link, and then it goes at the end of the head.
+/** Put the cursor sheet in the document once, before the toolkit base sheets
+ * are inserted ahead of it. boot.js runs before the parser finishes <head>.
  *
  *  A control's own cursor (a button's pointer, a field's text bar) is its
  *  recipe's, written inline by the renderer as Skia draws it. The rules
@@ -41,7 +40,5 @@ export function installCursorSheet(document) {
   const style = document.createElement("style");
   style.setAttribute("data-yore-cursors", "");
   style.textContent = cursorSheetCss();
-  const tokens = document.querySelector('link[rel="stylesheet"][href$="styles/tokens.css"]');
-  if (tokens) tokens.after(style);
-  else document.head.append(style);
+  document.head.append(style);
 }

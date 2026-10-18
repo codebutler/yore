@@ -548,17 +548,13 @@ async function renderImage(entry: QlEntry, tk: Engine) {
   return wrap;
 }
 
-// Inject the content theme and token stylesheets plus custom-scrollbar rules
-// into a glimpsed .html page's <head>. The links need
-// relative href resolved against the page (the srcdoc iframe has no
-// <base>), same as wrapMarkdownHtml; the scrollbar rules are embedded
-// inline instead of linked — sdk/platform/renderer/dom/styles/scrollbar.css no longer exists as a
-// fetchable file (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving
-// copy, shared with wrapMarkdownHtml/surf's messageDoc).
+// Inject the content theme sheet and shared scrollbar rules into a glimpsed
+// HTML page. The relative link resolves against the owner's URL because the
+// srcdoc iframe has no <base>. The scrollbar rules are embedded because they
+// have no separate fetchable stylesheet.
 function injectQuickLookChrome(html: string) {
   const inject =
     '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/theme-colors.css">' +
-    '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">' +
     `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);
   if (/<html[^>]*>/i.test(html))

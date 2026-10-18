@@ -1,0 +1,60 @@
+scripts/native/stage-user-fs-transfer.ts
+  s_1f16ca1e44bcb2::t_8d2fef8bfbc1e4 18-21,50-52,54-57,62-69,74-82,84-88,92-99,104-108,111-113,136-139,165-166,169-170,175-176,180-196,198-202,211-213
+  s_1f16ca1e44bcb2::t_e3b60fbf204693 1-3,5-17,22-49,53,58-61,70-73,83,89-91,100-103,109-110,114-135,140-164,167-168,171-174,177-179,197,203-210,214-216
+  s_1f16ca1e44bcb2::t_569ce1d9448248 4
+docs/native-vfs-transfer.md
+  s_1f16ca1e44bcb2::t_0ab7be1909a405 1-47
+sdk/system/files/internal/user-fs-inventory.test.ts
+  s_1f16ca1e44bcb2::t_eec29c36c91d32 121-122,143-146,157-159
+  s_1f16ca1e44bcb2::t_967667dd5fe877 78-83,86-91,98-112,114-120
+  s_1f16ca1e44bcb2::t_6a3c453cbae004 64,74-77,84-85,92-97,113
+  s_1f16ca1e44bcb2::t_e0afc9ced4d0d3 123
+  s_1f16ca1e44bcb2::t_57cb3013b3062d 147-156
+sdk/system/files/internal/user-fs-transfer.ts
+  s_1f16ca1e44bcb2::t_3b7b1b30de6c30 99-107,249,255
+  s_1f16ca1e44bcb2::t_62fdfcac19e710 113-118,122-128,140-145,186-191,197-199,246-248,250-254,256-260,286-288,295-302,309,312-313,328-334,353-358,361-364,386-393
+  s_1f16ca1e44bcb2::t_268accd3a68187 164
+  s_1f16ca1e44bcb2::t_299282c808e23b 1-98,108-112,119-121,129-139,146-163,165-185,192-196,200-230,261,263-285,289-294,303-308,314-327,335-352,359-360,365-385,394-397
+  s_1f16ca1e44bcb2::t_daaf7af140fba3 231-245
+  s_1f16ca1e44bcb2::t_599b9fb46d053c 262
+  s_1f16ca1e44bcb2::t_739c369471b509 310-311
+sdk/system/files/internal/user-fs-transfer.test.ts
+  s_1f16ca1e44bcb2::t_82b179bc9d6cf9 52-62,65-71,80-83,91-98,100-102,106-111,113-121,123-136
+  s_1f16ca1e44bcb2::t_a73fdf7d28e084 1-51,63-64,72-79,84-90,99,103-104,112,122,137-140
+  s_1f16ca1e44bcb2::t_569ce1d9448248 105
+scripts/native/stage-user-fs-transfer.test.ts
+  s_1f16ca1e44bcb2::t_ac8a939af35afe 1-17,26-30,38,63,66,68-69,73-78,80-84,96-103,128
+  s_1f16ca1e44bcb2::t_569ce1d9448248 90
+  s_1f16ca1e44bcb2::t_737e27ef663205 104-107,113-124
+  s_1f16ca1e44bcb2::t_20d56b0432117e 39-40,52-53,61-62,72,79,85,108,112
+  s_1f16ca1e44bcb2::t_e1a6d41b969204 41-51,109-111
+  s_1f16ca1e44bcb2::t_70e595e3243e09 18-23,25,31-37,54-60,64-65,70-71,91-95,125-127
+  s_1f16ca1e44bcb2::t_9747a90db8d3ce 67
+  s_1f16ca1e44bcb2::t_041c21f4928868 24,86-89
+scripts/profile/export-browser-user-fs.ts
+  s_1f16ca1e44bcb2::t_967667dd5fe877 15-17,30-32,39-44
+  s_1f16ca1e44bcb2::t_a44bb877feab2b 23,25-28
+  s_1f16ca1e44bcb2::t_6172f59c462365 1-14,18-22,24,29,33-38,45-48
+sdk/system/files/internal/user-fs-inventory.ts
+  s_1f16ca1e44bcb2::t_3c5229feef614b 120-135,144
+  s_1f16ca1e44bcb2::t_57cb3013b3062d 28-34,183-190
+  s_1f16ca1e44bcb2::t_23c993b1101fd9 192
+  s_1f16ca1e44bcb2::t_090d03ff2af57e 100-114,167
+  s_1f16ca1e44bcb2::t_7e50278dfa2e78 21,35,136,177-182,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b973ccd998cebee21f433930f3ce8e40ef7757f6",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

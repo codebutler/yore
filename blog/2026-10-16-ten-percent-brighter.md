@@ -661,6 +661,20 @@ a placeholder link. At 1280 by 800, the desktop remained pixel identical to
 the previous revision in both light and dark mode. The Krypton preference
 and the sandboxed Markdown frame resolved the same font values as before.
 
+## Part seventeen: the document before the renderer
+
+The last global page rules in the toolkit base sheet set the `<html>` and
+`<body>` geometry and background, native colour scheme, and the virtual
+desktop container's `display: contents`. Those values are browser setup, so
+`boot-document.js` now writes them directly after the body is parsed, before
+the service worker can load TypeScript. The base sheet no longer needs those
+selectors.
+
+A frozen `main` desktop and this change matched in both colour schemes at
+1280 by 800; the only light-mode difference was the live clock minute.
+Canvas-host mode was pixel-identical too, including the replacement of the
+virtual desktop container by a canvas.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

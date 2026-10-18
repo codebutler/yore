@@ -3041,34 +3041,34 @@
       "findings": {
         "css-rule": [
           40,
-          119,
-          131
+          97,
+          106
         ],
         "css-value": [
           40,
-          131,
-          184
+          106,
+          159
         ],
         "selector": [
-          223
+          198
         ],
         "style-property": [
-          224,
-          226
+          199,
+          201
         ],
         "stylesheet": [
-          159,
-          160,
-          164,
-          165,
-          166,
+          134,
+          135,
+          139,
+          140,
+          141,
+          142,
           167,
-          192,
-          225
+          200
         ],
         "stylesheet-reference": [
           40,
-          151
+          126
         ]
       },
       "literalConsumers": [
@@ -3099,6 +3099,23 @@
       },
       "literalConsumers": [
         "sdk/platform/boot-presentation.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/renderer/dom/boot-document.js",
+      "owner": "dom-backend",
+      "findings": {
+        "css-value": [
+          12
+        ],
+        "style-property": [
+          6,
+          16,
+          18
+        ]
+      },
+      "literalConsumers": [
+        "index.html"
       ]
     },
     {
@@ -7482,19 +7499,19 @@
         "css-rule": [
           42,
           122,
-          180
+          179
         ],
         "css-value": [
           42,
           122
         ],
         "inline-markup-style": [
-          180
+          179
         ],
         "stylesheet-reference": [
           176,
           177,
-          210
+          209
         ]
       },
       "literalConsumers": [
@@ -8555,10 +8572,10 @@
       "owner": "isolated-document",
       "findings": {
         "inline-markup-style": [
-          561
+          558
         ],
         "stylesheet-reference": [
-          560
+          557
         ]
       },
       "literalConsumers": [

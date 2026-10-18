@@ -5,7 +5,7 @@
 <!-- maximum-scale=1 + user-scalable=no keep mobile browsers from zooming: pinch
      zoom, double-tap zoom, and (on iOS) the auto-zoom when a small-font input
      takes focus. iOS Safari ignores user-scalable=no, so sdk/system/environment/internal/mobile.ts also
-     blocks the gesture* events and css sets touch-action: manipulation. -->
+     blocks the gesture* events and the early document script sets touch-action: manipulation. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <!-- Strip Referer from all outbound requests. Yore is self-contained, so nothing
      needs it, and it's privacy-positive. Required by the Machines app: the v86
@@ -47,6 +47,7 @@
          Apps own their markup top-to-bottom; nothing app-specific lives here. -->
   </div>
 </div>
+<script src="sdk/platform/renderer/dom/boot-document.js"></script>
 <!-- shell/main.ts is imported by boot.js once the page is SW-controlled — a
      static module tag here would fetch raw TypeScript on the first visit. -->
 </body>

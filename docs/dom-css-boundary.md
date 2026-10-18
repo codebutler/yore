@@ -88,6 +88,10 @@ the revealed opacity directly; `fonts-loaded` remains a readiness marker.
 Blueprint glyph tint now uses a generated root theme value on the image
 itself. That value points to the same SVG whose matrices the Skia painter
 uses; the base sheet no longer needs a light/dark selector for the glyph.
+Phone window layout now applies the same editable-field touch defaults in
+the retained Skia scene that the DOM renderer applies to phone documents.
+Standard dialog buttons already take their mobile size from the toolkit;
+toolbar, icon and caption buttons keep their desktop sizes.
 
 ## Reviewed exclusions
 

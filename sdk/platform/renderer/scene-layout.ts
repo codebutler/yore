@@ -20,6 +20,7 @@ import {
 } from "./float-wrap.ts";
 import {
   ICON_LAYOUT_DEFAULTS,
+  phoneTextControlStyle,
   resolveWidgetStyle,
   type WidgetPaintContext,
   widgetPaintContext,
@@ -409,7 +410,7 @@ export class SceneLayout {
                     node.state.control.progress == null,
                   )
                 : undefined;
-        const resolved = resolveWidgetStyle(
+        let resolved = resolveWidgetStyle(
           node.state.layout,
           node.state.paint,
           widgetPaintContext(
@@ -427,6 +428,14 @@ export class SceneLayout {
           ),
           frame,
         );
+        if (
+          (node.kind === "text-field" || node.kind === "text-area") &&
+          environment.frameOptions?.mobile
+        )
+          resolved = phoneTextControlStyle(node.kind, resolved, {
+            layout: node.state.layout,
+            paint: node.state.paint,
+          });
         if (frameEnv) resolved.paint = { ...resolved.paint, ...frameRootOverride(frameEnv) };
         // DOM block boxes establish an inline formatting context when their
         // children are inline elements. Yoga defaults to a column and would

@@ -699,6 +699,21 @@ identical pixels in both colour schemes; both visibly changed the source
 image. Desktop captures differed from the previous revision only at the
 live clock.
 
+## Part twenty: phone fields in both renderers
+
+Phone mode had typed touch sizes for fields, but only the DOM renderer
+applied them. The Skia scene layout now applies the same shared field
+defaults when the window is mobile, after recipe resolution and without
+overwriting a caller's authored padding or type size. Standard dialog
+buttons were already sized by the toolkit; toolbar and caption buttons
+keep their smaller dimensions.
+
+A retained layout test checks desktop and phone geometry for a text field
+and a text area. In a 390 by 844 browser comparison, the Rename prompt's
+44 px field and 48 px dialog buttons lined up in DOM and Skia.
+
+![Phone Rename prompt in DOM and Skia](assets/2026-10-16-ten-percent-brighter/mobile-prompt.png)
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

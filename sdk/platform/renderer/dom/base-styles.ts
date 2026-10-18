@@ -95,12 +95,6 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 ${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}
 
-/* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
-   separate from .minimized so workspace visibility and minimize state are
-   independent. */
-.yore-ws-hidden {
-    display: none !important;
-}
 `;
 
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);

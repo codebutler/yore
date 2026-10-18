@@ -39,6 +39,7 @@ import {
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
+import { syncWindowDisplay } from "./window-display.ts";
 import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 
 import { FRAME_DEFAULTS, FRAME_EDGE, WINDOW_BODY_VIEWPORT_LAYOUT } from "../frame-defaults.ts";
@@ -137,21 +138,6 @@ export const WINDOW_FRAME_CSS = `
  * the frame (paintPresence); none of it is a rule here. */
 .yore-window {
   transition: background 0.2s ease;
-}
-.yore-window.minimized {
-  /* !important: the frame's display:flex is set INLINE at construction
-   * (flexCol), so a plain display:none here silently loses — a window
-   * mounted with minimized:true (Amp's Sequencer) rendered visible while
-   * carrying the class. Classic yore-window had no inline display, so its
-   * plain rule worked; here the override is mandatory. */
-  display: none !important;
-}
-/* A live consumer (a taskbar preview) is showing this off-desktop window: the
- * compositor keeps it laid out so it can rasterize. It stays out of the screen
- * composite, inert, and unhittable. Minimized only: a window on another virtual
- * desktop has no taskbar button, so nothing can preview it. */
-.yore-window.minimized.yore-host-live {
-  display: flex !important;
 }
 .yore-window.settling {
   transition:
@@ -1344,6 +1330,7 @@ export class DomWindowFrameAttachment {
         this.element.classList.toggle("active", state.active);
         this.element.classList.toggle("maximized", state.maximized);
         this.element.classList.toggle("yore-ws-hidden", state.offDesktop);
+        syncWindowDisplay(this.element);
         this.element.toggleAttribute("attention", state.attention);
         this.element.toggleAttribute("sticky", state.pinned);
         this.element.toggleAttribute("no-task-button", state.taskButtonHidden || state.pinned);

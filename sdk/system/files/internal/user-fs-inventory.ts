@@ -18,18 +18,21 @@ export interface UserFsInventory {
   readonly versionIds: readonly number[];
   records(): AsyncGenerator<UserRecord>;
   versions(): AsyncGenerator<VersionRow>;
+  verifyUnchanged(): Promise<void>;
 }
 
 /** Enumerate all persisted rows, including records unreachable from the root.
  * A tree traversal would quietly omit them; migration must reject them. */
 export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInventory> {
   await storage.ready();
-  const { headers, sessions, states, versionIds } = await storage.read(async (tx) => ({
-    headers: await tx.allRecordHeaders(),
-    versionIds: await tx.allVersionIds(),
-    states: await tx.allVersionStates(),
-    sessions: await tx.allSessions(),
-  }));
+  const readIndex = () =>
+    storage.read(async (tx) => ({
+      headers: await tx.allRecordHeaders(),
+      versionIds: await tx.allVersionIds(),
+      states: await tx.allVersionStates(),
+      sessions: await tx.allSessions(),
+    }));
+  const { headers, sessions, states, versionIds } = await readIndex();
   const byId = new Map<string, RecordHeader>();
   const siblingNames = new Set<string>();
   for (const record of headers) {
@@ -94,11 +97,43 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
       throw new Error("VFS has an invalid or orphaned version state");
     seenStates.add(state.recordId);
   }
+  const versionOwners = new Map<number, string>();
+  const expectVersionOwner = (vid: number | null, recordId: string) => {
+    if (vid === null) return;
+    if (!Number.isSafeInteger(vid) || vid < 1)
+      throw new Error("VFS has an invalid history reference");
+    if (!seenVersions.has(vid)) return; // Retention may have pruned a session boundary.
+    const prior = versionOwners.get(vid);
+    if (prior && prior !== recordId) throw new Error("VFS history references another inode");
+    versionOwners.set(vid, recordId);
+  };
+  for (const session of sessions) {
+    expectVersionOwner(session.openVid, session.recordId);
+    expectVersionOwner(session.closeVid, session.recordId);
+  }
+  for (const state of states) expectVersionOwner(state.capturedVid, state.recordId);
   const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   headers.sort((a, b) => byString(a.id, b.id));
   sessions.sort((a, b) => byString(a.sid, b.sid));
   states.sort((a, b) => byString(a.recordId, b.recordId));
   versionIds.sort((a, b) => a - b);
+  const children = new Map<string, RecordHeader[]>();
+  for (const header of headers) {
+    if (header.parentId === null) continue;
+    const siblings = children.get(header.parentId) ?? [];
+    siblings.push(header);
+    children.set(header.parentId, siblings);
+  }
+  const parentFirst: RecordHeader[] = [];
+  const stack = [root];
+  while (stack.length) {
+    const header = stack.pop()!;
+    parentFirst.push(header);
+    const siblings = children.get(header.id) ?? [];
+    for (let index = siblings.length - 1; index >= 0; index--) stack.push(siblings[index]!);
+  }
+  if (parentFirst.length !== headers.length) throw new Error("VFS has an unreachable inode");
+  const baseline = JSON.stringify({ headers, sessions, states, versionIds });
 
   return {
     headers,
@@ -106,7 +141,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
     states,
     versionIds,
     async *records() {
-      for (const header of headers) {
+      for (const header of parentFirst) {
         const record = await storage.read((tx) => tx.getRecord(header.id));
         if (
           !record ||
@@ -129,6 +164,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
           version.vid !== vid ||
           !byId.has(version.recordId) ||
           version.snapshot?.id !== version.recordId ||
+          (versionOwners.has(vid) && versionOwners.get(vid) !== version.recordId) ||
           typeof version.snapshot.type !== "string" ||
           !Number.isFinite(version.ts) ||
           !Number.isSafeInteger(version.size) ||
@@ -137,6 +173,22 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
           throw new Error(`VFS version ${vid} is missing or references an unknown inode`);
         yield version;
       }
+    },
+    async verifyUnchanged() {
+      const current = await readIndex();
+      current.headers.sort((a, b) => byString(a.id, b.id));
+      current.sessions.sort((a, b) => byString(a.sid, b.sid));
+      current.states.sort((a, b) => byString(a.recordId, b.recordId));
+      current.versionIds.sort((a, b) => a - b);
+      if (
+        JSON.stringify({
+          headers: current.headers,
+          sessions: current.sessions,
+          states: current.states,
+          versionIds: current.versionIds,
+        }) !== baseline
+      )
+        throw new Error("VFS changed during transfer; close file-writing programs and retry");
     },
   };
 }

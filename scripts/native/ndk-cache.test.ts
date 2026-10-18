@@ -66,6 +66,22 @@ test("native NDK reads transferred events, profiles, drafts and decrypted conten
       expect(
         received.map(({ event: found, fromCache }) => [found.id, found.content, fromCache]),
       ).toEqual([[id, "hello", true]]);
+      const newerId = "f".repeat(64);
+      await cache.setEvent(
+        new NDKEvent(undefined, {
+          ...raw,
+          id: newerId,
+          created_at: 124,
+          content: "newer",
+        }),
+        [],
+      );
+      const newest: string[] = [];
+      await cache.query({
+        filters: [{ authors: [pubkey], kinds: [1], limit: 1 }],
+        eventReceived: (found) => newest.push((found as { id: string }).id),
+      });
+      expect(newest).toEqual([newerId]);
       expect(cache.fetchProfileSync(pubkey)?.name).toBe("Ada");
       expect((await cache.getProfiles({ contains: "ada" })).has(pubkey)).toBe(true);
       expect(

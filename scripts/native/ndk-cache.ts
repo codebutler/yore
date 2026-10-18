@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { chmodSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { NDKEvent } from "../../vendor/ndk/ndk.mjs";
 import type { NdkCacheStore } from "../../sdk/system/nostr/internal/ndk-cache-transfer.ts";
@@ -37,6 +38,10 @@ interface Subscription {
   readonly pool?: { getRelay(url: string, create: boolean): unknown };
   eventReceived(event: unknown, relay: unknown, fromCache: boolean): void;
 }
+
+// Dexie's event cache warms at most 50,000 entries. Keep the same ceiling on
+// one native query even when the transferred SQLite table is much larger.
+const MAX_QUERY_EVENTS = 50_000;
 
 function fromSerialized(value: string): RawEvent {
   const parts: unknown = JSON.parse(value);
@@ -97,12 +102,23 @@ export class NativeNdkCache {
   readonly #pendingListeners = new Map<string, () => void>();
 
   constructor(profile: string) {
-    this.#db = new Database(join(profile, "yore-ndk-cache.sqlite3"), { create: true });
+    const path = join(profile, "yore-ndk-cache.sqlite3");
+    try {
+      const stat = lstatSync(path);
+      if (!stat.isFile()) throw new TypeError("NDK cache must be a regular file");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    this.#db = new Database(path, { create: true });
+    chmodSync(path, 0o600);
     this.#db.exec(`CREATE TABLE IF NOT EXISTS cache_record (
       store TEXT NOT NULL,
       key TEXT NOT NULL,
       value TEXT NOT NULL,
       PRIMARY KEY(store, key))`);
+    this.#db.exec(`CREATE INDEX IF NOT EXISTS cache_event_created
+      ON cache_record(json_extract(value, '$.createdAt') DESC)
+      WHERE store='events'`);
   }
 
   close(): void {
@@ -139,10 +155,12 @@ export class NativeNdkCache {
       .run(store, JSON.stringify(key));
   }
 
-  *#rows(store: NdkCacheStore): Generator<Record<string, unknown>> {
-    for (const row of this.#db
-      .query<{ value: string }, [string]>("SELECT value FROM cache_record WHERE store=?")
-      .iterate(store))
+  *#rows(store: NdkCacheStore, newestFirst = false): Generator<Record<string, unknown>> {
+    const sql =
+      newestFirst && store === "events"
+        ? "SELECT value FROM cache_record WHERE store=? ORDER BY json_extract(value, '$.createdAt') DESC"
+        : "SELECT value FROM cache_record WHERE store=?";
+    for (const row of this.#db.query<{ value: string }, [string]>(sql).iterate(store))
       yield JSON.parse(row.value) as Record<string, unknown>;
   }
 
@@ -150,14 +168,19 @@ export class NativeNdkCache {
     const sent = new Set<string>();
     for (const filter of subscription.filters) {
       const found: { raw: RawEvent; relay?: string }[] = [];
-      for (const row of this.#rows("events")) {
+      const limit = Math.min(
+        Math.max(0, Math.floor(filter.limit ?? MAX_QUERY_EVENTS)),
+        MAX_QUERY_EVENTS,
+      );
+      if (limit === 0) continue;
+      for (const row of this.#rows("events", true)) {
         if (typeof row.event !== "string") continue;
         const raw = fromSerialized(row.event);
         if (!matches(filter, raw)) continue;
         found.push({ raw, ...(typeof row.relay === "string" ? { relay: row.relay } : {}) });
+        if (found.length >= limit) break;
       }
-      found.sort((a, b) => b.raw.created_at - a.raw.created_at);
-      for (const item of found.slice(0, filter.limit ?? found.length)) {
+      for (const item of found) {
         const event = new NDKEvent(undefined, item.raw);
         const key = event.id as string;
         if (sent.has(key)) continue;

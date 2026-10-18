@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -64,6 +64,7 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
       stores: { decryptedEvents: 1, eventRelays: 1, events: 1, unpublishedEvents: 1 },
     });
     expect(receipt.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect((await stat(join(stage, "yore-ndk-cache.sqlite3"))).mode & 0o777).toBe(0o600);
     const db = new Database(join(stage, "yore-ndk-cache.sqlite3"), { readonly: true });
     try {
       const stored = db

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { decodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { ALT, GUI, SHIFT, TEXT_EDITING, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 
 // Editing Page on the Skia renderer with SDL-level input in the real
@@ -98,7 +99,11 @@ gpu(
       await settle();
       expect(read("read-html")).toContain("<p>Last paragraph </p><p>.</p>");
       // Page saved the edited document.
-      const saved = async () => (await j.files.readBlob("/Home/Documents/Editing.page")).text();
+      const saved = async () =>
+        decodeRichTextDocument(
+          await (await j.files.readBlob("/Home/Documents/Editing.page")).text(),
+          richTextDocumentPolicy(() => false),
+        ).html;
       const deadline = performance.now() + 10_000;
       while (!(await saved()).includes("<p>.</p>") && performance.now() < deadline)
         await Bun.sleep(50);

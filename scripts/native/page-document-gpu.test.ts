@@ -5,11 +5,13 @@
 // needs nothing from a browser. SDL events drive input, as in the other
 // journeys (page-journey.ts).
 import { expect, test } from "bun:test";
+import { decodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
 const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
+const policy = richTextDocumentPolicy(() => false);
 
 gpu(
   "Page's document window — save, versions, title menu, rename, draft close — on Skia",
@@ -22,7 +24,8 @@ gpu(
       for (const type of [0x400, 0x401, 0x402] as const) mouse(type, x, y);
       await settle();
     };
-    const saved = async (path: string) => (await files.readBlob(path)).text();
+    const saved = async (path: string) =>
+      decodeRichTextDocument(await (await files.readBlob(path)).text(), policy);
     try {
       const path = "/Home/Documents/Doc.page";
       await j.openPage(path, "<p>Original text.</p>");
@@ -36,9 +39,12 @@ gpu(
       text(TEXT_INPUT, " typed");
       await settle();
       const deadline = performance.now() + 10_000;
-      while (!(await saved(path)).includes("typed") && performance.now() < deadline)
+      while (!(await saved(path)).html.includes("typed") && performance.now() < deadline)
         await Bun.sleep(50);
-      expect(await saved(path)).toBe("<p>Original text typed.</p>");
+      expect(await saved(path)).toMatchObject({
+        source: "tree-v1",
+        html: "<p>Original text typed.</p>",
+      });
 
       // A named version, a later edit, then Revert to it: the editor and the
       // file go back.
@@ -47,15 +53,15 @@ gpu(
       text(TEXT_INPUT, " later");
       await settle();
       const later = performance.now() + 10_000;
-      while (!(await saved(path)).includes("later") && performance.now() < later)
+      while (!(await saved(path)).html.includes("later") && performance.now() < later)
         await Bun.sleep(50);
       const { restoreDocumentVersion } = await import("../../sdk/system/documents.ts");
       await restoreDocumentVersion(win, version!.vid, version!.ts, "Before");
       await until("the revert", () => read("read-html") === "<p>Original text typed.</p>");
       const reverted = performance.now() + 10_000;
-      while ((await saved(path)).includes("later") && performance.now() < reverted)
+      while ((await saved(path)).html.includes("later") && performance.now() < reverted)
         await Bun.sleep(50);
-      expect(await saved(path)).toBe("<p>Original text typed.</p>");
+      expect((await saved(path)).html).toBe("<p>Original text typed.</p>");
 
       // The titlebar's document menu opens natively with the shared rows.
       const title = find((content) => content.windowTitleLabel !== undefined);
@@ -79,11 +85,11 @@ gpu(
       await settle();
       const followed = performance.now() + 10_000;
       while (
-        !(await saved("/Home/Documents/Renamed.page")).includes("again") &&
+        !(await saved("/Home/Documents/Renamed.page")).html.includes("again") &&
         performance.now() < followed
       )
         await Bun.sleep(50);
-      expect(await saved("/Home/Documents/Renamed.page")).toContain("again");
+      expect((await saved("/Home/Documents/Renamed.page")).html).toContain("again");
 
       // An edited draft asks before it goes: Cancel keeps it, Delete closes it
       // and tears its editor down.

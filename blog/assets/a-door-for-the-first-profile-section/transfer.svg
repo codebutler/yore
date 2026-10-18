@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 180" role="img" aria-labelledby="title desc">
+  <title id="title">First browser-to-native storage section</title>
+  <desc id="desc">Preferences and six browser service databases are exported with hashes, verified, and written to a separate native staging directory. Files and history are not yet included.</desc>
+  <rect width="980" height="180" rx="18" fill="#17252b"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">
+    <rect x="25" y="34" width="250" height="112" rx="12" fill="#27454c" stroke="#78d4c2" stroke-width="2"/>
+    <text x="150" y="78" fill="#f4f9f7" font-size="20">Browser profile</text>
+    <text x="150" y="109" fill="#b7dad1" font-size="14">settings + 6 service DBs</text>
+    <text x="319" y="98" fill="#78d4c2" font-size="32">→</text>
+    <rect x="350" y="34" width="265" height="112" rx="12" fill="#27454c" stroke="#78d4c2" stroke-width="2"/>
+    <text x="482" y="78" fill="#f4f9f7" font-size="20">Storage section</text>
+    <text x="482" y="109" fill="#b7dad1" font-size="14">row + manifest SHA-256</text>
+    <text x="659" y="98" fill="#78d4c2" font-size="32">→</text>
+    <rect x="690" y="34" width="265" height="112" rx="12" fill="#27454c" stroke="#78d4c2" stroke-width="2"/>
+    <text x="823" y="78" fill="#f4f9f7" font-size="20">Native staging</text>
+    <text x="823" y="109" fill="#b7dad1" font-size="14">new SQLite root; no switch</text>
+  </g>
+</svg>

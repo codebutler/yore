@@ -384,10 +384,10 @@ export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise
   return fileOperation("openWrite")(path, opts);
 }
 
-/** Quota guard for multi-GB downloads. Returns null when it fits (or when
- *  the estimate API is unavailable), else a human-readable reason. */
 /**
- * null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
+ * Returns null when the host confirms enough space for `bytesNeeded` more bytes;
+ * otherwise explains why the write cannot safely start. Keeps capacity in
+ * reserve for other files. An unavailable capacity estimate also refuses.
  *
  * @example
  * ```wren

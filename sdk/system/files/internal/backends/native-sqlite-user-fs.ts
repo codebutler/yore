@@ -98,6 +98,8 @@ type BlobRow = {
 
 export interface NativeSqliteUserFsStorage extends UserFsStorage {
   readonly databasePath: string;
+  /** Stage a historic version with its original ID; reserved for profile import. */
+  importVersionSnapshot(input: VersionRow): Promise<void>;
 }
 
 function storageDisposedError() {
@@ -853,6 +855,40 @@ export function createNativeSqliteUserFsStorage({
     persisted?: Set<BlobProvenance>,
   ): UserFsReadTransaction => ({
     ledger: createLedger(sql, assertActive, persisted),
+    allRecordHeaders: async () => {
+      assertActive();
+      return (
+        sql
+          .query("SELECT id, parent_id, name, type, modified_at FROM records ORDER BY id")
+          .all() as {
+          id: string;
+          parent_id: string | null;
+          name: string;
+          type: string;
+          modified_at: number;
+        }[]
+      ).map((row) => ({
+        id: row.id,
+        parentId: row.parent_id,
+        name: row.name,
+        type: row.type,
+        modifiedAt: row.modified_at,
+      }));
+    },
+    allVersionIds: async () => {
+      assertActive();
+      return (sql.query("SELECT vid FROM versions ORDER BY vid").all() as { vid: number }[]).map(
+        (row) => row.vid,
+      );
+    },
+    allVersionStates: async () => {
+      assertActive();
+      return (
+        sql.query("SELECT payload FROM version_state ORDER BY record_id").all() as {
+          payload: string;
+        }[]
+      ).map((row) => JSON.parse(row.payload) as RecordVersionState);
+    },
     allSessions: async () => {
       assertActive();
       return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(
@@ -909,8 +945,46 @@ export function createNativeSqliteUserFsStorage({
     sql: SqliteDatabase,
     assertActive: () => void,
     persistedAfterCommit: Set<BlobProvenance>,
-  ): UserFsWriteTransaction => {
+  ): UserFsWriteTransaction & { importVersionSnapshot(input: VersionRow): Promise<void> } => {
     const read = createReadTransaction(sql, assertActive, persistedAfterCommit);
+    const writeVersion = (input: Omit<VersionRow, "vid">, importedVid?: number) => {
+      assertActive();
+      validateString(input.recordId, "version record id", { empty: false });
+      validateFiniteNumber(input.ts, "version timestamp");
+      validateSafeNonnegativeInteger(input.size, "version size");
+      if (importedVid !== undefined) {
+        validateSafeNonnegativeInteger(importedVid, "version id");
+        if (importedVid === 0) throw new TypeError("Imported version id must be positive");
+        if (input.snapshot.id !== input.recordId) {
+          throw new TypeError("Imported version snapshot record id does not match");
+        }
+      }
+      const encoded = encodeSnapshot(input.snapshot);
+      const history = JSON.stringify({
+        session: input.session,
+        reason: input.reason,
+        label: input.label,
+      });
+      decodeHistory(history);
+      storeBlobs(sql, encoded.blobs, persistedAfterCommit);
+      const result =
+        importedVid === undefined
+          ? sql
+              .query(
+                "INSERT INTO versions(record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?)",
+              )
+              .run(input.recordId, input.ts, input.size, encoded.snapshot, history)
+          : sql
+              .query(
+                "INSERT INTO versions(vid, record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?, ?)",
+              )
+              .run(importedVid, input.recordId, input.ts, input.size, encoded.snapshot, history);
+      const vid = importedVid ?? Number(result.lastInsertRowid);
+      validateSafeNonnegativeInteger(vid, "version id");
+      const link = sql.query("INSERT INTO version_blobs(vid, blob_id) VALUES (?, ?)");
+      for (const blobId of encoded.blobs.keys()) link.run(vid, blobId);
+      return vid;
+    };
     return {
       ...read,
       async putRecord(record) {
@@ -948,28 +1022,10 @@ export function createNativeSqliteUserFsStorage({
         collectUnreferencedBlobs(sql);
       },
       async addVersionSnapshot(input) {
-        assertActive();
-        validateString(input.recordId, "version record id", { empty: false });
-        validateFiniteNumber(input.ts, "version timestamp");
-        validateSafeNonnegativeInteger(input.size, "version size");
-        const encoded = encodeSnapshot(input.snapshot);
-        storeBlobs(sql, encoded.blobs, persistedAfterCommit);
-        const result = sql
-          .query(
-            "INSERT INTO versions(record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?)",
-          )
-          .run(
-            input.recordId,
-            input.ts,
-            input.size,
-            encoded.snapshot,
-            JSON.stringify({ session: input.session, reason: input.reason, label: input.label }),
-          );
-        const vid = Number(result.lastInsertRowid);
-        validateSafeNonnegativeInteger(vid, "version id");
-        const link = sql.query("INSERT INTO version_blobs(vid, blob_id) VALUES (?, ?)");
-        for (const blobId of encoded.blobs.keys()) link.run(vid, blobId);
-        return vid;
+        return writeVersion(input);
+      },
+      async importVersionSnapshot(input) {
+        writeVersion(input, input.vid);
       },
       async deleteVersion(vid) {
         assertActive();
@@ -1088,6 +1144,17 @@ export function createNativeSqliteUserFsStorage({
     },
     read: (operation) => transact(false, operation),
     write: (operation) => transact(true, operation),
+    async importVersionSnapshot(input) {
+      const prepared = await this.prepareInput({ snapshot: input.snapshot });
+      const snapshot = prepared.snapshot as UserRecord;
+      await transact(true, (transaction: UserFsWriteTransaction) =>
+        (
+          transaction as UserFsWriteTransaction & {
+            importVersionSnapshot(input: VersionRow): Promise<void>;
+          }
+        ).importVersionSnapshot({ ...input, snapshot }),
+      );
+    },
     dispose() {
       if (disposePromise) return disposePromise;
       disposed = true;

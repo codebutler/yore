@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-17T23:59:27Z</updated>
+  <updated>2026-10-18T01:31:24Z</updated>
+  <entry>
+    <title>A Door for the First Profile Section</title>
+    <id>2026-10-18-a-door-for-the-first-profile-section</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-a-door-for-the-first-profile-section.md"/>
+    <published>2026-10-18T01:31:24Z</published>
+    <updated>2026-10-18T01:31:24Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="storage"/>
+    <category term="migration"/>
+    <category term="sqlite"/>
+    <category term="indexeddb"/>
+    <summary>Browser and native services share storage now, but a browser user&#39;s profile still cannot move to the native desktop. The first transfer section moves preferences and service rows into a separate, verified native staging root.</summary>
+    <link rel="related" href="codex:01a14c49-8f41-7531-937d-51c548a55f75" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-a-door-for-the-first-profile-section.md"/>
+  </entry>
   <entry>
     <title>A page inside a painted desktop</title>
     <id>2026-10-17-a-page-inside-a-painted-desktop</id>

@@ -315,6 +315,25 @@ const active = new Set<Promise<unknown>>();
 let retiring: Promise<void> | null = null;
 
 export const browserServiceStorage: ServiceStorageHost = {
+  assertExportComplete() {
+    if (retiring) return Promise.reject(new Error("Browser service storage session has ended"));
+    const pending = (async () => {
+      for (const name of Object.keys(LEGACY) as ServiceDatabaseName[]) {
+        const database = await databaseHandle(name);
+        const marker = (await requestResult(
+          database
+            .transaction(MIGRATION_STORE, "readonly")
+            .objectStore(MIGRATION_STORE)
+            .get("done"),
+        )) as { from?: unknown; skipped?: unknown } | undefined;
+        if (marker?.from !== LEGACY[name]!.name || marker.skipped !== 0)
+          throw new Error(`Cannot export ${name}: legacy database copy is incomplete`);
+      }
+    })();
+    active.add(pending);
+    void pending.finally(() => active.delete(pending)).catch(() => {});
+    return pending;
+  },
   transaction(database, stores, mode, operation) {
     if (retiring) return Promise.reject(new Error("Browser service storage session has ended"));
     const pending = runTransaction(database, stores, mode, operation);

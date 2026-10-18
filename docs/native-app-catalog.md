@@ -10,8 +10,9 @@ still has to be used, and nothing here exercises physical input.
 `scripts/native/app-catalog-sweep.ts` boots the native desktop in one process,
 then opens each entry of the catalog (every `app`, `wallpaper` and `saver`)
 through the app registry, one at a time. For each it waits for a window, a
-Skia refusal or an open failure (10 seconds at most), lets it settle for 1.5
-seconds, and writes a screenshot of the whole desktop. It records the windows,
+Skia refusal or an open failure (10 seconds at most), lets apps and wallpapers
+settle for 1.5 seconds and savers for 5 seconds, then writes a screenshot of
+the whole desktop. It records the windows,
 the refusal or error, and the console's warnings and errors, then quits the
 app and presses Escape to clear anything it left.
 
@@ -137,6 +138,22 @@ Archiver, Chirp, Butler and Spin (issues below), and Cam, which PR #1820 fixes.
 | `flying-toasters` | saver | ✓ runs (desktop visual) |  |
 | `pipes` | saver | ✓ runs (desktop visual) |  |
 | `starfield` | saver | ✓ runs (desktop visual) |  |
+
+## Wallpaper and saver follow-up
+
+The later native SDL/Metal visual sweep opened all 14 wallpapers and 4 savers
+without an application error and inspected each screenshot. Matrix drew its
+stroke-built halfwidth Katakana. Flying Toasters' original 1.5-second capture
+was black because its sprites start beyond the screen edge; the delayed saver
+capture showed toasters and toast in motion.
+
+`scripts/native/arkanoid-obstacle-gpu.test.ts` goes beyond launch: a queued SDL
+click on the wallpaper starts Arkanoid, its ball hits a Calculator window, the
+one-time Script Permission dialog is accepted, and Calculator collapses and
+moves. The Skia desktop hit test now ignores decorative and wallpaper roots
+that pass input through. This verifies synthetic input and a real native window
+effect; physical HID, saver idle activation/dismissal, scale changes and the
+other toy games' interactions still require acceptance.
 ## What the sweep fixed
 
 - **Glyphs** resolved its icon manifest against the page, which the native

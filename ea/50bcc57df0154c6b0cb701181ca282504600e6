@@ -1,0 +1,21 @@
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_129204cbaf8fa8 5725,6967
+shell/browser-window-composition.ts
+  s_312dd40744d809::t_8e4e0cfeccd9cf 12-18,30-31,33,38,42,47,53-54,60,78,84,98,112,141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea50bcc57df0154c6b0cb701181ca282504600e6",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -159,6 +159,8 @@ export interface WindowSystem {
    * frame registry needs this one.
    */
   frameId(): WidgetId;
+  /** Whether the semantic frame still has a mounted owner for state reads. */
+  frameMounted(): boolean;
   /** Observe pointers anywhere on the window, titlebar and resize grip included. */
   onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): Window;
   /** The group of windows the window belongs to, or null. */
@@ -284,6 +286,7 @@ export class Window extends WindowBody {
       if (!(#system in w)) return w as unknown as WindowSystem;
       return (w.#system ??= {
         frameId: () => w.frameId(),
+        frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),

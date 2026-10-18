@@ -1000,6 +1000,14 @@ factory. Browser startup binds the Web Audio implementation; the native
 desktop keeps its SDL implementation. An unbound speech service fails clearly
 instead of silently choosing a browser path.
 
+## Part forty-five: system probes describe the host
+
+The shared system-info module still read browser heap and user-agent globals
+alongside its portable network status. Browser startup now supplies those
+probes through one host; native and headless callers receive an empty heap,
+unknown device memory and false browser-platform flags. Network status stays
+on its existing cross-platform network host.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

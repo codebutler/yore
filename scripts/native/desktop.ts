@@ -866,11 +866,11 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
-    const [{ bindPixelEncoder }, { nativePixelEncoder }] = await Promise.all([
+    const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
       import("../../sdk/platform/pixel-encoding.ts"),
-      import("../../sdk/platform/native/skia/pixel-encoding.ts"),
+      import("../../sdk/platform/native/pixel-encoding.ts"),
     ]);
-    cleanups.push(bindPixelEncoder(nativePixelEncoder(renderer.native.kit)));
+    cleanups.push(bindPixelEncodingHost(createNativePixelEncoding(renderer.native.kit)));
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),

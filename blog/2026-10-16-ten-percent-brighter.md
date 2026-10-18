@@ -1025,6 +1025,19 @@ descriptors to their native realization and loads a browser worker module for
 other surfaces. Only the browser module checks `OffscreenCanvas` and handles
 browser context events; native workers do not load it.
 
+## Part forty-eight: image encoding selects a platform codec
+
+Cam's snapshot path called a shared `encodePixels` function, but that function
+always started a browser worker and used `OffscreenCanvas`. The common API now
+selects a pixel-encoding host. The browser host keeps the worker and its PNG,
+JPEG and WebP codecs; the native host encodes PNG and JPEG through the desktop's
+Skia instance. Cam still calls the same function in both environments. A native
+codec test decodes the result and checks that its Skia resources are released.
+
+The bundled CanvasKit build used by tests can encode PNG but returns no JPEG
+bytes, so the native JPEG check runs against the native binding. Unsupported
+WebP requests on native fail explicitly instead of trying a browser canvas.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

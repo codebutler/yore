@@ -31,6 +31,8 @@ import { bindSystemInfoHost } from "../sdk/platform/system-info.ts";
 import { browserSystemInfo } from "../sdk/platform/browser-system-info.ts";
 import { bindImageScalingHost } from "../sdk/platform/blob.ts";
 import { browserImageScaling } from "../sdk/platform/browser-image-scaling.ts";
+import { bindPixelEncodingHost } from "../sdk/platform/pixel-encoding.ts";
+import { browserPixelEncoding } from "../sdk/platform/browser-pixel-encoding.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -54,6 +56,7 @@ const unbindGamepads = bindGamepadHost(browserGamepadHost);
 const unbindSpeechAudio = bindSpeechAudio(createBrowserSpeechAudio);
 const unbindSystemInfo = bindSystemInfoHost(browserSystemInfo);
 const unbindImageScaling = bindImageScalingHost(browserImageScaling);
+const unbindPixelEncoding = bindPixelEncodingHost(browserPixelEncoding);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -75,5 +78,6 @@ export function releaseBrowserHost(): void {
   unbindSpeechAudio();
   unbindSystemInfo();
   unbindImageScaling();
+  unbindPixelEncoding();
   unbindBootPresentation();
 }

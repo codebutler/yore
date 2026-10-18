@@ -17,6 +17,7 @@ import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
 import type { CtlSeams } from "./emulator/internal/guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./linux/internal/guest-audio.ts";
 import { serveGuestFs } from "./linux/internal/guest-fs.ts";
+import { serveGuestTray } from "./linux/internal/guest-tray.ts";
 import { syncGuestFilesystems } from "./linux/internal/guest-sync.ts";
 import {
   getWaylandCompositor,
@@ -161,6 +162,7 @@ export function createKernelService(
   // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
   let ctlVsockStop: (() => void) | null = null;
+  let guestTrayStop: (() => void) | null = null;
   /** @type {ReturnType<typeof createGuestAudioSink> | null} */
   let guestAudio: ReturnType<typeof createGuestAudioSink> | null = null;
   // Reverse 9P (issue #472): the guest's read-only 9P server (`ninepd`)
@@ -530,6 +532,11 @@ export function createKernelService(
               guestFsStop = serveGuestFs(device, { vfs: baseVfs });
             } catch (e) {
               console.error("[linux] guest fs serve failed", e);
+            }
+            try {
+              guestTrayStop = serveGuestTray(device);
+            } catch (e) {
+              console.error("[linux] guest tray serve failed", e);
             }
           },
         },
@@ -933,6 +940,10 @@ export function createKernelService(
       ctlVsockStop?.();
     } catch {}
     ctlVsockStop = null;
+    try {
+      guestTrayStop?.();
+    } catch {}
+    guestTrayStop = null;
     try {
       guestAudio?.stop();
     } catch {}

@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-17T18:20:00Z</updated>
+  <updated>2026-10-17T18:59:26Z</updated>
+  <entry>
+    <title>A Desktop With No Window</title>
+    <id>2026-10-17-a-desktop-with-no-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-17-a-desktop-with-no-window.md"/>
+    <published>2026-10-17T18:59:26Z</published>
+    <updated>2026-10-17T18:59:26Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="headless"/>
+    <category term="video"/>
+    <category term="buzz"/>
+    <category term="irc"/>
+    <category term="recording"/>
+    <summary>To film four IRC clients on the native Skia desktop, the desktop learned to run with no window and write its frames straight into ffmpeg. Getting there meant fixing the four things in Buzz and the native host that crashed or blanked out the moment anyone used it there.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1841" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-17-a-desktop-with-no-window.md"/>
+  </entry>
   <entry>
     <title>Moving House Without Losing the Mail</title>
     <id>2026-10-17-moving-house-without-losing-the-mail</id>

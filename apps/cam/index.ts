@@ -53,7 +53,12 @@ export function create(context: AppFactoryContext) {
 
       const view = buildCamView(window, {
         onFilterClick: openFilterMenu,
-        onSnapshot: () => driver.snapshot(),
+        onSnapshot: () => {
+          void driver.snapshot().catch((error) => {
+            console.warn("[cam] snapshot failed:", error);
+            view.setStatus("SNAP FAILED");
+          });
+        },
         onDetail: (v) => driver.setDetail(v),
       });
       driver = createCamDriver(view.output, {

@@ -217,9 +217,10 @@ export function initNetwork() {
     });
   }
   let active = true;
-  return () => {
+  return async () => {
     if (!active) return;
     active = false;
+    const leaving = disconnect();
     const failures: unknown[] = [];
     for (const stop of [...stops.reverse(), dismissConnectToast, () => removeTray(TRAY_ID)]) {
       try {
@@ -227,6 +228,11 @@ export function initNetwork() {
       } catch (error) {
         failures.push(error);
       }
+    }
+    try {
+      await leaving;
+    } catch (error) {
+      failures.push(error);
     }
     if (failures.length) throw new AggregateError(failures, "Network tray disposal failed");
   };

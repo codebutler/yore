@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { bindNetworkHost } from "../platform/network-host.ts";
 import { browserNetwork } from "../platform/browser-network.ts";
-import { ensureOnline, networkState } from "./yorenet.ts";
+import { disconnect, ensureOnline, networkState } from "./yorenet.ts";
 
 test("unsupported WebRTC rejects all connection waiters and leaves the network offline", async () => {
   const release = bindNetworkHost(browserNetwork);
@@ -25,5 +25,37 @@ test("unsupported WebRTC rejects all connection waiters and leaves the network o
     release();
     if (original) Object.defineProperty(globalThis, "RTCPeerConnection", original);
     else Reflect.deleteProperty(globalThis, "RTCPeerConnection");
+  }
+});
+
+test("disconnect waits for an in-flight WebRTC probe before the host is released", async () => {
+  let finishProbe!: (result: { ok: boolean; reason: string; candidates: string[] }) => void;
+  const probe = new Promise<{ ok: boolean; reason: string; candidates: string[] }>((resolve) => {
+    finishProbe = resolve;
+  });
+  const release = bindNetworkHost({
+    read: () => ({ online: true, effectiveType: null, downlink: null, rtt: null }),
+    subscribe: () => () => {},
+    peerConnection: () => null,
+    probe: () => probe,
+  });
+  try {
+    const connecting = ensureOnline().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    let stopped = false;
+    const stopping = disconnect().then(() => {
+      stopped = true;
+    });
+    await Bun.sleep(0);
+    expect(stopped).toBe(false);
+    finishProbe({ ok: true, reason: "reachable", candidates: [] });
+    await stopping;
+    expect(await connecting).toMatchObject({ code: "cancelled" });
+    expect(networkState.get()).toBe("offline");
+  } finally {
+    finishProbe({ ok: true, reason: "reachable", candidates: [] });
+    release();
   }
 });

@@ -3110,7 +3110,7 @@
         ]
       },
       "literalConsumers": [
-        "sdk/platform/boot-presentation.ts"
+        "sdk/platform/browser-desktop-bootstrap.ts"
       ]
     },
     {
@@ -4918,16 +4918,6 @@
       ]
     },
     {
-      "path": "sdk/platform/renderer/dom/scrollbar-art.ts",
-      "owner": "dom-backend",
-      "findings": {},
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/build-theme-colors.mjs",
-        "sdk/platform/renderer/dom/web-theme.ts",
-        "sdk/platform/vendors/gecko-theme.ts"
-      ]
-    },
-    {
       "path": "sdk/platform/renderer/dom/scrollbar-css.ts",
       "owner": "dom-backend",
       "findings": {
@@ -5240,49 +5230,6 @@
       ]
     },
     {
-      "path": "sdk/platform/renderer/dom/web-theme.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "css-rule": [
-          18,
-          47,
-          48,
-          49,
-          50,
-          51,
-          52,
-          53,
-          57,
-          60,
-          63,
-          64,
-          65,
-          66,
-          67,
-          69,
-          71,
-          72,
-          73,
-          74,
-          76,
-          77,
-          78,
-          79,
-          80,
-          81,
-          82,
-          83,
-          84
-        ],
-        "css-value": [
-          41
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/vendors/gecko-theme.ts"
-      ]
-    },
-    {
       "path": "sdk/platform/renderer/dom/web-view-document.ts",
       "owner": "dom-backend",
       "findings": {
@@ -5294,7 +5241,8 @@
         ]
       },
       "literalConsumers": [
-        "sdk/platform/renderer/dom/dom-renderer.ts"
+        "sdk/platform/renderer/dom/dom-renderer.ts",
+        "sdk/platform/renderer/dom/web-view-document.test.ts"
       ]
     },
     {
@@ -7173,6 +7121,49 @@
       },
       "literalConsumers": [
         "sdk/lib/gecko/session.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/gecko-web-theme.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "css-rule": [
+          18,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          57,
+          60,
+          63,
+          64,
+          65,
+          66,
+          67,
+          69,
+          71,
+          72,
+          73,
+          74,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84
+        ],
+        "css-value": [
+          41
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/vendors/gecko-theme.ts"
       ]
     },
     {

@@ -1,7 +1,7 @@
 import { CORE_FONT_FACES } from "../font-assets.ts";
 import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
-import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../renderer/dom/scrollbar-art.ts";
-import { webControlCss } from "../renderer/dom/web-theme.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../renderer/scrollbar-art.ts";
+import { webControlCss } from "./gecko-web-theme.ts";
 import { preferences } from "../preferences.ts";
 
 export interface GeckoTheme {

@@ -14,7 +14,7 @@ Spin’s editor preview remains separate from published YoreNet pages.
 ## Reader appearance and policy
 
 Gecko uses the bundled Cairo, Workbench, and VT323 fonts and the shared
-YoreUI native-control styles in `sdk/platform/renderer/dom/web-theme.ts`.
+YoreUI native-control styles in `sdk/platform/vendors/gecko-web-theme.ts`.
 The reader's current accent and light/dark preference update existing controls
 without reloading the document. Gecko installs user-agent styles, so authored
 declarations take precedence.

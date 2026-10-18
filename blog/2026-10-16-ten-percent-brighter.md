@@ -856,6 +856,16 @@ renderer.
 The binding and ownership tests pass. Browser checks reached the full desktop
 in both DOM and Skia modes, with the early boot surface retired and fonts ready.
 
+## Part thirty-one: Gecko owns its web controls
+
+The native Gecko theme still imported CSS generators from the DOM renderer.
+Its web-control sheet now lives beside the Gecko theme, and the arrow artwork
+both Gecko and the browser theme generator use sits in a renderer-neutral
+scrollbar helper. Gecko no longer imports the DOM renderer. The move did not
+change the output: light and dark `contentCss` and popup CSS had identical
+lengths and SHA-256 hashes before and after. The CSS ownership gate still
+passes, and the generated inventory records the new homes.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

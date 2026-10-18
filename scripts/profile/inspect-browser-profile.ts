@@ -47,6 +47,7 @@ function stateFor(kind: BrowserProfileOwner["kind"], name: string): ProfileOwner
     if (legacyDatabases.has(name)) return "legacy-copy-check";
     if (name === "yore-host-mounts") return "reauthorization-required";
     if (name.startsWith("yore-linux-disk-")) return "transfer-required";
+    if (name === "yore-ndk-cache") return "transfer-required";
     return "unknown";
   }
   if (name === "yore-media-local-v1") return "transfer-required";

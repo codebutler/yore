@@ -1,6 +1,6 @@
 # Compose a new native profile from browser transfers
 
-`scripts/native/compose-profile-transfer.ts` joins the five browser transfer
+`scripts/native/compose-profile-transfer.ts` joins the six browser transfer
 sections into **a new profile directory**. It never edits an existing profile.
 Each section is staged and read back by its own importer before a macOS
 `renamex_np(RENAME_EXCL)` makes the finished directory visible at the chosen
@@ -22,8 +22,9 @@ a save picker:
 | Encrypted identity | `saveBrowserIdentityTransfer()` in `scripts/profile/export-browser-identity.ts` |
 | Linux disk journals | `saveBrowserDiskJournalTransfer()` in `scripts/profile/export-browser-disk-journal.ts` |
 | Local uploads | `saveBrowserLocalMediaTransfer()` in `scripts/profile/export-browser-local-media.ts` |
+| NDK cache, including unpublished events | `saveBrowserNdkCacheTransfer()` in `scripts/profile/export-browser-ndk-cache.ts` |
 
-The disk and local-media exporters also produce valid empty sections when
+The disk, local-media and NDK-cache exporters also produce valid empty sections when
 their browser stores do not exist. Keep all files together. Create a JSON
 manifest next to them, putting the owner inventory's JSON value under
 `inventory`:
@@ -44,7 +45,8 @@ manifest next to them, putting the owner inventory's JSON value under
   "userFs": "yore-user-fs.ndjson",
   "identity": "yore-identity-encrypted.json",
   "diskJournal": "yore-linux-disk.ndjson",
-  "localMedia": "yore-local-media.ndjson"
+  "localMedia": "yore-local-media.ndjson",
+  "ndkCache": "yore-ndk-cache.ndjson"
 }
 ```
 
@@ -71,8 +73,9 @@ the composer can confirm it contains no grants. If it lists saved folders,
 composition stops and names the folders that need native reauthorization;
 browser directory handles cannot be copied to the native host. The export
 contains only labels, never handles or folder contents. The settings count
-must still match. An audited local upload must have transferred bytes, and any staged
-Linux disk mode must appear in the owner inventory. Every section receipt is
+must still match. An audited local upload must have transferred bytes, any staged
+Linux disk mode must appear in the owner inventory, and the NDK cache receipt's
+presence must match the database owner. Every section receipt is
 retained in the new profile alongside `profile-import-receipt.json`.
 
 This command does not switch the desktop to the new profile. Launch with
@@ -90,10 +93,10 @@ YORE_SKIA_FFI_LIBRARY=/path/to/libyore-skia.dylib bun test scripts/native/compos
 
 ## Limits of this checkpoint
 
-The seven browser exports are separate operations, not one atomic browser
+The eight browser exports are separate operations, not one atomic browser
 snapshot. Keep programs idle during export; the compositor cannot prove that
 the files came from the same instant or the same browser account. It refuses
 unrecognized storage owners and nonempty folder grants because it cannot
 silently drop them. Real-profile transfer, clean native launch, program-by-program
-data acceptance, upgrades and recovery still need evidence before #1264's
+data acceptance, a native adapter for the staged NDK cache, upgrades and recovery still need evidence before #1264's
 browser-data migration milestone can be called complete.

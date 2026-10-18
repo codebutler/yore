@@ -26,6 +26,7 @@ import { promoteNewProfile } from "./exclusive-profile-rename.ts";
 import { stageDiskJournalTransfer } from "./stage-disk-journal-transfer.ts";
 import { stageIdentityTransfer } from "./stage-identity-transfer.ts";
 import { stageLocalMediaTransfer } from "./stage-local-media-transfer.ts";
+import { stageNdkCacheTransfer } from "./stage-ndk-cache-transfer.ts";
 import { stageProfileStorage } from "./stage-profile-storage.ts";
 import { stageUserFsTransfer } from "./stage-user-fs-transfer.ts";
 import { createNativeServiceStorage } from "./desktop.ts";
@@ -40,15 +41,17 @@ export interface ProfileTransferSources {
   readonly identityPassphrase: string;
   readonly diskJournal: string;
   readonly localMedia: string;
+  readonly ndkCache: string;
 }
 
-type Section = "storage" | "user-fs" | "identity" | "linux-disk" | "local-media";
+type Section = "storage" | "user-fs" | "identity" | "linux-disk" | "local-media" | "ndk-cache";
 const SECTIONS: readonly Section[] = [
   "storage",
   "user-fs",
   "identity",
   "linux-disk",
   "local-media",
+  "ndk-cache",
 ];
 const RECEIPTS: Record<Section, readonly [string, string]> = {
   storage: ["storage-import-receipt.json", "preferences-and-services"],
@@ -56,6 +59,7 @@ const RECEIPTS: Record<Section, readonly [string, string]> = {
   identity: ["identity-import-receipt.json", "identity"],
   "linux-disk": ["linux-disk-import-receipt.json", "linux-disk"],
   "local-media": ["local-media-import-receipt.json", "local-media"],
+  "ndk-cache": ["ndk-cache-import-receipt.json", "ndk-cache"],
 };
 const SECTION_CONTENT: Record<Section, readonly string[]> = {
   storage: ["yore-preferences.sqlite3", "yore-service-storage.sqlite3"],
@@ -63,6 +67,7 @@ const SECTION_CONTENT: Record<Section, readonly string[]> = {
   identity: ["yore-identity.sqlite3"],
   "linux-disk": ["linux-disk"],
   "local-media": ["local-media"],
+  "ndk-cache": ["yore-ndk-cache.sqlite3"],
 };
 const SQLITE_SUFFIXES = ["", "-wal", "-shm", "-journal"];
 
@@ -188,6 +193,9 @@ async function verifyCrossSectionReferences(
   if (!Array.isArray(mediaRows)) throw new TypeError("Local media receipt has no entries");
   if (mediaRows.length && !ownerNames.has("cache:yore-media-local-v1"))
     throw new Error("Local media changed after the browser owner inventory");
+  const ndkReceipt = record(receipts["ndk-cache"]);
+  if (ndkReceipt.present !== ownerNames.has("indexeddb:yore-ndk-cache"))
+    throw new Error("NDK cache presence changed after the browser owner inventory");
   const mediaUrls = new Set(mediaRows.map((row) => record(row).url));
   const storage = createNativeServiceStorage(join(root, "storage"));
   try {
@@ -258,6 +266,7 @@ export async function composeNativeProfileTransfer(
     );
     await stageDiskJournalTransfer(sources.diskJournal, join(temporary, "linux-disk"));
     await stageLocalMediaTransfer(sources.localMedia, join(temporary, "local-media"));
+    await stageNdkCacheTransfer(sources.ndkCache, join(temporary, "ndk-cache"));
     const receipts = Object.fromEntries(
       await Promise.all(
         SECTIONS.map(async (section) => [
@@ -353,6 +362,7 @@ if (import.meta.main) {
       identityPassphrase,
       diskJournal: sourcePath("diskJournal"),
       localMedia: sourcePath("localMedia"),
+      ndkCache: sourcePath("ndkCache"),
     },
     destination,
   );

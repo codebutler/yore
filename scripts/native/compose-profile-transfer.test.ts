@@ -16,6 +16,7 @@ import {
   exportLocalMediaTransfer,
   mediaSha256,
 } from "../../sdk/system/nostr/internal/local-media-transfer.ts";
+import { exportNdkCacheTransfer } from "../../sdk/system/nostr/internal/ndk-cache-transfer.ts";
 import { inspectBrowserProfileOwners } from "../profile/inspect-browser-profile.ts";
 import { composeNativeProfileTransfer } from "./compose-profile-transfer.ts";
 import { createNativeDiskJournal } from "./disk-journal.ts";
@@ -28,7 +29,7 @@ async function bytes(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
 }
 
 test.skipIf(process.platform !== "darwin")(
-  "five browser sections become one new profile; existing roots and failed transfers stay untouched",
+  "six browser sections become one new profile; existing roots and failed transfers stay untouched",
   async () => {
     const scratch = await mkdtemp(join(tmpdir(), "yore-profile-compose-test-"));
     const old = join(scratch, "old");
@@ -114,6 +115,23 @@ test.skipIf(process.platform !== "darwin")(
           ),
         ),
       );
+      const ndkCache = join(scratch, "ndk.ndjson");
+      await writeFile(
+        ndkCache,
+        await bytes(
+          exportNdkCacheTransfer(
+            true,
+            180,
+            (async function* () {
+              yield {
+                store: "unpublishedEvents" as const,
+                key: "pending-1",
+                value: { id: "pending-1", event: { content: "draft" } },
+              };
+            })(),
+          ),
+        ),
+      );
       const inventory = await inspectBrowserProfileOwners({
         indexedDB: {
           databases: async () => [
@@ -121,6 +139,7 @@ test.skipIf(process.platform !== "darwin")(
             { name: "yore-identity" },
             { name: "yore-host-mounts" },
             { name: "yore-linux-disk-mmu" },
+            { name: "yore-ndk-cache" },
           ],
         },
         caches: { keys: async () => ["yore-media-local-v1"] },
@@ -135,6 +154,7 @@ test.skipIf(process.platform !== "darwin")(
         identityPassphrase: passphrase,
         diskJournal,
         localMedia: media,
+        ndkCache,
       };
       await composeNativeProfileTransfer(sources, target);
       expect(
@@ -171,6 +191,27 @@ test.skipIf(process.platform !== "darwin")(
       expect([...new Uint8Array(await readFile(join(target, "local-media", hash)))]).toEqual([
         1, 2, 3,
       ]);
+      const ndkReceipt = JSON.parse(
+        await readFile(join(target, "ndk-cache-import-receipt.json"), "utf8"),
+      );
+      expect(ndkReceipt).toMatchObject({ present: true, version: 180, count: 1 });
+      const ndkSqlite = new (await import("bun:sqlite")).Database(
+        join(target, "yore-ndk-cache.sqlite3"),
+        { readonly: true },
+      );
+      try {
+        expect(
+          JSON.parse(
+            ndkSqlite
+              .query<{ value: string }, []>(
+                "SELECT value FROM cache_record WHERE store='unpublishedEvents'",
+              )
+              .get()!.value,
+          ),
+        ).toEqual({ id: "pending-1", event: { content: "draft" } });
+      } finally {
+        ndkSqlite.close();
+      }
       const library = process.env.YORE_SKIA_FFI_LIBRARY;
       if (library) {
         const desktop = await startNativeDesktop({
@@ -208,6 +249,7 @@ test.skipIf(process.platform !== "darwin")(
           identity,
           diskJournal,
           localMedia: media,
+          ndkCache,
         }),
       );
       const cliTarget = join(scratch, "from-cli");
@@ -273,6 +315,38 @@ test.skipIf(process.platform !== "darwin")(
           join(scratch, "missing-media"),
         ),
       ).rejects.toThrow("no transferred bytes");
+      const emptyNdk = join(scratch, "empty-ndk.ndjson");
+      await writeFile(
+        emptyNdk,
+        await bytes(exportNdkCacheTransfer(false, 0, (async function* () {})())),
+      );
+      await expect(
+        composeNativeProfileTransfer(
+          { ...sources, ndkCache: emptyNdk },
+          join(scratch, "missing-ndk"),
+        ),
+      ).rejects.toThrow("NDK cache presence changed");
+      const noNdkInventory = await inspectBrowserProfileOwners({
+        indexedDB: {
+          databases: async () =>
+            inventory.owners
+              .filter((owner) => owner.kind === "indexeddb" && owner.name !== "yore-ndk-cache")
+              .map((owner) => ({ name: owner.name })),
+        },
+        caches: {
+          keys: async () =>
+            inventory.owners.filter((owner) => owner.kind === "cache").map((owner) => owner.name),
+        },
+        localStorage: { length: 1 },
+      });
+      const withoutNdk = join(scratch, "without-ndk");
+      await composeNativeProfileTransfer(
+        { ...sources, inventory: noNdkInventory, ndkCache: emptyNdk },
+        withoutNdk,
+      );
+      expect(
+        JSON.parse(await readFile(join(withoutNdk, "ndk-cache-import-receipt.json"), "utf8")),
+      ).toMatchObject({ present: false, count: 0 });
       await writeFile(media, "corrupt");
       await expect(
         composeNativeProfileTransfer(sources, join(scratch, "failed")),

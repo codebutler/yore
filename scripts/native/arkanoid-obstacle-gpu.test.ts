@@ -1,0 +1,92 @@
+// Arkanoid runs on a pass-through wallpaper canvas. An SDL click on the bare
+// desktop must reach Screen.onPointer as overChrome=false; the ball can then
+// hit a real app window and ask for permission to collapse/nudge it. This is
+// OS-queued input on Skia/Metal, not a physical HID acceptance test.
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+import { startPageJourney } from "./page-journey.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+
+if (import.meta.main && process.argv[2] === "child") {
+  const j = await startPageJourney(library!, "arkanoid-obstacle", { profile: process.argv[3]! });
+  try {
+    const { appWindows, openApp } = await import("../../sdk/system/apps.ts");
+    const { windowSystem } = await import("../../sdk/gui/internal/window-system.ts");
+    const { skiaDesktopBackgroundAt } =
+      await import("../../sdk/platform/renderer/skia-desktop-queries.ts");
+    await openApp("calc");
+    await j.until("Calculator window", () => appWindows("calc").length > 0);
+    const calc = appWindows("calc")[0]!;
+    calc.setGeometry({ left: 370, top: 400, width: 300, height: 130 });
+    await openApp("arkanoid");
+    await Bun.sleep(500);
+    const before = calc.rect();
+    assert.equal(skiaDesktopBackgroundAt(j.desktop.renderer.host, 512, 200), true);
+    const click = (x: number, y: number) => {
+      j.mouse(0x400, x, y);
+      j.mouse(0x401, x, y);
+      j.mouse(0x402, x, y);
+    };
+    click(512, 200); // also centres the paddle below Calculator
+    await j.until("script permission for Calc", () => !!j.find((c) => c.text === "Once"), 20_000);
+    const once = j.find((c) => c.text === "Once")!;
+    let id = once.id;
+    let rect = once.rect;
+    for (let i = 0; i < 5 && (rect.width < 40 || rect.height < 16); i++) {
+      const parent = once.tree.scene.get(id).parent;
+      if (parent === null) break;
+      id = parent;
+      rect = once.tree.rect(id);
+    }
+    assert.ok(rect.width >= 40 && rect.height >= 16, "Once must be clickable");
+    click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    await j.until(
+      "Arkanoid collapses Calc",
+      () => windowSystem(calc).frameState().collapsed,
+      10_000,
+    );
+    await j.until(
+      "Arkanoid nudges Calc",
+      () => calc.rect().left !== before.left || calc.rect().top !== before.top,
+      2_000,
+    );
+    const after = calc.rect();
+    assert.ok(after.left !== before.left || after.top !== before.top);
+    assert.equal(windowSystem(calc).frameState().collapsed, true);
+    if (process.env.YORE_ARKANOID_SCREENSHOT)
+      await Bun.write(process.env.YORE_ARKANOID_SCREENSHOT, j.desktop.renderer.screenshot());
+    console.log("ARKANOID_OBSTACLE_OK");
+  } finally {
+    await j.dispose();
+  }
+  // The YoreNet relay belongs to the surrounding process, beyond this one
+  // desktop journey; keep this optional GPU child isolated from the test VM.
+  process.exit(0);
+} else {
+  test.skipIf(!library || process.env.YORE_SKIA_GPU_TESTS !== "1")(
+    "native Arkanoid launches from a pass-through wallpaper and punches a window obstacle",
+    async () => {
+      const profile = await mkdtemp(join(tmpdir(), "yore-arkanoid-obstacle-"));
+      try {
+        const child = Bun.spawn([process.execPath, import.meta.path, "child", profile], {
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [exit, output, error] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect({ exit, error: exit ? error : "" }).toEqual({ exit: 0, error: "" });
+        expect(output).toContain("ARKANOID_OBSTACLE_OK");
+      } finally {
+        await rm(profile, { recursive: true });
+      }
+    },
+    45_000,
+  );
+}

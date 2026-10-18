@@ -1,0 +1,39 @@
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_cb924d9e85ffa5 438-442
+  s_66753b2e0a4314::t_e2d6cb038924c2 517
+  s_66753b2e0a4314::t_f15febf2d3c464 447-452
+  s_66753b2e0a4314::t_7bb953e220d3d9 443-446
+scripts/native/remote-desktop-gpu.test.ts
+  s_66753b2e0a4314::t_d30cf20d686567 495,497-502
+  s_66753b2e0a4314::t_58fb43e3478d0c 220,226-240,242-243,247-268,270,272-285
+  s_66753b2e0a4314::t_2bf3d38214388a 496,503-504
+  s_66753b2e0a4314::t_08e915098c74e9 8,75-86,88-108,110-132
+  s_66753b2e0a4314::t_b7b77807eaae03 455-494,505-506
+  s_66753b2e0a4314::t_8dc4e71d34e810 87,109,246,269,271
+  s_66753b2e0a4314::t_da65414291f74d 244-245
+  s_66753b2e0a4314::t_c195e3558492a3 133
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_c5363384ba9dfd 158
+  s_66753b2e0a4314::t_1694ac79d3ff47 18,29,136-157,159-169,180-184,549-566,578-603,615-616,630-632,634-639
+  s_66753b2e0a4314::t_fe60e218e00906 171,178-179,633
+  s_66753b2e0a4314::t_275b341b8c33e0 567-577,604-614
+  s_66753b2e0a4314::t_d668b7092223f0 170,172-177
+  s_66753b2e0a4314::t_db946dbe93d637 362-364,370,617,620-621,623-629
+  s_66753b2e0a4314::t_79818eab1c474a 618-619,622
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8129ab9ae9de334a66f8a3c4d44181814b75bc72",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

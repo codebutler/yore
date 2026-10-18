@@ -347,8 +347,19 @@ edits, 19,499 received frames (about 10.8 fps), and 1,800/1,800 side-room
 pongs. Host RSS began at 847 MB, ranged from 651 to 931 MB, and ended at
 800 MB; client RSS began at 738 MB, ranged from 510 to 836 MB, and ended at
 601 MB. Both peers stayed connected. Native resource counts rose from 139 to
-171 on the host and 36 to 66 on the client, so longer-run resource accounting
-still merits inspection despite the bounded process memory in this run.
+171 on the host and 36 to 66 on the client. A follow-up two-minute
+instrumented pair attributed the growth to cached `Paragraph` handles: host
+66 → 70, client 16 → 18, while Fonts, SVG documents, and Paths held steady.
+The taskbar clock produces one distinct text value each minute, and the
+shared paragraph paint cache has a tested 256-entry soft bound. This explains
+the minute-scale handle trend without evidence of an unbounded streaming
+resource leak; a longer run must still demonstrate the eventual plateau.
+Five additional native → native loopback journeys measured the time from the
+host's local viewing-approval click to the client's first valid frame on this
+same macOS machine using its shared monotonic clock. The values were
+1,395/1,393/1,380/1,402/1,413 ms (median 1,395 ms, maximum 1,413 ms), below
+the provisional two-second target on this baseline. This is not a
+cross-machine clock comparison or evidence for browser/TURN first-frame time.
 
 A separate low-RTT browser DOM → DOM loopback measurement used a 1280 × 720
 host and sent 40 alternating remote Home-icon and blank-desktop clicks through
@@ -380,7 +391,7 @@ passes the ten `scripts/native/desktop.test.ts` tests with
 `YORE_SKIA_GPU_TESTS=1`, including the production Remote Desktop PNG decoder.
 Browser worker checks under the production service worker confirmed PNG decode
 and exact deflated tile reconstruction. The latest four-shard `bun run test`
-completed with 11,649 passes, 109 opt-in skips, and no failures. Lint,
+completed with 11,650 passes, 109 opt-in skips, and no failures. Lint,
 format, typecheck, and `git diff --check` also passed. The separate GPU
 interoperability checks passed
 all three cases against the loopback relay after the bitmap-worker changes.
@@ -425,7 +436,7 @@ Remaining release gates for the 100% objective:
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, deployed subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
-| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; a 30-minute native Metal pair received 19,499 frames at about 10.8 fps with bounded RSS, 2,797 Page edits, and 1,800/1,800 side-room pongs; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure approval-to-first-frame and physical-client input p95; inspect longer-run native resource accounting |
+| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; a 30-minute native Metal pair received 19,499 frames at about 10.8 fps with bounded RSS, 2,797 Page edits, and 1,800/1,800 side-room pongs; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |
 
 These are validation and performance gaps, not a claim that another renderer
 fallback or test-only app workaround is needed. The detailed checklist below

@@ -23,7 +23,7 @@ if (!Number.isSafeInteger(soakSampleMs) || soakSampleMs < 1000 || soakSampleMs >
 if (!Number.isFinite(soakMaxRssMb) || soakMaxRssMb < 256)
   throw new Error("YORE_RD_SOAK_MAX_RSS_MB must be at least 256");
 
-function soakSample(elapsedMs: number, extra: Record<string, number>) {
+function soakSample(elapsedMs: number, extra: Record<string, number | Record<string, number>>) {
   if (process.env.YORE_RD_SOAK_FORCE_GC === "1") Bun.gc(true);
   const memory = process.memoryUsage();
   return {
@@ -57,6 +57,8 @@ try {
     const x = button.left + button.width / 2;
     const y = button.top + button.height / 2;
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, x, y);
+    if (process.env.YORE_RD_LATENCY_PROBE === "1")
+      await Bun.write(`${coordinateFile}.approved-ns`, process.hrtime.bigint().toString());
     console.log("APPROVED host");
     const home = journey.find((content) => content.text === "Home")?.rect;
     if (!home) throw new Error("Native host did not mount the Home icon");
@@ -159,6 +161,7 @@ try {
               edits,
               sidePings,
               nativeResources: journey.desktop.renderer.native.resources,
+              nativeResourceKinds: journey.desktop.renderer.native.resourceKinds,
               gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
             });
             samples.push(sample);
@@ -185,6 +188,7 @@ try {
             edits,
             sidePings,
             nativeResources: journey.desktop.renderer.native.resources,
+            nativeResourceKinds: journey.desktop.renderer.native.resourceKinds,
             gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
           }),
         );
@@ -244,10 +248,12 @@ try {
     });
     let closedReason: string | null = null;
     let receivedFrames = 0;
+    let firstFrameAt: bigint | null = null;
     const connection = await directory.connect(
       host,
       (value) => {
         receivedFrames++;
+        firstFrameAt ??= process.hrtime.bigint();
         resolveFrame(value);
       },
       (reason) => {
@@ -268,6 +274,12 @@ try {
         !received.pixels.data.some((byte) => byte !== 0)
       )
         throw new Error("Native client received an invalid frame");
+      if (process.env.YORE_RD_LATENCY_PROBE === "1") {
+        const approvedAt = BigInt(await readFile(`${coordinateFile}.approved-ns`, "utf8"));
+        const delayMs = Number(firstFrameAt! - approvedAt) / 1_000_000;
+        if (delayMs < 0) throw new Error("Native first frame preceded local viewing approval");
+        console.log(`LATENCY approval-to-first-frame ${delayMs.toFixed(1)} ms`);
+      }
       console.log(`FRAME ${received.pixels.width}x${received.pixels.height}`);
       if (phaseFile) {
         await Bun.write(`${phaseFile}.frame`, "1");
@@ -456,6 +468,7 @@ try {
                 sideSent,
                 sidePongs,
                 nativeResources: journey.desktop.renderer.native.resources,
+                nativeResourceKinds: journey.desktop.renderer.native.resourceKinds,
                 gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
               });
               samples.push(sample);
@@ -473,6 +486,7 @@ try {
               sideSent,
               sidePongs,
               nativeResources: journey.desktop.renderer.native.resources,
+              nativeResourceKinds: journey.desktop.renderer.native.resourceKinds,
               gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
             }),
           );

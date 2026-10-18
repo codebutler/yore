@@ -1927,6 +1927,14 @@ export function createNativeSkia(
     get resources() {
       return resources.size;
     },
+    get resourceKinds(): Record<string, number> {
+      const counts: Record<string, number> = {};
+      for (const resource of resources) {
+        const kind = resource.constructor.name;
+        counts[kind] = (counts[kind] ?? 0) + 1;
+      }
+      return counts;
+    },
     dispose() {
       if (disposed) return;
       const errors: unknown[] = [];

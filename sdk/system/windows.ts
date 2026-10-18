@@ -1,5 +1,6 @@
 // Public window actions use the exact desktop-owned policy instance.
 import { desktopWindowSystem } from "./windows/internal/desktop-window-binding.ts";
+export { hasOpenTransientWindow } from "./windows/internal/desktop-window-binding.ts";
 import { createWindowActions } from "./windows/internal/window-actions.ts";
 function desktopWindowActions() {
   return createWindowActions(desktopWindowSystem());

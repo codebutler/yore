@@ -853,6 +853,40 @@ export function createNativeSqliteUserFsStorage({
     persisted?: Set<BlobProvenance>,
   ): UserFsReadTransaction => ({
     ledger: createLedger(sql, assertActive, persisted),
+    allRecordHeaders: async () => {
+      assertActive();
+      return (
+        sql
+          .query("SELECT id, parent_id, name, type, modified_at FROM records ORDER BY id")
+          .all() as {
+          id: string;
+          parent_id: string | null;
+          name: string;
+          type: string;
+          modified_at: number;
+        }[]
+      ).map((row) => ({
+        id: row.id,
+        parentId: row.parent_id,
+        name: row.name,
+        type: row.type,
+        modifiedAt: row.modified_at,
+      }));
+    },
+    allVersionIds: async () => {
+      assertActive();
+      return (sql.query("SELECT vid FROM versions ORDER BY vid").all() as { vid: number }[]).map(
+        (row) => row.vid,
+      );
+    },
+    allVersionStates: async () => {
+      assertActive();
+      return (
+        sql.query("SELECT payload FROM version_state ORDER BY record_id").all() as {
+          payload: string;
+        }[]
+      ).map((row) => JSON.parse(row.payload) as RecordVersionState);
+    },
     allSessions: async () => {
       assertActive();
       return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(

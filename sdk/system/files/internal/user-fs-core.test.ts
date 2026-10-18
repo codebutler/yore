@@ -74,6 +74,24 @@ class MemoryStorage implements UserFsStorage {
       if (!active) throw new UserFsTransactionInactiveError();
     };
     const read: UserFsReadTransaction = {
+      allRecordHeaders: async () => {
+        assertActive();
+        return [...records.values()].map(({ id, parentId, name, type, modifiedAt }) => ({
+          id,
+          parentId,
+          name,
+          type,
+          modifiedAt,
+        }));
+      },
+      allVersionIds: async () => {
+        assertActive();
+        return [...versions.keys()].sort((a, b) => a - b);
+      },
+      allVersionStates: async () => {
+        assertActive();
+        return [...states.values()];
+      },
       allSessions: async () => {
         assertActive();
         return [...sessions.values()];

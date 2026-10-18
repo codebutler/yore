@@ -131,6 +131,7 @@ export type {
 } from "./file-records.ts";
 import type { UserRecord, VersionRow } from "./file-records.ts";
 import { createUserFs } from "./user-fs-core.ts";
+import { inventoryUserFs } from "./user-fs-inventory.ts";
 import {
   UserFsTransactionInactiveError,
   type UserFsStorage,
@@ -680,6 +681,32 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
   ) as unknown as LedgerStore;
   return {
     ledger: wrappedLedger,
+    allRecordHeaders: async () => {
+      check();
+      return new Promise<Pick<UserRecord, "id" | "parentId" | "name" | "type" | "modifiedAt">[]>(
+        (resolve, reject) => {
+          const headers: Pick<UserRecord, "id" | "parentId" | "name" | "type" | "modifiedAt">[] =
+            [];
+          const request = files.openCursor();
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return resolve(headers);
+            const { id, parentId, name, type, modifiedAt } = cursor.value as UserRecord;
+            headers.push({ id, parentId, name, type, modifiedAt });
+            cursor.continue();
+          };
+          request.onerror = () => reject(request.error);
+        },
+      );
+    },
+    allVersionIds: async () => {
+      check();
+      return reqAsync<number[]>(t.objectStore(VERSIONS).getAllKeys() as IDBRequest<number[]>);
+    },
+    allVersionStates: async () => {
+      check();
+      return reqAsync<RecordVersionState[]>(t.objectStore(STATE).getAll());
+    },
     allSessions: async () => {
       check();
       return reqAsync<SessionRow[]>(t.objectStore(SESSIONS).getAll());
@@ -774,3 +801,11 @@ export const userFS = {
     });
   },
 };
+
+/** Browser profile export seam. Finish pending version packing, then enumerate
+ * the logical records; the caller must keep file mutations idle through the
+ * returned version iterator. */
+export async function inventoryBrowserUserFs() {
+  await userFS.packVersions();
+  return inventoryUserFs(storage);
+}

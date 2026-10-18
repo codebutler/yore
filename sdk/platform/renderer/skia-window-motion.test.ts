@@ -78,8 +78,12 @@ test("Skia window movement animates on host frames and settles once", async () =
     f.root.onGeometryChange((frame) => settled.push(frame.left));
     const completion = f.root.moveTo(100, 40, 300);
     expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+    f.advance(75);
+    // A quarter into CSS ease-in-out is roughly 13%, not smoothstep's 16%.
+    expect(f.root.frame().left).toBeCloseTo(12.916, 2);
     f.advance(150);
-    expect(f.root.frame()).toMatchObject({ left: 50, top: 20 });
+    expect(f.root.frame().left).toBeCloseTo(50, 3);
+    expect(f.root.frame().top).toBeCloseTo(20, 3);
     expect(settled).toEqual([]);
     f.advance(300);
     await completion;

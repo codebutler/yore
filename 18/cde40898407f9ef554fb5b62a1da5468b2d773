@@ -1,0 +1,26 @@
+sdk/platform/native/camera-permission.test.ts
+  s_1f16ca1e44bcb2::t_0ddac9b74a1e56 41-46,51-54
+  s_1f16ca1e44bcb2::t_4e8b3a94d8d85e 1-40,47-50,55-56
+scripts/native/camera-probe.ts
+  s_1f16ca1e44bcb2::t_abc4420fde4062 18-24
+sdk/platform/native/camera.ts
+  s_1f16ca1e44bcb2::t_11049b98faac1a 19,51-54,78-82
+sdk/platform/native/camera-permission.ts
+  s_1f16ca1e44bcb2::t_788ff85064c392 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18cde40898407f9ef554fb5b62a1da5468b2d773",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

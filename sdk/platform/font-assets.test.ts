@@ -116,18 +116,18 @@ test("native host readiness reads role stacks and rejects an unregistered role",
   );
 });
 
-test("the CSS --font-mono token spells MONO_FONT_STACK", () => {
-  const tokens = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
-  expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
+test("the pre-module palette spells the default mono stack", () => {
+  const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
+  expect(script).toContain(`"default":${JSON.stringify(MONO_FONT_STACK)}`);
 });
 
 test("the selected system face changes both native roles and the DOM/terminal stack", () => {
-  const tokens = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
+  const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
   try {
     configureCoreMonoFont("krypton");
     expect(CORE_FONT_ASSETS.mono[0].id).toBe("core-monaspace-krypton");
     expect(CORE_FONT_ASSETS.code[0].id).toBe("core-monaspace-krypton");
-    expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
+    expect(script).toContain(`"krypton":${JSON.stringify(MONO_FONT_STACK)}`);
     expect(parseMonoFontId("unknown")).toBe("iosevka");
   } finally {
     configureCoreMonoFont("iosevka");

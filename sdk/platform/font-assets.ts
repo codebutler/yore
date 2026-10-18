@@ -273,17 +273,23 @@ export function coreFontStackNames(role: CoreFontRole): string {
   return CORE_FONT_ASSETS[role].map(({ family }) => `'${family}'`).join(",");
 }
 
-/** The system monospace stack: code editors, terminals, consoles, tables.
- * sdk/platform/renderer/dom/styles/tokens.css mirrors it as `--font-mono` for stylesheet text; this
- * constant is for the places a CSS variable cannot reach (canvas `font`,
- * xterm/Ghostty options, `document.fonts.load`). */
-export let MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+/** The system monospace stack for either preference, without changing the
+ * active native font role. The early palette uses it for `--font-mono`. */
+export function monoFontStack(id: MonoFontId): string {
+  return (
+    [CORE_FONT_FACES[id], CORE_FONT_FACES.symbols].map(({ family }) => `'${family}'`).join(",") +
+    ",ui-monospace,monospace"
+  );
+}
+
+/** The selected stack for canvas fonts, terminals and document font loads. */
+export let MONO_FONT_STACK = monoFontStack(selectedMonoFont);
 
 /** Configure the one system monospace face before creating a desktop host.
  * A font switch restarts the desktop because terminals cache cell metrics. */
 export function configureCoreMonoFont(id: MonoFontId): void {
   selectedMonoFont = parseMonoFontId(id);
-  MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+  MONO_FONT_STACK = monoFontStack(selectedMonoFont);
 }
 
 /** Terminal cell size in CSS px (xterm.js and Ghostty). */

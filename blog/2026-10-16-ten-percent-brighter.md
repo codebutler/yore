@@ -645,6 +645,22 @@ in both light and dark mode. Purple accent variables matched too. A
 script-disabled Markdown frame received the content palette, and Chromium
 confirmed that print ink and paper override the inline palette.
 
+## Part sixteen: the last token sheet
+
+After the desktop theme moved into the early palette script, `tokens.css`
+held only the boot curtain's z band and the monospace font stack. The
+palette builder now reads those values from `z-bands.ts` and `font-assets.ts`
+and writes them onto `<html>` before the rest of the desktop loads. The
+script observes the monospace preference as well as the accent. For a
+script-disabled Markdown or Quick Look frame, the generated content theme
+sheet carries the default mono stack and its Krypton variant.
+
+Deleting the token sheet also changed where document base rules are inserted.
+They now sit before the cursor sheet, preserving their cascade order without
+a placeholder link. At 1280 by 800, the desktop remained pixel identical to
+the previous revision in both light and dark mode. The Krypton preference
+and the sandboxed Markdown frame resolved the same font values as before.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

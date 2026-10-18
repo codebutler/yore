@@ -8,12 +8,14 @@ const code = readFileSync(new URL("./theme-vars.js", import.meta.url), "utf8");
 test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
   const properties = new Map<string, string>();
   let accent: string | null = null;
+  let mono: string | null = null;
   let dark = false;
   let accentChanged = () => {};
   let schemeChanged = () => {};
   const root = {
     style: { setProperty: (name: string, value: string) => properties.set(name, value) },
-    getAttribute: (name: string) => (name === "data-accent" ? accent : null),
+    getAttribute: (name: string) =>
+      name === "data-accent" ? accent : name === "data-mono-font" ? mono : null,
   };
   class FakeObserver {
     constructor(callback: () => void) {
@@ -47,10 +49,15 @@ test("the pre-TypeScript palette follows accent and OS colour scheme", () => {
     );
   };
   check("light", "blue");
+  expect(properties.get("--z-curtain")).toBe("100000");
+  expect(properties.get("--font-mono")).toContain("Iosevka Term Slab");
   accent = "purple";
   accentChanged();
   check("light", "purple");
   dark = true;
   schemeChanged();
   check("dark", "purple");
+  mono = "krypton";
+  accentChanged();
+  expect(properties.get("--font-mono")).toContain("Monaspace Krypton");
 });

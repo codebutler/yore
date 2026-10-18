@@ -39,7 +39,7 @@
           62,
           175,
           252,
-          305
+          316
         ]
       },
       "literalConsumers": [
@@ -1645,8 +1645,7 @@
       "owner": "entry-or-isolated-page",
       "findings": {
         "stylesheet-reference": [
-          29,
-          31
+          29
         ]
       },
       "literalConsumers": []
@@ -2787,6 +2786,21 @@
       ]
     },
     {
+      "path": "sdk/lib/gecko/web-content-policy.ts",
+      "owner": "shared-policy-or-data",
+      "findings": {
+        "css-rule": [
+          85,
+          98,
+          104
+        ]
+      },
+      "literalConsumers": [
+        "sdk/lib/gecko/web-content-policy.test.ts",
+        "sdk/lib/gecko/web-content.ts"
+      ]
+    },
+    {
       "path": "sdk/lib/internal/fancy-text.ts",
       "owner": "shared-policy-or-data",
       "findings": {
@@ -3026,36 +3040,35 @@
       "owner": "dom-backend",
       "findings": {
         "css-rule": [
-          41,
-          120,
-          132
+          40,
+          119,
+          131
         ],
         "css-value": [
-          41,
-          132,
-          185
+          40,
+          131,
+          184
         ],
         "selector": [
-          292
+          223
         ],
         "style-property": [
-          295,
-          297
+          224,
+          226
         ],
         "stylesheet": [
+          159,
           160,
-          161,
+          164,
           165,
           166,
           167,
-          168,
-          193,
-          296
+          192,
+          225
         ],
         "stylesheet-reference": [
-          41,
-          152,
-          293
+          40,
+          151
         ]
       },
       "literalConsumers": [
@@ -3211,13 +3224,14 @@
       "owner": "dom-backend",
       "findings": {
         "css-rule": [
-          61
+          67,
+          87
         ],
         "css-value": [
-          83
+          90
         ],
         "stylesheet-reference": [
-          90
+          97
         ]
       },
       "literalConsumers": [
@@ -3748,19 +3762,14 @@
           26
         ],
         "selector": [
-          40,
-          44
+          39
         ],
         "style-property": [
-          41,
-          45,
-          46
+          40,
+          43
         ],
         "stylesheet": [
-          41
-        ],
-        "stylesheet-reference": [
-          44
+          40
         ]
       },
       "literalConsumers": [
@@ -3914,7 +3923,7 @@
           1131,
           1801,
           1979,
-          5059
+          5060
         ],
         "css-rule": [
           318,
@@ -3948,13 +3957,13 @@
           3338,
           4221,
           4222,
-          4844,
-          5020,
-          5073,
+          4845,
+          5021,
           5074,
           5075,
           5076,
-          5085
+          5077,
+          5086
         ],
         "selector": [
           1685,
@@ -4022,7 +4031,7 @@
           2326,
           4304,
           4309,
-          5059
+          5060
         ],
         "stylesheet": [
           328,
@@ -4033,7 +4042,7 @@
           357,
           839,
           2320,
-          4367
+          4368
         ]
       },
       "literalConsumers": [
@@ -4972,6 +4981,7 @@
       },
       "literalConsumers": [
         "index.html",
+        "scripts/e2e/fixtures/float-flow.html",
         "sdk/platform/font-assets.test.ts",
         "sdk/platform/renderer/dom/web-assets.ts"
       ]
@@ -4985,22 +4995,9 @@
         ]
       },
       "literalConsumers": [
+        "scripts/e2e/fixtures/float-flow.html",
         "sdk/platform/renderer/dom/build-theme-colors.mjs",
         "sdk/platform/renderer/dom/theme-channel.test.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/styles/tokens.css",
-      "owner": "dom-backend",
-      "findings": {
-        "stylesheet-file": [
-          1
-        ]
-      },
-      "literalConsumers": [
-        "index.html",
-        "sdk/platform/font-assets.test.ts",
-        "sdk/platform/z-bands.test.ts"
       ]
     },
     {
@@ -5089,15 +5086,20 @@
       "owner": "dom-backend",
       "findings": {
         "selector": [
-          380
+          9
         ],
         "style-property": [
-          382
+          6,
+          11,
+          12
         ]
       },
       "literalConsumers": [
         "index.html",
-        "sdk/platform/renderer/dom/build-theme-colors.mjs"
+        "sdk/platform/font-assets.test.ts",
+        "sdk/platform/renderer/dom/build-theme-colors.mjs",
+        "sdk/platform/renderer/dom/theme-vars.test.ts",
+        "sdk/platform/z-bands.test.ts"
       ]
     },
     {
@@ -6776,6 +6778,7 @@
         "sdk/gui/internal/widgets/tree.test.ts",
         "sdk/gui/internal/widgets/tree.ts",
         "sdk/gui/internal/widgets/vector-canvas.ts",
+        "sdk/gui/internal/widgets/web-view.test.ts",
         "sdk/gui/internal/widgets/web-view.ts",
         "sdk/gui/internal/widgets/widget-reorder.test.ts",
         "sdk/gui/internal/widgets/widget.ts",
@@ -6796,6 +6799,7 @@
         "sdk/gui/widget-kernel.test.ts",
         "sdk/gui/widget-kernel.ts",
         "sdk/lib/gecko/session.ts",
+        "sdk/lib/gecko/web-content-policy.ts",
         "sdk/platform/desktop-input-routing.ts",
         "sdk/platform/desktop-obstacles.ts",
         "sdk/platform/native/cursor/artwork.ts",
@@ -8551,11 +8555,10 @@
       "owner": "isolated-document",
       "findings": {
         "inline-markup-style": [
-          562
+          561
         ],
         "stylesheet-reference": [
-          560,
-          561
+          560
         ]
       },
       "literalConsumers": [

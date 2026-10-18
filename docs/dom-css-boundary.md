@@ -77,7 +77,9 @@ Remaining CSS serves browser mechanics: resets, selection, native control
 pseudo-elements, print and font faces. The desktop palette is generated from
 `theme-palette.ts` into `theme-vars.js`, which writes root variables before
 TypeScript loads. Script-disabled content previews link the matching generated
-`theme-colors.css`; `tokens.css` carries the boot band and monospace stack.
+`theme-colors.css`, which also carries the default monospace stack. The early
+script writes the boot band and the selected monospace stack; `tokens.css` is
+gone.
 
 ## Reviewed exclusions
 

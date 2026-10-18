@@ -72,7 +72,8 @@ test("wrapMarkdownHtml produces a full document embedding the body", () => {
   const doc = wrapMarkdownHtml("<p>hi</p>");
   expect(doc).toContain("<!doctype html>");
   expect(doc).toContain("<p>hi</p>");
-  expect(doc).toContain("sdk/platform/renderer/dom/styles/tokens.css");
+  expect(doc).toContain("sdk/platform/renderer/dom/styles/theme-colors.css");
+  expect(doc).not.toContain("sdk/platform/renderer/dom/styles/tokens.css");
 });
 
 // The one copy of the markdown content rules serves both render targets:

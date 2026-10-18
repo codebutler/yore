@@ -3,7 +3,8 @@
 // Everything that paints above something else takes its number from here:
 // the window manager's per-window counters, the window-frame renderer's
 // initial band, the toolkit's floating layers (menus, popovers, listboxes),
-// the renderer's popover portal, and vendor popup hosts. `sdk/platform/renderer/dom/styles/tokens.css`
+// the renderer's popover portal, and vendor popup hosts. The generated
+// early theme script writes the boot curtain's band before TypeScript loads.
 // mirrors it as `--z-*` custom properties; `z-bands.test.ts` fails when the
 // two drift.
 //

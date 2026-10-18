@@ -11,6 +11,7 @@ import {
   type DissolveOrigin,
   type RectLike,
 } from "../window-effects-dissolve-model.ts";
+import { presenceEase } from "../window-presence.ts";
 export {
   NOISE_SIZE,
   FRONT_GLSL,
@@ -351,7 +352,8 @@ function renderAll(st: DissolveStage, now: number) {
   gl.clear(gl.COLOR_BUFFER_BIT);
   for (const run of _runs) {
     const t = Math.min(1, (now - run.start) / run.duration);
-    const p = run.reverse ? 1 - t : t;
+    const eased = run.style.name === "fade" ? presenceEase(t) : t;
+    const p = run.reverse ? 1 - eased : eased;
     try {
       drawRun(st, run, p, vw, vh, dpr);
     } catch (err) {

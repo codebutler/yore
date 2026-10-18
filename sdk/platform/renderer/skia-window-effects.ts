@@ -13,6 +13,7 @@ import { SkiaDissolve } from "./skia-dissolve.ts";
 import { BURN_STYLE } from "./window-effects-burn-style.ts";
 import { DUST_STYLE } from "./window-effects-dust-style.ts";
 import { FADE_STYLE } from "./window-effects-fade-style.ts";
+import { WINDOW_PRESENCE, presenceEase } from "./window-presence.ts";
 import { WIPE_STYLE } from "./window-effects-wipe-style.ts";
 import { INTERLACE_STYLE } from "./window-effects-interlace-style.ts";
 import type { DissolveStyle } from "./window-effects-dissolve-model.ts";
@@ -163,7 +164,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#queue(ids, {
       kind: "dissolve",
       style: style === "interlace" ? INTERLACE_STYLE : FADE_STYLE,
-      duration: style === "interlace" ? 350 : 500,
+      duration: style === "interlace" ? 350 : WINDOW_PRESENCE.arriveMs,
       reverse: true,
     });
   morphResize: WindowEffectsHost["morphResize"] = async (id, apply) => {
@@ -408,7 +409,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       for (const run of Array.from(this.#runs)) {
         if (!this.#runs.has(run)) continue;
         const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start!) / run.duration);
-        const progress = run.reverse ? 1 - elapsed : elapsed;
+        const eased =
+          run.kind === "dissolve" && run.style?.name === "fade" ? presenceEase(elapsed) : elapsed;
+        const progress = run.reverse ? 1 - eased : eased;
         run.onFrame?.(elapsed);
         if (!this.#runs.has(run) || this.#disposed) continue;
         if (run.kind !== "dissolve" && run.trees.some((tree) => tree.stopped)) {

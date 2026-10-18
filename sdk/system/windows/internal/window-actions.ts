@@ -33,10 +33,11 @@ import {
   TOPIC_WINDOW_RESTORED,
   TOPIC_WINDOW_REVEALED,
 } from "./window-system-events.ts";
-const FADE_MS = 150;
-/** A closing window's fade-out (half of SHOW_HIDE_MS — see the compositor's
- *  WINDOW_FADE_OUT_MS and the frame CSS); the frame is removed when it ends. */
-const CLOSE_MS = 250;
+import { WINDOW_PRESENCE } from "../../../platform/renderer/window-presence.ts";
+/** A hidden or closing window's fade-out (window-presence.ts): the frame is
+ *  set aside, or removed, when it ends. */
+const FADE_MS = WINDOW_PRESENCE.leaveMs;
+const CLOSE_MS = WINDOW_PRESENCE.leaveMs;
 
 export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function clusterMembers(win: Window): readonly Window[] {

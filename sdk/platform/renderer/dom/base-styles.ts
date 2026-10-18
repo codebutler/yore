@@ -32,7 +32,6 @@ import { Z_LAYERS } from "../../z-bands.ts";
 // first paint).
 
 import { absolutizeUrls } from "./css-import.ts";
-import { FRAME_INACTIVE_OPACITY } from "../frame-defaults.ts";
 import { NATIVE_CONTROLS_CSS } from "./native-controls-css.ts";
 import { mobileControlsCss, NATIVE_CONTROL_RESET_CSS } from "./recipe-css.ts";
 import { SCROLLBAR_CSS } from "./scrollbar-css.ts";
@@ -102,52 +101,14 @@ html[data-html-canvas-hosts] .yore-desktop-icon {
   pointer-events: auto;
 }
 
-/* Permanent hosts: the DESKTOP COMPOSITE runs window fades, not CSS.
- * drawElementImage caches an element's rasterization, and an opacity that
- * ANIMATES never invalidates that cache — a fading window rasterizes at one
- * frozen alpha for the whole transition and keeps it afterwards (measured on
- * Chrome 152; not even a forced repaint, a DOM mutation or transition:none
- * refreshes it). Windows therefore stay fully opaque as elements, and the
- * intended alpha rides --yore-win-alpha, which paintScreenHost applies with
- * globalAlpha and eases (sdk/platform/renderer/dom/compositor.ts stepHostAlpha). These mirror the
- * .fade-in rules in window-frame-renderer.ts — keep the two in step. */
-/* The opacity/transform reset. Every selector window-frame-renderer.ts dims with is
- * repeated here so this always outranks it — a plain
- * bare html[…] .yore-window.fade-in loses to .yore-window.fade-in.visible:not(.active)
- * on class count, which left inactive windows baking their dimming into their bitmap
- * (dimmed twice, once frozen). */
-html[data-html-canvas-hosts] .yore-window.fade-in,
-html[data-html-canvas-hosts] .yore-window.fade-in.visible,
-html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active),
-html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
-html[data-html-canvas-hosts] .yore-window.yore-floating-dialog.fade-in.visible:not(.active) {
-  opacity: 1;
-  transform: none;
-  transition: background 0.2s ease;
+/* drawElementImage freezes a window's animated opacity in its raster cache.
+ * Hosted windows stay opaque as elements while the compositor fades their
+ * presence alpha. Their live DOM view needs this filter for inactive dimming.
+ * The frame must enter flat: an initial rotateX layer together with this
+ * filter stalls Chrome's drawElementImage path. */
+html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.yore-dialog):not(.yore-floating-dialog) {
+  filter: opacity(var(--yore-win-alpha, var(--yore-presence-alpha, 1)));
 }
-/* …and the intended alpha per state, which only this file declares. */
-html[data-html-canvas-hosts] .yore-window.fade-in {
-  --yore-win-alpha: 0;
-}
-html[data-html-canvas-hosts] .yore-window.fade-in.visible {
-  --yore-win-alpha: 1;
-  /* Live html-in-canvas rasters the window element. CSS opacity on that
-   * node freezes in the paint cache (0.4 looks identical to 1; only
-   * opacity:0 culls). filter:opacity does not — measured on the hosted
-   * desktop. Cube faces still use --yore-win-alpha via globalAlpha. */
-  filter: opacity(var(--yore-win-alpha));
-}
-html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
-  --yore-win-alpha: ${FRAME_INACTIVE_OPACITY};
-}
-/* Dialogs and Run never get .active and must not read as inactive
- * (window-frame-renderer.ts forces their opacity back to 1 for the same reason). */
-html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
-html[data-html-canvas-hosts] .yore-window.yore-floating-dialog.fade-in.visible:not(.active) {
-  --yore-win-alpha: 1;
-  filter: none;
-}
-
 
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text

@@ -468,11 +468,12 @@ export class WindowHandle {
     void this.frameEl().offsetHeight;
   }
 
-  /** Clear a transient frame transform and its origin. */
-  private clearTransform(): void {
+  /** Put back the frame transform and origin a transient one replaced (the
+   *  window's presence tilt, window-presence.ts, is an inline transform). */
+  private restoreTransform(prior: { readonly transform: string; readonly origin: string }): void {
     const frame = this.frameEl();
-    frame.style.transform = "";
-    frame.style.transformOrigin = "";
+    frame.style.transform = prior.transform;
+    frame.style.transformOrigin = prior.origin;
   }
 
   /** Run the renderer-owned affine window animation used by taskbar morphs. */
@@ -487,6 +488,8 @@ export class WindowHandle {
     const sx = from.width ? spec.target.width / from.width : 0.1;
     const sy = from.height ? spec.target.height / from.height : 0.1;
     const transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    const frame = this.frameEl();
+    const prior = { transform: frame.style.transform, origin: frame.style.transformOrigin };
     if (spec.direction === "minimize") {
       this.applyTransition(`transform ${spec.durationMs}ms ease`);
       this.forceFrameLayout();
@@ -496,11 +499,11 @@ export class WindowHandle {
       this.applyTransform(transform);
       this.forceFrameLayout();
       this.applyTransition(`transform ${spec.durationMs}ms ease`);
-      this.applyTransform("");
+      this.applyTransform(prior.transform);
     }
     return new Promise((resolve) => {
       setTimeout(() => {
-        this.clearTransform();
+        this.restoreTransform(prior);
         this.applyTransition("");
         resolve();
       }, spec.durationMs);

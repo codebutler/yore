@@ -29,17 +29,19 @@ import {
   validateWindowFrameBodySize,
 } from "../window-frame-contract.ts";
 import type { FrameChromeEnvironment } from "../frame-chrome-style.ts";
+import {
+  WINDOW_PRESENCE,
+  presenceDuration,
+  presenceSample,
+  presenceTarget,
+  type Presence,
+} from "../window-presence.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
 import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 
-import {
-  FRAME_DEFAULTS,
-  FRAME_EDGE,
-  FRAME_INACTIVE_OPACITY,
-  WINDOW_BODY_VIEWPORT_LAYOUT,
-} from "../frame-defaults.ts";
+import { FRAME_DEFAULTS, FRAME_EDGE, WINDOW_BODY_VIEWPORT_LAYOUT } from "../frame-defaults.ts";
 import { cssColor } from "./css-color.ts";
 import { WINDOW_BODY_HOST_CLASS, WINDOW_CONTROL_HOST_SELECTOR } from "./host-classes.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
@@ -118,27 +120,23 @@ export function windowDragMouseReleased(pointer: {
   return pointer.pointerType === "mouse" && pointer.buttons === 0;
 }
 
+const HIDDEN_PRESENCE: Presence = { alpha: 0, tilt: 1 };
+/** Samples per presence animation; the shared curve is drawn through them. */
+const PRESENCE_KEYFRAMES = 12;
+
+/** The tilt `t` (0…1 of WINDOW_PRESENCE.tilt) as a transform hinged on the
+ *  frame's top edge. A flat frame keeps its perspective, as it always has. */
+function presenceTransform(t: number): string {
+  const { degrees, perspective } = WINDOW_PRESENCE.tilt;
+  return `perspective(${perspective}px) rotateX(${-degrees * t}deg)`;
+}
+
 export const WINDOW_FRAME_CSS = `
-/* A window arrives tipped slightly back (hinged on its top edge, bottom
- * away from the viewer) and clear, settling flat as it fills in; it leaves
- * the same way in reverse. The transition in force is the one on the state
- * being entered: leaving (.visible removed) runs at 0.25s, arriving at 0.5s.
- * Keep in step with WINDOW_FADE_{IN,OUT}_MS in sdk/platform/renderer/dom/compositor.ts
- * and window-effects-fade.ts, which draw the same picture under
- * html-in-canvas hosts (where CSS on the frame never reaches the screen). */
-.yore-window.fade-in {
-  opacity: 0;
-  transform-origin: 50% 0;
-  transform: perspective(1200px) rotateX(-6deg);
-  transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
-}
-.yore-window.fade-in.visible {
-  opacity: 1;
-  transform: perspective(1200px) rotateX(0deg);
-  transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
-}
-.yore-window.fade-in.visible:not(.active) {
-  opacity: ${FRAME_INACTIVE_OPACITY};
+/* A window's presence (its fade and tilt in and out, and an inactive
+ * window's dim) is the shared value in window-presence.ts, drawn inline by
+ * the frame (paintPresence); none of it is a rule here. */
+.yore-window {
+  transition: background 0.2s ease;
 }
 .yore-window.minimized {
   /* !important: the frame's display:flex is set INLINE at construction
@@ -158,8 +156,7 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.settling {
   transition:
     transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
-    width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
-    opacity 0.5s ease;
+    width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
 }
 /* Frame state that changes how chrome looks (inactive, paper, unsaved, CSD,
  * maximized, collapsed) is resolved inline from the shared frame style
@@ -174,15 +171,6 @@ html.yore-window-dragging,
 html.yore-window-dragging * {
   cursor: var(--cursor-grabbing) !important;
 }
-
-/* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
- * (a modal lives in a fixed toolkit host; a sheet/Run loses focus only by
- * being dismissed), so they never reliably get the .active class. Without
- * this they would render dimmed. Their chrome keeps the active look through
- * the shared chrome style; this keeps the frame opaque. Higher specificity
- * than the inactive rule (no !important) so the fade-in start state holds. */
-.yore-window.yore-dialog.fade-in.visible:not(.active),
-.yore-window.yore-floating-dialog.fade-in.visible:not(.active) { opacity: 1; }
 
 `;
 
@@ -472,13 +460,71 @@ export class DomWindowFrameAttachment {
   private frameProjectionAcceptedRevision = 0;
   private frameProjectionToken: object | null = null;
   private frameProjectionAcceptedState: WindowFrameProjectionInput["state"] | null = null;
-  private appearancePending = true;
   private disposed = false;
   /** Called after the frame state its chrome's look follows changes (an
    *  accepted projection, a rolled-back one, client decoration). */
   onChromeChange: (() => void) | null = null;
   /** The frame state the chrome was last styled for. */
   private chromeState: WindowFrameProjectionInput["state"] | null = null;
+  /** The presence change in flight, or the settled one (window-presence.ts). */
+  private presenceRun: {
+    readonly from: Presence;
+    readonly to: Presence;
+    readonly start: number;
+    readonly duration: number;
+  } = { from: HIDDEN_PRESENCE, to: HIDDEN_PRESENCE, start: 0, duration: 0 };
+  private presenceAnimation: Animation | null = null;
+
+  /** Draw the frame's presence for `state`: how much of it shows and how far
+   *  it is tipped back. The DOM animates the change itself; under
+   *  html-in-canvas hosts the element stays opaque and flat (an animating
+   *  opacity freezes in the host's raster cache) and the compositor fades
+   *  the alpha published in `--yore-presence-alpha`. */
+  private paintPresence(state: { visible: boolean; active: boolean | undefined }): void {
+    const target = presenceTarget({
+      visible: state.visible,
+      active: state.active,
+      dialog: !!this.options.dialog,
+    });
+    const style = this.element.style;
+    if (document.documentElement.dataset.htmlCanvasHosts) {
+      this.presenceAnimation?.cancel();
+      this.presenceAnimation = null;
+      this.presenceRun = { from: target, to: target, start: 0, duration: 0 };
+      // Transform and origin are the compositor's here: it writes each
+      // window's hit-test matrix into them (compositor.ts drawChild).
+      if (style.opacity !== "1") style.opacity = "1";
+      const alpha = String(target.alpha);
+      if (style.getPropertyValue("--yore-presence-alpha") !== alpha)
+        style.setProperty("--yore-presence-alpha", alpha);
+      // The live view's raster filter is a fixed browser-host rule; its value
+      // reads the published alpha. The compositor owns this frame's matrix.
+      return;
+    }
+    const run = this.presenceRun;
+    if (run.to.alpha === target.alpha && run.to.tilt === target.tilt) return;
+    const now = performance.now();
+    const from = presenceSample(run.from, run.to, now - run.start, run.duration);
+    const duration = presenceDuration(target);
+    this.presenceRun = { from, to: target, start: now, duration };
+    this.presenceAnimation?.cancel();
+    this.presenceAnimation = null;
+    style.transformOrigin = "50% 0";
+    style.opacity = String(target.alpha);
+    style.transform = presenceTransform(target.tilt);
+    if (duration <= 0 || typeof this.element.animate !== "function") return;
+    const frames: Keyframe[] = [];
+    for (let i = 0; i <= PRESENCE_KEYFRAMES; i++) {
+      const sample = presenceSample(from, target, (i / PRESENCE_KEYFRAMES) * duration, duration);
+      frames.push({ opacity: sample.alpha, transform: presenceTransform(sample.tilt) });
+    }
+    const animation = this.element.animate(frames, { duration, easing: "linear" });
+    this.presenceAnimation = animation;
+    animation.onfinish = () => {
+      if (this.presenceAnimation === animation) this.presenceAnimation = null;
+      animation.cancel();
+    };
+  }
 
   /** The body's bottom accent, hidden for CSD, phone and maximized frames. */
   private paintBodyEdge(): void {
@@ -601,6 +647,18 @@ export class DomWindowFrameAttachment {
     // Keep native descendants out of focus navigation during that interval.
     element.inert = true;
     element.style.position = "absolute";
+    // The hosted compositor owns the fade and hit-test transform. A tilted
+    // DOM element in a layoutsubtree host gives drawElementImage a transformed
+    // paint layer; ordinary DOM windows start clear and tipped back.
+    if (document.documentElement.dataset.htmlCanvasHosts) {
+      element.style.opacity = "1";
+      element.style.transformOrigin = "0 0";
+      element.style.transform = "none";
+    } else {
+      element.style.opacity = "0";
+      element.style.transformOrigin = "50% 0";
+      element.style.transform = presenceTransform(HIDDEN_PRESENCE.tilt);
+    }
     element.style.display = "flex";
     element.style.flexDirection = "column";
     element.style.boxSizing = FRAME_DEFAULTS.layout.boxSizing;
@@ -1244,7 +1302,6 @@ export class DomWindowFrameAttachment {
       noTaskButton: this.element.getAttribute("no-task-button"),
       sticky: this.element.getAttribute("sticky"),
       unsaved: this.element.getAttribute("data-dirty"),
-      appearancePending: this.appearancePending,
       rootInert: this.element.inert,
       bodyInert: body.inert,
       rootStyle: this.element.getAttribute("style"),
@@ -1282,10 +1339,6 @@ export class DomWindowFrameAttachment {
         if (committed || rolledBack) throw new Error("DOM Window frame projection is settled");
         validate(previousRevision);
         const { state } = input;
-        if (state.visible && this.appearancePending) {
-          if (this.element.classList.contains("fade-in")) void this.element.offsetWidth;
-          this.appearancePending = false;
-        }
         this.element.classList.toggle("visible", state.visible);
         this.element.classList.toggle("minimized", state.minimized);
         this.element.classList.toggle("active", state.active);
@@ -1299,6 +1352,7 @@ export class DomWindowFrameAttachment {
         // The chrome's look follows the state just written (the titlebar of
         // an inactive paper window hides, an unsaved close turns red).
         this.chromeState = state;
+        this.paintPresence(state);
         this.onChromeChange?.();
         this.paintBodyEdge();
         // Hiding a focused native title descendant may synchronously dispatch
@@ -1333,7 +1387,6 @@ export class DomWindowFrameAttachment {
         restoreAttribute("no-task-button", snapshot.noTaskButton);
         restoreAttribute("sticky", snapshot.sticky);
         restoreAttribute("data-dirty", snapshot.unsaved);
-        this.appearancePending = snapshot.appearancePending;
         if (snapshot.rootStyle === null) this.element.removeAttribute("style");
         else this.element.setAttribute("style", snapshot.rootStyle);
         if (capturedFrame !== this.element) {
@@ -1365,6 +1418,7 @@ export class DomWindowFrameAttachment {
         this.frameProjectionAcceptedRevision = previousRevision;
         this.frameProjectionAcceptedState = previousState;
         this.chromeState = previousState;
+        this.paintPresence(previousState ?? { visible: false, active: undefined });
         this.onChromeChange?.();
         this.paintBodyEdge();
         rolledBack = true;
@@ -1538,6 +1592,8 @@ export class DomWindowFrameAttachment {
 
   dispose(): void {
     this.disposed = true;
+    this.presenceAnimation?.cancel();
+    this.presenceAnimation = null;
     this.releaseResize();
     if (this.resizeSettleTimer !== null) clearTimeout(this.resizeSettleTimer);
     this.resizeSettleTimer = null;

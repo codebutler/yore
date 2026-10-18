@@ -563,6 +563,34 @@ control's cursor now comes only from the widget's look, as in Skia.
 The native desktop still maps these names to SDL's system cursors. The
 table is now there for it to draw Yore's own set instead.
 
+## Part twelve: one window presence, four places to draw it
+
+The frame fade was still split after the CSS cleanup. An ordinary DOM window
+used a CSS transition, the hosted desktop stepped alpha in its compositor,
+and the DOM and Skia effect meshes each drew their own tilt. The numbers
+mostly agreed, but the easing did not: the CSS used `ease`, while the other
+paths advanced linearly. `window-presence.ts` now names the target alpha and
+tilt, the 500 ms arrival and 250 ms departure, and the easing curve. The DOM
+frame, hosted composite, and both fade meshes sample it. At rest, the old and
+new Calc, Clock and dialog screenshots match apart from Clock's moving hands.
+
+The first hosted attempt froze as soon as Calc appeared. I suspected repeated
+filter writes; guarding them did nothing. Even a constant `opacity(1)` filter
+froze the page. Removing the filter made it responsive, but also lost the
+inactive-window dim. The missing condition was the frame's initial transform:
+the old hosted CSS kept the raster flat, while the new frame began with a
+`rotateX` layer. A flat hosted frame plus the filter works. The frame starts
+flat when hosts are present, and host adoption flattens a frame made earlier.
+The filter remains one browser-specific CSS rule because Chromium freezes an
+animated element opacity inside `drawElementImage`; the compositor applies
+the shared alpha to its blit instead.
+
+The in-flight DOM arrival measured roughly 0.30 alpha at 100 ms, 0.80 at
+250 ms and 1 at 500 ms, with the tilt flattening on the same curve. This is a
+case where deleting a rule exposed a rendering-engine constraint: a single
+source of truth for the *value* does not mean every backend can realize it
+through the same primitive.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

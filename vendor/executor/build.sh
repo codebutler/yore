@@ -42,10 +42,10 @@ echo '{"type":"commonjs"}' > "$WORK/package.json"
 
 # Pinned revision of the codebutler fork (+ its submodule SHAs)
 EXECUTOR_REPO="${EXECUTOR_REPO:-https://github.com/codebutler/executor.git}"
-EXECUTOR_REF="${EXECUTOR_REF:-25fd1b7a21229d4814a3427df725ec864c012ac4}"
+EXECUTOR_REF="${EXECUTOR_REF:-ee78c2b93fd3dd82d3783f4daaef41b9a7dd63a7}"
 BOOST_VER=1.86.0
 BOOST_URL="https://archives.boost.io/release/${BOOST_VER}/source/boost_${BOOST_VER//./_}.tar.gz"
-SDL2_TAG=release-2.32.10   # must match the emscripten sdl2 port's pinned TAG
+SDL2_TAG=release-2.32.10   # pin the source even when emscripten's port TAG differs
 
 # --- emscripten ---
 if ! command -v emcc >/dev/null; then
@@ -92,18 +92,12 @@ fi
 # --- 2. SDL2 port (sdl2-mt) ---
 if [ ! -f "$SYSROOT/lib/wasm32-emscripten/libSDL2-mt.a" ]; then
     echo "== building emscripten sdl2-mt port =="
-    if ! embuilder build sdl2-mt 2>/dev/null; then
-        # Port download blocked (proxied CI): seed the port cache from git.
-        echo "   (port download blocked; seeding cache from git clone)"
-        PORTS="$(em-config CACHE)/ports"
-        rm -rf "$WORK/sdl2-src" "$PORTS/sdl2"
-        git clone --depth 1 --branch "$SDL2_TAG" https://github.com/libsdl-org/SDL.git "$WORK/sdl2-src"
-        mkdir -p "$PORTS/sdl2/SDL-$SDL2_TAG"
-        cp -a "$WORK/sdl2-src/." "$PORTS/sdl2/SDL-$SDL2_TAG/"
-        rm -rf "$PORTS/sdl2/SDL-$SDL2_TAG/.git"
-        printf 'https://github.com/libsdl-org/SDL/archive/%s.zip\n' "$SDL2_TAG" > "$PORTS/sdl2/.emscripten_url"
-        embuilder build sdl2-mt
-    fi
+    SDL_SRC="$WORK/sdl2-$SDL2_TAG-src"
+    [ -d "$SDL_SRC" ] || git clone --depth 1 --branch "$SDL2_TAG" https://github.com/libsdl-org/SDL.git "$SDL_SRC"
+    # Emscripten's SDL port TAG changed after 3.1.74. Its local-port override
+    # builds our pinned SDL source without editing the installed toolchain or
+    # relying on the port's own archive download.
+    EMCC_LOCAL_PORTS="sdl2=$SDL_SRC" embuilder build sdl2-mt
 fi
 
 # --- 3. executor source at pinned SHA + fork's wasm submodule script ---

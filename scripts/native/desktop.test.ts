@@ -363,15 +363,15 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
     expect(
       Array.from({ length: 1000 }, () => preferences.read()).every((value) => value === initial),
     ).toBe(true);
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     const changes: unknown[] = [];
     const stop = preferences.subscribe(() => changes.push(preferences.read()));
     preferences.updateOs({ dark: false, reducedMotion: false });
     storage.local.set("unrelated", "ignored");
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(changes).toHaveLength(0);
     preferences.updateOs({ dark: true, reducedMotion: true });
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(preferences.read()).toEqual({
       accent: "blue",
       palette: themePalette("dark", "blue"),
@@ -379,7 +379,7 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
       reducedMotion: true,
     });
     storage.local.set("yore.accent", "purple");
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
     storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(2);
@@ -400,6 +400,37 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
     storage.local.clear();
     expect(reads).toBe(before);
     expect(() => preferences.read()).toThrow("disposed");
+  } finally {
+    preferences.dispose();
+    storage.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("native color scheme choice applies immediately and persists in the profile", async () => {
+  const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-color-scheme-"));
+  const storage = createNativeStorage(directory);
+  const preferences = createAppearancePreferences(storage, { dark: false, reducedMotion: false });
+  try {
+    expect(preferences.read().colorScheme).toBe("light");
+    storage.local.set("yore.colorScheme", "dark");
+    expect(preferences.read().colorScheme).toBe("dark");
+    expect(preferences.read().palette).toEqual(themePalette("dark"));
+    preferences.updateOs({ dark: true, reducedMotion: false });
+    preferences.updateOs({ dark: false, reducedMotion: false });
+    expect(preferences.read().colorScheme).toBe("dark");
+    preferences.dispose();
+    const reopened = createAppearancePreferences(storage, { dark: false, reducedMotion: false });
+    try {
+      expect(reopened.read().colorScheme).toBe("dark");
+      storage.local.set("yore.colorScheme", "automatic");
+      expect(reopened.read().colorScheme).toBe("light");
+      reopened.updateOs({ dark: true, reducedMotion: false });
+      expect(reopened.read().colorScheme).toBe("dark");
+    } finally {
+      reopened.dispose();
+    }
   } finally {
     preferences.dispose();
     storage.dispose();

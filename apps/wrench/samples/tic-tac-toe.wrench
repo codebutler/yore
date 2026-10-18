@@ -457,6 +457,7 @@ tests:
     code: |
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun
+      import "net/testing" for FakeNet
 
       Testie.test("Tic-Tac-Toe") {|it|
         it.should("start with X to play") {
@@ -466,6 +467,9 @@ tests:
           var form = TestRun.start()
           for (cell in ["cell0", "cell3", "cell1", "cell4", "cell2"]) form.click(cell)
           Expect.value(form["status"].text).toEqual("X wins")
+          form.click("newButton")
+          Expect.value(form["status"].text).toEqual("X to play")
+          Expect.value(form["cell0"].text).toEqual("")
         }
         it.should("ignore a taken cell") {
           var form = TestRun.start()
@@ -478,5 +482,29 @@ tests:
           var form = TestRun.start()
           for (cell in ["cell0", "cell1", "cell2", "cell4", "cell3", "cell5", "cell7", "cell6", "cell8"]) form.click(cell)
           Expect.value(form["status"].text).toEqual("A draw.")
+        }
+        it.should("share turns with a guest over YoreLink") {
+          var form = TestRun.start()
+          form.click("hostButton")
+          Expect.value(form["status"].text).toEqual("Waiting for a second player")
+          form.click("cell4")
+          Expect.value(form["cell4"].text).toEqual("")
+          var grace = FakeNet.sessions.join(FakeNet.sessions.invites[0], "Grace")
+          Expect.value(form["status"].text).toEqual("Your move (X)")
+          Expect.value(form["people"].text).toEqual("Ada (host), Grace (peer)")
+          form.click("cell4")
+          Expect.value(grace.map("board").get("4")).toEqual("X")
+          form.click("cell0")
+          Expect.value(grace.map("board").get("0")).toEqual(null)
+          grace.map("board").set("0", "O")
+          FakeNet.sessions.sync()
+          form.click("cell3")
+          grace.map("board").set("1", "O")
+          FakeNet.sessions.sync()
+          form.click("cell5")
+          Expect.value(form["status"].text).toEqual("You win!")
+          form.click("newButton")
+          Expect.value(form["cell4"].text).toEqual("")
+          Expect.value(form["status"].text).toEqual("Your move (X)")
         }
       }

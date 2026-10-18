@@ -507,3 +507,27 @@ resources:
       - Build walls when the balls are far away from where you're sealing.
       - Carve off small sections at a time to limit your exposure.
       - Set the wall direction before you click so it grows the way you want.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Walls") {|it|
+        it.should("draw balls and grow a wallpaper wall") {
+          var form = TestRun.open("WallsDesktop")
+          Expect.value(form.paint("desktopBoard").circles.count).toEqual(2)
+          form.press(" ")
+          form.pointer("desktopBoard", "down", 300, 240)
+          form.frame("desktopBoard", 0.016)
+        }
+        it.should("switch direction and grow a wall in the window") {
+          var form = TestRun.open("WallsWindow")
+          form.paint("board")
+          form.click("directionButton")
+          Expect.value(form["directionButton"].text).toEqual("Horizontal")
+          form.pointer("board", "down", 300, 240)
+          form.frame("board", 0.016)
+        }
+      }

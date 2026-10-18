@@ -92,3 +92,28 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Countdown") {|it|
+        it.should("count down, offer another round, and reject invalid seconds") {
+          Fake.dialogs.answer("How many seconds?", "2")
+          Fake.dialogs.answer("Time's up! Again?", "Again")
+          Fake.dialogs.answer("How many seconds?", "abc")
+          Fake.dialogs.answer("\"abc\" is not", null)
+          Fake.dialogs.answer("How many seconds?", null)
+          var form = TestRun.start()
+          form.click("startButton")
+          Expect.value(form["readout"].text).toEqual("2")
+          form.advance(1000)
+          Expect.value(form["readout"].text).toEqual("1")
+          form.advance(1000)
+          Expect.value(Fake.dialogs.shown).toEqual(["? How many seconds?", "Time's up! Again?", "? How many seconds?", "\"abc\" is not a number of seconds."])
+          form.click("startButton")
+          Expect.value(form["startButton"].enabled).toEqual(true)
+        }
+      }

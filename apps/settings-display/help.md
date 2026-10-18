@@ -1,11 +1,14 @@
 # Appearance
 
-The Appearance control panel has three tabs: **Theme** (the system accent
+The Appearance control panel has three tabs: **Theme** (light/dark mode, accent
 color and monospace font), **Desktop** (the desktop picture) and **Windows** (window effects and
 window placement).
 
 ## Theme
 
+- **Mode** — **Automatic** follows your system's light/dark setting (the default).
+  Choose **Light** or **Dark** to keep that mode regardless of the system setting.
+  The choice applies immediately and persists in this browser.
 - **Color** — system-wide accent. Highlights, window chrome, selection, and
   body text follow the chosen hue. **Blue** is the default (the original
   look). The choice persists in this browser and applies immediately.
@@ -28,8 +31,7 @@ window placement).
   when it's renamed or moved; if the file is deleted, the desktop goes back
   to its blueprint.
 - **Different in dark mode** — show another picture while the
-  desktop is in dark mode (it follows your system's light/dark setting and
-  swaps the moment that changes). Pick it from the **Dark** list.
+  desktop is in dark mode. Pick it from the **Dark** list.
 - **Fit** — **Fill screen** crops the picture to cover the desktop, **Fit to
   screen** shows all of it, and **Stretch** distorts it to the desktop's shape.
 

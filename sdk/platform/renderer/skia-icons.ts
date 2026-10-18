@@ -27,6 +27,7 @@ export class SkiaIcons {
   readonly #artwork = new Map<string, Artwork>();
   readonly #loading = new Map<string, Promise<void>>();
   readonly #failed = new Set<string>();
+  readonly #unknown = new Set<string>();
   readonly #abort = new AbortController();
   #disposed = false;
   constructor(
@@ -121,7 +122,13 @@ export class SkiaIcons {
   draw(canvas: Canvas, name: string, rect: Rect, color: RgbColor): void {
     if (this.#disposed) throw new Error("Icon painter is disposed");
     const asset = iconAsset(name);
-    if (!asset) throw new Error(`Unknown icon: ${name}`);
+    if (!asset) {
+      if (!this.#unknown.has(name)) {
+        this.#unknown.add(name);
+        console.warn(`[skia-icons] Unknown icon: ${name}`);
+      }
+      return;
+    }
     this.drawAsset(canvas, asset, rect, color, LUMINANCE_ICONS.has(name.replace(/^px-/, "")));
   }
 

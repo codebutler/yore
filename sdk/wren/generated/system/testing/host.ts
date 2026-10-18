@@ -18,6 +18,7 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       name: { get: () => o.name },
       app: { get: () => wrapTestApp.wrap(o.app) },
       shown: { get: () => o.shown },
+      documentValue: { get: () => o.documentValue },
     },
     methods: {
       "[]": (a, _c) => {
@@ -48,6 +49,13 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       paint: async (a, _c) => {
         const r = await o.paint(a.name);
         return wrapTestFrame.wrap(r);
+      },
+      exportAs: async (a, _c) => await o.exportAs(a.format),
+      cellCommit: async (a, _c) => {
+        await o.cellCommit(a.name, a.col, a.row, a.text);
+      },
+      frame: async (a, _c) => {
+        await o.frame(a.name, a.elapsed);
       },
       advance: async (a, _c) => {
         await o.advance(a.ms);
@@ -149,7 +157,7 @@ export const membersFakeDialogs = (o: M.FakeDialogs): ClassImpl<typeof D.FakeDia
     props: { shown: { get: () => [...o.shown] } },
     methods: {
       answer: (a, _c) => {
-        o.answer(a.match, a.choice);
+        o.answer(a.match, nul(a.choice));
       },
     },
     events: {},

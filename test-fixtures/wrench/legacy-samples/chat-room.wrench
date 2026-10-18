@@ -202,3 +202,46 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+      import "net/testing" for FakeNet
+
+      Testie.test("Chat Room") {|it|
+        it.should("send Buzz lines, show a peer action, and update members") {
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("Nobody else here yet.")
+          form.type("message", "hello, lounge")
+          form.click("sendButton")
+          Expect.value(form["log"].options).toEqual(["Ada: hello, lounge"])
+          var grace = FakeNet.chat.join("wren-lounge", "Grace")
+          Expect.value(form["status"].text).toEqual("1 other person here")
+          grace.send("waves", {"action": true})
+          Expect.value(form["log"].options).toEqual(["Ada: hello, lounge", "— Grace came in", "* Grace waves"])
+          grace.leave()
+          Expect.value(form["status"].text).toEqual("Nobody else here yet.")
+        }
+        it.should("send and receive raw room messages") {
+          var form = TestRun.start()
+          form.select("transport", "YoreNet channel")
+          form.click("connectButton")
+          Expect.value(form["status"].text).toEqual("Nobody else here yet.")
+          var grace = FakeNet.rooms.join("wrench-chat", "peer-grace")
+          Expect.value(form["status"].text).toEqual("1 other person here")
+          form.type("message", "hello, room")
+          form.click("sendButton")
+          Expect.value(form["log"].options).toEqual(["Ada: hello, room"])
+          Expect.value(form["message"].value).toEqual("")
+          Expect.value(FakeNet.rooms.sent.count).toEqual(2)
+          grace.send("chat", {"name": "Grace", "text": "hi Ada"})
+          Expect.value(form["log"].options).toEqual(["Ada: hello, room", "Grace: hi Ada"])
+          form.type("message", "   ")
+          form.click("sendButton")
+          Expect.value(FakeNet.rooms.sent.count).toEqual(2)
+          grace.leave()
+          Expect.value(form["status"].text).toEqual("Nobody else here yet.")
+        }
+      }

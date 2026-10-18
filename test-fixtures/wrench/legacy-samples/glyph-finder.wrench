@@ -119,3 +119,29 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Glyph Finder") {|it|
+        it.should("load the catalogue, filter it, and copy a double-clicked glyph") {
+          Fake.http.respond("img/icons/manifest.json", "{\"pixelarticons\":[\"search.svg\",\"home.svg\"],\"yore\":[\"search-web.svg\"]}")
+          var form = TestRun.start()
+          Expect.value(form["results"].options).toIncludeSameItemsAs(["pixelarticons/home", "pixelarticons/search", "yore/search-web"])
+          Expect.value(form["status"].text).toEqual("3 glyphs")
+          form.type("query", "search")
+          Expect.value(form["results"].options).toIncludeSameItemsAs(["pixelarticons/search", "yore/search-web"])
+          form.select("results", "pixelarticons/search")
+          form.doubleClick("results")
+          Expect.value(Fake.clipboard.read()).toEqual("search")
+        }
+
+        it.should("explain a missing catalogue") {
+          Fake.http.respond("img/icons/manifest.json", 404, "")
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("No catalogue (HTTP 404).")
+        }
+      }

@@ -919,3 +919,205 @@ modules:
           return bill
         }
       }
+tests:
+  - id: t_1
+    name: BillTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      // The bill fixture used throughout: three people, mixed split modes, tax and tip.
+      var dinner = Fn.new {
+        var b = Bill.new()
+        b.addPerson("Ada")
+        b.addPerson("Grace")
+        b.addPerson("Linus")
+        b.addItem("Pizza", 2400, "even", null)
+        b.addItem("Wine", 3200, "person", [1, 0, 0])
+        b.addItem("Salad", 1000, "shares", [1, 2, 0])
+        b.addItem("Cab", 3000, "fixed", [1000, 1000, 1000])
+        b.setTax("percent", 8.875)
+        b.setTip(18, false)
+        return b
+      }
+
+      Testie.test("Bill", {"timeout": 20000}) {|it|
+        it.should("split a known three-person dinner to the cent") {
+          var b = dinner.call()
+          var shares = b.split()
+          Expect.value(shares.map {|s| s["items"] }.toList).toEqual([5333, 2467, 1800])
+          Expect.value([b.subtotal, b.taxCents, b.tipCents, b.total]).toEqual([9600, 852, 1728, 12180])
+          Expect.value(shares.map {|s| s["tax"] }.toList).toEqual([473, 219, 160])
+          Expect.value(shares.map {|s| s["tip"] }.toList).toEqual([960, 444, 324])
+          Expect.value(shares.map {|s| s["total"] }.toList).toEqual([6766, 3130, 2284])
+          Expect.value(b.summary).toEqual("Ada: $67.66\nGrace: $31.30\nLinus: $22.84\nItems $96.00, tax $8.52, tip $17.28 (18\%)\nTotal $121.80")
+        }
+
+        it.should("calculate a tip after tax") {
+          var b = dinner.call()
+          b.setTip(20, true)
+          Expect.value([b.tipCents, b.total]).toEqual([2090, 12542])
+        }
+
+        it.should("make every share add up across 500 seeded bills") {
+          var seed = 20260923
+          var pick = Fn.new {|lo, hi|
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            return lo + (seed / 2147483648 * (hi - lo + 1)).floor
+          }
+          for (n in 0...500) {
+            var b = Bill.new()
+            var count = pick.call(1, 6)
+            for (i in 0...count) b.addPerson("P%(i)")
+            var itemCount = pick.call(0, 8)
+            for (k in 0...itemCount) {
+              var cents = pick.call(0, 25000)
+              var mode = ["person", "even", "shares", "fixed"][pick.call(0, 3)]
+              var parts = []
+              if (mode == "person") {
+                var owner = pick.call(0, count - 1)
+                for (i in 0...count) parts.add(i == owner ? 1 : 0)
+              } else if (mode == "fixed") {
+                var cuts = [0, cents]
+                for (i in 1...count) cuts.add(pick.call(0, cents))
+                cuts.sort {|a, z| a < z }
+                for (i in 0...count) parts.add(cuts[i + 1] - cuts[i])
+              } else {
+                for (i in 0...count) parts.add(pick.call(0, mode == "even" ? 1 : 4))
+                var hasPart = false
+          for (part in parts) if (part != 0) hasPart = true
+          if (!hasPart) parts[0] = 1
+              }
+              b.addItem("I%(k)", cents, mode, parts)
+            }
+            if (pick.call(0, 1) == 0) {
+              b.setTax("percent", pick.call(0, 12000) / 1000)
+            } else {
+              b.setTax("amount", pick.call(0, 3000))
+            }
+            b.setTip(pick.call(0, 30), pick.call(0, 1) == 0)
+            var shares = b.split()
+            var items = 0
+            var tax = 0
+            var tip = 0
+            var total = 0
+            for (i in 0...shares.count) {
+              var s = shares[i]
+              items = items + s["items"]
+              tax = tax + s["tax"]
+              tip = tip + s["tip"]
+              total = total + s["total"]
+              if (s["total"] < 0 || s["total"] != s["total"].floor || s["items"] + s["tax"] + s["tip"] != s["total"]) Fiber.abort("bad share in bill %(n)")
+              var exact = 0
+              for (item in b.items) {
+                var weight = 0
+                for (part in item["parts"]) weight = weight + part
+                exact = exact + item["cents"] * item["parts"][i] / weight
+              }
+              if ((s["items"] - exact).abs > b.items.count) Fiber.abort("rounding in bill %(n)")
+            }
+            Expect.value([items, tax, tip, total]).toEqual([b.subtotal, b.taxCents, b.tipCents, b.total])
+            Expect.value(b.subtotal + b.taxCents + b.tipCents).toEqual(b.total)
+          }
+        }
+
+        it.should("refuse fixed amounts that do not add up, including saved bills") {
+          Expect.value(Fn.new {
+            var b = Bill.new()
+            b.addPerson("Ada")
+            b.addPerson("Grace")
+            b.addItem("Wine", 3200, "fixed", [1000, 1000])
+          }).toAbortWith("Fixed amounts for Wine add up to $20.00, not $32.00.")
+          var bad = "{\"people\":[\"Ada\",\"Grace\"],\"items\":[{\"name\":\"Wine\",\"cents\":3200,\"split\":\"fixed\",\"parts\":[3000,100]}]}"
+          Expect.value(Fn.new { Bill.fromJson(bad) }).toAbortWith("Fixed amounts for Wine add up to $31.00, not $32.00.")
+        }
+
+        it.should("refuse invalid people and items, and parse money") {
+          Expect.value(Fn.new {
+            var b = Bill.new()
+            b.addPerson("Ada")
+            b.addItem("Tea", 300, "shares", [0])
+          }).toAbortWith("Nobody is paying for Tea.")
+          Expect.value(Fn.new {
+            var b = Bill.new()
+            b.addPerson("Ada")
+            b.addPerson("Grace")
+            b.addItem("Tea", 300, "person", [0, 1])
+            b.removePerson(1)
+          }).toAbortWith("Grace still has part of Tea. Change or remove it first.")
+          Expect.value(Fn.new { Bill.new().addPerson("  ") }).toAbortWith("A person needs a name.")
+          Expect.value(Fn.new { Bill.new().split() }).toAbortWith("Add the people who are paying.")
+          Expect.value([Bill.cents("12.5"), Bill.cents("$3"), Bill.cents(".05"), Bill.cents("1.234"), Bill.cents("-2"), Bill.cents("x")]).toEqual([1250, 300, 5, null, null, null])
+          Expect.value([Bill.money(5), Bill.money(1234), Bill.money(100000)]).toEqual(["$0.05", "$12.34", "$1000.00"])
+        }
+
+        it.should("spread an even share to a new person and shrink it when they leave") {
+          var b = Bill.new()
+          b.addPerson("Ada")
+          b.addItem("Pizza", 3000, "even", null)
+          b.addPerson("Grace")
+          Expect.value(b.split().map {|s| s["items"] }.toList).toEqual([1500, 1500])
+          b.removePerson(0)
+          Expect.value(b.split().map {|s| s["items"] }.toList).toEqual([3000])
+        }
+
+        it.should("round-trip a saved bill") {
+          var b = dinner.call()
+          b.setTax("amount", 450)
+          b.setTip(22.5, true)
+          var restored = Bill.fromJson(b.toJson)
+          Expect.value(restored.toJson).toEqual(b.toJson)
+          Expect.value(restored.split()).toEqual(b.split())
+          Expect.value(restored.tax["mode"]).toEqual("amount")
+          Expect.value(Fn.new { Bill.fromJson("[1, 2]") }).toAbortWith("That is not a saved bill.")
+        }
+
+      it.should("run the form through people, items, tax, tip, save and open") {
+        var path = "/Home/Documents/Dinner.json"
+        Fake.dialogs.answer("", path)
+        Fake.dialogs.answer("Start a new bill", "New Bill")
+        Fake.dialogs.answer("", path)
+        var form = TestRun.start()
+        Expect.value(form["totals"].options).toEqual(["Ada: $30.45", "Grace: $30.45", "Linus: $24.74"])
+        Expect.value(form["summary"].text).toEqual("Items $67.50  ·  Tax $5.99  ·  Tip $12.15  ·  Total $85.64")
+
+        form.type("personName", "Katherine")
+        form.press("Enter")
+        Expect.value(form["totals"].options.count).toEqual(4)
+        Expect.value(form["personName"].value).toEqual("")
+
+        form.type("itemName", "Cake")
+        form.type("itemAmount", "12")
+        form.click("addItemButton")
+        Expect.value(form["itemList"].options[-1]).toEqual("Cake — $12.00 — everyone")
+        form.type("itemName", "Cab")
+        form.type("itemAmount", "20")
+        form.select("splitMode", "Fixed amounts")
+        Expect.value(form["splitParts"].enabled).toEqual(true)
+        form.type("splitParts", "5, 5, 5, 4")
+        form.click("addItemButton")
+        Expect.value(form["status"].text).toEqual("Fixed amounts for Cab add up to $19.00, not $20.00.")
+        form.type("splitParts", "5, 5, 5, 5")
+        form.click("addItemButton")
+        Expect.value(form["status"].text).toEqual("")
+
+        form.click("tip20")
+        form.click("tipAfterTax")
+        Expect.value(form["summary"].text.contains("Items $99.50")).toEqual(true)
+        Expect.value(form["summary"].text.contains("Tip $21.67")).toEqual(true)
+        form.click("copyButton")
+        Expect.value(Fake.clipboard.read().contains("Total $")).toEqual(true)
+        var before = form["totals"].options
+        form.click("saveButton")
+        Expect.value(Fake.files.read(path).contains("Katherine")).toEqual(true)
+        form.click("newButton")
+        Expect.value(form["totals"].options).toEqual([])
+        Expect.value(form["status"].text).toEqual("Add the people who are paying.")
+        form.click("openButton")
+        Expect.value(form["totals"].options).toEqual(before)
+        Expect.value(form["tip20"].checked).toEqual(true)
+        Expect.value(form["tipAfterTax"].checked).toEqual(true)
+        Expect.value(form["status"].text).toEqual("Opened %(path).")
+        Expect.value(Fake.dialogs.shown).toIncludeSameItemsAs(["Start a new bill? This one is not kept unless you saved it."])
+      }
+      }

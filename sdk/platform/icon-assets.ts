@@ -198,6 +198,7 @@ export const ICON_ASSETS = {
   tea: "img/icons/pixelarticons/tea.svg",
   image: "img/icons/pixelarticons/image.svg",
   images: "img/icons/pixelarticons/images.svg",
+  "gallery-thumbnails": "img/icons/pixelarticons/gallery-thumbnails.svg",
   camera: "img/icons/pixelarticons/camera.svg",
   video: "img/icons/pixelarticons/video.svg",
   "video-np": "img/icons/noun-project/video.svg",

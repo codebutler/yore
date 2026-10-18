@@ -133,3 +133,18 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Dinner Review") {|it|
+        it.should("hear a rating change from the imported control") {
+          var form = TestRun.start()
+          Expect.value(form["summary"].text).toEqual("Rate the food and the service.")
+          form.click("c_star4~c_food")
+          Expect.value(form["summary"].text).toEqual("Food 4, service 3, noise 4")
+        }
+      }

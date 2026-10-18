@@ -69,6 +69,12 @@ class Appearance {
   // is blue.
   static setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
 
+  // Automatic follows the host's light/dark preference.
+  static colorSchemeChoice() as "automatic" or "light" or "dark"
+
+  // Keep the requested mode for this user; automatic follows the host.
+  static setColorSchemeChoice(choice as "automatic" or "light" or "dark")
+
   // Whether windows snap to the desktop's 10-pixel grid as they move and
   // resize.
   static snapEnabled() as Bool

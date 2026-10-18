@@ -1,7 +1,8 @@
 // The native desktop's pointer cursor through SDL: the toolkit's closed cursor
 // value (a name, or an image with a hotspot) realized as an OS cursor. Named
-// cursors are SDL's system cursors; an image cursor is decoded once and made
-// a colour cursor. Called on the thread that pumps SDL's events.
+// cursors arrive as the shared Yore SVG artwork rasterized by Skia; SDL's
+// system cursors remain the fallback. An image cursor is decoded once and
+// made a colour cursor. Called on the thread that pumps SDL's events.
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import { dlopen as runtimeDlopen } from "bun:ffi";
 import type { PaintState } from "../../renderer/types.ts";

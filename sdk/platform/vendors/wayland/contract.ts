@@ -118,6 +118,8 @@ export interface WaylandWindowHost {
   readonly setCloseAction: (window: WaylandWindow, action: (() => void) | null) => void;
   readonly setBodySize: (window: WaylandWindow, width: number, height: number) => boolean;
   readonly setTaskButtonHidden: (window: WaylandWindow, hidden: boolean) => void;
+  /** Set or withdraw a request to pulse this exact window's taskbar item. */
+  readonly setAttention: (window: WaylandWindow, requested: boolean) => void;
   readonly frameState: (window: WaylandWindow) => {
     readonly active: boolean;
     readonly maximized: boolean;

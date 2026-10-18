@@ -34,6 +34,9 @@ test("map a titled toplevel even before the first real buffer", () => {
 test("map an untitled toplevel only once it has a real buffer", () => {
   expect(shouldMapToplevel({ title: "" })).toBe(false);
   expect(shouldMapToplevel({ title: "", bufferWidth: 1, bufferHeight: 1 })).toBe(false);
+  expect(shouldMapToplevel({ title: "", bufferWidth: 24, bufferHeight: 24 })).toBe(false);
+  expect(shouldMapToplevel({ title: "", bufferWidth: 32, bufferHeight: 32 })).toBe(false);
+  expect(shouldMapToplevel({ title: "", bufferWidth: 24, bufferHeight: 100 })).toBe(true);
   expect(shouldMapToplevel({ title: "", bufferWidth: 360, bufferHeight: 140 })).toBe(true);
 });
 

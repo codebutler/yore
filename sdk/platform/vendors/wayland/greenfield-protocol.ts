@@ -68,6 +68,12 @@ export type GreenfieldEvent =
       readonly active: boolean;
     }
   | {
+      readonly type: "surface-attention-requested";
+      readonly surface: WaylandSurfaceRef;
+      readonly requested: boolean;
+    }
+  | { readonly type: "surface-focus-requested"; readonly surface: WaylandSurfaceRef }
+  | {
       readonly type: "surface-decoration-mode";
       readonly surface: WaylandSurfaceRef;
       readonly mode: "client" | "server";

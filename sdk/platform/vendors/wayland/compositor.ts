@@ -109,6 +109,8 @@ const wlTrace = readLocalStorage("yore.linux.wlTrace") === "1";
  */
 export type WaylandCompositor = {
   windows: () => Map<string, WaylandWindow>;
+  /** Place the next X11 tray menu next to the host icon that opened it. */
+  expectTrayPopup: (x: number, y: number) => void;
   destroyGuestClient: (clientId: number | string) => void;
   feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandGuestFd[]) => void;
   setPushIn: (
@@ -201,6 +203,10 @@ type SurfaceRecord = {
   /** True while mountWindow is in flight — prevents a title + buffer pair
    *  from starting two mounts for the same surface. */
   _mapping?: boolean;
+  /** Latest guest attention state while the desktop window is mounting. */
+  _attention?: boolean;
+  /** Host position claimed by an X11 tray menu or its submenu. */
+  _trayPopupAnchor?: { x: number; y: number; parentLeft?: number };
 };
 
 /**
@@ -251,6 +257,8 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     surfaceTitleUpdated?: (surface: WaylandSurfaceRef, title: string) => void;
     surfaceAppIdUpdated?: (surface: WaylandSurfaceRef, appId: string) => void;
     surfaceActivationUpdated?: (surface: WaylandSurfaceRef, active: boolean) => void;
+    surfaceAttentionRequested?: (surface: WaylandSurfaceRef, requested: boolean) => void;
+    surfaceFocusRequested?: (surface: WaylandSurfaceRef) => void;
     surfaceDecorationModeUpdated?: (surface: WaylandSurfaceRef, mode: "client" | "server") => void;
     surfaceMoveRequested?: (surface: WaylandSurfaceRef) => void;
     surfaceMaximizeRequested?: (surface: WaylandSurfaceRef, maximized: boolean) => void;
@@ -363,6 +371,10 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return events.surfaceAppIdUpdated?.(data.surface, data.appId);
         case "surface-activation":
           return events.surfaceActivationUpdated?.(data.surface, data.active);
+        case "surface-attention-requested":
+          return events.surfaceAttentionRequested?.(data.surface, data.requested);
+        case "surface-focus-requested":
+          return events.surfaceFocusRequested?.(data.surface);
         case "surface-decoration-mode":
           return events.surfaceDecorationModeUpdated?.(data.surface, data.mode);
         case "surface-move-requested":
@@ -410,6 +422,44 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     return m;
   };
   const clientTitle = (key: string) => clientDisplayTitle(titleMeta.get(key));
+  let pendingTrayPopup: { x: number; y: number; expires: number } | null = null;
+
+  function placeTrayPopup(record: SurfaceRecord) {
+    if (!record.win || !record._trayPopupAnchor) return;
+    const { width, height } = record.win.frame();
+    const area = host.workingArea();
+    const { x, y, parentLeft } = record._trayPopupAnchor;
+    record.win.setFrame({
+      left: Math.max(
+        0,
+        Math.min(
+          area.width - width,
+          parentLeft === undefined ? x - 12 : x + width <= area.width ? x : parentLeft - width,
+        ),
+      ),
+      top: Math.max(
+        0,
+        Math.min(area.height - height, parentLeft === undefined ? y - height - 8 : y - 16),
+      ),
+    });
+  }
+
+  function traySubmenuAnchor(clientId: string | number | undefined) {
+    if (clientId === undefined) return null;
+    for (const record of [...surfaces.values()].reverse()) {
+      if (!record._trayPopupAnchor || !record.win || record.clientId !== clientId) continue;
+      const frame = record.win.frame();
+      if (
+        lastPointer.x >= frame.left &&
+        lastPointer.x < frame.left + frame.width &&
+        lastPointer.y >= frame.top &&
+        lastPointer.y < frame.top + frame.height
+      ) {
+        return { x: frame.left + frame.width, y: lastPointer.y, parentLeft: frame.left };
+      }
+    }
+    return null;
+  }
 
   // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
@@ -456,7 +506,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     record._mapping = true;
     // SSD unless xdg-decoration said `client` or window-geometry insets
     // already look like a CSD shadow. See clientDrawsDecorations.
-    const csd = csdFor(key, record);
+    const csd = !!record._trayPopupAnchor || csdFor(key, record);
     record._csd = csd;
 
     host
@@ -475,6 +525,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         }
         record.win = win;
         record.surface = surface;
+        if (record._attention) host.setAttention(win, true);
         if (record._sizeLimits) win.setContentSizeLimits(record._sizeLimits);
         wireInput(record);
         wireLifecycle(record);
@@ -483,6 +534,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         const pending = record.pending;
         record.pending = null;
         if (pending) for (const content of pending) paintSurface(record, content, host);
+        placeTrayPopup(record);
       })
       .catch((e) => {
         record._mapping = false;
@@ -916,6 +968,21 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     if (!record.win && !record.isPopup) {
       const bw = content.width;
       const bh = content.height;
+      // Sommelier maps X11 override-redirect menus as independent toplevels,
+      // without their X11 root position. A tray right-click is the one event
+      // that supplies a precise host anchor. Claim only the next new, compact,
+      // untitled surface; the persistent 24px XEmbed manager is excluded.
+      if (!record._mapping && !clientTitle(key) && bw >= 64 && bh >= 48 && bw <= 600 && bh <= 600) {
+        if (pendingTrayPopup && Date.now() <= pendingTrayPopup.expires) {
+          record._trayPopupAnchor = { x: pendingTrayPopup.x, y: pendingTrayPopup.y };
+          pendingTrayPopup = null;
+        } else {
+          // X11 submenus are separate untitled Sommelier toplevels too. Only
+          // claim one while the host pointer is actually inside a tray menu
+          // belonging to the same Wayland client.
+          record._trayPopupAnchor = traySubmenuAnchor(record.clientId) ?? undefined;
+        }
+      }
       if (shouldMapToplevel({ title: clientTitle(key), bufferWidth: bw, bufferHeight: bh })) {
         mapToplevel(key);
       }
@@ -935,6 +1002,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       return;
     }
     paintSurface(record, content, host);
+    placeTrayPopup(record);
   };
 
   events.surfaceTitleUpdated = (compositorSurface, title) => {
@@ -975,6 +1043,17 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         console.debug("[wayland] activateWindow failed", String(e));
       }
     }
+  };
+
+  events.surfaceAttentionRequested = (compositorSurface, requested) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (!record) return;
+    record._attention = requested;
+    if (record.win) host.setAttention(record.win, requested);
+  };
+  events.surfaceFocusRequested = (compositorSurface) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    record?.win?.activate();
   };
 
   // xdg-decoration negotiation (#105). Usually arrives BEFORE the first commit,
@@ -1164,6 +1243,9 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
 
   const compositor: WaylandCompositor = {
     destroyGuestClient,
+    expectTrayPopup(x, y) {
+      pendingTrayPopup = { x, y, expires: Date.now() + 5000 };
+    },
     windows() {
       const out = new Map();
       for (const [key, rec] of surfaces) if (rec.win) out.set(key, rec.win);

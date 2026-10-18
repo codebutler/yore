@@ -80,7 +80,7 @@ export const RICH_TEXT_PAGE_BLOCKS = {
   link: { token: "accent", opacity: 1 },
   /** A read-only document's wash over the window colour. */
   readOnlyWash: { token: "accent", opacity: 0.04 },
-  /** An empty document's hint. Skia does not draw it yet (#1515). */
+  /** An empty document's hint, shared by the DOM and Skia page editors. */
   placeholder: { text: "Start typing…", color: { token: "foreground", opacity: 0.45 } },
   /** Find's matches, and the current one (whose text takes the foreground). */
   findMatch: { token: "accent", opacity: 0.25 },

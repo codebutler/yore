@@ -423,6 +423,7 @@ export class SkiaRichSurface {
        * find match reads in the foreground, whatever colour its text is). */
       readonly text?: InputColor;
     }[] = [],
+    decoration?: (canvas: SkiaCanvas, x: number, y: number) => void,
   ): void {
     this.#check();
     const view = this.#presentation.view;
@@ -456,6 +457,7 @@ export class SkiaRichSurface {
           paint,
         );
       view.layout.draw(canvas, x, y, visible, this.kit);
+      decoration?.(canvas, x, y);
       for (const { rect, text } of highlights) {
         if (!text) continue;
         // Draw the document again inside the mark through a filter that keeps

@@ -1,0 +1,29 @@
+docs/native-brush-manual.md
+  s_1f16ca1e44bcb2::t_d3dd23e6907387 40-42
+docs/native-text-editing.md
+  s_1f16ca1e44bcb2::t_d3dd23e6907387 93
+sdk/system/files/internal/vfs-instance.test.ts
+  s_1f16ca1e44bcb2::t_cdee40318ab543 13,27-46,50-59,63-70
+  s_1f16ca1e44bcb2::t_904551a94c7041 47-49,60-62
+  s_1f16ca1e44bcb2::t_eeb89c0d7961dc 71
+docs/native-desktop-manual.md
+  s_1f16ca1e44bcb2::t_d3dd23e6907387 119-121
+docs/native-window-presentation.md
+  s_1f16ca1e44bcb2::t_d3dd23e6907387 118-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c3b5f7d0055edfb7690bf1bffd3a6777e2e4de6",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,7 +4,6 @@ import type { FileHost } from "./files.ts";
 
 export const browserFileHost: FileHost = {
   pickLocalFile,
-  canPickHostDirectory: () => typeof window !== "undefined" && "showDirectoryPicker" in window,
   downloadUrl(url, filename) {
     const anchor = document.createElement("a");
     anchor.href = url;

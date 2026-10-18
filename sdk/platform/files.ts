@@ -4,7 +4,6 @@
 
 export interface FileHost {
   pickLocalFile(accept: string, onFile: (file: File) => void): void;
-  canPickHostDirectory(): boolean;
   downloadUrl(url: string, filename: string): void;
   openFileChangeChannel(): FileChangeChannel | null;
 }
@@ -36,10 +35,8 @@ export function pickLocalFile(accept: string, onFile: (file: File) => void): voi
   current.pickLocalFile(accept, onFile);
 }
 
-/** Whether this host can grant access to an outside directory. */
-export function canPickHostDirectory(): boolean {
-  return current?.canPickHostDirectory() ?? false;
-}
+/** Folder grants use the same capability in the file manager and shell. */
+export { canPickHostDirectory } from "./host-directory.ts";
 
 /** Save an already-readable URL under a suggested filename. */
 export function downloadUrl(url: string, filename: string): void {

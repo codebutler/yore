@@ -899,6 +899,18 @@ local picking and downloading are unavailable instead of touching `document`.
 After browser startup, the file-change channel still opens, and the desktop
 reaches its font-ready state.
 
+## Part thirty-five: host folders keep only grants in shared code
+
+The host-folder module was almost entirely a browser File System Access
+implementation: picker handles, permission prompts and an IndexedDB store for
+remembered grants. It now exposes only an opaque grant and semantic path
+operations; the browser adapter owns the handles and persistence. The file
+capability also asks that same host-folder port whether directory picking is
+available, removing a duplicate browser feature check. A browser check used
+an in-memory picker handle and successfully listed and read a file through
+the shared path API. With no host bound, folder capability remains absent and
+remembered grants remain empty.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

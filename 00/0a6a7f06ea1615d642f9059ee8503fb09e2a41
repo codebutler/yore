@@ -1,0 +1,82 @@
+blog/assets/a-door-for-the-first-profile-section/transfer.svg
+  s_1f16ca1e44bcb2::t_f2460774187218 1-18
+scripts/profile/export-browser-storage.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-21
+sdk/platform/service-storage-host.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 88-90
+sdk/platform/profile-transfer.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-331
+scripts/native/stage-profile-storage.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-78
+scripts/native/disk-capacity.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-22
+sdk/system/files/internal/vfs-instance.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 9-12,31-85
+  s_1f16ca1e44bcb2::t_3a16a853a703f8 86
+docs/wren/SIGNATURES.md
+  s_1f16ca1e44bcb2::t_f2460774187218 6352
+sdk/system/files/internal/user-fs-contract.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 20,24-29
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 164-166
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 101-102,858-891,948,950-987,1025-1028,1147-1157
+docs/native-app-catalog.md
+  s_1f16ca1e44bcb2::t_f2460774187218 13-15,141-156
+scripts/native/stage-profile-storage.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-98
+docs/wren/declarations/system/files.wren
+  s_1f16ca1e44bcb2::t_f2460774187218 124-127
+sdk/system/files/internal/user-fs-core.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 77-94
+scripts/native/desktop.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 20,811
+sdk/system/files/internal/vfs-instance.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 71-73,669-670,673-674,676-680,683-690,694-696,699
+sdk/wren/generated/system/files/Files.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 169
+apps/wrench/samples.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 40,1290-1332
+scripts/native/arkanoid-obstacle-gpu.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-92
+sdk/system/files/internal/user-fs-inventory.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-91
+sdk/system/files/internal/user-fs.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 134,684-709,804-811
+blog/2026-10-18-a-door-for-the-first-profile-section.md
+  s_1f16ca1e44bcb2::t_f2460774187218 1-71
+sdk/system/files/internal/user-fs-inventory.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-142
+sdk/system/files/internal/backends/native-sqlite-user-fs.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 53-164
+docs/native-profile-transfer.md
+  s_1f16ca1e44bcb2::t_f2460774187218 1-37
+sdk/platform/profile-transfer.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 1-131
+sdk/platform/browser-service-storage.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 318-336
+sdk/system/apps/internal/native-app-vfs.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 20,32,39
+blog/feed.xml
+  s_1f16ca1e44bcb2::t_f2460774187218 8-24
+sdk/platform/renderer/skia-desktop-queries.test.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 80-82,99,104
+sdk/system/files.ts
+  s_1f16ca1e44bcb2::t_f2460774187218 388-390
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "000a6a7f06ea1615d642f9059ee8503fb09e2a41",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

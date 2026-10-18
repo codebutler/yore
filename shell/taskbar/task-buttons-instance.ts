@@ -696,8 +696,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         // enter that would mismatch the landed face.
         // Closed windows keep the 180ms leave animation. A window that was
         // removed outright (killApp, the dev-loop relaunch) is already
-        // unmounted and cannot report state — it is as gone as closed.
-        const gone = model.win.lifecycle !== "mounted";
+        // unmounted and cannot report state — it is as gone as closed. The
+        // content root can still be mounted while its frame is being retired.
+        const gone = !windowSystem(model.win).frameMounted();
         if (!gone && !windowSystem(model.win).frameState().closed) {
           if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
           model.leaveTimer = null;

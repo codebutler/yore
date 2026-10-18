@@ -38,6 +38,16 @@ const paperAppearance: WindowFramePaperAppearance = {
   },
 };
 
+test("frame state is available only while the frame has a mounted root", () => {
+  const renderer = new RecordingRenderer();
+  const win = new Window({ frame: { name: "frame-availability" } });
+  expect(windowSystem(win).frameMounted()).toBe(false);
+  const mounted = win.mount(renderer, "desktop");
+  expect(windowSystem(win).frameMounted()).toBe(true);
+  mounted.dispose();
+  expect(windowSystem(win).frameMounted()).toBe(false);
+});
+
 test("Window rejects invalid initial geometry before mounting a renderer", () => {
   expect(() => new Window({ frame: { name: "invalid", width: Number.NaN } })).toThrow("finite");
   expect(

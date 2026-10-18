@@ -618,7 +618,7 @@ describe("widget kernel", () => {
   test("post-cancel admission preserves callback subtree changes but rejects transfer", () => {
     const sourceRenderer = new RecordingRenderer();
     const destinationRenderer = new DomainAdmissionRecordingRenderer();
-    const inserted = new WidgetNode("web-view");
+    const inserted = new WidgetNode("media-player");
     const focus: boolean[] = [];
     const incoming = new WidgetNode("button").onFocusEvent((event) => {
       focus.push(event.focused);
@@ -696,7 +696,7 @@ describe("widget kernel", () => {
     const mounted = root.mount(renderer, "destination");
     renderer.batches.length = 0;
     const supported = new WidgetNode("row");
-    const unsupported = new WidgetNode("web-view");
+    const unsupported = new WidgetNode("media-player");
 
     expect(() => root.replaceChildren([supported, unsupported])).toThrow(
       SkiaCapabilityAdmissionError,

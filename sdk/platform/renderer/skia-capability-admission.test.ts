@@ -17,12 +17,11 @@ const unsupportedKinds = [
   "rich-text-editor",
   "code-editor",
   "media-player",
-  "web-view",
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
   const first = new WidgetNode("code-editor");
-  const second = new WidgetNode("web-view");
+  const second = new WidgetNode("media-player");
   const root = new WidgetNode("column")
     .append(new WidgetNode("button"))
     .append(new WidgetNode("row").append(first).append(second));

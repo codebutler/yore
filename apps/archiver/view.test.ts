@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { PdfPages, Window } from "../../sdk/gui/toolkit.ts";
 import { buildArchiverView } from "./view.ts";
 import type { ArchiverStore, ArcRow, PreviewState } from "./store.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -86,6 +86,10 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     },
     closePreview() {
       calls.push("close-preview");
+      // A PDF is shown by PdfPages (it runs on every renderer), not a WebView.
+      preview.set({ kind: "pdf", name: "x.pdf", url: null, text: "", size: 1 });
+      expect(descendants(view.root).some((node) => node instanceof PdfPages)).toBe(true);
+      expect(descendants(view.root).some((node) => node.kind === "web-view")).toBe(false);
       preview.set({ kind: "none", name: "", url: null, text: "", size: 0 });
     },
     async openViaPicker() {
@@ -152,7 +156,6 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   for (const [kind, expected] of [
     ["audio", "media-player"],
     ["video", "media-player"],
-    ["pdf", "web-view"],
     ["image", "image"],
   ] as const) {
     preview.set({ kind, name: `x.${kind}`, url: `blob:${kind}`, text: "", size: 1 });

@@ -1,0 +1,36 @@
+sdk/platform/native/skia/file-receive.h
+  s_1f16ca1e44bcb2::t_d46481ef0efece 3-5,18,27-28
+scripts/native/file-receive.test.mm
+  s_1f16ca1e44bcb2::t_c54493491df796 169-190
+  s_1f16ca1e44bcb2::t_b1086e79d28583 231,233-235,237-239
+  s_1f16ca1e44bcb2::t_1443e967169a0c 98,122-123,134-136,139-140,148,152-157,159,162-167,210,215,223,268,275-276,279,282-285,325
+  s_1f16ca1e44bcb2::t_f90962a3666d69 158,160-161
+  s_1f16ca1e44bcb2::t_0213d8febb755e 168
+scripts/native/file-receive.test.ts
+  s_1f16ca1e44bcb2::t_1443e967169a0c 9
+sdk/platform/native/skia/file-receive.mm
+  s_1f16ca1e44bcb2::t_513aa972de8370 89,172,197-198,201-202
+  s_1f16ca1e44bcb2::t_76cdc92dc6235c 196,200
+  s_1f16ca1e44bcb2::t_d46481ef0efece 26-33,37,40-42,44-52,75-77,112-114,179-180,187-195,199,203-224,269-273
+docs/native-file-drag.md
+  s_1f16ca1e44bcb2::t_f3d0383613e59f 4-5,44,46-50,52-54,59-63,80-83,110-113,115-118,127-130
+  s_1f16ca1e44bcb2::t_2f9dd909c38b55 124-126
+blog/2026-10-17-files-that-do-not-exist-yet.md
+  s_1f16ca1e44bcb2::t_3eac2d1b19dba6 109-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cfdd6193b7f593e1be7d3ef3a764484a48af8d4",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

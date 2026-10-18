@@ -76,7 +76,9 @@ subresources with either image: 5 of 30 connections for the candidate and 7 of
 defect reproduces with raw `hostConnect` and no Gecko:
 [#1799](https://github.com/codebutler/pc/issues/1799). Leaving the
 connection-refused page also stalls with both images:
-[#1800](https://github.com/codebutler/pc/issues/1800).
+[#1800](https://github.com/codebutler/pc/issues/1800). The later fix makes
+`hostConnect` refuse an unbound port on this desktop's gateway immediately;
+the error page and the following navigation now each settle in about a second.
 
 **Scoped URLs are not supported.** Firefox's URL parser follows the WHATWG URL
 grammar, which has no IPv6 zone identifiers. `http://[fe80::1%251]/`,

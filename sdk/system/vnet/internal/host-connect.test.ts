@@ -36,6 +36,37 @@ test("hostResolve routes classic OSCAR names to the gateway", async () => {
   expect(await vnet.hostResolve("BOS.OSCAR.AOL.COM.")).toBe("10.0.2.1");
 });
 
+test(
+  "hostConnect promptly refuses an unbound gateway port and leaves services reachable",
+  async () => {
+    await vnet.enable({ persist: false });
+    const { gateway, gateway6 } = vnet.getStatus();
+    if (!gateway || !gateway6) throw new Error("missing gateway addresses");
+    for (const address of [gateway, gateway6, "127.0.0.1", "::1"]) {
+      await expect(vnet.hostConnect(address, 17940)).rejects.toMatchObject({
+        code: "ECONNREFUSED",
+      });
+    }
+    const port = 17941;
+    const banner = new TextEncoder().encode("after-refusal");
+    const handle = sockets.registerService({
+      port,
+      label: "after-refusal probe",
+      onConnection(conn) {
+        const writer = conn.writable.getWriter();
+        void writer.write(banner).finally(() => writer.releaseLock());
+      },
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await expectServiceBanner(gateway, port, banner);
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 5000 },
+);
+
 async function expectServiceBanner(
   host: string,
   port: number,

@@ -1,0 +1,21 @@
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_852c339d6aef8a 1076-1079
+sdk/platform/native/canvas-image-host.test.ts
+  s_312dd40744d809::t_be531afddecab1 28-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df609c7c6444c91a5b9e7e925460d19fd7fe5716",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

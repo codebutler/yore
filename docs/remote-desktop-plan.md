@@ -622,6 +622,12 @@ Restoring the minimized viewer showed the existing tab in view-only mode.
 The browser Skia client also displayed the approved DOM host frame, gained
 control after local approval, and revoked control on minimize while retaining
 the viewing connection.
+The same release path now observes the client's browser/native window lifecycle. In a
+two-browser DOM session, switching the client to another real browser tab
+revoked control while viewing remained live. Switching away during a pending
+control request dismissed the host's consent sheet; returning to the client
+tab allowed a fresh request. Native desktop-hidden events use the same
+lifecycle signal, though that path still needs a live native sleep/wake test.
 
 Remaining release gates for the 100% objective:
 

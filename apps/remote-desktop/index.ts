@@ -7,6 +7,7 @@ import {
 } from "../../sdk/net/remote-desktop.ts";
 import { buildRemoteDesktopView, type RemoteDesktopView } from "./view.ts";
 import { decodeNpubOrHex } from "../../sdk/system/nostr.ts";
+import { isPageHidden, onPageHide, onVisibilityChange } from "../../sdk/system/host-lifecycle.ts";
 
 let invitedPubkey: string | null = null;
 let invitedToken: string | null = null;
@@ -119,6 +120,15 @@ export function create(context: AppFactoryContext) {
       let stopHosts: (() => void) | null = null;
       let closing = false;
       const sessions = new Map<string, Session>();
+      const viewerSuspended = () => window.isSuspended() || isPageHidden();
+      const releaseAllControl = () => {
+        if (closing) return;
+        for (const session of sessions.values()) session.connection?.releaseControl();
+      };
+      const stopVisibility = onVisibilityChange((hidden) => {
+        if (hidden) releaseAllControl();
+      });
+      const stopPageHide = onPageHide(releaseAllControl);
 
       function closeSession(id: string, reason = "Disconnected"): void {
         const session = sessions.get(id);
@@ -154,7 +164,7 @@ export function create(context: AppFactoryContext) {
             },
             (control) => {
               if (session.closed) return;
-              if (control && window.isSuspended()) {
+              if (control && viewerSuspended()) {
                 session.connection?.releaseControl();
                 return;
               }
@@ -167,7 +177,7 @@ export function create(context: AppFactoryContext) {
             if (session.closed || closing) connection.close();
             else {
               session.connection = connection;
-              if (window.isSuspended()) connection.releaseControl();
+              if (viewerSuspended()) connection.releaseControl();
               if (!session.hasFrame)
                 view.setTabStatus(session.id, `Waiting for ${host.name}'s desktop frame…`);
             }
@@ -211,7 +221,7 @@ export function create(context: AppFactoryContext) {
         view.openTab(id, host?.name ?? `Key ${pubkey.slice(0, 8)}…`, {
           disconnect: () => closeSession(id),
           requestControl: () => {
-            if (window.isSuspended()) return;
+            if (viewerSuspended()) return;
             if (session.connection?.requestControl())
               view.setTabStatus(id, "Waiting for host to approve control…");
           },
@@ -244,8 +254,7 @@ export function create(context: AppFactoryContext) {
         closeTab: closeSession,
       });
       window.onSuspendedChange((suspended) => {
-        if (!suspended || closing) return;
-        for (const session of sessions.values()) session.connection?.releaseControl();
+        if (suspended) releaseAllControl();
       });
 
       const resolveInvite = () => {
@@ -279,6 +288,8 @@ export function create(context: AppFactoryContext) {
         },
         stop() {
           closing = true;
+          stopVisibility();
+          stopPageHide();
           if (acceptInvite === resolveInvite) {
             acceptInvite = null;
             invitedPubkey = null;

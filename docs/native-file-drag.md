@@ -1,8 +1,8 @@
 # Native external file transfer (#1394)
 
 This is a bounded follow-up to the shared native desktop epic #1264. It adds
-regular-file ingress through SDL, inbound file promises (virtual files) through
-a private AppKit destination, and egress through AppKit file promises. It does **not** establish complete Filer GUI or physical Finder/HID
+regular-file and virtual-file ingress through a private AppKit destination,
+and egress through AppKit file promises. It does **not** establish physical Finder/HID
 acceptance. The remaining gates below must stay visible.
 
 ## Operation
@@ -41,26 +41,26 @@ Enable `YORE_NATIVE_FILE_DRAG_TRACE=1` for private AppKit handoff/write diagnost
 Read and write errors remain errors and are logged; no placeholder file is
 substituted for failed content.
 
-## Inbound file promises
+## Inbound file URLs and promises
 
-SDL's Cocoa window accepts only existing paths: a promise-only drag reaches its
-`performDragOperation` and is refused. SDL is not patched. Instead
-`file-receive.mm` places one transparent view above SDL's content view. It is
-never a hit-test, cursor or accessibility target, and it registers for
-`NSFilePromiseReceiver.readableDraggedTypes` **only**, so a drag of existing
-files never meets it and SDL's window handles it exactly as before.
+SDL's Cocoa window accepts existing paths, but a path string loses the
+security-scoped grant carried by a Finder file URL. SDL also cannot receive
+file promises. `file-receive.mm` places one transparent view above SDL's content
+view. It is never a click, cursor or accessibility target, and it registers for
+both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 
-- A drag that reaches the view and whose items are all existing files (a
-  source that offers both) is forwarded, call for call, to SDL's window.
-- Any other drag is handled whole: each pasteboard item becomes its existing
-  file's URL when it has one (an alias resolved as SDL resolves it), otherwise
-  its promise, so a mixed drag never loses its promised items.
+- Every drag is handled whole: each pasteboard item becomes its existing
+  file's URL when it has one, otherwise its promise. A mixed drag never loses
+  its promised items.
 - Hover uses the SDL drop kinds (13 begin, 14 over, 16 leave) in the same
   top-left window points. A drop emits **26** at once: the toolkit target is
   captured then, as a one-shot receipt, and stays highlighted while the source
   writes. Each promise is received into its own numbered directory of a fresh
-  `mkdtemp` root (mode 0700) on one serial queue. When every promised file
-  has reported, **27** carries `{root, paths}` or `{root, error}`.
+  `mkdtemp` root (mode 0700) on one serial queue. Each file URL is copied into
+  its numbered directory while its security-scoped resource is open; an alias
+  is resolved to its target URL before copying, with both acquired scopes
+  released afterwards. When every item has reported, **27** carries
+  `{root, paths}` or `{root, error}`.
 - The shared reader (`external-file-drop.ts`) reads those paths exactly as it
   reads an SDL batch, delivers them to the receipt, and removes the root
   afterwards — on success, failure, a refused target or retirement.
@@ -77,8 +77,10 @@ files never meets it and SDL's window handles it exactly as before.
 
 ## Ownership and boundaries
 
-- SDL drop begin/position/file/complete events are copied into the host's owned
-  event queue. Only the native host sees paths. File reads validate and read one
+- SDL drop begin/position/file/complete events remain in the host's owned
+  event queue for other SDL sources. The AppKit destination emits the equivalent
+  receipt events for file URLs and promises. Only the native host sees paths.
+  File reads validate and read one
   descriptor, reject nonregular files, and await the whole batch on failure.
 - Skia resolves the same topmost retained roots and toolkit targets used by
   internal dragging. An opaque window blocks targets below it. A captured target
@@ -105,24 +107,27 @@ files never meets it and SDL's window handles it exactly as before.
 - Native Filer now renders imported files in aligned List columns and switches
   through Icon and Column views in the SDL/Metal test. The test checks exact
   persisted names, types and bytes before inspecting the rendered rows.
-- Inbound file promises are tested two ways. `file-receive.test.ts` runs the
-  production destination against stand-in receivers (ordering, exact bytes,
-  folders, failures, escaping names, mixed drags, SDL forwarding, detach during
-  a write) and needs no console. It also asks AppKit's own drag hit test
+- Inbound URLs and promises are tested two ways. `file-receive.test.ts` runs the
+  production destination against a real file URL and stand-in receivers
+  (owned URL copy, ordering, exact bytes, folders, failures, escaping names,
+  mixed drags, detach during a write) and needs no console. It also asks AppKit's own drag hit test
   (the private `-[NSView _hitTest:dragTypes:]`, checked only where it exists)
-  which view a drag reaches: the destination for promise types, even though
-  its `hitTest:` is nil, and no view for file URLs, which go to SDL's window. `external-file-promise-gpu.test.ts` drags from
+  which view a drag reaches: the destination for both promise types and file
+  URLs, even though its `hitTest:` is nil. The headless fixture cannot write a
+  file URL to an AppKit pasteboard, so it calls the destination directly.
+  `external-file-promise-gpu.test.ts` drags from
   an independent AppKit source app through the real drag server into Yore's
   Desktop (files, folder, failure, cancel); it needs an unlocked console and
   had **not run yet** when this landed — the console was locked.
 - A promise whose source never answers keeps its target highlighted until the
   next drag or shutdown. There is no timeout.
-- Directories are rejected explicitly. There is no recursive import. If any host
-  read fails, none of that batch is delivered to the toolkit. Existing shared
-  classification/write errors are reported by the shared importer.
-- This development host is not App Sandbox packaged. A path does not claim a
-  security-scoped grant; unreadable files fail. Security-scoped bookmark/grant
-  acquisition belongs with a deliberately sandboxed native host.
+- Directories are imported recursively; symbolic links are rejected. If any
+  host read fails, none of that batch is delivered to the toolkit. Existing
+  shared classification/write errors are reported by the shared importer.
+- This development host is not App Sandbox packaged. The native destination
+  acquires a dropped URL's security scope for its copy, but a real sandboxed
+  Finder drop remains unverified until a signed host can receive one on an
+  unlocked console. Unreadable files fail the whole batch.
 - **Aliases are not exported** (decided for #1394). An alias has no portable
   payload: a Finder alias would point nowhere on the host, and a copy of its
   target is a different item. A selection holding an alias, or a folder that

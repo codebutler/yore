@@ -204,7 +204,7 @@ other toy games' interactions still require acceptance.
   kept announcing into a released runtime, and their `booted` flags would have
   kept a later session from starting them.
 
-## Still open
+## Gaps recorded by the 2026-10-17 sweep
 
 - #1829 — programs that open IndexedDB directly (Chirp, Beacon, Wire, Machines,
   chat history) need a storage seam both hosts bind.
@@ -214,3 +214,31 @@ other toy games' interactions still require acceptance.
 - #1832 — Skia has no `WebView` surface (Spin can't open).
 - Using each app, physical input and display-scale changes remain the epic's
   separate, hardware-dependent items.
+
+## Follow-up sweep (2026-10-18)
+
+The same command was rerun on native Skia after #1820, #1834, #1839, #1840 and
+#1845 merged, with the snapshot fix in #1881 applied. The ANGLE-enabled native
+library was used. The report contains **91 entries**: 73 apps, 14 wallpapers
+and 4 screensavers. **70 apps showed a window; none had an open error or Skia
+refusal.** Viewer, Linux and Wrench began with their normal dialogs instead
+of an app window. All 91 screenshots were captured without error.
+
+The formerly failing Archiver, Chirp, Butler and Spin now open. Archiver shows
+its empty archive state; Chirp shows its empty home feed; Butler explains that
+the host has no WebGPU. Spin opens its editor and begins installing Gecko for
+its preview. Beacon loads the development blog through its cross-host store.
+Cam opens and paints its permission-denied state on this host. #1881 verifies
+live preview, filters, masking and JPEG SNAP with a deterministic fake camera,
+but physical camera acceptance remains open in #1803.
+
+Of the 70 app windows, 66 opened without a console warning or error. The
+remaining records were Archiver (relay rate limit), ScummVM (gamepad and
+translation warnings), TIC-80 (gamepad warning) and Cam (camera permission).
+Wrench's initial dialog also logged a relay warning. These are recorded as
+warnings, not launch failures.
+
+This rerun establishes **catalog launch and screenshot coverage**. App
+journeys, physical input, display-scale changes and real camera capture still
+need separate acceptance. The 2026-10-17 table above remains the historical
+baseline for what the catalog sweep originally found.

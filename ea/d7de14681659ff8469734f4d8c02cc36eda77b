@@ -1,0 +1,37 @@
+sdk/platform/renderer/dom/dom-ui-environment.ts
+  s_312dd40744d809::t_946fb4c033668d 2
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_222ddd510c8f1e 914-925
+sdk/platform/input.ts
+  s_312dd40744d809::t_b4bfdbe7c8c061 99,318,320
+shell/long-press.ts
+  s_312dd40744d809::t_b4bfdbe7c8c061 12
+sdk/platform/renderer/dom/browser-input.ts
+  s_312dd40744d809::t_946fb4c033668d 2
+  s_312dd40744d809::t_b4bfdbe7c8c061 40
+  s_312dd40744d809::t_c893c747b759e0 1
+sdk/platform/browser-key-input.ts
+  s_312dd40744d809::t_6461da7b907ae5 1-74
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_312dd40744d809::t_946fb4c033668d 5
+sdk/platform/browser-long-press.ts
+  s_312dd40744d809::t_59fe104a002469 1-61
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_312dd40744d809::t_946fb4c033668d 102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ead7de14681659ff8469734f4d8c02cc36eda77b",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

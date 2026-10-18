@@ -3045,29 +3045,28 @@
         ],
         "css-value": [
           39,
-          96,
-          149
+          139
         ],
         "selector": [
-          188
+          178
         ],
         "style-property": [
-          189,
-          191
+          179,
+          181
         ],
         "stylesheet": [
-          124,
-          125,
-          129,
-          130,
-          131,
-          132,
-          157,
-          190
+          114,
+          115,
+          119,
+          120,
+          121,
+          122,
+          147,
+          180
         ],
         "stylesheet-reference": [
           39,
-          116
+          106
         ]
       },
       "literalConsumers": [
@@ -3242,14 +3241,14 @@
       "owner": "dom-backend",
       "findings": {
         "css-rule": [
-          68,
-          88
+          69,
+          89
         ],
         "css-value": [
-          91
+          92
         ],
         "stylesheet-reference": [
-          98
+          99
         ]
       },
       "literalConsumers": [
@@ -4320,11 +4319,12 @@
       "owner": "dom-backend",
       "findings": {
         "class-policy": [
-          97,
-          114
+          98,
+          117
         ],
         "css-value": [
-          26
+          26,
+          99
         ],
         "style-property": [
           27,
@@ -4333,14 +4333,15 @@
           50,
           70,
           71,
-          98,
-          104,
-          105,
-          118,
-          123,
-          139,
-          147,
-          153
+          99,
+          101,
+          107,
+          108,
+          121,
+          126,
+          142,
+          150,
+          156
         ]
       },
       "literalConsumers": [
@@ -5113,7 +5114,8 @@
           6,
           7,
           12,
-          13
+          13,
+          14
         ]
       },
       "literalConsumers": [

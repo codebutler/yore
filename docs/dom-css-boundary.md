@@ -85,6 +85,9 @@ those global rules are no longer in the base sheet.
 The early document script also pins the window-content layer to the desktop
 z band and gives it the initial hidden opacity. The font-ready callback writes
 the revealed opacity directly; `fonts-loaded` remains a readiness marker.
+Blueprint glyph tint now uses a generated root theme value on the image
+itself. That value points to the same SVG whose matrices the Skia painter
+uses; the base sheet no longer needs a light/dark selector for the glyph.
 
 ## Reviewed exclusions
 

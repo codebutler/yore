@@ -687,6 +687,18 @@ The direct children still opt into pointer events through a browser selector:
 the parent must ignore hits across the empty desktop, while each window must
 accept them. That selector describes hit testing, not a second visual look.
 
+## Part nineteen: the blueprint tint
+
+The base sheet still picked a blueprint image filter with a light/dark media
+rule. The generated theme script now publishes the SVG filter URL for the
+current colour scheme, and the DOM glyph painter applies it directly to its
+image. Skia continues to use matrices generated from that same SVG.
+
+In a browser, the new relative filter URL and the old direct URL produced
+identical pixels in both colour schemes; both visibly changed the source
+image. Desktop captures differed from the previous revision only at the
+live clock.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

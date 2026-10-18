@@ -93,8 +93,11 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
         (spec.pixels ? cachedDataUrlFromPixels(spec.pixels) : "");
   if (image && typeof spec !== "string") {
     const element = document.createElement("img");
-    // The blueprint tint is a filter per colour scheme (base-styles.ts).
-    if (spec.img) element.className = "yore-blueprint-img";
+    // The root's generated theme variable follows the colour scheme.
+    if (spec.img) {
+      element.className = "yore-blueprint-img";
+      element.style.filter = "var(--blueprint-filter)";
+    }
     Object.assign(element.style, {
       position: "absolute",
       inset: "0",

@@ -1,0 +1,23 @@
+scripts/check-dom-css-boundary.mjs
+  s_312dd40744d809::t_7d7c0cc22bf73e 17
+docs/dom-css-boundary.md
+  s_312dd40744d809::t_b6323d74de4533 116
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_fdce0975e0b973 3003
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "874b694206aaf54095416f97110d766b2f9b035b",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

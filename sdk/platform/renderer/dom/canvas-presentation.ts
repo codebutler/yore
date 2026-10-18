@@ -1,4 +1,8 @@
-import type { CanvasKit, GrDirectContext, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type {
+  CanvasKit,
+  GrDirectContext,
+  Surface,
+} from "../../../../vendor/canvaskit/canvaskit.cjs";
 
 export type CanvasKitLoader = () => Promise<CanvasKit>;
 
@@ -17,7 +21,7 @@ export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoade
       if (!source.CanvasKitInit) {
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = new URL("../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
+          script.src = new URL("../../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
           script.onload = () => resolve();
           script.onerror = () => reject(new Error("CanvasKit script failed to load"));
           document.head.append(script);
@@ -26,7 +30,7 @@ export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoade
       const initialize = source.CanvasKitInit;
       if (!initialize) throw new Error("CanvasKit initializer was not published");
       return initialize({
-        locateFile: (name) => new URL(`../../../vendor/canvaskit/${name}`, import.meta.url).href,
+        locateFile: (name) => new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url).href,
       });
     })().catch((error) => {
       pending = null;

@@ -1,5 +1,5 @@
 import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
-import type { CanvasKitLoader } from "../canvas-presentation.ts";
+import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import type { desktopRoot, WindowHandle } from "./window.ts";
 import {
   createModalHost,

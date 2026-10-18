@@ -372,7 +372,9 @@ export class DesktopWindowSystem {
     // Skia has no DOM frame attribute observer. Publish activation only after
     // the stack is updated so task buttons and guest hosts see the new lead.
     queueMicrotask(() => {
-      if (windowTransition.current() && ownsOperation()) this.#callbacks.windowsChanged();
+      // A later frame-only write (for example guest focus or attention) may
+      // supersede the transition receipt without changing the active lead.
+      if (ownsOperation()) this.#callbacks.windowsChanged();
     });
     return {
       state: windowTransition.state,
@@ -414,7 +416,15 @@ export class DesktopWindowSystem {
       visible.push({ window: candidate, zIndex });
     }
     visible.sort((a, b) => b.zIndex - a.zIndex);
-    if (visible[0] && ownsOperation()) this.bringToFront(visible[0].window);
+    if (visible[0] && ownsOperation()) {
+      this.bringToFront(visible[0].window);
+    } else if (ownsOperation()) {
+      // The last window can be minimized without a replacement to raise.
+      // Consumers still need the edge to clear their previous active state.
+      queueMicrotask(() => {
+        if (ownsOperation()) this.#callbacks.windowsChanged();
+      });
+    }
   }
 
   removeFromActiveStack(win: Window): void {

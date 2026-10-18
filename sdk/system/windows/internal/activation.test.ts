@@ -150,6 +150,65 @@ describe("DesktopWindowSystem", () => {
     }
   });
 
+  test("a frame-only write cannot swallow the activation notification", async () => {
+    const leads: Array<Window | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeWindow()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const first = fakeWindow({ app: "first" });
+    const second = fakeWindow({ app: "second" });
+    system.register(first.window);
+    system.register(second.window);
+    leads.length = 0;
+    try {
+      system.bringToFront(first.window);
+      await Promise.resolve();
+      leads.length = 0;
+
+      system.bringToFront(second.window);
+      // Guest focus can update the frame before the queued window-change edge.
+      second.window.applyFrameState({ attention: true });
+      await Promise.resolve();
+
+      expect(leads).toEqual([second.window]);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("focusPrevious publishes the edge when no visible window remains", async () => {
+    const leads: Array<Window | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeWindow()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const only = fakeWindow({ app: "only" });
+    system.register(only.window);
+    system.bringToFront(only.window);
+    await Promise.resolve();
+    leads.length = 0;
+    try {
+      // The animated minimize path changes state before focusPrevious, without
+      // the plain minimize path's explicit registration.changed() call.
+      only.window.applyFrameState({ minimized: true, active: false });
+      system.removeFromActiveStack(only.window);
+      system.focusPrevious();
+      await Promise.resolve();
+
+      expect(system.activeWindow()).toBeNull();
+      expect(leads).toEqual([null]);
+    } finally {
+      system.dispose();
+    }
+  });
+
   test("two recording desktops isolate semantic roster, activation, and scheduler ownership", () => {
     const a = recordingEnvironment();
     const b = recordingEnvironment();

@@ -2,4 +2,4 @@
 // this conversion; readers never execute it or reinterpret HTML as Markdown.
 export { renderWebDocument } from "../../std/internal/markdown-source.ts";
 
-export * from "../../platform/renderer/dom/web-document-policy.ts";
+export * from "../../platform/renderer/web-document-policy.ts";

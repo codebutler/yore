@@ -1,4 +1,4 @@
-import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "./web-document-policy.ts";
+import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "../web-document-policy.ts";
 /** Transport adaptation only: the publisher already compiled the document. */
 export function prepareWebDocument(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");

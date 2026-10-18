@@ -18,6 +18,10 @@ export interface HttpResponse {
 
 const MAX_HEADER_BYTES = 64 * 1024;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+// A full font (or other large asset) in one WritableStream write can stall
+// concurrent lwIP self-connections. Keep each write below its send window and
+// await backpressure before advancing to the next chunk.
+const RESPONSE_CHUNK_BYTES = 2 * 1024;
 
 export async function readHttpRequest(
   readable: ReadableStream<Uint8Array>,
@@ -113,7 +117,8 @@ export async function writeHttpResponse(
   const writer = writable.getWriter();
   try {
     await writer.write(new TextEncoder().encode(head));
-    if (bodyBytes.length) await writer.write(bodyBytes);
+    for (let offset = 0; offset < bodyBytes.length; offset += RESPONSE_CHUNK_BYTES)
+      await writer.write(bodyBytes.subarray(offset, offset + RESPONSE_CHUNK_BYTES));
   } finally {
     try {
       await writer.close();

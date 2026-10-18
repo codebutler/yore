@@ -1,0 +1,184 @@
+sdk/wren/generated/system/appearance/host.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 39-42
+apps/wrench/samples/tetris.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 608-632
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 205-247
+test-fixtures/wrench/star-rating.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 79-100
+test-fixtures/wrench/legacy-samples/sketchbook.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 692-716
+sdk/platform/renderer/dom/theme-vars.js
+  s_cd5940b2b53a86::t_8816fdb45541f1 10,18
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 551-629
+apps/wrench/samples/mines.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 411-432
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 104-125
+test-fixtures/wrench/legacy-samples/life.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 145-160
+scripts/native/desktop.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 366,371,374,382,410-433,435
+  s_cd5940b2b53a86::t_21f20345b9690f 434,436-440
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 100-117
+apps/wrench/samples/hearts.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 442-462
+apps/wrench/samples/solitaire.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 1037-1081
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 95-119
+sdk/platform/renderer/dom/boot-document.js
+  s_cd5940b2b53a86::t_8816fdb45541f1 16
+sdk/wren/generated/system/testing/host.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 21,53-59,160
+sdk/platform/renderer/dom/cursor-sheet.js
+  s_cd5940b2b53a86::t_8816fdb45541f1 26-27
+apps/wrench/samples/chomp.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 501-524
+sdk/system/windows/internal/activation.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 153-211
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 104-113
+test-fixtures/wrench/legacy-samples/hello.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 72-88
+sdk/wren/generated/system/testing/FakeDialogs.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 25
+apps/wrench/samples/20q.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 294-350
+apps/wrench/samples/walls.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 510-533
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 234-259
+sdk/system/appearance.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 59-63
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 32,56-59
+sdk/system/windows/internal/desktop-window-system.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 375-377,419-427
+apps/wrench/samples/asteroids.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 617-638
+test-fixtures/wrench/legacy-samples/dinner-review.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 136-150
+docs/wren/declarations/system/appearance.wren
+  s_cd5940b2b53a86::t_8816fdb45541f1 72-77
+test-fixtures/wrench/legacy-samples/contacts-library.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 85-98
+apps/settings-display/help.md
+  s_cd5940b2b53a86::t_8816fdb45541f1 3,9-11,34
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 188,190-191
+scripts/check-icon-contract.mjs
+  s_cd5940b2b53a86::t_8816fdb45541f1 104-108
+  s_cd5940b2b53a86::t_2f1d40552ed8f7 102-103
+blog/feed.xml
+  s_cd5940b2b53a86::t_8816fdb45541f1 8-22
+sdk/platform/renderer/skia-icons.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 51-67
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 98-119
+test-fixtures/wrench/legacy-samples/bill-splitter.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 922-1123
+apps/wrench/samples/invaders.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 431-454
+apps/wrench/samples/pinball.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 398-418
+sdk/system/appearance/internal/preferences.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 4,19,22,24-28,40-45,62-65,67
+test-fixtures/wrench/legacy-samples/analog-clock.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 98-117
+sdk/gui/internal/widgets/icon-grid.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 183-184,219-223,543-544,546-547
+apps/settings-display/view.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 41-43,86-90,361,370,425-453
+apps/wrench/samples/serpent.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 499-528
+apps/wrench/help.md
+  s_cd5940b2b53a86::t_8816fdb45541f1 1466-1468,1492-1495,1508-1509,1559
+blog/2026-10-18-tests-go-home.md
+  s_cd5940b2b53a86::t_8816fdb45541f1 1-33
+sdk/wren/runtime/testing/program-host.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 2077-2082
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 149-173
+apps/wrench/telnet.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 1,12,14-16
+sdk/system/testing/internal/host.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 19,57-64
+apps/wrench/samples/tic-tac-toe.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 460,470-472,486-508
+  s_cd5940b2b53a86::t_54f46783849b5d 509
+sdk/platform/renderer/skia-icons.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 30,125-131
+test-fixtures/wrench/legacy-samples/front-porch.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 226-251
+test-fixtures/wrench/legacy-samples/notes.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 381-395
+sdk/system/testing.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 246,401-428,1274
+sdk/system/appearance/internal/color-scheme-prefs.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 1-18
+docs/wren/declarations/system/testing.wren
+  s_cd5940b2b53a86::t_8816fdb45541f1 48-52,89-98,241-243
+  s_cd5940b2b53a86::t_1a130f2566212b 244
+sdk/platform/renderer/dom/theme.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 5-10
+apps/wrench/samples.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 41,212-215,254-257,448,478,773-779,781,1321,1467-1474,1481-1485
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 326-351
+sdk/wren/runtime/testing/form-driver.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 22,180-182,204-218,247-265,322-331
+sdk/platform/renderer/skia-desktop-queries.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 2-6,134-161
+  s_cd5940b2b53a86::t_e2b8a3030726b3 162
+sdk/platform/renderer/dom/build-theme-colors.mjs
+  s_cd5940b2b53a86::t_8816fdb45541f1 61,69
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 122-147
+sdk/system/appearance/internal/preferences.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 1-45
+test-fixtures/wrench/legacy-samples/ledger.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 412-438
+test-fixtures/wrench/legacy-samples/shelf.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 197-224
+test-fixtures/wrench/legacy-samples/warp.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 111-125
+docs/wren/SIGNATURES.md
+  s_cd5940b2b53a86::t_8816fdb45541f1 6144-6145,7360-7361,7372-7374,7449
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 44,236-268
+  s_cd5940b2b53a86::t_122b6ae90e671a 269-272
+sdk/wren/generated/system/testing/TestForm.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 27-31,37,115-130,132
+  s_cd5940b2b53a86::t_d4ab3775b76e86 131
+sdk/platform/renderer/dom/boot-theme.js
+  s_cd5940b2b53a86::t_8816fdb45541f1 2,6-14
+apps/wrench/samples/reversi.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 299-300,306-308
+blog/2026-10-18-the-last-window-left-no-focus.md
+  s_cd5940b2b53a86::t_8816fdb45541f1 1-65
+sdk/platform/icon-assets.ts
+  s_cd5940b2b53a86::t_8816fdb45541f1 201
+apps/wrench/samples/arkanoid.wrench
+  s_cd5940b2b53a86::t_8816fdb45541f1 424-447
+apps/help/sdk-index.json
+  s_cd5940b2b53a86::t_2d435ca53588a3 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f37fa259500528ebdd8652cc7fdb7332b1fd078",
+  "prompts": {},
+  "sessions": {
+    "s_cd5940b2b53a86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-f8cd-7793-955e-bf009a8e9a75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

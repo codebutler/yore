@@ -16,4 +16,15 @@
   root.style.colorScheme = "light dark";
   const screen = document.getElementById("yore-screen");
   if (screen) screen.style.display = "contents";
+  const content = document.getElementById("content");
+  if (content) {
+    Object.assign(content.style, {
+      position: "fixed",
+      inset: "0",
+      zIndex: "var(--z-desktop)",
+      opacity: "0",
+      transition: "opacity 0.3s ease",
+      pointerEvents: "none",
+    });
+  }
 })();

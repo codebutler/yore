@@ -54,12 +54,14 @@ const js =
   `  const values = ${JSON.stringify(values)};\n` +
   `  const mono = ${JSON.stringify(mono)};\n` +
   `  const root = document.documentElement;\n` +
+  `  root.style.setProperty("--z-desktop", "${Z_LAYERS.desktop}");\n` +
   `  root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}");\n` +
   `  const dark = matchMedia("(prefers-color-scheme: dark)");\n` +
   `  const paint = () => {\n` +
   `    const mode = dark.matches ? "dark" : "light";\n` +
   `    const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;\n` +
   `    for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);\n` +
+  `    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');\n` +
   `    root.style.setProperty("--font-mono", root.getAttribute("data-mono-font") === "krypton" ? mono.krypton : mono.default);\n` +
   `  };\n` +
   `  paint();\n` +

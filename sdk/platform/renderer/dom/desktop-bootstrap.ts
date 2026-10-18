@@ -15,7 +15,9 @@ export function installFontReadyReveal(onReady: () => void): void {
   // mounts a retained curtain instead, so retire the unclaimed DOM surface.
   document.getElementById("yore-boot")?.remove();
   void document.fonts.ready.then(() => {
-    document.getElementById("content")?.classList.add("fonts-loaded");
+    const content = document.getElementById("content");
+    content?.classList.add("fonts-loaded");
+    if (content) content.style.opacity = "1";
     requestAnimationFrame(onReady);
   });
 }

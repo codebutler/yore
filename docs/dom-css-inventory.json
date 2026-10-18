@@ -3040,35 +3040,33 @@
       "owner": "dom-backend",
       "findings": {
         "css-rule": [
-          40,
-          97,
-          106
+          39,
+          96
         ],
         "css-value": [
-          40,
-          106,
-          159
+          39,
+          139
         ],
         "selector": [
-          198
+          178
         ],
         "style-property": [
-          199,
-          201
+          179,
+          181
         ],
         "stylesheet": [
-          134,
-          135,
-          139,
-          140,
-          141,
-          142,
-          167,
-          200
+          114,
+          115,
+          119,
+          120,
+          121,
+          122,
+          147,
+          180
         ],
         "stylesheet-reference": [
-          40,
-          126
+          39,
+          106
         ]
       },
       "literalConsumers": [
@@ -3106,12 +3104,14 @@
       "owner": "dom-backend",
       "findings": {
         "css-value": [
-          12
+          12,
+          24
         ],
         "style-property": [
           6,
           16,
-          18
+          18,
+          21
         ]
       },
       "literalConsumers": [
@@ -3241,14 +3241,14 @@
       "owner": "dom-backend",
       "findings": {
         "css-rule": [
-          67,
-          87
+          69,
+          89
         ],
         "css-value": [
-          90
+          92
         ],
         "stylesheet-reference": [
-          97
+          99
         ]
       },
       "literalConsumers": [
@@ -3798,8 +3798,11 @@
       "owner": "dom-backend",
       "findings": {
         "class-policy": [
-          18,
-          25
+          19,
+          27
+        ],
+        "style-property": [
+          20
         ]
       },
       "literalConsumers": [
@@ -4316,11 +4319,12 @@
       "owner": "dom-backend",
       "findings": {
         "class-policy": [
-          97,
-          114
+          98,
+          117
         ],
         "css-value": [
-          26
+          26,
+          99
         ],
         "style-property": [
           27,
@@ -4329,14 +4333,15 @@
           50,
           70,
           71,
-          98,
-          104,
-          105,
-          118,
-          123,
-          139,
-          147,
-          153
+          99,
+          101,
+          107,
+          108,
+          121,
+          126,
+          142,
+          150,
+          156
         ]
       },
       "literalConsumers": [
@@ -5103,12 +5108,14 @@
       "owner": "dom-backend",
       "findings": {
         "selector": [
-          9
+          10
         ],
         "style-property": [
           6,
-          11,
-          12
+          7,
+          12,
+          13,
+          14
         ]
       },
       "literalConsumers": [

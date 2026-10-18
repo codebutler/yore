@@ -1,4 +1,3 @@
-import { Z_LAYERS } from "../../z-bands.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css) and
 // the custom webkit scrollbar look (scrollbar.css; `px-` icons are painted
 // inline, icon-mask.ts), owned here as embedded verbatim text instead of separate
@@ -91,29 +90,10 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
   -webkit-user-select: auto;
   user-select: auto;
 }
-#content {
-  position: fixed;
-  inset: 0;
-  z-index: ${Z_LAYERS.desktop};
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
 #content > * { pointer-events: auto; }
-#content.fonts-loaded { opacity: 1; }
 
 ${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}
-
-/* A blueprint glyph image (a { img } spec) is tinted by the shared filter for
-   the colour scheme (img/filters.svg; Skia applies BLUEPRINT_FILTERS, built
-   from the same file). Its placement is inline (glyph-painter.ts). */
-.yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-light); }
-
-/* Dark mode swaps the blueprint tint filter. */
-@media (prefers-color-scheme: dark) {
-  .yore-blueprint-img { filter: url(../../../../../img/filters.svg#blueprint-dark); }
-}
 
 /* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are

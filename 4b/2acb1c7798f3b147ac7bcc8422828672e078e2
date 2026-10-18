@@ -1,0 +1,27 @@
+scripts/profile/inspect-browser-profile.test.ts
+  s_1f16ca1e44bcb2::t_6e6b25a4696794 1-52
+docs/native-profile-inventory.md
+  s_1f16ca1e44bcb2::t_fcc91f2184f5cd 1-2,4,9-15,17-28
+  s_1f16ca1e44bcb2::t_2a6bec62027efb 7
+  s_1f16ca1e44bcb2::t_af1a86597fe12f 16
+  s_1f16ca1e44bcb2::t_ce579a132105f7 5-6,8
+  s_1f16ca1e44bcb2::t_6e6b25a4696794 3
+scripts/profile/inspect-browser-profile.ts
+  s_1f16ca1e44bcb2::t_879d93023fd83c 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b2acb1c7798f3b147ac7bcc8422828672e078e2",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

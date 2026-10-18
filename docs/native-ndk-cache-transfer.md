@@ -31,5 +31,5 @@ The importer verifies the complete section, inserts and reads back every row,
 then writes `ndk-cache-import-receipt.json`. It refuses an existing destination
 and removes its new directory on failure. `yore-ndk-cache.sqlite3` must be
 composed with the other profile sections and connected to a native NDK cache
-adapter before it can be activated. The profile owner inventory continues to
-mark `yore-ndk-cache` as uncovered until that composition is implemented.
+adapter before it can be activated. The profile composer stages this section,
+and verifies that its presence matches the browser owner inventory.

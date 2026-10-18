@@ -10,6 +10,7 @@ test("the inventory exposes owners that a VFS and settings transfer would otherw
         { name: "yore-chirp", version: 1 },
         { name: "yore-host-mounts", version: 1 },
         { name: "yore-linux-disk-v86", version: 1 },
+        { name: "yore-ndk-cache", version: 180 },
         { name: "new-program-private", version: 1 },
       ],
     },
@@ -28,6 +29,9 @@ test("the inventory exposes owners that a VFS and settings transfer would otherw
   expect(inventory.owners.find((row) => row.name === "yore-linux-disk-v86")?.state).toBe(
     "transfer-required",
   );
+  expect(inventory.owners.find((row) => row.name === "yore-ndk-cache")?.state).toBe(
+    "transfer-required",
+  );
   expect(inventory.uncovered.map((row) => row.name)).toEqual([
     "webllm/model",
     "yore-media-local-v1",
@@ -35,6 +39,7 @@ test("the inventory exposes owners that a VFS and settings transfer would otherw
     "yore-chirp",
     "yore-host-mounts",
     "yore-linux-disk-v86",
+    "yore-ndk-cache",
   ]);
 });
 

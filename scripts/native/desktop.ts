@@ -883,6 +883,15 @@ export async function startNativeDesktop(options: {
           }
         });
     cleanups.push(() => cursor.dispose());
+    const { loadNativeCursorArtwork, nativeCursorArtwork } =
+      await import("../../sdk/platform/native/cursor/artwork.ts");
+    const cursorArtwork = await loadNativeCursorArtwork(kit, (file) =>
+      readFile(join(repository, "img/cursors/pixelarticons/svg-cursor", file)),
+    );
+    const cursorScheme = () => (preferences.read().colorScheme === "dark" ? "dark" : "light");
+    const defaultCursor = () =>
+      nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
+    cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
@@ -1182,6 +1191,12 @@ export async function startNativeDesktop(options: {
     const admission = { current: () => lifetime.active };
     let buttons = 0;
     let cursorStale = false;
+    cleanups.push(
+      preferences.subscribe(() => {
+        cursorStale = true;
+        if (!previousPointer) cursor.apply(defaultCursor());
+      }),
+    );
     const pump = () => {
       audio.pump();
       const status = renderer.window.poll();
@@ -1524,7 +1539,12 @@ export async function startNativeDesktop(options: {
       // content (a guest program's cursor) may change it with no motion.
       if (previousPointer && !renderer.pointerLocked() && (cursorStale || presented)) {
         cursorStale = false;
-        cursor.apply(skiaPointerCursorAt(renderer.host, previousPointer.x, previousPointer.y));
+        const value = skiaPointerCursorAt(renderer.host, previousPointer.x, previousPointer.y);
+        cursor.apply(
+          value === null || typeof value === "string"
+            ? (nativeCursorArtwork(cursorArtwork, value ?? "default", cursorScheme()) ?? value)
+            : value,
+        );
       }
       const now = performance.now();
       if (status.inFlight < 2) {

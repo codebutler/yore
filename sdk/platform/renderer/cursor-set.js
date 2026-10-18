@@ -43,9 +43,14 @@ export const CURSOR_SET = Object.freeze({
   "sw-resize": { file: "sw-resize", hotspot: [10, 10] },
 });
 
-/** The absolute URL of a cursor's image for a colour scheme. */
-export function cursorImageUrl(name, scheme) {
+/** The vendored SVG filename, shared by browser URLs and native loading. */
+export function cursorSvgFile(name, scheme) {
   const entry = CURSOR_SET[name];
   const file = scheme === "dark" && entry.dark ? `${entry.file}-dark` : entry.file;
-  return new URL(`${DIR}${file}.svg`, import.meta.url).href;
+  return `${file}.svg`;
+}
+
+/** The absolute URL of a cursor's image for a colour scheme. */
+export function cursorImageUrl(name, scheme) {
+  return new URL(`${DIR}${cursorSvgFile(name, scheme)}`, import.meta.url).href;
 }

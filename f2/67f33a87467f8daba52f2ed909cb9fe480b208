@@ -1,0 +1,36 @@
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_1f16ca1e44bcb2::t_d26d749cff6c57 872-876
+  s_1f16ca1e44bcb2::t_6365849f7d6084 856-871,877
+docs/native-profile-transfer.md
+  s_1f16ca1e44bcb2::t_52502cda8b4492 38-45
+sdk/system/files/internal/user-fs-contract.ts
+  s_1f16ca1e44bcb2::t_f774dcaf35da36 20,24-28
+sdk/system/files/internal/user-fs.ts
+  s_1f16ca1e44bcb2::t_a1c18074be32ab 134,790-797
+  s_1f16ca1e44bcb2::t_f774dcaf35da36 684-695
+sdk/system/files/internal/user-fs-inventory.ts
+  s_1f16ca1e44bcb2::t_d83226c4f45212 1-57,62-64,68,70-72,80-84,91-93,99-113,119-125
+  s_1f16ca1e44bcb2::t_3dd0a8169acf4b 58-61,65-67,69,94-98
+  s_1f16ca1e44bcb2::t_114613e5577f6c 73-79,85-90,114-118
+sdk/system/files/internal/user-fs-inventory.test.ts
+  s_1f16ca1e44bcb2::t_d26d749cff6c57 10-12
+  s_1f16ca1e44bcb2::t_d26a2034a9b70a 1-9,13-88
+sdk/system/files/internal/user-fs-core.test.ts
+  s_1f16ca1e44bcb2::t_6365849f7d6084 77-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f267f33a87467f8daba52f2ed909cb9fe480b208",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

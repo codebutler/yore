@@ -1,0 +1,23 @@
+docs/native-window-presentation.md
+  s_1f16ca1e44bcb2::t_535ec1d85e35a1 113-116
+docs/native-brush-manual.md
+  s_1f16ca1e44bcb2::t_535ec1d85e35a1 40-46
+docs/native-desktop-manual.md
+  s_1f16ca1e44bcb2::t_535ec1d85e35a1 117-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55bf4ae6f4c8cfc0221b96396707ae850272aaac",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

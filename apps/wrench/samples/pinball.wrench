@@ -395,3 +395,24 @@ resources:
       - A longer plunger charge launches the ball harder.
       - Try to catch the ball on a flipper and aim, rather than swatting wildly.
       - Bumpers are the big scorers — keep the ball up in the play area.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Pinball") {|it|
+        it.should("launch, move flippers, and reset") {
+          var form = TestRun.start()
+          Expect.value(form.paint("board").lines.count > 8).toEqual(true)
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0    BALL 1 / 3")
+          form.press(" ")
+          form.frame("board", 0.3)
+          form.press("ArrowLeft")
+          form.press("ArrowRight")
+          form.frame("board", 0.016)
+          form.click("newButton")
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0    BALL 1 / 3")
+        }
+      }

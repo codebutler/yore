@@ -548,6 +548,85 @@ modules:
           return {"send": sent.join(), "echo": echo.join()}
         }
       }
+tests:
+  - id: t_1
+    name: TelnetTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Telnet protocol") {|it|
+        it.should("parse negotiation and terminal type at every TCP split") {
+          var wire = "hello" + Telnet.bytes([255, 251, 1, 255, 253, 24, 255, 250, 24, 1, 255, 240, 255, 255]) + "world"
+          var expected = Telnet.bytes([255, 253, 1, 255, 251, 24, 255, 250, 24, 0]) + "xterm-256color" + Telnet.bytes([255, 240])
+          for (split in 1...wire.bytes.count) {
+            var p = Telnet.new()
+            var a = p.feed(Telnet.bytes(wire.bytes.take(split).toList))
+            var b = p.feed(Telnet.bytes(wire.bytes.skip(split).toList))
+            Expect.value(a["data"] + b["data"]).toEqual("hello" + String.fromByte(255) + "world")
+            Expect.value(a["reply"] + b["reply"]).toEqual(expected)
+            Expect.value(p.remoteEcho).toEqual(true)
+          }
+        }
+
+        it.should("escape NAWS, ignore repeats, and refuse unsupported compression") {
+          var p = Telnet.new()
+          p.resize(255, 511)
+          Expect.value(p.feed(Telnet.bytes([255, 253, 31]))["reply"].bytes.toList).toEqual([255, 251, 31, 255, 250, 31, 0, 255, 255, 1, 255, 255, 255, 240])
+          Expect.value(p.feed(Telnet.bytes([255, 253, 31, 255, 251, 86, 255, 253, 1]))["reply"].bytes.toList).toEqual([255, 254, 86, 255, 252, 1])
+          Expect.value(p.feed(Telnet.bytes([255, 254, 31]))["reply"].bytes.toList).toEqual([255, 252, 31])
+          Expect.value(p.resize(80, 24).bytes.toList).toEqual([])
+        }
+
+        it.should("encode NVT newlines and IAC, preserving CR in binary mode") {
+          var p = Telnet.new()
+          Expect.value(p.encode("a\r\nb\r" + String.fromByte(255)).bytes.toList).toEqual([97, 13, 10, 98, 13, 10, 255, 255])
+          p.feed(Telnet.bytes([255, 253, 0]))
+          Expect.value(p.encode("a\r").bytes.toList).toEqual([97, 13])
+          p.feed(Telnet.bytes([255, 251, 1, 255, 252, 1]))
+          Expect.value(p.remoteEcho).toEqual(false)
+        }
+
+        it.should("edit a line across split CRLF, Unicode backspace, arrows, and Ctrl-C") {
+          var input = InputLine.new()
+          Expect.value(input.feed("café\x7f!\x1b[D\r")["send"].bytes.toList).toEqual([99, 97, 102, 33, 13])
+          Expect.value(input.feed("\nsecond\r\n")["send"].bytes.toList).toEqual([115, 101, 99, 111, 110, 100, 13])
+          Expect.value(input.feed("discard\x03ok\r")["send"].bytes.toList).toEqual([3, 111, 107, 13])
+        }
+      }
+
+      Testie.test("Connect form") {|it|
+        it.should("load ten distinct Favorite records from Store defaults") {
+          var form = TestRun.open("Connect")
+          var names = form["favorites"].options
+        Expect.value(names.count).toEqual(10)
+        var seen = {}
+        for (name in names) {
+          Expect.value(seen[name]).toBeNull()
+          seen[name] = true
+        }
+        Expect.value(form["host"].value).toEqual("telehack.com")
+        }
+
+        it.should("select favorites, validate host and port, and cancel") {
+          var form = TestRun.open("Connect")
+          Expect.value(form["favorites"].options.count).toEqual(10)
+          form.select("favorites", "Discworld")
+          Expect.value(form["host"].value).toEqual("discworld.starturtle.net")
+          Expect.value(form["port"].value).toEqual("4242")
+          for (port in ["0", "65536", "1.5", "abc"]) {
+            form.type("port", port)
+            form.click("connectButton")
+            Expect.value(form["error"].text.contains("whole number")).toEqual(true)
+            Expect.value(form.shown).toEqual(true)
+          }
+          form.type("host", "")
+          form.click("connectButton")
+          Expect.value(form["error"].text.contains("hostname")).toEqual(true)
+          form.click("cancelButton")
+          Expect.value(form.shown).toEqual(false)
+        }
+      }
 records:
   - id: r_favorite
     name: Favorite

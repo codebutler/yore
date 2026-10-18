@@ -194,3 +194,31 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Shelf") {|it|
+        it.should("install, remove, pause, and invite") {
+          var form = TestRun.start()
+          Expect.value(form["packageList"].options).toEqual(["Omnia Reference — not installed"])
+          Expect.value(form["shareList"].options).toEqual(["Recipes — /Home/Sync/Recipes"])
+          form.click("installButton")
+          Expect.value(form["status"].text).toEqual("Pick a package.")
+          form.select("packageList", "Omnia Reference — not installed")
+          form.click("installButton")
+          Expect.value(form["status"].text).toEqual("Omnia Reference is installed.")
+          Expect.value(form["packageList"].options).toEqual(["Omnia Reference — installed"])
+          form.click("removeButton")
+          Expect.value(Fake.shelf.packages[0].state).toEqual("missing")
+          form.select("shareList", "Recipes — /Home/Sync/Recipes")
+          form.click("pauseButton")
+          Expect.value(Fake.shelf.shares[0].paused).toEqual(true)
+          Expect.value(form["shareList"].options).toEqual(["Recipes (paused) — /Home/Sync/Recipes"])
+          form.click("inviteButton")
+          Expect.value(Fake.clipboard.read()).toEqual("sync:join?s=secret-share-1&k=me")
+        }
+      }

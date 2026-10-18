@@ -97,3 +97,21 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Hashtag Wall") {|it|
+        it.should("tag and show a new post") {
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("On the in-memory network.")
+          form.type("message", "hello")
+          form.click("postButton")
+          Expect.value(form["wall"].options.count).toEqual(1)
+          Expect.value(form["wall"].options[0].endsWith(": hello #yore")).toEqual(true)
+          Expect.value(form["message"].value).toEqual("")
+        }
+      }

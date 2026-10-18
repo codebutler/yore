@@ -689,3 +689,28 @@ modules:
           return out
         }
       }
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Sketchbook") {|it|
+        it.should("draw a stroke and fill the page") {
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("400 × 280, 0 strokes, 0 shapes")
+          Expect.value(form.documentValue["page"]).toEqual({"width": 400, "height": 280, "paper": "#fffdf7"})
+          form.pointer("pad", "down", 10, 10)
+          form.pointer("pad", "up", 10, 10)
+          Expect.value(form["status"].text).toEqual("400 × 280, 1 strokes, 0 shapes")
+          Expect.value(form.documentValue["k1"]["points"]).toEqual([10, 10])
+          Expect.value(form.documentValue["k1"]["color"]).toEqual("#1d3557")
+          Expect.value(form.documentValue["k1"]["width"]).toEqual(3)
+          form.click("fillButton")
+          form.pointer("pad", "down", 50, 50)
+          Expect.value(form.documentValue["page"]["paper"]).toEqual("#1d3557")
+          Expect.value(form.exportAs("svg").contains("<svg")).toEqual(true)
+          Expect.value(form.exportAs("svg").contains("#1d3557")).toEqual(true)
+        }
+      }

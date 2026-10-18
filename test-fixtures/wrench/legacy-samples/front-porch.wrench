@@ -223,3 +223,29 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Front Porch") {|it|
+        it.should("rename, turn off sharing, and unshare the folder") {
+          var form = TestRun.start()
+          Expect.value(form["nameBox"].value).toEqual("Ada's Desk")
+          Expect.value(form["sharingBox"].checked).toEqual(true)
+          Expect.value(form["folderList"].options).toEqual(["/Shared"])
+          form.type("nameBox", "  Porch  ")
+          form.click("renameButton")
+          Expect.value(Fake.sharing.computerName).toEqual("Porch")
+          Expect.value(form["status"].text).toEqual("Neighbors now see Porch.")
+          form.click("sharingBox")
+          Expect.value(Fake.sharing.fileSharing).toEqual(false)
+          form.select("folderList", "/Shared")
+          form.click("removeButton")
+          Expect.value(form["status"].text).toEqual("Stopped sharing /Shared.")
+          Expect.value(Fake.sharing.sharedFolders).toEqual([])
+          Expect.value(form["folderList"].options).toEqual(["(nothing shared)"])
+        }
+      }

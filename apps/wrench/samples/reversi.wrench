@@ -296,11 +296,16 @@ tests:
         }
         it.should("flip a disc, then let White answer after its pause") {
           var form = TestRun.start()
+          form.pointer("board", "down", 4, 4)
+          Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
           form.pointer("board", "down", 140, 100)
           Expect.value(form["scoreText"].text).toEqual("Black 4    White 1")
           Expect.value(form["statusText"].text).toEqual("White thinking...")
           form.advance(350)
           Expect.value(form["statusText"].text).toEqual("Black to move")
+          Expect.value(form["scoreText"].text).toNotEqual("Black 4    White 1")
+          form.click("newButton")
+          Expect.value(form["scoreText"].text).toEqual("Black 2    White 2")
         }
         it.should("draw the opening board") {
           Snapshot.of(TestRun.start().paint("board")).matches("opening")

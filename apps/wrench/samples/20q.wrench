@@ -291,3 +291,60 @@ resources:
       Think of something in the catalogue and answer the computer's yes-or-no questions. It will narrow the possibilities and make a guess.
 
       This game is a Wrench project. Use **Open in Wrench** from its app menu to edit a copy.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("20Q") {|it|
+        it.should("skip traits, reject guesses, end after twenty questions, and play again") {
+          var form = TestRun.start()
+          Expect.value(form["yesButton"].visible).toEqual(false)
+          form.click("startButton")
+          form.click("unsureButton")
+          Expect.value(form["progress"].text).toEqual("Question 2 of 20")
+          for (turn in 1...20) {
+            var guess = form["question"].text.startsWith("My guess: ")
+            form.click(guess ? "noButton" : "unsureButton")
+            if (form["againButton"].visible) break
+          }
+          Expect.value(form["progress"].text).toEqual("Game over · 20 of 20 questions")
+          Expect.value(form["question"].text).toEqual("You stumped me. I ran out of guesses!")
+          form.click("againButton")
+          Expect.value(form["progress"].text).toEqual("Question 1 of 20")
+        }
+        it.should("follow the catalogue to a correct guess") {
+          var form = TestRun.start()
+          form.click("startButton")
+          // The answers for cat, including traits skipped when the catalogue has no evidence.
+          var answers = [
+            ["Is it alive?", "yesButton"],
+            ["Is it a person?", "noButton"],
+            ["Is it an animal?", "yesButton"],
+            ["Is it man made?", "unsureButton"],
+            ["Is it edible?", "unsureButton"],
+            ["Is it an object?", "unsureButton"],
+            ["Is it a profession?", "unsureButton"],
+            ["Is it made of metal?", "unsureButton"],
+            ["Is it heavy?", "unsureButton"],
+            ["Is it big?", "unsureButton"],
+            ["Is it a pet?", "yesButton"],
+            ["Does it have fur?", "yesButton"],
+            ["Is it a plant?", "noButton"],
+            ["Can it fly?", "noButton"],
+            ["Is it a mammal?", "yesButton"],
+            ["My guess: cat. Am I right?", "yesButton"]
+          ]
+          for (answer in answers) {
+            Expect.value(form["question"].text).toEqual(answer[0])
+            form.click(answer[1])
+          }
+          Expect.value(form["question"].text.startsWith("I got it in ")).toEqual(true)
+          Expect.value(form["againButton"].visible).toEqual(true)
+          Expect.value(form["yesButton"].visible).toEqual(false)
+          form.click("againButton")
+          Expect.value(form["progress"].text).toEqual("Question 1 of 20")
+        }
+      }

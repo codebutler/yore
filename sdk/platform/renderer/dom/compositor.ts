@@ -22,6 +22,7 @@
 
 import { Z_LAYERS } from "../../z-bands.ts";
 import { syncWindowDisplay } from "./window-display.ts";
+import { syncHostedWindowFilter } from "./window-host-filter.ts";
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
@@ -526,19 +527,18 @@ function syncWindowHostVisibility(host: HostCanvas) {
   if (win.classList.contains(HOST_LIVE_CLASS) !== live) {
     win.classList.toggle(HOST_LIVE_CLASS, live);
   }
-  syncWindowDisplay(win);
-  const cs = getComputedStyle(win);
+  const display = syncWindowDisplay(win);
   dbg2(
     "syncVisibility",
     winId(win),
     JSON.stringify({
       minimized,
-      display: cs.display,
+      display,
       alpha: targetAlpha(win),
       skip: !!host._cbSkipPaint,
     }),
   );
-  if (live && cs.display !== "none") {
+  if (live && display !== "none") {
     // In layout so it can rasterize, but not on the desktop: the screen
     // composite skips it by window class, and nothing can hit it.
     host.style.display = "block";
@@ -549,7 +549,7 @@ function syncWindowHostVisibility(host: HostCanvas) {
     notePresented(host);
     return;
   }
-  if (minimized || cs.display === "none" || win.hidden) {
+  if (minimized || display === "none" || win.hidden) {
     host.style.display = "none";
     host.style.visibility = "";
     host.style.pointerEvents = "none";
@@ -990,7 +990,8 @@ function targetAlpha(win: HTMLElement) {
  * So the element is always rasterized fully opaque and the alpha is applied
  * here, with `globalAlpha` on the screen blit (cube faces). Live view is
  * the html-in-canvas raster of the window element — CSS `opacity` on that
- * node freezes, so inactive dim is `filter: opacity(...)` in base-styles.
+ * node freezes, so the frame projects `filter: opacity(...)` directly for
+ * its inactive live view (window-host-filter.ts).
  */
 function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
   const target = targetAlpha(win);
@@ -1624,6 +1625,11 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
     });
     win.style.setProperty("--yore-presence-alpha", String(alpha));
   }
+  syncHostedWindowFilter(
+    win,
+    win.classList.contains("visible"),
+    win.classList.contains("yore-dialog") || win.classList.contains("yore-floating-dialog"),
+  );
 
   const parent = win.parentNode;
   if (!parent) return null;

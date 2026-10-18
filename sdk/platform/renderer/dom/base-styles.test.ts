@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { SCROLLBAR_CSS } from "./base-styles.ts";
+import { BASE_CSS, SCROLLBAR_CSS } from "./base-styles.ts";
+
+test("hosted window presence is projected on the frame, not selected by CSS", () => {
+  expect(BASE_CSS).not.toContain(".yore-window.fade-in.visible");
+  expect(BASE_CSS).not.toContain("--yore-presence-alpha");
+});
 
 test("custom scrollbars include the semantic thin WebKit variant", () => {
   expect(SCROLLBAR_CSS).toContain('[data-yore-scrollbar="thin"]::-webkit-scrollbar');

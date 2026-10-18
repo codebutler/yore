@@ -7,7 +7,10 @@ import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/ren
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
-import { MENU_CARET_TRAILING } from "../../../platform/renderer/widget-defaults.ts";
+import {
+  MENU_CARET_TRAILING,
+  MOBILE_CONTROL_DEFAULTS,
+} from "../../../platform/renderer/widget-defaults.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
@@ -548,7 +551,15 @@ export class Button extends Widget {
             .foreground(accentColor(0.95)),
         );
     }
-    if (opts.mobile) this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);
+    if (opts.mobile) {
+      const { layout, paint } = MOBILE_CONTROL_DEFAULTS.dialogButton;
+      this.flex("1 1 auto")
+        .minW(0)
+        .size(paint.typography.size)
+        .padY(layout.padding.top)
+        .padX(layout.padding.left)
+        .minH(layout.minHeight.value);
+    }
     return this;
   }
 }

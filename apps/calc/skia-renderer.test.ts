@@ -194,11 +194,11 @@ test("Skia rejects unsupported domain surfaces without poisoning later valid con
     const size = app.tree.scene.size;
     const children = [...app.root.childNodes];
     const invalidations = app.invalidations();
-    const web = new WidgetNode("web-view");
-    expect(() => app.root.append(web)).toThrow(SkiaCapabilityAdmissionError);
+    const unsupported = new WidgetNode("media-player");
+    expect(() => app.root.append(unsupported)).toThrow(SkiaCapabilityAdmissionError);
     expect(app.root.childNodes).toEqual(children);
-    expect(web.parent).toBeNull();
-    expect(web.lifecycle).toBe("detached");
+    expect(unsupported.parent).toBeNull();
+    expect(unsupported.lifecycle).toBe("detached");
     expect(app.tree.scene.revision).toBe(revision);
     expect(app.tree.scene.size).toBe(size);
     expect(app.invalidations()).toBe(invalidations);
@@ -234,7 +234,7 @@ test("direct mixed Skia batches reject before scene, resources, or raster change
     const imageJobs = app.tree.imageJobs.size;
     const invalidations = app.invalidations();
     const gap = app.tree.scene.get(app.root.id).state.layout.gap;
-    const unsupported = new WidgetNode("web-view").snapshot();
+    const unsupported = new WidgetNode("media-player").snapshot();
 
     expect(() =>
       app.renderer.apply(app.tree, [

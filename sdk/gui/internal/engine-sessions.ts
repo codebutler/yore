@@ -7,6 +7,8 @@ import type { EngineSurfaceLoad } from "../../platform/renderer/engine-surface-c
 import type {
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
+  WebViewMessage,
+  WebViewSandbox,
 } from "../../platform/renderer/types.ts";
 import type { Canvas } from "./widgets/canvas.ts";
 import type { Window } from "./widgets/window.ts";
@@ -82,4 +84,65 @@ export function provideEngineSession(kind: string, factory: EngineSessionFactory
 /** The session factory for `kind`, when the engine runs on a Canvas. */
 export function engineSessionFactory(kind: string): EngineSessionFactory | undefined {
   return factories.get(kind);
+}
+
+/** What a web-content session shows: an address, or an HTML document given
+ *  as text, each under the WebView's sandbox (absent: not sandboxed). */
+export type WebContentPage =
+  | { readonly url: string; readonly sandbox?: WebViewSandbox }
+  | { readonly document: string; readonly sandbox?: WebViewSandbox };
+
+/** What a web-content session reports to its WebView. */
+export interface WebContentEvents {
+  /** Covers the page with a message ("Loading…", "Error: …"), or uncovers it. */
+  overlay(message: string | null): void;
+  /** A page finished loading. */
+  loaded(): void;
+  /** A link in the page was followed (its href as written). */
+  link(href: string): void;
+  /** A form in the page was submitted. */
+  form(verb: "GET" | "POST", fields: Readonly<Record<string, string>>, action: string): void;
+  /** The page posted a message to its embedder. */
+  message(message: WebViewMessage): void;
+}
+
+/** A running web-content engine behind one WebView. */
+export interface WebContentSession {
+  /** Shows another page. */
+  show(page: WebContentPage): void;
+  /** Posts a message to the page (same origin only, as the DOM's iframe). */
+  postMessage(message: WebViewMessage): void;
+  /** The view was hidden or shown again; a parked engine stops drawing. */
+  park(parked: boolean): void;
+  dispose(): Promise<void>;
+}
+
+/** Starts the web engine a WebView uses where its renderer has none of its own
+ *  (Skia): the desktop registers one, drawing on a Canvas. */
+export interface WebContentSessionFactory {
+  /** The engine's name for people ("Gecko"). */
+  readonly label: string;
+  start(
+    canvas: Canvas,
+    page: WebContentPage,
+    events: WebContentEvents,
+    signal: AbortSignal,
+    stage: EngineSessionStage,
+  ): Promise<WebContentSession>;
+}
+
+let webContent: WebContentSessionFactory | null = null;
+
+/** Register the web-content engine (the shell does, once). */
+export function provideWebContentSession(factory: WebContentSessionFactory): () => void {
+  if (webContent) throw new Error("web content: an engine is already registered");
+  webContent = factory;
+  return () => {
+    if (webContent === factory) webContent = null;
+  };
+}
+
+/** The registered web-content engine, if any. */
+export function webContentSessionFactory(): WebContentSessionFactory | null {
+  return webContent;
 }

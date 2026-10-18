@@ -32,6 +32,7 @@ import {
   MENU_CARET_TRAILING,
   recipeDefaults,
   resolveWidgetStyle,
+  phoneTextControlStyle,
   WINDOW_FOREGROUND,
   widgetPaintContext,
 } from "../widget-defaults.ts";
@@ -1363,6 +1364,14 @@ function restyle(attachment: Attachment): void {
         ? ICON_BASE
         : undefined,
   );
+  if (
+    (attachment.kind === "text-field" || attachment.kind === "text-area") &&
+    document.documentElement.classList.contains("mobile")
+  )
+    resolved = phoneTextControlStyle(attachment.kind, resolved, {
+      layout: attachment.layoutState,
+      paint: attachment.paintState,
+    });
   if (attachment.windowFrame)
     resolved = {
       ...resolved,
@@ -4307,6 +4316,7 @@ export class DomWidgetRenderer
     SliderRendererContract<DomTree>
 {
   readonly #trees = new Map<WidgetId, DomTree>();
+  readonly nativeWebContent = true;
   readonly inputConfig: RendererInputConfig;
 
   constructor(

@@ -16,6 +16,7 @@ import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
+import { nativeLocalMedia } from "./local-media.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
@@ -302,8 +303,10 @@ export function decodeDataUrl(url: string): Uint8Array {
 export function checkoutAssets(
   repository: string,
   request: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> = fetch,
+  profile?: string,
 ) {
   const root = resolve(repository);
+  const localMedia = profile ? nativeLocalMedia(profile) : null;
   return {
     async read(path: string, signal?: AbortSignal) {
       if (signal?.aborted) throw signal.reason;
@@ -313,6 +316,8 @@ export function checkoutAssets(
       // A remote image (a catalog's thumbnail) is fetched, as the browser's
       // <img> would load it. Only http(s); any other scheme is refused below.
       if (/^https?:\/\//i.test(path)) {
+        const local = await localMedia?.read(path, signal);
+        if (local) return local;
         const response = await request(path, { signal });
         if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
         return new Uint8Array(await response.arrayBuffer());
@@ -375,6 +380,8 @@ export async function createNativeRenderer(options: {
   trace?: (record: NativeTrace) => void;
   library: string;
   repository: string;
+  /** Share the profile's asset lookup with audio when a full desktop starts. */
+  assets?: ReturnType<typeof checkoutAssets>;
   width?: number;
   height?: number;
   preferences:
@@ -433,7 +440,7 @@ export async function createNativeRenderer(options: {
     return operation;
   };
   try {
-    const assets = checkoutAssets(options.repository);
+    const assets = options.assets ?? checkoutAssets(options.repository);
     const fonts = await fontModule.loadCoreFontAssets(async (path) => {
       const bytes = await assets.read(path);
       return bytes.buffer.slice(
@@ -814,6 +821,7 @@ export async function startNativeDesktop(options: {
       const { verifyAngleArtifacts } = await import("../../sdk/platform/native/webgl/artifacts.ts");
       angleDirectory = await verifyAngleArtifacts(libraryManifest.angle.cache);
     }
+    const assets = checkoutAssets(repository, fetch, options.profile);
     const renderer = await createNativeRenderer({
       trace: options.trace,
       library: options.library,
@@ -821,6 +829,7 @@ export async function startNativeDesktop(options: {
       printDestination: options.printDestination,
       headless: options.headless,
       repository,
+      assets,
       width: options.width,
       height: options.height,
       preferences: (window) => {
@@ -905,7 +914,7 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/media.ts"),
       import("../../sdk/platform/native/audio/media.ts"),
     ]);
-    cleanups.push(bindAudioMedia(nativeAudioMedia(audio, checkoutAssets(repository))));
+    cleanups.push(bindAudioMedia(nativeAudioMedia(audio, assets)));
     const [{ bindAudioTasks }, { nativeAudioTasks }, { bindAudioAssets }, { nativeAudioAssets }] =
       await Promise.all([
         import("../../sdk/platform/audio-task.ts"),

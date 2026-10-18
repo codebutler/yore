@@ -1,0 +1,39 @@
+scripts/profile/export-browser-identity.test.ts
+  s_1f16ca1e44bcb2::t_3465ed9d1127e2 1-18,29-33,48-52,56-60
+  s_1f16ca1e44bcb2::t_5d6fa55c0ec328 19-28,34-47,53-55,71-79,85-96,99-101
+  s_1f16ca1e44bcb2::t_a1ddcfe6d9ad0b 61-70,80-84,97-98,102-107
+scripts/native/stage-identity-transfer.test.ts
+  s_1f16ca1e44bcb2::t_e9a83acabbecea 1-30,34-42,46-53
+  s_1f16ca1e44bcb2::t_5d6fa55c0ec328 31-33,43-45
+scripts/native/stage-identity-transfer.ts
+  s_1f16ca1e44bcb2::t_5d6fa55c0ec328 24-26,48-53
+  s_1f16ca1e44bcb2::t_b5ab940df43dc6 1-23,27-47,54-73
+scripts/profile/export-browser-identity.ts
+  s_1f16ca1e44bcb2::t_0650135249a2c1 1-21,23-26,31-54
+  s_1f16ca1e44bcb2::t_a754ffb9a5e85e 22,27-30
+sdk/system/identity/internal/identity-transfer.ts
+  s_1f16ca1e44bcb2::t_d5399b15ddb752 137,144-147
+  s_1f16ca1e44bcb2::t_ffdbefabf71a4f 1-33,35-136,138-143,148-171,173-185,187-200,202-217,219-267
+  s_1f16ca1e44bcb2::t_1e47f2ed032d83 34,172,186,201,218
+docs/native-identity-transfer.md
+  s_1f16ca1e44bcb2::t_2c0a43633e3711 1-40
+sdk/system/identity/internal/identity-transfer.test.ts
+  s_1f16ca1e44bcb2::t_0b8db84470d654 1-63,65,67-77,79-84
+  s_1f16ca1e44bcb2::t_9ca4e11eadfcf6 64,66,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63a284c0bfb89177d373bd442f6f5a7b9766d0c5",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

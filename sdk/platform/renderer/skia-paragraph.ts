@@ -1244,7 +1244,7 @@ export class SkiaParagraphText {
     return this.#editingResult(value, style, retained!, metrics);
   }
 
-  /** Native background shaping; callers must await before retiring their fonts. */
+  /** Shape in the background where supported; callers await before retiring fonts. */
   async editingLayoutAsync(
     value: string,
     style: ParagraphTypography,
@@ -1255,7 +1255,18 @@ export class SkiaParagraphText {
     signal?: AbortSignal,
   ) {
     const factory = this.kit.ParagraphBuilder;
-    if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    // CanvasKit has no background paragraph worker. Rich documents still need
+    // the same geometry, so shape them on this host's thread; native Skia
+    // continues to use its cancellable background builder below.
+    if (!factory.runAsync) {
+      if (signal?.aborted) throw signal.reason;
+      const shaped = this.editingLayout(value, style, width, color, styled, paint);
+      if (signal?.aborted) {
+        shaped.dispose();
+        throw signal.reason;
+      }
+      return shaped;
+    }
     style = {
       ...style,
       fontFamilies: style.fontFamilies && this.fonts.captureFamilies(style.fontFamilies),

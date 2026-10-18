@@ -475,7 +475,44 @@ export class SceneLayout {
               };
             }
           } else {
-            resolved.layout = { ...resolved.layout, mode: "row", wrap: true, align: "baseline" };
+            resolved.layout = {
+              ...resolved.layout,
+              mode: "row",
+              wrap: true,
+              align: resolved.layout.align ?? "baseline",
+            };
+            // An inline formatting context includes its font's line box even
+            // when its only visible child is a smaller icon or image.
+            if (resolved.layout.height === undefined) {
+              const typography = {
+                ...(parentStyle?.paint.typography ?? environment.typography),
+                ...resolved.paint.typography,
+              };
+              const lineHeight = typography.lineHeight;
+              const pixels =
+                typeof lineHeight === "object" && lineHeight.unit === "px"
+                  ? lineHeight.value
+                  : typeof lineHeight === "number" && typeof typography.size === "number"
+                    ? lineHeight * typography.size
+                    : 0;
+              if (pixels > 0) {
+                const layout = resolved.layout;
+                const edge =
+                  (layout.paddingTop ?? layout.padding?.top ?? 0) +
+                  (layout.paddingBottom ?? layout.padding?.bottom ?? 0) +
+                  (resolved.paint.borderTop?.width ?? resolved.paint.border?.width ?? 0) +
+                  (resolved.paint.borderBottom?.width ?? resolved.paint.border?.width ?? 0);
+                const minimum = layout.minHeight;
+                const prior =
+                  minimum && minimum.unit !== "auto"
+                    ? resolveLayoutLength(minimum, metrics, "y")
+                    : 0;
+                resolved.layout = {
+                  ...layout,
+                  minHeight: { unit: "px", value: Math.max(prior, pixels + edge) },
+                };
+              }
+            }
           }
         }
         if (node.parent !== null && inlineContexts.has(node.parent))

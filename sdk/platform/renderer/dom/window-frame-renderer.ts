@@ -37,6 +37,7 @@ import {
   type Presence,
 } from "../window-presence.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
+import { WINDOW_FRAME_MOTION, WINDOW_MORPH_CURVE, WINDOW_MOVE_CURVE } from "../window-motion.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
 import { syncWindowDisplay } from "./window-display.ts";
@@ -133,21 +134,6 @@ function presenceTransform(t: number): string {
 }
 
 export const WINDOW_FRAME_CSS = `
-/* A window's presence (its fade and tilt in and out, and an inactive
- * window's dim) is the shared value in window-presence.ts, drawn inline by
- * the frame (paintPresence); none of it is a rule here. */
-.yore-window {
-  transition: background 0.2s ease;
-}
-.yore-window.settling {
-  transition:
-    transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
-    width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
-}
-/* Frame state that changes how chrome looks (inactive, paper, unsaved, CSD,
- * maximized, collapsed) is resolved inline from the shared frame style
- * (frame-chrome-style.ts), and the window-control marks are elements kept in
- * each control; none of it is a rule here. */
 /* Active window-drag cursor override. wireDrag() adds
  * .yore-window-dragging to <html> only after pointer movement crosses the
  * drag threshold. Force the grabbing cursor globally so an interactive
@@ -159,6 +145,20 @@ html.yore-window-dragging * {
 }
 
 `;
+
+/** Lower shared frame motion to the DOM box after a drag or carried-phase change. */
+function syncFrameTransition(element: HTMLElement): void {
+  if (element.classList.contains("dragging")) {
+    element.style.transition = "none";
+  } else if (element.classList.contains("settling")) {
+    const easing = `cubic-bezier(${WINDOW_MORPH_CURVE.join(", ")})`;
+    element.style.transition = ["transform", "width"]
+      .map((property) => `${property} ${WINDOW_FRAME_MOTION.settleMs}ms ${easing}`)
+      .join(", ");
+  } else {
+    element.style.transition = `background ${WINDOW_FRAME_MOTION.backgroundMs}ms ease`;
+  }
+}
 
 type WindowFrameDetachBridge = (window: WindowHandle) => void;
 let detachBridge: WindowFrameDetachBridge | null = null;
@@ -559,6 +559,7 @@ export class DomWindowFrameAttachment {
       this.contentSizeLimits = limits;
     };
     element.classList.add("yore-window", "fade-in");
+    syncFrameTransition(element);
     element.setAttribute("name", options.name);
     element.setAttribute("label", options.label ?? options.name);
     element.dataset.name = options.name;
@@ -776,8 +777,8 @@ export class DomWindowFrameAttachment {
           y: pending.y,
           frame: pending.frame,
         };
-        this.element.style.transition = "none";
         this.element.classList.add("dragging");
+        syncFrameTransition(this.element);
         document.documentElement.classList.add("yore-window-dragging");
         this.eventSink({
           type: "drag-start",
@@ -859,13 +860,17 @@ export class DomWindowFrameAttachment {
           top: snapToCell(current.top, 10),
         });
       this.drag = null;
-      this.element.style.transition = "";
       this.element.classList.remove("dragging");
       if (options.snap) this.element.classList.add("settling");
+      syncFrameTransition(this.element);
       document.documentElement.classList.remove("yore-window-dragging");
       this.element.classList.remove("snapped");
       delete this.element.dataset.snapRegion;
-      if (options.snap) setTimeout(() => this.element.classList.remove("settling"), 200);
+      if (options.snap)
+        setTimeout(() => {
+          this.element.classList.remove("settling");
+          syncFrameTransition(this.element);
+        }, WINDOW_FRAME_MOTION.settleCleanupMs);
       const frame = layoutFrameOf(this.element);
       this.eventSink({ type: "drag-end", gesture: { frame } });
       this.eventSink({ type: "geometry-settled", frame });
@@ -986,10 +991,12 @@ export class DomWindowFrameAttachment {
     if (!this.disposed) {
       if (this.resizeSettleTimer !== null) clearTimeout(this.resizeSettleTimer);
       this.element.classList.add("settling");
+      syncFrameTransition(this.element);
       this.resizeSettleTimer = setTimeout(() => {
         this.resizeSettleTimer = null;
         this.element.classList.remove("settling");
-      }, 200);
+        syncFrameTransition(this.element);
+      }, WINDOW_FRAME_MOTION.settleCleanupMs);
       this.element.classList.remove("snapped");
       delete this.element.dataset.snapRegion;
       try {
@@ -1184,9 +1191,9 @@ export class DomWindowFrameAttachment {
         return { type: "none" };
       case "set-carried":
         // The frame's own drag uses the same two classes (see drag-end).
-        this.element.style.transition = command.phase === "carried" ? "none" : "";
         this.element.classList.toggle("dragging", command.phase === "carried");
         this.element.classList.toggle("settling", command.phase === "settling");
+        syncFrameTransition(this.element);
         return { type: "none" };
       case "set-geometry": {
         const geometry = normalizeDomGeometry(this.element, command.geometry);
@@ -1437,14 +1444,15 @@ export class DomWindowFrameAttachment {
       // Height lives on the HOST when wrapped. A transition on the window
       // child never moves the composite box — collapse then snaps the
       // backing store to the titlebar on the first setFrame.
-      frame.style.transition = "height 0.15s ease";
-      if (frame !== this.element) this.element.style.transition = "height 0.15s ease";
+      frame.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
+      if (frame !== this.element)
+        this.element.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
       void frame.offsetHeight;
       void this.element.offsetHeight;
     };
     const clearHeightTransition = () => {
-      frame.style.removeProperty("transition");
-      this.element.style.removeProperty("transition");
+      if (frame !== this.element) frame.style.removeProperty("transition");
+      syncFrameTransition(this.element);
     };
     if (wasCollapsed) {
       this.element.classList.remove("collapsed");
@@ -1465,7 +1473,7 @@ export class DomWindowFrameAttachment {
             : body.scrollHeight;
       body.style.height = "0px";
       void body.offsetHeight;
-      body.style.transition = "height 0.15s ease";
+      body.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
       body.style.height = `${target}px`;
       if (expandedHeight !== null) {
         startHeightTransition();
@@ -1490,7 +1498,7 @@ export class DomWindowFrameAttachment {
         finish();
       };
       body.addEventListener("transitionend", onEnd);
-      const fallback = window.setTimeout(finish, 200);
+      const fallback = window.setTimeout(finish, WINDOW_FRAME_MOTION.collapseCleanupMs);
       dispose = () => {
         body.removeEventListener("transitionend", onEnd);
         window.clearTimeout(fallback);
@@ -1504,7 +1512,7 @@ export class DomWindowFrameAttachment {
     void body.offsetHeight;
     this.element.classList.add("collapsed");
     body.inert = true;
-    body.style.transition = "height 0.15s ease";
+    body.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
     body.style.height = "0px";
     if (hadHeight) {
       this.collapsedExpandedHeight = cssLength(authoredFrameHeight);
@@ -1526,7 +1534,7 @@ export class DomWindowFrameAttachment {
       finish();
     };
     body.addEventListener("transitionend", onEnd);
-    const fallback = window.setTimeout(finish, 200);
+    const fallback = window.setTimeout(finish, WINDOW_FRAME_MOTION.collapseCleanupMs);
     dispose = () => {
       body.removeEventListener("transitionend", onEnd);
       window.clearTimeout(fallback);
@@ -1548,9 +1556,10 @@ export class DomWindowFrameAttachment {
     const frame = windowHostOf(this.element) ?? this.element;
     const previous = frame.style.getPropertyValue("transition");
     this.motionPreviousTransition = previous;
+    const easing = `cubic-bezier(${WINDOW_MOVE_CURVE.join(", ")})`;
     frame.style.setProperty(
       "transition",
-      `left ${duration}ms ease-in-out, top ${duration}ms ease-in-out`,
+      `left ${duration}ms ${easing}, top ${duration}ms ${easing}`,
     );
     requestAnimationFrame(() => {
       if (this.motionGeneration === generation) setGeometry(this.element, { left, top });

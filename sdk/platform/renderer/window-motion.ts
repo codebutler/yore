@@ -1,7 +1,21 @@
 export const WINDOW_MORPH_CURVE = [0.2, 0.85, 0.3, 1] as const;
-/** Invert the curve's time axis, matching the browser transition. */
-export function windowMorphProgress(progress: number): number {
-  const [x1, y1, x2, y2] = WINDOW_MORPH_CURVE;
+/** Shared frame motion values. Renderers realize these with their own clocks. */
+export const WINDOW_FRAME_MOTION = {
+  backgroundMs: 200,
+  settleMs: 160,
+  settleCleanupMs: 200,
+  collapseMs: 150,
+  collapseCleanupMs: 200,
+} as const;
+
+/** CSS `ease-in-out`, used when a window moves to an authored position. */
+export const WINDOW_MOVE_CURVE = [0.42, 0, 0.58, 1] as const;
+
+function bezierProgress(
+  progress: number,
+  curve: readonly [number, number, number, number],
+): number {
+  const [x1, y1, x2, y2] = curve;
   const sample = (t: number, a: number, b: number) =>
     3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
   if (progress <= 0) return 0;
@@ -14,4 +28,13 @@ export function windowMorphProgress(progress: number): number {
     else high = t;
   }
   return sample((low + high) / 2, y1, y2);
+}
+
+/** Invert the curve's time axis, matching the browser transition. */
+export function windowMorphProgress(progress: number): number {
+  return bezierProgress(progress, WINDOW_MORPH_CURVE);
+}
+
+export function windowMoveProgress(progress: number): number {
+  return bezierProgress(progress, WINDOW_MOVE_CURVE);
 }

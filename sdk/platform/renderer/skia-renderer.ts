@@ -29,6 +29,7 @@ import {
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
+import { windowMoveProgress } from "./window-motion.ts";
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
@@ -3170,8 +3171,7 @@ export class SkiaWidgetRenderer
       const step = (time: number) => {
         if (tree.frameMotion !== motion || tree.stopped) return;
         const progress = Math.min(1, Math.max(0, (time - start) / duration));
-        // Match the browser frame's ease-in-out movement.
-        const eased = progress * progress * (3 - 2 * progress);
+        const eased = windowMoveProgress(progress);
         if (progress === 1) {
           tree.frameMotion = null;
           this.#geometry(tree, { left, top });

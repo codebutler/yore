@@ -17,10 +17,16 @@ import type {
   SessionParticipant,
 } from "./file-records.ts";
 import type { LedgerStore, sweepSessions } from "./version-ledger.ts";
-import type { SessionRow } from "./versions-policy.ts";
+import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
 
 export interface UserFsReadTransaction {
   readonly ledger: LedgerStore;
+  /** Metadata for every inode, without materializing live file bytes. */
+  allRecordHeaders(): Promise<
+    Pick<UserRecord, "id" | "parentId" | "name" | "type" | "modifiedAt">[]
+  >;
+  allVersionIds(): Promise<number[]>;
+  allVersionStates(): Promise<RecordVersionState[]>;
   allSessions(): Promise<SessionRow[]>;
   getRecord(id: string): Promise<UserRecord | null>;
   getChild(parentId: string | null, name: string): Promise<UserRecord | null>;

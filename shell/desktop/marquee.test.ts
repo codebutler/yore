@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isDesktopBackgroundTarget } from "../../sdk/platform/input.ts";
+import { isDesktopBackgroundTarget } from "../../sdk/platform/renderer/dom/chrome-hit.ts";
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
 
 test("desktop marquee snaps in either drag direction", () => {

@@ -98,7 +98,8 @@ import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
-import { isDesktopBackgroundTarget, keyContextFromPath } from "../../input.ts";
+import { keyContextFromPath } from "../../input.ts";
+import { isDesktopBackgroundTarget } from "./chrome-hit.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
 import { observeProIconCanvases } from "./pro-icon-canvases.ts";

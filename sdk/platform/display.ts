@@ -1,4 +1,3 @@
-import { documentControlBounds } from "./renderer/dom/document-state.ts";
 // Host display capabilities exposed as value-level geometry and signals.
 
 export type Dispose = () => void;
@@ -19,7 +18,7 @@ export interface DisplayHost {
 
 let current: DisplayHost | null = null;
 
-/** Bind the desktop's retained display; unbound browser callers use DOM geometry. */
+/** Bind the selected host's display observations and control geometry. */
 export function bindDisplayHost(host: DisplayHost): Dispose {
   if (current) throw new Error("Desktop display is already bound");
   current = host;
@@ -31,14 +30,16 @@ export function bindDisplayHost(host: DisplayHost): Dispose {
   };
 }
 
+function displayHost(): DisplayHost {
+  if (!current) throw new Error("Desktop display host is not bound");
+  return current;
+}
+
 export function onWindowResize(fn: () => void): Dispose {
-  if (current) return current.onWindowResize(fn);
-  window.addEventListener("resize", fn);
-  return () => window.removeEventListener("resize", fn);
+  return displayHost().onWindowResize(fn);
 }
 
 /** Current page-space bounds of a renderer-owned control id. */
 export function controlBounds(id: string): ControlBounds | null {
-  if (current) return current.controlBounds(id);
-  return documentControlBounds(id);
+  return displayHost().controlBounds(id);
 }

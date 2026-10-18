@@ -156,10 +156,12 @@ Guest engines run in real time in their own workers, so a recording does too.
 ### Linux boot smoke
 
 Use an already installed native profile to check the actual guest shell behind
-the visible Terminal window. The scenario fails after three minutes with the
+the visible Terminal window. The scenario waits three minutes for NOMMU or ten
+minutes for MMU, then fails with the
 last guest console line if no prompt appears, and writes a screenshot to the OS
 temporary directory on success or failure (the path is printed). Set
-`YORE_LINUX_SMOKE_SHOT` to choose a path. Copy the profile first if its installed
+`YORE_LINUX_SMOKE_SHOT` to choose a path, or `YORE_LINUX_SMOKE_TIMEOUT_MS`
+to override the timeout. Copy the profile first if its installed
 disk must remain untouched by the smoke run.
 
 ```sh

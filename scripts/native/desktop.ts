@@ -819,12 +819,14 @@ export async function startNativeDesktop(options: {
       { createNativeVfs },
       { applicationVfs },
       { bindFileSystem },
+      { defaultLiveWriterRegistry },
     ] = await Promise.all([
       import("../../shell/app-table.ts"),
       import("../../shell/bundled-wap-catalog.ts"),
       import("../../sdk/system/apps/internal/native-app-vfs.ts"),
       import("../../sdk/system/files/internal/vfs-instance.ts"),
       import("../../sdk/system/files/internal/files-binding.ts"),
+      import("../../sdk/system/files/internal/open-write.ts"),
     ]);
     const { identityParticipants } =
       await import("../../sdk/system/files/internal/session-participants.ts");
@@ -835,6 +837,7 @@ export async function startNativeDesktop(options: {
       readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
       participants: identityParticipants,
       storageEstimate: () => nativeDiskCapacity(options.profile),
+      liveWriters: defaultLiveWriterRegistry(),
     });
     cleanups.push(() => files.dispose());
     await files.init();

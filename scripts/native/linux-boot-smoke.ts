@@ -12,7 +12,6 @@ type GuestSession = {
   onData(cb: (bytes: Uint8Array) => void): () => void;
 };
 
-const BOOT_TIMEOUT_MS = 180_000;
 const SCREENSHOT =
   process.env.YORE_LINUX_SMOKE_SHOT ?? join(tmpdir(), "yore-native-linux-boot-smoke.png");
 
@@ -22,10 +21,15 @@ function printable(text: string): string {
 }
 
 export default async function smoke(driver: RecorderDriver): Promise<void> {
+  const mode = (await import("../../sdk/lib/linux/internal/mode.ts")).loadLinuxMode();
+  const bootTimeoutMs = Number(
+    process.env.YORE_LINUX_SMOKE_TIMEOUT_MS ?? (mode === "mmu" ? 600_000 : 180_000),
+  );
   const apps = await import("../../sdk/system/apps.ts");
   const linux = (await apps.loadAppModule("linux")) as {
     show?: () => Promise<void>;
     openConsole?: () => Promise<GuestSession>;
+    shutDownLinux?: () => Promise<void>;
   };
   if (!linux.show || !linux.openConsole) throw new Error("Linux app has no console launcher");
 
@@ -49,7 +53,7 @@ export default async function smoke(driver: RecorderDriver): Promise<void> {
     await driver.until(
       "the Linux shell prompt",
       () => /root@[^:\n]+:[^\n]*# /.test(printable(consoleOutput)),
-      BOOT_TIMEOUT_MS,
+      bootTimeoutMs,
     );
     console.log("[linux-boot-smoke] Terminal reached the guest shell prompt");
   } catch (error) {
@@ -61,5 +65,6 @@ export default async function smoke(driver: RecorderDriver): Promise<void> {
     await driver.screenshot(SCREENSHOT);
     console.log(`[linux-boot-smoke] screenshot: ${SCREENSHOT}`);
     linux.openConsole = openConsole;
+    await linux.shutDownLinux?.();
   }
 }

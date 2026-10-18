@@ -18,6 +18,7 @@ export interface NativeVfsOptions {
   readonly readBundledBody?: (url: string) => Promise<string>;
   readonly participants?: VfsInstanceOptions["participants"];
   readonly storageEstimate?: VfsInstanceOptions["storageEstimate"];
+  readonly liveWriters?: VfsInstanceOptions["liveWriters"];
 }
 
 /** Construct one isolated native VFS with SQLite-backed `/Home` and the
@@ -30,6 +31,7 @@ export function createNativeVfs({
   readBundledBody,
   participants,
   storageEstimate,
+  liveWriters,
 }: NativeVfsOptions): VfsInstance {
   const userFs = createNativeSqliteUserFs({ rootDirectory });
   return createVfsInstance({
@@ -37,5 +39,6 @@ export function createNativeVfs({
     mountedVolumes: appVolumes(userFs, catalog, undefined, bundledWaps, readBundledBody),
     participants,
     storageEstimate,
+    liveWriters,
   });
 }

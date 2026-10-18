@@ -150,7 +150,7 @@ describe("linux-store", () => {
     };
     expect(
       commitInstalledLinuxState(
-        { installed: false, diskBytes: 4096, base },
+        { installed: false, diskBytes: 4096, base, pendingProfileSwitch: true },
         {
           bootMode: "nommu",
           diskBytes: 8192,
@@ -610,6 +610,21 @@ describe("linux-store", () => {
     });
   });
 
+  it("excludes a retained boot export from the other memory mode", async () => {
+    const v = memVfs();
+    const nommu = `${linuxBootDir()}/nommu/generation-1`;
+    const mmu = `${linuxBootDir()}/mmu/generation-1`;
+    await v.mkdir(nommu);
+    await v.mkdir(mmu);
+    await v.write(`${nommu}/vmlinux.wasm`, { blob: new Blob([new Uint8Array(8)]) });
+    await v.write(`${mmu}/vmlinux.wasm`, { blob: new Blob([new Uint8Array(3)]) });
+    expect(await guestBootExportProgress(undefined, v, "mmu")).toEqual({
+      written: 3,
+      expected: undefined,
+      files: [{ path: `${mmu}/vmlinux.wasm`, size: 3 }],
+    });
+  });
+
   it("counts nested boot-export payloads", async () => {
     const v = memVfs();
     const current = `${linuxBootDir()}/current`;
@@ -730,6 +745,7 @@ describe("linux-store", () => {
     expect(selected.generation).toBe(1);
     expect(new Uint8Array((await loadBootMirror(v))!.vmlinux)).toEqual(new Uint8Array([1]));
     expect((await loadLinuxState(v))?.generation).toBe(1);
+    expect((await loadLinuxState(v))?.pendingProfileSwitch).toBe(true);
     expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text()).generation).toBe(1);
     // Selecting current never deletes newer recovery artifacts.
     expect((await loadBootGeneration(3, v))?.manifest?.generation).toBe(3);

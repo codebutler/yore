@@ -1,5 +1,6 @@
 // Browser composition. All filesystem behavior lives in createVfsInstance.
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
+import { defaultLiveWriterRegistry } from "./open-write.ts";
 import { userFS } from "./user-fs.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
@@ -47,6 +48,7 @@ export function installBrowserFileBroadcast(channel: VfsBroadcastChannel | null)
   };
 }
 export const browserFileSystem = createVfsInstance({
+  liveWriters: defaultLiveWriterRegistry(),
   broadcast: (receive) => {
     receiveBroadcast = receive;
     return {

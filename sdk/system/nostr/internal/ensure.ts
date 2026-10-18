@@ -1,6 +1,7 @@
 // sdk/system/nostr/internal/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
 import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
+import { nativeNostrCache } from "../../../platform/nostr-cache-host.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { userRelays } from "./relays.ts";
 import { createMockPool, isMockNostrEnabled, type MockPool, type MockNostrEvent } from "./mock.ts";
@@ -132,13 +133,12 @@ async function buildNdk(): Promise<NostrHandle> {
   } = await import("../../../../vendor/ndk/ndk.mjs");
 
   const signer = new NDKPrivateKeySigner(me.nostrPrivKey);
-  // NDK's event cache is Dexie over IndexedDB, which only a browser host
-  // has. It is a cache: without one NDK asks the relays every time. The
-  // native desktop used to construct it anyway and log "IndexedDB API
-  // missing" from whichever app happened to start the Nostr service.
+  // The browser uses Dexie; native binds its SQLite cache before programs
+  // start. Browser rows transferred into the native profile live in that
+  // cache, including unpublished and decrypted events.
   const cacheAdapter =
     typeof indexedDB === "undefined"
-      ? undefined
+      ? nativeNostrCache()
       : new NDKCacheAdapterDexie({ dbName: "yore-ndk-cache" });
   const ndk = new NDK({
     explicitRelayUrls: userRelays(),
@@ -235,6 +235,31 @@ export function ensureNostr(): Promise<NostrHandle> {
     })();
   }
   return handlePromise;
+}
+
+/** Release the lazy NDK singleton before a native profile's cache closes.
+ * Browser sessions are page-scoped; native desktops can restart in one Bun
+ * process with a different profile. */
+export async function disposeNostrSession(): Promise<void> {
+  const pending = handlePromise;
+  handlePromise = null;
+  if (!pending) return;
+  const handle = await pending;
+  const failures: unknown[] = [];
+  const messenger = handle.messenger as { destroy?: () => void } | null;
+  try {
+    messenger?.destroy?.();
+  } catch (error) {
+    failures.push(error);
+  }
+  const ndk = handle.ndk as { pool?: { relays?: Map<string, { disconnect(): void }> } } | null;
+  for (const relay of ndk?.pool?.relays?.values() ?? [])
+    try {
+      relay.disconnect();
+    } catch (error) {
+      failures.push(error);
+    }
+  if (failures.length) throw new AggregateError(failures, "NDK session shutdown failed");
 }
 
 /** Test helper — drop the singleton so the next ensureNostr() rebuilds. */

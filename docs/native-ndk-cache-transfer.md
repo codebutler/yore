@@ -3,9 +3,8 @@
 The browser's `yore-ndk-cache` database is a Dexie cache with nine stores. Some
 rows can contain unpublished events or decrypted event content, so a native
 profile transfer must preserve the entire database. Treat the export as private
-data. The native desktop currently starts NDK without a cache adapter; the
-staged SQLite file is **not yet used by NDK** and is not a completed profile
-migration.
+data. The native desktop binds a SQLite adapter to this table when starting NDK
+in that profile.
 
 From a booted browser desktop, keep Nostr programs idle and call this from a
 user gesture such as a console prompt:
@@ -29,7 +28,10 @@ bun scripts/native/stage-ndk-cache-transfer.ts yore-ndk-cache.ndjson /path/to/ne
 
 The importer verifies the complete section, inserts and reads back every row,
 then writes `ndk-cache-import-receipt.json`. It refuses an existing destination
-and removes its new directory on failure. `yore-ndk-cache.sqlite3` must be
-composed with the other profile sections and connected to a native NDK cache
-adapter before it can be activated. The profile composer stages this section,
-and verifies that its presence matches the browser owner inventory.
+and removes its new directory on failure. The profile composer stages this
+section and verifies that its presence matches the browser owner inventory.
+When the composed profile starts natively, the SQLite adapter reads those rows
+for cached queries, profiles, unpublished events and decrypted content; new
+cache writes persist in the same table. A full browser-data migration still
+requires acceptance against a real profile and the other section limits in
+`docs/native-profile-composition.md`.

@@ -1,0 +1,25 @@
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_1f16ca1e44bcb2::t_15e0af9a3207e7 1116
+  s_1f16ca1e44bcb2::t_822de51e6f455c 101-102,914,916-935,948-953,991-994,1113-1115,1122-1123
+  s_1f16ca1e44bcb2::t_0b8cba869c6b23 936-947,1117-1121
+sdk/system/files/internal/backends/native-sqlite-user-fs.test.ts
+  s_1f16ca1e44bcb2::t_941db5fcccedfb 157
+  s_1f16ca1e44bcb2::t_363dd5509b8783 53-107,126-145,154-156,158-164
+  s_1f16ca1e44bcb2::t_0b8cba869c6b23 108-125,146-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f2e19b1f27ea796548105ee61f97dd5390a99de",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

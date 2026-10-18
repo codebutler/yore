@@ -19,6 +19,7 @@
 
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
+import { ListView } from "../../../gui/lists.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
@@ -176,7 +177,9 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
     },
     async doubleClick(name) {
       const id = reachable(name);
-      await act(`doubleClick ${name}`, () => host.fire(id, "DoubleClick"));
+      await act(`doubleClick ${name}`, () =>
+        host.fire(id, host.widget(id) instanceof ListView ? "ItemDoubleClick" : "DoubleClick"),
+      );
     },
     async type(name, text) {
       const id = reachable(name);
@@ -198,7 +201,21 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
     async select(name, value) {
       const id = reachable(name);
       await act(`select ${name}`, () => {
-        host.type(id, "value", value);
+        const options = host.get(id, "options");
+        const rows = Array.isArray(options)
+          ? options
+          : typeof options === "string"
+            ? options === ""
+              ? []
+              : options.split("\n")
+            : null;
+        if (rows) {
+          const index = rows.indexOf(value);
+          if (index < 0) throw new Error(`${name} has no option "${value}"`);
+          host.type(id, "selectedIndex", index);
+        } else {
+          host.type(id, "value", value);
+        }
         return host.fire(id, "Change");
       });
     },
@@ -226,6 +243,25 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       const id = idOf(name);
       if (host.hasEnded()) throw new Error(`paint ${name}: ${formName} has closed`);
       return frameData(await host.paintSized(id), raster);
+    },
+    documentValue: () => host.document()?.value ?? null,
+    async exportAs(format) {
+      const document = host.document();
+      if (!document) throw new Error(`${formName} has no document to export`);
+      const exported = await host.exportAs(format, document.value);
+      if (typeof exported !== "string") throw new Error(`export ${format} did not return text`);
+      return exported;
+    },
+    async cellCommit(name, col, row, text) {
+      const id = reachable(name);
+      await act(`commit ${name} cell`, () =>
+        host.fire(id, "CellCommit", { position: { col, row }, text }),
+      );
+    },
+    async frame(name, elapsed) {
+      const id = idOf(name);
+      if (host.hasEnded()) throw new Error(`frame ${name}: ${formName} has closed`);
+      await host.frame(id, elapsed);
     },
     async snapshot() {
       if (host.hasEnded()) throw new Error(`snapshot: ${formName} has closed`);
@@ -283,6 +319,16 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     async paint() {
       throw new Error(NO_NAMED_CONTROLS);
     },
+    documentValue: () => host.document()?.value ?? null,
+    async exportAs(format) {
+      const document = host.document();
+      if (!document) throw new Error(`${window.getTitle()} has no document to export`);
+      const exported = await host.exportAs(format, document.value);
+      if (typeof exported !== "string") throw new Error(`export ${format} did not return text`);
+      return exported;
+    },
+    cellCommit: refuse,
+    frame: refuse,
     async snapshot() {
       throw new Error(NO_WINDOW_SNAPSHOT);
     },

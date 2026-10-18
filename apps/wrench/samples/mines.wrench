@@ -408,3 +408,25 @@ resources:
       - The mine counter shows mines remaining minus the flags you've placed.
       - The timer starts on your first reveal.
       - Flag cells you're sure about so you don't click them by accident.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Mines") {|it|
+        it.should("make the wallpaper's first click safe") {
+          var form = TestRun.open("MinesDesktop")
+          form.paint("desktopBoard")
+          form.pointer("desktopBoard", "down", 300, 200)
+        }
+        it.should("start and reset the window field") {
+          var form = TestRun.open("MinesWindow")
+          form.paint("board")
+          form.pointer("board", "down", 100, 100)
+          Expect.value(form["counter"].text.contains("playing")).toEqual(true)
+          form.click("newButton")
+          Expect.value(form["counter"].text.contains("fresh")).toEqual(true)
+        }
+      }

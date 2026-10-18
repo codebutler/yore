@@ -82,3 +82,17 @@ modules:
           return report.pageCount
         }
       }
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Contacts library") {|it|
+        it.should("read and show the contact file") {
+          Fake.files.write("/Home/Documents/Contacts.json", "[{\"name\":\"Ada\",\"phone\":\"555-0101\"}]")
+          var form = TestRun.start()
+          Expect.value(form["cards"].options).toEqual(["Ada — 555-0101"])
+        }
+      }

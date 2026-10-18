@@ -108,3 +108,18 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Warp") {|it|
+        it.should("animate and paint the stars") {
+          var form = TestRun.start()
+          Expect.value(form["sky"].animate).toEqual(true)
+          form.paint("sky")
+          form.frame("sky", 0.016)
+        }
+      }

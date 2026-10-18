@@ -409,3 +409,30 @@ modules:
           return out
         }
       }
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Ledger") {|it|
+        it.should("evaluate formulas, commit a cell, and export CSV") {
+          var path = "/Home/Library/Ledger/Drafts/Draft.ledger"
+          Fake.files.write(path, "{\"A1\":\"Item\",\"B1\":\"Amount\",\"A2\":\"Rent\",\"B2\":\"1200\",\"A3\":\"Food\",\"B3\":\"450\",\"A6\":\"Total\",\"B6\":\"=SUM(B2:B5)\",\"C2\":\"=B2*12\",\"C3\":\"=AVERAGE(B2:B3) + c2/0\",\"D1\":\"=D1\"}")
+          var form = TestRun.start()
+          Expect.value(form["sheet"].editable).toEqual(true)
+          Expect.value(form["status"].text).toEqual("Total $1,650.00")
+          Expect.value(form.exportAs("csv")).toEqual("Item,Amount,,#CYCLE\nRent,1200,14400,\nFood,450,#ERR,\n,,,\n,,,\nTotal,1650,,\n")
+          form.cellCommit("sheet", 2, 4, "120")
+          Expect.value(form.documentValue["B4"]).toEqual("120")
+          Expect.value(form["status"].text).toEqual("Total $1,770.00")
+          Expect.value(Fake.files.read(path).contains("\"B4\":\"120\"")).toEqual(true)
+        }
+        it.should("quote commas and evaluate formulas in CSV") {
+          var path = "/Home/Library/Ledger/Drafts/Draft.ledger"
+          Fake.files.write(path, "{\"A1\":\"Item\",\"B1\":\"Amount\",\"A2\":\"Rent, flat\",\"B2\":\"5\",\"B3\":\"=B2*2\"}")
+          var form = TestRun.start()
+          Expect.value(form.exportAs("csv")).toEqual("Item,Amount\n\"Rent, flat\",5\n,10\n")
+        }
+      }

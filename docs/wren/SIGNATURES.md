@@ -7355,7 +7355,8 @@ One form of the running program, as a test reads and drives it.
 - `name` → `system/testing.TestForm.name` — `name as String (read-only)`. The form's name.
 - `app` → `system/testing.TestForm.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
 - `shown` → `system/testing.TestForm.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
-- `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads the named control as its live widget; aborts when the name is absent.
+- `documentValue` → `system/testing.TestForm.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
+- `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
 - `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
 - `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
 - `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
@@ -7366,6 +7367,9 @@ One form of the running program, as a test reads and drives it.
 - `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
 - `pointer(_,_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
 - `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
+- `exportAs(_)` → `system/testing.TestForm.exportAs` — `exportAs(format as String) as String`. Exports the current document with its `Exports` handler.
+- `cellCommit(_,_,_,_)` → `system/testing.TestForm.cellCommit` — `cellCommit(name as String, col as Num, row as Num, text as String)`. Commits one Sheet cell at its one-based column and row.
+- `frame(_,_)` → `system/testing.TestForm.frame` — `frame(name as String, elapsed as Num)`. Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
 - `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
 - `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
 
@@ -7440,6 +7444,7 @@ The web of a test: what each URL answers, and which URLs the program asked for.
 The dialogs of a test: queue the answers they give, and read the messages they showed.
 
 - `shown` → `system/testing.FakeDialogs.shown` — `shown as List(of String) (read-only)`. Every message a dialog showed, in order ("? message" for a prompt).
+- `answer(_)` → `system/testing.FakeDialogs.answer` — `answer(match as String)`. Queues choice as the answer to the next dialog whose message contains match.
 - `answer(_,_)` → `system/testing.FakeDialogs.answer` — `answer(match as String, choice as String or Bool)`. Queues choice as the answer to the next dialog whose message contains match.
 
 ## FakeClock (class, import "system/testing")

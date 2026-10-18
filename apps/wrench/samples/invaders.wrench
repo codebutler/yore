@@ -428,3 +428,27 @@ resources:
       - Only one of your shots is on screen at a time, so make each one count.
       - Thin out the columns that are closest to reaching your row first.
       - Keep moving to dodge the bombs raining down.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Invaders") {|it|
+        it.should("paint, move, fire and animate the wallpaper fleet") {
+          var form = TestRun.open("InvadersDesktop")
+          Expect.value(form.paint("desktopBoard").rects.count > 100).toEqual(true)
+          form.pointer("desktopBoard", "move", 320, 300)
+          form.pointer("desktopBoard", "down", 320, 300)
+          form.frame("desktopBoard", 0.016)
+          for (i in 0...30) form.frame("desktopBoard", 0.033)
+        }
+        it.should("fire and animate in the window") {
+          var form = TestRun.open("InvadersWindow")
+          form.paint("board")
+          form.click("fireButton")
+          form.frame("board", 0.016)
+          Expect.value(form["scoreText"].text).toEqual("Score 0 · Lives 3")
+        }
+      }

@@ -16,6 +16,7 @@ import type { MailFolder, MailItem } from "../../mail.ts";
 import type { PackageInfo } from "../../packages.ts";
 import type { SyncShare } from "../../sync.ts";
 import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 
 /** One frame of a Canvas, as a test reads it (`FormDriver.paint`). */
 export interface FrameData {
@@ -53,6 +54,14 @@ export interface FormDriver {
   /** One frame of the named Canvas: its form's Paint handler run with a
    *  painter that records, at the canvas's own size. */
   paint(name: string): Promise<FrameData>;
+  /** The current document content, when the project is a document app. */
+  documentValue(): JsonValue | null;
+  /** Run a document export on the current content. */
+  exportAs(format: string): Promise<string>;
+  /** Commit one Sheet cell as a user edit. */
+  cellCommit(name: string, col: number, row: number, text: string): Promise<void>;
+  /** Run one animated canvas Update and Paint frame, advancing its clock by elapsed seconds. */
+  frame(name: string, elapsed: number): Promise<void>;
   /** The whole form as one frame, at the form's size: its window colour,
    *  then each shown control's picture (a Canvas's Paint, a Shape's
    *  figure) at its place, in the designed order. */

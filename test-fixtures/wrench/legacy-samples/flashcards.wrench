@@ -323,3 +323,29 @@ modules:
           return {"id": id, "backgroundId": "bg", "transition": "dissolve", "objects": objects}
         }
       }
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Flashcards") {|it|
+        it.should("create, edit, and delete a card") {
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("3 cards")
+          Expect.value(form.documentValue.keys.toList.count).toEqual(3)
+          Expect.value(form["questionText"].value).toEqual("What is the capital of France?")
+          form.click("newButton")
+          Expect.value(form["status"].text).toEqual("4 cards")
+          Expect.value(form.documentValue["c4"]["q"]).toEqual("Question")
+          Expect.value(form.documentValue["c4"]["a"]).toEqual("Answer")
+          Expect.value(form.documentValue["c4"]["n"]).toEqual(4)
+          form.type("questionText", "Who wrote Wren?")
+          Expect.value(form["questionText"].value).toEqual("Who wrote Wren?")
+          Expect.value(form.documentValue["c4"]["q"]).toEqual("Who wrote Wren?")
+          form.click("deleteButton")
+          Expect.value(form["status"].text).toEqual("3 cards")
+          Expect.value(form.documentValue.containsKey("c4")).toEqual(false)
+        }
+      }

@@ -439,3 +439,24 @@ resources:
       Play against three computer players. Select three cards to pass at the start of each hand, then choose a card when it is your turn. Avoid hearts and the queen of spades; the game tracks scores to 100.
 
       This game uses the Card Table Library Wrench project. Use **Open in Wrench** from its app menu to edit a copy.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Hearts") {|it|
+        it.should("select three cards, pass them, and begin the AI turn") {
+          var form = TestRun.start()
+          Expect.value(form["passButton"].enabled).toEqual(false)
+          for (x in [80, 102, 124]) {
+            form.pointer("board", "down", x, 400)
+            form.pointer("board", "up", x, 400)
+          }
+          Expect.value(form["passButton"].enabled).toEqual(true)
+          form.click("passButton")
+          Expect.value(form["passButton"].visible).toEqual(false)
+          form.advance(450)
+        }
+      }

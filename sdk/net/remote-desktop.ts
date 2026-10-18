@@ -73,6 +73,7 @@ export class RemoteDesktopConnection {
   readonly #onClose: (reason: string) => void;
   #assembly: Assembly | null = null;
   #decoding = false;
+  #decodeTimer: ReturnType<typeof setTimeout> | null = null;
   #lastFrame = 0;
   #pixels: CanvasPixels | null = null;
   readonly #tileDecoder = new DesktopTileDecoder();
@@ -310,12 +311,14 @@ export class RemoteDesktopConnection {
     }
     const assembledAt = performance.now();
     this.#decoding = true;
+    this.#decodeTimer = setTimeout(() => this.close("Frame decode timed out"), 5_000);
     try {
       let pixels: CanvasPixels;
       if (meta.encoding === "png") {
         if (!pngMatchesFrame(payload, meta.width, meta.height))
           return this.close("Invalid PNG frame dimensions");
         pixels = await desktopImageDecoder().decode(payload, meta.width, meta.height);
+        if (this.#closed) return;
         this.#tileDecoder.reset(pixels);
       } else {
         if (
@@ -326,6 +329,7 @@ export class RemoteDesktopConnection {
         )
           return this.#resync();
         const decoded = await this.#tileDecoder.apply(payload, meta.encoding);
+        if (this.#closed) return;
         if (!decoded) return this.#resync();
         pixels = decoded;
       }
@@ -365,6 +369,8 @@ export class RemoteDesktopConnection {
       console.warn("[remote-desktop] decode failed", error);
       this.#resync();
     } finally {
+      if (this.#decodeTimer) clearTimeout(this.#decodeTimer);
+      this.#decodeTimer = null;
       this.#decoding = false;
     }
   }
@@ -395,6 +401,8 @@ export class RemoteDesktopConnection {
     this.#readyTimer = null;
     if (this.#assembly) clearTimeout(this.#assembly.timer);
     this.#assembly = null;
+    if (this.#decodeTimer) clearTimeout(this.#decodeTimer);
+    this.#decodeTimer = null;
     this.#room.channel("close").send(this.#sid, this.#peer);
     this.#room.leave();
     this.#endClient();

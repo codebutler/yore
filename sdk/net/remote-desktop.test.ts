@@ -228,3 +228,101 @@ test("a peer cannot queue another frame while the first one is decoding", async 
     unbind();
   }
 });
+
+test("a stalled decoder closes viewing and releases control without waiting for a host ACK timeout", async () => {
+  let receivePixels: ((message: ByteMessage) => void) | null = null;
+  let receiveGrant: ((message: { from: string; data: unknown }) => void) | null = null;
+  const room = {
+    byteChannel() {
+      return {
+        onMessage(handler: (message: ByteMessage) => void) {
+          receivePixels = handler;
+        },
+      };
+    },
+    channel(name: string) {
+      return {
+        onMessage(handler: (message: { from: string; data: unknown }) => void) {
+          if (name === "grant") receiveGrant = handler;
+        },
+        send() {},
+      };
+    },
+    onJoin() {},
+    onLeave() {},
+    peers: () => ["host"],
+    leave() {},
+  } as unknown as Room;
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) };
+  let decodeCount = 0;
+  let finishDecode: (() => void) | null = null;
+  const unbind = bindDesktopImageDecoder({
+    decode() {
+      if (++decodeCount === 1) return Promise.resolve(pixels);
+      return new Promise((resolve) => {
+        finishDecode = () => resolve(pixels);
+      });
+    },
+  });
+  const frames: RemoteFrame[] = [];
+  const grants: boolean[] = [];
+  let reason = "";
+  const connection = new RemoteDesktopConnection(
+    room,
+    "host",
+    "session-1",
+    {
+      v: VERSION,
+      sid: "session-1",
+      nonce: "nonce-123",
+      from: "client",
+      to: "host",
+      pubkey: "a".repeat(64),
+      sig: "b".repeat(128),
+    },
+    (frame) => frames.push(frame),
+    (value) => {
+      reason = value;
+    },
+    (value) => grants.push(value),
+  );
+  try {
+    const png = new Uint8Array(33);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+    new DataView(png.buffer).setUint32(16, 1);
+    new DataView(png.buffer).setUint32(20, 1);
+    const meta = {
+      v: VERSION,
+      sid: "session-1",
+      frame: 1,
+      encoding: "png",
+      base: 0,
+      part: 0,
+      parts: 1,
+      length: png.length,
+      width: 1,
+      height: 1,
+      logicalWidth: 1,
+      logicalHeight: 1,
+    };
+    receivePixels?.({ from: "host", bytes: png, meta });
+    await waitFor(() => frames.length === 1);
+    receiveGrant?.({ from: "host", data: { sid: "session-1", control: true, lease: 1 } });
+    expect(connection.control).toBe(true);
+    receivePixels?.({ from: "host", bytes: png, meta: { ...meta, frame: 2 } });
+    expect(finishDecode).not.toBeNull();
+    const deadline = performance.now() + 7_000;
+    while (!reason && performance.now() < deadline) await Bun.sleep(50);
+    expect(reason).toBe("Frame decode timed out");
+    expect(connection.control).toBe(false);
+    expect(grants).toEqual([true, false]);
+    expect(remoteDesktopClientActive()).toBe(false);
+    finishDecode?.();
+    await Bun.sleep(0);
+    expect(frames).toHaveLength(1);
+  } finally {
+    connection.close();
+    finishDecode?.();
+    unbind();
+  }
+}, 10_000);

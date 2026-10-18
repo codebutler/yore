@@ -10,6 +10,7 @@ import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
 import { verifyPost, type PostSignature } from "../post-signature.ts";
+import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 export {
   matchLocalFileHost,
@@ -61,8 +62,7 @@ export async function serveLocalFileRequest(opts: {
   }
 
   if (opts.path.startsWith(WEB_ASSET_ROOT)) {
-    const { serveWebAsset } = await import("../../../platform/renderer/dom/web-assets.ts");
-    return serveWebAsset(opts.path, method);
+    return webDocumentHost().serveAsset(opts.path, method);
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);

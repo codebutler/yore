@@ -22,6 +22,10 @@ import {
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import {
+  CODE_EDITOR_PRESENTATION as EDITOR,
+  codeEditorInsets,
+} from "./code-editor-presentation.ts";
+import {
   drawsMenuCaret,
   MENU_CARET,
   MENU_CARET_TRAILING,
@@ -1461,12 +1465,15 @@ export class SkiaPainter {
             // A text field sets its text in its recipe's type; a one-line
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
+            const transparent = node.state.content.codeEditor?.transparentBackground === true;
             const size =
               field && typeof style.typography?.size === "number"
                 ? style.typography.size
-                : node.state.content.codeEditor?.transparentBackground
-                  ? 12
-                  : 14;
+                : field
+                  ? 14
+                  : transparent
+                    ? EDITOR.transparentFontSize
+                    : EDITOR.fontSize;
             // A field also sets its face and leading in its recipe's type (a
             // note pad's handwriting, whose ruled lines follow the leading).
             // A face the host does not bundle (Buzz's chat face) keeps the
@@ -1492,15 +1499,17 @@ export class SkiaPainter {
                 (typeof leading === "number" ||
                   (typeof leading === "object" && leading.unit === "px"))
                   ? leading
-                  : node.state.content.codeEditor?.transparentBackground
-                    ? 1.5
+                  : node.kind === "code-editor" || transparent
+                    ? EDITOR.lineHeight
                     : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"
                 ? { letterSpacing: style.typography.letterSpacing }
                 : {}),
             };
-            editor.inset = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
+            editor.inset = field
+              ? { x: 0, y: 0 }
+              : codeEditorInsets(transparent, node.state.content.codeEditor?.commandLine === true);
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.transparentBackground =
               node.state.content.codeEditor?.transparentBackground === true;
@@ -1515,6 +1524,9 @@ export class SkiaPainter {
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.isCodeEditor = node.kind === "code-editor";
+            editor.drawFoldIcon = editor.isCodeEditor
+              ? (surface, name, rect) => this.#icons.draw(surface, name, rect, foreground)
+              : undefined;
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
             const fieldLeading = editor.style.lineHeight;
             const line =

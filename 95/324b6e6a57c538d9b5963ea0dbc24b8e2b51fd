@@ -1,0 +1,34 @@
+blog/2026-10-18-the-room-with-four-different-rosters.md
+  s_e176bdd30b413e::t_66fa15c9ed0892 1-49,58-60
+  s_e176bdd30b413e::t_e782fabeef9246 50-57
+scripts/e2e/buzz-irc-guest-mesh.ts
+  s_e176bdd30b413e::t_137669af5fa1a3 12,66-168
+  s_e176bdd30b413e::t_f4a047eb459584 169-172
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_e176bdd30b413e::t_51c546883e1060 276-281
+  s_e176bdd30b413e::t_5d4fd26b411675 50-51,252
+  s_e176bdd30b413e::t_d8571adcaad770 43,72-74,83,85-115,146,251,261
+  s_e176bdd30b413e::t_90ca555389ead6 75-79,84
+  s_e176bdd30b413e::t_7994dcde7a144e 80-82
+apps/buzz/chat-room-view.ts
+  s_e176bdd30b413e::t_104ef6fed494a7 126-127
+  s_e176bdd30b413e::t_e11ad2cf3f71a6 169-170,186,189,215-216,221,223-230
+  s_e176bdd30b413e::t_085fba70387e19 231-241
+  s_e176bdd30b413e::t_341aae1c4947a6 160,178-179,183,218-220,253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95324b6e6a57c538d9b5963ea0dbc24b8e2b51fd",
+  "prompts": {},
+  "sessions": {
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -27,7 +27,7 @@ import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
-import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
+import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -422,7 +422,7 @@ export async function openRunDialog(initialValue = "") {
             request.x <= rect.left + rect.width &&
             request.y >= rect.top &&
             request.y <= rect.top + rect.height;
-          if (hasOpenModalLayer() || inside) request.preventDefault();
+          if (hasOpenTransientWindow() || inside) request.preventDefault();
         })
         .onDismiss(() => {
           if (activeListbox === handle) activeListbox = null;

@@ -7,9 +7,6 @@ export function markMobileDocument(): void {
 export function setDocumentSaverState(active: boolean): void {
   document.body.classList.toggle("saver-active", active);
 }
-export function documentHasModalLayer(): boolean {
-  return !!document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim");
-}
 export function documentControlBounds(id: string): ControlBounds | null {
   const element = document.getElementById(id);
   if (!element) return null;

@@ -1,17 +1,29 @@
-import { setScreenHostSaverMode } from "./renderer/dom/compositor.ts";
-// Semantic shell-state capabilities. Browser document state stays here;
-// callers express shell policy rather than manipulating global DOM directly.
+// Semantic shell-state capabilities. The selected host realizes saver
+// presentation; callers never inspect a document.
 
-import { setDocumentSaverState, documentHasModalLayer } from "./renderer/dom/document-state.ts";
+export type Dispose = () => void;
+
+export interface ShellStateHost {
+  setSaverMode(active: boolean): void;
+}
+
+let shellStateHost: ShellStateHost | null = null;
+
+export function bindShellStateHost(host: ShellStateHost): Dispose {
+  if (shellStateHost) throw new Error("Shell state host is already bound");
+  shellStateHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (shellStateHost === host) shellStateHost = null;
+  };
+}
 
 /** Toggle the shell's full-screen saver presentation state. */
 export function setSaverShellState(active: boolean): void {
-  if (typeof document === "undefined") return;
-  setDocumentSaverState(active);
-  setScreenHostSaverMode(active);
+  shellStateHost?.setSaverMode(active);
 }
-
-export type Dispose = () => void;
 
 const startMenuCloseHandlers = new Set<() => void>();
 
@@ -24,10 +36,4 @@ export function requestStartMenuClose(): void {
 export function onStartMenuCloseRequest(handler: () => void): Dispose {
   startMenuCloseHandlers.add(handler);
   return () => startMenuCloseHandlers.delete(handler);
-}
-
-/** Whether dialog chrome currently owns a modal layer above ordinary windows. */
-export function hasOpenModalLayer(): boolean {
-  if (typeof document === "undefined") return false;
-  return documentHasModalLayer();
 }

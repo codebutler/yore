@@ -775,6 +775,21 @@ that browser module. A settled desktop capture was pixel-identical to the
 previous build; the browser control bounds and resize callback matched, and
 Skia still received a real viewport resize through its own host.
 
+## Part twenty-five: modal is a window state, not a selector
+
+The shared shell-state capability still reached into the browser document to
+toggle the saver and check whether a modal was open. The saver projection now
+lives in a browser host module; the shared capability only calls its bound
+host. With no host, it keeps the prior no-op behavior.
+
+Moving the modal check exposed a real mismatch. A Skia dialog was visibly
+open and registered as a modal in the shared desktop window system, yet the
+old DOM selector reported false because Skia paints the window into a canvas.
+Run's dismiss policy now asks that shared window system whether a modal or
+sheet has an accepted lifetime. The DOM selector probe is gone. Focused tests
+cover both transient kinds and their teardown; browser checks showed an open
+dialog reporting true in both DOM and Skia.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

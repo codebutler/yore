@@ -50,6 +50,118 @@ defineUserFsConformance("native SQLite", () =>
 );
 
 describe("native SQLite userFS codec", () => {
+  test("imports historic versions with their IDs, bytes, and session references intact", async () => {
+    const root = newRoot("import-version-id");
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    await storage.ready();
+    const live = {
+      id: "document",
+      parentId: USER_FS_ROOT_ID,
+      name: "draft.txt",
+      type: "file",
+      modifiedAt: 200,
+      body: "new",
+    };
+    const historic = {
+      ...live,
+      modifiedAt: 100,
+      body: "old",
+      forks: { rsrc: new Blob([new Uint8Array([1, 2, 3])], { type: "application/x-fork" }) },
+    };
+    try {
+      await storage.write((tx) => tx.putRecord(live));
+      await storage.importVersionSnapshot({
+        vid: 41,
+        recordId: live.id,
+        ts: 100,
+        size: 3,
+        snapshot: historic,
+        session: "session-1",
+        reason: "checkpoint",
+        label: "Before rewrite",
+      });
+      await storage.write(async (tx) => {
+        await tx.ledger.putSession({
+          sid: "session-1",
+          recordId: live.id,
+          app: "text",
+          implicit: false,
+          startedAt: 100,
+          endedAt: 200,
+          lastWriteAt: 200,
+          writes: 1,
+          openVid: 41,
+          closeVid: 41,
+          participants: [],
+        });
+        await tx.ledger.putState({
+          recordId: live.id,
+          rev: 1,
+          capturedRev: 0,
+          capturedVid: 41,
+          lastSid: "session-1",
+          lastWriteAt: 200,
+          burstStart: 100,
+        });
+      });
+
+      await expect(
+        storage.importVersionSnapshot({
+          vid: 41,
+          recordId: live.id,
+          ts: 101,
+          size: 4,
+          snapshot: { ...historic, body: "oops" },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        storage.importVersionSnapshot({
+          vid: 42,
+          recordId: live.id,
+          ts: 101,
+          size: 4,
+          snapshot: { ...historic, id: "wrong" },
+        }),
+      ).rejects.toThrow("does not match");
+    } finally {
+      await storage.dispose();
+    }
+
+    const reopened = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    try {
+      await reopened.ready();
+      const saved = await reopened.read(async (tx) => ({
+        version: await tx.getVersion(41),
+        session: await tx.ledger.getSession("session-1"),
+        state: await tx.ledger.getState(live.id),
+      }));
+      expect(saved.version?.vid).toBe(41);
+      expect(saved.version?.label).toBe("Before rewrite");
+      expect(saved.version?.snapshot.body).toBe("old");
+      const fork = saved.version?.snapshot.forks?.rsrc as Blob;
+      expect(fork.type).toBe("application/x-fork");
+      expect([...new Uint8Array(await fork.arrayBuffer())]).toEqual([1, 2, 3]);
+      expect(saved.session?.openVid).toBe(41);
+      expect(saved.state?.capturedVid).toBe(41);
+      const nextId = await reopened.write((tx) =>
+        tx.addVersionSnapshot({
+          recordId: live.id,
+          ts: 201,
+          size: 3,
+          snapshot: live,
+        }),
+      );
+      expect(nextId).toBe(42);
+      const sql = new Database(databasePath(root), { readonly: true, strict: true });
+      expect(sql.query("SELECT COUNT(*) AS n FROM versions").get()).toEqual({ n: 2 });
+      expect(sql.query("SELECT COUNT(*) AS n FROM blobs").get()).toEqual({ n: 1 });
+      expect(sql.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+      sql.close();
+    } finally {
+      await reopened.dispose();
+    }
+  });
+
   test("round-trips finite plain values, arrays, undefined, negative zero, and Blob metadata", async () => {
     const root = newRoot("codec-values");
     const fs = createNativeSqliteUserFs({ rootDirectory: root });

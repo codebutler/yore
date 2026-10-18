@@ -106,9 +106,10 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 
 ## Explicit limits and remaining acceptance
 
-- **Physical Finder/HID acceptance remains pending.** The unlocked-console,
-  OS-queued test now passes binary, empty, cancellation and denied-write cases
-  through an independent AppKit receiver; it is not physical HID evidence.
+- **Physical Finder/HID acceptance remains pending.** Unlocked-console,
+  OS-queued tests now pass Finder-origin binary and empty-file import, independent
+  AppKit promise import (files and folders), and export to an AppKit receiver.
+  These are not physical HID evidence.
 - Native Filer now renders imported files in aligned List columns and switches
   through Icon and Column views in the SDL/Metal test. The test checks exact
   persisted names, types and bytes before inspecting the rendered rows.
@@ -123,7 +124,7 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
   `external-file-promise-gpu.test.ts` drags from
   an independent AppKit source app through the real drag server into Yore's
   Desktop (files, folder, failure, cancel); it needs an unlocked console and
-  had **not run yet** when this landed — the console was locked.
+  accessibility permission for the test driver. It passed on 2026-10-18.
 - A promise whose source never answers keeps its target highlighted until the
   next drag or shutdown. There is no timeout.
 - Directories are imported recursively; symbolic links are rejected. If any
@@ -167,8 +168,12 @@ bun test scripts/native/file-promise.test.ts scripts/native/file-receive.test.ts
 # Interactive macOS console + accessibility permission for the Bun test driver.
 # This posts OS input; it is NOT physical HID evidence.
 YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
-  YORE_NATIVE_FILE_DRAG_TRACE=1 bun test scripts/native/external-file-export-gpu.test.ts \
-  scripts/native/external-file-promise-gpu.test.ts
+  bun test scripts/native/external-file-export-gpu.test.ts
+YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
+  bun test scripts/native/external-file-promise-gpu.test.ts
+YORE_SKIA_GPU_TESTS=1 YORE_NATIVE_OS_DRAG_TESTS=1 \
+  bun test scripts/native/external-finder-drop-gpu.test.ts
+# Run these separately: each drives the global pointer and Finder/AppKit windows.
 
 bun run lint
 bun run format:check
@@ -227,3 +232,23 @@ suite is written but skipped: the console was locked
 has been exercised yet. `filer-workflows-gpu.test.ts` fails the same way on
 `origin/main` (`acceptExternalFileDrop` returns null at its chosen point); it
 is not caused by this change.
+
+Verification checkpoint (2026-10-18, unlocked console): the real drag server
+and `NSFilePromiseReceiver` received an independent AppKit source's Unicode
+binary file, zero-byte file and promised directory; the destination checked
+exact bytes and names. Explicit source failure and cancellation left no
+imported entries. The inbound OS-queued suite passed all four cases, as did
+the outbound OS-queued suite (binary, empty, cancel and denied write). The
+SDL/Metal Desktop and Filer import test also passed with fresh-process
+persistence and natural shutdown. A Finder-origin test revealed and dragged a
+Unicode-named binary file and an empty `.txt` through the real Finder window;
+both arrived with their original names, MIME types and exact bytes. It uses
+Finder Accessibility to locate the selected row or icon, then closes its
+temporary Finder window. The independent promise source now stays
+alive until the destination has consumed and removed its staging directory;
+exiting as soon as its write callback returned caused an intermittent AppKit
+read failure. The target is raised above unrelated windows before the drag,
+and the test waits for the final record rather than counting the transient
+`.import-*` staging record. The target includes captured child output in
+failure reports. This is OS-queued evidence; sandboxed security-scope grants
+and physical HID are still unverified.

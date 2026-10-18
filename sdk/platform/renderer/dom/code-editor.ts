@@ -23,7 +23,7 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "../code-editor-contract.ts";
-import { CODE_EDITOR_TEST_MARK_COLORS } from "../code-editor-contract.ts";
+import { CODE_EDITOR_MARK_LOOK, CODE_EDITOR_TEST_MARK_COLORS } from "../code-editor-contract.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
@@ -1265,8 +1265,8 @@ export class CodeEditorSurface {
                 this.#input.focus({ preventScroll: true });
               });
             Object.assign(label.style, {
-              opacity: "0.6",
-              background: "rgb(var(--c-accent) / .12)",
+              opacity: String(CODE_EDITOR_MARK_LOOK.inlayOpacity),
+              background: cssColor(CODE_EDITOR_MARK_LOOK.inlayBackground),
               padding: "0 3px",
             });
             this.#text.append(label);
@@ -1399,13 +1399,13 @@ export class CodeEditorSurface {
         const row = caretAt(offset);
         mark(
           new DOMRect(box.left + gutter, row.top, this.#viewport.clientWidth - gutter, row.height),
-          "rgb(var(--c-accent) / .12)",
+          cssColor(CODE_EDITOR_MARK_LOOK.bookmark),
         );
       }
       if (view.search.open)
         for (const match of view.search.matches)
           for (const rect of this.#range(match.from, match.to).getClientRects())
-            mark(local(rect), "rgb(var(--c-accent) / .12)");
+            mark(local(rect), cssColor(CODE_EDITOR_MARK_LOOK.search));
       const gutterRows: { line: number; offset: number; lineText: string; row: DOMRect }[] = [];
       let lineOffset = visible?.from ?? 0,
         lineNumber = (visible?.first ?? 0) + 1,
@@ -1671,7 +1671,7 @@ export class CodeEditorSurface {
           for (const rect of selectionRects(start, end))
             mark(
               new DOMRect(rect.left, rect.top, rect.width, rect.height),
-              "rgb(var(--c-accent) / .25)",
+              cssColor(CODE_EDITOR_MARK_LOOK.selection),
             );
         if (this.#focused)
           mark(

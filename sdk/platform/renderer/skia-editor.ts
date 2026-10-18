@@ -19,7 +19,11 @@ import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-cli
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
 import type { Rect, TypographyState, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
-import { CODE_EDITOR_TEST_MARK_COLORS, type CodeEditorTestMark } from "./code-editor-contract.ts";
+import {
+  CODE_EDITOR_MARK_LOOK,
+  CODE_EDITOR_TEST_MARK_COLORS,
+  type CodeEditorTestMark,
+} from "./code-editor-contract.ts";
 import { FIELD_PLACEHOLDER } from "./widget-defaults.ts";
 import type { SkiaText } from "./skia-text.ts";
 
@@ -162,6 +166,7 @@ export class SkiaEditorSurface {
   #lines: { from: number; to: number; number: number }[] = [];
   #hintKey = "";
   #hintRanges: (TextRangeState & { hint: EditingPresentation["inlayHints"][number] })[] = [];
+  isCodeEditor = false;
   #rangeSource: { syntax: readonly TextRangeState[]; projection: number } | null = null;
   #projectedRanges: TextRangeState[] = [];
   #rangeColors: ThemeColor[] = [];
@@ -804,8 +809,8 @@ export class SkiaEditorSurface {
               start,
               end: text.length,
               format: {
-                opacity: 0.6,
-                background: { token: "foreground", opacity: 0.08 },
+                opacity: CODE_EDITOR_MARK_LOOK.inlayOpacity,
+                background: CODE_EDITOR_MARK_LOOK.inlayBackground,
               },
             });
           }
@@ -1530,14 +1535,20 @@ export class SkiaEditorSurface {
         );
       }
       paint.setColor(
-        this.kit.Color4f(selectionColor[0], selectionColor[1], selectionColor[2], 0.14),
+        this.isCodeEditor
+          ? (this.colorFor?.(CODE_EDITOR_MARK_LOOK.bookmark) ?? selectionColor)
+          : this.kit.Color4f(selectionColor[0], selectionColor[1], selectionColor[2], 0.14),
       );
       for (const mark of geometry.bookmarks)
         canvas.drawRect(
           this.kit.LTRBRect(x, y + mark.top, box.right, y + mark.top + mark.height),
           paint,
         );
-      paint.setColor(selectionColor);
+      paint.setColor(
+        this.isCodeEditor
+          ? (this.colorFor?.(CODE_EDITOR_MARK_LOOK.search) ?? selectionColor)
+          : selectionColor,
+      );
       if (geometry.view.search.open)
         for (const match of geometry.view.search.matches)
           for (const r of geometry.range(match.from, match.to))
@@ -1560,7 +1571,11 @@ export class SkiaEditorSurface {
             );
         }
       }
-      paint.setColor(selectionColor);
+      paint.setColor(
+        this.isCodeEditor
+          ? (this.colorFor?.(CODE_EDITOR_MARK_LOOK.selection) ?? selectionColor)
+          : selectionColor,
+      );
       for (const r of geometry.ranges)
         canvas.drawRect(
           this.kit.LTRBRect(x + r.left, y + r.top, x + r.left + r.width, y + r.top + r.height),

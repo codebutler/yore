@@ -106,3 +106,27 @@ normalizes names to NFC, so both paths get it.
   one probe.
 - **Byte-exact assertions catch text bugs too.** Comparing paths exactly
   is what exposed the NFD names.
+
+## A later correction: the permission lives on the URL
+
+The promise receiver was right, but its treatment of ordinary files had a
+blind spot. It passed file-URL drags through to SDL, and SDL handed Bun a
+path string. In a sandboxed macOS app, a Finder drop's permission can be
+attached to the **URL**, not the spelling of its path. By the time Bun tried
+to read it, the grant could be gone.
+
+The destination now registers for file URLs too. It opens each URL's security
+scope, resolves aliases as URLs, and copies the item into its private temporary
+root before closing the scope. Bun sees only that owned copy. URL and promise
+items share the same one-shot receipt, so a mixed drag stays ordered and any
+failed copy fails the batch. If one item offers both representations, AppKit
+selects the promise first; it may hold the better-quality content.
+
+The headless fixture caught the handoff, not a Finder drag. It copies a file
+and a folder, removes the folder source, reads the staged bytes again, and
+checks that a vanished URL reports an error. AppKit's drag hit test confirms
+the overlay is selected for file URLs. The fixture's pasteboard service cannot
+write a URL drag without a console, so it calls the production destination
+directly. A signed, sandboxed Finder drop remains the acceptance test. The
+lesson is that converting a capability to a path can silently discard the
+authority needed to use it.

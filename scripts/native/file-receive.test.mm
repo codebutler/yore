@@ -95,7 +95,7 @@ static BOOL exists(NSString *path) { return [[NSFileManager defaultManager] file
 @implementation FakeDrag
 @end
 
-/** Records what reaches the window: SDL's drag methods live there. */
+/** Records any drag incorrectly forwarded to SDL's window. */
 @interface RecordingWindow : NSWindow
 @property(nonatomic, strong) NSMutableArray<NSString *> *calls;
 @end
@@ -119,8 +119,8 @@ int main() { @autoreleasepool {
     emitted.push_back({kind, x, y, token, text ? std::string(text.UTF8String) : std::string()});
   };
 
-  // Placement: above SDL's own view, no hit target, no accessibility node,
-  // registered for the promise types only (so a path-only drag never meets it).
+  // Placement: above SDL's own view, no click or accessibility target,
+  // registered for both file URLs and promises.
   RecordingWindow *window = [[RecordingWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300)
       styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:YES];
   window.calls = [NSMutableArray array];
@@ -131,13 +131,13 @@ int main() { @autoreleasepool {
   assert(NSEqualRects(dest.frame, window.contentView.bounds));
   assert([dest hitTest:NSMakePoint(10, 10)] == nil);
   assert(!dest.isAccessibilityElement);
-  assert([[NSSet setWithArray:dest.registeredDraggedTypes] isEqual:[NSSet setWithArray:NSFilePromiseReceiver.readableDraggedTypes]]);
-  assert(![dest.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]);
+  assert([dest.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]);
+  for (NSString *type in NSFilePromiseReceiver.readableDraggedTypes)
+    assert([dest.registeredDraggedTypes containsObject:type]);
 
   // Routing: AppKit chooses a drag's destination with its own drag hit test,
-  // not hitTest:, so the view gets promise drags while clicks pass through,
-  // and a path drag finds no view and goes to the window (SDL). Private
-  // AppKit, checked only where it exists.
+  // not hitTest:, so the view gets both URL and promise drags while clicks
+  // pass through. Private AppKit, checked only where it exists.
   if ([NSView instancesRespondToSelector:@selector(_hitTest:dragTypes:)]) {
     auto dragHit = (id (*)(id, SEL, NSPoint *, id))objc_msgSend;
     NSPoint at = NSMakePoint(100, 100);
@@ -145,25 +145,49 @@ int main() { @autoreleasepool {
                    [NSSet setWithArray:NSFilePromiseReceiver.readableDraggedTypes]) == dest);
     at = NSMakePoint(100, 100);
     assert(dragHit(window.contentView, @selector(_hitTest:dragTypes:), &at,
-                   [NSSet setWithObject:NSPasteboardTypeFileURL]) == nil);
+                   [NSSet setWithObject:NSPasteboardTypeFileURL]) == dest);
     printf("ROUTING_CHECKED\n");
   }
 
-  // A drag that carries existing paths is SDL's, call for call.
-  NSPasteboard *paths = [NSPasteboard pasteboardWithUniqueName];
-  [paths clearContents];
-  [paths writeObjects:@[ [NSURL fileURLWithPath:@"/tmp"] ]];
-  FakeDrag *pathDrag = [[FakeDrag alloc] init];
-  pathDrag.draggingPasteboard = paths;
-  pathDrag.draggingLocation = NSMakePoint(10, 290);
-  pathDrag.draggingSourceOperationMask = NSDragOperationCopy;
-  [dest draggingEntered:(id<NSDraggingInfo>)pathDrag];
-  [dest draggingUpdated:(id<NSDraggingInfo>)pathDrag];
-  [dest performDragOperation:(id<NSDraggingInfo>)pathDrag];
-  [dest draggingEntered:(id<NSDraggingInfo>)pathDrag];
-  [dest draggingExited:(id<NSDraggingInfo>)pathDrag];
-  assert([window.calls isEqual:(@[ @"entered", @"updated", @"perform", @"entered", @"exited" ])]);
-  assert(emitted.empty());
+  // A URL drop is copied into the host's owned root while the URL is live.
+  // A path string passed to Bun after scope release would lose the grant.
+  NSString *sourcePath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+      [NSString stringWithFormat:@"yore-file-source-%@.bin", NSUUID.UUID.UUIDString]];
+  NSData *sourceBytes = [@"path-bytes" dataUsingEncoding:NSUTF8StringEncoding];
+  assert([sourceBytes writeToFile:sourcePath atomically:YES]);
+  assert([dest receive:@[ [NSURL fileURLWithPath:sourcePath] ] x:10 y:10]);
+  pump(^{ return (BOOL)(count(27) == 1); });
+  assert(emitted[0].kind == 26 && emitted[1].kind == 27);
+  NSDictionary *urlDrop = result(emitted[1]);
+  NSString *copiedPath = [urlDrop[@"root"] stringByAppendingPathComponent:
+      [@"0" stringByAppendingPathComponent:sourcePath.lastPathComponent]];
+  assert(same(urlDrop[@"paths"][0], copiedPath));
+  assert([[NSData dataWithContentsOfFile:copiedPath] isEqual:sourceBytes]);
+  assert(window.calls.count == 0);
+  emitted.clear();
+
+  // A folder URL is copied recursively while the source is available, and
+  // the resulting tree remains readable after that source is removed.
+  NSString *sourceFolder = [NSTemporaryDirectory() stringByAppendingPathComponent:
+      [NSString stringWithFormat:@"yore-file-folder-%@", NSUUID.UUID.UUIDString]];
+  assert([[NSFileManager defaultManager] createDirectoryAtPath:sourceFolder
+      withIntermediateDirectories:NO attributes:nil error:nil]);
+  assert([sourceBytes writeToFile:[sourceFolder stringByAppendingPathComponent:@"inside"] atomically:YES]);
+  assert([dest receive:@[ [NSURL fileURLWithPath:sourceFolder isDirectory:YES] ] x:0 y:0]);
+  pump(^{ return (BOOL)(count(27) == 1); });
+  NSString *copiedFolder = result(emitted[1])[@"paths"][0];
+  assert(same(copiedFolder, [result(emitted[1])[@"root"] stringByAppendingPathComponent:
+      [@"0" stringByAppendingPathComponent:sourceFolder.lastPathComponent]]));
+  [[NSFileManager defaultManager] removeItemAtPath:sourceFolder error:nil];
+  assert([[NSData dataWithContentsOfFile:[copiedFolder stringByAppendingPathComponent:@"inside"]]
+      isEqual:sourceBytes]);
+  emitted.clear();
+
+  // A vanished URL is an error for the whole batch, never a delivered path.
+  assert([dest receive:@[ [NSURL fileURLWithPath:sourceFolder isDirectory:YES] ] x:0 y:0]);
+  pump(^{ return (BOOL)(count(27) == 1); });
+  assert(result(emitted[1])[@"error"] && !result(emitted[1])[@"paths"]);
+  emitted.clear();
 
   // A promise-only drag is the destination's: begin, over, in SDL's
   // top-left window points; leaving releases the hover.
@@ -183,12 +207,12 @@ int main() { @autoreleasepool {
   assert(emitted.back().kind == 14 && emitted.back().x == 31 && emitted.back().y == 51);
   [dest draggingExited:(id<NSDraggingInfo>)promiseDrag];
   assert(emitted.back().kind == 16);
-  assert(window.calls.count == 5);
+  assert(window.calls.count == 0);
   // A drag mixing an existing file with a promise is wholly handled here,
   // so the promised item is not lost to SDL's path-only reading.
   NSPasteboard *mixedBoard = [NSPasteboard pasteboardWithUniqueName];
   [mixedBoard clearContents];
-  [mixedBoard writeObjects:@[ [NSURL fileURLWithPath:@"/tmp"],
+  [mixedBoard writeObjects:@[ [NSURL fileURLWithPath:sourcePath],
                               [[NSFilePromiseProvider alloc] initWithFileType:@"public.data" delegate:promiser] ]];
   FakeDrag *mixedDrag = [[FakeDrag alloc] init];
   mixedDrag.draggingPasteboard = mixedBoard;
@@ -196,7 +220,7 @@ int main() { @autoreleasepool {
   mixedDrag.draggingSourceOperationMask = NSDragOperationCopy;
   emitted.clear();
   [dest draggingEntered:(id<NSDraggingInfo>)mixedDrag];
-  assert(window.calls.count == 5 && emitted.size() == 2 && emitted[0].kind == 13);
+  assert(window.calls.count == 0 && emitted.size() == 2 && emitted[0].kind == 13);
   [dest draggingExited:(id<NSDraggingInfo>)mixedDrag];
   [mixedBoard releaseGlobally];
   // Refused operations are refused, not forwarded.
@@ -204,15 +228,15 @@ int main() { @autoreleasepool {
   assert([dest draggingEntered:(id<NSDraggingInfo>)promiseDrag] == NSDragOperationNone);
   promiseDrag.draggingSourceOperationMask = NSDragOperationCopy;
 
-  // Dropping a real receiver outside AppKit's drag raises: classified as a
-  // failed drop, never a silent success.
+  // A receiver raising while starting is an explicit failed drop.
   emitted.clear();
-  [dest draggingEntered:(id<NSDraggingInfo>)promiseDrag];
-  assert([dest performDragOperation:(id<NSDraggingInfo>)promiseDrag]);
+  StandIn *raising = standIn(@[ @[ @"p", [NSData data] ] ]);
+  raising.raise = YES;
+  assert([dest receive:@[ raising ] x:31 y:51]);
   pump(^{ return (BOOL)(count(27) == 1); });
-  assert(emitted[2].kind == 26 && emitted[2].x == 31 && emitted[2].y == 51);
-  assert(emitted[3].kind == 27 && emitted[3].token == emitted[2].token);
-  NSDictionary *raised = result(emitted[3]);
+  assert(emitted[0].kind == 26 && emitted[0].x == 31 && emitted[0].y == 51);
+  assert(emitted[1].kind == 27 && emitted[1].token == emitted[0].token);
+  NSDictionary *raised = result(emitted[1]);
   assert(raised[@"error"] && !raised[@"paths"]);
   assert(exists(raised[@"root"]));
 
@@ -241,21 +265,24 @@ int main() { @autoreleasepool {
   NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:root error:nil];
   assert(([attributes[NSFilePosixPermissions] unsignedShortValue] & 0077) == 0);
 
-  // An existing file among promises is passed as its own path, in order.
+  // An existing file among promises is copied into this batch's root.
   emitted.clear();
   NSString *existing = [root stringByAppendingPathComponent:@"0/é.bin"];
   NSArray *withPath = @[ [NSURL fileURLWithPath:existing], standIn(@[ @[ @"p", binary ] ]) ];
   assert([dest receive:withPath x:0 y:0]);
   pump(^{ return (BOOL)(count(27) == 1); });
   NSDictionary *pathed = result(emitted[1]);
-  assert(same(pathed[@"paths"][0], existing));
+  assert(same(pathed[@"paths"][0], [pathed[@"root"] stringByAppendingPathComponent:@"0/é.bin"]));
+  assert([[NSData dataWithContentsOfFile:pathed[@"paths"][0]] isEqual:binary]);
   assert(same(pathed[@"paths"][1], [pathed[@"root"] stringByAppendingPathComponent:@"1/p"]));
 
-  // Only existing files: nothing to wait for, finished at once.
+  // Only existing files: the asynchronous copy still runs before finishing.
   emitted.clear();
   assert([dest receive:@[ [NSURL fileURLWithPath:existing] ] x:0 y:0]);
-  assert(emitted.size() == 2 && emitted[1].kind == 27);
-  assert([result(emitted[1])[@"paths"] count] == 1 && same(result(emitted[1])[@"paths"][0], existing));
+  pump(^{ return (BOOL)(count(27) == 1); });
+  assert([result(emitted[1])[@"paths"] count] == 1);
+  assert(same(result(emitted[1])[@"paths"][0],
+      [result(emitted[1])[@"root"] stringByAppendingPathComponent:@"0/é.bin"]));
 
   // One failed file fails the drop, whatever the others did.
   emitted.clear();
@@ -294,7 +321,7 @@ int main() { @autoreleasepool {
   [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
   assert(emitted.empty());
   assert(![dest receive:@[ standIn(@[ @[ @"after", binary ] ]) ] x:0 y:0]);
-  [paths releaseGlobally];
   [promises releaseGlobally];
+  [[NSFileManager defaultManager] removeItemAtPath:sourcePath error:nil];
   printf("FILE_RECEIVE_CLOSED\n");
 }}

@@ -561,6 +561,8 @@ function createDesktop() {
       ["net-fs", () => import("../../sdk/system/neighbors/internal/bootstrap.ts")],
       ["net-web", () => import("../../sdk/system/web/internal/bootstrap.ts")],
       ["shell-server", () => import("../../sdk/system/shell-server/internal/bootstrap.ts")],
+      ["remote-desktop", () => import("../../sdk/net/remote-desktop-host.ts")],
+      ["remote-desktop-indicator", () => import("../tray/remote-desktop.ts")],
       ["folder-sync", () => import("../../sdk/system/sync/internal/bootstrap.ts")],
     ];
     for (const [name, load] of services)

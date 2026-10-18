@@ -217,6 +217,28 @@ test("router ingress retains initial local/desktop lanes and text context throug
   composition.dispose();
 });
 
+test("remote keyboard ingress keeps one desktop lane through down, repeat and up", () => {
+  const composition = new BrowserKeyboardComposition(new Source());
+  const desktop = composition.bindDesktop(() => ({ inText: false }));
+  const delivered: string[] = [];
+  desktop.registrations.push("remote Escape", (event) => {
+    delivered.push(`${event.kind}:${event.repeat}`);
+  });
+  const base = {
+    key: "Escape",
+    code: "Escape",
+    keyCode: 27,
+    location: 0,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  };
+  composition.ingress.dispatch({ ...base, kind: "down", repeat: false }, "remote");
+  composition.ingress.dispatch({ ...base, kind: "down", repeat: true }, "remote");
+  composition.ingress.dispatch({ ...base, kind: "up", repeat: false }, "remote");
+  expect(delivered).toEqual(["down:false", "down:true", "up:false"]);
+  composition.dispose();
+});
+
 test("window blur clears exact semantic Button and check arms and leaves later samples orphaned", () => {
   const { source, composition, environment, renderer } = semanticHost();
   const button = new WidgetNode("button");

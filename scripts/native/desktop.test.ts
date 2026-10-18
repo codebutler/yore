@@ -159,7 +159,8 @@ const gpuTest =
 gpuTest(
   "native host capabilities drive paired shared renderer frames without idle redraw",
   async () => {
-    const { createNativeRenderer, nativeControlBounds } = await import("./desktop.ts");
+    const { createNativeRenderer, decodeNativeDesktopPng, nativeControlBounds } =
+      await import("./desktop.ts");
     const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
     const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
     const { Button } = await import("../../sdk/gui/internal/widgets/button.ts");
@@ -214,6 +215,14 @@ gpuTest(
       const resources = host.native.resources;
       const png = host.screenshot();
       expect(Array.from(png.subarray(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      const header = new DataView(png.buffer, png.byteOffset, png.byteLength);
+      const width = header.getUint32(16);
+      const height = header.getUint32(20);
+      const decoded = decodeNativeDesktopPng(host.native.kit, png, width, height);
+      expect(decoded.data.length).toBe(width * height * 4);
+      expect(() => decodeNativeDesktopPng(host.native.kit, png, width + 1, height)).toThrow(
+        "Remote frame size mismatch",
+      );
       expect(host.native.resources).toBe(resources);
       mount.dispose();
       expect(nativeControlBounds(host.host, "host-test-root")).toBeNull();

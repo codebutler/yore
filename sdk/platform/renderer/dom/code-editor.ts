@@ -30,6 +30,22 @@ import { MONO_FONT_STACK } from "../../font-assets.ts";
 import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
 import { textareaEdit } from "./textarea-edit.ts";
+import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
+
+type EditorKeyObservation = Pick<
+  KeyboardEvent,
+  | "key"
+  | "repeat"
+  | "isTrusted"
+  | "defaultPrevented"
+  | "isComposing"
+  | "shiftKey"
+  | "altKey"
+  | "ctrlKey"
+  | "metaKey"
+  | "preventDefault"
+  | "stopPropagation"
+>;
 
 export interface CodeEditorCallbacks {
   readonly onHoverPosition: (offset: number | null) => void;
@@ -484,6 +500,94 @@ export class CodeEditorSurface {
     return this.#apply({ type: "command", action }).result;
   }
 
+  /** Committed remote text enters the same ordered shared editing queue as local typing. */
+  remoteText(text: string): boolean {
+    if (this.#disposed || !this.#focused || !text) return false;
+    this.#dispatchInput(() => {
+      this.#apply({ type: "text", text });
+    });
+    return true;
+  }
+
+  remoteComposition(
+    input: Extract<EditingInput, { type: "preedit" | "cancel-composition" }>,
+  ): boolean {
+    if (this.#disposed || (input.type === "preedit" && !this.#focused)) return false;
+    this.#dispatchInput(() => {
+      this.#apply(input);
+    });
+    return true;
+  }
+
+  /** An admitted remote key uses the editor's ordinary navigation and shortcut policy. */
+  remoteKey(sample: DesktopKeySample): boolean {
+    if (this.#disposed || !this.#focused || sample.kind !== "down") return false;
+    const modifiers = sample.modifiers;
+    // Clipboard chords require a real local browser/OS clipboard event. Remote
+    // text paste is a separate, explicit operation and never reads host data.
+    if (editorClipboardChord(sample.key, modifiers, this.#keyboardPlatform)) return false;
+    let handled = false;
+    this.#keydown({
+      key: sample.key,
+      repeat: sample.repeat,
+      isTrusted: false,
+      defaultPrevented: false,
+      isComposing: sample.composing,
+      shiftKey: modifiers.shift,
+      altKey: modifiers.alt,
+      ctrlKey: modifiers.ctrl,
+      metaKey: modifiers.meta,
+      preventDefault: () => {
+        handled = true;
+      },
+      stopPropagation: () => {},
+    });
+    return handled;
+  }
+
+  /** Remote pointer selection enters the shared editing session directly. */
+  remotePointer(sample: DesktopPointerSample): boolean {
+    if (this.#disposed) return false;
+    const id = sample.pointerId ?? 1;
+    if (sample.type === "down") {
+      if ((sample.button ?? 0) !== 0) return false;
+      this.#pointerEpoch++;
+      this.#input.focus({ preventScroll: true });
+      this.#stopDrag();
+      this.#drag = id;
+      this.#dispatchInput(() => {
+        const { offset, bidi } = this.#pointerHit(sample.x, sample.y);
+        this.#applyNow({
+          type: "pointer",
+          phase: "down",
+          clicks: this.#clicks.press(sample.x, sample.y, performance.now()),
+          offset,
+          bidi,
+          extend: sample.modifiers?.shift ?? false,
+          add: (sample.modifiers?.meta ?? false) || (sample.modifiers?.ctrl ?? false),
+          rectangular: sample.modifiers?.alt ?? false,
+          extraColumns: this.#extraColumns(offset, sample.x, sample.y),
+        });
+      });
+      return true;
+    }
+    if (this.#drag !== id) return false;
+    if (sample.type === "move") {
+      this.#extendDrag(sample.x, sample.y);
+      this.#dragScroll.update({ x: sample.x, y: sample.y });
+      return true;
+    }
+    this.#stopDrag();
+    this.#apply({
+      type: "pointer",
+      phase: sample.type,
+      offset: 0,
+      extend: false,
+      add: false,
+    });
+    return true;
+  }
+
   #stopDrag(): void {
     const pointer = this.#drag;
     this.#drag = null;
@@ -742,7 +846,7 @@ export class CodeEditorSurface {
     }
   }
 
-  #keydown(event: KeyboardEvent): void {
+  #keydown(event: EditorKeyObservation): void {
     editingDebug("keydown", {
       key: event.key,
       repeat: event.repeat,
@@ -803,7 +907,7 @@ export class CodeEditorSurface {
   }
 
   #keydownReady(
-    event: KeyboardEvent,
+    event: EditorKeyObservation,
     geometry: { key: string; carets: Map<string, DOMRect>; hits: Map<string, number> },
   ): void {
     const modifiers = {

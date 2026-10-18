@@ -17,7 +17,7 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(source).toContain("paintDescendantCanvases");
   expect(source).toContain("eachDescendantCanvas");
-  expect(source).toContain("child.shadowRoot");
+  expect(source).toContain("root.shadowRoot");
   expect(source).toContain("canvasOverflowClip");
   expect(source).toContain("clipHostedCanvasBlit");
   expect(source).toContain("overflowClientBlitRect");

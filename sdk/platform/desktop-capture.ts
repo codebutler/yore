@@ -1,0 +1,67 @@
+import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
+
+/** The host's composed desktop. Browser DOM may hand over owned RGBA pixels
+ * and defer PNG encoding until a keyframe is actually needed. */
+interface DesktopCaptureGeometry {
+  readonly width: number;
+  readonly height: number;
+  readonly logicalWidth: number;
+  readonly logicalHeight: number;
+}
+
+/** Transferable browser bitmap, described without a DOM dependency in the
+ * server's system layer. The platform worker owns it after transfer. */
+export interface DesktopCaptureBitmap {
+  readonly width: number;
+  readonly height: number;
+  close(): void;
+}
+
+export type DesktopCaptureFrame = DesktopCaptureGeometry &
+  (
+    | {
+        readonly png: Uint8Array;
+        readonly pixels?: never;
+        readonly bitmap?: never;
+        readonly encodePng?: never;
+      }
+    | {
+        readonly pixels: CanvasPixels;
+        readonly encodePng: () => Promise<Uint8Array>;
+        readonly png?: never;
+        readonly bitmap?: never;
+      }
+    | {
+        readonly bitmap: DesktopCaptureBitmap;
+        readonly encodePng: () => Promise<Uint8Array>;
+        readonly png?: never;
+        readonly pixels?: never;
+      }
+  );
+
+export interface DesktopCaptureSource {
+  readonly backend?: "dom-html-canvas" | "browser-skia" | "native-skia";
+  available(): boolean;
+  /** Whether snapshots can reduce physical pixels while preserving logical geometry. */
+  readonly supportsScale?: boolean;
+  /** A null result means this source retired during the asynchronous read. */
+  snapshot(options?: {
+    scale?: number;
+    preferPixels?: boolean;
+  }): Promise<DesktopCaptureFrame | null>;
+  onChanged(listener: () => void): () => void;
+}
+
+let bound: DesktopCaptureSource | null = null;
+
+export function desktopCapture(): DesktopCaptureSource | null {
+  return bound;
+}
+
+export function bindDesktopCapture(source: DesktopCaptureSource): () => void {
+  if (bound) throw new Error("Desktop capture source already bound");
+  bound = source;
+  return () => {
+    if (bound === source) bound = null;
+  };
+}

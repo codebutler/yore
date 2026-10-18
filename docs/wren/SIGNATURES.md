@@ -2164,6 +2164,7 @@ A surface a program draws on, one frame at a time.
 - `requestPointerLock()` → `gui/pictures.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
 - `exitPointerLock()` → `gui/pictures.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
 - `isPointerLocked()` → `gui/pictures.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
+- `onTextInput(_)` → `gui/pictures.Canvas.onTextInput` — `onTextInput(fn as Fn(CanvasTextInput))`. Text committed by an input method, or its provisional composition, while this canvas owns keyboard focus. Physical keys arrive through onKeyStroke.
 - `onPaint(_)` → `gui/pictures.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
 - `onUpdate(_)` → `gui/pictures.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 - `onPointerLockChange(_)` → `gui/pictures.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
@@ -2267,6 +2268,16 @@ The desktop assistant's animated character: a 64×64 sprite that plays gestures,
 - `gesture(_)` → `gui/pictures.AssistantCharacter.gesture` — `gesture(value as "blink" or "nod" or "shake" or "wave" or "celebrate" or "sad" or "surprised" or "confused" or "think" or "listen" or "process" or "announce" or "magic" or "idle" or "show" or "hide" or "gesture-left" or "gesture-right" or "gesture-up" or "gesture-down")`. Plays a gesture; null stops it. Repeating the gesture restarts it.
 - `waveform()` → `gui/pictures.AssistantCharacter.waveform` — `waveform()`. The unsigned byte speech waveform its mouth follows (null: silent).
 - `waveform(_)` → `gui/pictures.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The unsigned byte speech waveform its mouth follows (null: silent).
+
+## CanvasTextInput (value, import "gui/pictures")
+
+Text values delivered to a focused canvas independently of physical keys.
+
+- `type` — `type as String`. A committed text value, ready for insertion.
+- `text` — `text as String or Null`. Text committed by the input method.
+- `start` — `start as Num or Null`. Caret position within the provisional text, in UTF-16 units.
+- `length` — `length as Num or Null`. Selected length after the caret, in UTF-16 units.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## CanvasPaintEvent (value, import "gui/pictures")
 
@@ -5716,6 +5727,9 @@ Bytes in a room: a packet, a file's chunk, a frame of audio — sent as they are
 - `send(_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
 - `send(_,_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes, to as String)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
 - `send(_,_,_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes, to as String, meta as Any)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `sendAwait(_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
+- `sendAwait(_,_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes, to as String)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
+- `sendAwait(_,_,_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes, to as String, meta as Any)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
 - `onMessage(_)` → `net/rooms.ByteChannel.onMessage` — `onMessage(fn as Fn(ByteMessage))`. Bytes arrived on the channel.
 
 ## RoomMessage (value, import "net/rooms")

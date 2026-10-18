@@ -52,10 +52,31 @@ export class BrowserKeyboardComposition {
   #routeDesktop: ((sample: DesktopKeySample) => KeyDispatchResult | null) | null = null;
   #delivery: (() => KeyDispatchResult) | null = null;
   readonly ingress: DesktopKeyboardIngress = {
-    captureCancellation: () => this.#keyboard.captureCancellation(),
-    dispatch: () => {
-      if (!this.#delivery) throw new Error("No browser key is being delivered");
-      return this.#delivery();
+    captureCancellation: (source) => this.#keyboard.captureCancellation(source),
+    dispatch: (sample, source) => {
+      if (this.#delivery && !source) return this.#delivery();
+      const desktop = this.#desktop;
+      if (!desktop || !this.#recordCurrent(desktop))
+        return { nativeDefault: "suppress", propagation: "stop" };
+      const focused = typeof document === "undefined" ? null : document.activeElement;
+      const inText = focused
+        ? focused instanceof HTMLInputElement ||
+          focused instanceof HTMLTextAreaElement ||
+          focused.hasAttribute("contenteditable")
+        : false;
+      return this.#keyboard.dispatch(
+        {
+          ...sample,
+          ...sample.modifiers,
+          inText,
+          inMultilineText: focused ? focused instanceof HTMLTextAreaElement : false,
+          preventDefault() {},
+          stopPropagation() {},
+          consume() {},
+        },
+        sample.kind === "down" && !sample.repeat ? { lanes: [desktop.lane] } : undefined,
+        source,
+      );
     },
   };
 

@@ -201,7 +201,23 @@ export class DesktopInputRouter {
     return hit.target.root.wheel(sample);
   }
 
-  key(sample: DesktopKeySample, admission: DesktopInputAdmission): KeyDispatchResult | null {
+  /** DOM's external coordinate route presents a retained hit identity before
+   * renderer delivery. Local browser events continue through native admission. */
+  admitExternalTarget(
+    target: ReturnType<DesktopNativeInput["target"]>,
+    press: boolean,
+    admission: DesktopInputAdmission,
+  ): boolean {
+    this.#assertLive();
+    if (!this.#native || this.#blocked || !admission.current()) return false;
+    return this.#admitNativeTarget(target, press, admission);
+  }
+
+  key(
+    sample: DesktopKeySample,
+    admission: DesktopInputAdmission,
+    source?: "remote",
+  ): KeyDispatchResult | null {
     this.#assertLive();
     validateKey(sample);
     if (this.#blocked) return null;
@@ -218,10 +234,16 @@ export class DesktopInputRouter {
         this.#keyAdmissionOperation !== operation
       )
         return null;
-      return this.#keyboard.dispatch(sample);
+      return this.#keyboard.dispatch(sample, source);
     } finally {
       if (this.#keyAdmissionOperation === operation) this.#keyAdmissionOperation = null;
     }
+  }
+
+  /** Cancel only remote-held key routes; local physical keys retain their owners. */
+  cancelRemoteKeys(): void {
+    this.#assertLive();
+    this.#keyboard.captureCancellation("remote").finish();
   }
 
   /** Physical capture loss for one pointer. No hit test or fabricated sample. */

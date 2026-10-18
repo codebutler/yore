@@ -28,6 +28,7 @@ export class RichTextInputReceiver {
   readonly #listeners = new AbortController();
   readonly #retired = new Error("Rich text input is retired");
   #composing = false;
+  #remoteComposing = false;
   #committed: string | null = null;
   #shiftHeld = false;
   #pending: Promise<void> = Promise.resolve();
@@ -389,6 +390,35 @@ export class RichTextInputReceiver {
         if (sample && !this.#listeners.signal.aborted) this.notifyInput(sample);
       }),
     );
+  }
+
+  remoteInput(
+    input:
+      | { readonly type: "text"; readonly text: string }
+      | {
+          readonly type: "preedit";
+          readonly text: string;
+          readonly start: number;
+          readonly length: number;
+        }
+      | { readonly type: "cancel-composition" },
+  ): boolean {
+    if (this.#listeners.signal.aborted || this.#input.readOnly) return false;
+    if (input.type === "preedit") {
+      this.#remoteComposing = true;
+      this.#send(input);
+    } else if (input.type === "cancel-composition") {
+      if (this.#remoteComposing) this.#send(input);
+      this.#remoteComposing = false;
+    } else {
+      this.#send(
+        this.#remoteComposing
+          ? { type: "commit-composition", text: input.text }
+          : { type: "insert-text", text: input.text },
+      );
+      this.#remoteComposing = false;
+    }
+    return true;
   }
 
   #observe(work: Promise<unknown>): void {

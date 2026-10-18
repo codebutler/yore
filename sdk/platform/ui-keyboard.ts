@@ -44,6 +44,7 @@ type SequenceState = "provisional" | "routable" | "terminal" | "cancelled" | "re
 
 interface KeySequence {
   readonly routeKey: string;
+  readonly source: "local" | "remote";
   readonly identity: KeySequenceIdentity;
   readonly context: KeyInputContext;
   readonly routes: RouteRecord[];
@@ -128,18 +129,25 @@ export class UiKeyboard {
     return this.#makeLane(name).receipt;
   }
 
-  dispatch(event: KeyInput, initial?: KeyDispatchInitialPlan): KeyDispatchResult {
+  dispatch(
+    event: KeyInput,
+    initial?: KeyDispatchInitialPlan,
+    source: "local" | "remote" = "local",
+  ): KeyDispatchResult {
     const lanes = initial ? this.#initialLanes(event, initial) : [this.#defaultLane];
     if (this.#disposed) return ignored();
-    const key = keySequenceKey(event);
+    const key = JSON.stringify([source, keySequenceKey(event)]);
     if (event.kind === "up") return this.#finish(key, event);
     if (event.repeat) return this.#repeat(key, event);
-    return this.#begin(key, event, lanes);
+    return this.#begin(key, event, lanes, source);
   }
 
   /** Detach only sequences live at entry without invoking their callbacks. */
-  captureCancellation(): Readonly<{ finish(): void }> {
-    const capture = this.#captureMatching(() => true, "host-cancelled");
+  captureCancellation(source?: "remote"): Readonly<{ finish(): void }> {
+    const capture = this.#captureMatching(
+      (sequence) => source === undefined || sequence.source === source,
+      "host-cancelled",
+    );
     let finished = false;
     return Object.freeze({
       finish: () => {
@@ -209,10 +217,16 @@ export class UiKeyboard {
     };
   }
 
-  #begin(key: string, event: KeyInput, lanes: readonly RegistrationLane[]): KeyDispatchResult {
+  #begin(
+    key: string,
+    event: KeyInput,
+    lanes: readonly RegistrationLane[],
+    source: "local" | "remote",
+  ): KeyDispatchResult {
     const previous = this.#routes.get(key);
     const sequence: KeySequence = {
       routeKey: key,
+      source,
       identity: Object.freeze({
         code: event.code,
         key: event.key,

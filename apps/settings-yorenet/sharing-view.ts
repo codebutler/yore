@@ -41,12 +41,43 @@ import {
   unshareFolder as removeSharedFolder,
 } from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
+import {
+  remoteDesktopEnabled,
+  setRemoteDesktopEnabled,
+  remoteDesktopAvailability,
+  onRemoteDesktopAvailabilityChanged,
+  type RemoteDesktopAvailability,
+} from "../../sdk/system/remote-desktop.ts";
+import {
+  activeRemoteDesktopSession,
+  createRemoteDesktopInvite,
+  stopRemoteDesktopSession,
+} from "../../sdk/net/remote-desktop-host.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
+
+function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailability): string {
+  if (!enabled) return "Sharing is off. Enable it to allow requests from YoreNet neighbors.";
+  switch (availability) {
+    case "ready":
+      return "Each request asks for your approval before sharing begins.";
+    case "offline":
+      return "YoreNet is offline. Sharing resumes when it reconnects.";
+    case "screensaver":
+      return "Sharing is paused while the screensaver is active.";
+    case "viewing-remote":
+      return "Sharing is paused while you view another desktop.";
+    case "capture-unavailable":
+      return "This renderer cannot capture the desktop. DOM hosting requires html-in-canvas; Skia needs an active canvas.";
+  }
+}
 
 export interface SharingTabsHandle {
   fileSharingWidget: Box;
   remoteShellWidget: Box;
+  remoteDesktopWidget: Box;
   sharingOn: ReadSignal<boolean>;
   shellOn: ReadSignal<boolean>;
+  remoteOn: ReadSignal<boolean>;
   /** Register the ONE listener for transient status messages (Saved. /
    *  Added … / Removed …) — view.ts surfaces them in the shared StatusBar. */
   onNotice(fn: (text: string) => void): void;
@@ -144,11 +175,17 @@ export function buildSharingTabs(): SharingTabsHandle {
   // `servingEnabledProp` subscription, so the LED never flashes off→on.
   const enabled = signal(getSharingEnabledSync());
   const shellOn = signal(getShellServingSync());
+  const remoteOn = signal(remoteDesktopEnabled.get());
+  const remoteAvailability = signal(remoteDesktopAvailability());
   const folders = signal<string[]>([]);
   let noticeListener: ((text: string) => void) | null = null;
 
   onCleanup(sharingEnabledProp.on(() => enabled.set(getSharingEnabledSync())));
   onCleanup(shellServingEnabledProp.on(() => shellOn.set(getShellServingSync())));
+  onCleanup(remoteDesktopEnabled.on(() => remoteOn.set(remoteDesktopEnabled.get())));
+  onCleanup(
+    onRemoteDesktopAvailabilityChanged(() => remoteAvailability.set(remoteDesktopAvailability())),
+  );
 
   function notify(text: string): void {
     noticeListener?.(text);
@@ -161,6 +198,8 @@ export function buildSharingTabs(): SharingTabsHandle {
   async function refresh(): Promise<void> {
     enabled.set(getSharingEnabledSync());
     shellOn.set(getShellServingSync());
+    remoteOn.set(remoteDesktopEnabled.get());
+    remoteAvailability.set(remoteDesktopAvailability());
     await getSharingEnabled(); // ensures identity is loaded — the prop subscription above updates `enabled`
     await refreshFolders();
   }
@@ -178,6 +217,60 @@ export function buildSharingTabs(): SharingTabsHandle {
     // `shellOn` updates via the shellServingEnabledProp subscription above.
     notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
   }
+
+  function toggleRemote(on: boolean): void {
+    setRemoteDesktopEnabled(on);
+    notify(on ? "Remote Desktop sharing on." : "Remote Desktop sharing off.");
+  }
+
+  const remoteDesktopWidget = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(
+      serviceHeader({
+        icon: "monitor",
+        name: "Remote Desktop",
+        desc: "Let a neighbor request a view of this Yore desktop.",
+        on: remoteOn,
+        tooltip: "Allow Remote Desktop requests",
+        onToggle: toggleRemote,
+      }),
+    )
+    .child(
+      new Box()
+        .flexCol()
+        .gap(10)
+        .padX(14)
+        .padY(14)
+        .child(
+          new Text()
+            .style("inline")
+            .size(13)
+            .lineHeight(1.45)
+            .foreground(fg(0.55))
+            .bindText(computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get()))),
+        )
+        .child(
+          new Button("Copy 10-minute invite link").onClick(() => {
+            void createRemoteDesktopInvite()
+              .then(async (link) => {
+                await copyText(link);
+                notify("Remote Desktop invite copied. Viewing still needs your approval.");
+              })
+              .catch((error: unknown) => notify(String(error)));
+          }),
+        )
+        .child(
+          new Button("Stop current session").onClick(() => {
+            const current = activeRemoteDesktopSession();
+            if (current) {
+              stopRemoteDesktopSession();
+              notify("Remote Desktop session stopped.");
+            } else notify("No Remote Desktop session is active.");
+          }),
+        ),
+    );
 
   async function addFolder(): Promise<void> {
     const picked = await openFolderDialog({
@@ -331,6 +424,8 @@ export function buildSharingTabs(): SharingTabsHandle {
     .child(shellAccessPanel);
 
   return {
+    remoteDesktopWidget,
+    remoteOn,
     fileSharingWidget,
     remoteShellWidget,
     sharingOn: enabled,

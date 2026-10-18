@@ -1,0 +1,230 @@
+import { expect, test } from "bun:test";
+import type { Room, ByteMessage } from "./rooms.ts";
+import { RemoteDesktopConnection, type RemoteFrame } from "./remote-desktop.ts";
+import { bindDesktopImageDecoder } from "../platform/desktop-image.ts";
+import { remoteDesktopClientActive } from "../system/remote-desktop/internal/client-activity.ts";
+import { encodeTiles } from "../platform/desktop-tiles.ts";
+import { VERSION } from "./remote-desktop/internal/protocol.ts";
+
+async function waitFor(check: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for a remote frame");
+}
+
+test("a private session presents PNG, raw and compressed tiles, then resyncs a stale base", async () => {
+  let receivePixels: ((message: ByteMessage) => void) | null = null;
+  const sent: Array<{ channel: string; data: unknown; peer: string | undefined }> = [];
+  const room = {
+    byteChannel(name: string) {
+      expect(name).toBe("pixels");
+      return {
+        onMessage(handler: (message: ByteMessage) => void) {
+          receivePixels = handler;
+        },
+      };
+    },
+    channel(name: string) {
+      return {
+        onMessage() {},
+        send(data: unknown, peer?: string) {
+          sent.push({ channel: name, data, peer });
+        },
+      };
+    },
+    onJoin() {},
+    onLeave() {},
+    peers: () => ["host"],
+    leave() {},
+  } as unknown as Room;
+  const decoded: number[][] = [];
+  const unbind = bindDesktopImageDecoder({
+    async decode(bytes, width, height) {
+      decoded.push([...bytes]);
+      return { width, height, data: new Uint8ClampedArray(4) };
+    },
+  });
+  const frames: RemoteFrame[] = [];
+  const connection = new RemoteDesktopConnection(
+    room,
+    "host",
+    "session-1",
+    {
+      v: VERSION,
+      sid: "session-1",
+      nonce: "nonce-123",
+      from: "client",
+      to: "host",
+      pubkey: "a".repeat(64),
+      sig: "b".repeat(128),
+    },
+    (frame) => frames.push(frame),
+    () => {},
+  );
+  expect(remoteDesktopClientActive()).toBe(true);
+  try {
+    const png = new Uint8Array(33);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+    new DataView(png.buffer).setUint32(16, 1);
+    new DataView(png.buffer).setUint32(20, 1);
+    const meta = {
+      v: VERSION,
+      sid: "session-1",
+      frame: 1,
+      encoding: "png",
+      base: 0,
+      part: 0,
+      parts: 2,
+      length: png.length,
+      width: 1,
+      height: 1,
+      logicalWidth: 1,
+      logicalHeight: 1,
+    };
+    receivePixels?.({ from: "stranger", bytes: new Uint8Array([9]), meta });
+    receivePixels?.({ from: "host", bytes: png.subarray(0, 16), meta });
+    receivePixels?.({ from: "host", bytes: png.subarray(16), meta: { ...meta, part: 1 } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decoded).toEqual([[...png]]);
+    expect(frames).toHaveLength(1);
+    expect(sent).toContainEqual({
+      channel: "ack",
+      data: { sid: "session-1", frame: 1 },
+      peer: "host",
+    });
+    receivePixels?.({ from: "host", bytes: png.subarray(0, 16), meta });
+    expect(decoded).toHaveLength(1);
+    const before = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    const after = { width: 1, height: 1, data: new Uint8ClampedArray([42, 0, 0, 255]) };
+    const tile = encodeTiles(before, after)!;
+    receivePixels?.({
+      from: "host",
+      bytes: tile,
+      meta: { ...meta, frame: 2, encoding: "tiles", base: 1, parts: 1, length: tile.length },
+    });
+    await waitFor(() => frames.length === 2);
+    expect(frames[1]?.pixels.data).toEqual(after.data);
+    expect(sent).toContainEqual({
+      channel: "ack",
+      data: { sid: "session-1", frame: 2 },
+      peer: "host",
+    });
+    const next = { width: 1, height: 1, data: new Uint8ClampedArray([43, 0, 0, 255]) };
+    const raw = encodeTiles(after, next)!;
+    const compressed = new Uint8Array(
+      await new Response(
+        new Blob([new Uint8Array(raw)]).stream().pipeThrough(new CompressionStream("deflate")),
+      ).arrayBuffer(),
+    );
+    receivePixels?.({
+      from: "host",
+      bytes: compressed,
+      meta: {
+        ...meta,
+        frame: 3,
+        encoding: "tiles-deflate",
+        base: 2,
+        parts: 1,
+        length: compressed.length,
+      },
+    });
+    await waitFor(() => frames.length === 3);
+    expect(frames[2]?.pixels.data).toEqual(next.data);
+    receivePixels?.({
+      from: "host",
+      bytes: tile,
+      meta: { ...meta, frame: 4, encoding: "tiles", base: 1, parts: 1, length: tile.length },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toContainEqual({
+      channel: "resync",
+      data: { sid: "session-1", frame: 3 },
+      peer: "host",
+    });
+  } finally {
+    connection.close();
+    expect(remoteDesktopClientActive()).toBe(false);
+    unbind();
+  }
+});
+
+test("a peer cannot queue another frame while the first one is decoding", async () => {
+  let receivePixels: ((message: ByteMessage) => void) | null = null;
+  const room = {
+    byteChannel() {
+      return {
+        onMessage(handler: (message: ByteMessage) => void) {
+          receivePixels = handler;
+        },
+      };
+    },
+    channel() {
+      return { onMessage() {}, send() {} };
+    },
+    onJoin() {},
+    onLeave() {},
+    peers: () => ["host"],
+    leave() {},
+  } as unknown as Room;
+  let finishDecode:
+    | ((pixels: { width: number; height: number; data: Uint8ClampedArray }) => void)
+    | null = null;
+  const unbind = bindDesktopImageDecoder({
+    decode: () =>
+      new Promise((resolve) => {
+        finishDecode = resolve;
+      }),
+  });
+  const frames: RemoteFrame[] = [];
+  let reason = "";
+  const connection = new RemoteDesktopConnection(
+    room,
+    "host",
+    "session-1",
+    {
+      v: VERSION,
+      sid: "session-1",
+      nonce: "nonce-123",
+      from: "client",
+      to: "host",
+      pubkey: "a".repeat(64),
+      sig: "b".repeat(128),
+    },
+    (frame) => frames.push(frame),
+    (value) => {
+      reason = value;
+    },
+  );
+  try {
+    const png = new Uint8Array(33);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+    new DataView(png.buffer).setUint32(16, 1);
+    new DataView(png.buffer).setUint32(20, 1);
+    const meta = {
+      v: VERSION,
+      sid: "session-1",
+      frame: 1,
+      encoding: "png",
+      base: 0,
+      part: 0,
+      parts: 1,
+      length: png.length,
+      width: 1,
+      height: 1,
+      logicalWidth: 1,
+      logicalHeight: 1,
+    };
+    receivePixels?.({ from: "host", bytes: png, meta });
+    expect(finishDecode).not.toBeNull();
+    receivePixels?.({ from: "host", bytes: png, meta: { ...meta, frame: 2 } });
+    expect(reason).toBe("Overlapping frame");
+    finishDecode?.({ width: 1, height: 1, data: new Uint8ClampedArray(4) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(frames).toHaveLength(0);
+  } finally {
+    connection.close();
+    unbind();
+  }
+});

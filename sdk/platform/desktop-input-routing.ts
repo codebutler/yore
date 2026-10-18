@@ -68,8 +68,8 @@ export interface DesktopKeyboardCancellation {
 /** Composition-owned keyboard authority injected into shared desktop input.
  * The router deliberately owns no key sequence map. */
 export interface DesktopKeyboardIngress {
-  dispatch(sample: DesktopKeySample): KeyDispatchResult;
-  captureCancellation(): DesktopKeyboardCancellation;
+  dispatch(sample: DesktopKeySample, source?: "remote"): KeyDispatchResult;
+  captureCancellation(source?: "remote"): DesktopKeyboardCancellation;
 }
 
 /** Explicit bridge for pointer-only compositions. Key delivery fails instead

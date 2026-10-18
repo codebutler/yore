@@ -40,6 +40,18 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
     },
     events: {
       ...base.events,
+      TextInput: (fire) => {
+        o.onTextInput((p0) => {
+          fire({
+            e: {
+              type: (p0 as unknown as Readonly<Record<string, never>>).type,
+              text: nul((p0 as unknown as Readonly<Record<string, never>>).text),
+              start: nul((p0 as unknown as Readonly<Record<string, never>>).start),
+              length: nul((p0 as unknown as Readonly<Record<string, never>>).length),
+            },
+          });
+        });
+      },
       Paint: (fire, c) => {
         o.onPaint((p0) => {
           fire({ e: { painter: p0.painter } });

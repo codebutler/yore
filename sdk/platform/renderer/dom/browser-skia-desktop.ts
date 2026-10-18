@@ -29,6 +29,9 @@ import type {
 import type { KeyDispatchResult } from "../../keyboard.ts";
 import { createAudioMedia } from "../../media.ts";
 import type { EventModifiers } from "../types.ts";
+import type { DesktopCaptureSource } from "../../desktop-capture.ts";
+import { encodeCanvasPng, readCanvasPixels } from "./canvas-capture.ts";
+import { decodeDesktopPng } from "./desktop-image.ts";
 
 // The browser host for the Skia desktop: the whole desktop drawn into one
 // full-page CanvasKit canvas — the realization the native host draws into its
@@ -58,6 +61,8 @@ export interface BrowserSkiaDesktopInput {
 
 export interface BrowserSkiaDesktop {
   readonly host: SkiaDesktopEnvironment;
+  readonly capture: DesktopCaptureSource;
+  readonly imageDecoder: { decode: typeof decodeDesktopPng };
   /** The desktop's keyboard authority: `services.keyboard` registers here. */
   readonly keyboard: UiKeyboard;
   /** The key event being delivered, for the keyboard ingress. */
@@ -100,6 +105,7 @@ export async function createBrowserSkiaDesktop(
   };
   try {
     const canvas = document.createElement("canvas");
+    const paintListeners = new Set<() => void>();
     canvas.id = "yore-skia-desktop";
     canvas.tabIndex = 0;
     canvas.setAttribute("aria-label", "Yore desktop (Skia canvas)");
@@ -338,6 +344,7 @@ export async function createBrowserSkiaDesktop(
               frame.present();
               syncEditing();
               syncCursorAtPointer();
+              for (const listener of paintListeners) listener();
             },
             release() {},
           };
@@ -620,6 +627,11 @@ export async function createBrowserSkiaDesktop(
             ...(event.inputType === "insertFromPaste" ? { source: "paste" as const } : {}),
           });
       });
+      listen(field, "blur", () => {
+        if (composing) host.renderer.textInput({ type: "cancel-composition" });
+        composing = false;
+        take();
+      });
       listen(view, "blur", (event: FocusEvent) => {
         if (event.target !== view) return;
         host.renderer.textInput({ type: "focus", focused: false });
@@ -661,7 +673,76 @@ export async function createBrowserSkiaDesktop(
       };
     };
 
+    const capture: DesktopCaptureSource = {
+      backend: "browser-skia",
+      supportsScale: true,
+      available: () => canvas.isConnected && !contextLost && canvas.width > 0,
+      onChanged(listener) {
+        paintListeners.add(listener);
+        return () => paintListeners.delete(listener);
+      },
+      async snapshot(options) {
+        if (!canvas.isConnected || contextLost) return null;
+        const scale = options?.scale === 0.75 || options?.scale === 0.5 ? options.scale : 1;
+        const width = Math.max(1, Math.round(canvas.width * scale));
+        const height = Math.max(1, Math.round(canvas.height * scale));
+        const logicalWidth = geometry.geometry.width;
+        const logicalHeight = geometry.geometry.height;
+        if (options?.preferPixels) {
+          const readback = readCanvasPixels(canvas, width, height);
+          if (!canvas.isConnected || contextLost) return null;
+          if (readback)
+            return {
+              width,
+              height,
+              logicalWidth,
+              logicalHeight,
+              pixels: readback.pixels,
+              encodePng: () => encodeCanvasPng(readback.canvas),
+            };
+        }
+        // Freeze the presented GPU canvas before any await. A later paint must
+        // not change a deferred PNG keyframe after its bitmap was compared.
+        const frozen = document.createElement("canvas");
+        frozen.width = width;
+        frozen.height = height;
+        const context = frozen.getContext("2d");
+        if (!context) return null;
+        context.drawImage(canvas, 0, 0, frozen.width, frozen.height);
+        if (typeof createImageBitmap === "function") {
+          try {
+            const bitmap = await createImageBitmap(frozen);
+            if (!canvas.isConnected || contextLost) {
+              bitmap.close();
+              return null;
+            }
+            return {
+              width,
+              height,
+              logicalWidth,
+              logicalHeight,
+              bitmap,
+              encodePng: () => encodeCanvasPng(frozen),
+            };
+          } catch (error) {
+            console.warn("[remote-desktop] Skia bitmap capture unavailable", error);
+          }
+        }
+        const data = context.getImageData(0, 0, width, height).data;
+        if (!canvas.isConnected || contextLost) return null;
+        return {
+          width,
+          height,
+          logicalWidth,
+          logicalHeight,
+          pixels: { width, height, data },
+          encodePng: () => encodeCanvasPng(frozen),
+        };
+      },
+    };
     return {
+      capture,
+      imageDecoder: { decode: decodeDesktopPng },
       host,
       keyboard,
       keyDelivery,

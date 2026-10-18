@@ -90,6 +90,11 @@ class Canvas is Widget {
   // Whether the canvas has captured the pointer.
   isPointerLocked() as Bool
 
+  // Text committed by an input method, or its provisional composition, while
+  // this canvas owns keyboard focus. Physical keys arrive through
+  // onKeyStroke.
+  onTextInput(fn as Fn(CanvasTextInput))
+
   // The canvas needs its picture: draw all of it with `e.painter`.
   onPaint(fn as Fn(CanvasPaintEvent))
 
@@ -368,6 +373,24 @@ class AssistantCharacter is Widget {
 
   // The unsigned byte speech waveform its mouth follows (null: silent).
   waveform(value as List(of Num)) as AssistantCharacter
+}
+
+// Text values delivered to a focused canvas independently of physical keys.
+class CanvasTextInput(of T as Canvas) {
+  // A committed text value, ready for insertion.
+  type as String
+
+  // Text committed by the input method.
+  text as String or Null
+
+  // Caret position within the provisional text, in UTF-16 units.
+  start as Num or Null
+
+  // Selected length after the caret, in UTF-16 units.
+  length as Num or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
 }
 
 // What a Canvas's Paint event carries.

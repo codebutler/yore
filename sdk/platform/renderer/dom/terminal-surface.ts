@@ -14,6 +14,7 @@ import { MONO_FONT_STACK } from "../../font-assets.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { ScrollbackViewport } from "./terminal-scrollback.ts";
 import { keySampleFrom } from "./dom.ts";
+import type { DesktopKeySample } from "../../desktop-input-routing.ts";
 export type { TerminalSurfaceEvents } from "../../terminal/events.ts";
 
 function colors(): TerminalColors {
@@ -473,6 +474,21 @@ export class TerminalSurface {
     }
     if (action.type === "fit") this.#fit();
     return this.#session.command(action);
+  }
+  remoteKey(sample: DesktopKeySample): boolean {
+    if (this.#disposed || !this.#focused) return false;
+    const key = {
+      ...sample,
+      ...sample.modifiers,
+      inText: true,
+    };
+    if (this.#session.events.onKey(key)) this.#session.send({ type: "key", key });
+    return true;
+  }
+  remoteText(text: string): boolean {
+    if (this.#disposed || !this.#focused || !text) return false;
+    this.#session.send({ type: "text", text, paste: false });
+    return true;
   }
   dispose() {
     if (this.#disposed) return;

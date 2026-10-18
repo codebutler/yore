@@ -100,6 +100,9 @@ export const membersByteChannel = (o: M.ByteChannel): ClassImpl<typeof D.ByteCha
       send: (a, _c) => {
         o.send(new Uint8Array(a.bytes), opt(a.to), opt(a.meta));
       },
+      sendAwait: async (a, _c) => {
+        await o.sendAwait(new Uint8Array(a.bytes), opt(a.to), opt(a.meta));
+      },
     },
     events: {
       Message: (fire) => {

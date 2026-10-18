@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
+import { CanvasTextInput } from "./CanvasTextInput.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -61,6 +62,10 @@ export const Canvas = defineClass("Canvas", {
     isPointerLocked: method({}, t.bool, "Whether the canvas has captured the pointer."),
   },
   events: {
+    TextInput: event(
+      { e: t.value(CanvasTextInput) },
+      "Text committed by an input method, or its provisional composition, while this canvas owns keyboard focus. Physical keys arrive through onKeyStroke.",
+    ),
     Paint: event(
       { e: t.value(CanvasPaintEvent) },
       "The canvas needs its picture: draw all of it with `e.painter`.",

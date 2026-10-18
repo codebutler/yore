@@ -119,6 +119,21 @@ class ByteChannel {
   // with `meta` alongside.
   send(bytes as Bytes, to as String, meta as Any)
 
+  // Wait until the transport accepts this chunk. This is not a receiver ACK;
+  // callers still need an application-level acknowledgement before producing
+  // an unbounded stream of new frames.
+  sendAwait(bytes as Bytes)
+
+  // Wait until the transport accepts this chunk. This is not a receiver ACK;
+  // callers still need an application-level acknowledgement before producing
+  // an unbounded stream of new frames.
+  sendAwait(bytes as Bytes, to as String)
+
+  // Wait until the transport accepts this chunk. This is not a receiver ACK;
+  // callers still need an application-level acknowledgement before producing
+  // an unbounded stream of new frames.
+  sendAwait(bytes as Bytes, to as String, meta as Any)
+
   // Bytes arrived on the channel.
   onMessage(fn as Fn(ByteMessage))
 }

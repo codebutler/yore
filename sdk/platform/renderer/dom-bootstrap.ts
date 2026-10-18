@@ -12,12 +12,16 @@ import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./dom/canvas-presentation.ts";
 import { desktopRoot } from "./dom/window.ts";
 import { createDomWindowRoot, type DomWindowComposition } from "./dom/desktop-window-root.ts";
+import { createDomDesktopCapture } from "./dom/desktop-capture.ts";
+import { decodeDesktopPng } from "./dom/desktop-image.ts";
 
 /** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
 export function bootstrapDomUi(): {
   environment: UiEnvironment;
   input: ReturnType<typeof createBrowserDesktopInput>;
   keyboard: BrowserKeyboardComposition;
+  capture: ReturnType<typeof createDomDesktopCapture>;
+  imageDecoder: { decode: typeof decodeDesktopPng };
   loadCanvasKit: CanvasKitLoader;
   scrollY(): number;
   /** The DOM window root, given the window system's side of it. */
@@ -76,6 +80,8 @@ export function bootstrapDomUi(): {
     environment,
     input: createBrowserDesktopInput(document),
     keyboard: keyboardOwner,
+    capture: createDomDesktopCapture(),
+    imageDecoder: { decode: decodeDesktopPng },
     loadCanvasKit,
     scrollY: () => window.scrollY,
     windowRoot: (composition) =>

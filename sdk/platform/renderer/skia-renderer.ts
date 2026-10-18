@@ -6008,6 +6008,7 @@ export class SkiaWidgetRenderer
         !tree.stopped &&
         tree.visible &&
         tree.focus !== null &&
+        tree.scene.has(tree.focus) &&
         (tree.inputs.editingFocused?.(tree.focus) ??
           (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
         tree.isEditor(tree.focus) &&
@@ -6063,6 +6064,23 @@ export class SkiaWidgetRenderer
         return { tree, id: tree.focus, port: tree.terminal(tree.focus) };
     return null;
   }
+
+  #focusedTextCanvas() {
+    for (const tree of this.#trees.values())
+      if (
+        !tree.stopped &&
+        tree.visible &&
+        tree.focus !== null &&
+        tree.scene.has(tree.focus) &&
+        (tree.inputs.editingFocused?.(tree.focus) ??
+          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
+        tree.scene.get(tree.focus).kind === "canvas" &&
+        tree.scene.get(tree.focus).state.interactions.textInput === true &&
+        this.#eligible(tree, tree.focus)
+      )
+        return { tree, id: tree.focus };
+    return null;
+  }
   /** The focused editor, if any. `multiline` is whether a plain Enter types
    * a new line there (a text area, a code editor's document, rich text) —
    * what the DOM derives from a focused textarea or contenteditable. */
@@ -6083,9 +6101,13 @@ export class SkiaWidgetRenderer
         caret: terminal.tree.editorFrame(terminal.id, terminal.port.caret),
       };
     const rich = this.#focusedRichText();
-    return rich
-      ? { composing: rich.port.composing, caret: rich.tree.richCaret(rich.id), multiline: true }
-      : null;
+    if (rich)
+      return {
+        composing: rich.port.composing,
+        caret: rich.tree.richCaret(rich.id),
+        multiline: true,
+      };
+    return this.#focusedTextCanvas() ? { composing: false, caret: null, multiline: false } : null;
   }
 
   /** Focused text service only; this does not claim a complete accessibility tree. */
@@ -6292,11 +6314,27 @@ export class SkiaWidgetRenderer
       return true;
     }
     const rich = this.#focusedRichText();
-    if (!rich) return false;
-    if (input.type === "text" || input.type === "preedit") rich.port.textInput(input);
-    else if (input.type === "focus") rich.port.focus(input.focused);
-    else return false;
-    return true;
+    if (rich) {
+      if (input.type === "text" || input.type === "preedit") rich.port.textInput(input);
+      else if (input.type === "focus") rich.port.focus(input.focused);
+      else return false;
+      return true;
+    }
+    const canvas = this.#focusedTextCanvas();
+    if (!canvas) return false;
+    if (input.type === "text" || input.type === "preedit" || input.type === "cancel-composition") {
+      canvas.tree.events({ type: "text-input", id: canvas.id, input });
+      return true;
+    }
+    if (input.type === "focus" && !input.focused) {
+      canvas.tree.events({
+        type: "text-input",
+        id: canvas.id,
+        input: { type: "cancel-composition" },
+      });
+      return true;
+    }
+    return false;
   }
 
   editingAccessibilityRangeAt(

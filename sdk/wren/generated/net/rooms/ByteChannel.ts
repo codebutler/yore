@@ -21,6 +21,11 @@ export const ByteChannel = defineClass("ByteChannel", {
         docs: "`to` may be `room.peerId`: the bytes come back to this program's own\nhandlers. Nothing is sent once the room is left.",
       },
     ),
+    sendAwait: method(
+      { bytes: t.bytes, to: t.optional(t.string), meta: t.optional(t.any) },
+      t.void,
+      "Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.",
+    ),
   },
   events: { Message: event({ e: t.value(ByteMessage) }, "Bytes arrived on the channel.") },
 });

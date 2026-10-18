@@ -35,6 +35,30 @@ test("Canvas routes semantic resize samples without exposing a rendering context
   canvas.dispose();
 });
 
+test("Canvas exposes committed text and composition as one semantic input stream", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  const received: unknown[] = [];
+  canvas.onTextInput((input) => received.push(input));
+  canvas.mount(renderer, "canvas-text-input");
+
+  renderer.emit({
+    type: "text-input",
+    id: canvas.id,
+    input: { type: "preedit", text: "に", start: 1, length: 0 },
+  });
+  renderer.emit({ type: "text-input", id: canvas.id, input: { type: "cancel-composition" } });
+  renderer.emit({ type: "text-input", id: canvas.id, input: { type: "text", text: "日" } });
+
+  expect(received).toEqual([
+    { type: "preedit", text: "に", start: 1, length: 0 },
+    { type: "cancel-composition" },
+    { type: "text", text: "日" },
+  ]);
+  expect(canvas.state.interactions.textInput).toBe(true);
+  canvas.dispose();
+});
+
 test("Canvas claims narrow pixel blitting through renderer commands", () => {
   const renderer = new RecordingRenderer();
   const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;

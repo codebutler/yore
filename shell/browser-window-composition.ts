@@ -8,18 +8,21 @@
 // to work (browserWindowComposition); on the other hosts nothing registers a
 // frame.
 
-import type { Window } from "../../../gui/toolkit.ts";
-import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
+import { windowSystem } from "../sdk/gui/internal/widgets/window.ts";
 import {
   WindowHandle,
   type WindowHandle as WindowHandleType,
-} from "../../../platform/renderer/dom/window.ts";
-import { desktopWindowSystem } from "./desktop-window-binding.ts";
-import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
-import { clearWindowPolicyState } from "./window-policy-state.ts";
-import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
-import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
+} from "../sdk/platform/renderer/dom/window.ts";
+import { desktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
+import type {
+  DesktopWindowRegistration,
+  DesktopWindowSystem,
+} from "../sdk/system/windows/internal/desktop-window-system.ts";
+import { clearWindowPolicyState } from "../sdk/system/windows/internal/window-policy-state.ts";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
+import type { WidgetRenderer } from "../sdk/platform/renderer/types.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
 const windows = new WeakMap<WindowHandleType, Window>();

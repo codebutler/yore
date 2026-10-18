@@ -13,7 +13,7 @@ import {
   bindWindowFrame,
   browserDesktopPolicy,
   registerSemanticWindow,
-} from "./semantic-window.ts";
+} from "../../../../shell/browser-window-composition.ts";
 
 test("adapter disconnect simulation settles once after the Recording mount is disposed", () => {
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");

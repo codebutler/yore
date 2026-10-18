@@ -15,7 +15,7 @@ const forbiddenModules = new Set([
   resolve(root, "sdk", "platform", "renderer", "dom", "dom.ts"),
   resolve(root, "sdk", "platform", "renderer", "dom", "window.ts"),
   resolve(root, "sdk", "system", "windows", "internal", "window-el.ts"),
-  resolve(root, "sdk", "system", "windows", "internal", "semantic-window.ts"),
+  resolve(root, "shell", "browser-window-composition.ts"),
 ]);
 const files = [];
 

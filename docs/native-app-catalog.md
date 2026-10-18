@@ -36,6 +36,29 @@ Caveats:
   render, but a capture can meet presentation backpressure; the sweep retries
   and records a capture that never comes.
 
+## Wallpaper and saver visual recheck (2026-10-18)
+
+I reran the sweep on the native SDL/Metal desktop with an ANGLE-enabled native
+library, selecting `--kinds wallpaper,saver`. All 18 entries opened and produced
+a screenshot. None reported an open failure, Skia refusal or capture failure.
+The only warning was a YoreNet relay rate limit while Conway opened; it did not
+come from the wallpaper. The [contact sheet](assets/native-visual-catalog-2026-10-18.png)
+shows the captured desktop for each entry in catalog order.
+
+The eight wallpapers visibly drew Conway, Crosshair, HUD Grid, Mandelbrot,
+Matrix, Snow, Sonar and Turing. The six toy wallpapers showed Arkanoid's launch
+prompt, Chomp, Invaders, Mines, Serpent and Walls. All four savers showed their
+visuals: Bouncing Logo, Flying Toasters, Pipes and Starfield. This verifies
+their initial visual output on this native build. A still image does not verify
+animation over time, gameplay, controls, saver wake/teardown, physical input or
+display-scale changes. Arkanoid's window-collision interaction is tracked in
+#1852; physical input remains part of #1264.
+
+The run used `scripts/native/app-catalog-sweep.ts` at `cb9e4fd14` and wrote its
+machine-readable report and individual full-resolution PNGs under
+`/private/tmp/yore-wallpaper-saver-acceptance-1264/`. Those local files are
+scratch evidence; the contact sheet above is the durable visual record.
+
 ## Results (2026-10-17)
 
 91 entries: 60 open a window with no errors; 5 open with errors (Beacon's

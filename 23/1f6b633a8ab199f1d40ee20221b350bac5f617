@@ -1,0 +1,29 @@
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_0a7450d5abc6da 793-806
+docs/dom-css-inventory.json
+  s_e176bdd30b413e::t_b2e6031d637572 3179-3186,3332-3334,3681,3696,3894,3898,3900,3931-3933,3935-3939,3941,3943-3944,3947-3951,3954-3957,3960-3962,3964-3965,3968-3969,3971,3973,3977-3979,3981-3982,3984-3986,3990-3991,3994-3997,4003-4006,4008,4011,4013-4016,4019-4020,4022-4029,4031-4038,4040-4041,4043-4048,4050-4051,4054-4059,4063,4065-4070,4194,4197-4198,4201-4208,4211-4215,4218-4221,5726,6837,6869,6972
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "231f6b633a8ab199f1d40ee20221b350bac5f617",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

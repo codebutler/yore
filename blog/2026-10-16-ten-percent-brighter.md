@@ -945,6 +945,16 @@ check, a 1×1 pixel image encoded through the shared API and decoded back to
 1×1 through the selected host. The browser-only frame-clock diagnostic also
 moved into a clearly named browser module.
 
+## Part thirty-nine: workers choose their loader at the host
+
+The shared worker helper still checked `navigator.serviceWorker` before
+starting every module worker. That check belongs to the browser host: on a
+service-worker-controlled page, Chromium needs a small Blob loader so its
+worker can import the real module under cross-origin isolation. Native and
+headless callers now use ordinary module workers; browser startup selects the
+Blob-aware factory. A browser check encoded a PNG in a real worker while the
+page was service-worker-controlled, and native worker tests still passed.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

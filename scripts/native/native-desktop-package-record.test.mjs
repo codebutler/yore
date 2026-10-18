@@ -8,6 +8,23 @@ import {
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const bundle = "/private/tmp/native-package-record-fixture/Yore.app";
+const fontNames = [
+  "IosevkaTermSlab-Regular.woff2",
+  "MonaspaceKryptonVar.woff2",
+  "NotoSansSymbols-Regular.ttf",
+  "NotoSansSymbols2-Regular.ttf",
+  "gf-02.woff2",
+  "gf-03.woff2",
+  "gf-04.woff2",
+  "gf-05.woff2",
+  "gf-06.woff2",
+  "gf-07.woff2",
+  "gf-14.woff2",
+  "gf-15.woff2",
+  "gf-19.woff2",
+  "gf-22.woff2",
+  "gf-25.woff2",
+];
 const files = new Map([
   [`${bundle}/Contents/Resources/runtime/bun`, Buffer.from("bun")],
   [`${bundle}/Contents/MacOS/YoreSDLHost`, Buffer.from("helper")],
@@ -18,16 +35,10 @@ const files = new Map([
   [`${bundle}/Contents/Resources/runtime/helper-phase2-desktop-child.mjs`, Buffer.from("entry")],
   [`${bundle}/Contents/Resources/runtime/chunks/app-one.js`, Buffer.from("chunk")],
   [`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`, Buffer.from("canvaskit")],
-  [`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`, Buffer.from("ui")],
-  [`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`, Buffer.from("technical")],
-  [`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`, Buffer.from("krypton")],
-  [
-    `${bundle}/Contents/Resources/assets/fonts/IosevkaTermSlab-Regular.woff2`,
-    Buffer.from("iosevka"),
-  ],
-  [`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`, Buffer.from("mono")],
-  [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`, Buffer.from("display")],
-  [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols2-Regular.ttf`, Buffer.from("mac")],
+  ...fontNames.map((name) => [
+    `${bundle}/Contents/Resources/assets/fonts/${name}`,
+    Buffer.from(name),
+  ]),
 ]);
 
 function packageRecord(overrides = {}) {
@@ -51,23 +62,12 @@ function packageRecord(overrides = {}) {
         files.get(`${bundle}/Contents/Resources/runtime/helper-phase2-desktop-child.mjs`),
       ),
       canvasKitWasm: digest(files.get(`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`)),
-      fonts: {
-        "MonaspaceKryptonVar.woff2": digest(
-          files.get(`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`),
-        ),
-        "IosevkaTermSlab-Regular.woff2": digest(
-          files.get(`${bundle}/Contents/Resources/assets/fonts/IosevkaTermSlab-Regular.woff2`),
-        ),
-        "gf-19.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`)),
-        "gf-22.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`)),
-        "gf-02.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`)),
-        "NotoSansSymbols-Regular.ttf": digest(
-          files.get(`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`),
-        ),
-        "NotoSansSymbols2-Regular.ttf": digest(
-          files.get(`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols2-Regular.ttf`),
-        ),
-      },
+      fonts: Object.fromEntries(
+        fontNames.map((name) => [
+          name,
+          digest(files.get(`${bundle}/Contents/Resources/assets/fonts/${name}`)),
+        ]),
+      ),
     },
     catalogBuild: {
       entry: "Contents/Resources/runtime/helper-phase2-desktop-child.mjs",
@@ -84,6 +84,14 @@ describe("native desktop package record", () => {
   test("rejects a bundle missing the current system monospace face", () => {
     const value = packageRecord();
     delete value.hashes.fonts["IosevkaTermSlab-Regular.woff2"];
+    expect(() => validateNativeDesktopPackageRecord(value)).toThrow(
+      "font hash inventory is incomplete",
+    );
+  });
+
+  test("rejects a bundle missing a font style cut", () => {
+    const value = packageRecord();
+    delete value.hashes.fonts["gf-07.woff2"];
     expect(() => validateNativeDesktopPackageRecord(value)).toThrow(
       "font hash inventory is incomplete",
     );

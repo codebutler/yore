@@ -92,6 +92,14 @@ export interface BundledFontFace {
   readonly styles?: readonly string[];
 }
 
+/** Every file a native package needs to register the core faces, including style cuts. */
+export function coreFontFilePaths(): string[] {
+  return Object.values(CORE_FONT_FACES).flatMap((face) => [
+    face.path,
+    ...("styles" in face ? face.styles : []),
+  ]);
+}
+
 /** The face a Skia host draws a character no face in a stack covers with:
  * its `.notdef` is a visible box (tofu), where VT323's is blank. */
 export const MISSING_GLYPH_FACE = CORE_FONT_FACES.krypton;

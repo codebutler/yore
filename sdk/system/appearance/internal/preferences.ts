@@ -1,6 +1,7 @@
 import type { StorageHost } from "../../../platform/storage-host.ts";
 import { themeAccent, themePreferences } from "../../../platform/theme-palette.ts";
 import { ACCENT_KEY } from "./accent-prefs.ts";
+import { COLOR_SCHEME_KEY, parseColorSchemeChoice } from "./color-scheme-prefs.ts";
 
 export interface OsPreferences {
   readonly dark: boolean;
@@ -15,11 +16,16 @@ export function createAppearancePreferences(
 ) {
   const listeners = new Set<() => void>();
   let disposed = false;
-  let dark = initial.dark;
+  let osDark = initial.dark;
   let reducedMotion = initial.reducedMotion;
   const readAccent = () => themeAccent(storage.local.get(ACCENT_KEY));
+  const readChoice = () => parseColorSchemeChoice(storage.local.get(COLOR_SCHEME_KEY));
   let accent = readAccent();
-  const snapshot = () => ({ ...themePreferences(dark, reducedMotion, accent), accent });
+  let choice = readChoice();
+  const snapshot = () => ({
+    ...themePreferences(choice === "automatic" ? osDark : choice === "dark", reducedMotion, accent),
+    accent,
+  });
   let current = snapshot();
   const publish = () => {
     current = snapshot();
@@ -31,10 +37,12 @@ export function createAppearancePreferences(
     }
   };
   const stop = storage.onLocalChange(({ key }) => {
-    if (disposed || (key !== null && key !== ACCENT_KEY)) return;
-    const next = readAccent();
-    if (next === accent) return;
-    accent = next;
+    if (disposed || (key !== null && key !== ACCENT_KEY && key !== COLOR_SCHEME_KEY)) return;
+    const nextAccent = key === null || key === ACCENT_KEY ? readAccent() : accent;
+    const nextChoice = key === null || key === COLOR_SCHEME_KEY ? readChoice() : choice;
+    if (nextAccent === accent && nextChoice === choice) return;
+    accent = nextAccent;
+    choice = nextChoice;
     publish();
   });
   return {
@@ -51,10 +59,12 @@ export function createAppearancePreferences(
     },
     updateOs(next: OsPreferences) {
       if (disposed) throw new Error("Appearance preferences disposed");
-      if (next.dark === dark && next.reducedMotion === reducedMotion) return;
-      dark = next.dark;
+      if (next.dark === osDark && next.reducedMotion === reducedMotion) return;
+      const schemeChanges = choice === "automatic" && next.dark !== osDark;
+      const motionChanges = next.reducedMotion !== reducedMotion;
+      osDark = next.dark;
       reducedMotion = next.reducedMotion;
-      publish();
+      if (schemeChanges || motionChanges) publish();
     },
     dispose() {
       if (disposed) return;

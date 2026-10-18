@@ -58,7 +58,7 @@ const js =
   `  root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}");\n` +
   `  const dark = matchMedia("(prefers-color-scheme: dark)");\n` +
   `  const paint = () => {\n` +
-  `    const mode = dark.matches ? "dark" : "light";\n` +
+  `    const mode = root.getAttribute("data-color-scheme") || (dark.matches ? "dark" : "light");\n` +
   `    const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;\n` +
   `    for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);\n` +
   `    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');\n` +
@@ -66,7 +66,7 @@ const js =
   `  };\n` +
   `  paint();\n` +
   `  dark.addEventListener("change", paint);\n` +
-  `  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-mono-font"] });\n` +
+  `  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-color-scheme", "data-mono-font"] });\n` +
   `})();\n`;
 
 const destination = new URL("./theme-vars.js", import.meta.url);

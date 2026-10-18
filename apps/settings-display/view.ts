@@ -38,6 +38,9 @@ import {
   accentSwatches,
   accentId,
   setAccent,
+  colorSchemeChoice,
+  setColorSchemeChoice,
+  type ColorSchemeChoice,
   effectsAvailable,
   snapEnabled,
   setSnapEnabled,
@@ -79,6 +82,11 @@ const FIT_OPTIONS: ReadonlyArray<{ value: DesktopPictureFit; label: string }> = 
   { value: "fill", label: "Fill screen" },
   { value: "fit", label: "Fit to screen" },
   { value: "stretch", label: "Stretch" },
+];
+const COLOR_SCHEME_OPTIONS: ReadonlyArray<{ value: ColorSchemeChoice; label: string }> = [
+  { value: "automatic", label: "Automatic" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
 ];
 
 const NO_PICTURE = "";
@@ -350,6 +358,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
   const accent = signal(accentId());
+  const colorScheme = signal<ColorSchemeChoice>(colorSchemeChoice());
   const monoFont = signal<string>(monoFontId());
 
   function refresh(): void {
@@ -358,6 +367,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     close.set(closeEffect());
     snap.set(snapEnabled());
     accent.set(accentId());
+    colorScheme.set(colorSchemeChoice());
     monoFont.set(monoFontId());
   }
 
@@ -412,18 +422,35 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     labelAlign: "left",
   });
 
-  const theme = new Frame("Accent color").gap(4).child(
-    (() => {
-      const colorRow = new FormRow("Color", accentPicker(accent), {
-        labelWidth: 44,
-        gap: 6,
-        align: "start",
-        labelAlign: "left",
-      });
-      colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
-      return colorRow;
-    })(),
-  );
+  const theme = new Frame("Theme")
+    .gap(10)
+    .child(
+      new FormRow(
+        "Mode",
+        new Select(COLOR_SCHEME_OPTIONS)
+          .w(150)
+          .bindValue(colorScheme)
+          .onChange((raw) => {
+            const choice = COLOR_SCHEME_OPTIONS.find((option) => option.value === raw)?.value;
+            if (!choice) return;
+            setColorSchemeChoice(choice);
+            colorScheme.set(choice);
+          }),
+        { labelWidth: 44, gap: 6, labelAlign: "left" },
+      ),
+    )
+    .child(
+      (() => {
+        const colorRow = new FormRow("Color", accentPicker(accent), {
+          labelWidth: 44,
+          gap: 6,
+          align: "start",
+          labelAlign: "left",
+        });
+        colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
+        return colorRow;
+      })(),
+    );
 
   const typography = new Frame("Typography")
     .gap(6)

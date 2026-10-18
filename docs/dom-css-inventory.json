@@ -3000,7 +3000,7 @@
     },
     {
       "path": "sdk/platform/native/web-document-host.ts",
-      "owner": "shared-policy-or-data",
+      "owner": "isolated-document",
       "findings": {
         "stylesheet-reference": [
           134,

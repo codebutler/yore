@@ -10,6 +10,7 @@ import type { RemoteDesktopDirectory } from "../../sdk/net/remote-desktop.ts";
 const role = process.argv[2];
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const coordinateFile = process.env.YORE_RD_PAIR_COORD_FILE;
+const phaseFile = process.env.YORE_RD_NETWORK_PHASE_FILE;
 if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
 
@@ -107,6 +108,28 @@ try {
       10_000,
     );
     console.log("TAKEOVER host control revoked");
+    if (phaseFile) {
+      await journey.until(
+        "signaling relay resumes",
+        async () => (await readFile(`${phaseFile}.resumed`, "utf8").catch(() => "")) === "1",
+        30_000,
+      );
+      await journey.until(
+        "second native viewing consent",
+        () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
+        30_000,
+      );
+      const again = journey.find((content) => content.text === "Allow viewing")!.rect!;
+      const againX = again.left + again.width / 2;
+      const againY = again.top + again.height / 2;
+      for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, againX, againY);
+      await journey.until(
+        "new session frame after signaling recovery",
+        async () => (await readFile(`${phaseFile}.reconnected`, "utf8").catch(() => "")) === "1",
+        30_000,
+      );
+      console.log("RECOVERED host approved new viewing session");
+    }
   } else {
     directory = await (
       await import("../../sdk/net/remote-desktop.ts")
@@ -146,6 +169,18 @@ try {
       )
         throw new Error("Native client received an invalid frame");
       console.log(`FRAME ${received.pixels.width}x${received.pixels.height}`);
+      if (phaseFile) {
+        await Bun.write(`${phaseFile}.frame`, "1");
+        const outageDeadline = performance.now() + 30_000;
+        let paused = false;
+        while (!paused && performance.now() < outageDeadline) {
+          paused = (await readFile(`${phaseFile}.paused`, "utf8").catch(() => "")) === "1";
+          if (!paused) await Bun.sleep(50);
+        }
+        if (!paused) throw new Error("Signaling outage did not start");
+        if (closedReason)
+          throw new Error(`Viewing closed during signaling outage: ${closedReason}`);
+      }
       if (!connection.requestControl()) throw new Error("Native client could not request control");
       const controlDeadline = performance.now() + 30_000;
       while (!connection.control && performance.now() < controlDeadline) await Bun.sleep(50);
@@ -284,8 +319,44 @@ try {
       if (closedReason)
         throw new Error(`Native viewing ended during local takeover: ${closedReason}`);
       await Bun.write(`${coordinateFile}.revocation-observed`, "1");
+      if (phaseFile) await Bun.write(`${phaseFile}.action`, "1");
     } finally {
       connection.close();
+    }
+    if (phaseFile) {
+      const resumedDeadline = performance.now() + 30_000;
+      let resumed = false;
+      while (!resumed && performance.now() < resumedDeadline) {
+        resumed = (await readFile(`${phaseFile}.resumed`, "utf8").catch(() => "")) === "1";
+        if (!resumed) await Bun.sleep(50);
+      }
+      if (!resumed) throw new Error("Signaling relay did not resume");
+      // The host's per-peer request limit is five seconds after the first
+      // admission, independent of the signaling outage.
+      await Bun.sleep(5_100);
+      const currentHost = directory.hosts.find((entry) => entry.name === "Page Test");
+      if (!currentHost) throw new Error("Recovered signaling did not list native host");
+      let acceptFrame!: () => void;
+      const nextFrame = new Promise<void>((resolve) => {
+        acceptFrame = resolve;
+      });
+      const second = await directory.connect(
+        currentHost,
+        () => acceptFrame(),
+        () => {},
+      );
+      try {
+        await Promise.race([
+          nextFrame,
+          Bun.sleep(30_000).then(() => {
+            throw new Error("No frame after signaling recovery");
+          }),
+        ]);
+        await Bun.write(`${phaseFile}.reconnected`, "1");
+        console.log("RECOVERED client received a new approved frame");
+      } finally {
+        second.close();
+      }
     }
   }
 } finally {

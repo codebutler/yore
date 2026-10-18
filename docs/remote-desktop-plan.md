@@ -312,12 +312,21 @@ not exercise a physical macOS input method or candidate UI. These focused
 tests do not cover the full scene, input, adverse-network, or performance matrix
 below.
 
+An opt-in two-native-peer signaling-flap journey starts a dedicated loopback
+Nostr relay, waits for an approved frame, closes all relay sockets, and refuses
+new signaling connections. The existing WebRTC session still grants control
+and delivers pointer, Unicode text, selection, undo, and preedit/cancel input.
+After the relay resumes, a second viewing request receives fresh local consent
+and a new frame. This proves signaling-outage continuity and recovery on the
+loopback baseline; it does not simulate TURN relay failure or packet loss on
+the established WebRTC data path.
+
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed | Exercise forced relay, high RTT/loss/bandwidth limits, origin/subpath differences, network flap, sleep/wake, and stalled decode/transport in real peers |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame | Exercise forced TURN relay, high RTT/loss/bandwidth limits, origin/subpath differences, WebRTC data-path flap, sleep/wake, and stalled decode/transport in real peers |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence | Complete frozen-frame pixel comparisons for every scene item through host/client resize and zoom, plus compositor loss and lock transitions |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; tile work is small | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure first frame, input-to-visible p95, and a 30-minute native-GPU run |
 

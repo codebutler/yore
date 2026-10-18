@@ -22,6 +22,7 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65535)
 
 const clients = new Set<ServerWebSocket<Client>>();
 const events = new Map<string, EventValue>();
+let paused = false;
 
 function matches(event: EventValue, filter: Filter): boolean {
   if (filter.kinds && !filter.kinds.includes(event.kind)) return false;
@@ -88,6 +89,19 @@ const server = Bun.serve<Client>({
   hostname: "127.0.0.1",
   port,
   fetch(request, server) {
+    const path = new URL(request.url).pathname;
+    if (path === "/_test/status")
+      return Response.json({ paused, clients: clients.size, events: events.size });
+    if (request.method === "POST" && path === "/_test/pause") {
+      paused = true;
+      for (const socket of clients) socket.close(1012, "Test signaling outage");
+      return new Response("paused");
+    }
+    if (request.method === "POST" && path === "/_test/resume") {
+      paused = false;
+      return new Response("resumed");
+    }
+    if (paused) return new Response("Signaling paused", { status: 503 });
     if (server.upgrade(request, { data: { subscriptions: new Map() } })) return;
     return new Response("WebSocket only", { status: 426 });
   },

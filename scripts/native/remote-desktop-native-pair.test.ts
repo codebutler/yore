@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +8,12 @@ const gpu =
   process.env.YORE_SKIA_FFI_LIBRARY &&
   process.env.YORE_RTC_LIBRARY &&
   process.env.YORE_NET_TEST_RELAY
+    ? test
+    : test.skip;
+const gpuWithRtc =
+  process.env.YORE_SKIA_GPU_TESTS === "1" &&
+  process.env.YORE_SKIA_FFI_LIBRARY &&
+  process.env.YORE_RTC_LIBRARY
     ? test
     : test.skip;
 
@@ -37,6 +43,96 @@ gpu(
       expect(await host.exited).toBe(0);
     } finally {
       if (host.exitCode === null) host.kill();
+      await rm(shared, { recursive: true, force: true });
+    }
+  },
+  180_000,
+);
+
+gpuWithRtc(
+  "native peers keep control during signaling outage and reconnect after relay recovery",
+  async () => {
+    const root = new URL("../../", import.meta.url).pathname;
+    const child = new URL("./remote-desktop-peer-child.ts", import.meta.url).pathname;
+    const relayScript = new URL("../e2e/local-nostr-relay.ts", import.meta.url).pathname;
+    const reserved = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+    const port = new URL(reserved.url).port;
+    reserved.stop(true);
+    const relayUrl = `http://127.0.0.1:${port}`;
+    const relay = Bun.spawn(["bun", relayScript, port], {
+      cwd: root,
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    const shared = await mkdtemp(join(tmpdir(), "yore-rd-relay-flap-"));
+    const phaseFile = join(shared, "signaling");
+    const launch = (role: "host" | "client") =>
+      Bun.spawn(["bun", child, role], {
+        cwd: root,
+        env: {
+          ...process.env,
+          YORE_NET_TEST_RELAY: `ws://127.0.0.1:${port}/`,
+          YORE_RD_PAIR_COORD_FILE: join(shared, "host-home.json"),
+          YORE_RD_NETWORK_PHASE_FILE: phaseFile,
+        },
+        stdout: "inherit",
+        stderr: "inherit",
+      });
+    try {
+      const deadline = performance.now() + 10_000;
+      let ready = false;
+      while (!ready && performance.now() < deadline) {
+        ready = await fetch(`${relayUrl}/_test/status`)
+          .then((response) => response.ok)
+          .catch(() => false);
+        if (!ready) await Bun.sleep(50);
+      }
+      if (!ready) throw new Error("Local signaling relay did not start");
+      const host = launch("host");
+      try {
+        const client = launch("client");
+        try {
+          const frameDeadline = performance.now() + 30_000;
+          let framed = false;
+          while (!framed && performance.now() < frameDeadline) {
+            framed = (await readFile(`${phaseFile}.frame`, "utf8").catch(() => "")) === "1";
+            if (!framed) await Bun.sleep(50);
+          }
+          if (!framed) throw new Error("Native peers did not exchange a frame before relay outage");
+          const pause = await fetch(`${relayUrl}/_test/pause`, { method: "POST" });
+          if (!pause.ok) throw new Error("Local signaling relay refused pause");
+          const droppedDeadline = performance.now() + 10_000;
+          let dropped = false;
+          while (!dropped && performance.now() < droppedDeadline) {
+            const status = (await fetch(`${relayUrl}/_test/status`).then((response) =>
+              response.json(),
+            )) as { paused: boolean; clients: number };
+            dropped = status.paused && status.clients === 0;
+            if (!dropped) await Bun.sleep(50);
+          }
+          if (!dropped) throw new Error("Signaling sockets did not close during outage");
+          await Bun.write(`${phaseFile}.paused`, "1");
+          const actionDeadline = performance.now() + 60_000;
+          let acted = false;
+          while (!acted && performance.now() < actionDeadline) {
+            acted = (await readFile(`${phaseFile}.action`, "utf8").catch(() => "")) === "1";
+            if (!acted) await Bun.sleep(50);
+          }
+          if (!acted) throw new Error("Native peers did not finish control during relay outage");
+          const resume = await fetch(`${relayUrl}/_test/resume`, { method: "POST" });
+          if (!resume.ok) throw new Error("Local signaling relay refused resume");
+          await Bun.write(`${phaseFile}.resumed`, "1");
+          expect(await client.exited).toBe(0);
+          expect(await host.exited).toBe(0);
+        } finally {
+          if (client.exitCode === null) client.kill();
+        }
+      } finally {
+        if (host.exitCode === null) host.kill();
+      }
+    } finally {
+      await fetch(`${relayUrl}/_test/resume`, { method: "POST" }).catch(() => {});
+      if (relay.exitCode === null) relay.kill();
       await rm(shared, { recursive: true, force: true });
     }
   },

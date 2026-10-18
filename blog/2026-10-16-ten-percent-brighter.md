@@ -923,6 +923,16 @@ reading `window`, `document` or DOM element classes. A browser selection check
 returned false, true, then false as a selectable range was added and removed;
 the focused input and keyboard tests passed.
 
+## Part thirty-seven: page state comes from the browser host
+
+The shared lifecycle module already delegated page-hide and rejection events,
+but still read `window`, `location`, `history` and `navigator` for the page URL,
+reload, automation flag and fault stream. A separately bound page host now
+owns those browser calls. Shared fault normalization stays value based, and
+native boot flags continue to read an empty page query when no page host is
+selected. DOM and Skia browser startups both reached their font-ready state;
+the shared API reported the current URL and automation flag through the host.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

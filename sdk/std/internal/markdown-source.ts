@@ -175,6 +175,7 @@ ${
   assets
     ? `<link data-yore-fonts rel="stylesheet" href="${escapeHtml(assets.fonts)}">`
     : `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/fonts.css">
+<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/theme-colors.css">
 <link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">`
 }
 <style>

@@ -73,11 +73,11 @@ Native form controls start plain (`NATIVE_CONTROL_RESET_CSS`): the face and
 ink of where they sit, no browser border, padding or background. A recipe
 that names no border therefore has none, as in Skia.
 
-What remains hand-written is mechanics with no look: resets, text
-selection, html-in-canvas host plumbing, window visibility and drag
-states, print, reduced motion, the pre-module boot curtain
-(`styles/boot-session.css`, loaded before any module), theme tokens,
-fonts and cursors.
+Remaining CSS serves browser mechanics: resets, selection, native control
+pseudo-elements, print and font faces. The desktop palette is generated from
+`theme-palette.ts` into `theme-vars.js`, which writes root variables before
+TypeScript loads. Script-disabled content previews link the matching generated
+`theme-colors.css`; `tokens.css` carries the boot band and monospace stack.
 
 ## Reviewed exclusions
 

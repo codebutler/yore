@@ -38,29 +38,27 @@ describe("printPaletteCss", () => {
   test("theme text and lines print black, theme surfaces white", () => {
     // The light theme's own foreground is dark blue (40 60 120) and the dark
     // theme's near white; neither is ink.
-    expect(css).toContain("--c-fg: 0 0 0;");
-    expect(css).toContain("--c-accent: 0 0 0;");
-    expect(css).toContain("--c-bg: 255 255 255;");
+    expect(css).toContain("--c-fg: 0 0 0 !important;");
+    expect(css).toContain("--c-accent: 0 0 0 !important;");
+    expect(css).toContain("--c-bg: 255 255 255 !important;");
     for (const surface of ["window", "button", "input", "scroll-track"])
-      expect(css).toContain(`--bg-${surface}: #fff;`);
+      expect(css).toContain(`--bg-${surface}: #fff !important;`);
     expect(css).not.toContain("40 60 120");
     expect(css).not.toContain("180 215 255");
   });
 
   test("status inks keep their light-theme colour", () => {
-    expect(css).toContain("--c-danger: 200 45 45;");
-    expect(css).toContain("--c-warn: 184 78 20;");
+    expect(css).toContain("--c-danger: 200 45 45 !important;");
+    expect(css).toContain("--c-warn: 184 78 20 !important;");
   });
 
   test("light-dark() pairs print their light side", () => {
-    expect(css).toContain("color-scheme: light;");
+    expect(css).toContain("color-scheme: light !important;");
   });
 
-  test("covers every accent, out-specifying the dark media block", () => {
-    // Dark `:root[data-accent="x"]` is 0-2-0; `html.<class>[data-accent]` is
-    // 0-2-1 and wins without !important.
-    expect(css).toContain(`html.${PRINT_DOC_CLASS}, html.${PRINT_DOC_CLASS}[data-accent] {`);
-    expect(css).not.toContain("!important");
+  test("out-prioritizes the root's inline palette during printing", () => {
+    expect(css).toContain(`html.${PRINT_DOC_CLASS} {`);
+    expect(css).toContain("!important");
   });
 
   test("the document sheet carries it inside @media print", () => {

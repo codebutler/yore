@@ -624,6 +624,27 @@ artwork, hotspots and dark variants. A native Skia test renders every cursor
 SVG into a decodable PNG, so missing files and SVG parser failures fail the
 test rather than appearing as system cursors at runtime.
 
+## Part fifteen: the colours before the stylesheet
+
+The desktop still fetched a 252-line generated theme sheet at boot. Its
+rules repeated every accent in light and dark mode, although the values
+already came from `theme-palette.ts`. A classic script now writes the chosen
+palette onto `<html>` before the service worker or any TypeScript loads. The
+script is generated from the same palette as Skia, repaints on accent and OS
+colour-scheme changes, and leaves the variables to inherit into shadow roots.
+
+A content preview is a different document. Markdown and Quick Look frames
+run with scripts disabled, so they still link the generated theme sheet
+explicitly. The desktop no longer imports it through `tokens.css`; that file
+now carries only the monospace font and the boot curtain's z band. Printing
+also needs its ink-and-paper overrides to beat the root's inline values, so
+the print-only rules use `!important`.
+
+At 1280 by 800, the desktop was pixel-identical to the frozen `main` capture
+in both light and dark mode. Purple accent variables matched too. A
+script-disabled Markdown frame received the content palette, and Chromium
+confirmed that print ink and paper override the inline palette.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

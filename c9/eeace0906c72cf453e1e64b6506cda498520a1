@@ -1,0 +1,26 @@
+sdk/system/notify/internal/guest.ts
+  s_90082e9d863b41::t_d1ffe1130267b8 12,17-22
+sdk/system/notify/internal/toast.ts
+  s_90082e9d863b41::t_d1ffe1130267b8 7,65,82
+sdk/lib/linux/internal/guest-tray.test.ts
+  s_90082e9d863b41::t_83d9a15d434acf 274,277,341,355-363
+sdk/lib/linux/internal/guest-tray.ts
+  s_90082e9d863b41::t_d1ffe1130267b8 197,199,268-269,275-278,330
+  s_90082e9d863b41::t_414c3851b5b4ea 196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9eeace0906c72cf453e1e64b6506cda498520a1",
+  "prompts": {},
+  "sessions": {
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

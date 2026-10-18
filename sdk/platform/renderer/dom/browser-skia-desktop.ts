@@ -1,4 +1,4 @@
-import { createBrowserCanvasKitLoader, createCanvasPresentation } from "../canvas-presentation.ts";
+import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
 import { canvasKitEffectMeshBackend } from "../canvaskit-effect-mesh.ts";
 import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";

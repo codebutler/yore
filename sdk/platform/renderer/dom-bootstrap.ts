@@ -9,7 +9,7 @@ import { notifyDesktopHostLayoutChanged } from "./dom/desktop-bootstrap.ts";
 import { registerTaskbarPlacement } from "../taskbar-placement.ts";
 import { registerWindowPreviews } from "./window-preview.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
-import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
+import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./dom/canvas-presentation.ts";
 import { desktopRoot } from "./dom/window.ts";
 import { createDomWindowRoot, type DomWindowComposition } from "./dom/desktop-window-root.ts";
 

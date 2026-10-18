@@ -39,7 +39,7 @@ describe("GUI concrete-realization import gate", () => {
       "sdk/platform/renderer/dom/dom-renderer.ts",
       "sdk/platform/renderer/skia-painter.ts",
       "sdk/platform/renderer/dom/browser-ui-services.ts",
-      "sdk/platform/renderer/canvas-presentation.ts",
+      "sdk/platform/renderer/dom/canvas-presentation.ts",
       "sdk/platform/renderer/dom/shell-styles.ts",
       "sdk/platform/renderer/dom/window-frame-renderer.ts",
       "vendor/canvaskit/canvaskit.cjs",

@@ -94,7 +94,7 @@ import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
 import { wireIframeNav } from "./web-view-navigation.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
-import type { CanvasKitLoader } from "../canvas-presentation.ts";
+import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";

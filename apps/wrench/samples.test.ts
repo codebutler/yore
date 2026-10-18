@@ -2346,7 +2346,8 @@ test("generated Klondike deals can win with draw one and draw three", async () =
   } finally {
     sample.vm.dispose();
   }
-}, 15000);
+  // Sixteen generated deals take 24–26 seconds on the shared CI runner.
+}, 60000);
 
 test("Solitaire reports proven dead ends without hiding possible moves", async () => {
   const source = loadProject("solitaire.wrench");

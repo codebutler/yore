@@ -13,6 +13,7 @@ import {
   sendBridgeChat,
   listBridgeRooms,
   setGuestStatus,
+  renameBridgeGuest,
 } from "../chat-bridge.ts";
 import { mintGuestIdentity, type GuestIdentity } from "../guest-identity.ts";
 import {
@@ -192,8 +193,20 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     dbg("←", msg.command, msg.params.join(" "));
     switch (msg.command) {
       case "NICK": {
-        nick = sanitizeNick(msg.params[0] || "guest");
-        await finishRegister();
+        const nextNick = sanitizeNick(msg.params[0] || "guest");
+        if (!registered) {
+          nick = nextNick;
+          await finishRegister();
+          break;
+        }
+        if (nextNick === nick || !identity) break;
+        const priorNick = nick;
+        nick = nextNick;
+        // A signed presence update keeps the same guest key in every room, so
+        // peers see NICK rather than a PART/JOIN pair. Acknowledge the change
+        // to the requesting client too; XChat waits for that before relabeling.
+        write("NICK", [nextNick], `${priorNick}!${user || priorNick}@${SERVER}`);
+        await renameBridgeGuest(identity, nextNick);
         break;
       }
       case "USER": {

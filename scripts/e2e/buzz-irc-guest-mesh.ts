@@ -134,6 +134,16 @@ export async function probeRoomMembership(room = "membershipprobe") {
     );
     const third = await Promise.all(clients.map((client) => names(client, `#${room}`)));
 
+    b.send("NICK memberTux");
+    const sawBNick = await Promise.all(
+      clients.map((client) =>
+        waitFor(client, (line) => line.includes("memberB!memberB@buzz.internal NICK memberTux")),
+      ),
+    );
+    b.nick = "memberTux";
+    nicks[1] = "memberTux";
+    const afterNick = await Promise.all(clients.map((client) => names(client, `#${room}`)));
+
     c.send(`JOIN #${room}-other`);
     await waitFor(c, (line) => line.includes(` 366 ${c.nick} #${room}-other `));
     const other = await names(a, `#${room}-other`);
@@ -141,7 +151,7 @@ export async function probeRoomMembership(room = "membershipprobe") {
     b.send(`PART #${room}`);
     const sawBPart = await Promise.all(
       [a, c].map((client) =>
-        waitFor(client, (line) => line.includes(`memberB!memberB@buzz.internal PART #${room}`)),
+        waitFor(client, (line) => line.includes(`memberTux!memberTux@buzz.internal PART #${room}`)),
       ),
     );
     const afterPart = await Promise.all([a, c].map((client) => names(client, `#${room}`)));
@@ -153,7 +163,9 @@ export async function probeRoomMembership(room = "membershipprobe") {
         sawBJoin &&
         same(second, ["memberA", "memberB"]) &&
         sawCJoin.every(Boolean) &&
-        third.every((list) => same(list, nicks)) &&
+        third.every((list) => same(list, ["memberA", "memberB", "memberC"])) &&
+        sawBNick.every(Boolean) &&
+        afterNick.every((list) => same(list, nicks)) &&
         same(other, ["memberC"]) &&
         sawBPart.every(Boolean) &&
         afterPart.every((list) => same(list, ["memberA", "memberC"])),
@@ -162,6 +174,8 @@ export async function probeRoomMembership(room = "membershipprobe") {
       second,
       sawCJoin,
       third,
+      sawBNick,
+      afterNick,
       other,
       sawBPart,
       afterPart,

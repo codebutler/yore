@@ -359,6 +359,15 @@ export async function setGuestStatus(
   await announceGuest(identity, status);
 }
 
+/** Keep a guest's Buzz presence and IRC nickname attached to the same key. */
+export async function renameBridgeGuest(
+  identity: GuestIdentity,
+  screenName: string,
+): Promise<void> {
+  identity.screenName = screenName;
+  await announceGuest(identity);
+}
+
 export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<boolean> {
   const s = slug.replace(/^#/, "").toLowerCase();
   const identity = handlers.identity;

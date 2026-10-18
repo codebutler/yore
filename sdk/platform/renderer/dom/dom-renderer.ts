@@ -2790,7 +2790,10 @@ function reconcileChildren(
       if (futureParents.has(id)) continue;
       child.parent = null;
       projectSiblingPosition(child.element, false, false);
-      child.element.remove();
+      // Removing a focused editor dispatches blur synchronously. Retire its
+      // capability listeners before detaching the element, while its old
+      // editing kernel may already have stopped (for example after killApp).
+      forget(tree, id);
     }
   }
   const realized = snapshots.map((snapshot) => realize(tree, snapshot));

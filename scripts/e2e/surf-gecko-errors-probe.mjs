@@ -73,6 +73,7 @@ try {
     ev("!!navigator.serviceWorker.controller && !!document.querySelector('#yore-taskbar')"),
   );
   cmd(["set", "viewport", "1280", "900"]);
+  ev("(localStorage['yore.gecko.sessionDebug']='1',true)");
   ev("import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})");
   ev(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, isoUrl: process.env.GECKO_PROBE_ISO_URL, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>" })}))`,
@@ -93,20 +94,26 @@ try {
   );
 
   // Port 1 is on Gecko's blocked-port list; 8079 is an ordinary closed port.
-  const home = async () => {
+  const home = async (from) => {
+    const before = Date.now();
     open("file:///Home/Documents/gecko-probe.html");
     const back = await until(
       () => !/neterror/.test(page().uri) && doc("document.title") === "Ready",
+      10000,
     );
-    (report.home ??= []).push({ back, ...page() });
+    const detail = { back, ms: Date.now() - before, ...page() };
+    (report.home ??= []).push(detail);
+    check(`${from}: returns to the local page`, back, detail);
+    cmd(["screenshot", join(output, `return-from-${from.replace(/ /g, "-")}.png`)]);
   };
   // pc's resolver answers every name under yore.internal, so an unknown name
   // fails at connect (after Gecko's HTTPS upgrade) rather than at DNS.
+  let previous = "initial navigation";
   for (const [name, url, code] of [
     ["refused connection", "http://local.buzz.internal:8079/", "connectionFailure"],
     ["unknown yore.internal name", "http://no-such-host.yore.internal/", "connectionFailure"],
   ]) {
-    await home();
+    await home(previous);
     const before = Date.now();
     const host = new URL(url).host;
     open(url);
@@ -120,10 +127,11 @@ try {
       ms: Date.now() - before,
     });
     cmd(["screenshot", join(output, `${name.replace(/ /g, "-")}.png`)]);
+    previous = name;
   }
 
   // A zone identifier in an http URL: record what the engine does with it.
-  await home();
+  await home(previous);
   await new Promise((done) => setTimeout(done, 3000));
   const connects = ev("geckoProbeSockets.filter(e=>e.op==='connect').length");
   const parsed = doc(

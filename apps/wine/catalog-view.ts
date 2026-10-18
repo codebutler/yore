@@ -1,25 +1,24 @@
-// Wine catalog view — the app's main window: a resizable SplitView with a
-// category Sidebar on the left and a DataTable of the demo programs + toolbar
-// + statusbar on the right. The toolbar's "Open…" runs a local .exe (the
-// merged file-open half of the app); Run/Remove act on the selected demo.
-// Selection and filtering are view state (signals); actions dispatch to
-// index.ts via callbacks.
+// Wine catalog view: one searchable gallery of installed and available programs.
+// Selection, filtering, and view mode live here; actions dispatch to index.ts.
 
 import {
   Box,
   Toolbar,
   Spacer,
-  StatusBar,
-  Sidebar,
-  SplitView,
+  IconGrid,
+  Image,
+  Menu,
+  Segmented,
   SearchField,
   DataTable,
   Progress,
   windowColor as bgWindow,
   Text,
   Button,
+  foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
@@ -47,18 +46,29 @@ export interface DemosViewHandle {
   dispose(): void;
 }
 
-const ALL = "__all__";
+function demoIcon(demo: WineDemo, size: number): Image {
+  return new Image()
+    .lazy()
+    .fill()
+    .pixelated()
+    .source(new URL(`./icons/${demo.id}.png`, import.meta.url).href)
+    .w(size)
+    .h(size);
+}
 
 function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
   const rows = signal<DemoRow[]>([]);
-  const group = signal<string>(ALL);
+  const group = signal("");
   const query = signal<string>("");
   const selectedId = signal<string | null>(null);
+  const viewMode = signal<"list" | "icons">("icons");
+  const statusMessage = signal("");
+  const progressPct = signal<number | null>(null);
 
   const filtered = computed(() => {
     const g = group.get();
     const q = query.get().trim().toLowerCase();
-    let list = g === ALL ? rows.get() : rows.get().filter((r) => r.demo.group === g);
+    let list = !g ? rows.get() : rows.get().filter((r) => r.demo.group === g);
     if (q)
       list = list.filter(
         (r) => r.demo.label.toLowerCase().includes(q) || r.demo.group.toLowerCase().includes(q),
@@ -70,53 +80,108 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     () => filtered.get().find((r) => r.demo.id === selectedId.get()) ?? null,
   );
 
-  const sidebar = new Sidebar([
-    { items: [{ id: ALL, label: "All Programs" }] },
-    {
-      header: "Categories",
-      items: opts.groups.map((g) => ({ id: g, label: g })),
-    },
-  ])
-    .bindValue(group)
-    .onChange((value) => group.set(value));
-
-  const openBtn = new Button("Open…")
+  const openBtn = new Button()
     .look("tool")
-    .tooltip("Run a Windows program (.exe or .scr) from your files")
-    .onClick(() => opts.onOpen());
-  const runBtn = new Button("Run")
+    .icon("folder")
+    .iconSize(18)
+    .w(28)
+    .h(28)
+    .tooltip("Open Windows program…")
+    .ariaLabel("Open Windows program…")
+    .onClick(opts.onOpen);
+  const runBtn = new Button()
     .look("tool")
-    .tooltip("Download (first run) and launch the selected program")
+    .icon("play")
+    .iconSize(18)
+    .w(28)
+    .h(28)
+    .bindEnabled(computed(() => selectedRow.get() !== null))
     .onClick(() => {
       const r = selectedRow.get();
       if (r) opts.onRun(r.demo);
     });
-  const removeBtn = new Button("Remove")
+  const removeBtn = new Button()
     .look("tool")
-    .tooltip("Move the downloaded program to the Trash")
+    .icon("trash")
+    .iconSize(18)
+    .w(28)
+    .h(28)
+    .bindEnabled(computed(() => selectedRow.get()?.installed === true))
     .onClick(() => {
       const r = selectedRow.get();
       if (r?.installed) opts.onRemove(r.demo);
     });
+  effect(() => {
+    const row = selectedRow.get();
+    runBtn.tooltip(row ? `Run ${row.demo.label}` : "Run program").ariaLabel("Run program");
+    removeBtn
+      .tooltip(row ? `Remove ${row.demo.label} (move to Trash)` : "Remove program")
+      .ariaLabel("Remove program");
+  });
 
-  const search = new SearchField({ placeholder: "Search programs" })
+  const categories = [
+    { value: "", label: "All categories" },
+    ...opts.groups.map((g) => ({ value: g, label: g })),
+  ];
+  const categoryBtn = new Button()
+    .look("tool")
+    .icon("filter")
+    .iconSize(18)
+    .w(28)
+    .h(28)
+    .noMenuCaret()
+    .menu(
+      liveMenu("", () =>
+        categories.map((category) =>
+          new Menu(category.label)
+            .indicator("radio")
+            .checked(group.get() === category.value)
+            .onClick(() => group.set(category.value)),
+        ),
+      ),
+    )
+    .bindPressed(computed(() => group.get() !== ""));
+  effect(() => {
+    const label =
+      categories.find((category) => category.value === group.get())?.label ?? "All categories";
+    categoryBtn.tooltip(`Category: ${label}`).ariaLabel(`Category: ${label}`);
+  });
+
+  const search = new SearchField({ placeholder: "Search programs…" })
     .bindValue(query)
     .onInput((value) => query.set(value))
-    .w(200);
+    .w(200)
+    .h(28)
+    .padY(3)
+    .background(bgWindow())
+    .border(fg(0.28));
+  const viewToggle = new Segmented<"list" | "icons">(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    ],
+    { variant: "icons" },
+  )
+    .h(28)
+    .bindValue(viewMode)
+    .onChange((value) => viewMode.set(value));
 
   const toolbar = new Toolbar()
+    .items("stretch")
     .child(openBtn)
     .child(runBtn)
     .child(removeBtn)
     .child(new Spacer())
-    .child(search);
+    .child(categoryBtn)
+    .child(search)
+    .child(viewToggle);
 
   const byId = new Map<string, DemoRow>();
   const table = new DataTable()
     .columns([
       { id: "name", header: "Program", sortable: true },
       { id: "group", header: "Category", sortable: true, width: 170 },
-      { id: "status", header: "Status", sortable: true, width: 90 },
+      { id: "status", header: "Status", sortable: true, width: 100 },
     ])
     .persist("wine-demos.table")
     .rowSelection()
@@ -126,29 +191,10 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
       if (!row) return;
       selectedId.set(id);
       opts.onRun(row.demo);
-    });
-
-  const status = new Text().text(`${opts.groups.length} categories`);
-  const progressPct = signal<number | null>(null);
-  const progress = new Progress().w(140).bindVisible(computed(() => progressPct.get() != null));
-  progress.own(
-    effect(() => {
-      const pct = progressPct.get();
-      if (pct != null) progress.value(pct);
-    }),
-  );
-  const statusbar = new StatusBar().child(status).child(new Spacer()).child(progress);
-
-  const right = new Box().flexCol().grow().minW(0).child(toolbar).child(table);
-
-  const split = new SplitView(sidebar, right, {
-    persistKey: "wine-demos.split",
-    defaultPx: 180,
-    min: 120,
-  });
-
-  const root = window;
-  root.fill().background(bgWindow()).child(split).child(statusbar);
+    })
+    .grow()
+    .minH(0)
+    .bindHidden(computed(() => viewMode.get() !== "list"));
 
   table.bindData(
     computed(() => {
@@ -158,17 +204,95 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
         byId.set(r.demo.id, r);
         return {
           id: r.demo.id,
-          cells: [r.demo.label, r.demo.group, r.installed ? "Installed" : ""],
+          cells: [
+            new Box()
+              .flexRow()
+              .items("center")
+              .gap(6)
+              .child(demoIcon(r.demo, 16))
+              .child(new Text(r.demo.label).style("inline").ellipsis()),
+            r.demo.group,
+            r.installed ? "Installed" : "Available",
+          ],
+          sortKeys: [r.demo.label, r.demo.group, r.installed ? 0 : 1],
           selected: r.demo.id === current,
         };
       });
     }),
   );
 
+  const grid = new IconGrid()
+    .tileWidth(108)
+    .gridAutoColumns(108)
+    .gap(8)
+    .p(10)
+    .grow()
+    .minH(0)
+    .alignContent("start")
+    .onSelectionChange((ids) => selectedId.set(ids[0] ?? null))
+    .onOpen((id) => {
+      const row = filtered.get().find((candidate) => candidate.demo.id === id);
+      if (row) opts.onRun(row.demo);
+    })
+    .bindHidden(computed(() => viewMode.get() !== "icons"));
+  effect(() => {
+    const visible = filtered.get();
+    const current = selectedId.get();
+    grid.clear();
+    for (const row of visible) {
+      grid.tile(
+        new Text()
+          .style("inline")
+          .flexCol()
+          .items("center")
+          .gap(4)
+          .size(15)
+          .child(demoIcon(row.demo, 32))
+          .child(new Text(row.demo.label).textAlign("center").wordBreak("break-word").maxW(100)),
+        { id: row.demo.id, selected: row.demo.id === current },
+      );
+      grid
+        .tileWidget(row.demo.id)
+        ?.tooltip(`${row.demo.label} · ${row.installed ? "Installed" : "Available"}`);
+    }
+  });
+
+  const progress = new Progress().w(140).bindVisible(computed(() => progressPct.get() != null));
+  progress.own(
+    effect(() => {
+      const pct = progressPct.get();
+      if (pct != null) progress.value(pct);
+    }),
+  );
+  const activity = new Box()
+    .flexRow()
+    .items("center")
+    .gap(8)
+    .padX(10)
+    .padY(4)
+    .borderBottom(fg(0.18))
+    .bindVisible(computed(() => /^(Downloading|Launching)/.test(statusMessage.get())))
+    .child(new Text().style("caption").grow().bindText(statusMessage))
+    .child(progress);
+
+  const root = window;
+  root
+    .fill()
+    .minH(0)
+    .background(bgWindow())
+    .child(toolbar)
+    .child(activity)
+    .child(new Box().flexCol().grow().minH(0).child(table).child(grid));
+
   return {
     root,
-    setRows: (r) => rows.set(r),
-    setStatus: (msg) => status.text(msg),
+    setRows: (next) => {
+      rows.set(next);
+      if (!next.some((row) => row.demo.id === selectedId.get())) {
+        selectedId.set(next[0]?.demo.id ?? null);
+      }
+    },
+    setStatus: (msg) => statusMessage.set(msg),
     setProgress: (pct) => progressPct.set(pct),
     selectedDemo: () => selectedRow.get()?.demo ?? null,
   };

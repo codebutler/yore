@@ -15,6 +15,7 @@ export const ICON_ASSETS = {
   "menu-caret": "img/icons/yore/menu-caret.svg",
   // A toolbar's » overflow button.
   overflow: "img/icons/pixelarticons-pro/chevrons-right.picon",
+  filter: "img/icons/pixelarticons/filter.svg",
   hdd: "img/icons/pixelarticons-pro/hard-drive.picon",
   "snap-left": "img/icons/yore/snap-left.svg",
   "snap-right": "img/icons/yore/snap-right.svg",

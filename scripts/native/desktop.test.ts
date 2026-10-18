@@ -125,7 +125,13 @@ test("native checkout asset reads honor containment and cancellation", async () 
   const directory = await mkdtemp(join(tmpdir(), "yore-native-assets-"));
   try {
     await writeFile(join(directory, "asset.txt"), "direct checkout");
-    const assets = checkoutAssets(directory);
+    const requests: string[] = [];
+    const assets = checkoutAssets(directory, async (url) => {
+      requests.push(url);
+      return url.endsWith("/thumb.png")
+        ? new Response(new Uint8Array([7, 8, 9]))
+        : new Response("missing", { status: 404 });
+    });
     expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
     await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
     await expect(assets.read("ftp://example.com/file")).rejects.toThrow("outside checkout");
@@ -137,21 +143,9 @@ test("native checkout asset reads honor containment and cancellation", async () 
       0, 255, 17,
     ]);
     // A remote image is fetched, as a browser's <img> loads it.
-    const server = Bun.serve({
-      port: 0,
-      fetch: (request) =>
-        new URL(request.url).pathname === "/thumb.png"
-          ? new Response(new Uint8Array([7, 8, 9]))
-          : new Response("missing", { status: 404 }),
-    });
-    try {
-      expect([...(await assets.read(`http://127.0.0.1:${server.port}/thumb.png`))]).toEqual([
-        7, 8, 9,
-      ]);
-      await expect(assets.read(`http://127.0.0.1:${server.port}/gone.png`)).rejects.toThrow("404");
-    } finally {
-      server.stop(true);
-    }
+    expect([...(await assets.read("https://example.test/thumb.png"))]).toEqual([7, 8, 9]);
+    await expect(assets.read("https://example.test/gone.png")).rejects.toThrow("404");
+    expect(requests).toEqual(["https://example.test/thumb.png", "https://example.test/gone.png"]);
     const cancellation = new AbortController();
     cancellation.abort(new Error("test cancelled"));
     await expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");

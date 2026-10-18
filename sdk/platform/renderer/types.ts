@@ -2296,6 +2296,9 @@ export interface WidgetRenderer<TTarget, TTree>
     SliderRendererContract<TTree>,
     WindowFrameRendererContract<TTree> {
   readonly inputConfig: RendererInputConfig;
+  /** The renderer shows a WebView's page itself (the DOM's iframe). Without
+   *  it, a WebView draws its page with the desktop's web engine on a Canvas. */
+  readonly nativeWebContent?: boolean;
   /** @internal Pure preflight before initial ownership or subtree insertion effects. */
   [RENDERER_SNAPSHOT_ADMISSION]?(request: RendererSnapshotAdmission<TTarget, TTree>): void;
   /** @internal Last cancellation opportunity before shared input coordinators stop. */

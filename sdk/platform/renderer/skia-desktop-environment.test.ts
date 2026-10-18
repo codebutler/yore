@@ -1189,7 +1189,7 @@ test("font/setup failure unwinds every owned resource while supplied resources s
 
 test("failed root admission leaves the host reusable and disposal errors retire every owner once", async () => {
   const reusable = await hostFixture();
-  expect(() => reusable.host.environment.mount(new WidgetNode("web-view"))).toThrow(
+  expect(() => reusable.host.environment.mount(new WidgetNode("media-player"))).toThrow(
     "rejected initial-snapshot widget",
   );
   expect(reusable.host.rootCount).toBe(0);

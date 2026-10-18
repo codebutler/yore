@@ -876,6 +876,17 @@ live under the DOM renderer. A browser smoke check exercised both an input and
 a contenteditable field after the move, including the same value and selection
 results. Shared code can import the contract without importing an element host.
 
+## Part thirty-three: phone layout belongs to the selected host
+
+The mobile gate mixed a useful, renderer-neutral decision—whether a coarse
+pointer and the screen's short edge make a phone—with browser storage, media
+queries, a document class and gesture listeners. The shared module now holds
+only the policy and a small host contract. Browser startup binds an adapter
+that performs the same one-time detection and marks the document before the
+desktop mounts. A native host without phone layout reads false without loading
+the DOM renderer. In the browser, forced phone mode still adds `html.mobile`
+and reaches the desktop; forced desktop mode leaves that class absent.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

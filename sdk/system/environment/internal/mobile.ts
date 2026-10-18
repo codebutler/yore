@@ -1,7 +1,6 @@
-// Mobile gate. Sets html.mobile on import and exports isMobile() as the
-// single source of truth for JS consumers. CSS rules nest under
-// `html.mobile …`. JS callers check isMobile() directly. Evaluated once
-// at load — mode does not flip live.
+// Mobile gate. The browser bootstrap sets html.mobile before mounting.
+// isMobile() is the single source of truth for JS consumers; CSS rules nest
+// under `html.mobile …`. The browser host caches its decision for the session.
 //
 // Triggers (any one fires the gate):
 //   1. ?mobile=1 query param (manual override, e.g. for testing on a
@@ -13,15 +12,13 @@
 
 import { coarsePointer, initializeMobileShell } from "../../../platform/mobile.ts";
 
-const mobile = initializeMobileShell();
-
 export function isMobile() {
-  return mobile;
+  return initializeMobileShell();
 }
 
 /** Touch input capability — true on phones AND tablets. Gate finger-input
  *  affordances (long-press context menus) on this, never on isMobile(),
  *  which is the phone LAYOUT and is off on an iPad. */
 export function isTouch() {
-  return mobile || coarsePointer();
+  return isMobile() || coarsePointer();
 }

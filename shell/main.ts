@@ -15,11 +15,11 @@ import "./bootstrap-pdf.ts";
 import "./bootstrap-packages.ts";
 import "./bootstrap-camera.ts";
 import { runDesktop } from "./run-desktop.ts";
+import { initializeMobileShell } from "../sdk/platform/mobile.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.
 
-// Mobile gate. Sets html.mobile (touch + phone-sized screen) on import — must
-// run before any consumer reads the class. long-press.ts is gated by its isTouch().
-import "../sdk/system/environment/internal/mobile.ts";
+// Mobile gate. The browser host stamps html.mobile before any UI mounts.
+// long-press.ts reads the selected host's touch capability.
 import "./long-press.ts";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
@@ -52,6 +52,7 @@ const releaseSession = bindSessionHost(
   }),
 );
 try {
+  initializeMobileShell();
   installBrowserDesktopSheets();
   // Cover the screen before anything renders; the desktop builds behind it.
   mountBootCurtain();

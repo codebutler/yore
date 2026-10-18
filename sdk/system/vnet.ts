@@ -25,7 +25,7 @@ import {
   GATEWAY_CIDR6_AUTO,
   LEGACY_GATEWAY_CIDR6,
 } from "./vnet/internal/config.ts";
-import { toIpv6, IDENTITY_YORE } from "./vnet/internal/yore6-addr.ts";
+import { toIpv6, matches, IDENTITY_YORE } from "./vnet/internal/yore6-addr.ts";
 import { getIdentity, getIdentitySync } from "./neighbors/identity.ts";
 import { formatIp, parseIpv6Text } from "./vnet/internal/wan/codecs.ts";
 import type { VnetConfig } from "./vnet/internal/config.ts";
@@ -222,6 +222,9 @@ let _dnsServer: unknown = null;
 let wanHandle: WanHandle | null = null;
 /** Raw YoreNet TUN pump. */
 let yoreNetTunHandle: YoreNetTunHandle | null = null;
+/** The identity installed on the current TUN, which may differ from a record
+ * loaded later in the session. */
+let liveYoreIdentity: string | null = null;
 let routeHandles: RouteHandle[] = [];
 // The last provider-resolve error (e.g. a bad Puter token) — surfaced in
 // getStatus() so the panel can show why the uplink didn't come up. The LAN
@@ -617,6 +620,7 @@ async function enableNow(generation: number) {
   scopes.add("yorenet", yoreTun);
   if (wanTun) scopes.add("wan", wanTun);
   hostScopes = scopes;
+  liveYoreIdentity = identity;
   enabled = true;
 
   // Re-attach any ports registered while disabled.
@@ -675,6 +679,7 @@ async function disableNow() {
   hostScopes = null;
   wanHandle = null;
   yoreNetTunHandle = null;
+  liveYoreIdentity = null;
   routeHandles = [];
   const failures: unknown[] = [];
   const release = async (stop: () => void | Promise<void>) => {
@@ -1333,7 +1338,14 @@ export async function hostConnect(
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
   if (!liveStack) throw new Error("vnet: network is down");
-  const duplexP = liveStack.tcp.connect({ host: ip, port, interface: scopedInterface });
+  // A host-originated connection to this desktop's own YoreNet /128 must use
+  // the local listener. Hairpinning it through the TUN strands simultaneous
+  // responses even though the same server works over the gateway address.
+  const connectIp =
+    scopeIndex === undefined && liveYoreIdentity && matches(IDENTITY_YORE, liveYoreIdentity, ip)
+      ? "::1"
+      : ip;
+  const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),

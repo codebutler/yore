@@ -1,0 +1,34 @@
+sdk/platform/drawing/raster.test.ts
+  s_312dd40744d809::t_5fe5c86ee00651 5,171-189
+  s_1f16ca1e44bcb2::t_dbceeaf65db99e 190
+sdk/platform/drawing/raster.ts
+  s_312dd40744d809::t_5fe5c86ee00651 9-10,13,62-63,65-67,175-176
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_a3bed6ec82a372 1079-1087
+sdk/platform/make-worker.ts
+  s_312dd40744d809::t_5fe5c86ee00651 8-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee0e953718c5a94049c999436779de28be8fedc2",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

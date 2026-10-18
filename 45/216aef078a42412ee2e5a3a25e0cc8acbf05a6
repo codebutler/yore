@@ -1,0 +1,37 @@
+sdk/platform/browser-canvas-worker-transfer.ts
+  s_312dd40744d809::t_7c2b3debce7533 1-19
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_312dd40744d809::t_7c2b3debce7533 11
+sdk/platform/worker-frame-publisher.test.ts
+  s_312dd40744d809::t_18644452c330a6 4,45-69
+  s_312dd40744d809::t_7c2b3debce7533 2-3
+  s_312dd40744d809::t_72e7bfe1660a76 70-71
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_7c2b3debce7533 976-984
+sdk/platform/native/webgl/worker-surfaces.ts
+  s_312dd40744d809::t_7c2b3debce7533 6
+sdk/platform/renderer/dom/browser-worker-surfaces.ts
+  s_312dd40744d809::t_7c2b3debce7533 5
+sdk/platform/native/pixels/worker-surfaces.ts
+  s_312dd40744d809::t_7c2b3debce7533 4
+sdk/platform/canvas.ts
+  s_312dd40744d809::t_7c2b3debce7533 10-11,20-22,24,26,52,59
+sdk/platform/native/canvas-worker-transfer.ts
+  s_312dd40744d809::t_7c2b3debce7533 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45216aef078a42412ee2e5a3a25e0cc8acbf05a6",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

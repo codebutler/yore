@@ -1,0 +1,57 @@
+sdk/gui/internal/widgets/web-view.test.ts
+  s_312dd40744d809::t_d7dff8a32b482d 81-91,94-95,174-181
+  s_312dd40744d809::t_ba665fc1d4a219 92-93
+  s_312dd40744d809::t_d341380882b1f6 182
+docs/wren/declarations/gui/content.wren
+  s_312dd40744d809::t_46eedae020e9ca 187-190,861
+  s_312dd40744d809::t_e5358b4362f20f 857,860
+  s_312dd40744d809::t_dcb05a0d97aa3a 862
+sdk/gui/internal/engine-sessions.ts
+  s_312dd40744d809::t_c54129b1cd50d6 93-97
+shell/file-manager/quick-look.ts
+  s_312dd40744d809::t_c54129b1cd50d6 586-587,595
+sdk/gui/internal/widgets/web-view.ts
+  s_312dd40744d809::t_ba665fc1d4a219 223-227
+  s_312dd40744d809::t_69ffe830acdfd6 48-52,238
+  s_312dd40744d809::t_c54129b1cd50d6 70-73,114-118,239,241-245
+  s_312dd40744d809::t_df83d8118d7782 237
+docs/wren/SIGNATURES.md
+  s_312dd40744d809::t_e5358b4362f20f 312-313
+scripts/check-renderer-dom-imports.ledger.json
+  s_312dd40744d809::t_c54129b1cd50d6 1
+sdk/wren/generated/gui/content/host.ts
+  s_312dd40744d809::t_46eedae020e9ca 579
+sdk/platform/renderer/types.ts
+  s_312dd40744d809::t_c54129b1cd50d6 1023-1024
+sdk/platform/renderer/dom/web-view-document.ts
+  s_312dd40744d809::t_c54129b1cd50d6 1-14
+sdk/wren/generated/gui/content/WebView.ts
+  s_312dd40744d809::t_46eedae020e9ca 33-38
+  s_312dd40744d809::t_e5358b4362f20f 40
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_4a656f8e6ada2f 3091,3095,3832-3833,3946-3948,3950-3953,3955,3957-3959,3962-3966,3969-3972,3975-3977,3979-3980,3983-3984,3986,3988,3992-4001,4003-4006,4009-4012,4018-4021,4023,4026,4028-4031,4034-4035,4037-4044,4046-4053,4055-4056,4058-4074,4078,4080-4085,4964-4965,5285-5299,6722-6723
+sdk/platform/renderer/dom/web-view-document.test.ts
+  s_312dd40744d809::t_a15736064655bb 12
+  s_312dd40744d809::t_d7dff8a32b482d 1-4,6,10-11,13
+  s_312dd40744d809::t_8e1da44df05c28 5,7-9
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_312dd40744d809::t_c54129b1cd50d6 14,1764-1766
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_df83d8118d7782 833-845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a508d08d97f560a2208443d644ce89b44a970071",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

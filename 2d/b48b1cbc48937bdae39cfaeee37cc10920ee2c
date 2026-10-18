@@ -1,0 +1,27 @@
+shell/bootstrap-host.ts
+  s_312dd40744d809::t_cd280bb949d408 30-31,53,73
+sdk/platform/headless-capabilities.test.ts
+  s_312dd40744d809::t_e039b5ee79f654 5,24-27
+sdk/platform/system-info.ts
+  s_312dd40744d809::t_cd280bb949d408 3-27,30-31,34-36,39-40,43-44,47-48,54
+sdk/platform/browser-system-info.ts
+  s_312dd40744d809::t_cd280bb949d408 1-41
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_cd280bb949d408 1003-1010
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2db48b1cbc48937bdae39cfaeee37cc10920ee2c",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

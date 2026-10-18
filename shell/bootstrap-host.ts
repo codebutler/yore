@@ -11,6 +11,8 @@ import { bindWebDocumentHost } from "../sdk/platform/web-document-host.ts";
 import { browserWebDocumentHost } from "../sdk/platform/browser-web-document-host.ts";
 import { bindMobileHost } from "../sdk/platform/mobile.ts";
 import { browserMobileHost } from "../sdk/platform/browser-mobile-host.ts";
+import { bindFileHost } from "../sdk/platform/files.ts";
+import { browserFileHost } from "../sdk/platform/browser-file-host.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -24,6 +26,7 @@ const unbindClipboard = bindClipboardHost(browserClipboard);
 const unbindShellState = bindShellStateHost(browserShellStateHost);
 const unbindWebDocument = bindWebDocumentHost(browserWebDocumentHost);
 const unbindMobile = bindMobileHost(browserMobileHost);
+const unbindFile = bindFileHost(browserFileHost);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -35,5 +38,6 @@ export function releaseBrowserHost(): void {
   unbindShellState();
   unbindWebDocument();
   unbindMobile();
+  unbindFile();
   unbindBootPresentation();
 }

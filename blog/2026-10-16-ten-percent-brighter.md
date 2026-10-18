@@ -887,6 +887,18 @@ desktop mounts. A native host without phone layout reads false without loading
 the DOM renderer. In the browser, forced phone mode still adds `html.mobile`
 and reaches the desktop; forced desktop mode leaves that class absent.
 
+## Part thirty-four: file actions cross the host boundary
+
+The shared file module still re-exported a DOM file input and implemented
+downloads, drag payload reading, a `FileReader` encoder and a browser broadcast
+channel. The latter two helpers and the drag helpers had no callers. The
+remaining operations now go through a file-host contract; browser startup
+binds an adapter that owns the input, download anchor and channel. Shared
+callers keep the same functions, while an unbound native host reports that
+local picking and downloading are unavailable instead of touching `document`.
+After browser startup, the file-change channel still opens, and the desktop
+reaches its font-ready state.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

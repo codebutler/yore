@@ -1,0 +1,41 @@
+sdk/platform/web-document-host.test.ts
+  s_312dd40744d809::t_09e3667a1e508f 1-31
+sdk/platform/native/web-document-host.test.ts
+  s_312dd40744d809::t_1c2dbf867d4e65 1-12,14-27,29-46
+  s_312dd40744d809::t_1751f3cfe6db5f 13
+  s_312dd40744d809::t_bc7c81dba2b01b 28
+sdk/system/web/internal/proxy.ts
+  s_312dd40744d809::t_e70ac1464917c7 43,306,383-386,408
+sdk/platform/native/web-document-host.ts
+  s_312dd40744d809::t_c7e688ee892e68 13-34
+  s_312dd40744d809::t_bc7c81dba2b01b 46-48,50-59,61-90,160
+  s_312dd40744d809::t_43439dc1ba0c5b 1-12,35-45,49,60,91-159,161-188
+sdk/platform/browser-web-document-host.ts
+  s_312dd40744d809::t_c450e2847dd8f2 1-10
+sdk/system/web/internal/local-gateway.ts
+  s_312dd40744d809::t_e70ac1464917c7 13,65
+scripts/native/desktop.ts
+  s_312dd40744d809::t_8223455b9f344e 59-60,753-754
+sdk/system/web/internal/proxy-self.test.ts
+  s_312dd40744d809::t_b62d76d471ec51 17,157-179
+shell/bootstrap-host.ts
+  s_312dd40744d809::t_e70ac1464917c7 10-11,18,27
+sdk/platform/web-document-host.ts
+  s_312dd40744d809::t_c450e2847dd8f2 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86c6af52e4419094a5c3eb51e74e05bf2b04f6f8",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

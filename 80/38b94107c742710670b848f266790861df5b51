@@ -1,0 +1,41 @@
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_467261efbc5b14 315-323,329
+scripts/e2e/local-nostr-relay.ts
+  s_66753b2e0a4314::t_4763402f9cb37b 25,92-104
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_a4a2a308f8143c 340-347,351-353
+  s_66753b2e0a4314::t_4df3531065b60a 181-182
+  s_66753b2e0a4314::t_3ca447c33be4f9 111-132,322,326-339,348-350,354-360
+  s_66753b2e0a4314::t_4763402f9cb37b 13,172-180,183
+scripts/native/remote-desktop-native-pair.test.ts
+  s_66753b2e0a4314::t_d242261b50bb9b 53
+  s_66753b2e0a4314::t_3ca447c33be4f9 115-124
+  s_66753b2e0a4314::t_4df3531065b60a 85-87,107-109
+  s_66753b2e0a4314::t_5c34d44242fd32 2,13-18,51-52,54-84,88-106,110-114,125-135
+  s_66753b2e0a4314::t_3ea100ec42f3c1 136-138
+  s_e176bdd30b413e::t_c56ed7c536c659 139-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8038b94107c742710670b848f266790861df5b51",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

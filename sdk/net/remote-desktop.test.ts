@@ -229,6 +229,65 @@ test("a peer cannot queue another frame while the first one is decoding", async 
   }
 });
 
+test("release cancels pending control and keeps viewing; a granted lease clears locally", () => {
+  let receiveGrant: ((message: { from: string; data: unknown }) => void) | null = null;
+  const sent: Array<{ channel: string; data: unknown }> = [];
+  let left = false;
+  const room = {
+    byteChannel() {
+      return { onMessage() {} };
+    },
+    channel(name: string) {
+      return {
+        onMessage(handler: (message: { from: string; data: unknown }) => void) {
+          if (name === "grant") receiveGrant = handler;
+        },
+        send(data: unknown) {
+          sent.push({ channel: name, data });
+        },
+      };
+    },
+    onJoin() {},
+    onLeave() {},
+    peers: () => ["host"],
+    leave() {
+      left = true;
+    },
+  } as unknown as Room;
+  const grants: boolean[] = [];
+  const connection = new RemoteDesktopConnection(
+    room,
+    "host",
+    "session-1",
+    {
+      v: VERSION,
+      sid: "session-1",
+      nonce: "nonce-123",
+      from: "client",
+      to: "host",
+      pubkey: "a".repeat(64),
+      sig: "b".repeat(128),
+    },
+    () => {},
+    () => {},
+    (control) => grants.push(control),
+  );
+  try {
+    connection.releaseControl();
+    expect(sent).toContainEqual({ channel: "ctrlrel", data: "session-1" });
+    expect(left).toBe(false);
+    receiveGrant?.({ from: "host", data: { sid: "session-1", control: true, lease: 1 } });
+    expect(connection.control).toBe(true);
+    connection.releaseControl();
+    expect(connection.control).toBe(false);
+    expect(grants).toEqual([true, false]);
+    expect(sent.filter((message) => message.channel === "ctrlrel")).toHaveLength(2);
+    expect(left).toBe(false);
+  } finally {
+    connection.close();
+  }
+});
+
 test("a stalled decoder closes viewing and releases control without waiting for a host ACK timeout", async () => {
   let receivePixels: ((message: ByteMessage) => void) | null = null;
   let receiveGrant: ((message: { from: string; data: unknown }) => void) | null = null;

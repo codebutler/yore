@@ -610,6 +610,19 @@ After reloading both peers, a trusted hover move was accepted with zero
 rejections; a subsequent icon and background click toggled the host's Home
 selection and all six pointer samples were accepted without a rejection.
 
+Client-window suspension now releases every control lease without ending
+viewing. It also cancels a control request still awaiting the host's local
+consent; the host clears that request's pending state even though withdrawing
+the dialog intentionally leaves its promise unsettled. A two-browser DOM
+session verified both paths: minimizing during a pending request dismissed
+the host sheet, restoring permitted a fresh request and local approval, and
+minimizing or hiding the controlling client changed the host's session from
+`control: true` to `control: false` while the viewing session remained live.
+Restoring the minimized viewer showed the existing tab in view-only mode.
+The browser Skia client also displayed the approved DOM host frame, gained
+control after local approval, and revoked control on minimize while retaining
+the viewing connection.
+
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |

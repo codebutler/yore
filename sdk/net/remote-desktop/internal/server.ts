@@ -632,7 +632,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         },
       )
         .then((approved) => {
-          if (current.closed) return;
+          if (current.closed || approval.signal.aborted) return;
           current.control = !!approved && !!desktopRemoteInput() && current.presentedFrame > 0;
           current.controlLease = current.control ? ++current.nextControlLease : 0;
           current.controlFrame = current.control ? current.presentedFrame : 0;
@@ -645,12 +645,18 @@ async function accept(value: unknown, from: string, room: Room, started: number)
           console.warn("[remote-desktop] control request failed", error);
         })
         .finally(() => {
+          if (current.controlApproval !== approval) return;
           current.controlPending = false;
-          if (current.controlApproval === approval) current.controlApproval = null;
+          current.controlApproval = null;
         });
     });
     privateRoom.channel("ctrlrel").onMessage(({ from: sender, data }) => {
-      if (sender === from && data === sid && !current.closed) revokeRemoteDesktopControl();
+      if (sender !== from || data !== sid || current.closed) return;
+      const approval = current.controlApproval;
+      current.controlApproval = null;
+      current.controlPending = false;
+      approval?.abort();
+      revokeRemoteDesktopControl();
     });
     privateRoom.channel("input").onMessage(({ from: sender, data }) => {
       if (sender !== from) return;

@@ -153,7 +153,12 @@ export function create(context: AppFactoryContext) {
               if (!session.closed) closeSession(session.id, reason);
             },
             (control) => {
-              if (!session.closed) view.setControl(session.id, control);
+              if (session.closed) return;
+              if (control && window.isSuspended()) {
+                session.connection?.releaseControl();
+                return;
+              }
+              view.setControl(session.id, control);
             },
             session.invite,
             request.signal,
@@ -162,6 +167,7 @@ export function create(context: AppFactoryContext) {
             if (session.closed || closing) connection.close();
             else {
               session.connection = connection;
+              if (window.isSuspended()) connection.releaseControl();
               if (!session.hasFrame)
                 view.setTabStatus(session.id, `Waiting for ${host.name}'s desktop frame…`);
             }
@@ -205,6 +211,7 @@ export function create(context: AppFactoryContext) {
         view.openTab(id, host?.name ?? `Key ${pubkey.slice(0, 8)}…`, {
           disconnect: () => closeSession(id),
           requestControl: () => {
+            if (window.isSuspended()) return;
             if (session.connection?.requestControl())
               view.setTabStatus(id, "Waiting for host to approve control…");
           },
@@ -235,6 +242,10 @@ export function create(context: AppFactoryContext) {
           return true;
         },
         closeTab: closeSession,
+      });
+      window.onSuspendedChange((suspended) => {
+        if (!suspended || closing) return;
+        for (const session of sessions.values()) session.connection?.releaseControl();
       });
 
       const resolveInvite = () => {

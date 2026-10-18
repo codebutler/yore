@@ -198,11 +198,15 @@ export class RemoteDesktopConnection {
   }
 
   releaseControl(): void {
-    if (!this.#control || this.#closed) return;
-    this.cancelComposition();
-    this.#control = false;
-    this.#controlLease = 0;
-    this.#onGrant(false);
+    if (this.#closed) return;
+    // A request may still be waiting in the host's consent sheet. Sending
+    // ctrlrel without a grant cancels that request when the viewer is hidden.
+    if (this.#control) {
+      this.cancelComposition();
+      this.#control = false;
+      this.#controlLease = 0;
+      this.#onGrant(false);
+    }
     this.#room.channel("ctrlrel").send(this.#sid, this.#peer);
   }
 

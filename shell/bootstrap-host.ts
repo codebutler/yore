@@ -13,6 +13,7 @@ export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
 } from "../sdk/platform/browser-desktop-bootstrap.ts";
+import { bindBrowserBootPresentation } from "../sdk/platform/browser-desktop-bootstrap.ts";
 
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
@@ -20,6 +21,7 @@ const unbindNetwork = bindNetworkHost(browserNetwork);
 const unbindClipboard = bindClipboardHost(browserClipboard);
 const unbindShellState = bindShellStateHost(browserShellStateHost);
 const unbindWebDocument = bindWebDocumentHost(browserWebDocumentHost);
+const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
   unbindLifecycle();
@@ -29,4 +31,5 @@ export function releaseBrowserHost(): void {
   unbindClipboard();
   unbindShellState();
   unbindWebDocument();
+  unbindBootPresentation();
 }

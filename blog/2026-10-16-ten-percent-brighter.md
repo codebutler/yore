@@ -843,6 +843,19 @@ In a before/after browser check, the iframe's complete `srcdoc` matched byte
 for byte and the Quick Look panel crop was pixel-identical. The WebView tests
 also check that the request reaches the fallback web engine on Skia.
 
+## Part thirty: the boot curtain no longer defaults to the DOM
+
+The shared boot-presentation port still imported the DOM curtain and used it
+as its implicit fallback. Browser startup now binds that fallback explicitly;
+Skia replaces it with its retained curtain before the shell mounts one. Native
+startup binds only its own selected host. The port has no renderer import and
+throws if a host was never bound. It remembers which host created each curtain,
+so a later override or release cannot send a readout or dismissal to the wrong
+renderer.
+
+The binding and ownership tests pass. Browser checks reached the full desktop
+in both DOM and Skia modes, with the early boot surface retired and fonts ready.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

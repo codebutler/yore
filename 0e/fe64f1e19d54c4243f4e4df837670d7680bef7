@@ -1,0 +1,36 @@
+blog/2026-10-18-miranda-original-buzz.md
+  s_da2d8e2b4a951c::t_7bd356819178fa 56-57
+  s_da2d8e2b4a951c::t_a2da7be1f2ffa0 58-65
+vendor/wine-assembly/SOURCE.md
+  s_e176bdd30b413e::t_8c76d26825159e 12,16-19
+vendor/wine-assembly/fetch.sh
+  s_e176bdd30b413e::t_fa0630fd6e7d2c 19
+vendor/wine-demos/miranda/README.md
+  s_da2d8e2b4a951c::t_0818512deda3c7 16-17,24-25
+vendor/wine-demos/miranda/autoexec_buzz.ini
+  s_da2d8e2b4a951c::t_a39c498df4580b 27-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0efe64f1e19d54c4243f4e4df837670d7680bef7",
+  "prompts": {},
+  "sessions": {
+    "s_da2d8e2b4a951c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14f54-9756-77d2-adbb-998ab4f131d2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

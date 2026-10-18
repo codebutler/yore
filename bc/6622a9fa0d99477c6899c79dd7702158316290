@@ -1,0 +1,28 @@
+sdk/platform/canvas.ts
+  s_312dd40744d809::t_de99456af59f1b 95-112
+  s_312dd40744d809::t_4cfd3b9027658d 114-116,131-134
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_5e62fd13ab360b 936-947
+sdk/platform/canvas.test.ts
+  s_312dd40744d809::t_e4b2dd81380358 3-4,40,48,84
+sdk/platform/browser-canvas-image-host.ts
+  s_312dd40744d809::t_de99456af59f1b 1-24
+shell/bootstrap-host.ts
+  s_312dd40744d809::t_de99456af59f1b 20-21,38,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc6622a9fa0d99477c6899c79dd7702158316290",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

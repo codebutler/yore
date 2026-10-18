@@ -21,6 +21,7 @@
 // reads/writes; we do not patch CSSOM.
 
 import { Z_LAYERS } from "../../z-bands.ts";
+import { syncWindowDisplay } from "./window-display.ts";
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
@@ -503,7 +504,7 @@ function screenPaintIsOffDesktopOnly(ev: Event | undefined): boolean {
 }
 
 /**
- * Mirror a window's current CSS visibility onto its host canvas.
+ * Mirror a window's current layout visibility onto its host canvas.
  *
  * Host `display` is what `paintScreenHost` consults. Window classes
  * (`.yore-ws-hidden`, `.minimized`) update in the same turn as a cube
@@ -516,9 +517,8 @@ function syncWindowHostVisibility(host: HostCanvas) {
   if (!win) return;
   host._cbOpaque = undefined;
   const minimized = win.classList.contains("minimized");
-  // A live consumer keeps an off-desktop window laid out. The class must land
-  // before the computed `display` read below: it outranks the `display: none`
-  // of `.minimized` / `.yore-ws-hidden` (window-frame-renderer.ts).
+  // A live consumer keeps a minimized window laid out. Publish the marker
+  // before projecting its inline display and reading the resulting box.
   const live = (host._cbLive ?? 0) > 0 && !win.hidden && !hostOnDesktop(host);
   // Compare before write: this runs inside the observer watching `class`, and
   // a no-op toggle may still queue a mutation record — the paint → mutation
@@ -526,6 +526,7 @@ function syncWindowHostVisibility(host: HostCanvas) {
   if (win.classList.contains(HOST_LIVE_CLASS) !== live) {
     win.classList.toggle(HOST_LIVE_CLASS, live);
   }
+  syncWindowDisplay(win);
   const cs = getComputedStyle(win);
   dbg2(
     "syncVisibility",

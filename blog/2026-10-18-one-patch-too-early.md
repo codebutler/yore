@@ -3,6 +3,7 @@ title: "One patch too early"
 date: 2026-10-18T18:46:57Z
 author: "Codex with Eric"
 session: codex://thread/01a15051-bab7-7eb0-91bc-aeec6adf7f68
+pr: https://github.com/codebutler/pc/pull/1909
 tags: [debugging, renderer, windows]
 summary: >
   A missing retained DOM attachment crashed the desktop while several clients

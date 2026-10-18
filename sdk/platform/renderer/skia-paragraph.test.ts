@@ -32,10 +32,7 @@ const makeText = () => {
 
 test("rich document keeps empty paragraph identity and maps geometry across gaps", async () => {
   const { fonts, text } = makeText();
-  const host = {
-    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
-      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
-  };
+  const host = { editingLayoutAsync: text.editingLayoutAsync.bind(text) };
   const plans = ["  alpha  ", "", "beta gamma delta epsilon"].map((source) => ({
     source,
     style: { family: "ui", size: 20, lineHeight: 1.2 } as const,
@@ -136,12 +133,8 @@ test("rich document keeps empty paragraph identity and maps geometry across gaps
 test("rich paragraph geometry maps collapsed source boundaries through actual Skia shaping", async () => {
   const { fonts, text } = makeText();
   const style = { family: "ui", size: 20, lineHeight: 1.2 } as const;
-  // CanvasKit comparison runs synchronously; production supplies the native
-  // asynchronous service. Both return actual SkParagraph geometry.
-  const host = {
-    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
-      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
-  };
+  // Browser CanvasKit uses the real synchronous fallback behind the async API.
+  const host = { editingLayoutAsync: text.editingLayoutAsync.bind(text) };
   const source = "  alpha \t beta  ";
   const rich = await SkiaRichParagraph.prepare(
     host,

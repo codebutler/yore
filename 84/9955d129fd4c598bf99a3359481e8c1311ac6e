@@ -1,0 +1,25 @@
+sdk/platform/native/skia/ffi.ts
+  s_66753b2e0a4314::t_8c0861bb30b2bb 1930-1937
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_0273d76eb318a3 357-362,439
+  s_66753b2e0a4314::t_87fdc8e306e08b 350-356,394
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_51aab61140b86f 26,60-61,251,256,277-282
+  s_66753b2e0a4314::t_8c0861bb30b2bb 164,191,471,489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "849955d129fd4c598bf99a3359481e8c1311ac6e",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -8,6 +8,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -38,7 +39,12 @@ gpu(
 
       const second = await startPageJourney(library!, "page-shutdown", { profile });
       try {
-        expect(await (await second.files.readBlob(path)).text()).toBe("<p>Before and after.</p>");
+        expect(
+          decodeRichTextDocument(
+            await (await second.files.readBlob(path)).text(),
+            richTextDocumentPolicy(() => false),
+          ),
+        ).toMatchObject({ source: "tree-v1", html: "<p>Before and after.</p>" });
       } finally {
         await second.dispose();
       }

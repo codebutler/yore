@@ -1,0 +1,21 @@
+sdk/system/files/internal/user-fs-transfer.ts
+  s_1f16ca1e44bcb2::t_0c50602ae2293c 7,40-41
+sdk/system/files/internal/user-fs-transfer.test.ts
+  s_1f16ca1e44bcb2::t_1164a958c7bc2e 137-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4698ed28dbe61878ef665c44ccbec90a3b219c0",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

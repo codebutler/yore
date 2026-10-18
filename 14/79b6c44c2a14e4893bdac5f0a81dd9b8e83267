@@ -1,0 +1,19 @@
+scripts/native/stage-user-fs-transfer.ts
+  s_1f16ca1e44bcb2::t_29252dac5f10f7 125,133,193-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1479b6c44c2a14e4893bdac5f0a81dd9b8e83267",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

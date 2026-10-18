@@ -556,8 +556,14 @@ export class RemoteDesktopDirectory {
     const response = new Promise<Decision>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(body.id);
+        // Consent may outlive this request. Tell the host to dismiss its
+        // prompt (or close a just-approved session) instead of orphaning it.
+        if (requestSent)
+          this.#room
+            .channel("cancel")
+            .send({ v: VERSION, id: body.id, nonce: body.nonce }, host.peerId);
         reject(new Error("Remote host did not answer"));
-      }, 30_000);
+      }, 120_000);
       this.#pending.set(body.id, { host, nonce: body.nonce, resolve, reject, timer });
     });
     const cancel = () => {

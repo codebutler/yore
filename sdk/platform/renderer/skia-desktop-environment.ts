@@ -92,7 +92,9 @@ export type SkiaDesktopEnvironmentOptions = SkiaDesktopEnvironmentCommonOptions 
         readonly frame?: never;
         readonly presentation: {
           readonly geometry: SkiaDesktopGeometry;
-          acquireFrame(geometry: SkiaDesktopGeometry): SkiaDesktopAcquiredFrame;
+          /** Return null while the drawable is temporarily unavailable. Call
+           * drawNow() when it becomes available again. */
+          acquireFrame(geometry: SkiaDesktopGeometry): SkiaDesktopAcquiredFrame | null;
         };
       }
   );
@@ -638,47 +640,53 @@ export async function createSkiaDesktopEnvironment(
     let failure: unknown;
     let presentationFailure: unknown;
     let acquired: SkiaDesktopAcquiredFrame | null = null;
+    let unavailable = false;
     try {
       if (options.presentation) {
         acquired = options.presentation.acquireFrame(geometry!);
-        acquiredFrame = acquired;
-        // Acquisition may synchronously dispose the environment. Its exact
-        // receipt is still released below, before deferred host teardown.
-        if (disposed) throw new Error("Skia desktop environment was disposed during acquisition");
-        validateFrameTarget({
-          ...geometry!,
-          surface: { ownership: "supplied", value: acquired.surface },
-        });
+        unavailable = acquired === null;
+        if (acquired) {
+          acquiredFrame = acquired;
+          // Acquisition may synchronously dispose the environment. Its exact
+          // receipt is still released below, before deferred host teardown.
+          if (disposed) throw new Error("Skia desktop environment was disposed during acquisition");
+          validateFrameTarget({
+            ...geometry!,
+            surface: { ownership: "supplied", value: acquired.surface },
+          });
+        }
       }
-      const receipt: SkiaDesktopFrameReceipt = acquired
-        ? Object.freeze({
-            frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
-            current: () =>
-              !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
-          })
-        : frame!.receipt;
-      renderer.drawSurface(target, trees, effects);
-      desktopEffects?.paint(
-        target.surface.getCanvas(),
-        () => target.surface.makeImageSnapshot(),
-        receipt.frame.geometry.width,
-        receipt.frame.geometry.height,
-        target.scale,
-      );
-      animate =
-        renderer.mirrorsAnimating ||
-        !!desktopEffects?.animating ||
-        !!effects?.animating ||
-        trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
-      if (receipt.current()) {
-        presenting = true;
-        try {
-          options.postDraw?.(receipt);
-          if (receipt.current()) acquired?.present();
-        } catch (error) {
-          presentationFailure = error;
-        } finally {
-          presenting = false;
+      if (!unavailable) {
+        const receipt: SkiaDesktopFrameReceipt = acquired
+          ? Object.freeze({
+              frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
+              current: () =>
+                !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
+            })
+          : frame!.receipt;
+        renderer.drawSurface(target, trees, effects);
+        desktopEffects?.paint(
+          target.surface.getCanvas(),
+          () => target.surface.makeImageSnapshot(),
+          receipt.frame.geometry.width,
+          receipt.frame.geometry.height,
+          target.scale,
+        );
+        animate =
+          renderer.mirrorsAnimating ||
+          !!desktopEffects?.animating ||
+          !!effects?.animating ||
+          trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
+        if (receipt.current()) {
+          presenting = true;
+          try {
+            options.postDraw?.(receipt);
+            if (receipt.current()) acquired?.present();
+          } catch (error) {
+            presentationFailure = error;
+          } finally {
+            presenting = false;
+          }
         }
       }
     } catch (error) {
@@ -720,7 +728,7 @@ export async function createSkiaDesktopEnvironment(
       else failure = error;
     }
     if (presentationFailure !== undefined && failure === undefined) failure = presentationFailure;
-    if (!disposed && (invalidated || animate)) schedule();
+    if (!disposed && !unavailable && (invalidated || animate)) schedule();
     if (failure !== undefined) throw failure;
   };
 

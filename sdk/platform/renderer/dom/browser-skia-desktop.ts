@@ -335,7 +335,7 @@ export async function createBrowserSkiaDesktop(
       presentation: {
         geometry,
         acquireFrame() {
-          if (contextLost || !presentation) throw new Error("Canvas desktop has no presentation");
+          if (contextLost || !presentation) return null;
           const frame = presentation;
           return {
             surface: frame.surface,

@@ -8,7 +8,7 @@ import {
   validateCanvasSurfaceAction,
   validateCanvasSurfaceState,
 } from "../canvas-surface-contract.ts";
-import { registerCanvasWorkerTransfer } from "../../canvas.ts";
+import { registerCanvasWorkerTransfer } from "../../browser-canvas-worker-transfer.ts";
 import { computedRgba } from "./computed-color.ts";
 import {
   HOST_PRESENTED_EVENT,

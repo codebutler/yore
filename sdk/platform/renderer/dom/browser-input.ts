@@ -1,9 +1,5 @@
-import {
-  bindInputObservers,
-  keySampleFrom,
-  type RawInputSample,
-  type KeySample,
-} from "../../input.ts";
+import { bindInputObservers, type RawInputSample, type KeySample } from "../../input.ts";
+import { keySampleFrom } from "../../browser-key-input.ts";
 import { isDesktopBackgroundTarget, overInteractiveChrome } from "./chrome-hit.ts";
 
 /** The browser's physical stream, shared by DOM and canvas desktops. Install
@@ -41,6 +37,7 @@ export function bindBrowserInput(
         (active?.shadowRoot?.activeElement ?? active)?.hasAttribute("data-capture-input") ?? false
       );
     },
+    hasSelectedText: () => Boolean(view.getSelection()?.toString()),
   });
   const background = (event: MouseEvent) =>
     context.background?.(event.clientX, event.clientY, event) ??

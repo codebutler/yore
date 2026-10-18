@@ -1,6 +1,6 @@
-import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../../theme-palette.ts";
-import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
-import { MONO_FONT_STACK, CORE_FONT_FACES } from "../../font-assets.ts";
+import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../renderer/scrollbar-art.ts";
+import { MONO_FONT_STACK, CORE_FONT_FACES } from "../font-assets.ts";
 
 /** Reader defaults; authored properties retain precedence. Also used by Gecko's UA sheet. */
 export function webThemeCss(mode: ThemeMode, accent: AccentId): string {
@@ -18,7 +18,7 @@ export function webThemeCss(mode: ThemeMode, accent: AccentId): string {
   return `:root { --c-accent: ${p.accent.rgb.join(" ")}; --c-fg: ${p.foreground.rgb.join(" ")}; --c-bg: ${p.background.rgb.join(" ")}; ${surfaceVars} ${arrows} --font-mono: ${MONO_FONT_STACK}; color-scheme: ${mode}; }`;
 }
 
-/** Shared native control defaults. Gecko installs UA CSS; iframe uses a low-priority layer. */
+/** Gecko's UA defaults for web-page controls; authored styles keep precedence. */
 export function webControlCss(mode: ThemeMode, accent: AccentId, fontData = ""): string {
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>

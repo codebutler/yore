@@ -9,6 +9,6 @@
 // import is a no-op.
 
 import { isTouch } from "../sdk/system/environment/internal/mobile.ts";
-import { installLongPressContextMenu } from "../sdk/platform/input.ts";
+import { installLongPressContextMenu } from "../sdk/platform/browser-long-press.ts";
 
 if (isTouch()) installLongPressContextMenu();

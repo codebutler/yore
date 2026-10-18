@@ -2,7 +2,7 @@
 // completed snapshots arrive on a private MessagePort and are imported only
 // when the renderer accepts a frame. At most one undrawn bitmap is retained.
 import type { CanvasKit } from "../../../../vendor/canvaskit/canvaskit.cjs";
-import { registerBrowserWorkerSurface } from "../../canvas.ts";
+import { registerBrowserWorkerSurface } from "../../browser-canvas-worker-transfer.ts";
 import type { SkiaWorkerSurfaces } from "../skia-renderer.ts";
 import type { WorkerFrameMessage } from "../../../std/worker-frame-protocol.ts";
 

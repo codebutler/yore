@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { postCanvasToWorker, registerBrowserWorkerSurface } from "./canvas.ts";
+import { postCanvasToWorker } from "./canvas.ts";
+import { registerBrowserWorkerSurface } from "./browser-canvas-worker-transfer.ts";
+import { registerNativeWorkerSurface } from "./native/canvas-worker-transfer.ts";
 import { workerFramePublisher } from "../lib/worker-frame-publisher.ts";
 import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
 import { SoftwareCanvas } from "../std/software-canvas2d.ts";
@@ -38,6 +40,33 @@ test("the Canvas bridge transfers its private frame port with the worker canvas"
   const framePorts = message?.[WORKER_FRAME_PORTS] as Record<string, MessagePort> | undefined;
   expect(framePorts?.canvas).toBe(port);
   expect(transferables).toEqual([canvas, port]);
+});
+
+test("native canvas descriptors are cloned while their frame ports transfer", () => {
+  const token = {
+    type: "canvas-worker-transfer" as const,
+    width: 4,
+    height: 3,
+    displayPaced: true,
+  };
+  const surface = { type: "native-pixel-surface" as const, width: 4, height: 3 };
+  const port = {} as MessagePort;
+  registerNativeWorkerSurface(token, surface, port);
+  let message: Record<string, unknown> | null = null;
+  let transferables: Transferable[] | undefined;
+  postCanvasToWorker(
+    {
+      postMessage(value, transfer) {
+        message = value;
+        transferables = transfer;
+      },
+    },
+    token,
+    { type: "boot" },
+  );
+  expect(message?.canvas).toBe(surface);
+  expect(message?.[WORKER_FRAME_PORTS]).toEqual({ canvas: port });
+  expect(transferables).toEqual([port]);
 });
 
 test("worker snapshots coalesce behind an acknowledgement and stop releases a late bitmap", async () => {

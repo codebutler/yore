@@ -44,7 +44,6 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/dom/base-styles.ts";
 import { documentPreview } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
@@ -548,20 +547,6 @@ async function renderImage(entry: QlEntry, tk: Engine) {
   return wrap;
 }
 
-// Inject the content theme sheet and shared scrollbar rules into a glimpsed
-// HTML page. The relative link resolves against the owner's URL because the
-// srcdoc iframe has no <base>. The scrollbar rules are embedded because they
-// have no separate fetchable stylesheet.
-function injectQuickLookChrome(html: string) {
-  const inject =
-    '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/theme-colors.css">' +
-    `<style>${SCROLLBAR_CSS}</style>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);
-  if (/<html[^>]*>/i.test(html))
-    return html.replace(/<html[^>]*>/i, (m: string) => `${m}<head>${inject}</head>`);
-  return `<head>${inject}</head>${html}`;
-}
-
 async function renderPage(entry: QlEntry, tk: Engine) {
   const { Box, WebView, fg } = tk;
   const wrap = new Box().flexRow();
@@ -598,10 +583,8 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   } else {
     const frame = new WebView();
     frame.sandbox({ sameOrigin: true });
-    // Render into srcdoc (not src=) so we can inject the shared token +
-    // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
-    // scrollbar instead of the native browser one. Falls back to a direct
-    // src= load if the fetch fails.
+    // Ask the WebView host for desktop chrome inside the embedded document.
+    // A failed fetch still falls back to a direct source URL.
     frame.w({ unit: "percent", value: 100 });
     frame.h({ unit: "percent", value: 100 });
     frame.border(Color.accent.withOpacity(0.3));
@@ -609,7 +592,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      frame.document(injectQuickLookChrome(await res.text()));
+      frame.document(await res.text(), { desktopChrome: true });
     } catch {
       frame.source(entry.file);
     }

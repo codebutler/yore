@@ -576,7 +576,7 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
         o.source(nul(a.value));
       },
       document: (a, _c) => {
-        o.document(a.value);
+        o.document(a.value, ((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       sandbox: (a, _c) => {
         o.sandbox(((r) => ({ ...compact(r) }))(a.permits));

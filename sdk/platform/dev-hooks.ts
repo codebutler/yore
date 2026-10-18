@@ -41,14 +41,33 @@ export interface DevHooks {
   __kbStack: () => string[];
 }
 
-type DevHookWindow = Window & Partial<DevHooks>;
+export interface DevHookHost {
+  set<K extends keyof DevHooks>(name: K, value: DevHooks[K]): void;
+  get<K extends keyof DevHooks>(name: K): DevHooks[K] | undefined;
+}
+
+const registered = new Map<keyof DevHooks, DevHooks[keyof DevHooks]>();
+let host: DevHookHost | null = null;
+
+/** Bind after browser startup begins. Hooks registered while dependencies
+ * evaluated are replayed in their original registration order. */
+export function bindDevHookHost(selected: DevHookHost): () => void {
+  if (host) throw new Error("Dev hook host is already bound");
+  host = selected;
+  for (const [name, value] of registered) selected.set(name, value);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (host === selected) host = null;
+  };
+}
 
 export function setDevHook<K extends keyof DevHooks>(name: K, value: DevHooks[K]): void {
-  if (typeof window === "undefined") return;
-  Object.assign(window as DevHookWindow, { [name]: value });
+  registered.set(name, value);
+  host?.set(name, value);
 }
 
 export function getDevHook<K extends keyof DevHooks>(name: K): DevHooks[K] | undefined {
-  if (typeof window === "undefined") return undefined;
-  return (window as DevHookWindow)[name] as DevHooks[K] | undefined;
+  return host?.get(name);
 }

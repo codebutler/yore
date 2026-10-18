@@ -11,6 +11,7 @@ import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText } from "./dom-styled-text.ts";
+import { withDesktopWebChrome } from "./web-view-document.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
@@ -98,7 +99,7 @@ import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
-import { keyContextFromPath } from "../../input.ts";
+import { keyContextFromPath } from "../../browser-key-input.ts";
 import { isDesktopBackgroundTarget } from "./chrome-hit.ts";
 import { wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
@@ -1760,7 +1761,9 @@ function applyContent(
       element.src = changes.webSource;
     } else if (hasDocument && changes.webDocument !== undefined) {
       element.removeAttribute("src");
-      element.srcdoc = changes.webDocument;
+      element.srcdoc = changes.webDesktopChrome
+        ? withDesktopWebChrome(changes.webDocument)
+        : changes.webDocument;
     } else {
       if (hasSource) element.removeAttribute("src");
       if (hasDocument) element.removeAttribute("srcdoc");

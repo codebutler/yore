@@ -6,7 +6,6 @@ import {
   type ToneRenderOptions,
 } from "./tone-renderer.ts";
 import { audioHost } from "./audio-host.ts";
-import type { LegacyAudioWindow } from "./types/browser.ts";
 
 // sdk/platform/audio.ts — the Web Audio MECHANISM: the desktop's single
 // AudioContext, the master gain every voice routes into, the two analysers the
@@ -47,6 +46,30 @@ let audioCtx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 let analyserFFT: AnalyserNode | null = null;
 let analyserWave: AnalyserNode | null = null;
+
+/** The few browser capabilities needed to start the shared Web Audio graph.
+ * Native graph workers bind a graph directly and never construct one here. */
+export interface AudioEnvironmentHost {
+  createContext(): AudioContext;
+  hasUserActivation(): boolean;
+}
+
+let environmentHost: AudioEnvironmentHost | null = null;
+export function bindAudioEnvironmentHost(host: AudioEnvironmentHost): () => void {
+  if (environmentHost) throw new Error("Audio environment host is already bound");
+  environmentHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (environmentHost === host) environmentHost = null;
+  };
+}
+
+function createAudioContext(): AudioContext {
+  if (!environmentHost) throw new Error("Audio environment host is not bound");
+  return environmentHost.createContext();
+}
 
 // The master-gain VALUE is policy (sdk/system/audio.ts's volume × mute); we only hold
 // the last value it pushed so a lazily-created graph starts at the right level.
@@ -187,7 +210,7 @@ export function primeAudioForGesture(): boolean {
     return true;
   }
   if (audioCtx?.state === "running") return true;
-  if (!navigator.userActivation?.isActive) return false;
+  if (!environmentHost?.hasUserActivation()) return false;
   try {
     ensureAudio();
   } catch {
@@ -276,9 +299,7 @@ export function ensureAudio() {
     return;
   }
   if (audioCtx) return;
-  const AudioContextCtor = window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
-  if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
-  audioCtx = new AudioContextCtor();
+  audioCtx = createAudioContext();
   masterGain = audioCtx.createGain();
   masterGain.gain.value = masterGainValue;
   masterGain.connect(audioCtx.destination);
@@ -612,10 +633,7 @@ export function createPcmStream(): PcmStream {
   return {
     play(sampleRate, channels) {
       if (!ctx) {
-        const AudioContextCtor =
-          window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
-        if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
-        ctx = new AudioContextCtor();
+        ctx = createAudioContext();
       }
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const frames = channels[0]?.length || 0;

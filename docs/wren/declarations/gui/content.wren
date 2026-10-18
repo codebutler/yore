@@ -184,6 +184,10 @@ record RichTextRange {
   to as Num
 }
 
+record WebViewDocumentOptions {
+  desktopChrome as Bool or Null
+}
+
 record WebViewSandbox {
   scripts as Bool or Null
   sameOrigin as Bool or Null
@@ -850,8 +854,11 @@ class WebView is Widget {
   // Follows a signal with the address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as WebView
 
-  // Shows an HTML document given as text (instead of an address).
+  // Shows HTML text; desktopChrome asks the host to style its embedded page.
   document(value as String) as WebView
+
+  // Shows HTML text; desktopChrome asks the host to style its embedded page.
+  document(value as String, options as WebViewDocumentOptions) as WebView
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed

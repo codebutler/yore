@@ -820,6 +820,273 @@ the checkout reader; a real CSS file and WOFF2 file both served successfully.
 The shared web service no longer imports renderer-specific document or asset
 modules, leaving three unrelated entries in the delete-only DOM-import ledger.
 
+## Part twenty-eight: browser startup installs its own document face
+
+The browser entry still imported the DOM renderer twice: once to adopt the
+base sheets and once to reveal the desktop after fonts loaded. Those calls now
+go through the browser bootstrap adapter. The browser entry names the startup
+steps it needs, while its platform module owns how the document performs them.
+The delete-only DOM-import ledger fell from three edges to one. Browser startup
+reached the desktop with the boot curtain retired and fonts ready; rollback
+tests still exercise failures at each startup stage.
+
+## Part twenty-nine: Quick Look hands its page chrome to WebView
+
+Quick Look's HTML preview still imported a DOM renderer stylesheet and wrote
+its scrollbar rules into the page before handing it to WebView. It now gives
+WebView the authored HTML plus a semantic desktop-chrome request. The DOM
+renderer adds its own theme and scrollbar sheet to `srcdoc`; the Gecko host
+already supplies content chrome through its theme. The last shell-to-DOM
+renderer import is gone, and the delete-only ledger is empty.
+
+In a before/after browser check, the iframe's complete `srcdoc` matched byte
+for byte and the Quick Look panel crop was pixel-identical. The WebView tests
+also check that the request reaches the fallback web engine on Skia.
+
+## Part thirty: the boot curtain no longer defaults to the DOM
+
+The shared boot-presentation port still imported the DOM curtain and used it
+as its implicit fallback. Browser startup now binds that fallback explicitly;
+Skia replaces it with its retained curtain before the shell mounts one. Native
+startup binds only its own selected host. The port has no renderer import and
+throws if a host was never bound. It remembers which host created each curtain,
+so a later override or release cannot send a readout or dismissal to the wrong
+renderer.
+
+The binding and ownership tests pass. Browser checks reached the full desktop
+in both DOM and Skia modes, with the early boot surface retired and fonts ready.
+
+## Part thirty-one: Gecko owns its web controls
+
+The native Gecko theme still imported CSS generators from the DOM renderer.
+Its web-control sheet now lives beside the Gecko theme, and the arrow artwork
+both Gecko and the browser theme generator use sits in a renderer-neutral
+scrollbar helper. Gecko no longer imports the DOM renderer. The move did not
+change the output: light and dark `contentCss` and popup CSS had identical
+lengths and SHA-256 hashes before and after. The CSS ownership gate still
+passes, and the generated inventory records the new homes.
+
+## Part thirty-two: a text-field contract without a native element
+
+The platform text-input module combined value-level interfaces with a 395-line
+DOM implementation. No production caller imported its factories, but the
+shared module still loaded the DOM key adapter. The interfaces remain at the
+shared path; native input, selection, composition and key event handling now
+live under the DOM renderer. A browser smoke check exercised both an input and
+a contenteditable field after the move, including the same value and selection
+results. Shared code can import the contract without importing an element host.
+
+## Part thirty-three: phone layout belongs to the selected host
+
+The mobile gate mixed a useful, renderer-neutral decision—whether a coarse
+pointer and the screen's short edge make a phone—with browser storage, media
+queries, a document class and gesture listeners. The shared module now holds
+only the policy and a small host contract. Browser startup binds an adapter
+that performs the same one-time detection and marks the document before the
+desktop mounts. A native host without phone layout reads false without loading
+the DOM renderer. In the browser, forced phone mode still adds `html.mobile`
+and reaches the desktop; forced desktop mode leaves that class absent.
+
+## Part thirty-four: file actions cross the host boundary
+
+The shared file module still re-exported a DOM file input and implemented
+downloads, drag payload reading, a `FileReader` encoder and a browser broadcast
+channel. The latter two helpers and the drag helpers had no callers. The
+remaining operations now go through a file-host contract; browser startup
+binds an adapter that owns the input, download anchor and channel. Shared
+callers keep the same functions, while an unbound native host reports that
+local picking and downloading are unavailable instead of touching `document`.
+After browser startup, the file-change channel still opens, and the desktop
+reaches its font-ready state.
+
+## Part thirty-five: host folders keep only grants in shared code
+
+The host-folder module was almost entirely a browser File System Access
+implementation: picker handles, permission prompts and an IndexedDB store for
+remembered grants. It now exposes only an opaque grant and semantic path
+operations; the browser adapter owns the handles and persistence. The file
+capability also asks that same host-folder port whether directory picking is
+available, removing a duplicate browser feature check. A browser check used
+an in-memory picker handle and successfully listed and read a file through
+the shared path API. With no host bound, folder capability remains absent and
+remembered grants remain empty.
+
+## Part thirty-six: input policy stops reading browser events
+
+The shared input module still classified `KeyboardEvent` paths using DOM
+elements, installed document-level long-press listeners, and read the browser's
+text selection. Browser key-event classification now lives beside the browser
+keyboard composition used by both DOM and Skia. The long-press listener has a
+browser host module, and selected-text state comes from the bound input
+observer. The shared input module now accepts value-shaped samples without
+reading `window`, `document` or DOM element classes. A browser selection check
+returned false, true, then false as a selectable range was added and removed;
+the focused input and keyboard tests passed.
+
+## Part thirty-seven: page state comes from the browser host
+
+The shared lifecycle module already delegated page-hide and rejection events,
+but still read `window`, `location`, `history` and `navigator` for the page URL,
+reload, automation flag and fault stream. A separately bound page host now
+owns those browser calls. Shared fault normalization stays value based, and
+native boot flags continue to read an empty page query when no page host is
+selected. DOM and Skia browser startups both reached their font-ready state;
+the shared API reported the current URL and automation flag through the host.
+
+## Part thirty-eight: canvas images choose their encoder at the host
+
+The canvas bridge could post native or browser worker surfaces, but a cursor
+image still inspected `document` inside shared code to choose its PNG encoder.
+Image dimensions similarly constructed a browser `Image` in the shared module.
+The browser adapter now owns both operations; the native fallback keeps its
+pure RGBA-to-PNG encoder and still reports that image decoding is unavailable.
+An unused detached `OffscreenCanvas` constructor was deleted. In a browser
+check, a 1×1 pixel image encoded through the shared API and decoded back to
+1×1 through the selected host. The browser-only frame-clock diagnostic also
+moved into a clearly named browser module.
+
+## Part thirty-nine: workers choose their loader at the host
+
+The shared worker helper still checked `navigator.serviceWorker` before
+starting every module worker. That check belongs to the browser host: on a
+service-worker-controlled page, Chromium needs a small Blob loader so its
+worker can import the real module under cross-origin isolation. Native and
+headless callers now use ordinary module workers; browser startup selects the
+Blob-aware factory. A browser check encoded a PNG in a real worker while the
+page was service-worker-controlled, and native worker tests still passed.
+
+## Part forty: idle work uses the selected scheduler
+
+The shared idle helper still read `window.requestIdleCallback`. It now asks an
+idle-scheduler host; browser startup binds the browser implementation, and
+native and headless callers retain the immediate timer fallback. Wire's
+background library work keeps the browser's idle callback and timeout without
+putting a browser global in its shared scheduling import.
+
+## Part forty-one: the audio graph gets its context from the host
+
+The shared audio graph still reached into `window` to construct two kinds of
+`AudioContext`, and into `navigator` to decide whether a click could resume
+one. Those two capabilities now come from a browser audio-environment host.
+The graph, synthesis, gain, analysis and PCM scheduling stay in the same shared
+module; native graph workers still bind their own context without creating a
+browser one. This removes the page globals from the shared audio mechanism
+without changing its output graph.
+
+## Part forty-two: canvas worker surfaces stay in their renderer
+
+The shared canvas bridge still knew the difference between browser
+`OffscreenCanvas` and native surface descriptors. Browser and native modules
+now register their own surfaces, including which values are transferable.
+The shared bridge stores an opaque binding and attaches it to a worker
+message; it does not inspect the renderer's surface type. The bounded frame
+port protocol and payload field names are unchanged.
+
+## Part forty-three: one controller snapshot, two input hosts
+
+The shared gamepad module mixed browser `navigator.getGamepads()` polling with
+native SDL event state and chose between them by checking which had pads.
+It now only exposes standard-layout snapshots from a selected host. Browser
+startup selects browser polling; the native desktop selects its SDL event
+adapter and releases it on shutdown. No native controller event or browser
+permission check lives in the shared snapshot API.
+
+## Part forty-four: speech audio no longer defaults to a browser graph
+
+Speech already accepted a native audio factory, but its shared module still
+built a browser `AudioContext` graph whenever no native factory was bound.
+The shared module now contains only the PCM playback contract and a selected
+factory. Browser startup binds the Web Audio implementation; the native
+desktop keeps its SDL implementation. An unbound speech service fails clearly
+instead of silently choosing a browser path.
+
+## Part forty-five: system probes describe the host
+
+The shared system-info module still read browser heap and user-agent globals
+alongside its portable network status. Browser startup now supplies those
+probes through one host; native and headless callers receive an empty heap,
+unknown device memory and false browser-platform flags. Network status stays
+on its existing cross-platform network host.
+
+## Part forty-six: Blob URLs need bytes, image scaling needs a host
+
+The shared Blob helper still used `FileReader`, `createImageBitmap` and
+`OffscreenCanvas`. Data-URL encoding now reads Blob bytes and base64-encodes
+them in every host, preserving FileReader's default MIME. Browser image
+decoding and scaling moved to a browser adapter; the shared scaling call
+selects that adapter explicitly. The browser adapter now also closes a decoded
+bitmap when drawing or encoding fails.
+
+## Part forty-seven: worker WebGL loads the browser realization on demand
+
+The common worker entry point still contained `OffscreenCanvas` context
+creation and WebGL context-loss listeners. It now dispatches native surface
+descriptors to their native realization and loads a browser worker module for
+other surfaces. Only the browser module checks `OffscreenCanvas` and handles
+browser context events; native workers do not load it.
+
+## Part forty-eight: image encoding selects a platform codec
+
+Cam's snapshot path called a shared `encodePixels` function, but that function
+always started a browser worker and used `OffscreenCanvas`. The common API now
+selects a pixel-encoding host. The browser host keeps the worker and its PNG,
+JPEG and WebP codecs; the native host encodes PNG and JPEG through the desktop's
+Skia instance. Cam still calls the same function in both environments. A native
+codec test decodes the result and checks that its Skia resources are released.
+
+The bundled CanvasKit build used by tests can encode PNG but returns no JPEG
+bytes, so the native JPEG check runs against the native binding. Unsupported
+WebP requests on native fail explicitly instead of trying a browser canvas.
+
+## Part forty-nine: JSON boundaries ask the host about document nodes
+
+The shared JSON serializer discarded DOM nodes by reading the browser's
+`Node` constructor directly. It now asks a small serialization host whether
+a value belongs to a document tree. Browser startup supplies the `instanceof
+Node` check; native and headless runtimes keep ordinary objects. A test checks
+both sides of the binding, and a browser smoke test confirms a real element is
+omitted from a JSON result.
+
+## Part fifty: DevTools hooks register without owning the browser window
+
+The shared DevTools bridge still read and wrote `window` directly. It now
+holds typed hook registrations and forwards them to a selected host. Browser
+startup exposes them on `window`; native calls remain invisible because no
+DevTools host is selected there. Registrations made while modules evaluate
+are replayed when browser startup binds the host. A browser check confirmed
+that early keyboard and bus hooks still appear in DevTools.
+
+## Part fifty-one: Chirp's image attachments work on the native desktop
+
+Chirp calls a shared image-scaling API when it prepares a post attachment.
+Only the browser had supplied that API's decoder and encoder, so native posts
+could not prepare an image. The native desktop now binds a Skia scaling host:
+it decodes the Blob, bounds the longest edge without upscaling, draws at the
+new size and returns a PNG or JPEG Blob. The browser keeps its image-bitmap
+host. Tests decode the results in CanvasKit and in the native binding, check
+the output dimensions and JPEG type, and verify native Skia resources return
+to their baseline count.
+
+## Part fifty-two: imported image sizes on native Burst and Slide
+
+Burst and Slide insert images as data URLs, then ask the shared canvas API for
+their intrinsic dimensions. The browser had an `Image` decoder for that call;
+native had no decoder bound and used fallback sizes. The native canvas-image
+host now measures raster data URLs with Skia and SVG data URLs with its SVG
+module. Skia also decodes raster bytes when the URL carries a generic MIME
+type, matching Chromium's image decoder. Both renderers keep the same
+`measureImage` call, and the native test checks PNG and SVG sizes plus Skia
+resource cleanup.
+
+## Part fifty-three: the rasterizer selects its worker from a host
+
+The picture-snapshot rasterizer chose its worker path by checking whether a
+global `document` existed. Browser startup already binds a module-worker
+factory, so that binding now selects the worker path. Bun and isolated workers
+keep the in-process CanvasKit path; tests can still supply a worker directly.
+The unit test exercises the selection without a document, and a browser
+smoke test encoded a PNG through the selected worker.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

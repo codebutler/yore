@@ -1,4 +1,4 @@
-import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "../scrollbar-defaults.ts";
+import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 
 /** Shared YoreUI arrow artwork for DOM and Gecko native scrollbars. */
 export { SCROLLBAR_CHEVRONS };

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { errorFromRejection, faultFromEvent } from "./lifecycle.ts";
+import { errorFromRejection, faultFromEvent, pageOrigin, pageSearch } from "./lifecycle.ts";
+
+test("a host without a browser page has no page address", () => {
+  expect(pageOrigin()).toBe("");
+  expect(pageSearch()).toBe("");
+});
 
 describe("faultFromEvent", () => {
   test("passes an ordinary fault through", () => {

@@ -1,0 +1,60 @@
+apps/wine/catalog-local.ts
+  s_da2d8e2b4a951c::t_1326c260c49f4b 220
+  s_da2d8e2b4a951c::t_15af28cecc6775 213-216,219,222-223,226-240
+  s_da2d8e2b4a951c::t_3397de125d6123 224
+  s_da2d8e2b4a951c::t_5607d6e9bee36e 221
+  s_da2d8e2b4a951c::t_b880a1a1ca673e 218,225
+  s_da2d8e2b4a951c::t_ccebe66652f110 217
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_da2d8e2b4a951c::t_b320049181317f 4932-4936
+  s_da2d8e2b4a951c::t_27eb169418146d 2842,2845,2847,4919,4926
+  s_da2d8e2b4a951c::t_71c5d7b8a6e094 4929-4931
+  s_da2d8e2b4a951c::t_6a7e780b208f41 2785,2800,5008
+blog/2026-10-18-miranda-original-buzz.md
+  s_da2d8e2b4a951c::t_de6ec6dc84ae78 1-41,44-61
+  s_da2d8e2b4a951c::t_9ee8f40c4a7164 42-43
+apps/wine/help.md
+  s_da2d8e2b4a951c::t_7e76d5ab673673 49-51
+vendor/wine-assembly/SOURCE.md
+  s_da2d8e2b4a951c::t_337a3bc41bccb4 12-17
+vendor/wine-assembly/fetch.sh
+  s_da2d8e2b4a951c::t_4b0cfca05866c8 19
+vendor/wine-assembly/src/api_table.json
+  s_da2d8e2b4a951c::t_5a346226b92d6b 39010-39016
+vendor/wine-demos/README.md
+  s_ec5ab4fdf46840::t_615dffb9dc175d 12-13
+vendor/wine-demos/miranda/LICENSE.txt
+  s_da2d8e2b4a951c::t_e15a3e6fc015a3 1-351
+vendor/wine-demos/miranda/Plugins/IRC_servers.ini
+  s_da2d8e2b4a951c::t_cda84f6ec8ecb1 1
+vendor/wine-demos/miranda/README.md
+  s_da2d8e2b4a951c::t_9155a01d6a1629 1-29
+vendor/wine-demos/miranda/autoexec_buzz.ini
+  s_da2d8e2b4a951c::t_c6307163573e40 1-26
+vendor/wine-demos/miranda/mirandaboot.ini
+  s_da2d8e2b4a951c::t_0a21797c5fc0d4 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b096f2a04e20e50cf826d5f94c4cb7061306d47",
+  "prompts": {},
+  "sessions": {
+    "s_da2d8e2b4a951c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14f54-9756-77d2-adbb-998ab4f131d2",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ec5ab4fdf46840": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14f7f-7662-7202-825b-d11ea6fe6af4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

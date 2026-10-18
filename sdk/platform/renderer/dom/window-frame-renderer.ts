@@ -41,6 +41,7 @@ import { WINDOW_FRAME_MOTION, WINDOW_MORPH_CURVE, WINDOW_MOVE_CURVE } from "../w
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
 import { syncWindowDisplay } from "./window-display.ts";
+import { syncHostedWindowFilter } from "./window-host-filter.ts";
 import { PAPER_COLOR_PROPERTIES } from "./css-color.ts";
 
 import { FRAME_DEFAULTS, FRAME_EDGE, WINDOW_BODY_VIEWPORT_LAYOUT } from "../frame-defaults.ts";
@@ -483,10 +484,12 @@ export class DomWindowFrameAttachment {
       const alpha = String(target.alpha);
       if (style.getPropertyValue("--yore-presence-alpha") !== alpha)
         style.setProperty("--yore-presence-alpha", alpha);
-      // The live view's raster filter is a fixed browser-host rule; its value
-      // reads the published alpha. The compositor owns this frame's matrix.
+      syncHostedWindowFilter(this.element, state.visible, !!this.options.dialog);
+      // The live view reads the published alpha; the compositor owns this
+      // frame's matrix and fades its screen blit separately.
       return;
     }
+    syncHostedWindowFilter(this.element, false, false);
     const run = this.presenceRun;
     if (run.to.alpha === target.alpha && run.to.tilt === target.tilt) return;
     const now = performance.now();

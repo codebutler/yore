@@ -5,6 +5,7 @@ import {
   setScreenHostSaverMode,
   windowEffectsCompositor,
 } from "./compositor.ts";
+import { HOSTED_WINDOW_FILTER } from "./window-host-filter.ts";
 
 test("compositor capability is inert without the browser canvas extension", () => {
   expect(hostsEnabled()).toBe(false);
@@ -125,11 +126,15 @@ test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's tas
   expect(mount).not.toContain('await import("../sdk/platform/compositor.ts")');
 });
 
-test("a hosted window's presence rides a property and a filter, because CSS opacity freezes", async () => {
+test("a hosted window's presence rides a property and an explicit raster filter", async () => {
   const frame = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
   expect(frame).toContain('style.setProperty("--yore-presence-alpha", alpha)');
-  const styles = await Bun.file(new URL("./base-styles.ts", import.meta.url)).text();
-  expect(styles).toContain("filter: opacity(var(--yore-win-alpha, var(--yore-presence-alpha, 1)))");
+  expect(frame).toContain(
+    "syncHostedWindowFilter(this.element, state.visible, !!this.options.dialog)",
+  );
+  expect(HOSTED_WINDOW_FILTER).toBe(
+    "opacity(var(--yore-win-alpha, var(--yore-presence-alpha, 1)))",
+  );
   const compositor = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
   expect(compositor).toContain('["--yore-win-alpha", "--yore-presence-alpha"]');
 });

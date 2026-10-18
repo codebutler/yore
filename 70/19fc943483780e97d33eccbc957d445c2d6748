@@ -1,0 +1,79 @@
+sdk/system/apps/internal/native-app-vfs.ts
+  s_cd5940b2b53a86::t_2a1813cac4c67b 21,34,42
+sdk/lib/linux.ts
+  s_cd5940b2b53a86::t_5595f2e5ec6a8a 61,211-212,214-217
+  s_cd5940b2b53a86::t_27ff69eeb63d87 264-268
+  s_cd5940b2b53a86::t_87f97f5f2ce1b3 484-490,492-523,527-528,557
+  s_cd5940b2b53a86::t_d175c68ddc6266 1083-1084
+  s_cd5940b2b53a86::t_fcc219adb06844 210,239-242,257-258,541,694,1082
+  s_cd5940b2b53a86::t_7a5f962219caa0 78-79,743-744
+  s_cd5940b2b53a86::t_5d720526fc4c77 865,869-870,873,892-919
+  s_cd5940b2b53a86::t_f9c6424ebe295c 245-256
+  s_cd5940b2b53a86::t_7f432c35e0a37f 243-244
+  s_cd5940b2b53a86::t_93c55cf38379e0 152,213,491
+  s_cd5940b2b53a86::t_185ae5441fcd04 813-825
+  s_cd5940b2b53a86::t_4d1f23178508fe 524-526,772-776
+  s_cd5940b2b53a86::t_f9bd7dd3b1e7b8 50,60
+  s_cd5940b2b53a86::t_355170987d0911 547,559-560
+  s_cd5940b2b53a86::t_2de9513a9c6f3e 777
+  s_cd5940b2b53a86::t_3b554b08e43026 711-712
+  s_cd5940b2b53a86::t_742299bdba83ba 689-690,697
+sdk/lib/linux/internal/mode.ts
+  s_cd5940b2b53a86::t_27ff69eeb63d87 33
+  s_cd5940b2b53a86::t_2886ebce116d57 27,35
+  s_cd5940b2b53a86::t_6be0e5507e4ac8 3,14-19,25
+docs/native-desktop-manual.md
+  s_cd5940b2b53a86::t_7e06cfc0f105f8 159-160,163-164
+sdk/lib/linux/internal/linux-store.test.ts
+  s_cd5940b2b53a86::t_b28531dbfdd715 613-627
+  s_cd5940b2b53a86::t_543fdb5541eba6 748
+  s_cd5940b2b53a86::t_54af3a38231cec 153
+sdk/lib/linux/internal/linux-store.ts
+  s_cd5940b2b53a86::t_298452d2101fdd 60-61,1312-1313
+  s_cd5940b2b53a86::t_09ca72bb01a0f1 859,862-867
+  s_cd5940b2b53a86::t_861929b9a6865e 853-855
+sdk/system/files/internal/browser-file-operations.ts
+  s_cd5940b2b53a86::t_a5833908cb35e8 3,51
+docs/linux.md
+  s_cd5940b2b53a86::t_9fd5dfa732699e 11-19,25-26
+  s_cd5940b2b53a86::t_e44009a1cb8682 23-24
+  s_cd5940b2b53a86::t_9dc4d56ea1ba1f 27
+  s_cd5940b2b53a86::t_4a28626758c0c5 20-22
+  s_cd5940b2b53a86::t_355170987d0911 28-29
+scripts/native/linux-boot-smoke.ts
+  s_cd5940b2b53a86::t_1a8d26777cb639 32,68
+  s_cd5940b2b53a86::t_467da351f8a47e 24-27,56
+sdk/lib/linux/internal/mode.test.ts
+  s_cd5940b2b53a86::t_27ff69eeb63d87 28-33
+  s_cd5940b2b53a86::t_5d4999b5cc5e65 3,24-27,34-45
+  s_cd5940b2b53a86::t_bba94747f23f94 46-47
+scripts/native/desktop.ts
+  s_cd5940b2b53a86::t_0d9ba6e3fd08da 822,829,840
+sdk/system/files/internal/vfs-instance.test.ts
+  s_cd5940b2b53a86::t_3a9f3221ae2761 21,32-50
+  s_90082e9d863b41::t_c2037a2900b2f7 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7019fc943483780e97d33eccbc957d445c2d6748",
+  "prompts": {},
+  "sessions": {
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cd5940b2b53a86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-f8cd-7793-955e-bf009a8e9a75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -95,6 +95,10 @@ toolbar, icon and caption buttons keep their desktop sizes.
 Workspace parking and minimization now share one DOM display projection.
 The frame and canvas-host compositor both call it, so a minimized window
 held for a taskbar preview retains a box without a CSS `!important` rule.
+The remaining frame transition values live in shared `window-motion.ts`.
+The DOM frame writes its background, carried and settling transitions inline;
+the frame sheet only retains the global drag cursor rule. Skia's programmed
+window movement samples the same ease-in-out curve as the DOM transition.
 
 ## Reviewed exclusions
 

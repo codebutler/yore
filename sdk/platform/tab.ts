@@ -7,7 +7,7 @@
 // tab title or react to backgrounding imports these functions instead of
 // touching `document` itself.
 
-import type { Dispose } from "./renderer/dom/dom.ts";
+import type { Dispose } from "./lifecycle.ts";
 
 /** The current tab title (`document.title`). */
 export function getTabTitle(): string {

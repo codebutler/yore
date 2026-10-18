@@ -728,6 +728,37 @@ windows. In canvas-host mode, all three screenshots were byte-identical, and
 the preview hold kept the minimized window laid out and unhittable. An idle
 observer recorded zero frame style or class mutations in both builds.
 
+## Part twenty-two: the same clock when a window moves
+
+The frame sheet still decided how a dragged window settled and how its
+background changed. Those transitions now come from shared frame-motion
+values. The DOM frame writes the current transition on its own element as it
+enters carried, settling and resting states. Its stylesheet retains only the
+global grabbing-cursor override, which reaches the whole document during a
+drag.
+
+Skia already moved a window over host frames, but its smoothstep formula was
+only an approximation of the DOM's CSS `ease-in-out`. At one-quarter of a
+move, smoothstep had covered about 16% of the distance; CSS had covered about
+13%. Both renderers now use the same cubic Bézier curve. The quarter-frame
+test catches the difference; resting and settling DOM computed styles match
+the prior build, and the Calc screenshot is pixel-identical.
+
+## Part twenty-three: contracts outside the browser adapter
+
+The renderer import gate still allowed the toy shell and web-document service
+to reach into `renderer/dom`. They only needed values: key samples, rectangles,
+disposers, and URL and sandbox policy. The first three already had shared
+definitions; the web policy was pure string logic stored in a browser folder.
+
+The toy shell now imports the shared input and rectangle types. The DOM event
+adapter re-exports those same types instead of defining copies. Web-document
+policy now sits beside the renderers, where the service and the browser
+adapter can both read it. Three exceptions disappeared from the delete-only
+import ledger. The remaining seven include real browser operations such as
+HTML parsing and loading font assets; those need a host interface rather than
+a file move.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

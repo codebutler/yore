@@ -1,7 +1,4 @@
 [
-  "sdk/lib/toy-shell.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
-  "sdk/lib/toy-shell/internal/types.ts -> sdk/platform/renderer/dom/dom.ts  // pointer stream and key samples need a renderer-neutral home (F4)",
-  "sdk/system/web/document.ts -> sdk/platform/renderer/dom/web-document-policy.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/local-gateway.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-document.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",

@@ -60,7 +60,7 @@ import type { DesktopObstacleKind } from "../system/wallpaper.ts";
 //   teardown()          — called by the host owner (wallpaper stop / app
 //                         quit) to flush listeners & remove the canvas
 
-import type { Dispose, KeySample } from "../platform/renderer/dom/dom.ts";
+import type { Dispose, KeySample } from "../platform/input.ts";
 import {
   accentColor,
   Box,

@@ -2,7 +2,7 @@
 // Native canvas objects never cross this boundary.
 
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../types.ts";
-import { createCanvasPresentation, type CanvasKitLoader } from "../canvas-presentation.ts";
+import { createCanvasPresentation, type CanvasKitLoader } from "./canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
   validateCanvasSurfaceAction,

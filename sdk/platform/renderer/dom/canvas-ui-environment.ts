@@ -1,4 +1,4 @@
-import { createCanvasPresentation } from "../canvas-presentation.ts";
+import { createCanvasPresentation } from "./canvas-presentation.ts";
 import type { CanvasKit, Surface } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { UiEnvironment } from "../../ui-environment.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";

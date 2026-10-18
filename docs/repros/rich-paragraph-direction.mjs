@@ -2,7 +2,7 @@
 // Chromium inline layout and the shared CanvasKit paragraph caller.
 export async function probeRichParagraphDirection() {
   const [{createBrowserCanvasKitLoader}, {NativeFontCollection}, {singleFaceFontAssets}, {SkiaParagraphText}] = await Promise.all([
-    import('/sdk/platform/renderer/canvas-presentation.ts'),
+    import('/sdk/platform/renderer/dom/canvas-presentation.ts'),
     import('/sdk/platform/renderer/native-font-collection.ts'),
     import('/sdk/platform/font-assets.ts'),
     import('/sdk/platform/renderer/skia-paragraph.ts'),

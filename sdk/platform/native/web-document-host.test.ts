@@ -30,6 +30,13 @@ test("native web document link rewriting preserves an existing full document", a
   expect(html.match(/<!doctype html>/gi)).toHaveLength(1);
 });
 
+test("native web document fragments gain a head without losing nested heading text", async () => {
+  const html = await host.prepare("<h1>Hello <em>World</em></h1><p>Body</p>");
+  expect(html).toContain("<head>");
+  expect(html).toContain("<title>Hello World</title>");
+  expect(html).toContain("<h1>Hello <em>World</em></h1><p>Body</p>");
+});
+
 test("native web assets serve only the bundled fonts and honour HEAD", async () => {
   expect(await host.serveAsset("/.yore/fonts.css", "GET")).toEqual({
     status: 200,

@@ -1,0 +1,50 @@
+docs/native-profile-composition.md
+  s_1f16ca1e44bcb2::t_7eaa93bf3c6d3a 101
+docs/native-ndk-cache-transfer.md
+  s_1f16ca1e44bcb2::t_7eaa93bf3c6d3a 6-7,31-37
+sdk/platform/nostr-cache-host.ts
+  s_1f16ca1e44bcb2::t_3c0b71be82e8ce 1-15
+sdk/system/nostr/internal/ensure.ts
+  s_1f16ca1e44bcb2::t_0628934f5f4ed8 136-138
+  s_1f16ca1e44bcb2::t_f100615de21e4c 250-254,257-261
+  s_1f16ca1e44bcb2::t_520b1f59b69053 248,256,262
+  s_1f16ca1e44bcb2::t_3c0b71be82e8ce 4,141
+  s_1f16ca1e44bcb2::t_0fb3e71289a276 240-247,249,263-264
+  s_1f16ca1e44bcb2::t_c27b6ed55fe9c1 255
+scripts/native/desktop.ts
+  s_1f16ca1e44bcb2::t_0fb3e71289a276 792-793
+  s_1f16ca1e44bcb2::t_76ef7ceafd8b51 785-791
+scripts/native/ndk-cache.ts
+  s_1f16ca1e44bcb2::t_9fa0886d7bf114 1-42,52-77,86-96,98-107,113,124-125,134-136,139-142,146-171,203,209-215,219-225,229-233,238-244,246-250,253-255,260,263-265,267-269,272-282,285-291,330,338-344,349-353,357-359,365-374,378-383,392-398
+  s_1f16ca1e44bcb2::t_2a6e421a38b494 185-186,188-191,202,332-337
+  s_1f16ca1e44bcb2::t_c32f308c017fc6 292-298,303-307,311-314,325-329
+  s_1f16ca1e44bcb2::t_c71a7f0b7cfd46 299-302,308-310,315-324
+  s_1f16ca1e44bcb2::t_602c388f3ac60b 43-51,78-85,108,111-112,114-123,126-133,137-138,143-145,172-176,204-208,216-218,226-228,234-237,251-252,256-259,283-284,345-348,354-356,360-364,375-377,384-391
+  s_1f16ca1e44bcb2::t_30b26baea71041 97,109-110,245,261-262,266,270-271
+  s_1f16ca1e44bcb2::t_978476d35beaa8 177-184,187,192-201,331
+scripts/native/ndk-cache.test.ts
+  s_1f16ca1e44bcb2::t_c71a7f0b7cfd46 21-27,31-42,47-53,66-68,71-79,101
+  s_1f16ca1e44bcb2::t_fbece1b736755c 174
+  s_1f16ca1e44bcb2::t_2a6e421a38b494 81-86
+  s_1f16ca1e44bcb2::t_8102765b9f8124 80,87-89
+  s_1f16ca1e44bcb2::t_e20f0ccda88bb1 1-11,14-20,28-30,43-46,54-65,69-70,90-100,102-109
+  s_1f16ca1e44bcb2::t_0781c613e9182b 120-122,146-148
+  s_1f16ca1e44bcb2::t_f100615de21e4c 123-145,150-153,160-162
+  s_1f16ca1e44bcb2::t_89987973e5b7ab 12-13,110-119,149,154-159,163-173,175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0b958c652e8065f71fc32010b293064ea76215e",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

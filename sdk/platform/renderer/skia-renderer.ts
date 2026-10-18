@@ -126,7 +126,12 @@ import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./sc
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
-import { skiaScrollbarGeometry, type SkiaScrollbarAxis } from "./skia-scrollbar.ts";
+import {
+  skiaScrollbarGeometry,
+  skiaScrollbarHover,
+  type SkiaScrollbarAxis,
+  type SkiaScrollbarHover,
+} from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
@@ -459,6 +464,7 @@ export class SkiaTree {
   focusRevision = 0;
   focusVisible = false;
   hover: WidgetId | null = null;
+  scrollbarHover: ({ readonly id: WidgetId } & SkiaScrollbarHover) | null = null;
   hoverPointerId: number | null = null;
   presentationPath: readonly WidgetId[] = [];
   pointerPresentation: (SkiaPointerSample & { readonly pointerId: number }) | null = null;
@@ -868,6 +874,8 @@ export class SkiaTree {
     this.painter.editorFocused = (id) =>
       this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
+    this.painter.scrollbarHover = (id) =>
+      this.scrollbarHover?.id === id ? this.scrollbarHover : null;
     this.painter.pdfOverlay = (id) => this.pdfPages.overlay(id);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
@@ -3469,10 +3477,64 @@ export class SkiaWidgetRenderer
       tree.hoverPointerId = owner;
       tree.flush();
     }
+    this.#updateScrollbarHover(tree, observation, path);
     if (pathChanged && sample) this.#pointerBoundaries(tree, previousPath, sample);
     return this.#current(tree)
       ? tree.presentationPath.filter((id) => attachedSceneNode(tree, id))
       : [];
+  }
+
+  #updateScrollbarHover(
+    tree: SkiaTree,
+    pointer: SkiaTree["pointerPresentation"],
+    path: readonly WidgetId[],
+  ): void {
+    let next: SkiaTree["scrollbarHover"] = null;
+    if (pointer)
+      for (const id of path) {
+        const item = tree.layout.get(id);
+        if (item.paint.scrollbar === "none") continue;
+        const overflowX = item.layout.overflowX ?? "visible";
+        const overflowY = item.layout.overflowY ?? "visible";
+        if (
+          overflowX !== "auto" &&
+          overflowX !== "scroll" &&
+          overflowY !== "auto" &&
+          overflowY !== "scroll"
+        )
+          continue;
+        const point = this.#sliderPoint(tree, id, pointer);
+        if (!point) continue;
+        const thinScope = path
+          .slice(path.indexOf(id))
+          .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
+        const size = tree.painter.paperScrollbar()
+          ? SCROLLBAR_DEFAULTS.paper.size
+          : item.paint.scrollbar === "thin" || thinScope
+            ? SCROLLBAR_DEFAULTS.thinSize
+            : SCROLLBAR_DEFAULTS.size;
+        const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
+        const geometry = skiaScrollbarGeometry(
+          {
+            ...tree.scrollMetrics(id),
+            scrollLeft: offset.left,
+            scrollTop: offset.top,
+          },
+          overflowX,
+          overflowY,
+          size,
+        );
+        const hit = skiaScrollbarHover(geometry, point);
+        if (hit) {
+          next = { id, ...hit };
+          break;
+        }
+      }
+    const previous = tree.scrollbarHover;
+    if (previous?.id === next?.id && previous?.axis === next?.axis && previous?.part === next?.part)
+      return;
+    tree.scrollbarHover = next;
+    tree.target.invalidate?.();
   }
 
   #pointerBoundaries(

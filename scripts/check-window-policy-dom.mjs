@@ -53,8 +53,7 @@ const POLICY_FILES = [
 // ended up stored on the browser frame (#1501, audit D1).
 const FORBIDDEN_IMPORTS = [
   /(^|\/)platform\/renderer\/dom\//,
-  /(^|\/)windows\/internal\/semantic-window\.ts$/,
-  /^\.\/semantic-window\.ts$/,
+  /(^|\/)browser-window-composition\.ts$/,
 ];
 
 const DOM_GLOBALS = new Set([

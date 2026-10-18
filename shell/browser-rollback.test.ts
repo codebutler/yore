@@ -34,7 +34,7 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
   if (stage === "styles") throw original;
 } });
-module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
+module("shell/browser-window-composition.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
@@ -94,7 +94,7 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
-module("sdk/system/windows/internal/semantic-window.ts", { browserWindowComposition: {} });
+module("shell/browser-window-composition.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });

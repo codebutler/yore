@@ -1,7 +1,8 @@
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import {
   applyWindowFrameDetach,
   registerWindowFrameDetachBridge,
@@ -13,11 +14,12 @@ import {
   bindWindowFrame,
   browserDesktopPolicy,
   registerSemanticWindow,
-} from "./semantic-window.ts";
+} from "../../../../shell/browser-window-composition.ts";
 
 test("adapter disconnect simulation settles once after the Recording mount is disposed", () => {
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
   const observerDescriptor = Object.getOwnPropertyDescriptor(globalThis, "MutationObserver");
+  const canvasDescriptor = Object.getOwnPropertyDescriptor(globalThis, "HTMLCanvasElement");
   class FakeMutationObserver {
     observe() {}
     disconnect() {}
@@ -31,10 +33,18 @@ test("adapter disconnect simulation settles once after the Recording mount is di
     value: FakeMutationObserver,
   });
 
-  const elementState = { isConnected: true };
+  Object.defineProperty(globalThis, "HTMLCanvasElement", {
+    configurable: true,
+    value: class FakeCanvasElement {},
+  });
+
+  const elementState = {
+    isConnected: true,
+    style: { left: "0px", top: "0px", width: "320px", height: "240px" },
+  };
   const element = elementState as unknown as HTMLElement;
   const frame = windowHandle(element);
-  const { environment, renderer, scheduler } = recordingEnvironment();
+  const { environment, renderer, scheduler } = recordingWindowEnvironment();
   const windows = createDesktopWindowSystem(scheduler);
   const releaseWindows = bindDesktopWindowSystem(windows);
   const appWindow = new Window({ frame: { name: "Probe" } });
@@ -44,6 +54,10 @@ test("adapter disconnect simulation settles once after the Recording mount is di
   frame.onDisconnect(() => mounted.dispose());
   registerWindowFrameDetachBridge(browserDesktopPolicy.detach);
   bindWindowFrame(appWindow, frame);
+  let geometrySettled = 0;
+  frame.onGeomSettled(() => geometrySettled++);
+  windowSystem(appWindow).settleGeometry();
+  expect(geometrySettled).toBe(1);
 
   const settlements: Array<{ lifecycle: string; roots: number; unmounts: number }> = [];
   const stop = on<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) => {
@@ -73,5 +87,7 @@ test("adapter disconnect simulation settles once after the Recording mount is di
     if (observerDescriptor)
       Object.defineProperty(globalThis, "MutationObserver", observerDescriptor);
     else Reflect.deleteProperty(globalThis, "MutationObserver");
+    if (canvasDescriptor) Object.defineProperty(globalThis, "HTMLCanvasElement", canvasDescriptor);
+    else Reflect.deleteProperty(globalThis, "HTMLCanvasElement");
   }
 });

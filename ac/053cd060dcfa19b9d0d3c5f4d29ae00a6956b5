@@ -1,0 +1,31 @@
+sdk/platform/vendors/wayland/compositor.ts
+  s_90082e9d863b41::t_16c30ef5a6ae41 112-113,425-430,432,444-445,509,537,971-974,985,1005,1246-1248
+  s_90082e9d863b41::t_3bdfd9463d9375 208-209,431,433-434,439-443,447-462,976-984
+  s_90082e9d863b41::t_3a1e1ad480c5d3 435-438,975
+  s_90082e9d863b41::t_86e9738db1235e 446
+sdk/lib/linux.ts
+  s_90082e9d863b41::t_ee60e9ed3faa9a 537-538
+  s_90082e9d863b41::t_70808f8f3c859d 539
+sdk/lib/linux/internal/wl-map-policy.test.ts
+  s_90082e9d863b41::t_3ec854299a03fd 37-39
+sdk/lib/linux/internal/guest-tray.ts
+  s_90082e9d863b41::t_70808f8f3c859d 83,457-461
+sdk/platform/vendors/wayland/map-policy.ts
+  s_90082e9d863b41::t_3ec854299a03fd 8-10,33-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac053cd060dcfa19b9d0d3c5f4d29ae00a6956b5",
+  "prompts": {},
+  "sessions": {
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -180,6 +180,8 @@ export class IconGrid extends Widget {
   #groups: Array<{ container: Box; tiles: Box }> = [];
   #activeGroup: Box | null = null;
   #marquee: IconGridMarquee | null = null;
+  #scrollLeft = 0;
+  #scrollTop = 0;
   #ownRing: boolean | null = null;
 
   readonly #count = signal(0);
@@ -213,6 +215,11 @@ export class IconGrid extends Widget {
           callback({ x: event.clientX, y: event.clientY });
         }
         return { type: "consume" };
+      })
+      .onScrollEvent((event) => {
+        if (event.id !== this.id) return;
+        this.#scrollLeft = event.left;
+        this.#scrollTop = event.top;
       })
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
@@ -533,9 +540,11 @@ export class IconGrid extends Widget {
         root.top,
         root.bottom,
       );
+      // The hit test uses viewport coordinates, while the overlay is laid out
+      // in the grid's scrolling content.
       marquee.overlay
-        .left(left - root.left)
-        .top(top - root.top)
+        .left(left - root.left + this.#scrollLeft)
+        .top(top - root.top + this.#scrollTop)
         .w(Math.max(0, right - left))
         .h(Math.max(0, bottom - top));
       const next = new Set<string>();

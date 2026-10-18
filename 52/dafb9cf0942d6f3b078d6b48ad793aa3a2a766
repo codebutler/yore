@@ -1,0 +1,31 @@
+sdk/platform/gamepads.test.ts
+  s_312dd40744d809::t_26bb84501e4de1 2-3,6,28-29
+sdk/platform/gamepads.ts
+  s_312dd40744d809::t_26bb84501e4de1 9-10,13-22,26
+sdk/platform/browser-gamepads.ts
+  s_312dd40744d809::t_26bb84501e4de1 1-20
+shell/bootstrap-host.ts
+  s_312dd40744d809::t_26bb84501e4de1 26-27,47,65
+scripts/native/desktop.ts
+  s_312dd40744d809::t_26bb84501e4de1 58-63,413
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_26bb84501e4de1 985-993
+sdk/platform/native/gamepads.ts
+  s_312dd40744d809::t_26bb84501e4de1 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52dafb9cf0942d6f3b078d6b48ad793aa3a2a766",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

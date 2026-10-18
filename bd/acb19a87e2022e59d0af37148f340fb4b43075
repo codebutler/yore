@@ -1,0 +1,60 @@
+scripts/native/remote-desktop-native-pair.test.ts
+  s_66753b2e0a4314::t_307a9f5bf5a340 63-65
+  s_66753b2e0a4314::t_07228e7db9839c 66
+  s_66753b2e0a4314::t_4c93c054bb8569 19,45-62,67-69,75
+scripts/native/desktop.test.ts
+  s_66753b2e0a4314::t_9c714246954c67 225
+  s_66753b2e0a4314::t_06773eed00222f 223-224
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_be6104469aa752 81-83
+  s_66753b2e0a4314::t_8b0a5a2bec46b4 175-178
+  s_66753b2e0a4314::t_2bf6cd27dd583f 85,298-303,305
+  s_66753b2e0a4314::t_63d01cec3cb93f 307,310-320
+  s_66753b2e0a4314::t_7a84fa51d2d642 41-42
+  s_66753b2e0a4314::t_5bc0aae7183078 308-309
+  s_66753b2e0a4314::t_307a9f5bf5a340 481
+  s_66753b2e0a4314::t_4aa999130db4ab 14,19-20,26,28-35,137-138,143-152,155-157,165,170,181-182,191-202,246-256,436-453,462,467-474,477-480,482-490
+  s_66753b2e0a4314::t_a20d7a2dc7d8c4 15-16,23-24,164,166-169,461,463-466
+  s_66753b2e0a4314::t_07228e7db9839c 139-142
+  s_66753b2e0a4314::t_5b6c7abc281102 21-22
+  s_66753b2e0a4314::t_21c64405bbf4a1 6,153-154,171-174,179-180
+  s_66753b2e0a4314::t_81d2a20fb547e3 27,158-163,183-190,454-460,475-476
+  s_66753b2e0a4314::t_701fae84e53baf 25
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_66753b2e0a4314::t_540449a79ba0a5 227-229
+scripts/native/desktop.ts
+  s_66753b2e0a4314::t_7bd19a2f033ddb 1000,1004,1017-1021,1023-1024,1027-1029,1033
+  s_66753b2e0a4314::t_d45377999d0e1c 1030-1032,1034
+  s_66753b2e0a4314::t_ac56b6a98ee0ea 685
+  s_66753b2e0a4314::t_c0bcad439e8112 427-428
+  s_66753b2e0a4314::t_ac739a55ef08d5 429-450,488-489,698-717,786,797-809
+  s_66753b2e0a4314::t_340db7f5fd5dd6 996-999,1001-1003,1005-1015
+  s_66753b2e0a4314::t_3eaf8841f6edfc 810-811
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_65aa7055279648 344-351,428
+  s_66753b2e0a4314::t_50f0fad75d1b48 367-374,426
+  s_66753b2e0a4314::t_0d8f152515843c 353-366
+  s_66753b2e0a4314::t_b0d28d28ea2a49 313-343,352
+sdk/platform/native/skia/metal.mm
+  s_66753b2e0a4314::t_18ecc694b697f0 502-504
+  s_66753b2e0a4314::t_0d5d8ed591a39d 499-501,505-509
+  s_66753b2e0a4314::t_3543d7a66c8c29 496-498
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_66753b2e0a4314::t_540449a79ba0a5 164-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bdacb19a87e2022e59d0af37148f340fb4b43075",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

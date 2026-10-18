@@ -1056,6 +1056,17 @@ DevTools host is selected there. Registrations made while modules evaluate
 are replayed when browser startup binds the host. A browser check confirmed
 that early keyboard and bus hooks still appear in DevTools.
 
+## Part fifty-one: Chirp's image attachments work on the native desktop
+
+Chirp calls a shared image-scaling API when it prepares a post attachment.
+Only the browser had supplied that API's decoder and encoder, so native posts
+could not prepare an image. The native desktop now binds a Skia scaling host:
+it decodes the Blob, bounds the longest edge without upscaling, draws at the
+new size and returns a PNG or JPEG Blob. The browser keeps its image-bitmap
+host. Tests decode the results in CanvasKit and in the native binding, check
+the output dimensions and JPEG type, and verify native Skia resources return
+to their baseline count.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

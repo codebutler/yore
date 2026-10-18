@@ -871,6 +871,11 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/pixel-encoding.ts"),
     ]);
     cleanups.push(bindPixelEncodingHost(createNativePixelEncoding(renderer.native.kit)));
+    const [{ bindImageScalingHost }, { createNativeImageScaling }] = await Promise.all([
+      import("../../sdk/platform/blob.ts"),
+      import("../../sdk/platform/native/image-scaling.ts"),
+    ]);
+    cleanups.push(bindImageScalingHost(createNativeImageScaling(renderer.native.kit)));
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),

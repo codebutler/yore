@@ -110,11 +110,10 @@ menu readiness and dialog mount/resolve/close for future diagnosis.
 
 ## Remaining acceptance
 
-- Native Text still rejects `code-editor-surface` explicitly. Its rollback is
-  tested; no fallback editor or vendored editor changes were introduced.
-- Native text/IME/selection, filename entry, inline rename and clipboard need the
-  separate editing milestone. Native saved-file Brush persistence does not prove
-  every Save As/import/export/confirmation journey.
+- Native Text now uses the shared code editor, with queued-input edit/save and
+  fresh-process reopen journeys. Physical IME and clipboard acceptance remain
+  open. Native saved-file Brush persistence does not prove every Save
+  As/import/export/confirmation journey.
 - Native `/Home` document version sessions support `beginSessionById`, named
   checkpoints and restore through SQLite. Read-only mounts still have no history.
 - Plain pre-wrap dialog text now preserves spaces and newlines. Tab stops,

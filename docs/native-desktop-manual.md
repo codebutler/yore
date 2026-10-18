@@ -114,12 +114,13 @@ Metal presentation diagnostics at shutdown. Tracing does not capture pixels or
 perform per-frame readback. A GPU submission timestamp alone is not display
 latency; measurements pair actual input timestamps with Metal presented times.
 
-Native editing/IME and selection-aware clipboard integration remain unfinished.
-Modal, sheet, document and grouped-window presentation use shared policy.
-Text still explicitly rejects its unsupported code-editor surface. Native
-`/Home` documents support version sessions, named checkpoints and restore through
-the SQLite-backed VFS; other mounts may not support history. This launcher is a development path, not a distributable app
-bundle or a claim of complete native host parity.
+Native Text edits and saves through the shared code editor; the native Text
+journey covers queued input and fresh-process reopen. Physical IME and clipboard
+acceptance remain unfinished. Modal, sheet, document and grouped-window
+presentation use shared policy. Native `/Home` documents support version
+sessions, named checkpoints and restore through the SQLite-backed VFS; other
+mounts may not support history. This launcher is a development path, not a
+distributable app bundle or a claim of complete native host parity.
 
 Teapot runs natively through a shared worker-WebGL module over ANGLE/Metal (WebGL 1,
 GPU-synchronised, context loss handled); see [native WebGL](native-webgl.md) for scope.

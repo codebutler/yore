@@ -37,13 +37,13 @@ are outside the default cache. The SDL location is remembered by the native
 build manifest after the first compilation. Missing or changed dependencies
 stop launch; there is no CPU-renderer fallback or runtime download.
 
-Native text editing/IME and selection-aware clipboard remain unfinished. Native
-`/Home` document version sessions persist in SQLite, including named checkpoints
-and restore. Filename-entry and rename journeys still depend on native
-editing; Text explicitly rejects its unsupported code-editor surface. The rendered document close control follows normal
-app policy, including confirmation where required; an unavailable confirmation
-service must not silently discard a draft. Outer-window shutdown saves and
-awaits cleanup.
+Native Text editing, filename entry and rename have queued-input journeys;
+physical IME and clipboard acceptance remain unfinished. Native `/Home`
+document version sessions persist in SQLite, including named checkpoints and
+restore. The rendered document close control follows normal app policy,
+including confirmation where required; an unavailable confirmation service
+must not silently discard a draft. Outer-window shutdown saves and awaits
+cleanup.
 
 Earlier CanvasKit CPU/SDL helper and packaged-probe results are historical.
 They do not validate this GPU launcher. Packaging remains a separate workflow.

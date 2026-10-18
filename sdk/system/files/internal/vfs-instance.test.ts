@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
-import { createVfsInstance, type BackendFs } from "./vfs-instance.ts";
+import { applicationVfs, createVfsInstance, type BackendFs } from "./vfs-instance.ts";
 import { appVolumes } from "../../apps/internal/app-volumes.ts";
 import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
@@ -23,6 +23,51 @@ const catalog = Object.freeze({
     module: async () => ({}),
   }),
 }) satisfies NativeFileCatalog;
+
+test("native app VFS keeps document sessions and restored versions across profile reopen", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-app-history-"));
+  const first = createNativeVfs({ rootDirectory, catalog });
+  let fileId = "";
+  let namedVersion = 0;
+  try {
+    await first.init();
+    const files = applicationVfs(first);
+    const file = await files.write("/Home/Documents/drawing", {
+      type: "file",
+      body: "first",
+    });
+    fileId = file.id!;
+    const session = await files.beginSessionById(fileId, { app: "brush" });
+    expect(session.open).toBe(true);
+    expect((await files.listSessionsById(fileId)).map((row) => row.sid)).toContain(session.id);
+    await files.writeById(fileId, { type: "file", body: "second" }, { session: session.id });
+    namedVersion = (await session.checkpoint({ label: "Keep this" }))!.vid;
+    await files.writeById(fileId, { type: "file", body: "third" }, { session: session.id });
+    await session.end();
+    expect(
+      (await files.listSessionsById(fileId)).find((row) => row.sid === session.id)?.endReason,
+    ).toBe("close");
+    expect((await files.readVersionById(fileId, namedVersion))?.snapshot.body).toBe("second");
+  } finally {
+    await first.dispose();
+  }
+
+  const reopened = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await reopened.init();
+    const files = applicationVfs(reopened);
+    expect((await files.readById(fileId)).body).toBe("third");
+    expect(
+      (await files.listVersionsById(fileId)).find((row) => row.vid === namedVersion)?.label,
+    ).toBe("Keep this");
+    await files.restoreVersionById(fileId, namedVersion);
+    expect((await files.readById(fileId)).body).toBe("second");
+    expect((await files.stat("/Home/Documents/drawing"))?.id).toBe(fileId);
+    expect((await files.listVersionsById(fileId)).length).toBeGreaterThan(1);
+  } finally {
+    await reopened.dispose();
+  }
+});
 
 test("upload source dispatches mounted range reads without asking for a full Blob", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-upload-source-"));

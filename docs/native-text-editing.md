@@ -90,7 +90,7 @@ dropped session; this work must not imply that it does.
 | New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; Cancel/Delete dialogs and awaited native teardown verified; physical input acceptance remains |
 | Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename, cached reopen, unsaved-content duplication, Open picker and Recents reuse verified; physical input acceptance remains |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
-| History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
+| History, named versions and revert | Partial | Native `/Home` SQLite sessions, named checkpoints and restore work through the app VFS; native Text History UI and physical interaction acceptance remain open |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
 | Markdown/HTML preview and split preference | Open | Existing native WebView limitation is a separate explicit capability gap; no generic webview fallback |
 | Speak/stop and voice selection | Partial | Native Speak, Voice menu selection/persistence, direct close, quit and window ownership verified; physical menu interaction and listening remain |

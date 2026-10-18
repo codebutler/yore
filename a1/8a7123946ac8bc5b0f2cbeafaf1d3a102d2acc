@@ -1,0 +1,51 @@
+scripts/native/disk-journal.ts
+  s_1f16ca1e44bcb2::t_fb4da72068889f 22-23
+  s_1f16ca1e44bcb2::t_88b4e7660821bd 13-17,20
+scripts/native/disk-journal.test.ts
+  s_1f16ca1e44bcb2::t_a45c66d1423add 21-28
+sdk/system/files/internal/disk-journal-transfer.ts
+  s_1f16ca1e44bcb2::t_4b6a01ea10e55d 106,110
+  s_1f16ca1e44bcb2::t_e7cb638b1cf207 18,33
+  s_1f16ca1e44bcb2::t_00a92e78ffa783 1-17,19-32,34-105,107-109,111-160
+scripts/profile/export-browser-disk-journal.ts
+  s_1f16ca1e44bcb2::t_b78f1412126d15 62-64
+  s_1f16ca1e44bcb2::t_48b69d156b272e 46-49
+  s_1f16ca1e44bcb2::t_2574ea0eda01d1 1-45,50,52-61,65-81,83-97
+  s_e176bdd30b413e::t_0e074cbda0c05d 51,82
+scripts/native/stage-disk-journal-transfer.ts
+  s_1f16ca1e44bcb2::t_c580d7afa14d2f 1-43,45-80
+  s_e176bdd30b413e::t_da865a17ff0a3c 44
+docs/native-linux-disk-transfer.md
+  s_1f16ca1e44bcb2::t_f02f6d7a54da88 1-32
+scripts/native/stage-disk-journal-transfer.test.ts
+  s_1f16ca1e44bcb2::t_6fd90f8679e0a7 1-25,27-36,38-45
+  s_e176bdd30b413e::t_493accb65b2454 26,37
+sdk/system/files/internal/disk-journal-transfer.test.ts
+  s_1f16ca1e44bcb2::t_6fd90f8679e0a7 1-24,31-54,56,64-70,72-73
+  s_1f16ca1e44bcb2::t_735cd8be28f36b 25-30,57-63
+  s_e176bdd30b413e::t_e660bf0b435fa6 55,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a18a7123946ac8bc5b0f2cbeafaf1d3a102d2acc",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

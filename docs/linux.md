@@ -17,6 +17,9 @@
 > daemon yet, so current installations still show only the Linux service
 > icon. The bridge's frame and lifecycle test passes; guest end-to-end
 > verification remains pending a rebuilt image.
+> The proposed shared SNI path, upstream XEmbed proxy evaluation, guest
+> notifications, real GTK4 IRC demo, and window attention gates are in the
+> [Linux guest desktop integration plan](./linux-guest-tray-attention-plan.md).
 >
 > **Last updated:** 2026-10-16 (**guest cursors and the clipboard**).
 > Guest cursors now show on every renderer and host: Greenfield's cursor (a

@@ -991,6 +991,15 @@ startup selects browser polling; the native desktop selects its SDL event
 adapter and releases it on shutdown. No native controller event or browser
 permission check lives in the shared snapshot API.
 
+## Part forty-four: speech audio no longer defaults to a browser graph
+
+Speech already accepted a native audio factory, but its shared module still
+built a browser `AudioContext` graph whenever no native factory was bound.
+The shared module now contains only the PCM playback contract and a selected
+factory. Browser startup binds the Web Audio implementation; the native
+desktop keeps its SDL implementation. An unbound speech service fails clearly
+instead of silently choosing a browser path.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

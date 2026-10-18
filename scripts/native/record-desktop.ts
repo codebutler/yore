@@ -37,11 +37,16 @@ export interface RecorderDriver {
   move(x: number, y: number, duration?: number): Promise<void>;
   down(button?: "left" | "right" | "middle"): Promise<void>;
   up(button?: "left" | "right" | "middle"): Promise<void>;
-  /** Moves there, then presses and releases (twice for a double click). */
+  /** Moves there, then holds the press long enough for guest event loops to see it. */
   click(
     x: number,
     y: number,
-    options?: { button?: "left" | "right" | "middle"; double?: boolean; duration?: number },
+    options?: {
+      button?: "left" | "right" | "middle";
+      double?: boolean;
+      duration?: number;
+      hold?: number;
+    },
   ): Promise<void>;
   /** Presses at one point, glides to another, releases. */
   drag(x0: number, y0: number, x1: number, y1: number, duration?: number): Promise<void>;
@@ -345,7 +350,9 @@ async function main() {
       await Bun.sleep(80);
       for (let i = 0; i < (options.double ? 2 : 1); i++) {
         await driver.down(options.button);
+        await Bun.sleep(options.hold ?? 60);
         await driver.up(options.button);
+        if (options.double && i === 0) await Bun.sleep(60);
       }
     },
     async drag(x0, y0, x1, y1, duration = 600) {

@@ -369,6 +369,11 @@ export class DesktopWindowSystem {
     }
     this.#syncInputLead(win, ownsOperation);
     if (!windowTransition.current() || !ownsOperation()) return null;
+    // Skia has no DOM frame attribute observer. Publish activation only after
+    // the stack is updated so task buttons and guest hosts see the new lead.
+    queueMicrotask(() => {
+      if (windowTransition.current() && ownsOperation()) this.#callbacks.windowsChanged();
+    });
     return {
       state: windowTransition.state,
       revision: windowTransition.revision,
@@ -423,7 +428,7 @@ export class DesktopWindowSystem {
       const candidate = this.#activeStack[index];
       if (!this.#isRegistered(candidate)) continue;
       const state = windowSystem(candidate).frameState();
-      if (!state.pinned && !state.minimized) return candidate;
+      if (state.active && !state.pinned && !state.minimized) return candidate;
     }
     return null;
   }
@@ -738,13 +743,20 @@ export class DesktopWindowSystem {
   deactivateDesktop(): void {
     const operation = ++this.#activationOperation;
     const ownsOperation = () => operation === this.#activationOperation;
+    let changed = false;
     for (const win of this.windows()) {
       if (!ownsOperation() || !this.#isRegistered(win)) return;
       if (!windowSystem(win).frameState().active) continue;
       const transition = windowSystem(win).applyFrameState({ active: false });
       if (!transition.current() || !ownsOperation()) return;
+      changed = true;
       this.#clearInputLead(win);
       if (!transition.current() || !ownsOperation()) return;
+    }
+    if (changed && ownsOperation()) {
+      queueMicrotask(() => {
+        if (ownsOperation()) this.#callbacks.windowsChanged();
+      });
     }
   }
 

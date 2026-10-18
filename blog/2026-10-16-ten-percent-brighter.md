@@ -744,6 +744,21 @@ move, smoothstep had covered about 16% of the distance; CSS had covered about
 test catches the difference; resting and settling DOM computed styles match
 the prior build, and the Calc screenshot is pixel-identical.
 
+## Part twenty-three: contracts outside the browser adapter
+
+The renderer import gate still allowed the toy shell and web-document service
+to reach into `renderer/dom`. They only needed values: key samples, rectangles,
+disposers, and URL and sandbox policy. The first three already had shared
+definitions; the web policy was pure string logic stored in a browser folder.
+
+The toy shell now imports the shared input and rectangle types. The DOM event
+adapter re-exports those same types instead of defining copies. Web-document
+policy now sits beside the renderers, where the service and the browser
+adapter can both read it. Three exceptions disappeared from the delete-only
+import ledger. The remaining seven include real browser operations such as
+HTML parsing and loading font assets; those need a host interface rather than
+a file move.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

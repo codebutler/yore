@@ -13,12 +13,18 @@ import { overInteractiveChrome } from "./chrome-hit.ts";
 // existing value-level samples used by DOM-free callers.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
-import type { PointerSample, PointerStreamOpts } from "../../input.ts";
+import type { Dispose, KeySample, PointerSample, PointerStreamOpts } from "../../input.ts";
 
 export { setDevHook } from "../../dev-hooks.ts";
 
-export type Dispose = () => void;
-export type { PointerSample, PointerStreamCtl, PointerStreamOpts } from "../../input.ts";
+export type {
+  Dispose,
+  KeySample,
+  PointerSample,
+  PointerStreamCtl,
+  PointerStreamOpts,
+} from "../../input.ts";
+export type { Rect } from "../types.ts";
 
 // The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
@@ -26,71 +32,6 @@ export type { PointerSample, PointerStreamCtl, PointerStreamOpts } from "../../i
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's
 // class ever changes.
 const TK_WINDOW_SEL = ".yore-window";
-
-/** Resolve the one pointer-routing fact wallpaper games need without exposing
- * a selector or composed DOM path to their value-level input contract. */
-
-/** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
- *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
- *  these bounds without ever naming `DOMRect`. */
-export interface Rect {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** One key transition (keydown or keyup) from `onElementKeys` or the module-level
- *  `onGlobalKeys` — plain data, never a raw `KeyboardEvent`. `key`/`code` are
- *  the DOM strings verbatim (`key` is the logical character, `code` the
- *  physical position — SDL/engine ports key off `code`), but the SAMPLE
- *  itself is ours: nothing above `sdk/platform/` may cast an `Event` back to
- *  `KeyboardEvent`. `consume()` is `preventDefault()` + `stopPropagation()` on
- *  the underlying event, exposed as a method rather than handing back the
- *  event itself — a caller marks a key "handled" without ever touching DOM. */
-export interface KeySample {
-  readonly kind: "down" | "up";
-  readonly key: string;
-  readonly code: string;
-  /** The legacy numeric `KeyboardEvent.keyCode` — deprecated, but still the
-   *  fallback lookup key for translators that predate `.code` (v86's ported
-   *  `KeyboardAdapter` scancode map, `v86-keymap.ts`'s `KEYCODE_MAP`). 0 when
-   *  the browser doesn't report one. */
-  readonly keyCode: number;
-  /** `KeyboardEvent.location` (0 standard / 1 left / 2 right / 3 numpad) —
-   *  same rationale as `keyCode`. */
-  readonly location: number;
-  readonly repeat: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  /** Whether the key transition landed while a text input is focused (an
-   *  `<input>`/`<textarea>`/`<select>`/contentEditable, resolved off the
-   *  composed path so it pierces shadow roots). A DOM-free replacement for the
-   *  `isTextInput(event)` guard that global-shortcut handlers (a wallpaper
-   *  game's "R restarts") use to yield while the user is typing — the host
-   *  computes it so the handler never reads `activeElement`/the event target,
-   *  the same posture as the toolkit's `KeyInfo.inText`. */
-  readonly inText: boolean;
-  /** Whether the key transition landed DURING an IME composition
-   *  (`KeyboardEvent.isComposing`) — same rationale as `inText`: the host
-   *  computes it so a program never asks the DOM. Required for the honest
-   *  handling of Enter and Escape in a text editor — a composition's
-   *  candidate-confirm Enter arrives with `composing: true` and must not be
-   *  treated as a commit (#627 Phase 5, Decision 3). */
-  readonly composing: boolean;
-  /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
-   *  must suppress the browser's default action for a shortcut (e.g. a
-   *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
-   *  browser tab) without also stopping the key from bubbling to any other
-   *  listener, unlike `consume()`. Mirrors `PointerSample`'s separate
-   *  `preventDefault()`/`consume()` pair. */
-  preventDefault(): void;
-  consume(): void;
-}
 
 /** One wheel tick from `onElementWheel` — plain data, never a raw `WheelEvent`.
  *  `x`/`y` are client coordinates (where the wheel event landed); `dx`/`dy`

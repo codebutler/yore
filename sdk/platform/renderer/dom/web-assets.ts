@@ -1,6 +1,6 @@
 // Reader-supplied, bundled document fonts. These are public application assets,
 // never files from the viewer's VFS. The gateway keeps them on the site's origin.
-import { WEB_ASSET_ROOT } from "./web-document-policy.ts";
+import { WEB_ASSET_ROOT } from "../web-document-policy.ts";
 
 export async function serveWebAsset(
   path: string,

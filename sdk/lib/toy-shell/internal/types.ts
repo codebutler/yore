@@ -24,7 +24,8 @@ import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import type { KeySample, Rect, Dispose } from "../../../platform/renderer/dom/dom.ts";
+import type { KeySample, Dispose } from "../../../platform/input.ts";
+import type { Rect } from "../../../platform/renderer/types.ts";
 import type { Box, StatusBar, Toolbar, Window } from "../../../gui/toolkit.ts";
 
 /** Where a click on a toy game landed, in page pixels. */

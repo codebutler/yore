@@ -1,0 +1,26 @@
+sdk/gui/internal/widgets/window.test.ts
+  s_1f16ca1e44bcb2::t_5f22545aa751bb 41-50
+shell/taskbar/task-buttons-instance.ts
+  s_1f16ca1e44bcb2::t_fd011d004d33e8 699-701
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_1f16ca1e44bcb2::t_36e1aa620d4f88 2793-2796
+sdk/gui/internal/widgets/window.ts
+  s_1f16ca1e44bcb2::t_fd011d004d33e8 162-163
+  s_1f16ca1e44bcb2::t_5f22545aa751bb 289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c31fb7efe9ab60b157e33cee0177f851ef48237",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

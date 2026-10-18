@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${WINE_ASSEMBLY_FORK_URL:-https://github.com/codebutler/wine-assembly}"
-FORK_REF="ef54092ff72285d81d79dbceac4251aca9f4c306"
+FORK_REF="13bb54e5da7ee43aa2a859a9f3c22825968b2ce0"
 
 # The classic scripts the worker importScripts, in load order
 # (js/apps/wine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus

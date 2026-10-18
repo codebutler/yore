@@ -53,7 +53,16 @@ plain text beside the binary profile. Selecting **Status → Online** in the
 native client opened both sockets. The contact list filled with AIM buddies
 and an IRC chat-room group.
 
-![Original Miranda IM contact list after connecting to the Buzz AIM and IRC proxies](./assets/miranda-original-buzz/connected.png)
+![Initial Miranda IM contact list, before the status bar and tray fixes](./assets/miranda-original-buzz/connected.png)
+
+The first connected screenshot also showed an empty status bar and a generic
+Wine tray glyph. Miranda had sent two owner-drawn status panes, but Wine's
+status-bar mirror painted only plain text from its first pane. Miranda also
+registered a notification icon after Wine's fixed table of 32 built icon
+records had filled, so the tray received a zero icon handle. We taught the
+status bar to retain and draw each pane and let built icon records expand on
+the guest heap. The final client shows **AIM Online** and **IRC Online** in
+separate panes, with Miranda's own icon in Yore's tray.
 
 Two debugging rules earned their keep here. A window opening does not prove a
 program survived its message loop, and a configured server name does not prove

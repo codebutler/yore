@@ -13,14 +13,16 @@ The profile is a `dbx_3x` database made with Miranda's profile manager and
 seeded by Miranda's own AutoExec import in the Wine runner. `mirandaboot.ini`
 reimports `autoexec_buzz.ini` on first launch and then deletes it from the
 installed copy. It also gives the contact list a readable 250×400 first-run
-size. The profile sets AIM's OSCAR login server to
+size and shows each protocol's name and connection status in the native status
+bar. The profile sets AIM's OSCAR login server to
 `aim.buzz.internal:5190` and IRC to `irc.buzz.internal:6667`. Both use the
 local Buzz guest identity `MirandaGuest`. Miranda's legacy password encoding
 shifts each byte by five; `lzjxy` decodes to the local proxy password `guest`.
 No external AIM or IRC account is needed.
 
 Use Miranda's **Status → Online** menu to connect both protocols. Its native
-contact list then shows AIM buddies and IRC chat rooms.
+contact list then shows AIM buddies and IRC chat rooms. Miranda also registers
+its own notification-area icon, mirrored into Yore's tray.
 
 The original [0.7.12 source archive][source] was used to confirm the profile
 import keys and password encoding. `LICENSE.txt` comes from that source.

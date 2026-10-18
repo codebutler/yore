@@ -794,11 +794,8 @@ export function createRootlessCompositor(
       st.window?.appearance({ clientDecorated: true, independentStack: true });
       // Same click-to-raise policy as content windows (see mountView).
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
-      // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
-      // the `icon` attribute.
-      st.window?.appearance(
-        appIcon.startsWith("data:") ? { iconImage: appIcon } : { icon: appIcon },
-      );
+      // Raster app icons ride `data-icon-img`; a px-* class rides `icon`.
+      st.window?.appearance(appIcon.startsWith("px-") ? { icon: appIcon } : { iconImage: appIcon });
       st.window?.setGeometry({ left: 0, top: 0 });
       if (st.canvas) {
         // Same click-to-raise/keyboard wiring as a content window, over a

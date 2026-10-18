@@ -36,6 +36,7 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — emscripten output shaping, not emulator behaviour |
 | `patches/` | **empty.** Wasm submodule glue and every Toolbox fix live in the fork |
 | `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, Wallops, …) — packaging only; no engine hacks |
+| `Browser.ad` | Embedded Browser's original AppleDouble resource fork (`res/Browser.ad` at the pinned revision); icon family 100 supplies the hub's Browser icon |
 | `apps/customize-wallops.mjs` | restores the verified Wallops 2.2 resource fork, sets its 32-bit-clean SIZE flag and local Buzz server default (`10.0.2.1:6667`); CODE resources remain upstream-identical |
 | `appearance/` | Upstream `--appearance mac\|windows` resource packs seeded by `executor-worker.ts` |
 

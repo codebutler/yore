@@ -1,8 +1,8 @@
 // hub-view.ts — the "Executor" hub window: the Start-menu launch target,
 // modelled on Wine's catalog (apps/wine/catalog-view.ts). ONE window with
 // three tabs:
-//   • Installed Apps — the launchable Mac software: the Browser (always) plus
-//     every classic application in /Home/Library/Mac. Clicking a row spawns
+//   • Applications — installed and available Mac software in one gallery.
+//     Opening an installed row spawns
 //     that app's OWN engine instance with its OWN taskbar entry (the
 //     per-instance model, docs/executor-per-instance-plan.md) — the hub is a
 //     launcher, not an engine.
@@ -14,19 +14,25 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { computed, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
   Checkbox,
+  Button,
+  DataTable,
   FormRow,
   Icon,
+  IconGrid,
+  SearchField,
+  Segmented,
   Select,
-  StatusBar,
+  Spacer,
   TabbedPane,
+  Toolbar,
   foregroundColor as fg,
+  windowColor as bgWindow,
   Text,
-  ListView,
   Image,
   Frame,
 } from "../../sdk/gui/toolkit.ts";
@@ -52,11 +58,14 @@ export interface HubApp {
   name: string;
   icon: string; // "px-*" class or a data: URL
   startupApp: string | null;
+  source: "Built in" | "Bundled" | "My Mac";
+  installed: boolean;
 }
 
 export interface ExecutorHubOpts {
   apps: ReadSignal<HubApp[]>;
   onLaunch: (app: HubApp) => void;
+  onGet: (app: HubApp) => void;
   compatEntries: CompatEntry[];
   /** Current window-mode + engine prefs (read once at mount; the Settings
    *  tab writes through the callbacks below). */
@@ -73,10 +82,10 @@ export interface ExecutorHubHandle {
   root: Window;
 }
 
-function appGlyph(icon: string) {
-  return icon.startsWith("data:")
-    ? new Image().lazy().fill().pixelated().source(icon).w(24).h(24)
-    : new Icon(icon.replace(/^px-/, "")).size(22);
+function appGlyph(icon: string, size: number) {
+  return icon.startsWith("px-")
+    ? new Icon(icon.slice(3)).size(size)
+    : new Image().lazy().fill().pixelated().source(icon).w(size).h(size);
 }
 
 function buildSettingsPane(opts: ExecutorHubOpts): Box {
@@ -186,7 +195,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody))
     .child(
       new Text(
-        "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",
+        "Engine settings apply the next time you launch a Mac app from Applications (or double-click one in your files).",
       )
         .m(0)
         .size(12)
@@ -198,7 +207,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   const current = signal("apps");
   const tabs = new TabbedPane(
     [
-      { value: "apps", label: "Installed Apps" },
+      { value: "apps", label: "Applications" },
       { value: "compat", label: "Compatibility Database" },
       { value: "settings", label: "Settings" },
     ],
@@ -207,30 +216,162 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .bindValue(current)
     .onChange((value) => current.set(value));
 
-  // ── Installed Apps: a scrolling list of launchable Mac software ──
-  const list = new ListView<string>()
-    .onChange((key) => {
-      const app = opts.apps.get().find((candidate) => candidate.key === key);
-      if (app) opts.onLaunch(app);
-    })
-    .onRowNeeded(({ index, row }) => {
-      const app = opts.apps.get()[index];
-      if (!app) return;
-      row.leading(appGlyph(app.icon)).rule();
-      row.child(new Text().grow().minW(0).text(app.name));
-    })
-    .bindRows(computed(() => opts.apps.get().map((app) => ({ id: app.key, label: app.name }))))
-    .grow()
-    .minW(0);
-  const hint = new Text(
-    "Double-click a classic Mac application in your files, or pick one here — each runs on its own.",
+  const query = signal("");
+  const selectedId = signal<string | null>(opts.apps.get()[0]?.key ?? null);
+  const viewMode = signal<"list" | "icons">("icons");
+  const filtered = computed(() => {
+    const q = query.get().trim().toLowerCase();
+    return opts.apps
+      .get()
+      .filter(
+        (app) =>
+          !q ||
+          `${app.name} ${app.source} ${app.installed ? "Installed" : "Available"}`
+            .toLowerCase()
+            .includes(q),
+      );
+  });
+  const selected = computed(
+    () => filtered.get().find((app) => app.key === selectedId.get()) ?? null,
+  );
+  const openOrGet = (app: HubApp) => {
+    if (app.installed) opts.onLaunch(app);
+    else opts.onGet(app);
+  };
+
+  const action = new Button()
+    .look("tool")
+    .icon("folder")
+    .iconSize(18)
+    .w(28)
+    .h(28)
+    .bindEnabled(computed(() => selected.get() !== null))
+    .onClick(() => {
+      const app = selected.get();
+      if (app) openOrGet(app);
+    });
+  effect(() => {
+    const app = selected.get();
+    const verb = app?.installed === false ? "Get" : "Open";
+    action
+      .iconName(verb === "Get" ? "download" : "folder")
+      .tooltip(app ? `${verb} ${app.name}` : verb)
+      .ariaLabel(app ? `${verb} ${app.name}` : verb);
+  });
+  const search = new SearchField({ placeholder: "Search applications…" })
+    .w(200)
+    .h(28)
+    .padY(3)
+    .background(bgWindow())
+    .border(fg(0.28))
+    .bindValue(query)
+    .onInput((value) => query.set(value));
+  const viewToggle = new Segmented<"list" | "icons">(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    ],
+    { variant: "icons" },
   )
-    .m(0)
-    .padX(10)
-    .padY(6)
-    .size(12)
-    .foreground(fg(0.55));
-  const appsPane = new Box().flexCol().grow().minW(0).child(list).child(hint);
+    .h(28)
+    .bindValue(viewMode)
+    .onChange((value) => viewMode.set(value));
+  const toolbar = new Toolbar()
+    .items("stretch")
+    .child(action)
+    .child(new Spacer())
+    .child(search)
+    .child(viewToggle);
+
+  const byKey = new Map<string, HubApp>();
+  const table = new DataTable()
+    .columns([
+      { id: "application", header: "Application", sortable: true },
+      { id: "source", header: "Source", sortable: true, width: 170 },
+      { id: "status", header: "Status", sortable: true, width: 105 },
+    ])
+    .rowSelection()
+    .bindData(
+      computed(() => {
+        const currentId = selectedId.get();
+        byKey.clear();
+        return filtered.get().map((app) => {
+          byKey.set(app.key, app);
+          const status =
+            app.source === "Built in" ? "Built in" : app.installed ? "Installed" : "Available";
+          return {
+            id: app.key,
+            cells: [
+              new Box()
+                .flexRow()
+                .items("center")
+                .gap(6)
+                .child(appGlyph(app.icon, 16))
+                .child(new Text(app.name).style("inline").ellipsis()),
+              app.source,
+              status,
+            ],
+            sortKeys: [app.name, app.source, status],
+            selected: app.key === currentId,
+          };
+        });
+      }),
+    )
+    .onRowClick(({ id }) => selectedId.set(id))
+    .onRowDblClick((id) => {
+      const app = byKey.get(id);
+      if (!app) return;
+      selectedId.set(id);
+      openOrGet(app);
+    })
+    .grow()
+    .minH(0)
+    .bindHidden(computed(() => viewMode.get() !== "list"));
+
+  const grid = new IconGrid()
+    .tileWidth(108)
+    .gridAutoColumns(108)
+    .gap(8)
+    .p(10)
+    .grow()
+    .minH(0)
+    .alignContent("start")
+    .onSelectionChange((ids) => selectedId.set(ids[0] ?? null))
+    .onOpen((id) => {
+      const app = filtered.get().find((candidate) => candidate.key === id);
+      if (app) openOrGet(app);
+    })
+    .bindHidden(computed(() => viewMode.get() !== "icons"));
+  effect(() => {
+    const visible = filtered.get();
+    const currentId = selectedId.get();
+    grid.clear();
+    for (const app of visible) {
+      grid.tile(
+        new Text()
+          .style("inline")
+          .flexCol()
+          .items("center")
+          .gap(4)
+          .size(15)
+          .child(appGlyph(app.icon, 32))
+          .child(new Text(app.name).textAlign("center").wordBreak("break-word").maxW(100)),
+        { id: app.key, selected: app.key === currentId },
+      );
+      grid
+        .tileWidget(app.key)
+        ?.tooltip(
+          `${app.name} · ${app.source === "Built in" ? "Built in" : app.installed ? "Installed" : "Available"}`,
+        );
+    }
+  });
+  const appsPane = new Box()
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .child(toolbar)
+    .child(new Box().flexCol().grow().minH(0).child(table).child(grid));
 
   // ── Compatibility Database: the existing compat view (a placeable Box) ──
   const compatPane = buildCompatView(opts.compatEntries).root.grow();
@@ -240,15 +381,11 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
 
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
-  const footer = new StatusBar().child(
-    new Text().text("Settings apply on next Mac launch").size(12).foreground(fg(0.55)),
-  );
-
   const root = window;
   // Inset from the window edge, so the tab frame does not double the
   // window's own border.
   const sheet = new Box().flexCol().grow().minH(0).p(8).child(tabs);
-  root.fill().minH(0).child(sheet).child(footer);
+  root.fill().minH(0).background(bgWindow()).child(sheet);
   return { root };
 }
 

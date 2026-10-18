@@ -1,7 +1,7 @@
 // Executor — classic Mac OS API reimplementation (Executor 2000, vendored
 // under vendor/executor/). Per-instance: one engine per Mac app
 // (docs/executor-per-instance-plan.md). The Start-menu "Executor" entry opens
-// the HUB (hub-view.ts) — a Wine-catalog-style launcher (Installed Apps +
+// the HUB (hub-view.ts) — a Wine-catalog-style launcher (Applications +
 // Compatibility Database + the window-mode toggle). Launching a Mac app (from
 // the hub or a Filer double-click) spawns its own engine instance, rendered by
 // one of two decoration modes (settings.ts):
@@ -19,7 +19,7 @@
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { quitApp, maybeQuit, openApp, getProc } from "../../sdk/system/apps.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
@@ -232,12 +232,13 @@ async function iconForApp(appVfsPath: string): Promise<string> {
 }
 
 const BROWSER_KEY = "browser";
+const BROWSER_ICON = new URL("./icons/Browser.png", import.meta.url).href;
 
 const FRAMED_KEY = "framed";
 
 // The Executor manager (docs/executor-per-instance-plan.md). Front door for
 // both window modes: the Start-menu launch opens the HUB (a Wine-style catalog
-// window — Installed Apps + Compatibility DB), and launching from it (or a
+// window — Applications + Compatibility DB), and launching from it (or a
 // Filer double-click) spawns the app.
 //   • Frameless (default): each Mac app is its OWN rootless engine instance
 //     with its own taskbar entry (its menubar strip is the primary window).
@@ -332,7 +333,7 @@ function createManager() {
           instanceKey: FRAMED_KEY,
           group: "executor-framed",
           appLabel: "Executor",
-          appIcon: "px-apple-finder",
+          appIcon: BROWSER_ICON,
           idbfsDir: idbfsDirFor(FRAMED_KEY),
         });
         return null;
@@ -348,7 +349,7 @@ function createManager() {
   }
 
   // ── The "Executor" hub window (the Start-menu launch target) ──
-  // A single window like Wine's catalog: Installed Apps + Compatibility DB +
+  // A single window like Wine's catalog: Applications + Compatibility DB +
   // Settings (upstream CLI shortlist + window mode). The in-flight promise
   // IS the singleton cache (CLAUDE.md's concurrency-safe hand-cache); it
   // clears on close so the next open remounts.
@@ -357,7 +358,7 @@ function createManager() {
   type VfsMod = typeof VfsModule;
 
   // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
-  // Mac folder ONE TIME each, so the hub's Installed Apps list offers real
+  // Mac folder ONE TIME each, so the hub's Applications tab offers real
   // apps next to the Browser out of the box. One-shot by per-app localStorage
   // flag: deleting an app deletes it — that seed never resurrects. Adding a
   // new bundled app just needs a new row here (and its own seed key) so
@@ -372,14 +373,15 @@ function createManager() {
   // `bpp` is a per-app boot override consulted when the Screen depth pref is
   // "auto": MacPaint is a B&W screen-smasher that needs the screen-backed
   // 1-bit path (#792) rather than the color default.
-  const BUNDLED_APPS: {
+  type BundledApp = {
     name: string;
     bin: string;
     seedKey: string;
     bpp?: "1" | "32";
     previousSeedKeys?: string[];
     upgradeFromRsrcSha256?: string[];
-  }[] = [
+  };
+  const BUNDLED_APPS: BundledApp[] = [
     {
       name: "TeachText",
       bin: "TeachText.bin",
@@ -420,7 +422,7 @@ function createManager() {
     return BUNDLED_APPS.find((a) => a.name === name)?.bpp ?? null;
   }
 
-  async function bundledRecord(app: (typeof BUNDLED_APPS)[number]) {
+  async function bundledRecord(app: BundledApp) {
     const url = new URL(`../../vendor/executor/apps/${app.bin}`, import.meta.url);
     const res = await fetch(url);
     if (!res.ok) throw new Error(`fetch ${res.status}`);
@@ -437,7 +439,7 @@ function createManager() {
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  async function seedOneApp(vfs: VfsMod, app: (typeof BUNDLED_APPS)[number]): Promise<void> {
+  async function seedOneApp(vfs: VfsMod, app: BundledApp): Promise<void> {
     const stored = readLocalStorageResult(app.seedKey);
     if (!stored.available || stored.value === "1") return;
     try {
@@ -464,9 +466,27 @@ function createManager() {
     for (const app of BUNDLED_APPS) await seedOneApp(vfs, app);
   }
 
+  /** Explicit Get from Applications may restore a one-shot bundled app that
+   *  the user removed from the Mac folder. Never overwrite a file there. */
+  async function getBundledApp(vfs: VfsMod, app: BundledApp): Promise<void> {
+    const dst = `${MAC_DIR}/${app.name}`;
+    if (await vfs.stat(dst).catch(() => null))
+      throw new Error(`${app.name} already exists in My Mac`);
+    for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
+    await vfs.write(dst, await bundledRecord(app));
+    writeLocalStorage(app.seedKey, "1");
+  }
+
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
     const out: HubApp[] = [
-      { key: BROWSER_KEY, name: "Browser", icon: "px-apple-finder", startupApp: null },
+      {
+        key: BROWSER_KEY,
+        name: "Browser",
+        icon: BROWSER_ICON,
+        startupApp: null,
+        source: "Built in",
+        installed: true,
+      },
     ];
     const kids = await vfs.list(MAC_DIR).catch(() => []);
     const apps: { path: string; name: string }[] = [];
@@ -476,9 +496,30 @@ function createManager() {
       }
     }
     const icons = await Promise.all(apps.map((a) => iconForApp(a.path)));
-    apps.forEach((a, i) =>
-      out.push({ key: a.path, name: a.name, icon: icons[i], startupApp: a.path }),
-    );
+    const installed = new Map(apps.map((app, index) => [app.path, { ...app, icon: icons[index] }]));
+    for (const bundled of BUNDLED_APPS) {
+      const path = `${MAC_DIR}/${bundled.name}`;
+      const found = installed.get(path);
+      out.push({
+        key: path,
+        name: found?.name ?? bundled.name,
+        icon: found?.icon ?? new URL(`./icons/${bundled.name}.png`, import.meta.url).href,
+        startupApp: path,
+        source: "Bundled",
+        installed: !!found,
+      });
+      installed.delete(path);
+    }
+    for (const app of installed.values()) {
+      out.push({
+        key: app.path,
+        name: app.name,
+        icon: app.icon,
+        startupApp: app.path,
+        source: "My Mac",
+        installed: true,
+      });
+    }
     return out;
   }
 
@@ -491,6 +532,7 @@ function createManager() {
     const compatEntries = await loadCompatDb();
     await seedDefaultApps(vfs);
     const apps = signal<HubApp[]>(await scanApps(vfs));
+    const getting = new Set<string>();
     // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
     const macWatch = vfs.watch(MAC_DIR + "/", () => {
       void scanApps(vfs).then((a) => apps.set(a));
@@ -508,6 +550,23 @@ function createManager() {
         buildExecutorHubView(window, {
           apps,
           onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
+          onGet: (a) => {
+            const bundled = BUNDLED_APPS.find(
+              (candidate) => `${MAC_DIR}/${candidate.name}` === a.key,
+            );
+            if (!bundled || a.installed || getting.has(a.key)) return;
+            getting.add(a.key);
+            void getBundledApp(vfs, bundled)
+              .then(async () => apps.set(await scanApps(vfs)))
+              .catch((err: unknown) => {
+                const reason = err instanceof Error ? err.message : String(err);
+                void alertDialog(`Couldn’t get “${a.name}” — ${reason}`, {
+                  parent: window,
+                  title: "Executor",
+                });
+              })
+              .finally(() => getting.delete(a.key));
+          },
           compatEntries,
           decorations: executorDecorations(),
           prefs: executorPrefs(),
@@ -578,13 +637,13 @@ function createManager() {
       launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), appIcon);
     } else {
       // A document / disk image → the Browser (opened from there for now).
-      launch(BROWSER_KEY, null, "Browser", "px-apple-finder");
+      launch(BROWSER_KEY, null, "Browser", BROWSER_ICON);
     }
   }
 
   return {
     // Start-menu launch opens the Executor hub (the launcher window), NOT an
-    // engine — pick what to run from Installed Apps, or tweak engine prefs
+    // engine — pick what to run from Applications, or tweak engine prefs
     // under Settings.
     show(): void {
       openHub();

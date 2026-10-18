@@ -119,7 +119,8 @@ The destination now registers for file URLs too. It opens each URL's security
 scope, resolves aliases as URLs, and copies the item into its private temporary
 root before closing the scope. Bun sees only that owned copy. URL and promise
 items share the same one-shot receipt, so a mixed drag stays ordered and any
-failed copy fails the batch.
+failed copy fails the batch. If one item offers both representations, AppKit
+selects the promise first; it may hold the better-quality content.
 
 The headless fixture caught the handoff, not a Finder drag. It copies a file
 and a folder, removes the folder source, reads the staged bytes again, and

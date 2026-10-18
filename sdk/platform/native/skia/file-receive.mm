@@ -99,10 +99,11 @@ static BOOL validCopiedName(NSString *name) {
   _y = self.superview.bounds.size.height - point.y;
 }
 static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnlyKey: @YES}; }
-/** One entry per item: its existing file's URL when it has one, else its
- *  promise. */
+/** One entry per item. AppKit takes the first readable class, so prefer a
+ *  promise when an item also advertises a URL: the promise can be the
+ *  higher-quality representation. */
 - (NSArray *)itemsFor:(id<NSDraggingInfo>)sender {
-  return [sender.draggingPasteboard readObjectsForClasses:@[ NSURL.class, NSFilePromiseReceiver.class ]
+  return [sender.draggingPasteboard readObjectsForClasses:@[ NSFilePromiseReceiver.class, NSURL.class ]
       options:fileURLsOnly()] ?: @[];
 }
 - (void)emit:(int)kind token:(uint64_t)token text:(NSString *)text {

@@ -49,9 +49,10 @@ file promises. `file-receive.mm` places one transparent view above SDL's content
 view. It is never a click, cursor or accessibility target, and it registers for
 both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 
-- Every drag is handled whole: each pasteboard item becomes its existing
-  file's URL when it has one, otherwise its promise. A mixed drag never loses
-  its promised items.
+- Every drag is handled whole: each pasteboard item uses its promise when it
+  has one, otherwise its existing file URL. AppKit chooses the first readable
+  class requested; preferring the promise keeps its higher-quality contents.
+  A mixed drag never loses its promised items.
 - Hover uses the SDL drop kinds (13 begin, 14 over, 16 leave) in the same
   top-left window points. A drop emits **26** at once: the toolkit target is
   captured then, as a one-shot receipt, and stays highlighted while the source

@@ -1,0 +1,22 @@
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_a9002bedfbb3f0 807-822
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_a9002bedfbb3f0 3002-3016,5218,5239,7860-7861
+  s_312dd40744d809::t_df9eaf4da60cb4 3001
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28edc45184c20fa172da0e88309ceccec5cedb83",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

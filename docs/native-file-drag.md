@@ -28,12 +28,14 @@ text for Text, raster images for Brush, and appropriate media/file records.
 Imported names follow the existing policy: remove the last extension from the
 VFS display name, preserve `origName`, and allocate a unique destination name.
 
-For export, drag a file icon out through the native desktop's outer window and
-onto an external file destination. The native peer publishes the toolkit's
-prepared filename and immutable byte snapshot. This is a **copy**, never a move
-or deletion of the VFS source. Zero-byte files are valid exports on both hosts.
-The existing common MIME/name policy determines the exported name; a binary
-record with no recognized MIME extension can export its extensionless VFS name.
+For export, drag a file, folder or selection out through the native desktop's
+outer window and onto an external file destination. The native peer publishes
+one immutable file promise per top-level entry, including full folder trees.
+This is a **copy**, never a move or deletion of the VFS source. The browser
+offers a portable ZIP for folders or multi-selection. Zero-byte files are valid
+exports on both hosts. The existing common MIME/name policy determines file
+names; a binary record with no recognized MIME extension can export its
+extensionless VFS name.
 
 Close the outer native window to stop. Accepted reads/imports and a pending OS
 file promise are awaited before storage and native resources are released.
@@ -94,11 +96,13 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 - Shared import tasks drain before their filesystem binding retires. The exact
   libmagic worker then terminates after its pending sniff requests. A subsequent
   desktop acquires a fresh generation; an old disposer cannot terminate it.
-- Leaving the viewport hands the prepared single-file snapshot to a private
-  `NSFilePromiseProvider`. Each promise owns immutable bytes independently of the
-  next drag, accepts one write, refuses overwriting an existing file, and rejects
-  late callbacks after retirement. The host waits for completion/cancellation.
-  No event monitor, temp export directory, or cleanup timer is global.
+- Leaving the viewport hands each top-level file or folder snapshot to a
+  private `NSFilePromiseProvider`. Each promise owns immutable bytes or a
+  validated directory tree independently of the next drag, accepts one write,
+  refuses overwriting an existing destination, and rejects late callbacks
+  after retirement. The host waits for completion/cancellation. No event
+  monitor or cleanup timer is global; a directory is built in a private sibling
+  staging directory and published atomically.
 
 ## Explicit limits and remaining acceptance
 
@@ -139,8 +143,9 @@ both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
   `onExportError`; nothing is reported on hover or for drags that stay
   inside. The DOM renderer refuses the same way but says nothing: a browser
   drag gives no reliable signal that the pointer left the page.
-- Export uses the existing **single-file** toolkit contract. Directory and
-  multi-selection exports are not implied. Unsupported filenames are rejected.
+- Directory and multi-selection exports use the shared file-tree snapshot;
+  names are validated, aliases are refused, and a failed directory write removes
+  its private staging tree. Unsupported filenames are rejected.
 - After handing an export to AppKit, moving it back into Yore cancels; it does not
   resume the retired internal gesture. Ordinary internal dragging remains shared.
 - Retained tests cover logical coordinates at scales 1 and 2. The native receipt

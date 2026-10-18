@@ -1,0 +1,22 @@
+scripts/native/app-catalog-sweep.ts
+  s_1f16ca1e44bcb2::t_0f19c21edf76c1 58-62
+scripts/native/app-catalog-isolated-sweep.ts
+  s_1f16ca1e44bcb2::t_d006b53af68a19 11,27-54,73-74
+  s_1f16ca1e44bcb2::t_6160a3882820b5 1-10,12-26,55-72,75-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2e34348cd9aedda52fb4d2e2524e01e955b4f75",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

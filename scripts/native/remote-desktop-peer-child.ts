@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** One native desktop process in the native↔native Remote Desktop journey. */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPageJourney } from "./page-journey.ts";
@@ -9,7 +9,8 @@ import type { RemoteDesktopDirectory } from "../../sdk/net/remote-desktop.ts";
 
 const role = process.argv[2];
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
-if ((role !== "host" && role !== "client") || !library)
+const coordinateFile = process.env.YORE_RD_PAIR_COORD_FILE;
+if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
 
 const profile = await mkdtemp(join(tmpdir(), `yore-rd-native-${role}-`));
@@ -34,7 +35,56 @@ try {
     const y = button.top + button.height / 2;
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, x, y);
     console.log("APPROVED host");
-    await Bun.sleep(7000);
+    const home = journey.find((content) => content.text === "Home")?.rect;
+    if (!home) throw new Error("Native host did not mount the Home icon");
+    await Bun.write(
+      coordinateFile,
+      JSON.stringify({ x: home.left + home.width / 2, y: home.top + home.height / 2 }),
+    );
+    await journey.until(
+      "native control consent",
+      () => !!journey.find((content) => content.text === "Allow control")?.rect,
+      30_000,
+    );
+    const control = journey.find((content) => content.text === "Allow control")!.rect!;
+    const controlX = control.left + control.width / 2;
+    const controlY = control.top + control.height / 2;
+    for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, controlX, controlY);
+    await journey.until(
+      "native control consent close",
+      () => !journey.find((content) => content.text === "Allow control"),
+      10_000,
+    );
+    const windowsBefore = journey.trees().length;
+    await journey.until("remote Home launch", () => journey.trees().length > windowsBefore, 30_000);
+    await Bun.write(`${coordinateFile}.opened`, "1");
+    console.log("CONTROLLED host Home launched");
+    await journey.openPage("/Home/Documents/Remote Native.page", "<p></p>");
+    const caret = await journey.pointAt(0);
+    await Bun.write(`${coordinateFile}.editor`, JSON.stringify(caret));
+    await journey.until(
+      "remote native text",
+      () => journey.read("read-html") === "<p>native 日本</p>",
+      30_000,
+    );
+    await Bun.write(`${coordinateFile}.text`, "1");
+    console.log("CONTROLLED host Page text inserted");
+    await journey.until(
+      "remote native undo",
+      () => journey.read("read-html") === "<p></p>",
+      30_000,
+    );
+    await Bun.write(`${coordinateFile}.undo`, "1");
+    console.log("CONTROLLED host Page undo completed");
+    for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, 5, 5);
+    await Bun.write(`${coordinateFile}.revoked`, "1");
+    await journey.until(
+      "native viewer observes local takeover",
+      async () =>
+        (await readFile(`${coordinateFile}.revocation-observed`, "utf8").catch(() => "")) === "1",
+      10_000,
+    );
+    console.log("TAKEOVER host control revoked");
   } else {
     directory = await (
       await import("../../sdk/net/remote-desktop.ts")
@@ -55,7 +105,10 @@ try {
     }>((resolve) => {
       resolveFrame = resolve;
     });
-    const connection = await directory.connect(host, resolveFrame, () => {});
+    let closedReason: string | null = null;
+    const connection = await directory.connect(host, resolveFrame, (reason) => {
+      closedReason = reason;
+    });
     try {
       const received = await Promise.race([
         frame,
@@ -71,6 +124,110 @@ try {
       )
         throw new Error("Native client received an invalid frame");
       console.log(`FRAME ${received.pixels.width}x${received.pixels.height}`);
+      if (!connection.requestControl()) throw new Error("Native client could not request control");
+      const controlDeadline = performance.now() + 30_000;
+      while (!connection.control && performance.now() < controlDeadline) await Bun.sleep(50);
+      if (!connection.control) throw new Error("Native client did not receive control grant");
+      let home: { x: number; y: number } | null = null;
+      while (!home && performance.now() < controlDeadline) {
+        try {
+          home = JSON.parse(await readFile(coordinateFile, "utf8")) as { x: number; y: number };
+        } catch {
+          await Bun.sleep(50);
+        }
+      }
+      if (!home || !Number.isFinite(home.x) || !Number.isFinite(home.y))
+        throw new Error("Native host did not share a valid Home coordinate");
+      for (let click = 0; click < 2; click++) {
+        connection.pointer({ type: "down", x: home.x, y: home.y, button: 0, buttons: 1 });
+        connection.pointer({ type: "up", x: home.x, y: home.y, button: 0, buttons: 0 });
+      }
+      console.log("CONTROL client Home double-click sent");
+      const launchDeadline = performance.now() + 30_000;
+      let launched = false;
+      while (!launched && performance.now() < launchDeadline) {
+        launched = (await readFile(`${coordinateFile}.opened`, "utf8").catch(() => "")) === "1";
+        if (!launched) await Bun.sleep(50);
+      }
+      if (!launched) throw new Error("Native host did not launch Home from remote control");
+      let editor: { x: number; y: number } | null = null;
+      const editorDeadline = performance.now() + 30_000;
+      while (!editor && performance.now() < editorDeadline) {
+        try {
+          editor = JSON.parse(await readFile(`${coordinateFile}.editor`, "utf8")) as {
+            x: number;
+            y: number;
+          };
+        } catch {
+          await Bun.sleep(50);
+        }
+      }
+      if (!editor || !Number.isFinite(editor.x) || !Number.isFinite(editor.y))
+        throw new Error("Native host did not share a valid editor coordinate");
+      if (!connection.control) throw new Error("Native control grant was lost before text input");
+      connection.pointer({ type: "down", x: editor.x, y: editor.y, button: 0, buttons: 1 });
+      connection.pointer({ type: "up", x: editor.x, y: editor.y, button: 0, buttons: 0 });
+      connection.text("native 日本");
+      const textDeadline = performance.now() + 30_000;
+      let inserted = false;
+      while (!inserted && performance.now() < textDeadline) {
+        inserted = (await readFile(`${coordinateFile}.text`, "utf8").catch(() => "")) === "1";
+        if (!inserted) await Bun.sleep(50);
+      }
+      if (!inserted) throw new Error("Native host did not insert remote Unicode text");
+      const heldMeta = { ctrl: false, alt: false, shift: false, meta: true };
+      const releasedMeta = { ...heldMeta, meta: false };
+      connection.key({
+        kind: "down",
+        key: "Meta",
+        code: "MetaLeft",
+        keyCode: 91,
+        location: 1,
+        repeat: false,
+        composing: false,
+        modifiers: heldMeta,
+      });
+      for (const kind of ["down", "up"] as const)
+        connection.key({
+          kind,
+          key: "z",
+          code: "KeyZ",
+          keyCode: 90,
+          location: 0,
+          repeat: false,
+          composing: false,
+          modifiers: heldMeta,
+        });
+      connection.key({
+        kind: "up",
+        key: "Meta",
+        code: "MetaLeft",
+        keyCode: 91,
+        location: 1,
+        repeat: false,
+        composing: false,
+        modifiers: releasedMeta,
+      });
+      const undoDeadline = performance.now() + 30_000;
+      let undone = false;
+      while (!undone && performance.now() < undoDeadline) {
+        undone = (await readFile(`${coordinateFile}.undo`, "utf8").catch(() => "")) === "1";
+        if (!undone) await Bun.sleep(50);
+      }
+      if (!undone) throw new Error("Native host did not undo remote text");
+      const takeoverDeadline = performance.now() + 10_000;
+      let takeoverSent = false;
+      while (!takeoverSent && performance.now() < takeoverDeadline) {
+        takeoverSent =
+          (await readFile(`${coordinateFile}.revoked`, "utf8").catch(() => "")) === "1";
+        if (!takeoverSent) await Bun.sleep(50);
+      }
+      if (!takeoverSent) throw new Error("Native host did not perform local takeover");
+      while (connection.control && performance.now() < takeoverDeadline) await Bun.sleep(50);
+      if (connection.control) throw new Error("Native viewer kept control after local takeover");
+      if (closedReason)
+        throw new Error(`Native viewing ended during local takeover: ${closedReason}`);
+      await Bun.write(`${coordinateFile}.revocation-observed`, "1");
     } finally {
       connection.close();
     }

@@ -1,0 +1,19 @@
+blog/2026-10-18-one-patch-too-early.md
+  s_2f109840ff5ae8::t_e820ee424529a4 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21e5238b54b6aea607ec5860885dfe9a304b58ff",
+  "prompts": {},
+  "sessions": {
+    "s_2f109840ff5ae8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-bab7-7eb0-91bc-aeec6adf7f68",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

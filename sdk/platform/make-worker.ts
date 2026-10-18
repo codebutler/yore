@@ -5,6 +5,12 @@ export type ModuleWorkerFactory = (url: string | URL) => Worker;
 
 let selectedFactory: ModuleWorkerFactory | null = null;
 
+/** A page binds its worker loader at bootstrap. Native and isolated worker
+ * runtimes leave it unbound and can run small raster jobs in-process. */
+export function hasModuleWorkerFactory(): boolean {
+  return selectedFactory !== null;
+}
+
 export function bindModuleWorkerFactory(factory: ModuleWorkerFactory): () => void {
   if (selectedFactory) throw new Error("Module worker factory is already bound");
   selectedFactory = factory;

@@ -1076,6 +1076,15 @@ host now measures raster data URLs with Skia and SVG data URLs with its SVG
 module. Both renderers keep the same `measureImage` call, and the native test
 checks PNG and SVG sizes plus Skia resource cleanup.
 
+## Part fifty-three: the rasterizer selects its worker from a host
+
+The picture-snapshot rasterizer chose its worker path by checking whether a
+global `document` existed. Browser startup already binds a module-worker
+factory, so that binding now selects the worker path. Bun and isolated workers
+keep the in-process CanvasKit path; tests can still supply a worker directly.
+The unit test exercises the selection without a document, and a browser
+smoke test encoded a PNG through the selected worker.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

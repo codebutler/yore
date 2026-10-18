@@ -101,6 +101,16 @@ export const Appearance = defineService("Appearance", {
       t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]),
       "Changes the accent colour everywhere at once (remembered); an unknown id is blue.",
     ),
+    colorSchemeChoice: method(
+      {},
+      t.enum(["automatic", "light", "dark"]),
+      "Automatic follows the host's light/dark preference.",
+    ),
+    setColorSchemeChoice: method(
+      { choice: t.enum(["automatic", "light", "dark"]) },
+      t.void,
+      "Keep the requested mode for this user; automatic follows the host.",
+    ),
     snapEnabled: method(
       {},
       t.bool,

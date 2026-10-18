@@ -6141,6 +6141,8 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
 - `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. The desktop's accent colour, by id ("blue", "green"…).
 - `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
+- `static colorSchemeChoice()` → `system/appearance.Appearance.colorSchemeChoice` — `colorSchemeChoice() as "automatic" or "light" or "dark"`. Automatic follows the host's light/dark preference.
+- `static setColorSchemeChoice(_)` → `system/appearance.Appearance.setColorSchemeChoice` — `setColorSchemeChoice(choice as "automatic" or "light" or "dark")`. Keep the requested mode for this user; automatic follows the host.
 - `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() as Bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
 - `static clearDarkDesktopPicture()` → `system/appearance.Appearance.clearDarkDesktopPicture` — `clearDarkDesktopPicture()`. Shows the same desktop picture in dark mode as in light mode.

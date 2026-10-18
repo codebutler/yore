@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createNativeIdentity, createNativeStorage, checkoutAssets } from "./desktop.ts";
 
 test("a startup failure arriving during shutdown still rejects closed with its exact value", async () => {
@@ -133,6 +134,12 @@ test("native checkout asset reads honor containment and cancellation", async () 
         : new Response("missing", { status: 404 });
     });
     expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
+    expect(
+      new TextDecoder().decode(await assets.read(pathToFileURL(join(directory, "asset.txt")).href)),
+    ).toBe("direct checkout");
+    await expect(assets.read(pathToFileURL(join(tmpdir(), "outside.txt")).href)).rejects.toThrow(
+      "outside checkout",
+    );
     await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
     await expect(assets.read("ftp://example.com/file")).rejects.toThrow("outside checkout");
     // A data: URL carries its bytes, percent-encoded or base64.

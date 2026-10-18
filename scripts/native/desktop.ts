@@ -330,10 +330,17 @@ export function checkoutAssets(
         if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
         return new Uint8Array(await response.arrayBuffer());
       }
+      // Bundled app icons use import.meta.url, which is a file: URL in the
+      // native Bun host. Resolve it as an absolute file, then apply the same
+      // checkout containment check as checkout-relative assets.
       const clean = path.startsWith("/") ? path.slice(1) : path;
-      const file = resolve(root, clean),
+      const file = path.startsWith("file:") ? fileURLToPath(path) : resolve(root, clean),
         relation = relative(root, file);
-      if (relation === ".." || relation.startsWith(".." + sep) || /^\w+:/.test(path))
+      if (
+        relation === ".." ||
+        relation.startsWith(".." + sep) ||
+        (/^\w+:/.test(path) && !path.startsWith("file:"))
+      )
         throw new Error(`Asset is outside checkout: ${path}`);
       return new Uint8Array(await readFile(file, { signal }));
     },

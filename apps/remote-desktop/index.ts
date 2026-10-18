@@ -183,7 +183,8 @@ export function create(context: AppFactoryContext) {
             }
           })
           .catch((error: unknown) => {
-            if (!session.closed && !closing) closeSession(session.id, String(error));
+            if (!session.closed && !closing)
+              closeSession(session.id, error instanceof Error ? error.message : String(error));
           })
           .finally(() => {
             if (session.pendingRequest === request) session.pendingRequest = null;

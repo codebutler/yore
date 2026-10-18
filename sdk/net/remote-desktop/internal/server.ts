@@ -9,6 +9,7 @@ import {
   remoteDesktopClientActive,
 } from "../../../system/remote-desktop/internal/client-activity.ts";
 import { desktopCapture, type DesktopCaptureBitmap } from "../../../platform/desktop-capture.ts";
+import { isPageHidden, onPageHide, onVisibilityChange } from "../../../platform/lifecycle.ts";
 import { desktopImageDecoder } from "../../../platform/desktop-image.ts";
 import { DesktopTileEncoder } from "../../../platform/desktop-tile-encoder.ts";
 import { acquireRemoteDesktopLobby } from "./lobby.ts";
@@ -121,10 +122,11 @@ let unsubs: Array<() => void> = [];
 
 /** A short-lived deep link pins the advertised host key; it never skips consent. */
 export async function createRemoteDesktopInvite(): Promise<string> {
-  if (!enabled.get() || !lobby?.joined || !desktopCapture()?.available())
+  if (!enabled.get() || isPageHidden() || !lobby?.joined || !desktopCapture()?.available())
     throw new Error("Enable Remote Desktop and wait for YoreNet before making an invite");
   const identity = await loadOrCreate();
-  if (!enabled.get() || !lobby?.joined) throw new Error("Remote Desktop is no longer available");
+  if (!enabled.get() || isPageHidden() || !lobby?.joined)
+    throw new Error("Remote Desktop is no longer available");
   const token = invites.issue();
   return `remote-desktop:join?key=${identity.nostrPubkey}&invite=${token}`;
 }
@@ -798,7 +800,8 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       if (
         !desktopCapture()?.available() ||
         networkState.get() !== "online" ||
-        screensaverActive.get()
+        screensaverActive.get() ||
+        isPageHidden()
       )
         closeSession(current);
       else if (current.control && Date.now() - current.lastHeartbeat > 3500)
@@ -821,6 +824,7 @@ async function startLobby(): Promise<void> {
   }
   if (
     !enabled.get() ||
+    isPageHidden() ||
     networkState.get() !== "online" ||
     screensaverActive.get() ||
     remoteDesktopClientActive() ||
@@ -833,7 +837,12 @@ async function startLobby(): Promise<void> {
   try {
     const lease = await acquireRemoteDesktopLobby();
     const room = lease.room;
-    if (!enabled.get() || networkState.get() !== "online" || started !== generation) {
+    if (
+      !enabled.get() ||
+      isPageHidden() ||
+      networkState.get() !== "online" ||
+      started !== generation
+    ) {
       lease.release();
       return;
     }
@@ -945,6 +954,11 @@ export async function start(): Promise<void> {
       if (remoteDesktopClientActive()) stopLobby();
       else tryStartLobby();
     }),
+    onVisibilityChange((hidden) => {
+      if (hidden) stopLobby();
+      else tryStartLobby();
+    }),
+    onPageHide(stopLobby),
   ];
   const capture = desktopCapture();
   if (capture)
@@ -957,12 +971,16 @@ export async function start(): Promise<void> {
   const availabilityTimer = setInterval(() => {
     if (
       lobby &&
-      (!desktopCapture()?.available() || screensaverActive.get() || remoteDesktopClientActive())
+      (!desktopCapture()?.available() ||
+        screensaverActive.get() ||
+        remoteDesktopClientActive() ||
+        isPageHidden())
     )
       stopLobby();
     else if (
       !lobby &&
       enabled.get() &&
+      !isPageHidden() &&
       !screensaverActive.get() &&
       !remoteDesktopClientActive() &&
       desktopCapture()?.available()

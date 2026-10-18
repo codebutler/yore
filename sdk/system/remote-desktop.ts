@@ -1,5 +1,6 @@
 /** Remote Desktop hosting policy. Sessions require local approval. */
 import { desktopCapture } from "../platform/desktop-capture.ts";
+import { isPageHidden, onVisibilityChange } from "../platform/lifecycle.ts";
 import { screensaverActive } from "./screensaver/internal/active.ts";
 import { networkState } from "./yorenet.ts";
 import {
@@ -10,12 +11,14 @@ import {
 export type RemoteDesktopAvailability =
   | "ready"
   | "offline"
+  | "hidden"
   | "screensaver"
   | "viewing-remote"
   | "capture-unavailable";
 
 export function remoteDesktopAvailability(): RemoteDesktopAvailability {
   if (networkState.get() !== "online") return "offline";
+  if (isPageHidden()) return "hidden";
   if (screensaverActive.get()) return "screensaver";
   if (remoteDesktopClientActive()) return "viewing-remote";
   if (!desktopCapture()?.available()) return "capture-unavailable";
@@ -31,11 +34,13 @@ export function onRemoteDesktopAvailabilityChanged(listener: () => void): () => 
   const offSaver = screensaverActive.on(listener);
   const offClient = onRemoteDesktopClientActivity(listener);
   const offNetwork = networkState.on(listener);
+  const offVisibility = onVisibilityChange(listener);
   return () => {
     offCapture();
     offSaver();
     offClient();
     offNetwork();
+    offVisibility();
   };
 }
 

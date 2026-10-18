@@ -14,7 +14,8 @@ remote navigation keys and drag selection through their shared editing session;
 ordinary DOM text controls handle remote caret placement, selection, and
 grapheme-aware editing keys, with bounded undo/redo for remote edits. The host
 indicator can revoke control directly. Active client sessions suspend hosting
-on the same desktop, and the screensaver ends active sharing. The client has
+on the same desktop, and the screensaver or a hidden host desktop ends active
+sharing. The client has
 Fit and 1:1 presentation, direct typing into the remote screen, an icon toolbar,
 and a host-key-pinned `remote-desktop:join?key=…` route. The client uses a
 dockable Desktops listview and standard document tabs, one per connection; the
@@ -622,12 +623,22 @@ Restoring the minimized viewer showed the existing tab in view-only mode.
 The browser Skia client also displayed the approved DOM host frame, gained
 control after local approval, and revoked control on minimize while retaining
 the viewing connection.
-The same release path now observes the client's browser/native window lifecycle. In a
-two-browser DOM session, switching the client to another real browser tab
-revoked control while viewing remained live. Switching away during a pending
+The same release path now observes the client's browser/native window
+lifecycle. In a two-browser DOM session, switching the client to another real
+browser tab revoked control while viewing remained live. Switching away during a pending
 control request dismissed the host's consent sheet; returning to the client
 tab allowed a fresh request. Native desktop-hidden events use the same
 lifecycle signal, though that path still needs a live native sleep/wake test.
+Hosting now withdraws while the browser tab or native desktop window is hidden,
+closing any active viewing/control session and aborting pending consent. A live
+two-browser DOM run showed the controlling client's tab return to its empty
+state with "Host ended sharing" and the host disappear from discovery. On
+restore, the host advertised again and a new request required fresh viewing
+approval. Hiding the host during that new pending request exposed a client
+wait that survived the withdrawal; the directory now rejects pending requests
+on host withdrawal, peer departure, or advertisement expiry. Repeating the
+same tab-hide sequence closed the pending client tab promptly with "Remote
+host is no longer available". Native sleep/wake still needs direct testing.
 
 Remaining release gates for the 100% objective:
 

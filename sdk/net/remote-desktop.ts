@@ -443,15 +443,11 @@ export class RemoteDesktopDirectory {
         void this.#hello(from, data);
       }),
       room.onLeave((peer) => {
-        this.#helloRevisions.set(peer, {});
-        this.#hosts.delete(peer);
-        this.#publish();
+        this.#unavailable(peer);
       }),
       room.channel("withdraw").onMessage(({ from, data }) => {
         if (data !== VERSION) return;
-        this.#helloRevisions.set(from, {});
-        if (!this.#hosts.delete(from)) return;
-        this.#publish();
+        this.#unavailable(from);
       }),
       room.channel("decide").onMessage(({ from, data }) => {
         const decision = parseDecision(data, from, room.peerId);
@@ -464,13 +460,10 @@ export class RemoteDesktopDirectory {
       }),
     );
     this.#expiry = setInterval(() => {
-      let changed = false;
       for (const [peer, host] of this.#hosts) {
         if (Date.now() - host.lastSeen <= 45_000) continue;
-        this.#hosts.delete(peer);
-        changed = true;
+        this.#unavailable(peer);
       }
-      if (changed) this.#publish();
     }, 15_000);
   }
 
@@ -497,6 +490,19 @@ export class RemoteDesktopDirectory {
   #publish(): void {
     const hosts = this.hosts;
     for (const listener of this.#listeners) listener(hosts);
+  }
+
+  #unavailable(peer: string): void {
+    this.#helloRevisions.set(peer, {});
+    if (this.#helloRevisions.size > 512)
+      this.#helloRevisions.delete(this.#helloRevisions.keys().next().value!);
+    for (const [id, pending] of this.#pending) {
+      if (pending.host.peerId !== peer) continue;
+      clearTimeout(pending.timer);
+      this.#pending.delete(id);
+      pending.reject(new Error("Remote host is no longer available"));
+    }
+    if (this.#hosts.delete(peer)) this.#publish();
   }
 
   async #hello(sender: string, data: unknown): Promise<void> {
@@ -556,6 +562,8 @@ export class RemoteDesktopDirectory {
     const sig = bytesToHex(await signBytes(identity.nostrPrivKey, requestTranscript(body)));
     if (signal?.aborted) throw aborted();
     if (this.#closed) throw new Error("Remote Desktop directory closed");
+    if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
+      throw new Error("Remote host is no longer available");
     let requestSent = false;
     const response = new Promise<Decision>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -596,6 +604,8 @@ export class RemoteDesktopDirectory {
       if (!(await verifyBytes(host.pubkey, decisionTranscript(decision), hexToBytes(decision.sig))))
         throw new Error("Remote host proof is invalid");
       if (signal?.aborted) throw aborted();
+      if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
+        throw new Error("Remote host is no longer available");
       if (!decision.ok)
         throw new Error(
           decision.reason === "busy"
@@ -607,9 +617,15 @@ export class RemoteDesktopDirectory {
                 : "Remote host declined the request",
         );
       const room = await join(decision.sid, { app: APP, password: decision.secret });
-      if (this.#closed || signal?.aborted) {
+      if (this.#closed || signal?.aborted || this.#hosts.get(host.peerId)?.pubkey !== host.pubkey) {
         room.leave();
-        throw signal?.aborted ? aborted() : new Error("Remote Desktop directory closed");
+        throw signal?.aborted
+          ? aborted()
+          : new Error(
+              this.#closed
+                ? "Remote Desktop directory closed"
+                : "Remote host is no longer available",
+            );
       }
       if (room.peerId !== body.from) {
         room.leave();
@@ -632,9 +648,15 @@ export class RemoteDesktopDirectory {
         room.leave();
         throw error;
       }
-      if (this.#closed || signal?.aborted) {
+      if (this.#closed || signal?.aborted || this.#hosts.get(host.peerId)?.pubkey !== host.pubkey) {
         room.leave();
-        throw signal?.aborted ? aborted() : new Error("Remote Desktop directory closed");
+        throw signal?.aborted
+          ? aborted()
+          : new Error(
+              this.#closed
+                ? "Remote Desktop directory closed"
+                : "Remote host is no longer available",
+            );
       }
       return new RemoteDesktopConnection(
         room,

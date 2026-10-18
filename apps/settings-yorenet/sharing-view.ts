@@ -62,6 +62,8 @@ function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailabil
       return "Each request asks for your approval before sharing begins.";
     case "offline":
       return "YoreNet is offline. Sharing resumes when it reconnects.";
+    case "hidden":
+      return "Sharing is paused while this desktop is hidden. A new request needs approval when you return.";
     case "screensaver":
       return "Sharing is paused while the screensaver is active.";
     case "viewing-remote":

@@ -119,6 +119,7 @@ test.skipIf(process.platform !== "darwin")(
           databases: async () => [
             { name: "yore-vfs" },
             { name: "yore-identity" },
+            { name: "yore-host-mounts" },
             { name: "yore-linux-disk-mmu" },
           ],
         },
@@ -127,6 +128,7 @@ test.skipIf(process.platform !== "darwin")(
       });
       const sources = {
         inventory,
+        hostMounts: { schema: 1 as const, owner: "yore-host-mounts" as const, grants: [] },
         storage,
         userFs,
         identity,
@@ -140,6 +142,7 @@ test.skipIf(process.platform !== "darwin")(
       ).toMatchObject({
         schema: 1,
         localSettingCount: 1,
+        browserHostMounts: "verified-empty",
       });
       const nativeSettings = createNativeStorage(target);
       try {
@@ -174,6 +177,7 @@ test.skipIf(process.platform !== "darwin")(
         JSON.stringify({
           schema: 1,
           inventory,
+          hostMounts: sources.hostMounts,
           storage,
           userFs,
           identity,
@@ -214,6 +218,25 @@ test.skipIf(process.platform !== "darwin")(
           join(scratch, "unknown-owner"),
         ),
       ).rejects.toThrow("Unknown browser storage owner");
+      await expect(
+        composeNativeProfileTransfer(
+          { ...sources, hostMounts: undefined },
+          join(scratch, "missing-grant-inventory"),
+        ),
+      ).rejects.toThrow("read-only grant inventory");
+      await expect(
+        composeNativeProfileTransfer(
+          {
+            ...sources,
+            hostMounts: {
+              schema: 1,
+              owner: "yore-host-mounts",
+              grants: [{ key: "documents", name: "Documents" }],
+            },
+          },
+          join(scratch, "needs-reauthorization"),
+        ),
+      ).rejects.toThrow("native reauthorization: Documents");
       const emptyMedia = join(scratch, "empty-media.ndjson");
       await writeFile(
         emptyMedia,

@@ -18,6 +18,10 @@ import {
   inspectBrowserProfileOwners,
   type BrowserProfileInventory,
 } from "../profile/inspect-browser-profile.ts";
+import {
+  validateBrowserHostMountInventory,
+  type BrowserHostMountInventory,
+} from "../profile/browser-host-mounts-transfer.ts";
 import { promoteNewProfile } from "./exclusive-profile-rename.ts";
 import { stageDiskJournalTransfer } from "./stage-disk-journal-transfer.ts";
 import { stageIdentityTransfer } from "./stage-identity-transfer.ts";
@@ -28,6 +32,7 @@ import { createNativeServiceStorage } from "./desktop.ts";
 
 export interface ProfileTransferSources {
   readonly inventory: BrowserProfileInventory;
+  readonly hostMounts?: BrowserHostMountInventory;
   readonly storage: string;
   readonly userFs: string;
   readonly identity: string;
@@ -68,9 +73,12 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 /** Recompute classifications, rather than trusting labels in an edited JSON
- * inventory. Unknown owners and browser-only folder grants need a separate
- * reviewed decision before a migration may claim to be complete. */
-export async function validateTransferInventory(value: unknown): Promise<BrowserProfileInventory> {
+ * inventory. Unknown owners and nonempty browser folder grants prevent a
+ * complete transfer. */
+export async function validateTransferInventory(
+  value: unknown,
+  hostMounts?: unknown,
+): Promise<BrowserProfileInventory> {
   const inventory = record(value);
   if (
     !Array.isArray(inventory.owners) ||
@@ -98,9 +106,24 @@ export async function validateTransferInventory(value: unknown): Promise<Browser
   });
   if (!isDeepStrictEqual(expected, inventory))
     throw new TypeError("Browser profile inventory classification differs from its owners");
+  const hasMountOwner = expected.owners.some(
+    (owner) => owner.kind === "indexeddb" && owner.name === "yore-host-mounts",
+  );
+  if (hasMountOwner) {
+    if (hostMounts === undefined)
+      throw new Error("Browser folder grants need a read-only grant inventory");
+    const grants = validateBrowserHostMountInventory(hostMounts).grants;
+    if (grants.length)
+      throw new Error(
+        `Browser folder grants need native reauthorization: ${grants.map((grant) => grant.name ?? grant.key).join(", ")}`,
+      );
+  } else if (hostMounts !== undefined) {
+    const grants = validateBrowserHostMountInventory(hostMounts).grants;
+    if (grants.length) throw new Error("Browser folder grants changed after the owner inventory");
+  }
   for (const owner of expected.uncovered) {
     if (owner.state === "unknown") throw new Error(`Unknown browser storage owner: ${owner.name}`);
-    if (owner.state === "reauthorization-required")
+    if (owner.state === "reauthorization-required" && owner.name !== "yore-host-mounts")
       throw new Error(`Browser folder grant needs native reauthorization: ${owner.name}`);
   }
   const names = new Set(expected.owners.map((owner) => `${owner.kind}:${owner.name}`));
@@ -204,7 +227,7 @@ export async function composeNativeProfileTransfer(
   sources: ProfileTransferSources,
   destination: string,
 ): Promise<void> {
-  const inventory = await validateTransferInventory(sources.inventory);
+  const inventory = await validateTransferInventory(sources.inventory, sources.hostMounts);
   const requested = resolve(destination);
   if (requested === dirname(requested))
     throw new TypeError("Profile destination must name a new directory");
@@ -259,6 +282,11 @@ export async function composeNativeProfileTransfer(
         ),
         owners: inventory.owners,
         localSettingCount: inventory.localSettingCount,
+        browserHostMounts: inventory.owners.some(
+          (owner) => owner.kind === "indexeddb" && owner.name === "yore-host-mounts",
+        )
+          ? "verified-empty"
+          : "absent",
       }) + "\n",
     );
     promoteNewProfile(profile, target);
@@ -318,6 +346,7 @@ if (import.meta.main) {
   await composeNativeProfileTransfer(
     {
       inventory: manifest.inventory as BrowserProfileInventory,
+      hostMounts: manifest.hostMounts as BrowserHostMountInventory | undefined,
       storage: sourcePath("storage"),
       userFs: sourcePath("userFs"),
       identity: sourcePath("identity"),

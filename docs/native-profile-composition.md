@@ -16,6 +16,7 @@ a save picker:
 | File | Browser function |
 | --- | --- |
 | Owner inventory | `saveBrowserProfileOwnerInventory()` in `scripts/profile/inspect-browser-profile.ts` |
+| Browser folder-grant labels | `saveBrowserHostMountInventory()` in `scripts/profile/browser-host-mounts-transfer.ts` |
 | Preferences and service rows | `downloadStorageSection()` in `scripts/profile/export-browser-storage.ts` |
 | User files and history | `saveBrowserUserFsTransfer()` in `scripts/profile/export-browser-user-fs.ts` |
 | Encrypted identity | `saveBrowserIdentityTransfer()` in `scripts/profile/export-browser-identity.ts` |
@@ -38,6 +39,7 @@ manifest next to them, putting the owner inventory's JSON value under
     "localSettingCount": 0,
     "uncovered": []
   },
+  "hostMounts": { "schema": 1, "owner": "yore-host-mounts", "grants": [] },
   "storage": "yore-storage-section-v1.json",
   "userFs": "yore-user-fs.ndjson",
   "identity": "yore-identity-encrypted.json",
@@ -63,9 +65,13 @@ bash -euo pipefail -c 'read -rsp "Transfer passphrase: " profile_pass; printf "\
 ```
 
 The browser owner inventory is reclassified, not trusted at face value.
-Unknown databases/caches and browser folder grants stop composition; those
-need investigation or native reauthorization. The settings count must still
-match. An audited local upload must have transferred bytes, and any staged
+Unknown databases/caches stop composition. A `yore-host-mounts` database is
+common even in a fresh profile: include the saved `hostMounts` JSON value so
+the composer can confirm it contains no grants. If it lists saved folders,
+composition stops and names the folders that need native reauthorization;
+browser directory handles cannot be copied to the native host. The export
+contains only labels, never handles or folder contents. The settings count
+must still match. An audited local upload must have transferred bytes, and any staged
 Linux disk mode must appear in the owner inventory. Every section receipt is
 retained in the new profile alongside `profile-import-receipt.json`.
 
@@ -76,10 +82,10 @@ deleted.
 
 ## Limits of this checkpoint
 
-The six browser exports are separate operations, not one atomic browser
+The seven browser exports are separate operations, not one atomic browser
 snapshot. Keep programs idle during export; the compositor cannot prove that
 the files came from the same instant or the same browser account. It refuses
-unrecognized storage owners and folder grants because it cannot silently
-drop them. Real-profile transfer, clean native launch, program-by-program
+unrecognized storage owners and nonempty folder grants because it cannot
+silently drop them. Real-profile transfer, clean native launch, program-by-program
 data acceptance, upgrades and recovery still need evidence before #1264's
 browser-data migration milestone can be called complete.

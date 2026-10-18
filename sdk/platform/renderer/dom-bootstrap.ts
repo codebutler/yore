@@ -4,8 +4,6 @@ import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
 import { adoptShellRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
-import { setDomScreenAmbience } from "./dom/screen-ambience.ts";
-import { bindScreenAmbience } from "../screen-ambience.ts";
 import { hostsEnabled, installDesktopHost, setHostedTaskbarDock } from "./dom/compositor.ts";
 import { notifyDesktopHostLayoutChanged } from "./dom/desktop-bootstrap.ts";
 import { registerTaskbarPlacement } from "../taskbar-placement.ts";
@@ -32,7 +30,6 @@ export function bootstrapDomUi(): {
 } {
   adoptShellRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();
-  const unbindAmbience = bindScreenAmbience({ set: setDomScreenAmbience });
   // Taskbar previews mirror a window only through the html-in-canvas hosts.
   const unregisterPreviews = registerWindowPreviews(hostsEnabled);
   // The compositor lifts the taskbar into a host of its own when hosts are on.
@@ -66,7 +63,6 @@ export function bootstrapDomUi(): {
     } catch (cleanupError) {
       failures.push(cleanupError);
     }
-    unbindAmbience();
     unregisterPreviews();
     unregisterTaskbar();
     if (failures.length === 1) throw error;
@@ -116,8 +112,6 @@ export function bootstrapDomUi(): {
       } catch (error) {
         failures.push(error);
       }
-      setDomScreenAmbience({ scanlines: false, sweep: false });
-      unbindAmbience();
       unregisterPreviews();
       unregisterTaskbar();
       unbindDisplay?.();

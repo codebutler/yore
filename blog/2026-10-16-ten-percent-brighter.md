@@ -1047,6 +1047,15 @@ Node` check; native and headless runtimes keep ordinary objects. A test checks
 both sides of the binding, and a browser smoke test confirms a real element is
 omitted from a JSON result.
 
+## Part fifty: DevTools hooks register without owning the browser window
+
+The shared DevTools bridge still read and wrote `window` directly. It now
+holds typed hook registrations and forwards them to a selected host. Browser
+startup exposes them on `window`; native calls remain invisible because no
+DevTools host is selected there. Registrations made while modules evaluate
+are replayed when browser startup binds the host. A browser check confirmed
+that early keyboard and bus hooks still appear in DevTools.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

@@ -35,6 +35,8 @@ import { bindPixelEncodingHost } from "../sdk/platform/pixel-encoding.ts";
 import { browserPixelEncoding } from "../sdk/platform/browser-pixel-encoding.ts";
 import { bindSerializationHost } from "../sdk/platform/serialization.ts";
 import { browserSerialization } from "../sdk/platform/browser-serialization.ts";
+import { bindDevHookHost } from "../sdk/platform/dev-hooks.ts";
+import { browserDevHooks } from "../sdk/platform/browser-dev-hooks.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -60,6 +62,7 @@ const unbindSystemInfo = bindSystemInfoHost(browserSystemInfo);
 const unbindImageScaling = bindImageScalingHost(browserImageScaling);
 const unbindPixelEncoding = bindPixelEncodingHost(browserPixelEncoding);
 const unbindSerialization = bindSerializationHost(browserSerialization);
+const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -83,5 +86,6 @@ export function releaseBrowserHost(): void {
   unbindImageScaling();
   unbindPixelEncoding();
   unbindSerialization();
+  unbindDevHooks();
   unbindBootPresentation();
 }

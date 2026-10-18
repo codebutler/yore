@@ -92,6 +92,9 @@ Phone window layout now applies the same editable-field touch defaults in
 the retained Skia scene that the DOM renderer applies to phone documents.
 Standard dialog buttons already take their mobile size from the toolkit;
 toolbar, icon and caption buttons keep their desktop sizes.
+Workspace parking and minimization now share one DOM display projection.
+The frame and canvas-host compositor both call it, so a minimized window
+held for a taskbar preview retains a box without a CSS `!important` rule.
 
 ## Reviewed exclusions
 

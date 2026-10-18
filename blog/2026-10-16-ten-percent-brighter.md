@@ -714,6 +714,20 @@ and a text area. In a 390 by 844 browser comparison, the Rename prompt's
 
 ![Phone Rename prompt in DOM and Skia](assets/2026-10-16-ten-percent-brighter/mobile-prompt.png)
 
+## Part twenty-one: parked windows still have a picture
+
+Two more base-sheet rules hid minimized and other-workspace windows. A third
+rule overrode the hide for a minimized window held live by a taskbar preview.
+The frame and the canvas-host compositor now call one display projection after
+their state markers change. It writes only when the display value changes,
+because the compositor observes style mutations and a redundant write could
+start another paint loop.
+
+Frozen `main` and the branch matched for visible, minimized and parked Calc
+windows. In canvas-host mode, all three screenshots were byte-identical, and
+the preview hold kept the minimized window laid out and unhittable. An idle
+observer recorded zero frame style or class mutations in both builds.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

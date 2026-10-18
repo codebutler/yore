@@ -15,7 +15,6 @@ import {
   SearchField,
   SplitView,
   DataTable,
-  StatusBar,
   EmptyState,
   foregroundColor as fg,
   dangerColor as danger,
@@ -243,19 +242,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     defaultPx: 380,
   });
 
-  // ── Status bar ──
-  const status = new StatusBar().child(
-    new Text().style("inline").bindText(
-      computed(() => {
-        const n = filtered.get().length;
-        return n === entries.length
-          ? `${n} applications`
-          : `${n} of ${entries.length} applications`;
-      }),
-    ),
-  );
-
   const root = new Box().flexCol().fill().minH(0);
-  root.children([bar, split, status]);
+  root.children([bar, split]);
   return { root };
 }

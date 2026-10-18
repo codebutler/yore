@@ -56,6 +56,11 @@ export {
 } from "./appearance/internal/window-effects.ts";
 export type { CloseEffect, OpenEffect, FxName } from "./appearance/internal/window-effects.ts";
 export { accentId, setAccent } from "./appearance/internal/accent-prefs.ts";
+export {
+  colorSchemeChoice,
+  setColorSchemeChoice,
+} from "./appearance/internal/color-scheme-prefs.ts";
+export type { ColorSchemeChoice } from "./appearance/internal/color-scheme-prefs.ts";
 export type { AccentId } from "./appearance/internal/accent-prefs.ts";
 export { snapEnabled, setSnapEnabled } from "./windows/internal/window-snap-prefs.ts";
 export {

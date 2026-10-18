@@ -23,7 +23,8 @@ function declarations(scheme, only) {
 /** The cursor sheet's text. */
 export function cursorSheetCss() {
   return `:root{${declarations("light")}}
-@media (prefers-color-scheme: dark){:root{${declarations("dark", (entry) => entry.dark)}}}
+@media (prefers-color-scheme: dark){:root:not([data-color-scheme="light"]){${declarations("dark", (entry) => entry.dark)}}}
+:root[data-color-scheme="dark"]{${declarations("dark", (entry) => entry.dark)}}
 :root, html, body { cursor: var(--cursor-default); }`;
 }
 

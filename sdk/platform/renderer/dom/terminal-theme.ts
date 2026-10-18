@@ -29,7 +29,7 @@ const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
  * both renderers' `theme` option takes (hex strings).
  */
 export function currentTheme(): Record<string, string> {
-  const dark = darkQuery().matches;
+  const dark = document.documentElement.getAttribute("data-color-scheme") === "dark";
   const cs = getComputedStyle(document.documentElement);
   const background = cs.getPropertyValue("--bg-input").trim() || (dark ? "#0c1422" : "#ffffff");
   const fg = triplet(cs, "--c-fg");
@@ -53,7 +53,10 @@ export function onThemeChange(cb: () => void): () => void {
   const handler = () => cb();
   mq.addEventListener("change", handler);
   const mo = new MutationObserver(handler);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-accent"] });
+  mo.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-accent", "data-color-scheme"],
+  });
   return () => {
     mq.removeEventListener("change", handler);
     mo.disconnect();

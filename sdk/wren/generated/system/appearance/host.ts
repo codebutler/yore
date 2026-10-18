@@ -36,6 +36,10 @@ export const bindings: readonly ServiceBinding[] = [
     setFxEnabled: (a, _c) => M.setFxEnabled(a.name, a.on),
     accentId: (_a, _c) => M.accentId(),
     setAccent: (a, _c) => M.setAccent(a.id),
+    colorSchemeChoice: (_a, _c) => M.colorSchemeChoice(),
+    setColorSchemeChoice: (a, _c) => {
+      M.setColorSchemeChoice(a.choice);
+    },
     snapEnabled: (_a, _c) => M.snapEnabled(),
     setSnapEnabled: (a, _c) => M.setSnapEnabled(a.on),
     clearDarkDesktopPicture: (_a, _c) => {

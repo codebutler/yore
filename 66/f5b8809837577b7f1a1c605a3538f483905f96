@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/icon-grid.ts
+  s_6a6765154a0777::t_3bfd75209ae879 183-184,219-223,546-547
+  s_6a6765154a0777::t_6e413682b48fca 543-544
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_6a6765154a0777::t_39d9cf28739286 98-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66f5b8809837577b7f1a1c605a3538f483905f96",
+  "prompts": {},
+  "sessions": {
+    "s_6a6765154a0777": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a150c7-7da8-78e0-a7c1-41f4c611e555",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

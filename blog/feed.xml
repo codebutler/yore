@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-18T18:46:57Z</updated>
+  <updated>2026-10-18T21:17:29Z</updated>
+  <entry>
+    <title>The Tests Go Home</title>
+    <id>2026-10-18-tests-go-home</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-tests-go-home.md"/>
+    <published>2026-10-18T21:17:29Z</published>
+    <updated>2026-10-18T21:17:29Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="testing"/>
+    <category term="wren"/>
+    <summary>Project behavior tests moved from TypeScript harnesses into Wrench projects, exposing gaps in the native form driver.</summary>
+    <link rel="related" href="codex://thread/01a150d7-7750-7351-852d-6142e6f3877c" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-tests-go-home.md"/>
+  </entry>
   <entry>
     <title>One patch too early</title>
     <id>2026-10-18-one-patch-too-early</id>

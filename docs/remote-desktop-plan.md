@@ -15,9 +15,12 @@ ordinary DOM text controls handle remote caret placement, selection, and
 grapheme-aware editing keys, with bounded undo/redo for remote edits. The host
 indicator can revoke control directly. Active client sessions suspend hosting
 on the same desktop, and the screensaver ends active sharing. The client has
-Fit and 1:1 presentation, a text-send field, and a host-key-pinned
-`remote-desktop:join?key=…` route. Each client window owns its connection and
-tears it down on close; several windows can remain open while sharing one
+Fit and 1:1 presentation, direct typing into the remote screen, an icon toolbar,
+and a host-key-pinned `remote-desktop:join?key=…` route. The client uses a
+dockable Desktops listview and standard document tabs, one per connection; the
+window-wide toolbar opens a host-key entry sheet and acts on the active tab.
+The single window status bar reports the active session. Closing a tab ends
+its connection, while several tabs and windows can share one
 reference-counted discovery room. The host and picker also share that room:
 opening and closing a picker leaves an enabled host's advertisement live, and
 hosting can start after the picker opens. The frame path uses
@@ -341,8 +344,17 @@ Home in both host and client frames. In a separate connected session, changing
 the host from 100% to 125% zoom kept viewing alive, published the new logical
 bounds, revoked the old control grant, and delivered updated frames. Fresh
 local control approval then allowed a remote Home click at the new geometry;
-the selection appeared in both screenshots. DOM-host zoom and exact pixel
-comparisons across a zoom transition remain open.
+the selection appeared in both screenshots. A separate DOM html-in-canvas host
+and DOM client then kept an approved session alive while real Chrome zoom
+changed from 100% to 125%. The host settled at 1024 × 462 logical pixels on a
+1280 × 578 physical canvas, and the client received that new geometry. The old
+control grant cleared; after fresh local approval, a remote click selected
+Home on the host and in the received frame. The host and client screenshots are
+`/tmp/fresh-owl-rd-domzoom-host-selected.png` and
+`/tmp/fresh-owl-rd-domzoom-client-selected.png` in this workspace session.
+Exact pixel comparisons across a zoom transition remain open: adaptive
+streaming changed the received frame from 960 × 434 to 640 × 289 during a
+separate hash probe, so those hashes do not describe the same-sized frame.
 
 Native Metal streaming also exposed a graphics-memory leak that isolated
 capture, tile, Page-animation, and worker probes did not reproduce alone.
@@ -604,7 +616,7 @@ Remaining release gates for the 100% objective:
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
-| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on a connected Skia host updated geometry, revoked control, and delivered new frames; a fresh grant mapped a remote Home click correctly; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, including a DOM-host zoom transition, plus native GPU context-loss and wider lock-transition coverage |
+| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on connected Skia and DOM hosts updated geometry, revoked control, and delivered new frames; fresh grants mapped remote Home clicks correctly after both transitions; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus native GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
 
 These are validation and performance gaps, not a claim that another renderer
@@ -708,7 +720,7 @@ Proposed responsibilities:
 | Skia environment / native presentation adapters | Snapshot a completed composed frame with its exact geometry and resource lifetime |
 | `sdk/system/windows/internal/` | Shared local/remote input authority and routing, protected local controls, cancellation |
 | Renderer input adapters | Coordinate hit projection, native realization, focus/editing mechanics; no permission policy |
-| `apps/remote-desktop/{manifest,index,view}.ts` | Connection picker and instance windows, toolbar, display, status; toolkit views only |
+| `apps/remote-desktop/{manifest,index,view}.ts` | Docked host list, connection tabs, window toolbar and status, remote display; toolkit views only |
 | `shell/desktop/index.ts` and host composition roots | Start/stop host service, bind capture/input, persistent sharing indicator |
 
 The server is a desktop-owned system service, independent of whether the client app is open. Register it with Tasks like Shell Server. The client owns its connections; closing a connection window ends that connection, and quitting ends all. Minimize/hide does not silently disconnect, but must cancel active input and may reduce frame delivery.
@@ -866,7 +878,7 @@ Cursor state is separately negotiated. Use host cursor semantics or bounded bitm
 
 ## 9. Client and host experience
 
-The client app opens a computer list with verified identity details, availability, and Connect. One instance window per host desktop/session contains a display area, toolbar (Request/Release control, Fit, 1:1, Send key, Disconnect), and status bar (Viewing/Controlling/Paused, resolution, connection quality). Keep decoder/canvas/native resources out of its view state.
+The client app opens a dockable computer list with verified identity details. The window-wide toolbar starts with Connect, which opens a modal sheet for a host key or invite link. Each connection gets a standard document tab with a display area; the remaining toolbar actions (Request/Release control, Fit/1:1, Send key, Disconnect) apply to the active tab. The single window status bar reports the active tab or a global message when no tab is selected. Keep decoder/canvas/native resources out of its view state.
 
 Reuse Canvas pixel presentation first. Decode and reconstruct frames off-thread; use the platform worker surface route when profiling shows main-thread blits are too costly. A specialized streaming display capability is justified only if existing Canvas cannot express bounded frame presentation; it must be generic pixel/media realization with both DOM and Skia adapters. Client menus and buttons remain ordinary toolkit widgets.
 

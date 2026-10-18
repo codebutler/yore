@@ -1,0 +1,40 @@
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_0b308b9ae9f54c 731-746
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_312dd40744d809::t_4b45c541ecd654 149-161
+  s_312dd40744d809::t_b55991b7e42a56 562,781,865,869-873,994,998-999,1196,1447-1449,1454-1455,1476,1501,1515,1537
+  s_312dd40744d809::t_f5ffe59b5025e5 40,1559,1562
+  s_312dd40744d809::t_e6176cf604e7c2 162
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_312dd40744d809::t_c38fd1c57516b4 64,66
+  s_312dd40744d809::t_64b3804a89c115 65
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_6c3475fd5ad1f6 5471,5624-5626
+  s_312dd40744d809::t_84b792842f2e72 5303,5428-5429,5438-5440,5442,5446-5447,5449-5453,5455-5470,5474-5476,5479,5482,5488-5497,5499-5511,5515,5517-5519,5522-5524,5548,5551,5554,5559-5560,5565-5567,5570,5574-5584,5587-5589,5591,5593-5594,5596-5605,5607-5610,5612-5623,6284-6286,6288,6292,6296-6297,6303,6305-6307,6312-6313
+sdk/platform/renderer/skia-renderer.ts
+  s_312dd40744d809::t_6429d50ece3c38 32,3174
+docs/dom-css-boundary.md
+  s_312dd40744d809::t_0b308b9ae9f54c 98-101
+sdk/platform/renderer/window-motion.ts
+  s_312dd40744d809::t_2e8aa7bd0feb44 2-15,17-18,32-40
+  s_312dd40744d809::t_911feb3569f2cb 16
+sdk/platform/renderer/skia-window-motion.test.ts
+  s_312dd40744d809::t_d4c6befdbb167f 81-83
+  s_312dd40744d809::t_c38fd1c57516b4 85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71ea2e0031cd7a20fcd217449e27755f877d7959",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

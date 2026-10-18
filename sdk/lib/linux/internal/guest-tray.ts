@@ -80,6 +80,7 @@ export function serveGuestTray(
   openGuestMenu: (menu: Menu, x: number, y: number) => void = (menu, x, y) => {
     openContextMenu(x, y, menu, desktopEnvironment());
   },
+  onX11ContextMenu?: (x: number, y: number) => void,
 ): () => void {
   const connections = new Map<GuestTrayConnection, () => void>();
   const owners = new Map<string, GuestTrayConnection>();
@@ -453,7 +454,11 @@ export function serveGuestTray(
       ids.add(id);
       owners.set(id, conn);
       sink.onClick(id, (sample) => sendButton(xid, 1, sample.x, sample.y));
-      sink.onContextMenu(id, (sample) => sendButton(xid, 3, sample.x, sample.y));
+      sink.onContextMenu(id, (sample) => {
+        if (!ids.has(id)) return;
+        onX11ContextMenu?.(sample.x, sample.y);
+        sendButton(xid, 3, sample.x, sample.y);
+      });
     }
 
     conn.onData((chunk) => {

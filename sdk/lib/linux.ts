@@ -534,7 +534,9 @@ export function createKernelService(
               console.error("[linux] guest fs serve failed", e);
             }
             try {
-              guestTrayStop = serveGuestTray(device);
+              guestTrayStop = serveGuestTray(device, undefined, undefined, undefined, (x, y) =>
+                compositorReady?.expectTrayPopup(x, y),
+              );
             } catch (e) {
               console.error("[linux] guest tray serve failed", e);
             }

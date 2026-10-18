@@ -1,0 +1,38 @@
+sdk/platform/native/cursor/sdl.ts
+  s_312dd40744d809::t_bc544a62ec73db 3-5
+sdk/platform/renderer/cursor-set.js
+  s_312dd40744d809::t_aabd06593051f1 46-47,50-55
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_1ee7acf7a8e8a0 611-626
+scripts/native/desktop.ts
+  s_312dd40744d809::t_0bae8235b5e831 851-852
+  s_312dd40744d809::t_ee55f6f258ac23 856-859,1159-1164,1510
+  s_312dd40744d809::t_a09228cb677853 853-855,1507-1509,1511-1512
+sdk/platform/native/cursor/artwork.ts
+  s_312dd40744d809::t_7d14939e418268 1-23,25-35,37-60,62-84
+  s_312dd40744d809::t_8bd4307e635c5a 24,36,61
+sdk/platform/native/cursor/artwork.test.ts
+  s_312dd40744d809::t_d10347013332f9 1-25,31-49
+  s_312dd40744d809::t_0bae8235b5e831 26-30
+scripts/native/cursor-smoke-gpu.test.ts
+  s_312dd40744d809::t_ff7f4436022cfe 2,4,10,27-37
+  s_312dd40744d809::t_8487203e90a587 1,3,5-9,11-25,38-42,44-69
+  s_312dd40744d809::t_4405ffa3ad8fbb 43
+  s_312dd40744d809::t_25fec7b3b8a53a 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80bbda7846266f47a48195e0dbd68e0c25090066",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

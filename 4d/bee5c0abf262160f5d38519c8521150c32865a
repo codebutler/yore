@@ -1,0 +1,96 @@
+sdk/system/notify.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 29-30,159-160,207,209
+blog/feed.xml
+  s_cd5940b2b53a86::t_fff3bdb46cc223 8-39
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 8,258-261
+  s_cd5940b2b53a86::t_5d8b73fccb5de5 262
+blog/2026-10-18-one-patch-too-early.md
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-57
+sdk/platform/vendors/wayland/greenfield-protocol.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 71-75
+  s_cd5940b2b53a86::t_4d4fab95452722 70
+sdk/platform/renderer/code-editor-presentation.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-66
+sdk/platform/renderer/widget-defaults.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 33-34,198-199,221-222
+sdk/platform/vendors/wayland/contract.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 121-122
+sdk/platform/vendors/wayland/map-policy.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 8-10,33-35
+sdk/platform/renderer/skia-editor.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 27-31,175,267-275,1363-1391,1418,1424-1430,1433-1435,1440-1441,1443,1499,1553-1563
+sdk/lib/linux/internal/wl-map-policy.test.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 37-39
+sdk/system/notify/internal/toast.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-125
+sdk/platform/vendors/wayland/greenfield-session.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 95-98
+sdk/lib/linux.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 20,168,618-624,1076-1079
+docs/linux.md
+  s_cd5940b2b53a86::t_cfa66a8a713fbf 29
+  s_cd5940b2b53a86::t_fff3bdb46cc223 30-44,685
+sdk/gui/widget-kernel.test.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 53-70
+sdk/gui/widget-kernel.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 178,3291-3294,3371-3389,3402-3408,5134-5137
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 2799,2841,2845,3197-3202,4875-4881,4935,4938-4941,5013
+apps/tips/view.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 88
+sdk/platform/renderer/scene-layout.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 478-515
+docs/linux-guest-tray-attention-plan.md
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-302
+sdk/platform/renderer/dom/recipe-css.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 32-33
+sdk/platform/renderer/skia-painter.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 25-27,1468,1472-1476,1502-1503,1510-1512,1527-1529
+  s_cd5940b2b53a86::t_bb7db774114565 24
+scripts/renderer/check-retained-attachment-order.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-53
+sdk/lib/linux/internal/guest-tray.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-494
+sdk/platform/vendors/wayland/compositor.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 112-113,206-209,260-261,374-377,425-462,509,528,537,971-985,1005,1048-1058,1246-1248
+sdk/system/notify/internal/guest.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-29
+sdk/platform/renderer/scene-layout.test.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 9,90-116
+  s_cd5940b2b53a86::t_8c22518cbd4374 117-121
+sdk/lib/linux/internal/guest-tray.test.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-479
+docs/linux-xembed-proxy-evaluation.md
+  s_cd5940b2b53a86::t_fff3bdb46cc223 1-28
+sdk/platform/renderer/dom/code-editor.ts
+  s_cd5940b2b53a86::t_fff3bdb46cc223 27-32,177-178,186,208-209,211-212,455-457,1153-1162,1168-1171,1445,1447,1552,1610
+vendor/greenfield/SOURCE.md
+  s_cd5940b2b53a86::t_e45d655fad1bf5 11-21,238
+vendor/greenfield/greenfield.d.mts
+  s_cd5940b2b53a86::t_1dd20216358827 27-28
+vendor/greenfield/greenfield.mjs
+  s_cd5940b2b53a86::t_5d46746488347f 7,852,875,1198,1347,1758,1990,2655,2666,2888,2931-3058,3093,3191,3336,3409,3416,3452,3546,3722,3757,4004,7005,7071,7081,8176,8303,8750,8852,8889,8892,8895,8898,8901,8904,8907,8910,8913,8916,8930,8962,8976,9001,9439,12157,12185,12252,12267,12285,12405,12555,12614,12665,12716,12807,12872,13162,13180,13277,13316,13322,13368,13456,13873,14075,14086,14305,14328,14485,14721,14724,14727,14730,15567,16299,16350,16416,17541,17602,17616,17672,18145,18274,18430,18438,18460,18842,18890,19026,19114,19156,19169,19314-19315,19322,19793-19794,19887,19902,20484,20670,20708,20752,20969,20975,21250,21354,21593,21695,21763-21963,22030,22063,22207,22218-22220,22222,22224,22234-22236,22257-22259,22271-22273,22279,22292,22508,22782,22901,22940,22963,23009,23134,23196,23370,23524,23687,23800,23893,24153,24234,24319,24383,24511,24524
+vendor/greenfield/patches/aura-attention.patch
+  s_cd5940b2b53a86::t_c32a46c4d76978 1-399
+vendor/greenfield/patches/window-attention.patch
+  s_cd5940b2b53a86::t_a4f576ccd8b9b6 1-291
+vendor/greenfield/patches/xdg-activation.patch
+  s_cd5940b2b53a86::t_594211f86abf15 1-752
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dbee5c0abf262160f5d38519c8521150c32865a",
+  "prompts": {},
+  "sessions": {
+    "s_cd5940b2b53a86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-f8cd-7793-955e-bf009a8e9a75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -493,7 +493,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
-      ...this.#fauxBold(style.fontFamilies ? null : family, style.weight, color as InputColor),
+      ...this.#weightShadows(style.fontFamilies ? null : family, style.weight, color as InputColor),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -1244,7 +1244,7 @@ export class SkiaParagraphText {
     return this.#editingResult(value, style, retained!, metrics);
   }
 
-  /** Native background shaping; callers must await before retiring their fonts. */
+  /** Shape in the background where supported; callers await before retiring fonts. */
   async editingLayoutAsync(
     value: string,
     style: ParagraphTypography,
@@ -1255,7 +1255,18 @@ export class SkiaParagraphText {
     signal?: AbortSignal,
   ) {
     const factory = this.kit.ParagraphBuilder;
-    if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    // CanvasKit has no background paragraph worker. Rich documents still need
+    // the same geometry, so shape them on this host's thread; native Skia
+    // continues to use its cancellable background builder below.
+    if (!factory.runAsync) {
+      if (signal?.aborted) throw signal.reason;
+      const shaped = this.editingLayout(value, style, width, color, styled, paint);
+      if (signal?.aborted) {
+        shaped.dispose();
+        throw signal.reason;
+      }
+      return shaped;
+    }
     style = {
       ...style,
       fontFamilies: style.fontFamilies && this.fonts.captureFamilies(style.fontFamilies),
@@ -1716,7 +1727,7 @@ export class SkiaParagraphText {
             : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
-      shadows: this.#fauxBold(role, weight, color).shadows ?? [],
+      shadows: this.#weightShadows(role, weight, color).shadows ?? [],
       letterSpacing:
         mono && range.letterSpacing === undefined
           ? 0
@@ -1741,16 +1752,23 @@ export class SkiaParagraphText {
     return value;
   }
 
-  /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
+  /** Comic Neue's regular cut paints visibly thinner in Skia than in the DOM.
+   *  A 0.2px same-colour repeat matches the DOM's stroke coverage without
+   *  changing glyph advances. It applies to editable runs as well as plain
+   *  paragraphs. A document's explicitly authored font families opt out.
+   *
+   *  Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
    *  bold cut is the glyph drawn again one pixel to the right, in its own
    *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. A run
    *  whose authored families replace its role (`null`: a document's Times New
    *  Roman) draws the face's own bold instead. */
-  #fauxBold(
+  #weightShadows(
     family: TypographyState["family"] | null,
     weight: TypographyState["weight"],
     color: InputColor,
   ): Pick<TextStyle, "shadows"> {
+    if (family === "handwriting" && !isBoldWeight(weight))
+      return { shadows: [{ color, offset: [0.2, 0], blurRadius: 0 }] };
     if (!this.#isFauxBold(family, weight)) return {};
     return { shadows: [{ color, offset: [1, 0], blurRadius: 0 }] };
   }

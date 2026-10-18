@@ -71,15 +71,6 @@ html[data-html-canvas-hosts] .yore-desktop-icon {
   pointer-events: auto;
 }
 
-/* drawElementImage freezes a window's animated opacity in its raster cache.
- * Hosted windows stay opaque as elements while the compositor fades their
- * presence alpha. Their live DOM view needs this filter for inactive dimming.
- * The frame must enter flat: an initial rotateX layer together with this
- * filter stalls Chrome's drawElementImage path. */
-html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.yore-dialog):not(.yore-floating-dialog) {
-  filter: opacity(var(--yore-win-alpha, var(--yore-presence-alpha, 1)));
-}
-
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing

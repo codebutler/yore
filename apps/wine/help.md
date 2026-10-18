@@ -46,7 +46,9 @@ frames (each program in a pc window) via the `yore.wine.decorations` preference
 
 Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree,
 Space Cadet Pinball, **PuTTY** (SSH/Telnet), and **mIRC** (IRC — connect to
-`irc.buzz.internal:6667` for Buzz). Screensavers launch straight into their preview.
+`irc.buzz.internal:6667` for Buzz). **Miranda IM** is preconfigured for Buzz's
+AIM and IRC gateways; choose **Status → Online** in Miranda to connect both.
+Screensavers launch straight into their preview.
 
 ## Limits
 

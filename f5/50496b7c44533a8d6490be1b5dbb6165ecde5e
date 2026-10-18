@@ -1,0 +1,76 @@
+sdk/platform/renderer/dom/base-styles.ts
+  s_66753b2e0a4314::t_87133c2b63f2b7 72
+  s_66753b2e0a4314::t_a2b432459845cb 66,69-70
+  s_66753b2e0a4314::t_63a4afb2767733 71,73
+sdk/platform/desktop-tile-encoder.worker.ts
+  s_66753b2e0a4314::t_6bb0548baac73d 4,14,25,27-28,30-32
+  s_66753b2e0a4314::t_eb823c17bd1be5 29
+sdk/net/remote-desktop/internal/server.ts
+  s_66753b2e0a4314::t_2bf0d39be2a4a0 312,316-320,341
+  s_66753b2e0a4314::t_c7ccf956fe3fcf 16-19,167,172
+  s_66753b2e0a4314::t_f3626b8c5bcb82 314-315
+sdk/platform/pixels-png.ts
+  s_66753b2e0a4314::t_b3e41a2dac2cf3 1-4,21-36,38-45,47-67,85-101
+  s_66753b2e0a4314::t_18bdd87e2e9f36 8
+sdk/platform/desktop-tile-encoder.ts
+  s_66753b2e0a4314::t_59654fcc383f13 78,96,100,115
+  s_66753b2e0a4314::t_6bb0548baac73d 10,28,35-41,46-49,91-95
+  s_66753b2e0a4314::t_af811c5dd6c4b4 85-90
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_24f3f9ea37b413 344-355
+  s_66753b2e0a4314::t_6bdde26199497d 369-379,505
+  s_66753b2e0a4314::t_c33ef7db2097fa 43-45
+  s_66753b2e0a4314::t_0f37fce76e7cd3 41-42
+  s_66753b2e0a4314::t_4e9398afd33aef 414-427
+  s_66753b2e0a4314::t_2d8f28c2f0b5cc 431-437,502
+  s_66753b2e0a4314::t_81345359a7268d 407-408
+  s_66753b2e0a4314::t_e2658d3fd92114 409-412
+  s_66753b2e0a4314::t_51957d9525af91 447
+  s_66753b2e0a4314::t_417ffa6e6f215d 485-497,503
+  s_66753b2e0a4314::t_e3b877a6e9791b 428-430
+  s_66753b2e0a4314::t_93434ea2594f73 413
+sdk/platform/desktop-tile-encoder.test.ts
+  s_66753b2e0a4314::t_0a98b636fc9dd2 6,67-89,91-92,96
+  s_66753b2e0a4314::t_cb2c2d591512b7 90,93
+  s_90082e9d863b41::t_2146bf3b858cb6 94-95,97
+sdk/platform/desktop-remote-input.ts
+  s_66753b2e0a4314::t_c7ccf956fe3fcf 27-43,51-55,57-60,62
+  s_66753b2e0a4314::t_967d692be5042a 56
+sdk/system/remote-desktop/internal/config.test.ts
+  s_66753b2e0a4314::t_26ccc66bf3920f 1-12,14-25,27-49
+  s_66753b2e0a4314::t_a31970cf3b8df6 13,26
+apps/settings-yorenet/sharing-view.ts
+  s_66753b2e0a4314::t_a31970cf3b8df6 222-223
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_a69703374d1605 160-162,175-176,520-522
+  s_66753b2e0a4314::t_e4b790616db0de 17,26-27,51-52,134-159,163-174,177-182,188-189
+  s_66753b2e0a4314::t_ce31c6d6726c2c 494-519,523-528,530-531
+  s_66753b2e0a4314::t_2593f9f2d4cb79 183-187,529
+sdk/system/remote-desktop/internal/config.ts
+  s_66753b2e0a4314::t_c7ccf956fe3fcf 3,9-10
+  s_66753b2e0a4314::t_a31970cf3b8df6 8,11,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f550496b7c44533a8d6490be1b5dbb6165ecde5e",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -6,9 +6,22 @@ export interface PixelEncoding {
   readonly quality?: number;
 }
 
+/** The host owns encoding when a browser OffscreenCanvas is unavailable. */
+export type PixelEncoder = (pixels: CanvasPixels, encoding: PixelEncoding) => Promise<Blob>;
+
+let hostEncoder: PixelEncoder | null = null;
+
+export function bindPixelEncoder(encoder: PixelEncoder): () => void {
+  hostEncoder = encoder;
+  return () => {
+    if (hostEncoder === encoder) hostEncoder = null;
+  };
+}
+
 /** Encode a pixel snapshot off-thread. Each request owns a short-lived worker,
  * so failures cannot strand pending jobs or retain a camera-sized buffer. */
 export function encodePixels(pixels: CanvasPixels, encoding: PixelEncoding): Promise<Blob> {
+  if (hostEncoder) return hostEncoder(pixels, encoding);
   return new Promise((resolve, reject) => {
     const worker = createModuleWorker(new URL("./pixel-encoding-worker.ts", import.meta.url));
     const finish = () => worker.terminate();

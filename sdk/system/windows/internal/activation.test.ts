@@ -117,6 +117,35 @@ function frameResult(left = 0) {
 }
 
 describe("DesktopWindowSystem", () => {
+  test("activation publishes the new lead after updating the stack", () => {
+    const leads: Array<string | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeGroup()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const wine = fakeWindow({ app: "wine", group: "wine-1" });
+    const buzz = fakeWindow({ app: "buzz", group: "buzz-1" });
+    system.register(wine.window);
+    system.register(buzz.window);
+    leads.length = 0;
+    try {
+      system.bringToFront(wine.window);
+      system.bringToFront(buzz.window);
+      system.bringToFront(wine.window);
+      expect(wine.state().active).toBe(true);
+      expect(buzz.state().active).toBe(false);
+      system.deactivateDesktop();
+      expect(leads).toEqual(["wine-1", "buzz-1", "wine-1", null]);
+      expect(wine.state().active).toBe(false);
+      expect(buzz.state().active).toBe(false);
+    } finally {
+      system.dispose();
+    }
+  });
+
   test("two recording desktops isolate semantic roster, activation, and scheduler ownership", () => {
     const a = recordingEnvironment();
     const b = recordingEnvironment();

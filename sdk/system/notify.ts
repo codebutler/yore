@@ -24,22 +24,10 @@
  *
  * @wren-service
  */
-import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
-
-import {
-  Box,
-  Button,
-  Progress,
-  accentColor as accent,
-  foregroundColor as fg,
-  buttonColor as bgButton,
-  windowColor as bgWindow,
-  rgbColor as rgb,
-  Text,
-} from "../gui/toolkit.ts";
-import type { Dispose } from "../gui/widget-kernel.ts";
+import { Progress } from "../gui/toolkit.ts";
+import { actionRow, buildToast } from "./notify/internal/toast.ts";
 
 /** How a notification looks and how long it stays. */
 export interface NotifyOptions {
@@ -130,104 +118,6 @@ export class ProgressNotification {
   }
 }
 
-let container: Box | null = null;
-let unmountContainer: Dispose | null = null;
-let toastCount = 0;
-
-function ensureContainer(): Box {
-  if (container) return container;
-  container = new Box()
-    .fixed()
-    .right(12)
-    .bottom(44)
-    .z(9000)
-    .flexCol()
-    .gap(8)
-    .items("end")
-    .pointerEvents("none");
-  unmountContainer = desktopEnvironment().mount(container).dispose;
-  return container;
-}
-
-function actionRow(
-  actions: readonly string[],
-  onAction: ((label: string) => void) | undefined,
-  dismiss: () => void,
-): Box {
-  const row = new Box().flexRow().gap(6).justify("end").mT(8);
-  for (const label of actions) {
-    row.child(
-      new Button()
-        .text(label)
-        .padY(2)
-        .padX(10)
-        .foreground(fg())
-        .background(bgButton())
-        .border(fg(0.35))
-        .onClick(() => {
-          onAction?.(label);
-          dismiss();
-          return { type: "consume" };
-        }),
-    );
-  }
-  return row;
-}
-
-function buildToast(opts: { title?: string } = {}): {
-  toast: Box;
-  body: Text;
-  dismiss: () => void;
-} {
-  const host = ensureContainer();
-  const toast = new Box()
-    .minW(180)
-    .maxW(320)
-    .padY(8)
-    .padX(12)
-    .background(bgWindow())
-    .foreground(fg())
-    .border(fg(0.35))
-    .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
-    .uiFont()
-    .size(14)
-    .lineHeight(1.35)
-    .pointerEvents("auto")
-    .cursor("pointer")
-    .opacity(0)
-    .translate(0, 6)
-    .motion(["opacity", "transform"], 150);
-  // The native toast title was a block-level div. Keep that geometry here;
-  // Bold is inline by default because most app copy composes it into a line.
-  if (opts.title)
-    toast.child(new Text(opts.title).style("bold").display("block").mB(2).foreground(accent()));
-  const body = new Text().style("inline").preWrap();
-  toast.child(body);
-  host.child(toast);
-  toastCount++;
-
-  let dismissed = false;
-  const dismiss = (): void => {
-    if (dismissed) return;
-    dismissed = true;
-    toast.opacity(0).translate(0, 6);
-    setTimeout(() => {
-      toast.dispose();
-      toastCount--;
-      if (toastCount === 0 && container) {
-        unmountContainer?.();
-        unmountContainer = null;
-        container.dispose();
-        container = null;
-      }
-    }, 200);
-  };
-
-  toast.onClick(dismiss);
-  toast.own(desktopEnvironment().services.scheduler.frame(() => toast.opacity(1).translate(0, 0)));
-  return { toast, body, dismiss };
-}
-
 /**
  * Shows text as a notification in the corner; it goes by itself after a few seconds.
  *
@@ -266,8 +156,8 @@ export function notify(
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   if (opts.actions?.length) toast.child(actionRow(opts.actions, onAction, dismiss));
-  if (timeout > 0) setTimeout(dismiss, timeout);
-  return notification(dismiss);
+  if (timeout > 0) setTimeout(() => dismiss(1), timeout);
+  return notification(() => dismiss(3));
 }
 
 /**
@@ -314,8 +204,8 @@ export function notifyProgress(
       if (finalText != null) body.text(finalText);
       bar.dispose();
       actions?.dispose();
-      setTimeout(dismiss, 2000);
+      setTimeout(() => dismiss(1), 2000);
     },
-    dismiss,
+    () => dismiss(3),
   );
 }

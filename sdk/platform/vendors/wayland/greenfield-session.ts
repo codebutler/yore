@@ -92,6 +92,10 @@ export async function startGreenfieldSession(
     post({ type: "surface-app-id", surface: ref(cs), appId });
   events.surfaceActivationUpdated = (cs, active) =>
     post({ type: "surface-activation", surface: ref(cs), active });
+  events.surfaceAttentionRequested = (cs, requested) =>
+    post({ type: "surface-attention-requested", surface: ref(cs), requested });
+  events.surfaceFocusRequested = (cs) =>
+    post({ type: "surface-focus-requested", surface: ref(cs) });
   events.surfaceDecorationModeUpdated = (cs, mode) =>
     post({ type: "surface-decoration-mode", surface: ref(cs), mode });
   events.surfaceMoveRequested = (cs) => post({ type: "surface-move-requested", surface: ref(cs) });

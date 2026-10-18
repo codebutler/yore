@@ -3194,7 +3194,12 @@ function richTextCommand(
 
 function attachment(tree: DomTree, id: WidgetId): Attachment {
   const found = tree.attachments.get(id);
-  if (!found) throw new Error(`retained DOM attachment ${id} is unavailable`);
+  if (!found) {
+    flagLog("yore.gui.patchDebug", "gui-patch", "missing attachment", tree.rootId, id, {
+      present: Array.from(tree.attachments.keys()),
+    });
+    throw new Error(`retained DOM attachment ${id} is unavailable`);
+  }
   return found;
 }
 
@@ -4867,6 +4872,13 @@ export class DomWidgetRenderer
 
   #applyPatches(tree: DomTree, patches: readonly RenderPatch[]): void {
     if (tree.stopped) throw new Error("retained DOM tree is unmounted");
+    flagLog(
+      "yore.gui.patchDebug",
+      "gui-patch",
+      "renderer",
+      tree.rootId,
+      patches.map((patch) => `${patch.type}:${patch.id}`),
+    );
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
         return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };

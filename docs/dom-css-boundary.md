@@ -82,6 +82,9 @@ script writes the boot band and the selected monospace stack; `tokens.css` is
 gone. `boot-document.js` writes the document and virtual-screen geometry,
 background, touch action, and native colour scheme before TypeScript loads;
 those global rules are no longer in the base sheet.
+The early document script also pins the window-content layer to the desktop
+z band and gives it the initial hidden opacity. The font-ready callback writes
+the revealed opacity directly; `fonts-loaded` remains a readiness marker.
 
 ## Reviewed exclusions
 

@@ -1,4 +1,3 @@
-import { Z_LAYERS } from "../../z-bands.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css) and
 // the custom webkit scrollbar look (scrollbar.css; `px-` icons are painted
 // inline, icon-mask.ts), owned here as embedded verbatim text instead of separate
@@ -91,16 +90,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
   -webkit-user-select: auto;
   user-select: auto;
 }
-#content {
-  position: fixed;
-  inset: 0;
-  z-index: ${Z_LAYERS.desktop};
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
 #content > * { pointer-events: auto; }
-#content.fonts-loaded { opacity: 1; }
 
 ${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}

@@ -31,6 +31,7 @@ test("the bands stack in the documented order", () => {
 
 test("the pre-module palette writes the boot curtain's shared band", () => {
   const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
+  expect(script).toContain(`root.style.setProperty("--z-desktop", "${Z_LAYERS.desktop}")`);
   expect(script).toContain(`root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}")`);
 });
 

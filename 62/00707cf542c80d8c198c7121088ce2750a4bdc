@@ -1,0 +1,19 @@
+blog/2026-10-18-the-bootloader-copied-what-the-host-already-had.md
+  s_cd5940b2b53a86::t_018cfd02eebab6 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6200707cf542c80d8c198c7121088ce2750a4bdc",
+  "prompts": {},
+  "sessions": {
+    "s_cd5940b2b53a86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-f8cd-7793-955e-bf009a8e9a75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4316,6 +4316,7 @@ export class DomWidgetRenderer
     SliderRendererContract<DomTree>
 {
   readonly #trees = new Map<WidgetId, DomTree>();
+  readonly nativeWebContent = true;
   readonly inputConfig: RendererInputConfig;
 
   constructor(

@@ -1,6 +1,9 @@
 // The desktop owns engine availability and each adapter's service dependencies.
 import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
-import { provideEngineSession } from "../sdk/gui/internal/engine-sessions.ts";
+import {
+  provideEngineSession,
+  provideWebContentSession,
+} from "../sdk/gui/internal/engine-sessions.ts";
 
 export function installEngines(): () => void {
   const stops = [
@@ -55,6 +58,22 @@ export function installEngines(): () => void {
           newWindow: events.newWindow,
           popupLayer: stage.layer(),
         }),
+    }),
+    // A WebView on a renderer with no web content of its own (Skia) shows its
+    // page with Gecko on a Canvas.
+    provideWebContentSession({
+      label: "Gecko",
+      start: async (canvas, page, events, signal, stage) =>
+        (await import("../sdk/lib/gecko/web-content.ts")).startGeckoWebContent(
+          canvas,
+          page,
+          events,
+          {
+            signal,
+            controller: createGeckoController(() => stage.owner()),
+            popupLayer: stage.layer(),
+          },
+        ),
     }),
   ];
   return () => {

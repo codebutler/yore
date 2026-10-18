@@ -65,6 +65,9 @@ export interface GeckoSession {
   back(): void;
   forward(): void;
   park(parked: boolean): void;
+  /** Runs `js` in the page and resolves with its result as text ("" when it
+   *  failed or the page had none). */
+  evaluate(js: string): Promise<string>;
   dispose(): Promise<void>;
   readonly ownsStatus: true;
 }
@@ -78,6 +81,8 @@ export interface GeckoLaunch {
   title(title: string): void;
   location(location: ReturnType<typeof fromEngineUrl>, change: EngineSurfaceLocationChange): void;
   newWindow(url: string): void;
+  /** A load finished (not an error page). */
+  loaded?(): void;
   /** A transparent canvas over the page, for popups when the GPU draws it. */
   readonly popupLayer?: Canvas;
 }
@@ -556,6 +561,7 @@ export async function startGecko(
       launch.status("Done");
       launch.overlay(null);
       if (poll.title) launch.title(poll.title);
+      launch.loaded?.();
     } catch (error) {
       if (disposed) return;
       noteLoadSettled(poll);
@@ -605,6 +611,7 @@ export async function startGecko(
     reload() {
       if (lastEngineUrl) void navigate(lastEngineUrl, "Reloading…");
     },
+    evaluate: (js) => evalChrome(js),
     back() {
       void evalChrome('history.back(); ""').then(() => tickPoll());
     },

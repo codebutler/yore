@@ -1,0 +1,172 @@
+// A WebView's page shown by Gecko (#1832): the web-content session the desktop
+// registers for renderers with no web content of their own (Skia). One Gecko
+// session per WebView, started on its first page; the sandbox rules are
+// web-content-policy.ts.
+//
+// localStorage["yore.gecko.webContentDebug"]="1" traces each page and every
+// report from the bridge as `[gecko-web]`.
+import type { Canvas } from "../../gui/toolkit.ts";
+import type {
+  WebContentEvents,
+  WebContentPage,
+  WebContentSession,
+} from "../../gui/internal/engine-sessions.ts";
+import type { GeckoSurfaceController } from "../../platform/vendors/gecko-contract.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
+import { startGecko } from "./session.ts";
+import {
+  DRAIN_BRIDGE,
+  bridgeScript,
+  bridged,
+  documentUrl,
+  formsAllowed,
+  parseBridgeReports,
+  postScript,
+  sourcePlan,
+} from "./web-content-policy.ts";
+
+const POLL_MS = 150;
+
+const dbg = (...args: unknown[]) => {
+  if (readLocalStorage("yore.gecko.webContentDebug") === "1") console.log("[gecko-web]", ...args);
+};
+
+export interface GeckoWebContentLaunch {
+  readonly signal: AbortSignal;
+  readonly controller: GeckoSurfaceController;
+  readonly popupLayer?: Canvas;
+}
+
+/** What an address shows: a URL the engine loads, or a refusal. Desktop
+ *  `blob:`/`data:` addresses are read here and shown as documents. */
+async function resolve(
+  page: WebContentPage,
+): Promise<{ readonly url: string } | { readonly refused: string }> {
+  if ("document" in page) return { url: documentUrl(page.document, page.sandbox) };
+  const plan = sourcePlan(page.url, page.sandbox);
+  if (plan.type === "refuse") return { refused: plan.why };
+  if (plan.type === "load") return { url: page.url };
+  const response = await fetch(page.url);
+  const type = response.headers.get("content-type") ?? "";
+  if (!/^text\/(html|plain)/i.test(type) && !page.url.startsWith("data:text/"))
+    return { refused: `Can't show ${type || "this content"} here.` };
+  const text = await response.text();
+  const html = /^text\/plain/i.test(type)
+    ? `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`
+    : text;
+  return { url: documentUrl(html, page.sandbox) };
+}
+
+export async function startGeckoWebContent(
+  canvas: Canvas,
+  first: WebContentPage,
+  events: WebContentEvents,
+  launch: GeckoWebContentLaunch,
+): Promise<WebContentSession> {
+  let current = first;
+  let generation = 0;
+  let disposed = false;
+  let parked = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let draining = false;
+
+  const stopPoll = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  const drain = async () => {
+    if (draining || disposed) return;
+    draining = true;
+    try {
+      for (const report of parseBridgeReports(await gecko.evaluate(DRAIN_BRIDGE))) {
+        if (disposed) return;
+        dbg("report", report.type);
+        if (report.type === "link") events.link(report.href);
+        else if (report.type === "form") events.form(report.verb, report.fields, report.action);
+        else events.message(report.data);
+      }
+    } catch (error) {
+      if (!disposed) dbg("bridge drain failed", error);
+    } finally {
+      draining = false;
+    }
+  };
+  const startPoll = () => {
+    stopPoll();
+    if (!parked && bridged(current.sandbox)) timer = setInterval(() => void drain(), POLL_MS);
+  };
+
+  const first_ = await resolve(first);
+  if ("refused" in first_) throw new Error(first_.refused);
+  dbg("start", first_.url.slice(0, 80));
+  const starting = startGecko(
+    canvas,
+    { url: first_.url },
+    {
+      signal: launch.signal,
+      controller: launch.controller,
+      popupLayer: launch.popupLayer,
+      status: () => {},
+      overlay: (message) => events.overlay(message),
+      title: () => {},
+      location: () => {},
+      // target=_blank and window.open: the embedder decides, as for a link.
+      newWindow: (url) => {
+        if (bridged(current.sandbox)) events.link(url);
+      },
+      loaded: () => {
+        const page = current;
+        void starting
+          .then((started) =>
+            started.evaluate(bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))),
+          )
+          .then(() => {
+            if (!disposed && page === current) startPoll();
+          })
+          .catch((error: unknown) => {
+            if (!disposed) dbg("bridge install failed", error);
+          });
+        events.loaded();
+      },
+    },
+  );
+  const gecko = await starting;
+
+  return {
+    show(page) {
+      current = page;
+      const mine = ++generation;
+      stopPoll();
+      void resolve(page).then(
+        (resolved) => {
+          if (disposed || mine !== generation) return;
+          if ("refused" in resolved) {
+            events.overlay(resolved.refused);
+            return;
+          }
+          dbg("show", resolved.url.slice(0, 80));
+          gecko.load({ url: resolved.url });
+        },
+        (error: unknown) => {
+          if (!disposed && mine === generation)
+            events.overlay(`Error: ${error instanceof Error ? error.message : String(error)}`);
+        },
+      );
+    },
+    postMessage(message) {
+      // As the DOM, which posts only to a same-origin page.
+      if (bridged(current.sandbox)) void gecko.evaluate(postScript(message));
+    },
+    park(value) {
+      parked = value;
+      gecko.park(value);
+      if (value) stopPoll();
+      else startPoll();
+    },
+    dispose() {
+      disposed = true;
+      stopPoll();
+      return gecko.dispose();
+    },
+  };
+}

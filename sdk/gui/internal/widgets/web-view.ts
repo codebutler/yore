@@ -1,9 +1,22 @@
 // Retained WebView widget (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/types.ts";
+import type {
+  WebViewMessage,
+  WebViewSandbox,
+  WidgetEvent,
+} from "../../../platform/renderer/types.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import { Widget } from "./widget.ts";
+import { Widget, windowColor } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Canvas } from "./canvas.ts";
+import { EmptyState } from "./empty-state.ts";
+import { Window } from "./window.ts";
+import {
+  webContentSessionFactory,
+  type WebContentPage,
+  type WebContentSession,
+} from "../engine-sessions.ts";
 
 /** A message as JSON, or undefined when it carries binary data or `undefined`. */
 function jsonMessage(message: WebViewMessage): JsonValue | undefined {
@@ -29,6 +42,9 @@ function jsonMessage(message: WebViewMessage): JsonValue | undefined {
 
 export type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/types.ts";
 
+/** A link followed or a form submitted in the page. */
+type WebViewNavigation = Extract<WidgetEvent, { type: "web-view-navigation" }>["navigation"];
+
 /**
  * A web page in a box: an address or an HTML document. Links and form
  * submissions come back as events instead of navigating the desktop.
@@ -44,14 +60,157 @@ export type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/
  * @wren-category Content
  */
 export class WebView extends Widget {
+  /** What it shows, for a renderer that has no web content of its own: the
+   *  desktop's web engine then draws the page on a Canvas inside the view. */
+  #page: { readonly url: string } | { readonly document: string } | null = null;
+  #sandbox: WebViewSandbox | undefined;
+  #engine: {
+    readonly starting: AbortController;
+    readonly canvases: Canvas[];
+    session: WebContentSession | null;
+  } | null = null;
+  #engineMode = false;
+  /** Counts page changes, so a page set while the engine started is shown. */
+  #revision = 0;
+  #overlay: EmptyState | null = null;
+  readonly #navigation = new Set<(navigation: WebViewNavigation) => void>();
+  readonly #loads = new Set<() => void>();
+  readonly #messages = new Set<(message: WebViewMessage) => void>();
+
   /** An empty view. */
   constructor() {
     super("web-view");
+    this.afterMount(() => {
+      if (this.rendererShowsWebContent()) return;
+      this.#engineMode = true;
+      this.relative().clip();
+      this.onResize((sample) => {
+        if (sample.id === this.id)
+          for (const canvas of this.#engine?.canvases ?? [])
+            canvas.w(sample.width).h(sample.height);
+      });
+      this.#show();
+    });
+    this.own(() => {
+      this.#engine?.starting.abort();
+      void this.#engine?.session?.dispose();
+      this.#engine = null;
+    });
+  }
+
+  #current(): WebContentPage | null {
+    const page = this.#page;
+    if (!page) return null;
+    return "url" in page
+      ? { url: page.url, sandbox: this.#sandbox }
+      : { document: page.document, sandbox: this.#sandbox };
+  }
+
+  #showOverlay(message: string | null): void {
+    if (!message) {
+      this.#overlay?.hidden();
+      return;
+    }
+    if (!this.#overlay) {
+      this.#overlay = new EmptyState(message, { variant: "overlay" })
+        .background(windowColor())
+        .p(16)
+        .size(14);
+      this.child(this.#overlay);
+    }
+    this.#overlay.text(message).hidden(false);
+  }
+
+  /** Engine mode: shows the current page, starting the engine on the first. */
+  #show(): void {
+    if (!this.#engineMode) return;
+    const page = this.#current();
+    if (!page) {
+      this.#engine?.session?.show({ document: "", sandbox: this.#sandbox });
+      return;
+    }
+    if (this.#engine) {
+      this.#engine.session?.show(page);
+      return;
+    }
+    const factory = webContentSessionFactory();
+    if (!factory) {
+      console.error("[web-view] no web engine is registered for this renderer");
+      this.#showOverlay("This desktop has no web engine.");
+      return;
+    }
+    const stage = new Box().absolute().inset(0);
+    this.child(stage);
+    const canvases: Canvas[] = [];
+    const layer = (): Canvas => {
+      const box = this.measureLayout();
+      const canvas = new Canvas().absolute().inset(0).w(box.width).h(box.height);
+      canvases.push(canvas);
+      stage.child(canvas);
+      return canvas;
+    };
+    const canvas = layer().opaque().tabIndex(0).capturesInput().keepFocused().noOutline();
+    const revision = this.#revision;
+    const engine = {
+      starting: new AbortController(),
+      canvases,
+      session: null as WebContentSession | null,
+    };
+    this.#engine = engine;
+    this.#showOverlay(`Loading ${factory.label}…`);
+    const owner = (): Window | null => {
+      for (let node = this.parent; node; node = node.parent)
+        if (node instanceof Window) return node;
+      return null;
+    };
+    factory
+      .start(
+        canvas,
+        page,
+        {
+          overlay: (message) => this.#showOverlay(message),
+          loaded: () => {
+            for (const handler of this.#loads) handler();
+          },
+          link: (href) => {
+            for (const handler of this.#navigation) handler({ type: "link", href });
+          },
+          form: (verb, fields, action) => {
+            for (const handler of this.#navigation) handler({ type: "form", verb, fields, action });
+          },
+          message: (message) => {
+            for (const handler of this.#messages) handler(message);
+          },
+        },
+        engine.starting.signal,
+        { layer: () => layer().noPointer(), owner },
+      )
+      .then(
+        (session) => {
+          if (engine.starting.signal.aborted) return void session.dispose();
+          engine.session = session;
+          // A page set while the engine started.
+          const latest = this.#current();
+          if (this.#revision !== revision)
+            session.show(latest ?? { document: "", sandbox: this.#sandbox });
+        },
+        (error: unknown) => {
+          if (engine.starting.signal.aborted) return;
+          this.#showOverlay(`Error: ${error instanceof Error ? error.message : String(error)}`);
+          // The next page tries again (a cancelled first-use install).
+          stage.dispose();
+          this.#engine = null;
+        },
+      );
   }
 
   /** Shows the page at an address (null: nothing). */
   source(value: string | null): this {
-    return this.content({ webSource: value ?? undefined, webDocument: undefined });
+    this.#page = value === null ? null : { url: value };
+    this.#revision++;
+    this.content({ webSource: value ?? undefined, webDocument: undefined });
+    this.#show();
+    return this;
   }
 
   /** Follows a signal with the address. */
@@ -61,7 +220,11 @@ export class WebView extends Widget {
 
   /** Shows an HTML document given as text (instead of an address). */
   document(value: string): this {
-    return this.content({ webSource: undefined, webDocument: value });
+    this.#page = { document: value };
+    this.#revision++;
+    this.content({ webSource: undefined, webDocument: value });
+    this.#show();
+    return this;
   }
 
   /**
@@ -70,18 +233,23 @@ export class WebView extends Widget {
    * sandboxed runs the page with the desktop's own permissions.
    */
   sandbox(permits: WebViewSandbox): this {
-    return this.content({
-      webSandbox: {
-        ...(permits.scripts ? { scripts: true } : {}),
-        ...(permits.sameOrigin ? { sameOrigin: true } : {}),
-        ...(permits.forms ? { forms: true } : {}),
-      },
-    });
+    // Applies from the next page, as an iframe's sandbox attribute does.
+    this.#sandbox = {
+      ...(permits.scripts ? { scripts: true } : {}),
+      ...(permits.sameOrigin ? { sameOrigin: true } : {}),
+      ...(permits.forms ? { forms: true } : {}),
+    };
+    return this.content({ webSandbox: this.#sandbox });
+  }
+
+  #onNavigation(handler: (navigation: WebViewNavigation) => void): this {
+    this.#navigation.add(handler);
+    return this.onWebViewNavigationEvent((event) => handler(event.navigation));
   }
 
   override onLink(handler: (href: string) => void): this {
-    return this.onWebViewNavigationEvent((event) => {
-      if (event.navigation.type === "link") handler(event.navigation.href);
+    return this.#onNavigation((navigation) => {
+      if (navigation.type === "link") handler(navigation.href);
     });
   }
 
@@ -97,10 +265,9 @@ export class WebView extends Widget {
       action: string,
     ) => void,
   ): this {
-    return this.onWebViewNavigationEvent((event) => {
-      if (event.navigation.type === "form") {
-        handler(event.navigation.verb, event.navigation.fields, event.navigation.action);
-      }
+    return this.#onNavigation((navigation) => {
+      if (navigation.type === "form")
+        handler(navigation.verb, navigation.fields, navigation.action);
     });
   }
 
@@ -110,6 +277,7 @@ export class WebView extends Widget {
    * @wren-design
    */
   onLoad(handler: () => void): this {
+    this.#loads.add(handler);
     return this.onWebViewLoadEvent(() => handler());
   }
 
@@ -119,10 +287,12 @@ export class WebView extends Widget {
    * reported here.
    */
   onMessage(handler: (message: JsonValue) => void): this {
-    return this.onWebViewMessageEvent((event) => {
-      const message = jsonMessage(event.message);
+    const deliver = (raw: WebViewMessage) => {
+      const message = jsonMessage(raw);
       if (message !== undefined) handler(message);
-    });
+    };
+    this.#messages.add(deliver);
+    return this.onWebViewMessageEvent((event) => deliver(event.message));
   }
 
   /** Posts a value (a String, Num, Bool, null, List or Map) to the page's own document. */
@@ -135,6 +305,10 @@ export class WebView extends Widget {
    * buffers over to the page instead of copying them (a ROM's bytes).
    */
   postMessageWithTransfer(message: WebViewMessage, transfer: readonly ArrayBuffer[]): this {
+    if (this.#engineMode) {
+      this.#engine?.session?.postMessage(message);
+      return this;
+    }
     this.invokeRenderer({
       type: "web-view-post-message",
       id: this.id,

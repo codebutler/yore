@@ -12,7 +12,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
   const { DesktopInputRouter } =
     await import("../../sdk/system/windows/internal/desktop-input-router.ts");
   const { Box, Button } = await import("../../sdk/gui/toolkit.ts");
-  const { WebView } = await import("../../sdk/gui/content.ts");
+  const { VideoPlayer } = await import("../../sdk/gui/content.ts");
   const { customDialog } = await import("../../sdk/system/dialog.ts");
   const { getAwareness } = await import("../../sdk/system/awareness.ts");
   const { closeWindowPresentation } =
@@ -339,20 +339,21 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
 
       lead.dispose();
       member.dispose();
-      // Keep refusal coverage on an unsupported capability: Sheet now draws
-      // with ordinary toolkit widgets and is admitted on Skia.
+      // Keep refusal coverage on an unsupported capability: Sheet draws with
+      // ordinary toolkit widgets and a WebView with Gecko, but video has no
+      // Skia surface yet.
       await assert.rejects(
         desktop.owner.windowMounts.mountWindow(
           {
             app: "unsupported-probe",
-            title: "Unsupported web content",
+            title: "Unsupported video",
             width: 240,
             height: 120,
-            body: new WebView(),
+            body: new VideoPlayer(),
           },
           null,
         ),
-        /web-content-surface/,
+        /media-player-surface/,
       );
       assert.equal(
         desktop.owner.windows.windows().some((w) => w.app() === "unsupported-probe"),

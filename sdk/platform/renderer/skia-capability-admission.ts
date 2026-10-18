@@ -5,15 +5,13 @@ export type SkiaUnsupportedDomainKind =
   | "canvas"
   | "rich-text-editor"
   | "code-editor"
-  | "media-player"
-  | "web-view";
+  | "media-player";
 
 export type SkiaRequiredCapability =
   | "canvas-surface"
   | "rich-text-surface"
   | "code-editor-surface"
   | "media-player-surface"
-  | "web-content-surface"
   | "terminal-surface";
 
 export type SkiaCapabilityOwner =
@@ -21,7 +19,6 @@ export type SkiaCapabilityOwner =
   | "native-editor:rich-text"
   | "native-editor:code"
   | "native-runtime:media"
-  | "native-runtime:web-content"
   | "native-runtime:terminal";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
@@ -53,7 +50,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   },
   "code-editor": { required: "code-editor-surface", owner: "native-editor:code" },
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
-  "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
 } as const satisfies Record<SkiaUnsupportedDomainKind, UnsupportedDomainRequirement>;
 
 function unsupportedRequirement(

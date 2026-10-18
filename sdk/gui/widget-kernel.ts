@@ -593,6 +593,12 @@ export class WidgetNode {
     return this._root?.environment ?? null;
   }
 
+  /** Whether the mounted renderer shows web pages itself (see
+   *  `WidgetRenderer.nativeWebContent`); false while detached. */
+  protected rendererShowsWebContent(): boolean {
+    return this._root?.renderer.nativeWebContent === true;
+  }
+
   protected requireEnvironment(): UiEnvironment {
     const environment = this.environment;
     if (!environment) throw new Error("widget has no owning UI environment");

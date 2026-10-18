@@ -13,7 +13,7 @@ import {
   AudioPlayer,
   MediaControls,
   VideoPlayer,
-  WebView,
+  PdfPages,
   each,
   foregroundColor as fg,
   buttonColor as bgButton,
@@ -300,7 +300,18 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
           ),
         );
     }
-    if (kind === "pdf") return new WebView().fill().noBorder().bindSource(urlFor("pdf"));
+    if (kind === "pdf") {
+      const pages = new PdfPages().fill().fit("width");
+      const url = store.preview.get().url;
+      if (url)
+        void fetch(url)
+          .then((response) => response.arrayBuffer())
+          .then((bytes) => {
+            if (pages.lifecycle !== "disposed") pages.open(new Uint8Array(bytes));
+          })
+          .catch((error: unknown) => console.error("[archiver] PDF preview failed:", error));
+      return pages;
+    }
     if (kind === "text")
       return new Text()
         .style("codeBlock")

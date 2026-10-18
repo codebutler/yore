@@ -2,9 +2,38 @@ import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { WebView } from "./web-view.ts";
+import type { RenderCommand, RenderResult } from "../../../platform/renderer/types.ts";
+import {
+  provideWebContentSession,
+  type WebContentEvents,
+  type WebContentPage,
+} from "../engine-sessions.ts";
+import { Canvas } from "./canvas.ts";
+import { admitSkiaSnapshots } from "../../../platform/renderer/skia-capability-admission.ts";
+
+/** A renderer that shows web pages itself, as the DOM's iframe does. */
+class NativeWebRenderer extends RecordingRenderer {
+  readonly nativeWebContent = true;
+}
+
+/** A renderer with no web content of its own (as Skia) that measures 320×200. */
+class EngineWebRenderer extends RecordingRenderer {
+  override command(tree: Parameters<RecordingRenderer["command"]>[0], command: RenderCommand) {
+    if (command.type === "measure-layout")
+      return {
+        type: "rect",
+        rect: { left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 },
+      } satisfies RenderResult;
+    return super.command(tree, command);
+  }
+}
+
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) await Promise.resolve();
+};
 
 test("WebView retains sandboxed document state and typed in-document navigation", () => {
-  const renderer = new RecordingRenderer();
+  const renderer = new NativeWebRenderer();
   const calls: unknown[] = [];
   let loads = 0;
   const view = new WebView()
@@ -50,7 +79,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
 });
 
 test("WebView routes same-origin frame messages through closed renderer commands and events", () => {
-  const renderer = new RecordingRenderer();
+  const renderer = new NativeWebRenderer();
   const calls: unknown[] = [];
   const view = new WebView().source("/player.html").onMessage((message) => calls.push(message));
   view.mount(renderer, "player");
@@ -78,4 +107,114 @@ test("hosted leftover WebView.postMessage no-ops after dispose", () => {
   expect(() => view.postMessage({ cmd: "load" })).not.toThrow();
   expect(renderer.commands).toEqual([]);
   environment.dispose();
+});
+
+test("without web content of its own, a WebView shows its page with the registered engine", async () => {
+  const starts: { canvas: Canvas; page: WebContentPage }[] = [];
+  const calls: unknown[] = [];
+  let events: WebContentEvents | null = null;
+  const stop = provideWebContentSession({
+    label: "Test",
+    async start(canvas, page, reported) {
+      starts.push({ canvas, page });
+      events = reported;
+      return {
+        show: (next) => void calls.push(["show", next]),
+        postMessage: (message) => void calls.push(["post", message]),
+        park: (parked) => void calls.push(["park", parked]),
+        dispose: async () => void calls.push(["dispose"]),
+      };
+    },
+  });
+  try {
+    const renderer = new EngineWebRenderer();
+    const seen: unknown[] = [];
+    const view = new WebView()
+      .sandbox({ sameOrigin: true, forms: true })
+      .onLink((href) => seen.push(["link", href]))
+      .onForm((verb, fields, action) => seen.push([verb, fields, action]))
+      .onLoad(() => seen.push(["load"]))
+      .onMessage((message) => seen.push(["message", message]));
+    view.mount(renderer, "preview");
+    // Skia admits it: the page is drawn on a Canvas inside the view.
+    expect(admitSkiaSnapshots([view.snapshot()], "initial-snapshot").type).toBe(
+      "admitted-for-current-checks",
+    );
+    await settle();
+    expect(starts).toHaveLength(0); // nothing to show: no engine yet
+
+    view.document("<p>One</p>");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]!.page).toEqual({
+      document: "<p>One</p>",
+      sandbox: { sameOrigin: true, forms: true },
+    });
+    expect(starts[0]!.canvas).toBeInstanceOf(Canvas);
+    await settle();
+
+    view.document("<p>Two</p>");
+    expect(calls).toEqual([
+      ["show", { document: "<p>Two</p>", sandbox: { sameOrigin: true, forms: true } }],
+    ]);
+    view.source(null);
+    expect(calls.at(-1)).toEqual([
+      "show",
+      { document: "", sandbox: { sameOrigin: true, forms: true } },
+    ]);
+    view.postMessage({ cmd: "go" });
+    expect(calls.at(-1)).toEqual(["post", { cmd: "go" }]);
+    expect(renderer.commands.some((command) => command.type === "web-view-post-message")).toBe(
+      false,
+    );
+
+    events!.loaded();
+    events!.link("/about.md");
+    events!.form("POST", { a: "1" }, "/send");
+    events!.message({ ok: true });
+    events!.message(new ArrayBuffer(2)); // binary is not reported to onMessage
+    expect(seen).toEqual([
+      ["load"],
+      ["link", "/about.md"],
+      ["POST", { a: "1" }, "/send"],
+      ["message", { ok: true }],
+    ]);
+
+    view.dispose();
+    await settle();
+    expect(calls.at(-1)).toEqual(["dispose"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a renderer with web content of its own never starts the engine", async () => {
+  let started = 0;
+  const stop = provideWebContentSession({
+    label: "Test",
+    async start() {
+      started++;
+      throw new Error("unexpected");
+    },
+  });
+  try {
+    const view = new WebView().document("<p>Native</p>");
+    view.mount(new NativeWebRenderer(), "native");
+    await settle();
+    expect(started).toBe(0);
+  } finally {
+    stop();
+  }
+});
+
+test("with no engine registered, the view says so instead of drawing nothing", async () => {
+  const view = new WebView().document("<p>Nowhere</p>");
+  view.mount(new EngineWebRenderer(), "none");
+  const error = console.error;
+  console.error = () => {};
+  try {
+    await settle();
+  } finally {
+    console.error = error;
+  }
+  expect(JSON.stringify(view.snapshot())).toContain("This desktop has no web engine.");
 });

@@ -1,0 +1,19 @@
+import { registerCanvasWorkerBinding } from "./canvas.ts";
+import type { CanvasWorkerTransfer } from "./renderer/canvas-values-contract.ts";
+
+/** DOM canvas handed to a worker; ownership of the surface transfers. */
+export function registerCanvasWorkerTransfer(
+  transfer: CanvasWorkerTransfer,
+  canvas: OffscreenCanvas,
+): void {
+  registerCanvasWorkerBinding(transfer, { surface: canvas, transferables: [canvas] });
+}
+
+/** Browser Skia also gives the worker a private frame-publishing port. */
+export function registerBrowserWorkerSurface(
+  transfer: CanvasWorkerTransfer,
+  canvas: OffscreenCanvas,
+  framePort: MessagePort,
+): void {
+  registerCanvasWorkerBinding(transfer, { surface: canvas, transferables: [canvas], framePort });
+}

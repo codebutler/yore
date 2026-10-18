@@ -1,7 +1,7 @@
 // Native Skia's worker-owned RGBA surfaces. The worker receives a cloneable
 // descriptor and a private frame port; the desktop imports only the newest
 // complete pixel frame when its compositor is ready to draw.
-import { registerNativeWorkerSurface } from "../../canvas.ts";
+import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
 import type { SkiaApi } from "../../renderer/skia-api.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
 import type { WorkerFrameMessage } from "../../../std/worker-frame-protocol.ts";

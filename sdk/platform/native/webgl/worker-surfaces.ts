@@ -3,7 +3,7 @@
 // and imports the worker's newest frame into the desktop's Skia context.
 // @ts-expect-error -- Bun FFI is available only in the native runtime.
 import * as runtimeFFI from "bun:ffi";
-import { registerNativeWorkerSurface } from "../../canvas.ts";
+import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
 import type { NativeSkiaWindow } from "../skia/ffi.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
 

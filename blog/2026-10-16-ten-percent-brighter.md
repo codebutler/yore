@@ -973,6 +973,15 @@ module; native graph workers still bind their own context without creating a
 browser one. This removes the page globals from the shared audio mechanism
 without changing its output graph.
 
+## Part forty-two: canvas worker surfaces stay in their renderer
+
+The shared canvas bridge still knew the difference between browser
+`OffscreenCanvas` and native surface descriptors. Browser and native modules
+now register their own surfaces, including which values are transferable.
+The shared bridge stores an opaque binding and attaches it to a worker
+message; it does not inspect the renderer's surface type. The bounded frame
+port protocol and payload field names are unchanged.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

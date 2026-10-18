@@ -95,6 +95,28 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
   expect(marquee.lifecycle).toBe("disposed");
 });
 
+test("IconGrid marquee stays under the pointer when its content is scrolled", () => {
+  const grid = new IconGrid().tile(new Box(), { id: "inside" });
+  const renderer = new RecordingRenderer();
+  grid.mount(renderer, "root");
+  renderer.emit({ type: "scroll", id: grid.id, left: 17, top: 53, width: 600, height: 800 });
+  renderer.emit(drag(grid.id, "start", { x: 313, y: 333 }));
+  const marquee = grid.childNodes.at(-1)!;
+  renderer.commandResults.push(
+    measured({ left: 290, top: 142, right: 759, bottom: 494, width: 469, height: 352 }),
+    measured({ left: 500, top: 350, right: 580, bottom: 410, width: 80, height: 60 }),
+  );
+  renderer.emit(drag(grid.id, "move", { x: 607, y: 451 }));
+
+  expect(marquee.state.layout).toMatchObject({
+    left: { unit: "px", value: 37 },
+    top: { unit: "px", value: 243 },
+    width: { unit: "px", value: 300 },
+    height: { unit: "px", value: 120 },
+  });
+  expect(grid.selectedIds()).toEqual(["inside"]);
+});
+
 test("IconGrid is one Tab stop with one focus ring: its own, or the selected tile's", () => {
   const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.outline;
   const own = { color: colorPaint(accentColor(0.55)), width: 1, offset: -1, pattern: "dashed" };

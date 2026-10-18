@@ -2999,6 +2999,22 @@
       ]
     },
     {
+      "path": "sdk/platform/native/web-document-host.ts",
+      "owner": "shared-policy-or-data",
+      "findings": {
+        "stylesheet-reference": [
+          134,
+          149,
+          164,
+          165
+        ]
+      },
+      "literalConsumers": [
+        "scripts/native/desktop.ts",
+        "sdk/platform/native/web-document-host.test.ts"
+      ]
+    },
+    {
       "path": "sdk/platform/native/webgl/worker-canvas.ts",
       "owner": "shared-policy-or-data",
       "findings": {
@@ -5199,8 +5215,7 @@
         ]
       },
       "literalConsumers": [
-        "sdk/system/web/internal/local-gateway.ts",
-        "sdk/system/web/internal/proxy.ts"
+        "sdk/platform/browser-web-document-host.ts"
       ]
     },
     {
@@ -5221,7 +5236,7 @@
         ]
       },
       "literalConsumers": [
-        "sdk/system/web/internal/proxy.ts"
+        "sdk/platform/browser-web-document-host.ts"
       ]
     },
     {
@@ -7842,8 +7857,8 @@
       "findings": {
         "selector": [
           14,
-          69,
-          118
+          70,
+          119
         ]
       },
       "literalConsumers": [

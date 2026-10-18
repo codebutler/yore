@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
+import { coreFontFilePaths } from "../../sdk/platform/font-assets.ts";
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
@@ -8,7 +8,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const PACKAGE_CLASSIFICATION = "unsigned-local-helper-phase2-sdl-bundle";
 const LAUNCH_MODE = "direct-bundle-main-executable";
 const DESKTOP_ENTRY = "helper-phase2-desktop-child.mjs";
-const REQUIRED_FONT_NAMES = Object.values(CORE_FONT_FACES).map(({ path }) => {
+const REQUIRED_FONT_NAMES = coreFontFilePaths().map((path) => {
   assert.match(path, /^fonts\/[^/]+$/, "Core font must be a bundled font asset");
   return path.slice("fonts/".length);
 });

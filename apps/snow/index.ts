@@ -88,7 +88,7 @@ interface WindowBodyEntry {
   h: number;
 }
 
-/** One run of Snow: its world, stepped once per animation frame. */
+/** One run of Snow: its world, stepped at Matter's recommended 60 Hz. */
 function runSnow(
   Matter: MatterApi,
   worker: PainterWorker,
@@ -106,6 +106,8 @@ function runSnow(
   const windowBodies = new Map<string, WindowBodyEntry>();
   let paused = false;
   let lastTime = 0;
+  const physicsStepMs = 1000 / 60;
+  let physicsCarryMs = 0;
 
   function syncWindows(dt: number) {
     const seen = new Set<string>();
@@ -194,8 +196,16 @@ function runSnow(
       );
     }
 
-    // Step physics. Clamp dt to avoid exploding bodies after a paused tab.
-    Matter.Engine.update(engine, Math.min(dt * 1000, 33));
+    // A late frame can cover two physics steps; never hand Matter a single
+    // 33 ms step (it warns above 16.667 ms and contact resolution suffers).
+    // Drop any time beyond two steps after a stalled desktop frame.
+    physicsCarryMs = paused
+      ? 0
+      : Math.min(physicsCarryMs + Math.max(0, dt * 1000), 2 * physicsStepMs);
+    while (physicsCarryMs >= physicsStepMs) {
+      Matter.Engine.update(engine, physicsStepMs);
+      physicsCarryMs -= physicsStepMs;
+    }
 
     // Cull off-screen bodies.
     for (let i = bodies.length - 1; i >= 0; i--) {

@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-18T01:31:24Z</updated>
+  <updated>2026-10-18T11:39:05Z</updated>
+  <entry>
+    <title>The panel that kept its old title</title>
+    <id>2026-10-18-the-panel-that-kept-its-old-title</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-panel-that-kept-its-old-title.md"/>
+    <published>2026-10-18T11:39:05Z</published>
+    <updated>2026-10-18T11:39:05Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wine"/>
+    <category term="win32"/>
+    <category term="gdi"/>
+    <category term="comic-chat"/>
+    <category term="wasm"/>
+    <category term="debugging"/>
+    <summary>Comic Chat joined IRC on its own, but its comic panels stayed blank or reused text from an earlier panel. The missing piece was logical-to-device mapping for GDI extents, especially StretchDIBits under MM_TWIPS.</summary>
+    <link rel="related" href="codex:01a14eb0-30e1-7f81-b9d5-d8c1c6669fa9" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-panel-that-kept-its-old-title.md"/>
+  </entry>
   <entry>
     <title>A Door for the First Profile Section</title>
     <id>2026-10-18-a-door-for-the-first-profile-section</id>

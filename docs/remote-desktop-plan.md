@@ -334,7 +334,15 @@ shortcut did not change Chrome's zoom under agent-browser. It exposed a
 separate local keyboard crash from a browser key transition with empty `key`
 and `code`; the browser keyboard composition now drops that unidentifiable
 transition, and replaying the shortcut left the desktop running. Actual
-browser zoom remains an acceptance gap.
+browser zoom was subsequently exercised through Chrome's Appearance setting:
+an independent DOM client received a browser Skia host at 125% zoom, with
+1536 × 864 logical bounds on a 1920 × 1080 canvas, and a remote click selected
+Home in both host and client frames. In a separate connected session, changing
+the host from 100% to 125% zoom kept viewing alive, published the new logical
+bounds, revoked the old control grant, and delivered updated frames. Fresh
+local control approval then allowed a remote Home click at the new geometry;
+the selection appeared in both screenshots. DOM-host zoom and exact pixel
+comparisons across a zoom transition remain open.
 
 Native Metal streaming also exposed a graphics-memory leak that isolated
 capture, tile, Page-animation, and worker probes did not reproduce alone.
@@ -439,6 +447,17 @@ then spent a median 642 ms and up to 1,034 ms in worker comparison/readback;
 client latency worsened. This is an unresolved software-GL capture bottleneck,
 not evidence that adaptive scaling or the worker path already meets the
 performance gate.
+
+Two further local 1920 × 1080 browser Skia probes tested alternatives on live
+Clock repaints. At a 960 × 540 readback size, eight synchronous 2D captures
+took 294–1,211 ms, while eight `VideoFrame.copyTo` captures took 366–528 ms;
+the latter still produced corresponding long browser tasks. Direct WebGL
+framebuffer pixels matched the presented canvas at full scale; a half-size
+WebGL blit differed from the 2D scaler by at most one color level on 19,093
+of 518,400 pixels. A pixel-buffer/fence readback returned quickly from
+`readPixels`, but live `getBufferSubData` calls blocked for up to 2,220 ms and
+completed frames in 305–3,517 ms. Neither path fixes this SwiftShader
+baseline, and no replacement was shipped from these probes.
 
 Two production-service-worker DOM browsers on distinct local web origins
 (`http://127.0.0.1:8001` and `http://127.0.0.1:8002`) also completed discovery,
@@ -585,7 +604,7 @@ Remaining release gates for the 100% objective:
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
-| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus native GPU context-loss and wider lock-transition coverage |
+| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on a connected Skia host updated geometry, revoked control, and delivered new frames; a fresh grant mapped a remote Home click correctly; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, including a DOM-host zoom transition, plus native GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
 
 These are validation and performance gaps, not a claim that another renderer

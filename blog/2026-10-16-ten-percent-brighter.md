@@ -759,6 +759,22 @@ import ledger. The remaining seven include real browser operations such as
 HTML parsing and loading font assets; those need a host interface rather than
 a file move.
 
+## Part twenty-four: a browser host instead of a browser fallback
+
+The shared display capability still imported DOM geometry and listened to
+`window.resize` whenever no host was bound. Skia and native already bound
+hosts; the browser DOM renderer quietly relied on the fallback. The browser
+now binds a display host of its own during renderer bootstrap and releases it
+on teardown. Calls before any host is ready fail explicitly instead of
+choosing a browser implementation from shared code.
+
+The shared input facade also re-exported a DOM selector-based background hit
+test. Only the DOM renderer and a browser-specific test used it, so they now
+import it from the DOM host directly. The shared input module no longer loads
+that browser module. A settled desktop capture was pixel-identical to the
+previous build; the browser control bounds and resize callback matched, and
+Skia still received a real viewport resize through its own host.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

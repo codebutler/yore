@@ -10,6 +10,35 @@ export interface LifecycleHost {
   onPageHide(callback: () => void): Dispose;
   onVisibilityChange(callback: (hidden: boolean) => void): Dispose;
 }
+
+/** The page address and browser fault stream, when the selected host has one. */
+export interface PageHost {
+  origin(): string;
+  href(): string;
+  search(): string;
+  isAutomated(): boolean;
+  reload(): void;
+  replaceUrl(url: string): void;
+  onFault(callback: (fault: BrowserFault) => void): Dispose;
+}
+
+let pageHost: PageHost | null = null;
+export function bindPageHost(host: PageHost): Dispose {
+  if (pageHost) throw new Error("Page host is already bound");
+  pageHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (pageHost === host) pageHost = null;
+  };
+}
+
+function requirePageHost(): PageHost {
+  if (!pageHost) throw new Error("Page host is not bound");
+  return pageHost;
+}
+
 let lifecycleHost: LifecycleHost | null = null;
 export function bindLifecycleHost(host: LifecycleHost): Dispose {
   if (lifecycleHost) throw new Error("Lifecycle host is already bound");
@@ -116,9 +145,7 @@ export function faultFromError(thrown: unknown): BrowserFault {
 
 /** Observe uncaught browser faults as immutable language-level values. */
 export function onBrowserFault(fn: (fault: BrowserFault) => void): Dispose {
-  const handler = (event: ErrorEvent): void => fn(faultFromEvent(event));
-  window.addEventListener("error", handler);
-  return () => window.removeEventListener("error", handler);
+  return requirePageHost().onFault(fn);
 }
 
 /**
@@ -148,27 +175,27 @@ export function onUnhandledError(fn: (error: Error) => void): Dispose {
 }
 
 export function pageOrigin(): string {
-  return typeof location === "undefined" ? "" : location.origin;
+  return pageHost?.origin() ?? "";
 }
 
 /** The page's full address, fragment included. */
 export function pageHref(): string {
-  return location.href;
+  return requirePageHost().href();
 }
 
 export function pageSearch(): string {
-  return typeof location === "undefined" ? "" : location.search;
+  return pageHost?.search() ?? "";
 }
 
 export function isAutomatedBrowser(): boolean {
-  return typeof navigator !== "undefined" && navigator.webdriver === true;
+  return pageHost?.isAutomated() ?? false;
 }
 
 export function reloadPage(): void {
-  location.reload();
+  requirePageHost().reload();
 }
 
 /** Replace the visible page URL without navigating or exposing History. */
 export function replacePageUrl(url: string): void {
-  history.replaceState(null, "", url);
+  requirePageHost().replaceUrl(url);
 }

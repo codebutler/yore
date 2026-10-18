@@ -6,11 +6,11 @@
 // (raster-worker.ts; .claude/rules/workers.md): this is the thin async client.
 // It starts the worker on first use, transfers pixels and bytes, and when the
 // worker dies rejects everything in flight and starts a fresh one for the next
-// request. Under bun (no document) CanvasKit runs in-process instead, loaded
-// from the vendored files on disk. Both paths draw through raster-core.ts.
+// request. Without a page worker host CanvasKit runs in-process instead,
+// loaded from the vendored files on disk. Both paths draw through raster-core.ts.
 
 import type { CanvasKit, Typeface } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { createModuleWorker } from "../make-worker.ts";
+import { createModuleWorker, hasModuleWorkerFactory } from "../make-worker.ts";
 import type { RasterImage, RasterSize } from "./raster-core.ts";
 import type { RasterRequest, RasterResponse } from "./raster-worker.ts";
 import type { PainterCommand } from "./recording-surface.ts";
@@ -59,11 +59,12 @@ export interface RasterizerOptions {
   readonly spawnWorker?: () => Worker;
 }
 
-/** A rasterizer: a module worker on the page, CanvasKit in-process under bun. */
+/** A rasterizer: a module worker when a page host bound one, otherwise
+ * CanvasKit in-process. Tests may supply a worker directly. */
 export function createRasterizer(options: RasterizerOptions = {}): Rasterizer {
-  return typeof document === "undefined" && !options.spawnWorker
-    ? inProcessRasterizer()
-    : workerRasterizer(options);
+  return options.spawnWorker || hasModuleWorkerFactory()
+    ? workerRasterizer(options)
+    : inProcessRasterizer();
 }
 
 type Result = Extract<RasterResponse, { result: unknown }>["result"];
@@ -171,7 +172,8 @@ interface InProcessKit {
 }
 
 /** CanvasKit and the UI faces in this thread, read from the files on disk
- *  (bun: `typeof document === "undefined"`); a failed load is tried again. */
+ *  (Bun or an isolated worker with no page worker host); a failed load is
+ *  tried again. */
 const loadInProcess = loadOnceUntilFailure(async (): Promise<InProcessKit> => {
   const [{ default: init }, { loadFaces }] = await Promise.all([
     import("../../../vendor/canvaskit/canvaskit.cjs"),

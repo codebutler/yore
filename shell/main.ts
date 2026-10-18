@@ -1,4 +1,7 @@
-import "./bootstrap-host.ts";
+import {
+  installBrowserDesktopSheets,
+  revealBrowserDesktopWhenFontsReady,
+} from "./bootstrap-host.ts";
 import "./bootstrap-preferences.ts";
 import { resetBrowserDatabases } from "../sdk/platform/browser-session-reset.ts";
 import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
@@ -12,11 +15,11 @@ import "./bootstrap-pdf.ts";
 import "./bootstrap-packages.ts";
 import "./bootstrap-camera.ts";
 import { runDesktop } from "./run-desktop.ts";
+import { initializeMobileShell } from "../sdk/platform/mobile.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.
 
-// Mobile gate. Sets html.mobile (touch + phone-sized screen) on import — must
-// run before any consumer reads the class. long-press.ts is gated by its isTouch().
-import "../sdk/system/environment/internal/mobile.ts";
+// Mobile gate. The browser host stamps html.mobile before any UI mounts.
+// long-press.ts reads the selected host's touch capability.
 import "./long-press.ts";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
@@ -24,13 +27,11 @@ import "./long-press.ts";
 // Module-load order = listener-registration order on the same node.
 import "./bootstrap-meta.ts";
 import { desktopUi } from "./bootstrap-ui.ts";
-import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-styles.ts";
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
 import { mountBootCurtain, reportBootProgress } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
-import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 // Install the base sheets into the document FIRST, before anything else
 // runs — synchronous <style> insertion positioned BEFORE the cursor sheet,
 // so the cascade order matches the old @import chain exactly and
@@ -51,7 +52,8 @@ const releaseSession = bindSessionHost(
   }),
 );
 try {
-  installDocumentBaseSheets();
+  initializeMobileShell();
+  installBrowserDesktopSheets();
   // Cover the screen before anything renders; the desktop builds behind it.
   mountBootCurtain();
 
@@ -75,7 +77,7 @@ try {
   // the login window. The font-ready gate releases both current and future windows.
   let bootRevealed!: () => void;
   const windowsRevealed = new Promise<void>((resolve) => (bootRevealed = resolve));
-  installFontReadyReveal(() => {
+  revealBrowserDesktopWhenFontsReady(() => {
     desktopUi.revealWindows();
     bootRevealed();
   });

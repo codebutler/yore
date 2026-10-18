@@ -309,7 +309,8 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the address.
-- `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows an HTML document given as text (instead of an address).
+- `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
+- `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.

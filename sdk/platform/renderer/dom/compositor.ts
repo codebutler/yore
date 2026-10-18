@@ -27,7 +27,7 @@ import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
 import { stackingOrder } from "./stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "../occlusion.ts";
-import { installFrameClockDebug } from "../../frame-clock-debug.ts";
+import { installFrameClockDebug } from "../../browser-frame-clock-debug.ts";
 import {
   clipHostedCanvasBlit,
   compositedOpacity,

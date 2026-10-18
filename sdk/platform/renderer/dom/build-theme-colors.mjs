@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { THEME_PALETTES, ACCENT_IDS, themePalette, themeSurfaces } from "../../theme-palette.ts";
 import { monoFontStack } from "../../font-assets.ts";
 import { Z_LAYERS } from "../../z-bands.ts";
-import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../scrollbar-art.ts";
 
 const triplet = (value) => value.join(" ");
 const hex = (value) => `#${value.map((c) => c.toString(16).padStart(2, "0")).join("")}`;

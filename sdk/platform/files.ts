@@ -1,74 +1,50 @@
-// Local file selection capability. The transient native input is private to
-// the platform; callers receive only the selected File value.
+// File ingress and export are capabilities of the selected host. Shared apps
+// and the filesystem ask for semantic operations without loading a browser
+// element or download implementation.
 
-export { pickLocalFile } from "./renderer/dom/file-picker-peer.ts";
-
-/** Whether the browser can grant access to a host directory. */
-export function canPickHostDirectory(): boolean {
-  return typeof window !== "undefined" && "showDirectoryPicker" in window;
+export interface FileHost {
+  pickLocalFile(accept: string, onFile: (file: File) => void): void;
+  downloadUrl(url: string, filename: string): void;
+  openFileChangeChannel(): FileChangeChannel | null;
 }
 
-/** Whether a native drag payload contains files from outside Yore. */
-export function dropCarriesFiles(dataTransfer: DataTransfer | null | undefined): boolean {
-  if (!dataTransfer?.types) return false;
-  return Array.from(dataTransfer.types).includes("Files");
+/** The message transport used for file-change notifications. */
+export interface FileChangeChannel {
+  postMessage(value: unknown): void;
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  removeEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  close(): void;
 }
 
-/** Snapshot the native files carried by a drop payload. */
-export function droppedFiles(dataTransfer: DataTransfer | null | undefined): File[] {
-  if (!dataTransfer) return [];
-  const files: File[] = [];
-  if (dataTransfer.items?.length) {
-    for (const item of dataTransfer.items) {
-      if (item.kind !== "file") continue;
-      const file = item.getAsFile();
-      if (file) files.push(file);
-    }
-    return files;
-  }
-  for (const file of dataTransfer.files ?? []) files.push(file);
-  return files;
+let current: FileHost | null = null;
+
+export function bindFileHost(host: FileHost): () => void {
+  if (current) throw new Error("File host is already bound");
+  current = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (current === host) current = null;
+  };
 }
 
-/** Ask the browser to save an already-readable URL under a suggested filename. */
+/** Pick a local file during a user gesture. */
+export function pickLocalFile(accept: string, onFile: (file: File) => void): void {
+  if (!current) throw new Error("Local file selection is unavailable on this host");
+  current.pickLocalFile(accept, onFile);
+}
+
+/** Folder grants use the same capability in the file manager and shell. */
+export { canPickHostDirectory } from "./host-directory.ts";
+
+/** Save an already-readable URL under a suggested filename. */
 export function downloadUrl(url: string, filename: string): void {
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  if (!current) throw new Error("File download is unavailable on this host");
+  current.downloadUrl(url, filename);
 }
 
-/** The browser filesystem owns this cross-tab channel and must close it. */
-export function openFileChangeChannel(): BroadcastChannel | null {
-  return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs");
-}
-
-/** Encode a blob asynchronously using the browser's file-reading service. */
-export function blobBase64(blob: Blob, signal?: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const reader = new FileReader();
-    const abort = () => reader.abort();
-    const cleanup = () => signal?.removeEventListener("abort", abort);
-    reader.onload = () => {
-      cleanup();
-      resolve(String(reader.result).split(",", 2)[1] || "");
-    };
-    reader.onerror = () => {
-      cleanup();
-      reject(reader.error);
-    };
-    reader.onabort = () => {
-      cleanup();
-      reject(signal?.reason || new Error("File read cancelled"));
-    };
-    signal?.addEventListener("abort", abort, { once: true });
-    reader.readAsDataURL(blob);
-  });
+/** Open a channel for changes to the host's file store, if supported. */
+export function openFileChangeChannel(): FileChangeChannel | null {
+  return current?.openFileChangeChannel() ?? null;
 }

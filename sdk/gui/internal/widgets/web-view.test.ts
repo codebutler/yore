@@ -78,6 +78,21 @@ test("WebView retains sandboxed document state and typed in-document navigation"
   expect(loads).toBe(1);
 });
 
+test("desktop chrome is a WebView request, not HTML authored by the caller", () => {
+  const view = new WebView().document("<h1>Preview</h1>", { desktopChrome: true });
+  expect(view.snapshot().state.content).toMatchObject({
+    webDocument: "<h1>Preview</h1>",
+    webDesktopChrome: true,
+  });
+  view.document("<h1>Plain</h1>");
+  expect(view.snapshot().state.content).toMatchObject({
+    webDocument: "<h1>Plain</h1>",
+  });
+  expect(view.snapshot().state.content.webDesktopChrome).toBeUndefined();
+  view.document("<h1>Preview again</h1>", { desktopChrome: true }).source("/plain.html");
+  expect(view.snapshot().state.content.webDesktopChrome).toBeUndefined();
+});
+
 test("WebView routes same-origin frame messages through closed renderer commands and events", () => {
   const renderer = new NativeWebRenderer();
   const calls: unknown[] = [];
@@ -155,6 +170,15 @@ test("without web content of its own, a WebView shows its page with the register
     view.document("<p>Two</p>");
     expect(calls).toEqual([
       ["show", { document: "<p>Two</p>", sandbox: { sameOrigin: true, forms: true } }],
+    ]);
+    view.document("<p>Preview</p>", { desktopChrome: true });
+    expect(calls.at(-1)).toEqual([
+      "show",
+      {
+        document: "<p>Preview</p>",
+        sandbox: { sameOrigin: true, forms: true },
+        desktopChrome: true,
+      },
     ]);
     view.source(null);
     expect(calls.at(-1)).toEqual([

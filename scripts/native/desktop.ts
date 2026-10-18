@@ -57,7 +57,12 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
-import { clearNativeGamepads, nativeGamepadEvent } from "../../sdk/platform/gamepads.ts";
+import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
+import {
+  clearNativeGamepads,
+  nativeGamepadEvent,
+  nativeGamepadHost,
+} from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
 
@@ -413,6 +418,7 @@ export async function createNativeRenderer(options: {
   const cleanups: Array<() => void | Promise<void>> = [];
   clearNativeGamepads();
   cleanups.push(clearNativeGamepads);
+  cleanups.push(bindGamepadHost(nativeGamepadHost));
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let disposing: Promise<void> | null = null;
@@ -860,11 +866,21 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
-    const [{ bindPixelEncoder }, { nativePixelEncoder }] = await Promise.all([
+    const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
       import("../../sdk/platform/pixel-encoding.ts"),
-      import("../../sdk/platform/native/skia/pixel-encoding.ts"),
+      import("../../sdk/platform/native/pixel-encoding.ts"),
     ]);
-    cleanups.push(bindPixelEncoder(nativePixelEncoder(renderer.native.kit)));
+    cleanups.push(bindPixelEncodingHost(createNativePixelEncoding(renderer.native.kit)));
+    const [{ bindImageScalingHost }, { createNativeImageScaling }] = await Promise.all([
+      import("../../sdk/platform/blob.ts"),
+      import("../../sdk/platform/native/image-scaling.ts"),
+    ]);
+    cleanups.push(bindImageScalingHost(createNativeImageScaling(renderer.native.kit)));
+    const [{ bindCanvasImageHost }, { createNativeCanvasImageHost }] = await Promise.all([
+      import("../../sdk/platform/canvas.ts"),
+      import("../../sdk/platform/native/canvas-image-host.ts"),
+    ]);
+    cleanups.push(bindCanvasImageHost(createNativeCanvasImageHost(renderer.native.kit)));
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),

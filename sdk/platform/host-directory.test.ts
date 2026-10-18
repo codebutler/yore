@@ -5,8 +5,8 @@ import {
   rememberedHostDirectories,
 } from "./host-directory.ts";
 
-test("host-directory capability is inert without the browser picker", async () => {
+test("host-directory capability is inert without a selected host", async () => {
   expect(canPickHostDirectory()).toBe(false);
   expect(await rememberedHostDirectories()).toEqual([]);
-  expect(pickHostDirectory()).rejects.toThrow("File System Access API missing");
+  expect(pickHostDirectory()).rejects.toThrow("Host folders are unavailable");
 });

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
-import { clearNativeGamepads, gamepadSnapshots, nativeGamepadEvent } from "./gamepads.ts";
+import { bindGamepadHost, gamepadSnapshots } from "./gamepads.ts";
+import { clearNativeGamepads, nativeGamepadEvent, nativeGamepadHost } from "./native/gamepads.ts";
 
 test("native SDL controller events become standard-layout snapshots", () => {
+  const release = bindGamepadHost(nativeGamepadHost);
   clearNativeGamepads();
   nativeGamepadEvent("added", 12);
   nativeGamepadEvent("button", 12, 0, 1); // south
@@ -23,4 +25,6 @@ test("native SDL controller events become standard-layout snapshots", () => {
   nativeGamepadEvent("removed", 14);
   expect(gamepadSnapshots()).toEqual([]);
   clearNativeGamepads();
+  release();
+  expect(gamepadSnapshots()).toEqual([]);
 });

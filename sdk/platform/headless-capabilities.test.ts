@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { fontsReady } from "./fonts.ts";
 import { scheduleIdle } from "./scheduling.ts";
 import { hasOpenTransientWindow } from "../system/windows.ts";
+import { deviceMemory, heapStats, isApplePlatform, isMobileUserAgent } from "./system-info.ts";
 
 test("browser-only platform capabilities degrade safely without browser globals", async () => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -20,6 +21,10 @@ test("browser-only platform capabilities degrade safely without browser globals"
   try {
     await expect(fontsReady()).rejects.toThrow("Font host is not bound");
     expect(hasOpenTransientWindow()).toBe(false);
+    expect(heapStats()).toBeNull();
+    expect(deviceMemory()).toBeNull();
+    expect(isMobileUserAgent()).toBe(false);
+    expect(isApplePlatform()).toBe(false);
 
     await new Promise<void>((resolve) => scheduleIdle(resolve));
   } finally {

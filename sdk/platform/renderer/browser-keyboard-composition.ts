@@ -2,7 +2,7 @@ import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-
 import type { KeyDispatchResult, KeyInput } from "../keyboard.ts";
 import { keySequenceKey } from "../keyboard.ts";
 import type { KeyInputContext, KeyboardRegistrationPort } from "../keyboard.ts";
-import { keySampleWithContextFrom } from "../input.ts";
+import { keySampleWithContextFrom } from "../browser-key-input.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 
 export type BrowserKeyboardEventSource = Pick<

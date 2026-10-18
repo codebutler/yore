@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { themePalette } from "../theme-palette.ts";
 import type { PainterCommand } from "./recording-surface.ts";
 import { createRasterizer, diffImages, type RasterImage } from "./raster.ts";
+import { bindModuleWorkerFactory } from "../make-worker.ts";
 import type { PaintSpec } from "./surfaces.ts";
 
 const raster = createRasterizer();
@@ -166,4 +167,24 @@ test("an answered request clears its timeout: the worker is kept", async () => {
   expect(spawned.length).toBe(1);
   expect(spawned[0]!.terminated).toBe(false);
   worker.dispose();
+});
+
+test("the selected page worker factory chooses the worker rasterizer without inspecting document", async () => {
+  const spawned: FakeWorker[] = [];
+  const release = bindModuleWorkerFactory(() => {
+    const worker = new FakeWorker(false);
+    spawned.push(worker);
+    return worker as unknown as Worker;
+  });
+  const rasterizer = createRasterizer();
+  try {
+    const image: RasterImage = { width: 1, height: 1, rgba: new Uint8Array(4) };
+    expect(Array.from(await rasterizer.encodePng(image))).toEqual([1, 2, 3]);
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]!.sent.map((message) => message.op)).toEqual(["init", "encode"]);
+  } finally {
+    rasterizer.dispose();
+    release();
+  }
+  expect(spawned[0]!.terminated).toBe(true);
 });

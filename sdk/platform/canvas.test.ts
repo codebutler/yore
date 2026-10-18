@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { inflateSync } from "node:zlib";
-import { dataUrlFromPixels, measureImage } from "./canvas.ts";
+import { bindCanvasImageHost, dataUrlFromPixels, measureImage } from "./canvas.ts";
+import { browserCanvasImageHost } from "./browser-canvas-image-host.ts";
 
 test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels", () => {
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -36,6 +37,7 @@ test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels
     },
   });
 
+  const release = bindCanvasImageHost(browserCanvasImageHost);
   try {
     expect(dataUrlFromPixels({ width: 1, height: 1, data: pixels })).toBe(
       "data:image/png;base64,cursor",
@@ -43,6 +45,7 @@ test("dataUrlFromPixels constructs native ImageData from renderer-neutral pixels
     expect(written).toBeInstanceOf(FakeImageData);
     expect(written).toEqual({ data: pixels, width: 1, height: 1 });
   } finally {
+    release();
     if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);
     else Reflect.deleteProperty(globalThis, "document");
     if (imageDataDescriptor) Object.defineProperty(globalThis, "ImageData", imageDataDescriptor);
@@ -78,7 +81,7 @@ test("measureImage does not treat an encoded PNG header as successful native dec
       measureImage(
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       ),
-    ).rejects.toThrow("requires a browser image decoder");
+    ).rejects.toThrow("requires an image decoder");
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "Image", descriptor);
   }

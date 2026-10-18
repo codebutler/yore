@@ -101,6 +101,13 @@ for (const file of SOURCE_ROOTS.flatMap(sourceFiles)) {
     }
     if (
       ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "appFolderIcon"
+    ) {
+      for (const value of literalStrings(node.arguments[0])) record(value, node);
+    }
+    if (
+      ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       (node.expression.name.text === "icon" || node.expression.name.text === "name")
     ) {

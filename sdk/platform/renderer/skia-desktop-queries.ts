@@ -185,8 +185,10 @@ export function skiaPointerCursorAt(
 ): ReturnType<SkiaDesktopEnvironment["renderer"]["pointerCursor"]> {
   for (const root of host.inputRoots.snapshot().roots) {
     if (!root.current()) continue;
-    const { rect, visible } = root.measure();
+    const { rect, visible, hit } = root.measure();
     if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+    // Match input routing: a full-screen surface may draw without taking the pointer.
+    if (!hit(x, y)) continue;
     return host.renderer.pointerCursor(host.renderer.tree(root.rootId));
   }
   return null;

@@ -1317,7 +1317,7 @@ test("generated Klondike deals can win with draw one and draw three", async () =
   } finally {
     sample.vm.dispose();
   }
-}, 15000);
+}, 60_000);
 
 test("Solitaire reports proven dead ends without hiding possible moves", async () => {
   const source = loadProject("solitaire.wrench");

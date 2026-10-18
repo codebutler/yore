@@ -1,0 +1,24 @@
+blog/2026-10-18-a-door-for-the-first-profile-section.md
+  s_1f16ca1e44bcb2::t_0d110f097359c9 50-51
+  s_1f16ca1e44bcb2::t_6a166020dca7a0 1-40,44-49,52-59,64-71
+  s_1f16ca1e44bcb2::t_3a7814d384e824 41-43
+  s_1f16ca1e44bcb2::t_b674f2fef15b04 60-63
+blog/assets/a-door-for-the-first-profile-section/transfer.svg
+  s_1f16ca1e44bcb2::t_6a166020dca7a0 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03e6ef33b1d0a551473c19c94f96800bb534a8f0",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

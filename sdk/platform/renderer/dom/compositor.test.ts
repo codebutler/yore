@@ -125,13 +125,13 @@ test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's tas
   expect(mount).not.toContain('await import("../sdk/platform/compositor.ts")');
 });
 
-test("inactive window live alpha uses filter opacity because CSS opacity freezes", async () => {
+test("a hosted window's presence rides a property and a filter, because CSS opacity freezes", async () => {
+  const frame = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  expect(frame).toContain('style.setProperty("--yore-presence-alpha", alpha)');
   const styles = await Bun.file(new URL("./base-styles.ts", import.meta.url)).text();
-  expect(styles).toContain("--yore-win-alpha: ${FRAME_INACTIVE_OPACITY}");
-  expect(styles).toContain("filter: opacity(var(--yore-win-alpha))");
-  expect(styles).toContain(
-    "html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active)",
-  );
+  expect(styles).toContain("filter: opacity(var(--yore-win-alpha, var(--yore-presence-alpha, 1)))");
+  const compositor = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  expect(compositor).toContain('["--yore-win-alpha", "--yore-presence-alpha"]');
 });
 
 test("tearing down a host drops it from the transition paint pump", async () => {

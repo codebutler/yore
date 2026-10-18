@@ -46,16 +46,7 @@ export const HOST_LIVE_CLASS = "yore-host-live";
 const TASKBAR_HOST_CLASS = "yore-taskbar-host";
 
 import { animationDuration } from "../animation-duration.ts";
-
-/**
- * Window fade durations. Mirror the `.fade-in` transitions they replace
- * under hosts (`WINDOW_FRAME_CSS` in renderer/window-frame-renderer.ts) —
- * see `stepHostAlpha` for why the composite runs the fade instead of CSS.
- * Leaving is twice as quick as arriving: a closing window should get out of
- * the way; an arriving one can take its time.
- */
-const WINDOW_FADE_IN_MS = 500;
-const WINDOW_FADE_OUT_MS = 250;
+import { presenceDuration, presenceSample, presenceTarget } from "../window-presence.ts";
 
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
@@ -98,7 +89,9 @@ type HostCanvas = HTMLCanvasElement & {
   _cbMo?: MutationObserver;
   /** Composite-side fade state — see `stepHostAlpha`. */
   _cbAlpha?: number;
-  _cbAlphaAt?: number;
+  _cbAlphaFrom?: number;
+  _cbAlphaStart?: number;
+  _cbAlphaDuration?: number;
   _cbAlphaTarget?: number;
   _cbGeomUnbind?: () => void;
   /**
@@ -540,7 +533,7 @@ function syncWindowHostVisibility(host: HostCanvas) {
     JSON.stringify({
       minimized,
       display: cs.display,
-      alpha: cs.getPropertyValue("--yore-win-alpha").trim(),
+      alpha: targetAlpha(win),
       skip: !!host._cbSkipPaint,
     }),
   );
@@ -617,7 +610,7 @@ function hostOpaque(host: HostCanvas, alpha: number): boolean {
     const color = cs.backgroundColor;
     const solid = color.startsWith("rgb(") || /^rgba\([^)]*,\s*1\)$/.test(color);
     const square = cs.borderRadius.split(" ").every((r) => parseFloat(r) === 0);
-    // Hosted windows carry `filter: opacity(var(--yore-win-alpha))`; only the
+    // Hosted windows carry `filter: opacity(…)` (their presence alpha); only the
     // settled `opacity(1)` is harmless. Blur, drop-shadow or a partial opacity
     // all change coverage.
     const unfiltered = !cs.filter || cs.filter === "none" || cs.filter === "opacity(1)";
@@ -964,17 +957,19 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
 /**
  * How opaque this window WANTS to be, 0…1.
  *
- * Under hosts the window element itself is pinned to `opacity: 1` (see the
- * `--yore-win-alpha` block in js/base-sheet.ts) and the intended value rides a
- * custom property instead, so the CSS stays the single source of truth for
- * which state means which alpha. Non-`.fade-in` windows don't set the
- * property; their static computed opacity is already correct in the bitmap.
+ * Under hosts the window element itself stays at `opacity: 1` and the frame
+ * publishes its presence alpha (window-presence.ts) in
+ * `--yore-presence-alpha`. A dialog sheet pins `--yore-win-alpha` while its
+ * genie draws the arrival; the pin wins. A window with neither is opaque.
  */
 function targetAlpha(win: HTMLElement) {
-  const cs = getComputedStyle(win);
-  const v = cs.getPropertyValue("--yore-win-alpha").trim();
-  const n = v === "" ? Number.NaN : parseFloat(v);
-  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
+  const style = win.style;
+  for (const name of ["--yore-win-alpha", "--yore-presence-alpha"]) {
+    const v = style.getPropertyValue(name).trim();
+    const n = v === "" ? Number.NaN : parseFloat(v);
+    if (Number.isFinite(n)) return Math.min(1, Math.max(0, n));
+  }
+  return 1;
 }
 
 /**
@@ -1000,20 +995,17 @@ function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
   const target = targetAlpha(win);
   if (target !== host._cbAlphaTarget) {
     dbg("alpha target", winId(win), host._cbAlphaTarget ?? "(new)", "→", target);
+    host._cbAlphaFrom = host._cbAlpha ?? 0;
+    host._cbAlphaStart = now;
+    host._cbAlphaDuration = presenceDuration({ alpha: target, tilt: target === 0 ? 1 : 0 });
     host._cbAlphaTarget = target;
   }
-  // Start every window from transparent so its first appearance fades in,
-  // whoever revealed it and whenever the host was wrapped.
-  const from = host._cbAlpha ?? 0;
-  const last = host._cbAlphaAt ?? now;
-  host._cbAlphaAt = now;
-  if (from === target) {
-    host._cbAlpha = target;
-    return target;
-  }
-  const rising = from < target;
-  const step = Math.max(0, now - last) / (rising ? WINDOW_FADE_IN_MS : WINDOW_FADE_OUT_MS);
-  const next = rising ? Math.min(target, from + step) : Math.max(target, from - step);
+  const next = presenceSample(
+    { alpha: host._cbAlphaFrom ?? 0, tilt: 0 },
+    { alpha: target, tilt: 0 },
+    now - (host._cbAlphaStart ?? now),
+    host._cbAlphaDuration ?? 0,
+  ).alpha;
   host._cbAlpha = next;
   return next;
 }
@@ -1616,6 +1608,22 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   const existing = windowHostOf(win);
   if (existing) return existing;
 
+  // Hosts can adopt a frame that was created before the screen canvas. Give
+  // it the same flat, opaque raster setup as a frame born under hosts; its
+  // visibility still comes from the shared presence target below.
+  win.style.opacity = "1";
+  win.style.transform = "none";
+  win.style.transformOrigin = "0 0";
+  if (!win.style.getPropertyValue("--yore-presence-alpha")) {
+    const { alpha } = presenceTarget({
+      visible: win.classList.contains("visible"),
+      active: win.classList.contains("active"),
+      dialog:
+        win.classList.contains("yore-dialog") || win.classList.contains("yore-floating-dialog"),
+    });
+    win.style.setProperty("--yore-presence-alpha", String(alpha));
+  }
+
   const parent = win.parentNode;
   if (!parent) return null;
 
@@ -1989,6 +1997,9 @@ export function setWindowHostAlpha(win: HTMLElement, alpha: number): void {
   if (!host) return;
   const value = Math.min(1, Math.max(0, alpha));
   host._cbAlpha = value;
+  host._cbAlphaFrom = value;
+  host._cbAlphaStart = performance.now();
+  host._cbAlphaDuration = 0;
   host._cbAlphaTarget = value;
 }
 

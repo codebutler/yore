@@ -22,6 +22,7 @@ import type {
   WindowRevealEffect,
 } from "../window-effects-contract.ts";
 import { runFade } from "../window-effects-fade.ts";
+import { WINDOW_PRESENCE } from "../window-presence.ts";
 import { runGenie } from "./window-effects-genie.ts";
 import { runDust } from "./window-effects-dust.ts";
 import { runInterlace } from "../window-effects-interlace.ts";
@@ -33,7 +34,7 @@ import type { Dispose, WidgetId } from "../../../gui/widget-kernel.ts";
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
 /** A window's arrival: the fade's tilt in reverse, at the fade-in's pace. */
-const REVEAL_MS = 500;
+const REVEAL_MS = WINDOW_PRESENCE.arriveMs;
 /** The interlaced arrival is snappier than the tilt. */
 const INTERLACE_MS = 350;
 

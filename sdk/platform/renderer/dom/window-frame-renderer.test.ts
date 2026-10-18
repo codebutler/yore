@@ -13,7 +13,11 @@ import {
 } from "./window-frame-renderer.ts";
 
 test("window frame styles retain shared chrome rules", () => {
-  expect(WINDOW_FRAME_CSS).toContain(".yore-window.fade-in.visible:not(.active)");
+  // A window's fade, tilt and inactive dim are its presence (window-presence.ts),
+  // drawn inline by the frame, not rules.
+  expect(WINDOW_FRAME_CSS).not.toContain(".fade-in");
+  expect(WINDOW_FRAME_CSS).not.toContain("rotateX");
+  expect(WINDOW_FRAME_CSS).not.toContain("opacity");
   // The grip, the body edge and the phone separator follow the frame state
   // through the shared frame style, not rules.
   expect(WINDOW_FRAME_CSS).not.toContain(".yore-resize");

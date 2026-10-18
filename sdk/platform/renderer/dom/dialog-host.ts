@@ -328,7 +328,7 @@ export function attachSheet(
   nativeFrame.classList.add("yore-dialog-sheet");
   const genieEnabled = () => options.genie() && windowEffectsCompositor.hostsEnabled();
   // Invisible → settle → prime genie → overlay up (live still alpha 0) →
-  // genie reveals. `.visible` sets `--yore-win-alpha: 1`, which
+  // genie reveals. Showing publishes presence alpha 1, which
   // `stepHostAlpha` interpolates as a second animation. Pin 0 so the live
   // sheet sits in the tree, at the glued rect, contributing nothing until
   // the overlay has already drawn its first frame. Do not skip or hide
@@ -372,7 +372,6 @@ export function attachSheet(
     if (!sheetIdentityCurrent()) return;
     nativeFrame.style.removeProperty("--yore-win-alpha");
     nativeFrame.style.visibility = "";
-    nativeFrame.style.opacity = "";
     setWindowHostAlpha(nativeFrame, 1);
     setWindowHostBitmapFrozen(nativeFrame, false);
     setWindowHostSkipped(nativeFrame, false);
@@ -494,7 +493,7 @@ export function attachSheet(
       }).catch(() => false);
       if (!warped) await Promise.all([motion.slide(), faded]);
     } else {
-      nativeFrame.style.opacity = "0";
+      // The hidden frame's presence fades it out (window-presence.ts).
       await Promise.all([motion?.slide(), faded]);
     }
     if (receipt.current() || !frame.isConnected() || !parent.isConnected()) {

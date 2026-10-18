@@ -656,20 +656,42 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       if (sender !== from) return;
       if (current.closed || !current.control || !current.presentedFrame || current.controlPending) {
         current.rejectedInputs++;
+        remoteDesktopFramesDebug("host-input-reject", {
+          reason: "inactive-control",
+          control: current.control,
+          pending: current.controlPending,
+          presentedFrame: current.presentedFrame,
+        });
         return;
       }
       const input = parseRemoteInput(data, sid);
-      if (
-        !input ||
-        !inputMatchesControlLease(
-          input,
-          current.controlLease,
-          current.controlFrame,
-          current.frame,
-        ) ||
-        input.seq <= current.lastInputSequence
-      ) {
+      const leaseMatches =
+        !!input &&
+        inputMatchesControlLease(input, current.controlLease, current.controlFrame, current.frame);
+      if (!input || !leaseMatches || input.seq <= current.lastInputSequence) {
         current.rejectedInputs++;
+        const raw =
+          data && typeof data === "object" && !Array.isArray(data)
+            ? (data as Record<string, unknown>)
+            : null;
+        const rawSample =
+          raw?.sample && typeof raw.sample === "object" && !Array.isArray(raw.sample)
+            ? (raw.sample as Record<string, unknown>)
+            : null;
+        remoteDesktopFramesDebug("host-input-reject", {
+          reason: !input ? "invalid" : !leaseMatches ? "lease-or-frame" : "sequence",
+          type: input?.type ?? null,
+          rawType: typeof raw?.type === "string" ? raw.type : null,
+          rawPointerPhase: raw?.type === "pointer" ? rawSample?.type : null,
+          rawPointerId: raw?.type === "pointer" ? rawSample?.pointerId : null,
+          rawPointerButton: raw?.type === "pointer" ? rawSample?.button : null,
+          frame: input?.frame ?? null,
+          rawFrame: raw?.frame ?? null,
+          firstFrame: current.controlFrame,
+          latestFrame: current.frame,
+          sequence: input?.seq ?? null,
+          lastSequence: current.lastInputSequence,
+        });
         return;
       }
       current.lastInputSequence = input.seq;

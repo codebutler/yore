@@ -102,7 +102,9 @@ export function buildRemoteDesktopView(
         x: (point ?? held!.last).x,
         y: (point ?? held!.last).y,
         pointerId: id,
-        button: event.button,
+        // Browser hover moves report -1 for no changed button. Keep the
+        // optional protocol field absent, as the local desktop adapters do.
+        ...(event.button >= 0 ? { button: event.button } : {}),
         buttons: event.phase === "cancel" ? 0 : event.buttons,
         pointerType: event.pointerType,
         primary: event.primary,

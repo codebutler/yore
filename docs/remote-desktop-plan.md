@@ -398,6 +398,36 @@ input coordinates. Another 40 alternating clicks at that scale measured
 connection's pointer send call; they do not include physical client input or
 the initial approval-to-first-frame interval.
 
+A follow-up physical-client measurement used two independent HeadlessChrome
+155 browsers on Darwin arm64 with SwiftShader, a local YoreNet signaling relay,
+and DPR 1. The agent-browser driver made trusted pointer presses in the client
+Canvas, alternating Home selection and a blank-desktop press. Timing began at
+pointer release for the icon (its activation point) or pointer down for the
+background (its outside-press point), and ended when the received Canvas's
+Home-region pixels changed. Every sample changed pixels, with the host model
+returning to unselected and control still granted. At 1280 × 577 logical and
+physical stream size, 40 trials measured 92 ms median, 301 ms p95, and 882 ms
+maximum. At 1280 × 720 logical size, 40 trials measured 89 ms median, 144 ms
+p95, and 474 ms maximum; capture pressure changed the physical stream from
+1280 × 720 for the first ten samples to 960 × 540 for the remaining thirty.
+At 1920 × 1080 logical size and a 960 × 540 physical stream, 40 trials
+measured 129 ms median, 448 ms p95, and 560 ms maximum. The larger baseline
+misses the provisional 150 ms p95 target despite downscaling, and the mixed
+resolution 1280 × 720 run does not prove that target at full physical size.
+The raw sample arrays were saved to temporary files under `/tmp/fresh-owl-rd-physical-client-*.json`.
+
+An opt-in host frame trace during a further 1920 × 1080 run located the long
+tail before transport: 12 fallback frames spent a median 273 ms and up to
+443 ms in capture, with tile comparison at 6–11 ms and frame ACKs at 7 ms or
+less. A browser long-task observer recorded twelve host tasks, maximum 443 ms.
+The `getImageData` call on the fallback's 960 × 540 readback canvas alone
+took 187–798 ms in a six-click diagnostic. Forcing the existing bitmap-worker
+path in that local session removed the main-thread readback, but twelve frames
+then spent a median 642 ms and up to 1,034 ms in worker comparison/readback;
+client latency worsened. This is an unresolved software-GL capture bottleneck,
+not evidence that adaptive scaling or the worker path already meets the
+performance gate.
+
 Two production-service-worker DOM browsers on distinct local web origins
 (`http://127.0.0.1:8001` and `http://127.0.0.1:8002`) also completed discovery,
 fresh viewing approval, and frame delivery over the separate loopback YoreNet
@@ -529,15 +559,22 @@ cleared it while the control grant remained active. The received client frame
 showed the unselected desktop and the host debug trace recorded the background
 press. This also restores the shared route used to dismiss menus and popups;
 those individual surfaces still need broader scene-matrix verification.
+The physical-client run also found that one hover move per click was rejected
+by the host protocol: the Canvas forwarded Chromium's `button = -1` marker for
+"no changed button," while the local DOM and Skia adapters already omit that
+optional field. The Remote Desktop viewer now omits negative button values.
+After reloading both peers, a trusted hover move was accepted with zero
+rejections; a subsequent icon and background click toggled the host's Home
+selection and all six pointer samples were accepted without a rejection.
 
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
-| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
+| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
-| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |
+| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
 
 These are validation and performance gaps, not a claim that another renderer
 fallback or test-only app workaround is needed. The detailed checklist below

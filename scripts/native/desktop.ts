@@ -782,6 +782,15 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => serviceStorage.dispose());
     const { bindServiceStorageHost } = await import("../../sdk/platform/service-storage-host.ts");
     cleanups.push(bindServiceStorageHost(serviceStorage));
+    const [{ NativeNdkCache }, { bindNativeNostrCache }] = await Promise.all([
+      import("./ndk-cache.ts"),
+      import("../../sdk/platform/nostr-cache-host.ts"),
+    ]);
+    const nostrCache = new NativeNdkCache(options.profile);
+    cleanups.push(() => nostrCache.close());
+    cleanups.push(bindNativeNostrCache(nostrCache));
+    const { disposeNostrSession } = await import("../../sdk/system/nostr/internal/ensure.ts");
+    cleanups.push(disposeNostrSession);
     const identity = createNativeIdentity(options.profile);
     cleanups.push(() => identity.dispose());
     const { bindIdentityPersistence } =

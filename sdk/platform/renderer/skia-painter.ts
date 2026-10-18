@@ -1514,6 +1514,7 @@ export class SkiaPainter {
             // An absent motion preference keeps the caret steady.
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
+            editor.isCodeEditor = node.kind === "code-editor";
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
             const fieldLeading = editor.style.lineHeight;
             const line =

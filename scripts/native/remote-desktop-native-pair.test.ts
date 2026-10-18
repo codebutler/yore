@@ -17,6 +17,68 @@ const gpuWithRtc =
     ? test
     : test.skip;
 const soakMs = Number(process.env.YORE_RD_SOAK_MS ?? 0);
+const nativeVisibility =
+  process.platform === "darwin" &&
+  process.env.YORE_RD_NATIVE_VISIBILITY_TESTS === "1" &&
+  process.env.YORE_SKIA_GPU_TESTS === "1" &&
+  process.env.YORE_SKIA_FFI_LIBRARY &&
+  process.env.YORE_RTC_LIBRARY &&
+  process.env.YORE_NET_TEST_RELAY
+    ? test
+    : test.skip;
+
+nativeVisibility(
+  "minimizing a native Skia host ends control and requires fresh viewing approval",
+  async () => {
+    const child = new URL("./remote-desktop-visibility-child.ts", import.meta.url).pathname;
+    const shared = await mkdtemp(join(tmpdir(), "yore-rd-native-visibility-"));
+    const coordinateFile = join(shared, "session");
+    const launch = (role: "host" | "client") =>
+      Bun.spawn(["bun", child, role], {
+        cwd: new URL("../../", import.meta.url).pathname,
+        env: { ...process.env, YORE_RD_VISIBILITY_COORD_FILE: coordinateFile },
+        stdout: "inherit",
+        stderr: "inherit",
+      });
+    const waitMarker = async (suffix: string) => {
+      const deadline = performance.now() + 40_000;
+      while (performance.now() < deadline) {
+        if ((await readFile(`${coordinateFile}.${suffix}`, "utf8").catch(() => "")) === "1") return;
+        await Bun.sleep(50);
+      }
+      throw new Error(`Native visibility step timed out: ${suffix}`);
+    };
+    const setMinimized = async (pid: number, minimized: boolean) => {
+      const script = `tell application "System Events" to tell (first process whose unix id is ${pid}) to set value of attribute "AXMinimized" of first window to ${minimized}`;
+      const action = Bun.spawn(["osascript", "-e", script], { stdout: "pipe", stderr: "pipe" });
+      const [status, stderr] = await Promise.all([
+        action.exited,
+        new Response(action.stderr).text(),
+      ]);
+      if (status !== 0) throw new Error(`macOS window minimization failed: ${stderr}`);
+    };
+    const host = launch("host");
+    const client = launch("client");
+    let minimized = false;
+    try {
+      await Promise.all([waitMarker("host-control"), waitMarker("client-control")]);
+      await setMinimized(host.pid, true);
+      minimized = true;
+      await Promise.all([waitMarker("host-hidden"), waitMarker("client-closed")]);
+      await setMinimized(host.pid, false);
+      minimized = false;
+      await Bun.write(`${coordinateFile}.resume`, "1");
+      expect(await client.exited).toBe(0);
+      expect(await host.exited).toBe(0);
+    } finally {
+      if (minimized && host.exitCode === null) await setMinimized(host.pid, false).catch(() => {});
+      if (client.exitCode === null) client.kill();
+      if (host.exitCode === null) host.kill();
+      await rm(shared, { recursive: true, force: true });
+    }
+  },
+  180_000,
+);
 
 gpu(
   "two native Skia peers launch Home, edit and compose Page text, then revoke control",

@@ -84,6 +84,9 @@ is unchanged. The native peer tests are
 native Skia/RTC libraries plus the loopback relay. They cover frame transfer
 and a basic desktop action; the full scene, input, recovery, and performance
 matrix is still open.
+On macOS, setting `YORE_RD_NATIVE_VISIBILITY_TESTS=1` also enables the native
+pair's real window minimize/restore journey; it requires macOS Accessibility
+permission for the test runner to change the host window's minimized state.
 
 The GPU interoperability tests now exercise control in both native/browser
 directions. After separate local approval, a native client selected the Home
@@ -638,14 +641,20 @@ approval. Hiding the host during that new pending request exposed a client
 wait that survived the withdrawal; the directory now rejects pending requests
 on host withdrawal, peer departure, or advertisement expiry. Repeating the
 same tab-hide sequence closed the pending client tab promptly with "Remote
-host is no longer available". Native sleep/wake still needs direct testing.
+host is no longer available". An opt-in two-peer native Metal acceptance run
+then minimized the host's actual macOS window during an approved control
+session. The client lost control and its viewing session, host discovery
+withdrew, and restoring the window required a fresh viewing approval before
+the next frame. The native peer can observe either the explicit close message
+or peer departure first; both end the session. This covers actual OS window
+minimization and restoration; system sleep/wake still needs direct testing.
 
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames; minimizing a real native host window ended control/viewing, withdrew discovery, and required fresh consent after restore | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on connected Skia and DOM hosts updated geometry, revoked control, and delivered new frames; fresh grants mapped remote Home clicks correctly after both transitions; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus native GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
 
@@ -909,6 +918,14 @@ Cursor state is separately negotiated. Use host cursor semantics or bounded bitm
 ## 9. Client and host experience
 
 The client app opens a dockable computer list with verified identity details. The window-wide toolbar starts with Connect, which opens a modal sheet for a host key or invite link. Each connection gets a standard document tab with a display area; the remaining toolbar actions (Request/Release control, Fit/1:1, Send key, Disconnect) apply to the active tab. The single window status bar reports the active tab or a global message when no tab is selected. Keep decoder/canvas/native resources out of its view state.
+
+`RemoteDesktopSurface` now owns each viewer session as one reusable retained
+widget: approval and connection lifetime, frame presentation, pointer/keyboard
+mapping, control leases, fit/actual size, and teardown. The app owns discovery,
+tabs, toolbar, and the single status bar. Live local sessions displayed a
+browser Skia host in both browser DOM and Skia clients; the Skia client gained
+control, selected the host's Home icon, and disconnected with the host session
+released.
 
 Reuse Canvas pixel presentation first. Decode and reconstruct frames off-thread; use the platform worker surface route when profiling shows main-thread blits are too costly. A specialized streaming display capability is justified only if existing Canvas cannot express bounded frame presentation; it must be generic pixel/media realization with both DOM and Skia adapters. Client menus and buttons remain ordinary toolkit widgets.
 

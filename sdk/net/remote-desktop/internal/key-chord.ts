@@ -1,4 +1,4 @@
-import type { DesktopKeySample } from "../../sdk/net/remote-desktop.ts";
+import type { DesktopKeySample } from "../../remote-desktop.ts";
 
 type Modifier = "ctrl" | "alt" | "shift" | "meta";
 type KeyIdentity = Pick<DesktopKeySample, "key" | "code" | "keyCode" | "location">;

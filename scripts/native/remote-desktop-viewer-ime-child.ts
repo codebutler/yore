@@ -128,10 +128,15 @@ try {
       async () => !!(await readFile(coordinateFile, "utf8").catch(() => "")),
       30_000,
     );
-    click(journey.find((content) => content.text === "Request control")!.rect!);
+    await journey.until(
+      "native viewer control action",
+      () => !!journey.find((content) => content.tooltip === "Request control")?.rect,
+      10_000,
+    );
+    click(journey.find((content) => content.tooltip === "Request control")!.rect!);
     await journey.until(
       "native viewer control grant",
-      () => !!journey.find((content) => content.text === "Release control")?.rect,
+      () => !!journey.find((content) => content.tooltip === "Release control")?.rect,
       30_000,
     );
     const point = JSON.parse(await readFile(coordinateFile, "utf8")) as EditorPoint;

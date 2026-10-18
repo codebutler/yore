@@ -1,0 +1,58 @@
+scripts/profile/export-browser-local-media.ts
+  s_1f16ca1e44bcb2::t_5c57fc2f12dc1d 33-35,43-44
+  s_1f16ca1e44bcb2::t_044775955b24b2 47-49
+  s_1f16ca1e44bcb2::t_0f196ba2617402 1-32,36-42,45-46,50-84
+sdk/platform/native/audio/media.test.ts
+  s_1f16ca1e44bcb2::t_17187ce9690b2a 108-134,136-147
+  s_1f16ca1e44bcb2::t_839224e0723b20 135
+docs/native-local-media-transfer.md
+  s_1f16ca1e44bcb2::t_8edfc3deb53461 1-34
+sdk/platform/native/audio/media.ts
+  s_1f16ca1e44bcb2::t_5c1eaba910a246 36-37,41
+scripts/native/stage-local-media-transfer.ts
+  s_1f16ca1e44bcb2::t_c3ef5b58924b75 1-47,52-74
+  s_1f16ca1e44bcb2::t_92262e4e2a1399 48,50-51
+  s_1f16ca1e44bcb2::t_477364aff85c74 49
+scripts/native/local-media.ts
+  s_1f16ca1e44bcb2::t_21c03b85ada597 50-55
+  s_1f16ca1e44bcb2::t_31a5a1fcc3eff7 1-6,8-49,56-62,64-93
+  s_1f16ca1e44bcb2::t_66707a7ceef666 7,63
+scripts/native/desktop.ts
+  s_1f16ca1e44bcb2::t_4c3b1020189b79 19,306,309,319-320,917
+  s_1f16ca1e44bcb2::t_5436c6dea96f1c 383-384,443,824,832
+sdk/system/nostr/internal/local-media-transfer.test.ts
+  s_1f16ca1e44bcb2::t_a1e21124bbb6fd 1-67
+scripts/native/stage-local-media-transfer.test.ts
+  s_1f16ca1e44bcb2::t_a1e21124bbb6fd 1-47,49-58
+  s_312dd40744d809::t_98f9b9a1885603 48
+sdk/system/nostr/internal/local-media-transfer.ts
+  s_1f16ca1e44bcb2::t_5b76fa9035edb5 1-59,62,64-68,71-72,82-85,93-109,111-114,123-172,174-175,178,180-184,186-189
+  s_1f16ca1e44bcb2::t_436540a2007aec 73-81
+  s_1f16ca1e44bcb2::t_92262e4e2a1399 60-61,69-70
+  s_1f16ca1e44bcb2::t_66707a7ceef666 63,86-92,110,115-122,173,177
+  s_1f16ca1e44bcb2::t_4070d97592f9a8 176,179,185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3c9e60b220b15004af437531691728b7c134aa5",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

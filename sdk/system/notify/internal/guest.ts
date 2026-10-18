@@ -9,12 +9,17 @@ export interface GuestNotification {
 
 export function notifyGuest(
   text: string,
-  opts: NotifyOptions,
+  opts: NotifyOptions & { urgency?: 0 | 1 | 2 },
   onAction: (index: number) => void,
   onClose: (reason: NotificationCloseReason) => void,
   onDefault?: () => void,
 ): GuestNotification {
-  const { toast, body, dismiss } = buildToast({ ...opts, onClose, onClick: onDefault });
+  const { toast, body, dismiss } = buildToast({
+    ...opts,
+    tone: opts.urgency === 2 ? "critical" : undefined,
+    onClose,
+    onClick: onDefault,
+  });
   body.text(text);
   if (opts.actions?.length)
     toast.child(actionRow(opts.actions, (_label, index) => onAction(index), dismiss));

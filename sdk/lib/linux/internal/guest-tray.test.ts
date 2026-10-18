@@ -271,8 +271,10 @@ test("guest notification preserves action keys and reports closure", () => {
   let action: ((index: number) => void) | undefined;
   let close: ((reason: 1 | 2 | 3) => void) | undefined;
   let defaultAction: (() => void) | undefined;
+  let urgency: number | undefined;
   let dismissed = false;
   const showNotice: typeof notifyGuest = (_body, _opts, onAction, onClose, onDefault) => {
+    urgency = _opts.urgency;
     action = onAction;
     close = onClose;
     defaultAction = onDefault;
@@ -336,6 +338,7 @@ test("guest notification preserves action keys and reports closure", () => {
     offset += label.length;
   }
   onData!(frame);
+  expect(urgency).toBe(1);
   expect(action).toBeFunction();
   expect(defaultAction).toBeFunction();
   action!(0);
@@ -349,6 +352,15 @@ test("guest notification preserves action keys and reports closure", () => {
   const remove = Uint8Array.of(7, 0, 0, 0, 71, 1, 5, 23, 0, 0, 0);
   onData!(remove);
   expect(dismissed).toBe(false);
+  const critical = new Uint8Array(frame.length + 1);
+  critical.set(frame.subarray(0, 20));
+  critical[5] = 2;
+  new DataView(critical.buffer).setUint32(0, size + 1, true);
+  new DataView(critical.buffer).setUint32(7, 24, true);
+  critical[20] = 2;
+  critical.set(frame.subarray(20), 21);
+  onData!(critical);
+  expect(urgency).toBe(2);
   stop();
 });
 

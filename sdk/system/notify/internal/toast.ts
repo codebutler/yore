@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   accentColor as accent,
+  dangerColor as danger,
   foregroundColor as fg,
   buttonColor as bgButton,
   windowColor as bgWindow,
@@ -61,6 +62,7 @@ export type NotificationCloseReason = 1 | 2 | 3;
 export function buildToast(
   opts: {
     title?: string;
+    tone?: "critical";
     onClose?: (reason: NotificationCloseReason) => void;
     onClick?: () => void;
   } = {},
@@ -77,7 +79,7 @@ export function buildToast(
     .padX(12)
     .background(bgWindow())
     .foreground(fg())
-    .border(fg(0.35))
+    .border(opts.tone === "critical" ? danger() : fg(0.35))
     .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
     .uiFont()
     .size(14)

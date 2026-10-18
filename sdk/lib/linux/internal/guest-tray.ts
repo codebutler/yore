@@ -193,8 +193,10 @@ export function serveGuestTray(
     function frame(bytes: Uint8Array): void {
       const kind = bytes[0];
       if (kind === ITEM_MAGIC) {
-        if (bytes.length < 3 || bytes[1] !== ITEM_VERSION) return;
+        // Notification v2 adds urgency; all other item frames remain v1.
+        if (bytes.length < 3 || (bytes[1] !== ITEM_VERSION && bytes[1] !== 2)) return;
         const event = bytes[2];
+        if (bytes[1] === 2 && event !== NOTICE_UPSERT) return;
         if (event === MENU_LAYOUT) {
           if (bytes.length < 11) return;
           const idSize = uint16(bytes, 3);
@@ -263,13 +265,17 @@ export function serveGuestTray(
         }
         if (event === NOTICE_UPSERT) {
           if (bytes.length < 16) return;
+          const version = bytes[1];
+          if (version === 2 && bytes.length < 17) return;
           const noticeId = uint32(bytes, 3);
           const titleSize = uint16(bytes, 7);
           const bodySize = uint16(bytes, 9);
           const actionCount = bytes[11]!;
           const timeout = uint32(bytes, 12) | 0;
-          if (!noticeId || titleSize > 256 || bodySize > 4096 || actionCount > 8) return;
-          let offset = 16;
+          const urgency = version === 2 ? bytes[16]! : 1;
+          if (!noticeId || titleSize > 256 || bodySize > 4096 || actionCount > 8 || urgency > 2)
+            return;
+          let offset = version === 2 ? 17 : 16;
           if (offset + titleSize + bodySize > bytes.length) return;
           let title: string;
           let body: string;
@@ -321,6 +327,7 @@ export function serveGuestTray(
               title,
               actions: visibleActions.map(({ label }) => label),
               timeout: timeout < 0 ? 4500 : Math.min(timeout, 86400000),
+              urgency: urgency as 0 | 1 | 2,
             },
             (index) => {
               if (current.active && notices.get(noticeId) === current)

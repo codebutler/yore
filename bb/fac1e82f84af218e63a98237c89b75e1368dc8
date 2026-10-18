@@ -1,0 +1,27 @@
+sdk/platform/font-assets.ts
+  s_1f16ca1e44bcb2::t_b804fbb38d3d34 95-96,101-102
+  s_1f16ca1e44bcb2::t_a42a9a48ef3cfa 97-100
+scripts/native/native-desktop-package-record.mjs
+  s_1f16ca1e44bcb2::t_b804fbb38d3d34 2,11
+scripts/native/package-macos-helper-phase2-sdl.mjs
+  s_1f16ca1e44bcb2::t_b804fbb38d3d34 3,141
+scripts/native/native-desktop-package-record.test.mjs
+  s_1f16ca1e44bcb2::t_0ffd4f46458374 11-27,38-41,65-70,88-94
+  s_1f16ca1e44bcb2::t_cb56a325bb1ad2 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbfac1e82f84af218e63a98237c89b75e1368dc8",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

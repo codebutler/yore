@@ -1,0 +1,35 @@
+sdk/platform/renderer/dom/desktop-bootstrap.ts
+  s_312dd40744d809::t_d6be9575810702 18-20
+sdk/platform/z-bands.test.ts
+  s_312dd40744d809::t_d6be9575810702 34
+sdk/platform/renderer/dom/build-theme-colors.mjs
+  s_312dd40744d809::t_d6be9575810702 57
+docs/dom-css-inventory.json
+  s_312dd40744d809::t_85df05c6a9f225 3043-3044,3047-3049,3052,3055-3056,3059-3066,3069-3070,3108-3109,3114-3115,3245-3246,3249,3252,3802-3806,5110,5114-5116
+docs/dom-css-boundary.md
+  s_312dd40744d809::t_7349157341929c 85-87
+blog/2026-10-16-ten-percent-brighter.md
+  s_312dd40744d809::t_7349157341929c 678-689
+sdk/platform/renderer/dom/theme-vars.js
+  s_312dd40744d809::t_2ce26fb545c75f 6
+sdk/platform/renderer/dom/theme-vars.test.ts
+  s_312dd40744d809::t_d6be9575810702 52
+sdk/platform/renderer/dom/boot-document.js
+  s_312dd40744d809::t_d6be9575810702 19-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcb3604916ab4c5ab0ae3c4bf9aaf02198879f8a",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

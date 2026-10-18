@@ -12,7 +12,7 @@ const gpu =
     : test.skip;
 
 gpu(
-  "two native Skia peers exchange a frame, launch Home, edit and undo Page text, then revoke control",
+  "two native Skia peers launch Home, edit and compose Page text, then revoke control",
   async () => {
     const child = new URL("./remote-desktop-peer-child.ts", import.meta.url).pathname;
     const shared = await mkdtemp(join(tmpdir(), "yore-rd-native-pair-"));

@@ -6304,10 +6304,13 @@ export class SkiaWidgetRenderer
       return true;
     }
     const terminal = this.#focusedTerminal();
-    if (terminal && (input.type === "text" || input.type === "preedit")) {
+    if (
+      terminal &&
+      (input.type === "text" || input.type === "preedit" || input.type === "cancel-composition")
+    ) {
       terminal.port.textInput(
-        input.text,
-        input.type === "preedit",
+        input.type === "cancel-composition" ? "" : input.text,
+        input.type !== "text",
         input.type === "text" && input.source === "paste",
       );
       terminal.tree.target.invalidate?.();
@@ -6316,6 +6319,7 @@ export class SkiaWidgetRenderer
     const rich = this.#focusedRichText();
     if (rich) {
       if (input.type === "text" || input.type === "preedit") rich.port.textInput(input);
+      else if (input.type === "cancel-composition") rich.port.cancelComposition();
       else if (input.type === "focus") rich.port.focus(input.focused);
       else return false;
       return true;

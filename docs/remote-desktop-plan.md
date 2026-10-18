@@ -300,7 +300,9 @@ the native Remote Desktop app displayed each host, and browser Skia/DOM clients
 viewed a native Skia host. A separate two-native-Skia-peer test passed with a
 2048 × 1440 approved frame. That native-peer journey now also grants control,
 opens the host's Home app, inserts Unicode text into a host Page document,
-undoes it with Cmd+Z, and verifies a local host click revokes control while
+selects its Japanese word with Option+Shift+Left, undoes it with Cmd+Z, and
+starts and cancels a remote preedit without committing text. A local host click
+then revokes control while
 viewing stays connected. These focused tests do not cover the full scene,
 input, adverse-network, or performance matrix below.
 
@@ -308,7 +310,7 @@ Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
-| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text, undo, and local takeover | Complete the same scene and input matrix on both native-host directions, including selection, real OS IME preedit, guest pointer/key input, and protected-control behavior |
+| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover | Complete the same scene and input matrix on both native-host directions, including preedit from the client OS event path, guest pointer/key input, and protected-control behavior |
 | Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed | Exercise forced relay, high RTT/loss/bandwidth limits, origin/subpath differences, network flap, sleep/wake, and stalled decode/transport in real peers |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence | Complete frozen-frame pixel comparisons for every scene item through host/client resize and zoom, plus compositor loss and lock transitions |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; tile work is small | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure first frame, input-to-visible p95, and a 30-minute native-GPU run |

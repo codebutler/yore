@@ -70,12 +70,34 @@ try {
     await Bun.write(`${coordinateFile}.text`, "1");
     console.log("CONTROLLED host Page text inserted");
     await journey.until(
+      "remote native selection",
+      () => journey.read("read-selected-text") === "日本",
+      30_000,
+    );
+    await Bun.write(`${coordinateFile}.selection`, "1");
+    console.log("CONTROLLED host Page Japanese text selected");
+    await journey.until(
       "remote native undo",
       () => journey.read("read-html") === "<p></p>",
       30_000,
     );
     await Bun.write(`${coordinateFile}.undo`, "1");
     console.log("CONTROLLED host Page undo completed");
+    await journey.until(
+      "remote native preedit",
+      () => journey.desktop.renderer.host.renderer.editingTarget()?.composing === true,
+      10_000,
+    );
+    await Bun.write(`${coordinateFile}.preedit`, "1");
+    await journey.until(
+      "remote native preedit cancellation",
+      () =>
+        journey.desktop.renderer.host.renderer.editingTarget()?.composing === false &&
+        journey.read("read-html") === "<p></p>",
+      10_000,
+    );
+    await Bun.write(`${coordinateFile}.cancel`, "1");
+    console.log("CONTROLLED host Page preedit cancelled");
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, 5, 5);
     await Bun.write(`${coordinateFile}.revoked`, "1");
     await journey.until(
@@ -175,6 +197,24 @@ try {
         if (!inserted) await Bun.sleep(50);
       }
       if (!inserted) throw new Error("Native host did not insert remote Unicode text");
+      for (const kind of ["down", "up"] as const)
+        connection.key({
+          kind,
+          key: "ArrowLeft",
+          code: "ArrowLeft",
+          keyCode: 37,
+          location: 0,
+          repeat: false,
+          composing: false,
+          modifiers: { ctrl: false, alt: true, shift: true, meta: false },
+        });
+      const selectionDeadline = performance.now() + 30_000;
+      let selected = false;
+      while (!selected && performance.now() < selectionDeadline) {
+        selected = (await readFile(`${coordinateFile}.selection`, "utf8").catch(() => "")) === "1";
+        if (!selected) await Bun.sleep(50);
+      }
+      if (!selected) throw new Error("Native host did not select remote Japanese text");
       const heldMeta = { ctrl: false, alt: false, shift: false, meta: true };
       const releasedMeta = { ...heldMeta, meta: false };
       connection.key({
@@ -215,6 +255,22 @@ try {
         if (!undone) await Bun.sleep(50);
       }
       if (!undone) throw new Error("Native host did not undo remote text");
+      connection.preedit("にほ", 0, 2);
+      const preeditDeadline = performance.now() + 10_000;
+      let composing = false;
+      while (!composing && performance.now() < preeditDeadline) {
+        composing = (await readFile(`${coordinateFile}.preedit`, "utf8").catch(() => "")) === "1";
+        if (!composing) await Bun.sleep(50);
+      }
+      if (!composing) throw new Error("Native host did not display remote preedit");
+      connection.cancelComposition();
+      const cancellationDeadline = performance.now() + 10_000;
+      let cancelled = false;
+      while (!cancelled && performance.now() < cancellationDeadline) {
+        cancelled = (await readFile(`${coordinateFile}.cancel`, "utf8").catch(() => "")) === "1";
+        if (!cancelled) await Bun.sleep(50);
+      }
+      if (!cancelled) throw new Error("Native host did not cancel remote preedit");
       const takeoverDeadline = performance.now() + 10_000;
       let takeoverSent = false;
       while (!takeoverSent && performance.now() < takeoverDeadline) {

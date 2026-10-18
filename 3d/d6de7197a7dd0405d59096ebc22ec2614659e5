@@ -1,0 +1,21 @@
+docs/linux-guest-tray-attention-plan.md
+  s_90082e9d863b41::t_870ad2257b28de 182-184
+docs/linux-xembed-proxy-evaluation.md
+  s_90082e9d863b41::t_870ad2257b28de 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3dd6de7197a7dd0405d59096ebc22ec2614659e5",
+  "prompts": {},
+  "sessions": {
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

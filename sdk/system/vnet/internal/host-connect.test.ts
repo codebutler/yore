@@ -9,6 +9,8 @@
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "../../vnet.ts";
 import type * as Services from "./services.ts";
+import { IDENTITY_YORE, toIpv6 } from "./yore6-addr.ts";
+import { readHttpRequest, writeHttpResponse } from "../../web/internal/proxy-http.ts";
 
 let vnet: typeof Vnet;
 let sockets: typeof Vnet & typeof Services;
@@ -271,4 +273,63 @@ test(
     }
   },
   { timeout: 30000 },
+);
+
+test(
+  "parallel connections to our own YoreNet address finish and leave the route usable",
+  async () => {
+    const pubkey = "a1b2c3d4e5f67890".repeat(4);
+    vnet.setVnetTestIdentity(pubkey);
+    await vnet.enable({ persist: false });
+    const address = toIpv6(IDENTITY_YORE, pubkey);
+    const body = new Uint8Array(33_820).fill(0x61);
+    const port = 17928;
+    const opened: Awaited<ReturnType<typeof sockets.hostConnect>>[] = [];
+    const acceptedAddresses: string[] = [];
+    const handle = sockets.registerService({
+      port,
+      label: "YoreNet self-connection regression",
+      onConnection(conn) {
+        acceptedAddresses.push(conn.local?.address ?? "");
+        void readHttpRequest(conn.readable)
+          .then(() => writeHttpResponse(conn.writable, { status: 200, body }))
+          .catch(() => {});
+      },
+    });
+    const read = async () => {
+      const socket = await sockets.hostConnect(address, port);
+      opened.push(socket);
+      try {
+        return await new Promise<number>((resolve, reject) => {
+          let response = "";
+          const timeout = setTimeout(() => reject(new Error("self-connection stalled")), 10_000);
+          socket.onData = (chunk) => (response += new TextDecoder().decode(chunk));
+          socket.onClose = (error) => {
+            clearTimeout(timeout);
+            if (error) return reject(new Error("self-connection failed"));
+            const bodyStart = response.indexOf("\r\n\r\n");
+            if (bodyStart < 0) return reject(new Error("HTTP response has no body"));
+            resolve(response.length - bodyStart - 4);
+          };
+          socket.send(new TextEncoder().encode("GET /fixture HTTP/1.1\r\n\r\n"));
+        });
+      } finally {
+        socket.close();
+      }
+    };
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await Promise.all(Array.from({ length: 4 }, read))).toEqual(
+        Array(4).fill(body.length),
+      );
+      expect(await read()).toBe(body.length);
+      expect(acceptedAddresses).toEqual(Array(5).fill("::1"));
+    } finally {
+      for (const socket of opened) socket.close();
+      handle.unregister();
+      await vnet.disable({ persist: false });
+      vnet.setVnetTestIdentity(null);
+    }
+  },
+  { timeout: 30_000 },
 );

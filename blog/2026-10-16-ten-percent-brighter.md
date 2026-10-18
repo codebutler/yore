@@ -1008,6 +1008,15 @@ probes through one host; native and headless callers receive an empty heap,
 unknown device memory and false browser-platform flags. Network status stays
 on its existing cross-platform network host.
 
+## Part forty-six: Blob URLs need bytes, image scaling needs a host
+
+The shared Blob helper still used `FileReader`, `createImageBitmap` and
+`OffscreenCanvas`. Data-URL encoding now reads Blob bytes and base64-encodes
+them in every host, preserving FileReader's default MIME. Browser image
+decoding and scaling moved to a browser adapter; the shared scaling call
+selects that adapter explicitly. The browser adapter now also closes a decoded
+bitmap when drawing or encoding fails.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

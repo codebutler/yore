@@ -1,0 +1,37 @@
+scripts/check-app-platform-dom.mjs
+  s_66753b2e0a4314::t_d89fa8e72ddca3 18
+scripts/check-window-policy-dom.mjs
+  s_66753b2e0a4314::t_7026f49bade9e9 56
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_66753b2e0a4314::t_8f02ba2ccf5e30 16
+shell/bootstrap-ui.ts
+  s_66753b2e0a4314::t_78e85119979b0b 4
+shell/browser-rollback.test.ts
+  s_66753b2e0a4314::t_2efb4fceee0398 37,97
+shell/browser-window-composition.ts
+  s_312dd40744d809::t_d28570fea8efde 11-12,16-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "092f28c8e17b546f917161ce561232bae7b5bd41",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

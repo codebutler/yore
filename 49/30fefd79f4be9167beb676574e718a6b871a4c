@@ -1,0 +1,22 @@
+sdk/platform/renderer/skia-paragraph.ts
+  s_1f16ca1e44bcb2::t_448b875ad784ba 1258-1269
+  s_1f16ca1e44bcb2::t_2915daeebfaa90 1247
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_1f16ca1e44bcb2::t_9987649fec6345 35,136-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4930fefd79f4be9167beb676574e718a6b871a4c",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

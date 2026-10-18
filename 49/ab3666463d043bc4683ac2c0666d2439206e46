@@ -1,0 +1,85 @@
+shell/engines.ts
+  s_ac29daa494f9df::t_27301bec11014c 3-6,62-76
+  s_ac29daa494f9df::t_8097e4692a8aab 77
+sdk/gui/widget-kernel.test.ts
+  s_1f16ca1e44bcb2::t_ceed8bfb0d886b 621,699
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_1f16ca1e44bcb2::t_a63097f02e005d 1192
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_ac29daa494f9df::t_e3b84e5a5f397d 4310
+apps/archiver/view.ts
+  s_ac29daa494f9df::t_23b38b06e7bc6d 16,303-310,313-314
+  s_ac29daa494f9df::t_dc8988d9a7993b 311-312
+sdk/lib/gecko/session.ts
+  s_ac29daa494f9df::t_7442bb492f0835 68-70,84-85,564,614
+sdk/platform/renderer/skia-capability-admission.ts
+  s_ac29daa494f9df::t_27301bec11014c 8
+sdk/gui/internal/widgets/web-view.test.ts
+  s_1f16ca1e44bcb2::t_84499ca7dadbb0 159-163
+  s_ac29daa494f9df::t_2a79fe849131b3 5-33,36,82,111-158,164-220
+sdk/gui/internal/widgets/web-view.ts
+  s_ac29daa494f9df::t_1f8a8a2329cd97 73-74,153,210,224
+  s_ac29daa494f9df::t_668aefb76ce4bb 10-19,63-72,75-79,83-88,91-127,132-152,159-161,164-193,196-204,209,211-213,223,225-227,237-241,243-247,251-252,268,280,290-291,293-295,308-311
+  s_ac29daa494f9df::t_b8adc2210b298a 4-8,45-47,89-90,154-158,162-163,269-270
+  s_1f16ca1e44bcb2::t_84499ca7dadbb0 128-131,194-195
+  s_ac29daa494f9df::t_682d296614f005 236,242
+apps/archiver/view.test.ts
+  s_ac29daa494f9df::t_2abfe753697f61 5
+  s_ac29daa494f9df::t_2a79fe849131b3 90-92
+  s_ac29daa494f9df::t_6b79b61a867fe7 89
+sdk/gui/internal/engine-sessions.ts
+  s_ac29daa494f9df::t_31276201e991c7 10-11,88-148
+sdk/lib/gecko/web-content-policy.ts
+  s_ac29daa494f9df::t_165dcf47492ea2 1-7,12-59,64-65,70-74,76-84,86-97,99-101,105-107,111-201
+  s_1f16ca1e44bcb2::t_06356519637338 75,85,98
+  s_1f16ca1e44bcb2::t_84499ca7dadbb0 8-11
+  s_1f16ca1e44bcb2::t_28f224bfb59755 69,102-104,108-110
+  s_ac29daa494f9df::t_b8adc2210b298a 60-63
+  s_1f16ca1e44bcb2::t_e77dc5ced189ac 66-68
+sdk/gui/widget-kernel.ts
+  s_ac29daa494f9df::t_e3b84e5a5f397d 596-601
+sdk/lib/gecko/web-content.ts
+  s_ac29daa494f9df::t_d1b2bcebb8a265 1-87,90-101,103-118,129-132,134-172
+  s_ac29daa494f9df::t_927c2bf95e6420 102,133
+  s_1f16ca1e44bcb2::t_06356519637338 88-89,119-128
+sdk/lib/gecko/web-content-policy.test.ts
+  s_1f16ca1e44bcb2::t_e77dc5ced189ac 42,46
+  s_1f16ca1e44bcb2::t_3edcc442dcaf3d 62-64
+  s_ac29daa494f9df::t_10cedafb6e1a8e 1-3,5-41,43-45,47,68-105
+  s_1f16ca1e44bcb2::t_2409f2d0ae5f36 4,48-61,65-67
+docs/renderer-capability-matrix.md
+  s_1f16ca1e44bcb2::t_e81d7ca1e7980e 112,141
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_ac29daa494f9df::t_6b79b61a867fe7 24
+apps/calc/skia-renderer.test.ts
+  s_1f16ca1e44bcb2::t_38492f21db2955 197-198,200-201,237
+scripts/native/desktop-window-presentation.test.ts
+  s_ac29daa494f9df::t_1377a90e971a8d 15
+  s_ac29daa494f9df::t_4d16a010c6a745 342-344,349,352,356
+sdk/platform/renderer/types.ts
+  s_ac29daa494f9df::t_e3b84e5a5f397d 2299-2301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49ab3666463d043bc4683ac2c0666d2439206e46",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ac29daa494f9df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eeed9d0-c46c-4367-adb2-18d097b188a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

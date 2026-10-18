@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
+import { coreFontFilePaths } from "../../sdk/platform/font-assets.ts";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -138,7 +138,7 @@ const canvasKitManifest = JSON.parse(
 assert.equal(canvasKitManifest.version, "0.42.0");
 for (const name of ["canvaskit.wasm", "manifest.json", "LICENSE"])
   await copyFile(resolve(repository, "vendor/canvaskit", name), resolve(canvasKit, name));
-const fontPaths = Object.values(CORE_FONT_FACES).map(({ path }) => {
+const fontPaths = coreFontFilePaths().map((path) => {
   assert.match(path, /^fonts\/[^/]+$/, "Core font must be a bundled font asset");
   return path.slice("fonts/".length);
 });
@@ -150,7 +150,7 @@ await copyFile(
 );
 await writeFile(
   resolve(contents, "Info.plist"),
-  `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>YoreSDLHost</string><key>CFBundleIdentifier</key><string>${catalogDesktop ? "org.yore.native-helper.phase2-sdl-catalog" : "org.yore.native-helper.phase2-sdl"}</string><key>CFBundleName</key><string>${catalogDesktop ? "Yore Desktop SDL Gate" : "Yore SDL Host Gate"}</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>LSMinimumSystemVersion</key><string>14.0</string><key>LSUIElement</key><true/></dict></plist>\n`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>YoreSDLHost</string><key>CFBundleIdentifier</key><string>${catalogDesktop ? "org.yore.native-helper.phase2-sdl-catalog" : "org.yore.native-helper.phase2-sdl"}</string><key>CFBundleName</key><string>${catalogDesktop ? "Yore Desktop SDL Gate" : "Yore SDL Host Gate"}</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>LSMinimumSystemVersion</key><string>14.0</string><key>NSCameraUsageDescription</key><string>Cam uses the camera to show a live preview and take snapshots.</string><key>LSUIElement</key><true/></dict></plist>\n`,
 );
 await chmod(bundledBun, 0o755);
 await chmod(bundledHelper, 0o755);

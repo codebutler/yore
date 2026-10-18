@@ -9,12 +9,12 @@
 // frame.
 
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { windowSystem } from "../sdk/gui/internal/widgets/window.ts";
 import {
   WindowHandle,
   type WindowHandle as WindowHandleType,
 } from "../sdk/platform/renderer/dom/window.ts";
 import { desktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
+import { windowFrameId } from "../sdk/system/windows/internal/window-stack-query.ts";
 import type {
   DesktopWindowRegistration,
   DesktopWindowSystem,
@@ -107,9 +107,7 @@ export function bindWindowFrame(
   frame.onDisconnect(() => unregisterRegistration(frame, registration));
   // DOM-side listeners (dialog sheets, engine canvases, the Wayland
   // compositor) hear a settled frame through the handle.
-  windowSystem(semanticWindow).onFrameEvent((event) => {
-    if (event.type === "geometry-settled") frame.emitGeomSettled();
-  });
+  semanticWindow.onGeometryChange(() => frame.emitGeomSettled());
 }
 
 /** The window system's answers to the DOM renderer's frame callbacks; the
@@ -154,5 +152,5 @@ export const browserWindowComposition = {
   ) {
     return widgetKernel(win).mount(renderer, root, environment);
   },
-  frameId: (win: Window) => windowSystem(win).frameId(),
+  frameId: windowFrameId,
 };

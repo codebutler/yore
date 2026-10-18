@@ -299,7 +299,10 @@ export function decodeDataUrl(url: string): Uint8Array {
   return new TextEncoder().encode(decodeURIComponent(payload));
 }
 
-export function checkoutAssets(repository: string) {
+export function checkoutAssets(
+  repository: string,
+  request: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> = fetch,
+) {
   const root = resolve(repository);
   return {
     async read(path: string, signal?: AbortSignal) {
@@ -310,7 +313,7 @@ export function checkoutAssets(repository: string) {
       // A remote image (a catalog's thumbnail) is fetched, as the browser's
       // <img> would load it. Only http(s); any other scheme is refused below.
       if (/^https?:\/\//i.test(path)) {
-        const response = await fetch(path, { signal });
+        const response = await request(path, { signal });
         if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
         return new Uint8Array(await response.arrayBuffer());
       }

@@ -804,6 +804,22 @@ settlement tests follow the new owner. Opening Calc in the reference and
 changed browsers produced pixel-identical screenshots, including its window
 frame and controls.
 
+## Part twenty-seven: the web service asks its host for document chrome
+
+The shared HTTP service still loaded three DOM renderer modules on demand:
+`DOMParser` prepared peer pages, link rewriting touched local pages, and a
+browser-relative asset loader served packaged fonts. These paths now go
+through a bound web-document host. The browser adapter calls the same DOM
+implementations as before; a browser check found its prepared HTML byte-equal
+to the old path and its bundled font CSS request returned 200.
+
+The native desktop binds its own host. Bun's HTMLRewriter parses authored
+pages, adds the same CSP and font link, rewrites app links and form actions,
+and preserves the first heading as a fallback title. Native assets come from
+the checkout reader; a real CSS file and WOFF2 file both served successfully.
+The shared web service no longer imports renderer-specific document or asset
+modules, leaving three unrelated entries in the delete-only DOM-import ledger.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

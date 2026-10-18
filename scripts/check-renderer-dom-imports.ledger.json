@@ -1,7 +1,4 @@
 [
-  "sdk/system/web/internal/local-gateway.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
-  "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-assets.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
-  "sdk/system/web/internal/proxy.ts -> sdk/platform/renderer/dom/web-document.ts  // web document policy and assets are host-neutral; move them out of renderer/dom",
   "shell/file-manager/quick-look.ts -> sdk/platform/renderer/dom/base-styles.ts  // scrollbar CSS for its WebView document; WebView should supply it",
   "shell/main.ts -> sdk/platform/renderer/dom/base-styles.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor",
   "shell/main.ts -> sdk/platform/renderer/dom/desktop-bootstrap.ts  // D3, E1: one host-neutral boot; the browser host installs the DOM compositor"

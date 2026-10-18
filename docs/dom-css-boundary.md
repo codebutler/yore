@@ -113,6 +113,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `apps/surf/store.ts` | About/error documents inside WebView |
 | `apps/page/export.ts` | Serialized HTML export files |
 | `sdk/lib/markdown.ts` | Standalone rendered Markdown documents, used in isolated reader views |
+| `sdk/platform/native/web-document-host.ts` | Font stylesheet and bytes served inside isolated HTTP web documents on native Bun; no desktop styles or DOM operations |
 | `sdk/system/web/internal/directory-page.ts` | HTTP directory listing response document |
 | `shell/system-defaults.ts` | Seeded user website document, not shell chrome |
 | `shell/file-manager/quick-look.ts` | Isolated WebView document previews |

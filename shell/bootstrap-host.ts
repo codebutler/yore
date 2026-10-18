@@ -7,12 +7,15 @@ import { bindClipboardHost } from "../sdk/platform/clipboard.ts";
 import { browserClipboard, observeBrowserClipboard } from "../sdk/platform/browser-clipboard.ts";
 import { bindShellStateHost } from "../sdk/platform/shell-state.ts";
 import { browserShellStateHost } from "../sdk/platform/browser-shell-state.ts";
+import { bindWebDocumentHost } from "../sdk/platform/web-document-host.ts";
+import { browserWebDocumentHost } from "../sdk/platform/browser-web-document-host.ts";
 
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
 const unbindNetwork = bindNetworkHost(browserNetwork);
 const unbindClipboard = bindClipboardHost(browserClipboard);
 const unbindShellState = bindShellStateHost(browserShellStateHost);
+const unbindWebDocument = bindWebDocumentHost(browserWebDocumentHost);
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
   unbindLifecycle();
@@ -21,4 +24,5 @@ export function releaseBrowserHost(): void {
   stopClipboard();
   unbindClipboard();
   unbindShellState();
+  unbindWebDocument();
 }

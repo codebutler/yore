@@ -40,6 +40,7 @@ import {
 // circular export (subscribe not yet bound).
 import { isSameLocalOrigin, matchLocalFileHost } from "./local-gateway-host.ts";
 import { signPost } from "../post-signature.ts";
+import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
@@ -302,9 +303,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       typeof local.body === "string" &&
       local.headers?.["content-type"]?.startsWith("text/html")
     ) {
-      local.body = (
-        await import("../../../platform/renderer/dom/web-document.ts")
-      ).rewriteWebDocumentHtml(local.body);
+      local.body = await webDocumentHost().rewriteLinks(local.body);
     }
     await writeHttpResponse(conn.socket.writable, local);
     return;
@@ -381,8 +380,10 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
   if (req.path.startsWith(WEB_ASSET_ROOT)) {
-    const { serveWebAsset } = await import("../../../platform/renderer/dom/web-assets.ts");
-    await writeHttpResponse(conn.socket.writable, await serveWebAsset(req.path, req.method));
+    await writeHttpResponse(
+      conn.socket.writable,
+      await webDocumentHost().serveAsset(req.path, req.method),
+    );
     return;
   }
   // Dial only when proxying a peer page — directory answers are local.
@@ -404,9 +405,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
         ? ""
         : documentRendererOverride
           ? documentRendererOverride(page?.body ?? "")
-          : (await import("../../../platform/renderer/dom/web-document.ts")).prepareWebDocument(
-              page?.body ?? "",
-            );
+          : await webDocumentHost().prepare(page?.body ?? "");
     await writeHttpResponse(conn.socket.writable, {
       status: 200,
       headers: {

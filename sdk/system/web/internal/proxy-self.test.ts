@@ -14,6 +14,7 @@ import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
@@ -153,6 +154,29 @@ afterEach(() => {
 });
 
 describe("self-divert (own key served locally)", () => {
+  test("bundled document assets are supplied by the selected host", async () => {
+    const release = bindWebDocumentHost({
+      prepare: (html) => html,
+      rewriteLinks: (html) => html,
+      serveAsset: async (path, method) => ({
+        status: path === "/.yore/fonts.css" && method === "GET" ? 200 : 404,
+        headers: { "content-type": "text/css" },
+        body: "host-fonts",
+      }),
+    });
+    try {
+      const { conn, out } = connFor(
+        `GET /.yore/fonts.css HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+        MY_V6,
+      );
+      await handleConnection(conn);
+      expect(out()).toContain("200 OK");
+      expect(out()).toContain("host-fonts");
+    } finally {
+      release();
+    }
+  });
+
   test("Host with own full key on yore6 dest serves SELF", async () => {
     const { conn, out } = connFor(`GET /index HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
     await handleConnection(conn);

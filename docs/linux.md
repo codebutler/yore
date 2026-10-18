@@ -8,18 +8,21 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-18 (**X11 notification area bridge in progress**).
-> The host now listens on vsock 1026 for generic XEmbed icon pixels and
-> button events, and maps them to app-owned tray icons. A guest tray manager
-> is implemented on the isolated `feat/x11-tray-bridge-main` nix-wasm branch: it
-> owns `_NET_SYSTEM_TRAY_S0`, docks X11 clients, and forwards their pixels
-> and clicks. The published Linux channel has not been rebuilt with that
-> daemon yet, so current installations still show only the Linux service
-> icon. The bridge's frame and lifecycle test passes; guest end-to-end
-> verification remains pending a rebuilt image.
-> The proposed shared SNI path, upstream XEmbed proxy evaluation, guest
-> notifications, real GTK4 IRC demo, and window attention gates are in the
-> [Linux guest desktop integration plan](./linux-guest-tray-attention-plan.md).
+> **Last updated:** 2026-10-18 (**guest desktop integration draft PRs**).
+> [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
+> tray, menu, notification, activation, and taskbar-attention paths.
+> [nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) adds a guest
+> D-Bus session bus, SNI watcher and menu projection, desktop notification
+> service, and X11/Wayland attention forwarding. The XEmbed manager is still a
+> fallback while the upstream proxy evaluation remains open. The host checks
+> and native guest service tests pass; all four guest image variants evaluate
+> in Nix. The actual guest image build, browser and native end-to-end tests,
+> and upstream proxy decision are release gates. The published Linux channel
+> does not yet contain this work.
+> XChat 2.8.8's fresh-profile default is `gui_tray = 1`, and its GTK frontend
+> initializes the tray plugin at startup. A saved profile may disable it.
+> See the [full integration plan](./linux-guest-tray-attention-plan.md) for the
+> remaining gates. Polari is a stretch goal after the platform features ship.
 >
 > **Last updated:** 2026-10-16 (**guest cursors and the clipboard**).
 > Guest cursors now show on every renderer and host: Greenfield's cursor (a

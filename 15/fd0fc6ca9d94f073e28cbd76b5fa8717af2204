@@ -1,0 +1,20 @@
+blog/2026-10-17-a-page-inside-a-painted-desktop.md
+  s_1f16ca1e44bcb2::t_c6743f39d5bd3a 33
+  s_1f16ca1e44bcb2::t_3d8fd2b8d632dd 1-32,34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15fd0fc6ca9d94f073e28cbd76b5fa8717af2204",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

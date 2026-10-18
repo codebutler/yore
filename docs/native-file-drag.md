@@ -1,8 +1,8 @@
 # Native external file transfer (#1394)
 
 This is a bounded follow-up to the shared native desktop epic #1264. It adds
-regular-file ingress through SDL, inbound file promises (virtual files) through
-a private AppKit destination, and egress through AppKit file promises. It does **not** establish complete Filer GUI or physical Finder/HID
+regular-file and virtual-file ingress through a private AppKit destination,
+and egress through AppKit file promises. It does **not** establish physical Finder/HID
 acceptance. The remaining gates below must stay visible.
 
 ## Operation
@@ -28,12 +28,14 @@ text for Text, raster images for Brush, and appropriate media/file records.
 Imported names follow the existing policy: remove the last extension from the
 VFS display name, preserve `origName`, and allocate a unique destination name.
 
-For export, drag a file icon out through the native desktop's outer window and
-onto an external file destination. The native peer publishes the toolkit's
-prepared filename and immutable byte snapshot. This is a **copy**, never a move
-or deletion of the VFS source. Zero-byte files are valid exports on both hosts.
-The existing common MIME/name policy determines the exported name; a binary
-record with no recognized MIME extension can export its extensionless VFS name.
+For export, drag a file, folder or selection out through the native desktop's
+outer window and onto an external file destination. The native peer publishes
+one immutable file promise per top-level entry, including full folder trees.
+This is a **copy**, never a move or deletion of the VFS source. The browser
+offers a portable ZIP for folders or multi-selection. Zero-byte files are valid
+exports on both hosts. The existing common MIME/name policy determines file
+names; a binary record with no recognized MIME extension can export its
+extensionless VFS name.
 
 Close the outer native window to stop. Accepted reads/imports and a pending OS
 file promise are awaited before storage and native resources are released.
@@ -41,26 +43,27 @@ Enable `YORE_NATIVE_FILE_DRAG_TRACE=1` for private AppKit handoff/write diagnost
 Read and write errors remain errors and are logged; no placeholder file is
 substituted for failed content.
 
-## Inbound file promises
+## Inbound file URLs and promises
 
-SDL's Cocoa window accepts only existing paths: a promise-only drag reaches its
-`performDragOperation` and is refused. SDL is not patched. Instead
-`file-receive.mm` places one transparent view above SDL's content view. It is
-never a hit-test, cursor or accessibility target, and it registers for
-`NSFilePromiseReceiver.readableDraggedTypes` **only**, so a drag of existing
-files never meets it and SDL's window handles it exactly as before.
+SDL's Cocoa window accepts existing paths, but a path string loses the
+security-scoped grant carried by a Finder file URL. SDL also cannot receive
+file promises. `file-receive.mm` places one transparent view above SDL's content
+view. It is never a click, cursor or accessibility target, and it registers for
+both file URLs and `NSFilePromiseReceiver.readableDraggedTypes`.
 
-- A drag that reaches the view and whose items are all existing files (a
-  source that offers both) is forwarded, call for call, to SDL's window.
-- Any other drag is handled whole: each pasteboard item becomes its existing
-  file's URL when it has one (an alias resolved as SDL resolves it), otherwise
-  its promise, so a mixed drag never loses its promised items.
+- Every drag is handled whole: each pasteboard item uses its promise when it
+  has one, otherwise its existing file URL. AppKit chooses the first readable
+  class requested; preferring the promise keeps its higher-quality contents.
+  A mixed drag never loses its promised items.
 - Hover uses the SDL drop kinds (13 begin, 14 over, 16 leave) in the same
   top-left window points. A drop emits **26** at once: the toolkit target is
   captured then, as a one-shot receipt, and stays highlighted while the source
   writes. Each promise is received into its own numbered directory of a fresh
-  `mkdtemp` root (mode 0700) on one serial queue. When every promised file
-  has reported, **27** carries `{root, paths}` or `{root, error}`.
+  `mkdtemp` root (mode 0700) on one serial queue. Each file URL is copied into
+  its numbered directory while its security-scoped resource is open; an alias
+  is resolved to its target URL before copying, with both acquired scopes
+  released afterwards. When every item has reported, **27** carries
+  `{root, paths}` or `{root, error}`.
 - The shared reader (`external-file-drop.ts`) reads those paths exactly as it
   reads an SDL batch, delivers them to the receipt, and removes the root
   afterwards — on success, failure, a refused target or retirement.
@@ -77,8 +80,10 @@ files never meets it and SDL's window handles it exactly as before.
 
 ## Ownership and boundaries
 
-- SDL drop begin/position/file/complete events are copied into the host's owned
-  event queue. Only the native host sees paths. File reads validate and read one
+- SDL drop begin/position/file/complete events remain in the host's owned
+  event queue for other SDL sources. The AppKit destination emits the equivalent
+  receipt events for file URLs and promises. Only the native host sees paths.
+  File reads validate and read one
   descriptor, reject nonregular files, and await the whole batch on failure.
 - Skia resolves the same topmost retained roots and toolkit targets used by
   internal dragging. An opaque window blocks targets below it. A captured target
@@ -91,11 +96,13 @@ files never meets it and SDL's window handles it exactly as before.
 - Shared import tasks drain before their filesystem binding retires. The exact
   libmagic worker then terminates after its pending sniff requests. A subsequent
   desktop acquires a fresh generation; an old disposer cannot terminate it.
-- Leaving the viewport hands the prepared single-file snapshot to a private
-  `NSFilePromiseProvider`. Each promise owns immutable bytes independently of the
-  next drag, accepts one write, refuses overwriting an existing file, and rejects
-  late callbacks after retirement. The host waits for completion/cancellation.
-  No event monitor, temp export directory, or cleanup timer is global.
+- Leaving the viewport hands each top-level file or folder snapshot to a
+  private `NSFilePromiseProvider`. Each promise owns immutable bytes or a
+  validated directory tree independently of the next drag, accepts one write,
+  refuses overwriting an existing destination, and rejects late callbacks
+  after retirement. The host waits for completion/cancellation. No event
+  monitor or cleanup timer is global; a directory is built in a private sibling
+  staging directory and published atomically.
 
 ## Explicit limits and remaining acceptance
 
@@ -105,24 +112,27 @@ files never meets it and SDL's window handles it exactly as before.
 - Native Filer now renders imported files in aligned List columns and switches
   through Icon and Column views in the SDL/Metal test. The test checks exact
   persisted names, types and bytes before inspecting the rendered rows.
-- Inbound file promises are tested two ways. `file-receive.test.ts` runs the
-  production destination against stand-in receivers (ordering, exact bytes,
-  folders, failures, escaping names, mixed drags, SDL forwarding, detach during
-  a write) and needs no console. It also asks AppKit's own drag hit test
+- Inbound URLs and promises are tested two ways. `file-receive.test.ts` runs the
+  production destination against a real file URL and stand-in receivers
+  (owned URL copy, ordering, exact bytes, folders, failures, escaping names,
+  mixed drags, detach during a write) and needs no console. It also asks AppKit's own drag hit test
   (the private `-[NSView _hitTest:dragTypes:]`, checked only where it exists)
-  which view a drag reaches: the destination for promise types, even though
-  its `hitTest:` is nil, and no view for file URLs, which go to SDL's window. `external-file-promise-gpu.test.ts` drags from
+  which view a drag reaches: the destination for both promise types and file
+  URLs, even though its `hitTest:` is nil. The headless fixture cannot write a
+  file URL to an AppKit pasteboard, so it calls the destination directly.
+  `external-file-promise-gpu.test.ts` drags from
   an independent AppKit source app through the real drag server into Yore's
   Desktop (files, folder, failure, cancel); it needs an unlocked console and
   had **not run yet** when this landed — the console was locked.
 - A promise whose source never answers keeps its target highlighted until the
   next drag or shutdown. There is no timeout.
-- Directories are rejected explicitly. There is no recursive import. If any host
-  read fails, none of that batch is delivered to the toolkit. Existing shared
-  classification/write errors are reported by the shared importer.
-- This development host is not App Sandbox packaged. A path does not claim a
-  security-scoped grant; unreadable files fail. Security-scoped bookmark/grant
-  acquisition belongs with a deliberately sandboxed native host.
+- Directories are imported recursively; symbolic links are rejected. If any
+  host read fails, none of that batch is delivered to the toolkit. Existing
+  shared classification/write errors are reported by the shared importer.
+- This development host is not App Sandbox packaged. The native destination
+  acquires a dropped URL's security scope for its copy, but a real sandboxed
+  Finder drop remains unverified until a signed host can receive one on an
+  unlocked console. Unreadable files fail the whole batch.
 - **Aliases are not exported** (decided for #1394). An alias has no portable
   payload: a Finder alias would point nowhere on the host, and a copy of its
   target is a different item. A selection holding an alias, or a folder that
@@ -133,8 +143,9 @@ files never meets it and SDL's window handles it exactly as before.
   `onExportError`; nothing is reported on hover or for drags that stay
   inside. The DOM renderer refuses the same way but says nothing: a browser
   drag gives no reliable signal that the pointer left the page.
-- Export uses the existing **single-file** toolkit contract. Directory and
-  multi-selection exports are not implied. Unsupported filenames are rejected.
+- Directory and multi-selection exports use the shared file-tree snapshot;
+  names are validated, aliases are refused, and a failed directory write removes
+  its private staging tree. Unsupported filenames are rejected.
 - After handing an export to AppKit, moving it back into Yore cancels; it does not
   resume the retired internal gesture. Ordinary internal dragging remains shared.
 - Retained tests cover logical coordinates at scales 1 and 2. The native receipt

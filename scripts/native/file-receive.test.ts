@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 // Not an OS drag: stand-in receivers play the drag server. The real AppKit
 // boundary is external-file-promise-gpu.test.ts (an unlocked console).
 test.skipIf(process.platform !== "darwin")(
-  "promise drops: one owned root, exact bytes and order, explicit failures, SDL keeps path drags, detach ignores late writes",
+  "file URL and promise drops: private copies, exact bytes and order, explicit failures, detach ignores late writes",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "yore-file-receive-"));
     try {

@@ -23,18 +23,33 @@ static bool traceReceive() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") !
 @implementation YorePromiseBatch
 @end
 
-/** An alias resolved to its target, as SDL resolves a dropped alias. */
-static NSString *resolvedPath(NSURL *url) {
+static NSError *dropError(NSString *message) {
+  return [NSError errorWithDomain:@"YoreFileDrop" code:1
+      userInfo:@{NSLocalizedDescriptionKey: message}];
+}
+
+/** An alias resolved to its target, as SDL resolves a dropped alias. Keep
+ *  the URL rather than reducing it to a path: paths have no security scope. */
+static NSURL *resolvedURL(NSURL *url, NSError **error) {
   NSNumber *alias = nil;
   [url getResourceValue:&alias forKey:NSURLIsAliasFileKey error:nil];
   if (alias.boolValue) {
-    NSData *bookmark = [NSURL bookmarkDataWithContentsOfURL:url error:nil];
+    NSData *bookmark = [NSURL bookmarkDataWithContentsOfURL:url error:error];
     NSURL *target = bookmark ? [NSURL URLByResolvingBookmarkData:bookmark
         options:NSURLBookmarkResolutionWithoutMounting | NSURLBookmarkResolutionWithoutUI
-        relativeToURL:nil bookmarkDataIsStale:nil error:nil] : nil;
-    if (target) url = target;
+        relativeToURL:nil bookmarkDataIsStale:nil error:error] : nil;
+    if (!target && !*error) *error = dropError(@"the dropped alias could not be resolved");
+    return target;
   }
-  return url.path;
+  return url;
+}
+static BOOL validCopiedName(NSString *name) {
+  if (!name.length || [name isEqualToString:@"."] || [name isEqualToString:@".."]) return NO;
+  for (NSUInteger i = 0; i < name.length; i++) {
+    unichar c = [name characterAtIndex:i];
+    if (c == '/' || c == ':' || c == '\\' || c == 0) return NO;
+  }
+  return YES;
 }
 
 @implementation YoreFilePromiseDestination {
@@ -43,7 +58,6 @@ static NSString *resolvedPath(NSURL *url) {
   NSMutableArray<NSString *> *_roots;
   NSMutableSet<YorePromiseBatch *> *_batches;
   uint64_t _nextToken;
-  BOOL _forward;
   BOOL _retired;
   double _x, _y;
 }
@@ -58,7 +72,9 @@ static NSString *resolvedPath(NSURL *url) {
     self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     if (content) {
       [content addSubview:self positioned:NSWindowAbove relativeTo:nil];
-      [self registerForDraggedTypes:NSFilePromiseReceiver.readableDraggedTypes];
+      NSMutableOrderedSet *types = [NSMutableOrderedSet orderedSetWithArray:NSFilePromiseReceiver.readableDraggedTypes];
+      [types addObject:NSPasteboardTypeFileURL];
+      [self registerForDraggedTypes:types.array];
     }
   }
   return self;
@@ -70,7 +86,7 @@ static NSString *resolvedPath(NSURL *url) {
 - (BOOL)isAccessibilityElement { return NO; }
 
 - (NSDragOperation)operationFor:(id<NSDraggingInfo>)sender {
-  // SDL's own choice, so a promise and a path drop answer the same.
+  // Match SDL's copy/generic choice for promises and file URLs alike.
   const NSDragOperation mask = sender.draggingSourceOperationMask;
   if ((mask & NSDragOperationGeneric) == NSDragOperationGeneric) return NSDragOperationGeneric;
   if ((mask & NSDragOperationCopy) == NSDragOperationCopy) return NSDragOperationCopy;
@@ -83,30 +99,24 @@ static NSString *resolvedPath(NSURL *url) {
   _y = self.superview.bounds.size.height - point.y;
 }
 static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnlyKey: @YES}; }
-/** Every item is an existing file: SDL's window reads such a drag. */
-- (BOOL)onlyPaths:(id<NSDraggingInfo>)sender {
-  NSPasteboard *pasteboard = sender.draggingPasteboard;
-  NSArray *urls = [pasteboard readObjectsForClasses:@[ NSURL.class ] options:fileURLsOnly()];
-  return urls.count && urls.count == pasteboard.pasteboardItems.count;
-}
-/** One entry per item: its existing file's URL when it has one, else its
- *  promise. */
+/** One entry per item. AppKit takes the first readable class, so prefer a
+ *  promise when an item also advertises a URL: the promise can be the
+ *  higher-quality representation. */
 - (NSArray *)itemsFor:(id<NSDraggingInfo>)sender {
-  return [sender.draggingPasteboard readObjectsForClasses:@[ NSURL.class, NSFilePromiseReceiver.class ]
+  return [sender.draggingPasteboard readObjectsForClasses:@[ NSFilePromiseReceiver.class, NSURL.class ]
       options:fileURLsOnly()] ?: @[];
 }
 - (void)emit:(int)kind token:(uint64_t)token text:(NSString *)text {
   if (!_retired && _emit) _emit(kind, _x, _y, token, text);
 }
 
-// A drag of existing files only is SDL's: its window reads them as it always
-// has. A drag with any promise is handled here, its path items included.
+// Both path URLs and promises use one receipt: the target is captured before
+// any asynchronous copy/read, and the source URL's scope stays open only
+// while the native host makes its private copy.
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
   if (traceReceive())
     std::fprintf(stderr, "[native-file-drag] receive entered types=%s\n",
                  sender.draggingPasteboard.types.description.UTF8String);
-  _forward = [self onlyPaths:sender];
-  if (_forward) return [(id<NSDraggingDestination>)self.window draggingEntered:sender];
   const NSDragOperation operation = [self operationFor:sender];
   if (operation == NSDragOperationNone) return operation;
   [self locate:sender];
@@ -115,7 +125,6 @@ static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnl
   return operation;
 }
 - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
-  if (_forward) return [(id<NSDraggingDestination>)self.window draggingUpdated:sender];
   const NSDragOperation operation = [self operationFor:sender];
   if (operation == NSDragOperationNone) return operation;
   [self locate:sender];
@@ -123,15 +132,10 @@ static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnl
   return operation;
 }
 - (void)draggingExited:(id<NSDraggingInfo>)sender {
-  if (_forward) {
-    [(id<NSDraggingDestination>)self.window draggingExited:sender];
-    return;
-  }
   [self emit:16 token:0 text:nil];
 }
 - (BOOL)wantsPeriodicDraggingUpdates { return NO; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
-  if (_forward) return [(id<NSDraggingDestination>)self.window performDragOperation:sender];
   [self locate:sender];
   if ([self receive:[self itemsFor:sender] x:_x y:_y]) return YES;
   [self emit:16 token:0 text:nil];
@@ -166,26 +170,59 @@ static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnl
   batch.errors = [NSMutableArray array];
   [_batches addObject:batch];
   [self emit:26 token:batch.token text:nil];
-  // Count every promised file before the first reader can report.
+  // Count every item before the first reader can report.
   NSMutableArray<NSString *> *destinations = [NSMutableArray array];
   for (NSUInteger index = 0; index < items.count; index++) {
     [batch.paths addObject:[NSMutableArray array]];
-    if ([items[index] isKindOfClass:NSURL.class]) {
-      [destinations addObject:@""];
-      continue;
-    }
     NSString *destination = [root stringByAppendingPathComponent:[NSString stringWithFormat:@"%lu", (unsigned long)index]];
     if (mkdir(destination.fileSystemRepresentation, 0700) != 0) destination = nil;
     [destinations addObject:destination ?: @""];
-    batch.remaining += MAX((NSUInteger)1, ((id<YorePromisedFiles>)items[index]).fileTypes.count);
+    batch.remaining += [items[index] isKindOfClass:NSURL.class]
+        ? 1 : MAX((NSUInteger)1, ((id<YorePromisedFiles>)items[index]).fileTypes.count);
   }
   // Holds the batch open while the loop below may report synchronously.
   batch.remaining++;
   __weak YoreFilePromiseDestination *weakSelf = self;
   for (NSUInteger index = 0; index < items.count; index++) {
     if ([items[index] isKindOfClass:NSURL.class]) {
-      // An existing file in a mixed drag: the path itself, as SDL reads it.
-      [batch.paths[index] addObject:resolvedPath((NSURL *)items[index])];
+      NSURL *url = items[index];
+      NSString *destination = destinations[index];
+      if (!destination.length) {
+        [self landed:batch index:index path:nil error:@"could not create the file destination"];
+        continue;
+      }
+      [_queue addOperationWithBlock:^{ @autoreleasepool {
+        NSError *error = nil;
+        NSString *path = nil;
+        BOOL sourceScope = NO;
+        NSURL *source = nil;
+        BOOL targetScope = NO;
+        @try {
+          sourceScope = [url startAccessingSecurityScopedResource];
+          source = resolvedURL(url, &error);
+          targetScope = source && source != url && [source startAccessingSecurityScopedResource];
+          if (source && !source.isFileURL) error = dropError(@"the dropped URL is not a file");
+          if (source && !error) {
+            NSString *name = source.lastPathComponent;
+            if (!validCopiedName(name)) error = dropError(@"the dropped file has an invalid name");
+            else {
+              NSURL *target = [[NSURL fileURLWithPath:destination isDirectory:YES] URLByAppendingPathComponent:name];
+              if ([[NSFileManager defaultManager] copyItemAtURL:source toURL:target error:&error])
+                path = target.path;
+            }
+          }
+        } @catch (NSException *exception) {
+          error = dropError(exception.reason ?: exception.name);
+        } @finally {
+          if (targetScope) [source stopAccessingSecurityScopedResource];
+          if (sourceScope) [url stopAccessingSecurityScopedResource];
+        }
+        NSString *failure = error.localizedDescription;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (weakSelf) [weakSelf landed:batch index:index path:path error:failure];
+          else [[NSFileManager defaultManager] removeItemAtPath:batch.root error:nil];
+        });
+      }}];
       continue;
     }
     id<YorePromisedFiles> receiver = items[index];
@@ -230,7 +267,11 @@ static NSDictionary *fileURLsOnly() { return @{NSPasteboardURLReadingFileURLsOnl
 }
 
 - (void)landed:(YorePromiseBatch *)batch index:(NSUInteger)index path:(NSString *)path error:(NSString *)error {
-  if (_retired || ![_batches containsObject:batch] || !batch.remaining) return;
+  if (_retired) {
+    [[NSFileManager defaultManager] removeItemAtPath:batch.root error:nil];
+    return;
+  }
+  if (![_batches containsObject:batch] || !batch.remaining) return;
   if (path) [batch.paths[index] addObject:path];
   else [batch.errors addObject:error ?: @"the promised file did not arrive"];
   if (traceReceive())

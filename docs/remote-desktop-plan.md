@@ -509,13 +509,33 @@ frames, and client close cleared the host session. This tests the real peer
 state machine with a deliberately stalled send seam, not a failed ICE/UDP
 path. Chromium's DevTools offline switch left an established data channel
 alive and therefore did not provide a data-path flap test.
+Another local DOM html-in-canvas host and independent DOM client run closed
+the client's two connected `RTCPeerConnection` objects after a separately
+approved control grant. The host ended its session; by the next check at
+7.4 seconds the client reported `Host disconnected` and its control grant
+was false. Reopening discovery found the host again, but connecting opened a
+fresh local viewing prompt. After approval the client received 18 frames and
+both sides showed viewing without control. This exercises real WebRTC
+connection closure and fresh-consent recovery, not a temporary ICE/UDP flap
+on a surviving peer connection.
+The same local DOM host/client pair exposed a blank-desktop input gap: a
+remote Home-icon press selected Home, but a remote press on empty desktop
+pixels did not clear selection because retained hit testing returned no widget
+and skipped the shared outside-press route. The DOM adapter now reports an
+admitted background press with an empty widget path, matching the physical
+document press policy. After reloading the host, a trusted browser pointer
+press in the viewer selected Home and a second trusted press on blank pixels
+cleared it while the control grant remained active. The received client frame
+showed the unselected desktop and the host debug trace recorded the background
+press. This also restores the shared route used to dismiss menus and popups;
+those individual surfaces still need broader scene-matrix verification.
 
 Remaining release gates for the 100% objective:
 
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued, and fresh frames arrived after send recovery | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, actual WebRTC data-path/ICE flap, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame and physical-client input p95; demonstrate the longer-run native paragraph-cache plateau |
 

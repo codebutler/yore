@@ -5564,8 +5564,35 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
   const current = remoteDomHit(sample.x, sample.y);
   if (sample.type === "move" && !pressed) remoteDomHoverAt(id, current, sample);
   const hit = pressed ?? current;
-  if (!hit || hit.tree.stopped || hit.tree.attachments.get(hit.target.id) !== hit.target)
+  if (!hit || hit.tree.stopped || hit.tree.attachments.get(hit.target.id) !== hit.target) {
+    if (sample.type === "down") {
+      if (remoteDomCompositionOwner) domRemoteDesktopCancelComposition();
+      // Physical background presses still enter the shared outside-press
+      // policy even though no retained widget owns the point. Give that same
+      // empty path to an admitted remote press so menus and desktop selection
+      // retire without synthesizing a DOM event.
+      const press = nextPointerPress();
+      const physicalTarget = document.elementFromPoint(sample.x, sample.y);
+      for (const tree of mountedTrees) {
+        // Respect the same boundary as a physical document press. Trees in
+        // one input scope share the press identifier and deliver it once.
+        if (
+          tree.stopped ||
+          (tree.inputBoundary && (!physicalTarget || !tree.inputBoundary.contains(physicalTarget)))
+        )
+          continue;
+        tree.inputs.pointerDown({
+          press,
+          clientX: sample.x,
+          clientY: sample.y,
+          targetWidgets: [],
+        });
+      }
+      if (interactionDebug()) console.debug("[dom-remote-input] background down");
+      return true;
+    }
     return sample.type === "move";
+  }
   const { tree, target } = hit;
   if (sample.type === "down" && remoteDomCompositionOwner && remoteDomCompositionOwner !== target)
     domRemoteDesktopCancelComposition();
@@ -5586,12 +5613,27 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
   };
   if (sample.type === "down") {
     remoteDomPointers.set(id, hit);
-    tree.inputs.pointerDown({
+    // A root that yields physical hit testing (for example a full-viewport
+    // compositor layer) must also be outside the press path for shared
+    // outside-press policy. Keep routing the pointer to the retained root so
+    // its drag behavior still works, just as with a local background press.
+    const rootPointerEvents =
+      hit.path.length === 1 ? getComputedStyle(target.element).pointerEvents : null;
+    const pressPath = rootPointerEvents === "none" ? [] : hit.path;
+    const pressResult = tree.inputs.pointerDown({
       press: nextPointerPress(),
       clientX: sample.x,
       clientY: sample.y,
-      targetWidgets: hit.path,
+      targetWidgets: pressPath,
     });
+    if (interactionDebug())
+      console.debug("[dom-remote-input] down", {
+        target: target.element.id || target.element.className,
+        pathLength: hit.path.length,
+        rootPointerEvents,
+        outside: pressPath.length === 0,
+        pressResult: pressResult.type,
+      });
   }
   const framePart = hit.path
     .map((widget) => tree.attachments.get(widget))

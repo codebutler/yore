@@ -866,6 +866,16 @@ change the output: light and dark `contentCss` and popup CSS had identical
 lengths and SHA-256 hashes before and after. The CSS ownership gate still
 passes, and the generated inventory records the new homes.
 
+## Part thirty-two: a text-field contract without a native element
+
+The platform text-input module combined value-level interfaces with a 395-line
+DOM implementation. No production caller imported its factories, but the
+shared module still loaded the DOM key adapter. The interfaces remain at the
+shared path; native input, selection, composition and key event handling now
+live under the DOM renderer. A browser smoke check exercised both an input and
+a contenteditable field after the move, including the same value and selection
+results. Shared code can import the contract without importing an element host.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

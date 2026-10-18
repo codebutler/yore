@@ -4241,9 +4241,9 @@
         "sdk/platform/renderer/dom/engine-host.ts",
         "sdk/platform/renderer/dom/rich-text.ts",
         "sdk/platform/renderer/dom/terminal-surface.ts",
+        "sdk/platform/renderer/dom/text-input.ts",
         "sdk/platform/renderer/dom/window.ts",
-        "sdk/platform/renderer/dom/word-at-point.test.ts",
-        "sdk/platform/text-input.ts"
+        "sdk/platform/renderer/dom/word-at-point.test.ts"
       ]
     },
     {
@@ -5091,6 +5091,12 @@
       "literalConsumers": [
         "sdk/platform/renderer/dom/terminal-surface.ts"
       ]
+    },
+    {
+      "path": "sdk/platform/renderer/dom/text-input.ts",
+      "owner": "dom-backend",
+      "findings": {},
+      "literalConsumers": []
     },
     {
       "path": "sdk/platform/renderer/dom/textarea-edit.ts",

@@ -1,0 +1,25 @@
+sdk/system/windows/internal/activation.test.ts
+  s_e176bdd30b413e::t_8ceb9209796e46 120-137,143-148
+  s_e176bdd30b413e::t_ccce935d2a096f 138-139
+  s_e176bdd30b413e::t_7c5deef7c06c6e 140-142
+sdk/system/windows/internal/desktop-window-system.ts
+  s_e176bdd30b413e::t_124577ff78bf8d 372-374
+  s_e176bdd30b413e::t_dd2e1fe3d99136 429
+  s_e176bdd30b413e::t_87142e7d9ed695 744,750,754
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7bd6036c1d71e0b85e7d43dd99cf71e7b505cae8",
+  "prompts": {},
+  "sessions": {
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

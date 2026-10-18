@@ -1,9 +1,10 @@
 import { type DissolveStyle } from "./window-effects-dissolve-model.ts";
+import { WINDOW_PRESENCE } from "./window-presence.ts";
 
-export const BASE_DURATION = 250;
+export const BASE_DURATION = WINDOW_PRESENCE.leaveMs;
 /** "Very slight": enough that the bottom edge visibly recedes, no more. */
-export const TILT_DEGREES = 6;
-export const TILT_PERSPECTIVE = 1200;
+export const TILT_DEGREES = WINDOW_PRESENCE.tilt.degrees;
+export const TILT_PERSPECTIVE = WINDOW_PRESENCE.tilt.perspective;
 
 const QUAD_FRAG = `
   precision mediump float;

@@ -12,9 +12,8 @@ export {
 // from the viewer, and goes transparent. Played in reverse it is how a
 // window ARRIVES — tipped back and clear, settling flat as it fills in.
 // Under hosts this replaces the compositor's own alpha fade (which is a 2D
-// blit and cannot tilt); without hosts the frame's `.fade-in` CSS transition
-// draws the identical picture (`WINDOW_FRAME_CSS` in window-frame-renderer.ts
-// — keep the two in step).
+// blit and cannot tilt); without hosts the frame's presence animation draws
+// the same picture from the shared window-presence model.
 
 import { type RectLike, runDissolve } from "./dom/window-effects-dissolve.ts";
 

@@ -7,7 +7,6 @@
 
 import {
   FRAME_DEFAULTS,
-  FRAME_INACTIVE_OPACITY,
   FRAME_INACTIVE_PAINT,
   FRAME_MOBILE_SEPARATOR,
   FRAME_PAPER,
@@ -64,6 +63,7 @@ export function frameControlMark(
   }
 }
 import type { LayoutState, PaintState, ThemeColor, WidgetKind } from "./types.ts";
+import { presenceTarget } from "./window-presence.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
 export interface FrameChromeEnvironment {
@@ -91,13 +91,13 @@ export function frameRootBase(frame: FrameChromeEnvironment): {
   layout: LayoutState;
   paint: PaintState;
 } {
-  const inactive = frame.active === false && !frame.options.dialog;
-  const opacity = inactive ? { opacity: FRAME_INACTIVE_OPACITY } : {};
-  if (frame.clientDecorated)
-    return {
-      layout: FRAME_DEFAULTS.layout,
-      paint: frame.active === false ? { opacity: FRAME_INACTIVE_OPACITY } : {},
-    };
+  const { alpha } = presenceTarget({
+    visible: true,
+    active: frame.active,
+    dialog: !!frame.options.dialog,
+  });
+  const opacity = alpha < 1 ? { opacity: alpha } : {};
+  if (frame.clientDecorated) return { layout: FRAME_DEFAULTS.layout, paint: opacity };
   if (frame.maximized) {
     const {
       borderTop: _t,

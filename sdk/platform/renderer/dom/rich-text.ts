@@ -1,4 +1,5 @@
 import { richRenderedText } from "../rich-rendered-text.ts";
+import { isEmptyRichPage } from "../rich-page-placeholder.ts";
 import { preparePastedText } from "../../clipboard.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
 import {
@@ -606,6 +607,7 @@ export class RichTextSurface {
       const selection = rootSelection(this.root);
       if (!selection) throw new Error("Rich text host has no selection service");
       projection.install(this.editor);
+      this.editor.toggleAttribute("data-empty-document", isEmptyRichPage(value.root));
       richTextDebug("projection:installed", {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),

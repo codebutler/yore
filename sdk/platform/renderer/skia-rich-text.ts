@@ -7,6 +7,7 @@
 // the editor's error: it is never drawn without the content it cannot show.
 
 import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
+import { isEmptyRichPage } from "./rich-page-placeholder.ts";
 import {
   armsRichTextDrag,
   pastRichTextDragThreshold,
@@ -31,6 +32,7 @@ import type {
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextLinkInfo,
+  RichTextProfile,
   RichTextRange,
   RichTextResult,
   RichTextSelection,
@@ -102,6 +104,7 @@ export interface SkiaRichTextServices {
   origin?(): { readonly left: number; readonly top: number };
   /** The editor's page look (its profile's type and padding). */
   readonly look: RichTextProfileLook;
+  readonly profile: RichTextProfile;
   /** Attach this projection to the widget's mounted shared owner. */
   attach(prepare: PrepareRichEditingHost): RichEditingHost;
   emit(event: RichTextEvent): WidgetEventResponse;
@@ -570,6 +573,29 @@ export class SkiaRichText {
       this.services.color({ token: "accent", opacity: 0.3 }),
       focused && this.#editable && this.#blink.visible,
       this.#highlightRects(),
+      this.services.profile === "word-processor" &&
+        this.#owner.presented &&
+        isEmptyRichPage(this.#owner.presented.presentation.root)
+        ? (surface, x, y) => {
+            const hint = RICH_TEXT_PAGE_BLOCKS.placeholder;
+            const { look, text } = this.services;
+            const paint = new kit.Paint();
+            try {
+              paint.setColor(this.services.color(hint.color));
+              text.draw(
+                surface,
+                hint.text,
+                { family: "serif", size: look.size, lineHeight: look.lineHeight },
+                x + look.padding.left,
+                y + look.padding.top,
+                Math.max(0, box.width - look.padding.left - look.padding.right),
+                paint,
+              );
+            } finally {
+              paint.delete();
+            }
+          }
+        : undefined,
     );
     canvas.save();
     try {

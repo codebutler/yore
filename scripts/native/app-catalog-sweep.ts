@@ -76,7 +76,9 @@ try {
     await Promise.race([opened, Bun.sleep(2_000)]);
     const openMs = Math.round(performance.now() - started);
     // Opening effects, async content (fonts, images, engines) settle.
-    await Bun.sleep(1_500);
+    // Flying Toasters spawns beyond the screen edge: its first visible
+    // sprite can arrive several seconds after the saver starts.
+    await Bun.sleep(entry.kind === "saver" ? 5_000 : 1_500);
     // A locked console presents nothing, and a screenshot then meets
     // presentation backpressure: wait for the queue, and record a capture
     // that never comes rather than abandon the sweep.

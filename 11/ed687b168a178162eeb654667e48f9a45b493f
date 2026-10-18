@@ -1,0 +1,24 @@
+scripts/native/page-editing-gpu.test.ts
+  s_1f16ca1e44bcb2::t_74c2f00fcc7d23 2,102-106
+scripts/native/page-document-gpu.test.ts
+  s_1f16ca1e44bcb2::t_11a766813e6428 8,27,42,44-47,56,62,64,88,92
+  s_1f16ca1e44bcb2::t_530cb4558ef832 14,28
+scripts/native/page-shutdown-save-gpu.test.ts
+  s_1f16ca1e44bcb2::t_74c2f00fcc7d23 11,42-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11ed687b168a178162eeb654667e48f9a45b493f",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+scripts/native/compose-profile-transfer.test.ts
+  s_1f16ca1e44bcb2::t_004fe4d5981325 184-187
+  s_1f16ca1e44bcb2::t_42ebafc4b638d6 22,174-183,188-198
+docs/native-profile-composition.md
+  s_1f16ca1e44bcb2::t_31122b2fae92f9 83-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5650530f68e3c3e5ce4eed8691ef2df93b7ae092",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

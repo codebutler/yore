@@ -1,0 +1,29 @@
+scripts/native/compose-profile-transfer.test.ts
+  s_1f16ca1e44bcb2::t_48c69c4b703c37 122,131,145,180,221-239
+docs/native-profile-composition.md
+  s_1f16ca1e44bcb2::t_ab9a84c0294d10 19,42,68-72,85,88-89
+  s_1f16ca1e44bcb2::t_746f6f4661513a 73-74
+scripts/profile/browser-host-mounts-transfer.ts
+  s_1f16ca1e44bcb2::t_da744b05377b0c 86-89
+  s_1f16ca1e44bcb2::t_b003704442ed0a 1-37,39-85,90-104
+  s_1f16ca1e44bcb2::t_746f6f4661513a 38
+scripts/native/compose-profile-transfer.ts
+  s_1f16ca1e44bcb2::t_746f6f4661513a 76-77,285-289
+  s_1f16ca1e44bcb2::t_134a842da6a41e 21-24,35,78-81,109-123,126,230,349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2ac75223649151c110e9974c7f4ef0832d7f930",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

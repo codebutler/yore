@@ -6,6 +6,9 @@ const focus = await Bun.file(
   new URL("../sdk/gui/internal/focus-restore.ts", import.meta.url),
 ).text();
 const shell = await Bun.file(new URL("../sdk/platform/shell-state.ts", import.meta.url)).text();
+const browserShell = await Bun.file(
+  new URL("../sdk/platform/browser-shell-state.ts", import.meta.url),
+).text();
 const ledger = await Bun.file(new URL("../scripts/check-sharedjs-dom.mjs", import.meta.url)).text();
 // The screensaver policy is handed its runner at boot; the shell's boot wires
 // the keyboard broker into that runner.
@@ -64,7 +67,8 @@ test("platform owns the saver input and shell state; focus restore is semantic",
   expect(focus).not.toContain("activeElement");
   expect(focus).not.toContain("HTMLElement");
   expect(shell).toContain("export function setSaverShellState");
-  expect(shell).toContain("setScreenHostSaverMode");
+  expect(shell).toContain("shellStateHost?.setSaverMode(active)");
+  expect(browserShell).toContain("setScreenHostSaverMode");
   expect(shell).toContain("export function requestStartMenuClose");
 });
 

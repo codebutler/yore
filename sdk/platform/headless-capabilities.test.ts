@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fontsReady } from "./fonts.ts";
 import { scheduleIdle } from "./scheduling.ts";
-import { hasOpenModalLayer } from "./shell-state.ts";
+import { hasOpenTransientWindow } from "../system/windows.ts";
 
 test("browser-only platform capabilities degrade safely without browser globals", async () => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -19,7 +19,7 @@ test("browser-only platform capabilities degrade safely without browser globals"
 
   try {
     await expect(fontsReady()).rejects.toThrow("Font host is not bound");
-    expect(hasOpenModalLayer()).toBe(false);
+    expect(hasOpenTransientWindow()).toBe(false);
 
     await new Promise<void>((resolve) => scheduleIdle(resolve));
   } finally {

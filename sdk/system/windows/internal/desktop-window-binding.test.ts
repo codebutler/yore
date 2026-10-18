@@ -9,7 +9,9 @@ import {
   bindDesktopWindowSystem,
   createDesktopWindowSystem,
   desktopWindowSystem,
+  hasOpenTransientWindow,
 } from "./desktop-window-binding.ts";
+
 import {
   bringToFront,
   clampToViewport,
@@ -17,6 +19,38 @@ import {
   removeFromActiveStack,
 } from "./index.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
+
+test("transient presence follows semantic sheets and modals without a renderer", () => {
+  expect(hasOpenTransientWindow()).toBe(false);
+  const host = recordingWindowEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const windows = [new Window(), new Window(), new Window()];
+  const mounts = windows.map((win) => host.environment.mount(win));
+  const registrations = windows.map((win) => system.register(win));
+  const unbind = bindDesktopWindowSystem(system);
+  let releaseSheet = () => {};
+  let releaseModal = () => {};
+  try {
+    expect(hasOpenTransientWindow()).toBe(false);
+    releaseSheet = system.presentTransient(windows[1]!, windows[0]!);
+    expect(hasOpenTransientWindow()).toBe(true);
+    releaseSheet();
+    expect(hasOpenTransientWindow()).toBe(false);
+    releaseModal = system.presentTransient(windows[2]!, null);
+    expect(hasOpenTransientWindow()).toBe(true);
+    releaseModal();
+    expect(hasOpenTransientWindow()).toBe(false);
+  } finally {
+    releaseModal();
+    releaseSheet();
+    unbind();
+    for (const registration of registrations) registration.unregister();
+    for (const mount of mounts) mount.dispose();
+    system.dispose();
+    host.environment.dispose();
+  }
+  expect(hasOpenTransientWindow()).toBe(false);
+});
 
 test("desktop window binding is exclusive and stale release cannot unbind a later lifetime", () => {
   const host = recordingEnvironment();

@@ -5,11 +5,14 @@ import { bindNetworkHost } from "../sdk/platform/network-host.ts";
 import { browserNetwork } from "../sdk/platform/browser-network.ts";
 import { bindClipboardHost } from "../sdk/platform/clipboard.ts";
 import { browserClipboard, observeBrowserClipboard } from "../sdk/platform/browser-clipboard.ts";
+import { bindShellStateHost } from "../sdk/platform/shell-state.ts";
+import { browserShellStateHost } from "../sdk/platform/browser-shell-state.ts";
 
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
 const unbindNetwork = bindNetworkHost(browserNetwork);
 const unbindClipboard = bindClipboardHost(browserClipboard);
+const unbindShellState = bindShellStateHost(browserShellStateHost);
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
   unbindLifecycle();
@@ -17,4 +20,5 @@ export function releaseBrowserHost(): void {
   unbindNetwork();
   stopClipboard();
   unbindClipboard();
+  unbindShellState();
 }

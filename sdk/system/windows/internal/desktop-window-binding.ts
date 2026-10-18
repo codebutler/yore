@@ -16,6 +16,13 @@ export function desktopWindowSystem(): DesktopWindowSystem {
   return selected;
 }
 
+/** Accepted modal and sheet lifetimes, independent of either renderer's chrome. */
+export function hasOpenTransientWindow(): boolean {
+  if (!selected || selected.disposed) return false;
+  const state = selected.modalityState();
+  return state.modalOpen || state.sheetOpen;
+}
+
 export function bindDesktopWindowSystem(system: DesktopWindowSystem): () => void {
   if (selected) throw new Error("Desktop window system is already initialized");
   if (system.disposed) throw new Error("Cannot bind a disposed desktop window system");

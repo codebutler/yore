@@ -11,12 +11,11 @@ import { Z_LAYERS } from "../../z-bands.ts";
 // `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
 // file.
 //
-// tokens.css is deliberately NOT here (the cursors are cursor-sheet.js,
-// installed by boot.js). It carries the boot band and monospace font as a
-// fetchable asset for sandboxed content documents. The desktop's theme
-// variables are set inline on <html> by theme-vars.js before first paint;
-// they inherit through window shadow roots. Sandboxed content cannot run that
-// script, so it links the matching generated theme-colors.css instead.
+// The desktop's theme, boot band and monospace variables are set inline on
+// <html> by theme-vars.js before first paint; they inherit through window
+// shadow roots. Sandboxed content cannot run that script, so it links the
+// matching generated theme-colors.css instead. Cursors come from
+// cursor-sheet.js, installed by boot.js.
 //
 // base.css, icons.css, and scrollbar.css have neither blocker, so they move
 // here verbatim (byte-identical rule text — diff this file's embedded text
@@ -215,83 +214,13 @@ export function layeredScrollbarSheet(layerName: string) {
   return sheet;
 }
 
-// Install base.css + icons.css + scrollbar.css into the DOCUMENT — as
-// <style> elements inserted BEFORE the tokens.css <link> (once main.css), NOT via
-// document.adoptedStyleSheets, and NOT wrapped in a cascade layer. Both of
-// those tempting alternatives are provably wrong: base.css's cascade
-// POSITION relative to the rest of sdk/platform/renderer/dom/styles/main.css's chain is load-bearing in
-// BOTH directions, so the only correct document install is the one that
-// reproduces the original order exactly (unlayered, sorted before every
-// other document sheet). Cascade order follows a sheet's DOCUMENT POSITION,
-// not its insertion time, so inserting before the main.css <link> at
-// main.js-run time lands the rules in base.css's original slot even though
-// main.css parsed first. The two dead ends, both caught empirically by the
-// full-windows visual harness (scripts/visual/run.sh) against the pre-move
-// rev — do not "simplify" back to either:
-//
-//   1. UNLAYERED document.adoptedStyleSheets: adopted sheets always sort
-//      AFTER every <link>/@import sheet, so base.css WON every
-//      equal-specificity tie it is supposed to LOSE by source order.
-//      Four css/ files override base.css's `.yore-glyph` size vars with
-//      equal-specificity rules (yore-start-menu, yore-properties,
-//      yore-file-picker, yore-floating-dialog) — the harness flagged
-//      sys-start-menu.png growing 224×340 → 224×508 (menu icons painted at
-//      the 28px `.yore-glyph` default instead of the intended 16px
-//      `.yore-start-icon` override). `.yore-desktop-glyph`'s override left this
-//      list when sdk/platform/renderer/dom/styles/yore-desktop-icon.css itself became an adopted sheet
-//      (shell-styles.ts, shell-migration epic #420 desktop phase D2) —
-//      its tie against base.css's `.yore-glyph` still resolves the same way
-//      (both sides are adopted sheets now; base.css's
-//      installDocumentBaseSheets() runs first, at shell/main.js's very top, so
-//      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
-//      still wins — see shell-styles.ts's cascade-origin note).
-//      `yore-properties` left the list too, when sdk/platform/renderer/dom/styles/yore-properties.css was
-//      retired (shell-migration epic #420, picker-family PR-A5) — Info's
-//      glyph never actually carried a `.yore-glyph` size override (the
-//      classic file's own comment said so), so there was nothing to
-//      preserve; properties-window.js's toolkit body just rides the
-//      unmodified 28px `.yore-glyph` default.
-//      `yore-quick-look` left the list too, when sdk/platform/renderer/dom/styles/yore-quick-look.css was
-//      retired (shell-migration epic #420, picker-family PR-A7) — Quick
-//      Look's HUD is now sdk/gui toolkit widgets on a Surface-based
-//      backdrop; its header/detection-card glyph size vars are set inline
-//      (`el.style.setProperty("--yore-glyph-icon", …)`) on the widget's own
-//      element instead of via a css/ file, so there's no adopted-sheet tie
-//      left to fight base.css's `.yore-glyph` default.
-//
-//   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
-//      base.css also lost the fights it must WIN on SPECIFICITY —
-//      yore-window.css's `yore-window { opacity: 0 }` (0-0-1, the fade-in
-//      rest state) outranked base.css's layered `.fade-in.visible
-//      { opacity: 1 }` (0-2-0), so every yore-window on the desktop
-//      stayed permanently invisible (the harness shot 3 of 78 windows;
-//      the rest reported "target not painted, opacity=0").
-//
-// icons.css originally sat near the END of main.css's chain (after the
-// yore-*.css files); hoisting it up next to base.css is safe — verified: no
-// other file in the chain declares an equal-specificity rule for any
-// selector icons.css declares (all cross-file .px-* references are
-// compound/higher-specificity selectors), so icons.css's relative order
-// never decided a cascade fight.
-//
-// scrollbar.css joined the two above in the shell-migration epic #420
-// close-out. Its original main.css slot sat right after cursors.css, ahead of every
-// other yore-*.css file — hoisting it up here too is safe for the same reason
-// icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
-// that nothing else in the chain declares an equal-specificity rule for
-// `::-webkit-scrollbar`/the semantic thin-scrollbar marker and descendants — the one
-// compound near-miss, sdk/platform/renderer/dom/styles/yore-path-bar.css's
-// `.yore-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
-// pseudo-element regardless of source order, so it was never a real tie.
-//
-// Timing: main.js is a module script, so this runs after tokens.css is
-// already applied but before the app builds any DOM — the desktop is
-// 100% JS-built, so nothing that uses base.css/icons.css/scrollbar.css
-// classes can paint before this runs.
+// The document and window shadow roots use the same base and scrollbar rules.
+// Insert the document copies before the cursor sheet, unlayered: the original
+// cascade order lets later shell rules win equal-specificity ties while these
+// base rules still win their own more-specific matches. boot.js installs the
+// cursor sheet before shell/main.ts builds any desktop nodes.
 export function installDocumentBaseSheets() {
-  const anchor = document.querySelector(
-    'link[rel="stylesheet"][href$="sdk/platform/renderer/dom/styles/tokens.css"]',
-  );
+  const anchor = document.querySelector("style[data-yore-cursors]");
   const make = (cssText: string) => {
     const el = document.createElement("style");
     el.textContent = cssText;
@@ -299,5 +228,5 @@ export function installDocumentBaseSheets() {
   };
   const els = [make(BASE_CSS_ABS), make(SCROLLBAR_CSS)];
   if (anchor) anchor.before(...els);
-  else document.head.prepend(...els); // defensive — index.html always links tokens.css
+  else document.head.prepend(...els); // defensive — boot.js normally installs cursors first
 }

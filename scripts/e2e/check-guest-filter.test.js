@@ -33,7 +33,7 @@ describe("guest paths-filter", () => {
   test("does not match unrelated / dropped paths", () => {
     for (const p of [
       "blog/2026-08-12-blue-was-a-constant-not-a-choice.md",
-      "sdk/platform/renderer/dom/styles/tokens.css",
+      "sdk/platform/renderer/dom/theme-vars.js",
       "sdk/system/appearance/internal/accent-prefs.ts",
       "shell/tray/yorenet.ts",
       "shell/tray/yorenet-status.ts",
@@ -64,6 +64,6 @@ describe("guest paths-filter", () => {
   test("reproduces the old negation footgun", () => {
     const broken = ["js/network/**", "!shell/tray/yorenet.ts", "!shell/tray/yorenet-status.ts"];
     expect(matchesSome("blog/post.md", broken)).toBe(true);
-    expect(matchesSome("sdk/platform/renderer/dom/styles/tokens.css", broken)).toBe(true);
+    expect(matchesSome("sdk/platform/renderer/dom/theme-vars.js", broken)).toBe(true);
   });
 });

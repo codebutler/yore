@@ -29,13 +29,9 @@ test("the bands stack in the documented order", () => {
   }
 });
 
-test("tokens.css carries the boot curtain's band, the one a static sheet reads", () => {
-  const css = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
-  const declared = [...css.matchAll(/--z-([a-z-]+):\s*(\d+)\s*;/g)].map((m) => [
-    m[1],
-    Number(m[2]),
-  ]);
-  expect(declared).toEqual([["curtain", Z_LAYERS.curtain]]);
+test("the pre-module palette writes the boot curtain's shared band", () => {
+  const script = readFileSync(new URL("./renderer/dom/theme-vars.js", import.meta.url), "utf8");
+  expect(script).toContain(`root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}")`);
 });
 
 test("the toolkit's floating bands are a view of the one table", () => {

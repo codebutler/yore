@@ -1,0 +1,76 @@
+sdk/lib/linux/internal/guest-tray.test.ts
+  s_90082e9d863b41::t_21ac26e549f5b0 184-205,214-217,224,228-229,239-249,351-352
+  s_90082e9d863b41::t_a6c0babd210e93 206-213,218-223,225-227,230-238
+  s_90082e9d863b41::t_47c7355b16a242 250-253,260-262,269-277,283-284,291,301-306,309,315-324,329-331,336-342,345-350
+  s_90082e9d863b41::t_808e9c9a9a7691 254-259,263-268,278-282,285-290,292-300,307-308,310-314,325-328,332-335,343-344
+  s_90082e9d863b41::t_443045ec9aa299 92-179,181-183
+  s_90082e9d863b41::t_adb6cc47e4de50 4
+  s_90082e9d863b41::t_caf3661400b48c 180
+sdk/platform/vendors/wayland/contract.ts
+  s_90082e9d863b41::t_6552bcc89ee0e5 121-122
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_90082e9d863b41::t_6552bcc89ee0e5 8,258
+  s_90082e9d863b41::t_7c2c956072e6d9 259-261
+  s_66753b2e0a4314::t_671a23826eeb70 262
+sdk/system/notify.ts
+  s_90082e9d863b41::t_1ebacfe6340024 159-160,207,209
+  s_90082e9d863b41::t_67e8661ed458c6 29-30
+sdk/system/notify/internal/guest.ts
+  s_90082e9d863b41::t_67e8661ed458c6 1-24
+docs/linux.md
+  s_90082e9d863b41::t_81405622377ade 21
+  s_90082e9d863b41::t_7581ce06984839 20,22
+docs/linux-guest-tray-attention-plan.md
+  s_90082e9d863b41::t_27b9a10b5c1479 145-149,175-178
+  s_90082e9d863b41::t_7581ce06984839 118,234-236,244-247,257-259
+  s_90082e9d863b41::t_33c2737458f787 201-205,233
+  s_90082e9d863b41::t_c8dc893c0c0a07 260-299
+  s_90082e9d863b41::t_0bf2e63dd45c3a 27-30,231,237-238,253-256
+  s_90082e9d863b41::t_d3ada671f554c8 2-23,31-42,44-53,60-70,77-81,88-114,119-122,124-128,130-138,180-200,206-230,232,239-243,248-252
+  s_90082e9d863b41::t_8b8a55d59ed2b2 115-117
+  s_90082e9d863b41::t_f94dc6c8f60209 1,24-26,43,54-59,71-76,82-87,123,129,139-144,150-174,179
+sdk/system/notify/internal/toast.ts
+  s_90082e9d863b41::t_67e8661ed458c6 1-123
+sdk/lib/linux/internal/guest-tray.ts
+  s_90082e9d863b41::t_6425cacb5cb143 1-4,12-17,22-28,111-120,123-132,148-152,170,172,264-271,276-294,296-299,304-311,313,315-316
+  s_90082e9d863b41::t_3a946cab58274f 226-229,239-243
+  s_90082e9d863b41::t_104b63f319c66a 18-20,71-75,102-106,133-147,171,173-208,215-225,230-234,236-238,248-253,260-263
+  s_90082e9d863b41::t_adb6cc47e4de50 7,87,235
+  s_90082e9d863b41::t_a6c0babd210e93 121-122,314
+  s_90082e9d863b41::t_31de42c8fdeb76 209-214
+  s_90082e9d863b41::t_bca4488bde9dc6 244-247,254-259
+  s_90082e9d863b41::t_015fcdcce92ff0 76-77,81-86,88,90-101,107-108,154,272-275,295,300-303,312,320-323,341,349,355,364,373,379-382
+  s_77cb028824b17e::t_370a9ab4e6ceb9 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0caa3ea67d5030a07ef439e5dec7820b4b540e94",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_77cb028824b17e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14ca9-7992-7a40-b885-b2d392c33d9e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_90082e9d863b41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14eb1-82b9-7e72-9fc7-c742651a7a6e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

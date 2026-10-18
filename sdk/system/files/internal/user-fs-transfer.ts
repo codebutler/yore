@@ -4,6 +4,7 @@ import type { UserFsInventory } from "./user-fs-inventory.ts";
  * the final hash chains every preceding line in order. */
 export const USER_FS_TRANSFER_SCHEMA = 1;
 const CHUNK_SIZE = 256 * 1024;
+const MAX_CHUNK_BASE64_LENGTH = Math.ceil(CHUNK_SIZE / 3) * 4;
 const MAX_LINE_LENGTH = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 
@@ -36,6 +37,8 @@ function base64(bytes: Uint8Array): string {
 }
 
 function unbase64(value: unknown): Uint8Array {
+  if (typeof value === "string" && value.length > MAX_CHUNK_BASE64_LENGTH)
+    throw new TypeError("VFS transfer Blob chunk is too large");
   if (
     typeof value !== "string" ||
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)

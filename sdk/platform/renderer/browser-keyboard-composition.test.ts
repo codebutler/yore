@@ -161,6 +161,30 @@ test("listener construction preserves the add failure while attempting every rol
   expect(source.listeners.get("keydown")?.size).toBe(0);
 });
 
+test("unidentified browser key transitions do not reach the desktop router", () => {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  const desktop = composition.bindDesktop(() => ({ inText: false }));
+  const delivered: string[] = [];
+  const stopRouting = composition.routeDesktop((sample) => {
+    delivered.push(`${sample.kind}:${sample.code}`);
+    return composition.ingress.dispatch(sample);
+  });
+  const native = { prevented: 0, stopped: 0 };
+  try {
+    source.fire("keydown", keyEvent("down", { key: "", code: "", keyCode: 0, native }));
+    source.fire("keyup", keyEvent("up", { key: "", code: "", keyCode: 0, native }));
+    expect(delivered).toEqual([]);
+    expect(native).toEqual({ prevented: 0, stopped: 0 });
+    source.fire("keydown", keyEvent("down"));
+    expect(delivered).toEqual(["down:KeyX"]);
+  } finally {
+    stopRouting();
+    desktop.dispose();
+    composition.dispose();
+  }
+});
+
 test("router ingress retains initial local/desktop lanes and text context through repeat/up", () => {
   const source = new Source();
   const composition = new BrowserKeyboardComposition(source);

@@ -3,7 +3,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startPageJourney } from "./page-journey.ts";
+import { GUI, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 import { createNativeStorage } from "./desktop.ts";
 import type { RemoteDesktopDirectory } from "../../sdk/net/remote-desktop.ts";
 
@@ -11,13 +11,35 @@ const role = process.argv[2];
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const coordinateFile = process.env.YORE_RD_PAIR_COORD_FILE;
 const phaseFile = process.env.YORE_RD_NETWORK_PHASE_FILE;
+const soakMs = Number(process.env.YORE_RD_SOAK_MS ?? 0);
+const soakSampleMs = Number(process.env.YORE_RD_SOAK_SAMPLE_MS ?? 5 * 60_000);
+const soakMaxRssMb = Number(process.env.YORE_RD_SOAK_MAX_RSS_MB ?? 3072);
 if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
+if (!Number.isSafeInteger(soakMs) || soakMs < 0 || soakMs > 40 * 60_000)
+  throw new Error("YORE_RD_SOAK_MS must be between 0 and 40 minutes");
+if (!Number.isSafeInteger(soakSampleMs) || soakSampleMs < 1000 || soakSampleMs > 40 * 60_000)
+  throw new Error("YORE_RD_SOAK_SAMPLE_MS must be between one second and 40 minutes");
+if (!Number.isFinite(soakMaxRssMb) || soakMaxRssMb < 256)
+  throw new Error("YORE_RD_SOAK_MAX_RSS_MB must be at least 256");
+
+function soakSample(elapsedMs: number, extra: Record<string, number>) {
+  if (process.env.YORE_RD_SOAK_FORCE_GC === "1") Bun.gc(true);
+  const memory = process.memoryUsage();
+  return {
+    elapsedMs,
+    rssMb: Math.round((memory.rss / 1024 / 1024) * 10) / 10,
+    heapMb: Math.round((memory.heapUsed / 1024 / 1024) * 10) / 10,
+    ...extra,
+  };
+}
 
 const profile = await mkdtemp(join(tmpdir(), `yore-rd-native-${role}-`));
 const preferences = createNativeStorage(profile);
 preferences.local.set("yore.saver.disabled", "1");
 preferences.local.set("yore.welcome.disabled", "1");
+if (process.env.YORE_RD_FRAMES_DEBUG === "1")
+  preferences.local.set("yore.remoteDesktop.framesDebug", "1");
 preferences.dispose();
 const journey = await startPageJourney(library, `remote-desktop-${role}`, { profile });
 let directory: RemoteDesktopDirectory | null = null;
@@ -56,7 +78,11 @@ try {
       () => !journey.find((content) => content.text === "Allow control"),
       10_000,
     );
+    // The native dialog can finish its visual retirement after its text
+    // disappears. Do not aim a remote double-click through that last frame.
+    await Bun.sleep(500);
     const windowsBefore = journey.trees().length;
+    await Bun.write(`${coordinateFile}.control-ready`, "1");
     await journey.until("remote Home launch", () => journey.trees().length > windowsBefore, 30_000);
     await Bun.write(`${coordinateFile}.opened`, "1");
     console.log("CONTROLLED host Home launched");
@@ -108,6 +134,72 @@ try {
       10_000,
     );
     console.log("TAKEOVER host control revoked");
+    if (soakMs) {
+      const { join } = await import("../../sdk/net/rooms.ts");
+      const side = await join("native-soak", {
+        app: "remote-desktop-soak",
+        password: coordinateFile,
+      });
+      let sidePings = 0;
+      side.channel("ping").onMessage(({ from, data }) => {
+        sidePings++;
+        side.channel("pong").send(data, from);
+      });
+      const startedAt = performance.now();
+      let nextSampleAt = 0;
+      let edits = 0;
+      const samples: ReturnType<typeof soakSample>[] = [];
+      try {
+        for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, caret.x, caret.y);
+        journey.focusWindow();
+        while (performance.now() - startedAt < soakMs) {
+          const elapsedMs = Math.round(performance.now() - startedAt);
+          if (elapsedMs >= nextSampleAt) {
+            const sample = soakSample(elapsedMs, {
+              edits,
+              sidePings,
+              nativeResources: journey.desktop.renderer.native.resources,
+              gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
+            });
+            samples.push(sample);
+            await Bun.write(`${coordinateFile}.host-soak.json`, JSON.stringify(samples));
+            console.log("SOAK host", JSON.stringify(sample));
+            if (sample.rssMb > soakMaxRssMb)
+              throw new Error(`Native host soak exceeded ${soakMaxRssMb} MB RSS`);
+            nextSampleAt += soakSampleMs;
+          }
+          // Real SDL text ingress and undo animate the shared Page owner
+          // while keeping document size and history bounded.
+          const letter = edits++ % 2 ? "B" : "A";
+          journey.text(TEXT_INPUT, letter);
+          await journey.until(
+            "native soak edit",
+            () => journey.read("read-html") === `<p>${letter}</p>`,
+          );
+          journey.key("z", GUI);
+          await journey.until("native soak undo", () => journey.read("read-html") === "<p></p>");
+          await Bun.sleep(500);
+        }
+        samples.push(
+          soakSample(Math.round(performance.now() - startedAt), {
+            edits,
+            sidePings,
+            nativeResources: journey.desktop.renderer.native.resources,
+            gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
+          }),
+        );
+        await Bun.write(`${coordinateFile}.host-soak.json`, JSON.stringify(samples));
+        await Bun.write(`${coordinateFile}.host-soak-done`, "1");
+        await journey.until(
+          "native client soak completion",
+          async () =>
+            (await readFile(`${coordinateFile}.client-soak-done`, "utf8").catch(() => "")) === "1",
+          60_000,
+        );
+      } finally {
+        side.leave();
+      }
+    }
     if (phaseFile) {
       await journey.until(
         "signaling relay resumes",
@@ -151,9 +243,17 @@ try {
       resolveFrame = resolve;
     });
     let closedReason: string | null = null;
-    const connection = await directory.connect(host, resolveFrame, (reason) => {
-      closedReason = reason;
-    });
+    let receivedFrames = 0;
+    const connection = await directory.connect(
+      host,
+      (value) => {
+        receivedFrames++;
+        resolveFrame(value);
+      },
+      (reason) => {
+        closedReason = reason;
+      },
+    );
     try {
       const received = await Promise.race([
         frame,
@@ -195,16 +295,29 @@ try {
       }
       if (!home || !Number.isFinite(home.x) || !Number.isFinite(home.y))
         throw new Error("Native host did not share a valid Home coordinate");
-      for (let click = 0; click < 2; click++) {
-        connection.pointer({ type: "down", x: home.x, y: home.y, button: 0, buttons: 1 });
-        connection.pointer({ type: "up", x: home.x, y: home.y, button: 0, buttons: 0 });
+      const readyDeadline = performance.now() + 10_000;
+      let readyForClick = false;
+      while (!readyForClick && performance.now() < readyDeadline) {
+        readyForClick =
+          (await readFile(`${coordinateFile}.control-ready`, "utf8").catch(() => "")) === "1";
+        if (!readyForClick) await Bun.sleep(50);
       }
-      console.log("CONTROL client Home double-click sent");
-      const launchDeadline = performance.now() + 30_000;
+      if (!readyForClick) throw new Error("Native host did not arm its Home launch check");
       let launched = false;
-      while (!launched && performance.now() < launchDeadline) {
-        launched = (await readFile(`${coordinateFile}.opened`, "utf8").catch(() => "")) === "1";
-        if (!launched) await Bun.sleep(50);
+      for (let attempt = 0; attempt < 4 && !launched; attempt++) {
+        if (!connection.control)
+          throw new Error("Native control grant was lost before Home launch");
+        for (let click = 0; click < 2; click++) {
+          connection.pointer({ type: "down", x: home.x, y: home.y, button: 0, buttons: 1 });
+          connection.pointer({ type: "up", x: home.x, y: home.y, button: 0, buttons: 0 });
+          if (click === 0) await Bun.sleep(120);
+        }
+        console.log(`CONTROL client Home double-click attempt ${attempt + 1}`);
+        const attemptDeadline = performance.now() + 3_000;
+        while (!launched && performance.now() < attemptDeadline) {
+          launched = (await readFile(`${coordinateFile}.opened`, "utf8").catch(() => "")) === "1";
+          if (!launched) await Bun.sleep(50);
+        }
       }
       if (!launched) throw new Error("Native host did not launch Home from remote control");
       let editor: { x: number; y: number } | null = null;
@@ -320,6 +433,61 @@ try {
         throw new Error(`Native viewing ended during local takeover: ${closedReason}`);
       await Bun.write(`${coordinateFile}.revocation-observed`, "1");
       if (phaseFile) await Bun.write(`${phaseFile}.action`, "1");
+      if (soakMs) {
+        const { join } = await import("../../sdk/net/rooms.ts");
+        const side = await join("native-soak", {
+          app: "remote-desktop-soak",
+          password: coordinateFile,
+        });
+        let sideSent = 0;
+        let sidePongs = 0;
+        side.channel("pong").onMessage(() => sidePongs++);
+        const ping = setInterval(() => side.channel("ping").send(++sideSent), 1000);
+        const startedAt = performance.now();
+        let nextSampleAt = 0;
+        const samples: ReturnType<typeof soakSample>[] = [];
+        try {
+          while (performance.now() - startedAt < soakMs) {
+            if (closedReason) throw new Error(`Native soak viewing closed: ${closedReason}`);
+            const elapsedMs = Math.round(performance.now() - startedAt);
+            if (elapsedMs >= nextSampleAt) {
+              const sample = soakSample(elapsedMs, {
+                receivedFrames,
+                sideSent,
+                sidePongs,
+                nativeResources: journey.desktop.renderer.native.resources,
+                gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
+              });
+              samples.push(sample);
+              await Bun.write(`${coordinateFile}.client-soak.json`, JSON.stringify(samples));
+              console.log("SOAK client", JSON.stringify(sample));
+              if (sample.rssMb > soakMaxRssMb)
+                throw new Error(`Native client soak exceeded ${soakMaxRssMb} MB RSS`);
+              nextSampleAt += soakSampleMs;
+            }
+            await Bun.sleep(1000);
+          }
+          samples.push(
+            soakSample(Math.round(performance.now() - startedAt), {
+              receivedFrames,
+              sideSent,
+              sidePongs,
+              nativeResources: journey.desktop.renderer.native.resources,
+              gpuInFlight: journey.desktop.renderer.window.poll().inFlight,
+            }),
+          );
+          await Bun.write(`${coordinateFile}.client-soak.json`, JSON.stringify(samples));
+          if (closedReason) throw new Error(`Native soak viewing closed: ${closedReason}`);
+          if (receivedFrames <= Math.max(2, Math.floor(soakMs / 10_000)))
+            throw new Error(`Native soak received only ${receivedFrames} frames`);
+          if (sidePongs < Math.floor(soakMs / 2000))
+            throw new Error(`Native soak received only ${sidePongs}/${sideSent} side-room pongs`);
+          await Bun.write(`${coordinateFile}.client-soak-done`, "1");
+        } finally {
+          clearInterval(ping);
+          side.leave();
+        }
+      }
     } finally {
       connection.close();
     }

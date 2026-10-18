@@ -310,6 +310,68 @@ became null, the client reported `Host ended sharing`, and its frame count
 stayed at two. This covers DOM compositor retirement during viewing. It does
 not cover GPU context loss or the other host renderers.
 
+In another production-service-worker DOM → DOM session, the host remained
+1280 × 577 while the connected client viewport changed to 1024 × 768. The
+viewer canvas occupied 668 × 348 CSS pixels and contained the desktop with
+vertical letterboxing. After a fresh local control grant, a mapped client
+click at `(935, 236)` selected the host Home icon at `(1196, 147.5)` logical;
+the selection appeared in received frame 8. An attempted real-browser zoom
+shortcut did not change Chrome's zoom under agent-browser. It exposed a
+separate local keyboard crash from a browser key transition with empty `key`
+and `code`; the browser keyboard composition now drops that unidentifiable
+transition, and replaying the shortcut left the desktop running. Actual
+browser zoom remains an acceptance gap.
+
+Native Metal streaming also exposed a graphics-memory leak that isolated
+capture, tile, Page-animation, and worker probes did not reproduce alone.
+`vmmap` attributed the connected host's rapid RSS growth to
+`IOAccelerator (graphics)` allocations. A capture-only connected run reached
+about 2.0 GB after ten seconds. Wrapping the native GPU `readPixels` FFI call
+in an Objective-C autorelease pool kept the same capture-only run below
+800 MB at eleven seconds; a real 60-second frame stream then stayed near
+762–798 MB on the host. The native capture path now transfers RGBA to the
+tile worker and encodes a CPU PNG only when a keyframe or large delta needs
+one. In a second 60-second native → native session on this macOS arm64 Metal
+host, the client received 657 frames (about 10.7 fps) at 2048 × 1440
+physical / 1024 × 720 logical pixels while the host made 94 bounded Page
+edits and a side room returned 59 of 60 pings. Host RSS was 802/874/881/
+883/883/885/887 MB at seconds 0/10/20/30/40/50/60, and client RSS rose
+from 762 to 818 MB. After the first 20 frames, capture time was 24 ms median
+and 41 ms p95; worker comparison was 15/27 ms median/p95, and all 625 sampled
+ordinary frames used compressed tiles without a main-thread PNG encode. The
+initial PNG took about 83 ms, so the provisional 50 ms main-thread task target
+is not yet met for keyframes. A GPU test independently confirmed the new raw
+readback equals the established PNG decode byte-for-byte. The optimized path
+also passed a 30-minute native → native Metal soak with 2,797 bounded Page
+edits, 19,499 received frames (about 10.8 fps), and 1,800/1,800 side-room
+pongs. Host RSS began at 847 MB, ranged from 651 to 931 MB, and ended at
+800 MB; client RSS began at 738 MB, ranged from 510 to 836 MB, and ended at
+601 MB. Both peers stayed connected. Native resource counts rose from 139 to
+171 on the host and 36 to 66 on the client, so longer-run resource accounting
+still merits inspection despite the bounded process memory in this run.
+
+A separate low-RTT browser DOM → DOM loopback measurement used a 1280 × 720
+host and sent 40 alternating remote Home-icon and blank-desktop clicks through
+the real connection. Each sample ended at the first received frame whose
+Home-icon pixel-region checksum matched the target selection state; the host
+model confirmed the final selected state. Client send-to-visible latency was
+82 ms median, 91 ms p95, and 101 ms maximum at a 1280 × 720 stream. Resizing
+the live host to 1920 × 1080 revoked the old control grant and delivered a
+new full-resolution frame. After fresh viewing and control approval, sustained
+pressure reduced the stream to 960 × 540 while retaining 1920 × 1080 logical
+input coordinates. Another 40 alternating clicks at that scale measured
+86 ms median, 99 ms p95, and 111 ms maximum. These measurements start at the
+connection's pointer send call; they do not include physical client input or
+the initial approval-to-first-frame interval.
+
+Two production-service-worker DOM browsers on distinct local web origins
+(`http://127.0.0.1:8001` and `http://127.0.0.1:8002`) also completed discovery,
+fresh viewing approval, and frame delivery over the separate loopback YoreNet
+relay. After a separate control grant, a click from the second origin selected
+the host's Home icon and the received frame displayed that selection. This
+checks cross-port origins with real independent browser profiles; a deployed
+subpath and a non-loopback TURN route remain untested.
+
 Validation in this worktree: `bun run lint`, `bun run format:check`,
 `bun run typecheck`, and `bun run test` pass. The complete test command must
 run with loopback binding permitted because an existing native asset test
@@ -361,9 +423,9 @@ Remaining release gates for the 100% objective:
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel through the connection, and local takeover; the native viewer app passes SDL preedit, commit, and cancel to a native host | Complete the same scene and input matrix on both native-host directions, including physical OS IME/candidate UI, guest pointer/key input, and protected-control behavior |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, and side-room traffic passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, origin/subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder now closes viewing and control locally after five seconds | Exercise forced TURN relay, high RTT/loss/bandwidth limits, deployed subpath differences, WebRTC data-path flap, sleep/wake, blocked-main-thread decode, and stalled transport in real peers |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus GPU context-loss and wider lock-transition coverage |
-| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; tile work is small | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure first frame, input-to-visible p95, and a 30-minute native-GPU run |
+| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; a 30-minute native Metal pair received 19,499 frames at about 10.8 fps with bounded RSS, 2,797 Page edits, and 1,800/1,800 side-room pongs; 40 browser pointer-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95 | Meet or explicitly revise the provisional 10–15 fps and 50 ms host-task targets on software GL; measure approval-to-first-frame and physical-client input p95; inspect longer-run native resource accounting |
 
 These are validation and performance gaps, not a claim that another renderer
 fallback or test-only app workaround is needed. The detailed checklist below

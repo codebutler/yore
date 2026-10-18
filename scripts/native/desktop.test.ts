@@ -220,6 +220,9 @@ gpuTest(
       const height = header.getUint32(20);
       const decoded = decodeNativeDesktopPng(host.native.kit, png, width, height);
       expect(decoded.data.length).toBe(width * height * 4);
+      const raw = host.screenshotPixels();
+      expect({ width: raw.width, height: raw.height }).toEqual({ width, height });
+      expect(raw.data.every((value, index) => value === decoded.data[index])).toBe(true);
       expect(() => decodeNativeDesktopPng(host.native.kit, png, width + 1, height)).toThrow(
         "Remote frame size mismatch",
       );

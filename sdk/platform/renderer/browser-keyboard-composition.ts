@@ -224,6 +224,9 @@ export class BrowserKeyboardComposition {
 
   #route(event: KeyboardEvent, kind: "down" | "up"): void {
     if (this.#disposed) return;
+    // Browser accelerators and automation can surface an unidentifiable key
+    // transition. It cannot own a key sequence, so leave it to the browser.
+    if (!event.key && !event.code) return;
     if (kind === "down" && !event.repeat) {
       const key = keySequenceKey(event);
       const operation = {};

@@ -424,6 +424,30 @@ export function decodeNativeDesktopPng(
   }
 }
 
+/** Encode the captured CPU pixels only when a PNG keyframe is needed, after
+ * tile comparison has released the presented Metal drawable. */
+function encodeNativeDesktopPng(
+  kit: ReturnType<typeof createNativeSkia>["kit"],
+  pixels: { width: number; height: number; data: Uint8Array },
+): Uint8Array {
+  const surface = kit.MakeSurface(pixels.width, pixels.height);
+  if (!surface) throw new Error("Native desktop PNG cannot allocate a raster surface");
+  try {
+    if (!surface.getCanvas().writePixels(pixels.data, pixels.width, pixels.height, 0, 0))
+      throw new Error("Native desktop PNG cannot copy frame pixels");
+    const image = surface.makeImageSnapshot();
+    try {
+      const bytes = image.encodeToBytes();
+      if (!bytes) throw new Error("Native desktop PNG encoding failed");
+      return bytes;
+    } finally {
+      image.delete();
+    }
+  } finally {
+    surface.delete();
+  }
+}
+
 export async function createNativeRenderer(options: {
   trace?: (record: NativeTrace) => void;
   library: string;
@@ -461,6 +485,8 @@ export async function createNativeRenderer(options: {
   cleanups.push(bindGamepadHost(nativeGamepadHost));
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
+  let capturePixelsRequested = false;
+  let capturedPixels: { width: number; height: number; data: Uint8Array } | null = null;
   const remotePaintListeners = new Set<() => void>();
   let disposing: Promise<void> | null = null;
   const dispose = (): Promise<void> => {
@@ -656,7 +682,7 @@ export async function createNativeRenderer(options: {
         acquireFrame(geometry) {
           const begin = performance.now();
           const frame = window.acquireFrame(geometry);
-          if (!options.trace && !captureRequested) return frame;
+          if (!options.trace && !captureRequested && remotePaintListeners.size === 0) return frame;
           options.trace?.({
             kind: "frame-acquired",
             time: performance.now(),
@@ -669,12 +695,26 @@ export async function createNativeRenderer(options: {
               const now = performance.now();
               options.trace?.({ kind: "paint-complete", time: now, frame: frame.id });
               if (captureRequested) {
-                const snapshot = frame.surface.makeImageSnapshot();
-                try {
-                  capturedPng = snapshot.encodeToBytes();
-                  if (!capturedPng) throw new Error("Native screenshot encoding failed");
-                } finally {
-                  snapshot.delete();
+                if (capturePixelsRequested) {
+                  const width = frame.surface.width();
+                  const height = frame.surface.height();
+                  const data = frame.surface.getCanvas().readPixels(0, 0, {
+                    width,
+                    height,
+                    colorType: native.kit.ColorType.RGBA_8888,
+                    alphaType: native.kit.AlphaType.Unpremul,
+                    colorSpace: native.kit.ColorSpace.SRGB,
+                  });
+                  if (!data) throw new Error("Native desktop frame readback failed");
+                  capturedPixels = { width, height, data };
+                } else {
+                  const snapshot = frame.surface.makeImageSnapshot();
+                  try {
+                    capturedPng = snapshot.encodeToBytes();
+                    if (!capturedPng) throw new Error("Native screenshot encoding failed");
+                  } finally {
+                    snapshot.delete();
+                  }
                 }
               }
               frame.present();
@@ -743,6 +783,7 @@ export async function createNativeRenderer(options: {
       screenshot(): Uint8Array {
         if (captureRequested) throw new Error("Native screenshot is already in progress");
         captureRequested = true;
+        capturePixelsRequested = false;
         capturedPng = null;
         try {
           host.drawNow();
@@ -751,6 +792,21 @@ export async function createNativeRenderer(options: {
         } finally {
           captureRequested = false;
           capturedPng = null;
+        }
+      },
+      screenshotPixels(): { width: number; height: number; data: Uint8Array } {
+        if (captureRequested) throw new Error("Native screenshot is already in progress");
+        captureRequested = true;
+        capturePixelsRequested = true;
+        capturedPixels = null;
+        try {
+          host.drawNow();
+          if (!capturedPixels) throw new Error("Native screenshot did not acquire pixels");
+          return capturedPixels;
+        } finally {
+          captureRequested = false;
+          capturePixelsRequested = false;
+          capturedPixels = null;
         }
       },
     };
@@ -937,14 +993,45 @@ export async function startNativeDesktop(options: {
         available: () => true,
         onChanged: (listener) => renderer.onRemotePaint(listener),
         async snapshot() {
-          const png = renderer.screenshot();
+          // A live Metal window can still have its preceding frames in flight
+          // when a Remote Desktop snapshot requests a new presentation.
+          // Backpressure is transient; wait for a free frame instead of
+          // ending an otherwise healthy sharing session.
+          let pixels: { width: number; height: number; data: Uint8Array };
+          const deadline = performance.now() + 1000;
+          while (true) {
+            try {
+              pixels = renderer.screenshotPixels();
+              break;
+            } catch (error) {
+              if (
+                !(error instanceof Error) ||
+                !error.message.includes("presentation backpressure") ||
+                performance.now() >= deadline
+              )
+                throw error;
+              await Bun.sleep(16);
+            }
+          }
           const frame = renderer.window.poll().geometry;
+          if (
+            frame.surfacePixels.width !== pixels.width ||
+            frame.surfacePixels.height !== pixels.height
+          )
+            throw new Error("Native desktop geometry changed during capture");
           return {
-            width: frame.surfacePixels.width,
-            height: frame.surfacePixels.height,
+            width: pixels.width,
+            height: pixels.height,
             logicalWidth: frame.geometry.width,
             logicalHeight: frame.geometry.height,
-            png,
+            pixels: {
+              width: pixels.width,
+              height: pixels.height,
+              // Tile comparison transfers this buffer to its worker. Keep
+              // the readback separately for the occasional PNG keyframe.
+              data: new Uint8ClampedArray(pixels.data),
+            },
+            encodePng: async () => encodeNativeDesktopPng(renderer.native.kit, pixels),
           };
         },
       }),

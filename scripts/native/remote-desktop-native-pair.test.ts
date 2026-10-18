@@ -16,6 +16,7 @@ const gpuWithRtc =
   process.env.YORE_RTC_LIBRARY
     ? test
     : test.skip;
+const soakMs = Number(process.env.YORE_RD_SOAK_MS ?? 0);
 
 gpu(
   "two native Skia peers launch Home, edit and compose Page text, then revoke control",
@@ -41,12 +42,37 @@ gpu(
         if (client.exitCode === null) client.kill();
       }
       expect(await host.exited).toBe(0);
+      if (soakMs) {
+        const hostSamples = JSON.parse(
+          await readFile(join(shared, "host-home.json.host-soak.json"), "utf8"),
+        ) as Array<{ elapsedMs: number; rssMb: number; edits: number; sidePings: number }>;
+        const clientSamples = JSON.parse(
+          await readFile(join(shared, "host-home.json.client-soak.json"), "utf8"),
+        ) as Array<{
+          elapsedMs: number;
+          rssMb: number;
+          receivedFrames: number;
+          sideSent: number;
+          sidePongs: number;
+        }>;
+        expect(hostSamples.length).toBeGreaterThanOrEqual(2);
+        expect(clientSamples.length).toBeGreaterThanOrEqual(2);
+        expect(hostSamples.at(-1)!.elapsedMs).toBeGreaterThanOrEqual(soakMs);
+        expect(clientSamples.at(-1)!.elapsedMs).toBeGreaterThanOrEqual(soakMs);
+        expect(hostSamples.at(-1)!.edits).toBeGreaterThan(Math.floor(soakMs / 1000));
+        expect(clientSamples.at(-1)!.receivedFrames).toBeGreaterThan(
+          Math.max(2, Math.floor(soakMs / 10_000)),
+        );
+        expect(clientSamples.at(-1)!.sidePongs).toBeGreaterThan(Math.floor(soakMs / 2000));
+        console.log("NATIVE SOAK host", JSON.stringify(hostSamples));
+        console.log("NATIVE SOAK client", JSON.stringify(clientSamples));
+      }
     } finally {
       if (host.exitCode === null) host.kill();
       await rm(shared, { recursive: true, force: true });
     }
   },
-  180_000,
+  240_000 + soakMs,
 );
 
 gpuWithRtc(

@@ -29,7 +29,8 @@ function cssRule(selector: string, declarations: Declaration[]): string {
  *  its own unless a recipe sets one. Zero specificity: any recipe, native
  *  part rule or inline value wins. */
 export const NATIVE_CONTROL_RESET_CSS =
-  ":where(button, input, textarea, select) { font-family:inherit; font-size:inherit; font-weight:inherit; font-style:inherit; letter-spacing:inherit; color:inherit; border:0; padding:0; background:none; }";
+  ":where(button, input, textarea, select) { font-family:inherit; font-size:inherit; font-weight:inherit; font-style:inherit; letter-spacing:inherit; color:inherit; border:0; padding:0; background:none; }\n" +
+  ":where(button) { appearance:none; }";
 
 /** The progress bars' boxes and fills, from `progressDefaults` (which Skia
  *  lays out and paints too). The fill is the native bar's value part. */

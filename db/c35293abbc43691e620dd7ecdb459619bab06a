@@ -1,0 +1,31 @@
+scripts/native/compose-profile-transfer.test.ts
+  s_1f16ca1e44bcb2::t_3d8f2880b315df 19,32,118-134,142,157,194-205,209-214,252,318-328
+  s_1f16ca1e44bcb2::t_0c8ee1b83997a6 329-330,335-336,339-349
+  s_1f16ca1e44bcb2::t_bf9509bd754220 206-208,331-334,337-338
+scripts/profile/inspect-browser-profile.ts
+  s_1f16ca1e44bcb2::t_54529592964510 50
+scripts/native/compose-profile-transfer.ts
+  s_1f16ca1e44bcb2::t_54529592964510 29,44,47,54,62,70,196-198,269,365
+scripts/profile/inspect-browser-profile.test.ts
+  s_1f16ca1e44bcb2::t_e8f6fb98a8dcca 13,32-34,42
+docs/native-profile-composition.md
+  s_1f16ca1e44bcb2::t_3fff991a0b0cc6 3,25,27,48-49,76-78,96,101
+docs/native-ndk-cache-transfer.md
+  s_1f16ca1e44bcb2::t_3fff991a0b0cc6 34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbc35293abbc43691e620dd7ecdb459619bab06a",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

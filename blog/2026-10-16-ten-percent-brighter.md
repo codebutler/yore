@@ -1017,6 +1017,14 @@ decoding and scaling moved to a browser adapter; the shared scaling call
 selects that adapter explicitly. The browser adapter now also closes a decoded
 bitmap when drawing or encoding fails.
 
+## Part forty-seven: worker WebGL loads the browser realization on demand
+
+The common worker entry point still contained `OffscreenCanvas` context
+creation and WebGL context-loss listeners. It now dispatches native surface
+descriptors to their native realization and loads a browser worker module for
+other surfaces. Only the browser module checks `OffscreenCanvas` and handles
+browser context events; native workers do not load it.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

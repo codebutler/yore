@@ -919,7 +919,11 @@ export async function disconnect(): Promise<void> {
   if (state === "offline") return;
   // Mid-connect: behave like Cancel.
   if (state === "connecting") {
+    const pending = connectPromise;
     cancelConnect();
+    // The WebRTC probe may still be awaiting its host. Let runConnect see the
+    // cancellation and settle before desktop teardown releases that host.
+    await pending?.catch(() => {});
     return;
   }
   trysteroMod = null;

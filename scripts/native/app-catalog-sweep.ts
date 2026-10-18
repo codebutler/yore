@@ -55,8 +55,11 @@ try {
   const apps = await import("../../sdk/system/apps.ts");
   const catalog = kinds.flatMap((kind) => apps.appsByKind(kind));
   const entries = only ? catalog.filter((entry) => only.includes(entry.id)) : catalog;
-  console.log(`sweeping ${entries.length} of ${catalog.length} entries (${kinds.join(", ")})`);
-  for (const entry of entries) {
+  const listOnly = process.argv.includes("--list");
+  if (listOnly)
+    console.log(`[catalog-list] ${JSON.stringify(entries.map(({ id, kind }) => ({ id, kind })))}`);
+  else console.log(`sweeping ${entries.length} of ${catalog.length} entries (${kinds.join(", ")})`);
+  for (const entry of listOnly ? [] : entries) {
     bucket.lines = [];
     const started = performance.now();
     let openError: string | null = null;

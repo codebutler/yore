@@ -17,6 +17,8 @@ import { bindHostDirectoryHost } from "../sdk/platform/host-directory.ts";
 import { browserHostDirectory } from "../sdk/platform/browser-host-directory.ts";
 import { bindPageHost } from "../sdk/platform/lifecycle.ts";
 import { browserPageHost } from "../sdk/platform/browser-page-host.ts";
+import { bindCanvasImageHost } from "../sdk/platform/canvas.ts";
+import { browserCanvasImageHost } from "../sdk/platform/browser-canvas-image-host.ts";
 export {
   installBrowserDesktopSheets,
   revealBrowserDesktopWhenFontsReady,
@@ -33,6 +35,7 @@ const unbindMobile = bindMobileHost(browserMobileHost);
 const unbindFile = bindFileHost(browserFileHost);
 const unbindHostDirectory = bindHostDirectoryHost(browserHostDirectory);
 const unbindPage = bindPageHost(browserPageHost);
+const unbindCanvasImage = bindCanvasImageHost(browserCanvasImageHost);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
@@ -47,5 +50,6 @@ export function releaseBrowserHost(): void {
   unbindFile();
   unbindHostDirectory();
   unbindPage();
+  unbindCanvasImage();
   unbindBootPresentation();
 }

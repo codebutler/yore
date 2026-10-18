@@ -933,6 +933,18 @@ native boot flags continue to read an empty page query when no page host is
 selected. DOM and Skia browser startups both reached their font-ready state;
 the shared API reported the current URL and automation flag through the host.
 
+## Part thirty-eight: canvas images choose their encoder at the host
+
+The canvas bridge could post native or browser worker surfaces, but a cursor
+image still inspected `document` inside shared code to choose its PNG encoder.
+Image dimensions similarly constructed a browser `Image` in the shared module.
+The browser adapter now owns both operations; the native fallback keeps its
+pure RGBA-to-PNG encoder and still reports that image decoding is unavailable.
+An unused detached `OffscreenCanvas` constructor was deleted. In a browser
+check, a 1×1 pixel image encoded through the shared API and decoded back to
+1×1 through the selected host. The browser-only frame-clock diagnostic also
+moved into a clearly named browser module.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

@@ -47,22 +47,6 @@ export function registerNativeWorkerSurface(
   workerTransfers.set(transfer, { surface, framePort });
 }
 
-/** Allocate a detached worker canvas without exposing the native object. */
-export function createWorkerCanvas(width: number, height: number): CanvasWorkerTransfer {
-  const canvas = new OffscreenCanvas(
-    Math.max(1, Math.floor(width)),
-    Math.max(1, Math.floor(height)),
-  );
-  const transfer = {
-    type: "canvas-worker-transfer" as const,
-    width: canvas.width,
-    height: canvas.height,
-    displayPaced: false, // detached: never shown by a compositing renderer
-  };
-  registerCanvasWorkerTransfer(transfer, canvas);
-  return transfer;
-}
-
 /** Post a semantic worker payload while the platform bridge attaches the
  * renderer-owned transferable canvas. */
 export function postCanvasToWorker<T extends object>(
@@ -108,19 +92,28 @@ export function postCanvasBindingsToWorker<T extends object>(
   worker.postMessage(attached, transferables);
 }
 
-/** Encode a small in-memory bitmap as a synchronous cursor `data:` URL.
- * Browser hosts use a detached scratch canvas; native hosts encode PNG bytes
- * directly because they have no document canvas. */
+export interface CanvasImageHost {
+  dataUrlFromPixels(data: CanvasPixels): string;
+  measureImage(src: string): Promise<{ width: number; height: number }>;
+}
+
+let imageHost: CanvasImageHost | null = null;
+export function bindCanvasImageHost(host: CanvasImageHost): () => void {
+  if (imageHost) throw new Error("Canvas image host is already bound");
+  imageHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (imageHost === host) imageHost = null;
+  };
+}
+
+/** Encode a small in-memory bitmap as a synchronous cursor `data:` URL. */
 export function dataUrlFromPixels(data: CanvasPixels): string {
-  if (typeof document === "undefined")
-    return pngDataUrlFromRgba(data.width, data.height, data.data);
-  const scratch = document.createElement("canvas");
-  scratch.width = data.width;
-  scratch.height = data.height;
-  const ctx = scratch.getContext("2d");
-  if (!ctx) return "";
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(data.data), data.width, data.height), 0, 0);
-  return scratch.toDataURL();
+  return (
+    imageHost?.dataUrlFromPixels(data) ?? pngDataUrlFromRgba(data.width, data.height, data.data)
+  );
 }
 
 const pixelUrls = new WeakMap<CanvasPixels, string>();
@@ -135,12 +128,8 @@ export function cachedDataUrlFromPixels(data: CanvasPixels): string {
 /** The natural size of the image at an address (SVG included), decoded by
  *  the platform's image decoder. */
 export function measureImage(src: string): Promise<{ width: number; height: number }> {
-  if (typeof Image === "undefined")
-    return Promise.reject(new Error("measureImage: source requires a browser image decoder"));
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    img.onerror = () => reject(new Error("measureImage: image failed to load"));
-    img.src = src;
-  });
+  return (
+    imageHost?.measureImage(src) ??
+    Promise.reject(new Error("measureImage: source requires an image decoder"))
+  );
 }

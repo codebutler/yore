@@ -154,8 +154,10 @@ export function buildRemoteDesktopView(
     screen.onTextInput((input) => {
       if (!control) return;
       if (input.type === "text") actions.text(input.text);
-      else if (input.type === "preedit") actions.preedit(input.text, input.start, input.length);
-      else actions.cancelComposition();
+      else if (input.type === "preedit") {
+        if (input.text) actions.preedit(input.text, input.start, input.length);
+        else actions.cancelComposition();
+      } else actions.cancelComposition();
     });
     screen.onRightClick(() => ({ type: "prevent-default" }));
     const displayMode = new Button("1:1").look("tool");

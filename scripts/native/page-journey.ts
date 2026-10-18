@@ -40,6 +40,7 @@ export async function startPageJourney(
   name: string,
   options: {
     readonly printDestination?: string;
+    readonly bootUser?: string;
     /** Boot on this profile (a second desktop on a first's files); the
      *  journey then leaves it in place when it is disposed. */
     readonly profile?: string;
@@ -55,7 +56,7 @@ export async function startPageJourney(
   const desktop = await startNativeDesktop({
     library,
     profile,
-    bootUser: "Page Test",
+    bootUser: options.bootUser ?? "Page Test",
     printDestination: options.printDestination,
   });
   // Apps register from their installed files during boot (#1651).

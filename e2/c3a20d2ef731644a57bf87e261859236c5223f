@@ -1,0 +1,34 @@
+blog/2026-10-18-the-last-window-left-no-focus.md
+  s_03f24209feab75::t_e722aad6b2b7c7 1-64
+sdk/system/windows/internal/desktop-window-system.ts
+  s_03f24209feab75::t_7c8085617f37cf 375-377,419-427
+sdk/system/windows/internal/activation.test.ts
+  s_03f24209feab75::t_e165aeb8328040 153-211
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_03f24209feab75::t_d78e18cd63de81 44,236-268
+  s_e176bdd30b413e::t_8c5a07e05236d9 269-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2c3a20d2ef731644a57bf87e261859236c5223f",
+  "prompts": {},
+  "sessions": {
+    "s_03f24209feab75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1513f-2aef-70d3-aa4b-d773bdc33ff0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

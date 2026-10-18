@@ -210,6 +210,34 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
     ],
     localBase: new URL("../../vendor/wine-demos/mirc/", import.meta.url).href,
   },
+  {
+    id: "miranda",
+    label: "Miranda IM",
+    group: "Internet",
+    // Original Miranda IM 0.7.12 ANSI with its matching AIM and IRC plugins.
+    // The profile seeds both protocols against the Buzz guest gateways.
+    exe: "miranda32.exe",
+    // IRC.dll is loaded at runtime, so the exe import scan cannot see its VC6 dependency.
+    dlls: ["../../wine-runtime/msvcp60.dll"],
+    files: [
+      "mirandaboot.ini",
+      "yore.dat",
+      "autoexec_buzz.ini",
+      "zlib.dll",
+      "winssl.dll",
+      { url: "Plugins/Aim.dll", vfsPath: "Plugins/Aim.dll" },
+      { url: "Plugins/IRC.dll", vfsPath: "Plugins/IRC.dll" },
+      { url: "Plugins/chat.dll", vfsPath: "Plugins/chat.dll" },
+      { url: "Plugins/clist_classic.dll", vfsPath: "Plugins/clist_classic.dll" },
+      { url: "Plugins/dbx_3x.dll", vfsPath: "Plugins/dbx_3x.dll" },
+      { url: "Plugins/srmm.dll", vfsPath: "Plugins/srmm.dll" },
+      { url: "Plugins/IRC_servers.ini", vfsPath: "Plugins/IRC_servers.ini" },
+      { url: "Icons/proto_AIM.dll", vfsPath: "Icons/proto_AIM.dll" },
+      { url: "Icons/proto_IRC.dll", vfsPath: "Icons/proto_IRC.dll" },
+    ],
+    requiredFiles: true,
+    localBase: new URL("../../vendor/wine-demos/miranda/", import.meta.url).href,
+  },
 ];
 
 export const WINE_LOCAL_DEMO_GROUPS: string[] = [...new Set(WINE_LOCAL_DEMOS.map((d) => d.group))];

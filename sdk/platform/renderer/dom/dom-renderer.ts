@@ -2782,6 +2782,7 @@ function reconcileChildren(
   parent: Attachment,
   snapshots: readonly RenderSnapshot[],
   futureParents: ReadonlyMap<WidgetId, WidgetId>,
+  removed?: Set<WidgetId>,
 ): void {
   const childParent: Node = parent.windowContent ?? parent.contentRoot ?? parent.element;
   const nextIds = snapshots.map((snapshot) => snapshot.id);
@@ -2796,7 +2797,7 @@ function reconcileChildren(
       // Removing a focused editor dispatches blur synchronously. Retire its
       // capability listeners before detaching the element, while its old
       // editing kernel may already have stopped (for example after killApp).
-      forget(tree, id);
+      forget(tree, id, false, removed);
     }
   }
   const realized = snapshots.map((snapshot) => realize(tree, snapshot));
@@ -2838,11 +2839,12 @@ function reconcileChildren(
   restyleRelations(tree, parent);
 }
 
-function forget(tree: DomTree, id: WidgetId, preserve = false): void {
+function forget(tree: DomTree, id: WidgetId, preserve = false, removed?: Set<WidgetId>): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
+  removed?.add(id);
   if (preserve) preserveTerminalSurface(attachment);
-  for (const child of attachment.children) forget(tree, child, preserve);
+  for (const child of attachment.children) forget(tree, child, preserve, removed);
   attachment.fileDragDisposer?.();
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
@@ -4914,15 +4916,24 @@ export class DomWidgetRenderer
       if (patch.type === "release" && patch.preserve && !futureParents.has(patch.id))
         futureParents.set(patch.id, patch.id);
     }
+    const removedDuringBatch = new Set<WidgetId>();
     for (const patch of patches) {
       if (patch.type === "release" && patch.preserve) {
         preserveSubtree(tree, patch.id);
         continue;
       }
       if (patch.type === "dispose" || patch.type === "release") {
-        forget(tree, patch.id, false);
+        forget(tree, patch.id, false, removedDuringBatch);
         continue;
       }
+      // A parent release removes its descendants as well. Ignore queued
+      // descendant updates until a children snapshot realizes them again, and
+      // ignore orphaned updates with no snapshot in this batch.
+      if (
+        !tree.attachments.has(patch.id) &&
+        (removedDuringBatch.has(patch.id) || !futureKinds.has(patch.id))
+      )
+        continue;
       const current = attachment(tree, patch.id);
       switch (patch.type) {
         case "layout":
@@ -4994,7 +5005,7 @@ export class DomWidgetRenderer
           if ("fileDropActive" in patch.changes || "press" in patch.changes) restyle(current);
           break;
         case "children":
-          reconcileChildren(tree, current, patch.children, futureParents);
+          reconcileChildren(tree, current, patch.children, futureParents, removedDuringBatch);
           if (current.edgeStrokesValue)
             projectEdgeStrokes(current, { edgeStrokes: current.edgeStrokesValue });
           if (current.windowFrame) bindWindowFrameChildren(tree, current, patch.children);

@@ -1,0 +1,20 @@
+docs/native-app-catalog.md
+  s_1f16ca1e44bcb2::t_0306c9479f1e89 198
+  s_1f16ca1e44bcb2::t_1a1c84133d7693 184,194-197,199-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6209fcd8dbf10d5ab934e4abe4c087926906fae",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

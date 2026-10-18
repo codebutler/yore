@@ -1,0 +1,40 @@
+sdk/platform/renderer/dom/compositor.ts
+  s_312dd40744d809::t_c1901cc41ae85a 25,530,536,541,552,1628-1632
+  s_312dd40744d809::t_ab86f460f42a1c 993-994
+sdk/platform/renderer/dom/compositor.test.ts
+  s_312dd40744d809::t_1819a3c282bef6 8,129,135-137
+  s_312dd40744d809::t_e3c1ecfbc86ae4 132-134
+sdk/platform/renderer/dom/window-display.ts
+  s_312dd40744d809::t_c1901cc41ae85a 4-10,16,26
+sdk/platform/renderer/dom/window-host-filter.test.ts
+  s_312dd40744d809::t_ddad9b2dc248e9 28-32
+  s_312dd40744d809::t_acb2bb426551ee 1-27,33
+docs/dom-css-boundary.md
+  s_312dd40744d809::t_ab86f460f42a1c 98-100
+sdk/platform/renderer/dom/window-host-filter.ts
+  s_312dd40744d809::t_e3c1ecfbc86ae4 5
+  s_312dd40744d809::t_ab86f460f42a1c 3-4
+  s_312dd40744d809::t_c1901cc41ae85a 1-2,6-14,19
+  s_312dd40744d809::t_ddad9b2dc248e9 15-18
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_312dd40744d809::t_c1901cc41ae85a 44,487-489,492
+sdk/platform/renderer/dom/base-styles.test.ts
+  s_312dd40744d809::t_1819a3c282bef6 2
+  s_312dd40744d809::t_acb2bb426551ee 3-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9aa22a0cd9a78488907ee1f10c3ebd2265c8c4c3",
+  "prompts": {},
+  "sessions": {
+    "s_312dd40744d809": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c48-e427-7ba3-ab11-4d45dfbfc50b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+scripts/native/file-grant-sandbox.entitlements.plist
+  s_1f16ca1e44bcb2::t_9c5dbad36c81a0 1-6
+scripts/native/build-file-grant-sandbox.sh
+  s_1f16ca1e44bcb2::t_f377833b7e9efb 1-14,17-46,50
+  s_1f16ca1e44bcb2::t_adfce4d8467527 15-16,47-49
+docs/native-file-drag.md
+  s_1f16ca1e44bcb2::t_fe9dea52894646 5-7,110-116,137-143,160-162,186-193,269-282
+scripts/native/file-grant-sandbox.mm
+  s_1f16ca1e44bcb2::t_8f80babf4f1f13 3,55
+  s_1f16ca1e44bcb2::t_9c5dbad36c81a0 1-2,4-5,7-29,31-38,41-48,51-52,57-76
+  s_1f16ca1e44bcb2::t_f377833b7e9efb 6,30
+  s_1f16ca1e44bcb2::t_c6e5899f5fbf8d 39-40
+  s_1f16ca1e44bcb2::t_8f7c767d94262a 49-50,53-54,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a7b914e86b6d0051c67a73ab30c13f82f8ecc5b",
+  "prompts": {},
+  "sessions": {
+    "s_1f16ca1e44bcb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-8f41-7531-937d-51c548a55f75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

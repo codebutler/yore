@@ -1345,6 +1345,25 @@ export async function hostConnect(
     scopeIndex === undefined && liveYoreIdentity && matches(IDENTITY_YORE, liveYoreIdentity, ip)
       ? "::1"
       : ip;
+  // tcpip.js leaves a host-originated connect to an unbound local port pending
+  // until our 15-second timeout. Refuse it before opening a half-open PCB:
+  // all host TCP listeners on this stack are registered through services.
+  const gateway4 = parseCidr(config.gatewayCidr).ip;
+  const gateway6 = parseCidr6(activeCidr6()).addr;
+  const localDestination =
+    connectIp === gateway4 ||
+    connectIp === "127.0.0.1" ||
+    connectIp === "::1" ||
+    (connectIp.includes(":") &&
+      parseIpv6Text(connectIp).every((byte, index) => byte === gateway6[index]));
+  if (
+    localDestination &&
+    !services.listServices().some((service) => service.protocol === "tcp" && service.port === port)
+  ) {
+    throw Object.assign(new Error(`vnet: connection refused at ${ip}:${port}`), {
+      code: "ECONNREFUSED",
+    });
+  }
   const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([

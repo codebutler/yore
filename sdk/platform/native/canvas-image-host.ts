@@ -3,8 +3,6 @@ import { pngDataUrlFromRgba } from "../pixels-png.ts";
 import type { SkiaApi } from "../renderer/skia-api.ts";
 
 function imageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
-  if (!src.startsWith("data:"))
-    throw new Error("Native image dimensions require an image data URL");
   const comma = src.indexOf(",");
   if (comma < 0) throw new Error("Invalid image data URL");
   const metadata = src.slice(5, comma).toLowerCase().split(";");
@@ -16,15 +14,39 @@ function imageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
   return { mime, bytes };
 }
 
-/** Native dimensions for the data URLs produced by application image imports.
+async function imageSource(
+  src: string,
+  request: typeof fetch,
+): Promise<{ mime: string; bytes: Uint8Array }> {
+  if (src.startsWith("data:")) return imageDataUrl(src);
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    throw new Error("Native image dimensions require a data URL or absolute HTTP(S) URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error("Native image dimensions require a data URL or absolute HTTP(S) URL");
+  const response = await request(url);
+  if (!response.ok) throw new Error(`Native image source returned HTTP ${response.status}`);
+  return {
+    mime: response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
+    bytes: new Uint8Array(await response.arrayBuffer()),
+  };
+}
+
+/** Native dimensions for imported data URLs and absolute web image addresses.
  * Raster and SVG decoding stay inside the desktop's Skia adapter. */
-export function createNativeCanvasImageHost(kit: SkiaApi): CanvasImageHost {
+export function createNativeCanvasImageHost(
+  kit: SkiaApi,
+  request: typeof fetch = fetch,
+): CanvasImageHost {
   return {
     dataUrlFromPixels(pixels) {
       return pngDataUrlFromRgba(pixels.width, pixels.height, pixels.data);
     },
     async measureImage(src) {
-      const { mime, bytes } = imageDataUrl(src);
+      const { mime, bytes } = await imageSource(src, request);
       if (mime === "image/svg+xml") {
         if (!kit.MakeSVG) throw new Error("Native SVG image decoder is unavailable");
         const fonts = kit.TypefaceFontProvider.Make();

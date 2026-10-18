@@ -105,6 +105,46 @@ test("audio sources reject host-file URLs before opening a decoder", async () =>
   }
 });
 
+test("HTTP audio sources use the shared asset reader for migrated local URLs", async () => {
+  const source = "https://browser.example/pc/media/" + "a".repeat(64);
+  let requested: string | null = null;
+  const host = createAudioOutput({
+    ensure() {
+      throw new Error("unexpected output");
+    },
+    open() {
+      throw new Error("unexpected stream");
+    },
+    format() {},
+    put() {},
+    queued: () => 0,
+    gain() {},
+    readGain: () => 1,
+    flush() {},
+    close() {},
+    dispose() {},
+  });
+  const media = nativeAudioMedia(host, {
+    async read(path) {
+      requested = path;
+      throw new Error("asset reader reached");
+    },
+  })(
+    source,
+    () => {},
+    () => {},
+  );
+  try {
+    const failure = await media.play().catch((error) => error);
+    expect(failure.message).toBe("asset reader reached");
+    expect(requested).toBe(source);
+    expect(host.resources).toBe(0);
+  } finally {
+    await media.dispose();
+    host.dispose();
+  }
+});
+
 test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)(
   "playback speed reopens the output at a scaled rate",
   async () => {

@@ -33,11 +33,12 @@ export function nativeAudioMedia(
     let disposal: Promise<void> | null = null;
     const ready = (async () => {
       let bytes: ArrayBuffer;
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(source)) {
+      const protocol = /^[a-z][a-z0-9+.-]*:/i.test(source) ? new URL(source).protocol : null;
+      if (protocol === null || protocol === "http:" || protocol === "https:") {
         const data = await assets.read(source, abort.signal);
         bytes = data.slice().buffer;
       } else {
-        if (!["blob:", "data:", "http:", "https:"].includes(new URL(source).protocol))
+        if (protocol !== "blob:" && protocol !== "data:")
           throw new Error("Unsupported audio source protocol");
         const response = await fetch(source, { signal: abort.signal });
         if (!response.ok) throw new Error(`Read audio source: HTTP ${response.status}`);

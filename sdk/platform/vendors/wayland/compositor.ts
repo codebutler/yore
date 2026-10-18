@@ -201,6 +201,8 @@ type SurfaceRecord = {
   /** True while mountWindow is in flight — prevents a title + buffer pair
    *  from starting two mounts for the same surface. */
   _mapping?: boolean;
+  /** Latest guest attention state while the desktop window is mounting. */
+  _attention?: boolean;
 };
 
 /**
@@ -251,6 +253,8 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     surfaceTitleUpdated?: (surface: WaylandSurfaceRef, title: string) => void;
     surfaceAppIdUpdated?: (surface: WaylandSurfaceRef, appId: string) => void;
     surfaceActivationUpdated?: (surface: WaylandSurfaceRef, active: boolean) => void;
+    surfaceAttentionRequested?: (surface: WaylandSurfaceRef, requested: boolean) => void;
+    surfaceFocusRequested?: (surface: WaylandSurfaceRef) => void;
     surfaceDecorationModeUpdated?: (surface: WaylandSurfaceRef, mode: "client" | "server") => void;
     surfaceMoveRequested?: (surface: WaylandSurfaceRef) => void;
     surfaceMaximizeRequested?: (surface: WaylandSurfaceRef, maximized: boolean) => void;
@@ -363,6 +367,10 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return events.surfaceAppIdUpdated?.(data.surface, data.appId);
         case "surface-activation":
           return events.surfaceActivationUpdated?.(data.surface, data.active);
+        case "surface-attention-requested":
+          return events.surfaceAttentionRequested?.(data.surface, data.requested);
+        case "surface-focus-requested":
+          return events.surfaceFocusRequested?.(data.surface);
         case "surface-decoration-mode":
           return events.surfaceDecorationModeUpdated?.(data.surface, data.mode);
         case "surface-move-requested":
@@ -475,6 +483,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         }
         record.win = win;
         record.surface = surface;
+        if (record._attention) host.setAttention(win, true);
         if (record._sizeLimits) win.setContentSizeLimits(record._sizeLimits);
         wireInput(record);
         wireLifecycle(record);
@@ -975,6 +984,17 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         console.debug("[wayland] activateWindow failed", String(e));
       }
     }
+  };
+
+  events.surfaceAttentionRequested = (compositorSurface, requested) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (!record) return;
+    record._attention = requested;
+    if (record.win) host.setAttention(record.win, requested);
+  };
+  events.surfaceFocusRequested = (compositorSurface) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    record?.win?.activate();
   };
 
   // xdg-decoration negotiation (#105). Usually arrives BEFORE the first commit,

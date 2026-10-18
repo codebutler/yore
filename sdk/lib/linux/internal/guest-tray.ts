@@ -4,6 +4,9 @@
 // Every frame has a little-endian u32 length, followed by its body.
 
 import * as tray from "../../../system/tray.ts";
+import { Menu } from "../../../gui/toolkit.ts";
+import { openContextMenu } from "../../../gui/menu.ts";
+import { desktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 import { notifyGuest, type GuestNotification } from "../../../system/notify/internal/guest.ts";
 
 export const GUEST_TRAY_PORT = 1026;
@@ -18,6 +21,8 @@ const ITEM_ACTION = 3;
 const NOTICE_UPSERT = 4;
 const NOTICE_REMOVE = 5;
 const NOTICE_REPLY = 6;
+const MENU_LAYOUT = 7;
+const MENU_ACTION = 8;
 
 interface GuestItem {
   label: string;
@@ -72,6 +77,9 @@ export function serveGuestTray(
   device: GuestTrayDevice,
   sink: GuestTraySink = tray,
   showNotice: typeof notifyGuest = notifyGuest,
+  openGuestMenu: (menu: Menu, x: number, y: number) => void = (menu, x, y) => {
+    openContextMenu(x, y, menu, desktopEnvironment());
+  },
 ): () => void {
   const connections = new Map<GuestTrayConnection, () => void>();
   const owners = new Map<string, GuestTrayConnection>();
@@ -84,6 +92,7 @@ export function serveGuestTray(
     }
     const ids = new Set<string>();
     const items = new Map<string, GuestItem>();
+    const menus = new Map<string, { tree: Menu; menuOnly: boolean; revision: number }>();
     const notices = new Map<number, { handle: GuestNotification; active: boolean }>();
     let closed = false;
     let pending = new Uint8Array();
@@ -99,6 +108,7 @@ export function serveGuestTray(
       }
       ids.clear();
       items.clear();
+      menus.clear();
       for (const notice of notices.values()) {
         notice.active = false;
         notice.handle.dismiss();
@@ -150,6 +160,21 @@ export function serveGuestTray(
       packet.set(body, 4);
       conn.write(packet);
     };
+    const sendMenuAction = (opaqueId: string, rowId: number, revision: number): void => {
+      const id = itemId(opaqueId);
+      if (closed || stopped || !ids.has(id) || menus.get(id)?.revision !== revision) return;
+      const idBytes = new TextEncoder().encode(opaqueId);
+      const body = new Uint8Array(13 + idBytes.length);
+      body.set([ITEM_MAGIC, ITEM_VERSION, MENU_ACTION]);
+      write16(body, 3, idBytes.length);
+      write32(body, 5, rowId);
+      write32(body, 9, revision);
+      body.set(idBytes, 13);
+      const packet = new Uint8Array(body.length + 4);
+      write32(packet, 0, body.length);
+      packet.set(body, 4);
+      conn.write(packet);
+    };
     const sendButton = (xid: number, button: number, x: number, y: number): void => {
       if (closed || stopped || !ids.has(iconId(xid))) return;
       // 'B', X window id, X button number, root x/y. The X11 tray manager
@@ -170,6 +195,62 @@ export function serveGuestTray(
       if (kind === ITEM_MAGIC) {
         if (bytes.length < 3 || bytes[1] !== ITEM_VERSION) return;
         const event = bytes[2];
+        if (event === MENU_LAYOUT) {
+          if (bytes.length < 11) return;
+          const idSize = uint16(bytes, 3);
+          const count = bytes[5]!;
+          const menuOnly = bytes[6];
+          const revision = uint32(bytes, 7);
+          if (idSize > 192 || count > 64 || menuOnly > 1 || bytes.length < 11 + idSize) return;
+          const opaqueId = readItemId(bytes.subarray(11, 11 + idSize));
+          if (!opaqueId) return;
+          const id = itemId(opaqueId);
+          if (!items.has(opaqueId) || owners.get(id) !== conn) return;
+          let offset = 11 + idSize;
+          const root = new Menu();
+          const byRow = new Map<number, Menu>();
+          for (let index = 0; index < count; index++) {
+            if (offset + 10 > bytes.length) return;
+            const rowId = uint32(bytes, offset);
+            const parentId = uint32(bytes, offset + 4);
+            const flags = bytes[offset + 8]!;
+            const labelSize = bytes[offset + 9]!;
+            offset += 10;
+            if (
+              !rowId ||
+              byRow.has(rowId) ||
+              flags & ~127 ||
+              labelSize > 128 ||
+              offset + labelSize > bytes.length ||
+              (parentId !== 0 && !byRow.has(parentId))
+            )
+              return;
+            let label: string;
+            try {
+              label = strictDecoder.decode(bytes.subarray(offset, offset + labelSize));
+            } catch {
+              return;
+            }
+            offset += labelSize;
+            const row = new Menu(label).enabled(!(flags & 1)).visible(!(flags & 2));
+            if (flags & 16) row.separator();
+            if (flags & 8) row.indicator("radio").checked(!!(flags & 4));
+            else if (flags & 64) row.indicator("check").checked(!!(flags & 4));
+            if (!(flags & (1 | 2 | 16 | 32)))
+              row.onClick(() => sendMenuAction(opaqueId, rowId, revision));
+            (parentId ? byRow.get(parentId)! : root).add(row);
+            byRow.set(rowId, row);
+          }
+          if (offset !== bytes.length) return;
+          if (count) {
+            menus.set(id, { tree: root, menuOnly: !!menuOnly, revision });
+            if (ids.has(id)) sink.update(id, { menu: root });
+          } else {
+            menus.delete(id);
+            if (ids.has(id)) sink.update(id, { menu: null });
+          }
+          return;
+        }
         if (event === NOTICE_REMOVE) {
           if (bytes.length !== 7) return;
           const noticeId = uint32(bytes, 3);
@@ -269,6 +350,7 @@ export function serveGuestTray(
           if (!opaqueId) return;
           const id = itemId(opaqueId);
           items.delete(opaqueId);
+          menus.delete(id);
           if (ids.delete(id) && owners.get(id) === conn) {
             sink.remove(id);
             owners.delete(id);
@@ -297,6 +379,7 @@ export function serveGuestTray(
         const pixels = bytes.slice(10 + idSize + labelSize);
         items.set(opaqueId, { label, status, width, height, pixels });
         if (status === 0) {
+          menus.delete(id);
           if (ids.delete(id) && owners.get(id) === conn) {
             sink.remove(id);
             owners.delete(id);
@@ -304,14 +387,29 @@ export function serveGuestTray(
           return;
         }
         const fresh = !ids.has(id);
-        if (fresh) sink.add({ id, label, icon: null, attention: status === 2 });
+        if (fresh)
+          sink.add({
+            id,
+            label,
+            icon: null,
+            attention: status === 2,
+            menu: menus.get(id)?.tree ?? null,
+          });
         else sink.update(id, { label, attention: status === 2 });
         sink.setPixels(id, width, height, pixels);
         if (!fresh) return;
         ids.add(id);
         owners.set(id, conn);
-        sink.onClick(id, (sample) => sendItemAction(opaqueId, 1, sample.x, sample.y));
-        sink.onContextMenu(id, (sample) => sendItemAction(opaqueId, 3, sample.x, sample.y));
+        sink.onClick(id, (sample) => {
+          const menu = menus.get(id);
+          if (menu?.menuOnly) openGuestMenu(menu.tree, sample.x, sample.y);
+          else sendItemAction(opaqueId, 1, sample.x, sample.y);
+        });
+        sink.onContextMenu(id, (sample) => {
+          const menu = menus.get(id);
+          if (menu) openGuestMenu(menu.tree, sample.x, sample.y);
+          else sendItemAction(opaqueId, 3, sample.x, sample.y);
+        });
         return;
       }
       if (kind === 82 && bytes.length === 5) {

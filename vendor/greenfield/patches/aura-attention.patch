@@ -1,0 +1,399 @@
+From f2a5233398116d35c9f3a25158038ee2f8f87e6f Mon Sep 17 00:00:00 2001
+From: Eric Butler <eric@codebutler.com>
+Date: Sun, 18 Oct 2026 10:13:20 -0400
+Subject: [PATCH] Expose Aura v9 surface attention to user shell
+
+---
+ libs/compositor-protocol/package.json         |   3 +-
+ .../src/protocol/aura_shell.ts                | 131 ++++++++++++++++++
+ .../compositor-protocol/src/protocol/index.ts |   1 +
+ packages/compositor/src/AuraShell.ts          |  78 +++++++++++
+ packages/compositor/src/Globals.ts            |   6 +
+ packages/compositor/src/UserShellApi.ts       |   1 +
+ protocol/aura-shell-v9.xml                    |  63 +++++++++
+ 7 files changed, 282 insertions(+), 1 deletion(-)
+ create mode 100644 libs/compositor-protocol/src/protocol/aura_shell.ts
+ create mode 100644 packages/compositor/src/AuraShell.ts
+ create mode 100644 protocol/aura-shell-v9.xml
+
+diff --git a/libs/compositor-protocol/package.json b/libs/compositor-protocol/package.json
+index 12cc1c0..715d0f0 100644
+--- a/libs/compositor-protocol/package.json
++++ b/libs/compositor-protocol/package.json
+@@ -28,8 +28,9 @@
+     "generate:webbuffer": "yarn run compositor-generator ../../protocol/web-bitmapbuf-unstable-v1.xml -o src/protocol",
+     "generate:xdgshell": "yarn run compositor-generator ../../protocol/xdg-shell.xml -o src/protocol",
+     "generate:xdgdecoration": "yarn run compositor-generator ../../protocol/xdg-decoration-unstable-v1.xml -o src/protocol",
++    "generate:aura": "yarn run compositor-generator ../../protocol/aura-shell-v9.xml -o src/protocol",
+     "generate:wayland": "yarn run compositor-generator ../../protocol/wayland.xml -o src/protocol",
+-    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:webbuffer",
++    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:aura && yarn generate:webbuffer",
+     "build": "yarn run tsc"
+   },
+   "dependencies": {
+diff --git a/libs/compositor-protocol/src/protocol/aura_shell.ts b/libs/compositor-protocol/src/protocol/aura_shell.ts
+new file mode 100644
+index 0000000..010cab5
+--- /dev/null
++++ b/libs/compositor-protocol/src/protocol/aura_shell.ts
+@@ -0,0 +1,131 @@
++/*
++ *
++ *    Copyright 2017 The Chromium Authors
++ *
++ *    Permission is hereby granted, free of charge, to any person obtaining a
++ *    copy of this software and associated documentation files (the "Software"),
++ *    to deal in the Software without restriction, including without limitation
++ *    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ *    and/or sell copies of the Software, and to permit persons to whom the
++ *    Software is furnished to do so, subject to the following conditions:
++ *
++ *    The above copyright notice and this permission notice (including the next
++ *    paragraph) shall be included in all copies or substantial portions of the
++ *    Software.
++ *
++ *    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ *    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ *    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ *    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ *    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ *    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ *    DEALINGS IN THE SOFTWARE.
++ *  
++ */
++
++import { WlMessage, fileDescriptor, uint, int, 
++	fixed, object, objectOptional, newObject, string, stringOptional, 
++	array, arrayOptional, u, i, f, oOptional, o, n, sOptional, s, aOptional, a, h,	FD, Fixed } from '@gfld/common'
++import * as Westfield from '..'
++
++export class ZauraShellResource extends Westfield.Resource {
++	static readonly protocolName = 'zaura_shell'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: ZauraShellRequests
++
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++	[0] (message: WlMessage) {
++		return this.implementation.getAuraSurface(this, n(message), o<Westfield.WlSurfaceResource>(message, this.client.connection))
++	}
++	[1] (message: WlMessage) {
++		return this.implementation.getAuraOutput(this, n(message), o<Westfield.WlOutputResource>(message, this.client.connection))
++	}
++}
++
++export interface ZauraShellRequests {
++	getAuraSurface(resource: ZauraShellResource, id: number, surface: Westfield.WlSurfaceResource): void
++	getAuraOutput(resource: ZauraShellResource, id: number, output: Westfield.WlOutputResource): void
++}
++
++export class ZauraSurfaceResource extends Westfield.Resource {
++	static readonly protocolName = 'zaura_surface'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: ZauraSurfaceRequests
++
++	occlusionChanged (occlusionFraction: Fixed, occlusionReason: number) {
++		this.client.marshall(this.id, 0, [fixed(occlusionFraction), uint(occlusionReason)])
++	}
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++	[0] (message: WlMessage) {
++		return this.implementation.setFrame(this, u(message))
++	}
++	[1] (message: WlMessage) {
++		return this.implementation.setParent(this, oOptional<Westfield.ZauraSurfaceResource>(message, this.client.connection), i(message), i(message))
++	}
++	[2] (message: WlMessage) {
++		return this.implementation.setFrameColors(this, u(message), u(message))
++	}
++	[3] (message: WlMessage) {
++		return this.implementation.setStartupId(this, sOptional(message))
++	}
++	[4] (message: WlMessage) {
++		return this.implementation.setApplicationId(this, sOptional(message))
++	}
++	[5] (message: WlMessage) {
++		return this.implementation.setClientSurfaceId(this, i(message))
++	}
++	[6] (message: WlMessage) {
++		return this.implementation.setOcclusionTracking(this)
++	}
++	[7] (message: WlMessage) {
++		return this.implementation.unsetOcclusionTracking(this)
++	}
++	[8] (message: WlMessage) {
++		return this.implementation.activate(this)
++	}
++	[9] (message: WlMessage) {
++		return this.implementation.drawAttention(this)
++	}
++}
++
++export interface ZauraSurfaceRequests {
++	setFrame(resource: ZauraSurfaceResource, type: number): void
++	setParent(resource: ZauraSurfaceResource, parent: Westfield.ZauraSurfaceResource|undefined, x: number, y: number): void
++	setFrameColors(resource: ZauraSurfaceResource, activeColor: number, inactiveColor: number): void
++	setStartupId(resource: ZauraSurfaceResource, startupId: string|undefined): void
++	setApplicationId(resource: ZauraSurfaceResource, applicationId: string|undefined): void
++	setClientSurfaceId(resource: ZauraSurfaceResource, clientSurfaceId: number): void
++	setOcclusionTracking(resource: ZauraSurfaceResource): void
++	unsetOcclusionTracking(resource: ZauraSurfaceResource): void
++	activate(resource: ZauraSurfaceResource): void
++	drawAttention(resource: ZauraSurfaceResource): void
++}
++
++export class ZauraOutputResource extends Westfield.Resource {
++	static readonly protocolName = 'zaura_output'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: any
++
++	scale (flags: number, scale: number) {
++		this.client.marshall(this.id, 0, [uint(flags), uint(scale)])
++	}
++	connection (connection: number) {
++		this.client.marshall(this.id, 1, [uint(connection)])
++	}
++	deviceScaleFactor (scale: number) {
++		this.client.marshall(this.id, 2, [uint(scale)])
++	}
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++}
+diff --git a/libs/compositor-protocol/src/protocol/index.ts b/libs/compositor-protocol/src/protocol/index.ts
+index cb49820..49bd184 100644
+--- a/libs/compositor-protocol/src/protocol/index.ts
++++ b/libs/compositor-protocol/src/protocol/index.ts
+@@ -2,3 +2,4 @@ export * from './wayland'
+ export * from './web_bitmapbuf'
+ export * from './xdg_shell'
+ export * from './xdg_decoration_unstable_v1'
++export * from './aura_shell'
+diff --git a/packages/compositor/src/AuraShell.ts b/packages/compositor/src/AuraShell.ts
+new file mode 100644
+index 0000000..f978adc
+--- /dev/null
++++ b/packages/compositor/src/AuraShell.ts
+@@ -0,0 +1,78 @@
++// The ChromeOS Aura v9 surface extension is used by Sommelier's X11 window
++// manager to deliver WM_HINTS urgency with the exact paired wl_surface. We
++// advertise only version 9: later Aura requests are not implemented here.
++import {
++  Client,
++  Global,
++  Registry,
++  WlOutputResource,
++  WlSurfaceResource,
++  ZauraOutputResource,
++  ZauraShellRequests,
++  ZauraShellResource,
++  ZauraSurfaceRequests,
++  ZauraSurfaceResource,
++} from '@gfld/compositor-protocol'
++import Session from './Session'
++
++class AuraSurface implements ZauraSurfaceRequests {
++  constructor(private readonly session: Session, private readonly surface: WlSurfaceResource) {}
++
++  setFrame(_resource: ZauraSurfaceResource, _type: number): void {}
++  setParent(_resource: ZauraSurfaceResource, _parent: ZauraSurfaceResource | undefined, _x: number, _y: number): void {}
++  setFrameColors(_resource: ZauraSurfaceResource, _activeColor: number, _inactiveColor: number): void {}
++  setStartupId(_resource: ZauraSurfaceResource, _startupId: string | undefined): void {}
++  setApplicationId(_resource: ZauraSurfaceResource, _applicationId: string | undefined): void {}
++  setClientSurfaceId(_resource: ZauraSurfaceResource, _clientSurfaceId: number): void {}
++  setOcclusionTracking(_resource: ZauraSurfaceResource): void {}
++  unsetOcclusionTracking(_resource: ZauraSurfaceResource): void {}
++
++  // An activation request from a background X11 client has no trusted user
++  // gesture token. Draw attention; leave focus decisions to Yore's shell.
++  activate(_resource: ZauraSurfaceResource): void {
++    this.drawAttention(_resource)
++  }
++
++  drawAttention(_resource: ZauraSurfaceResource): void {
++    this.session.userShell.events.surfaceAttentionRequested?.({
++      id: this.surface.id,
++      client: { id: this.surface.client.id },
++    })
++  }
++}
++
++export default class AuraShell implements ZauraShellRequests {
++  private global?: Global
++
++  static create(session: Session): AuraShell {
++    return new AuraShell(session)
++  }
++
++  private constructor(private readonly session: Session) {}
++
++  registerGlobal(registry: Registry): void {
++    if (this.global) return
++    this.global = registry.createGlobal(this, ZauraShellResource.protocolName, 9, (client, id, version) => {
++      const resource = new ZauraShellResource(client, id, version)
++      resource.implementation = this
++    })
++  }
++
++  unregisterGlobal(): void {
++    this.global?.destroy()
++    this.global = undefined
++  }
++
++  getAuraSurface(resource: ZauraShellResource, id: number, surface: WlSurfaceResource): void {
++    const aura = new ZauraSurfaceResource(resource.client, id, resource.version)
++    aura.implementation = new AuraSurface(this.session, surface)
++  }
++
++  getAuraOutput(resource: ZauraShellResource, id: number, _output: WlOutputResource): void {
++    const aura = new ZauraOutputResource(resource.client, id, resource.version)
++    // Sommelier defers publishing wl_output until the Aura scale arrives.
++    aura.scale(3, 1000)
++    aura.connection(0)
++    aura.deviceScaleFactor(1000)
++  }
++}
+diff --git a/packages/compositor/src/Globals.ts b/packages/compositor/src/Globals.ts
+index 4f01779..066e8c8 100644
+--- a/packages/compositor/src/Globals.ts
++++ b/packages/compositor/src/Globals.ts
+@@ -8,6 +8,7 @@ import Shell from './Shell'
+ import Subcompositor from './Subcompositor'
+ import XdgWmBase from './XdgWmBase'
+ import XdgDecorationManager from './XdgDecorationManager'
++import AuraShell from './AuraShell'
+ import { WebBuffersFactory } from './web/WebBuffersFactory'
+ import { Shm } from './Shm'
+ 
+@@ -23,6 +24,7 @@ class Globals implements CompositorGlobals {
+     const shell = Shell.create(session)
+     const xdgWmBase = XdgWmBase.create(session, seat)
+     const xdgDecorationManager = XdgDecorationManager.create(session)
++    const auraShell = AuraShell.create(session)
+ 
+     const webBuffersFactory = WebBuffersFactory.create(session)
+ 
+@@ -36,6 +38,7 @@ class Globals implements CompositorGlobals {
+       shell,
+       xdgWmBase,
+       xdgDecorationManager,
++      auraShell,
+       webBuffersFactory,
+     )
+   }
+@@ -50,6 +53,7 @@ class Globals implements CompositorGlobals {
+     public readonly shell: Shell,
+     public readonly xdgWmBase: XdgWmBase,
+     public readonly xdgDecorationManager: XdgDecorationManager,
++    public readonly auraShell: AuraShell,
+     public readonly webBuffersFactory: WebBuffersFactory,
+     public outputs: Output[] = [],
+   ) {}
+@@ -73,6 +77,7 @@ class Globals implements CompositorGlobals {
+     this.subcompositor.registerGlobal(this.session.display.registry)
+     this.xdgWmBase.registerGlobal(this.session.display.registry)
+     this.xdgDecorationManager.registerGlobal(this.session.display.registry)
++    this.auraShell.registerGlobal(this.session.display.registry)
+     this.webBuffersFactory.registerGlobal(this.session.display.registry)
+   }
+ 
+@@ -85,6 +90,7 @@ class Globals implements CompositorGlobals {
+     this.subcompositor.unregisterGlobal()
+     this.xdgWmBase.unregisterGlobal()
+     this.xdgDecorationManager.unregisterGlobal()
++    this.auraShell.unregisterGlobal()
+     this.webBuffersFactory.unregisterGlobal()
+   }
+ }
+diff --git a/packages/compositor/src/UserShellApi.ts b/packages/compositor/src/UserShellApi.ts
+index aedd829..0f2ff7b 100644
+--- a/packages/compositor/src/UserShellApi.ts
++++ b/packages/compositor/src/UserShellApi.ts
+@@ -34,6 +34,7 @@ export interface UserShellApiEvents {
+   surfaceTitleUpdated?: (compositorSurface: CompositorSurface, title: string) => void
+   surfaceAppIdUpdated?: (compositorSurface: CompositorSurface, appId: string) => void
+   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void
++  surfaceAttentionRequested?: (compositorSurface: CompositorSurface) => void
+   // Fired when a surface's pixel content updates, with the current frame as an
+   // ImageBitmap. Used by the DOM-windows shell to paint each window's own canvas.
+   surfaceContentUpdated?: (
+diff --git a/protocol/aura-shell-v9.xml b/protocol/aura-shell-v9.xml
+new file mode 100644
+index 0000000..0810f60
+--- /dev/null
++++ b/protocol/aura-shell-v9.xml
+@@ -0,0 +1,63 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!-- Aura shell v9 subset used by Sommelier. Original protocol copyright 2017
++     The Chromium Authors, MIT license; see vendor/sommelier/protocol/aura-shell.xml
++     in codebutler/nix-wasm for the complete protocol and license text. -->
++<protocol name="aura_shell">
++  <copyright>
++    Copyright 2017 The Chromium Authors
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++  <interface name="zaura_shell" version="9">
++    <request name="get_aura_surface">
++      <arg name="id" type="new_id" interface="zaura_surface"/>
++      <arg name="surface" type="object" interface="wl_surface"/>
++    </request>
++    <request name="get_aura_output" since="2">
++      <arg name="id" type="new_id" interface="zaura_output"/>
++      <arg name="output" type="object" interface="wl_output"/>
++    </request>
++  </interface>
++  <interface name="zaura_surface" version="9">
++    <request name="set_frame"><arg name="type" type="uint"/></request>
++    <request name="set_parent" since="2">
++      <arg name="parent" type="object" interface="zaura_surface" allow-null="true"/>
++      <arg name="x" type="int"/><arg name="y" type="int"/>
++    </request>
++    <request name="set_frame_colors" since="3">
++      <arg name="active_color" type="uint"/><arg name="inactive_color" type="uint"/>
++    </request>
++    <request name="set_startup_id" since="4"><arg name="startup_id" type="string" allow-null="true"/></request>
++    <request name="set_application_id" since="5"><arg name="application_id" type="string" allow-null="true"/></request>
++    <request name="set_client_surface_id" since="7"><arg name="client_surface_id" type="int"/></request>
++    <request name="set_occlusion_tracking" since="8"/>
++    <request name="unset_occlusion_tracking" since="8"/>
++    <event name="occlusion_changed" since="8">
++      <arg name="occlusion_fraction" type="fixed"/><arg name="occlusion_reason" type="uint"/>
++    </event>
++    <request name="activate" since="9"/>
++    <request name="draw_attention" since="9"/>
++  </interface>
++  <interface name="zaura_output" version="9">
++    <event name="scale" since="2"><arg name="flags" type="uint"/><arg name="scale" type="uint"/></event>
++    <event name="connection" since="5"><arg name="connection" type="uint"/></event>
++    <event name="device_scale_factor" since="5"><arg name="scale" type="uint"/></event>
++  </interface>
++</protocol>
+-- 
+2.55.0
+

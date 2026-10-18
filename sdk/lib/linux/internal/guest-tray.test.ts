@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { serveGuestTray, GUEST_TRAY_PORT } from "./guest-tray.ts";
 import * as tray from "../../../system/tray.ts";
 import type { notifyGuest } from "../../../system/notify/internal/guest.ts";
+import type { Menu } from "../../../gui/toolkit.ts";
 
 test("an X11 guest icon survives split vsock frames, accepts clicks, and leaves on disconnect", () => {
   let accept: ((conn: typeof connection) => void) | undefined;
@@ -348,5 +349,119 @@ test("guest notification preserves action keys and reports closure", () => {
   const remove = Uint8Array.of(7, 0, 0, 0, 71, 1, 5, 23, 0, 0, 0);
   onData!(remove);
   expect(dismissed).toBe(false);
+  stop();
+});
+
+test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
+  let accept: ((conn: typeof connection) => void) | undefined;
+  let onData: ((bytes: Uint8Array) => void) | undefined;
+  const replies: Uint8Array[] = [];
+  const connection = {
+    onData(cb: (bytes: Uint8Array) => void) {
+      onData = cb;
+    },
+    write(bytes: Uint8Array) {
+      replies.push(bytes);
+    },
+  };
+  const clicks = new Map<string, Parameters<typeof tray.onClick>[1]>();
+  const contexts = new Map<string, Parameters<typeof tray.onContextMenu>[1]>();
+  let projected: Menu | null = null;
+  let opened: Menu | null = null;
+  const sink = {
+    add() {},
+    update(_id: string, patch: Parameters<typeof tray.update>[1]) {
+      projected = patch.menu ?? null;
+    },
+    setPixels() {},
+    remove() {},
+    onClick(id: string, handler: Parameters<typeof tray.onClick>[1]) {
+      clicks.set(id, handler);
+    },
+    onContextMenu(id: string, handler: Parameters<typeof tray.onContextMenu>[1]) {
+      contexts.set(id, handler);
+    },
+  };
+  const stop = serveGuestTray(
+    {
+      listen(_port, cb) {
+        accept = cb;
+      },
+    },
+    sink,
+    undefined,
+    (menu) => {
+      opened = menu;
+    },
+  );
+  accept!(connection);
+  function send(body: Uint8Array) {
+    const packet = new Uint8Array(body.length + 4);
+    new DataView(packet.buffer).setUint32(0, body.length, true);
+    packet.set(body, 4);
+    onData!(packet);
+  }
+  const opaque = new TextEncoder().encode("fixture");
+  const icon = new Uint8Array(10 + opaque.length + 4);
+  icon.set([71, 1, 1], 0);
+  new DataView(icon.buffer).setUint16(3, opaque.length, true);
+  icon.set([1, 1, 1], 7);
+  icon.set(opaque, 10);
+  icon.set([255, 0, 0, 255], 10 + opaque.length);
+  send(icon);
+
+  const rows = [
+    { id: 1, parent: 0, flags: 0, label: "Open" },
+    { id: 2, parent: 0, flags: 68, label: "Alerts" },
+    { id: 3, parent: 0, flags: 1, label: "Exit" },
+  ];
+  const body = new Uint8Array(
+    11 + opaque.length + rows.reduce((n, row) => n + 10 + row.label.length, 0),
+  );
+  body.set([71, 1, 7], 0);
+  new DataView(body.buffer).setUint16(3, opaque.length, true);
+  body[5] = rows.length;
+  body[6] = 1; // ItemIsMenu: left click opens the projected menu.
+  new DataView(body.buffer).setUint32(7, 42, true);
+  body.set(opaque, 11);
+  let offset = 11 + opaque.length;
+  for (const row of rows) {
+    new DataView(body.buffer).setUint32(offset, row.id, true);
+    new DataView(body.buffer).setUint32(offset + 4, row.parent, true);
+    body[offset + 8] = row.flags;
+    body[offset + 9] = row.label.length;
+    body.set(new TextEncoder().encode(row.label), offset + 10);
+    offset += 10 + row.label.length;
+  }
+  send(body);
+  expect(projected).not.toBeNull();
+  const menu = projected!;
+  expect(menu.items().map((row) => row.getText())).toEqual(["Open", "Alerts", "Exit"]);
+  expect(menu.items()[1]?.isChecked()).toBe(true);
+  expect(menu.items()[2]?.isEnabled()).toBe(false);
+  clicks.get("linux:sni:fixture")!({ x: 10, y: 20 } as Parameters<
+    Parameters<typeof tray.onClick>[1]
+  >[0]);
+  expect(opened).toBe(menu);
+  contexts.get("linux:sni:fixture")!({ x: 10, y: 20 } as Parameters<
+    Parameters<typeof tray.onContextMenu>[1]
+  >[0]);
+  expect(opened).toBe(menu);
+  menu.items()[0]!.click();
+  expect(replies).toHaveLength(1);
+  expect(replies[0]?.subarray(4, 7)).toEqual(Uint8Array.of(71, 1, 8));
+  expect(new DataView(replies[0]!.buffer).getUint32(9, true)).toBe(1);
+  expect(new DataView(replies[0]!.buffer).getUint32(13, true)).toBe(42);
+  new DataView(body.buffer).setUint32(7, 43, true);
+  send(body);
+  menu.items()[0]!.click();
+  expect(replies).toHaveLength(1);
+  const remove = new Uint8Array(5 + opaque.length);
+  remove.set([71, 1, 2], 0);
+  new DataView(remove.buffer).setUint16(3, opaque.length, true);
+  remove.set(opaque, 5);
+  send(remove);
+  menu.items()[0]!.click();
+  expect(replies).toHaveLength(1);
   stop();
 });

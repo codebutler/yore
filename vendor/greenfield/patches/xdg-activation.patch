@@ -1,0 +1,752 @@
+From 3d22afd79c94507cb4666c65d81f5a79f6a9148a Mon Sep 17 00:00:00 2001
+From: Eric Butler <eric@codebutler.com>
+Date: Sun, 18 Oct 2026 10:20:23 -0400
+Subject: [PATCH] Handle xdg activation tokens and attention
+
+---
+ libs/compositor-protocol/package.json         |   3 +-
+ .../compositor-protocol/src/protocol/index.ts |   1 +
+ .../src/protocol/xdg_activation_v1.ts         | 268 ++++++++++++++++++
+ packages/compositor/src/Globals.ts            |   6 +
+ packages/compositor/src/Keyboard.ts           |   2 +
+ packages/compositor/src/Pointer.ts            |   2 +
+ packages/compositor/src/UserShellApi.ts       |   1 +
+ packages/compositor/src/XdgActivation.ts      | 129 +++++++++
+ protocol/xdg-activation-v1.xml                | 200 +++++++++++++
+ 9 files changed, 611 insertions(+), 1 deletion(-)
+ create mode 100644 libs/compositor-protocol/src/protocol/xdg_activation_v1.ts
+ create mode 100644 packages/compositor/src/XdgActivation.ts
+ create mode 100644 protocol/xdg-activation-v1.xml
+
+diff --git a/libs/compositor-protocol/package.json b/libs/compositor-protocol/package.json
+index 715d0f0..ebfae7b 100644
+--- a/libs/compositor-protocol/package.json
++++ b/libs/compositor-protocol/package.json
+@@ -29,8 +29,9 @@
+     "generate:xdgshell": "yarn run compositor-generator ../../protocol/xdg-shell.xml -o src/protocol",
+     "generate:xdgdecoration": "yarn run compositor-generator ../../protocol/xdg-decoration-unstable-v1.xml -o src/protocol",
+     "generate:aura": "yarn run compositor-generator ../../protocol/aura-shell-v9.xml -o src/protocol",
++    "generate:xdgactivation": "yarn run compositor-generator ../../protocol/xdg-activation-v1.xml -o src/protocol",
+     "generate:wayland": "yarn run compositor-generator ../../protocol/wayland.xml -o src/protocol",
+-    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:aura && yarn generate:webbuffer",
++    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:aura && yarn generate:xdgactivation && yarn generate:webbuffer",
+     "build": "yarn run tsc"
+   },
+   "dependencies": {
+diff --git a/libs/compositor-protocol/src/protocol/index.ts b/libs/compositor-protocol/src/protocol/index.ts
+index 49bd184..400735b 100644
+--- a/libs/compositor-protocol/src/protocol/index.ts
++++ b/libs/compositor-protocol/src/protocol/index.ts
+@@ -3,3 +3,4 @@ export * from './web_bitmapbuf'
+ export * from './xdg_shell'
+ export * from './xdg_decoration_unstable_v1'
+ export * from './aura_shell'
++export * from './xdg_activation_v1'
+diff --git a/libs/compositor-protocol/src/protocol/xdg_activation_v1.ts b/libs/compositor-protocol/src/protocol/xdg_activation_v1.ts
+new file mode 100644
+index 0000000..718a432
+--- /dev/null
++++ b/libs/compositor-protocol/src/protocol/xdg_activation_v1.ts
+@@ -0,0 +1,268 @@
++/*
++ *
++ *    Copyright © 2020 Aleix Pol Gonzalez <aleixpol@kde.org>
++ *    Copyright © 2020 Carlos Garnacho <carlosg@gnome.org>
++ *
++ *    Permission is hereby granted, free of charge, to any person obtaining a
++ *    copy of this software and associated documentation files (the "Software"),
++ *    to deal in the Software without restriction, including without limitation
++ *    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ *    and/or sell copies of the Software, and to permit persons to whom the
++ *    Software is furnished to do so, subject to the following conditions:
++ *
++ *    The above copyright notice and this permission notice (including the next
++ *    paragraph) shall be included in all copies or substantial portions of the
++ *    Software.
++ *
++ *    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ *    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ *    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++ *    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ *    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ *    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ *    DEALINGS IN THE SOFTWARE.
++ *  
++ */
++
++import { WlMessage, fileDescriptor, uint, int, 
++	fixed, object, objectOptional, newObject, string, stringOptional, 
++	array, arrayOptional, u, i, f, oOptional, o, n, sOptional, s, aOptional, a, h,	FD, Fixed } from '@gfld/common'
++import * as Westfield from '..'
++
++
++/**
++ *
++ *      A global interface used for informing the compositor about applications
++ *      being activated or started, or for applications to request to be
++ *      activated.
++ *    
++ */
++export class XdgActivationV1Resource extends Westfield.Resource {
++	static readonly protocolName = 'xdg_activation_v1'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: XdgActivationV1Requests
++
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++	[0] (message: WlMessage) {
++		return this.implementation.destroy(this)
++	}
++	[1] (message: WlMessage) {
++		return this.implementation.getActivationToken(this, n(message))
++	}
++	[2] (message: WlMessage) {
++		return this.implementation.activate(this, s(message), o<Westfield.WlSurfaceResource>(message, this.client.connection))
++	}
++}
++
++export interface XdgActivationV1Requests {
++
++	/**
++	 *
++	 *        Notify the compositor that the xdg_activation object will no longer be
++	 *        used.
++	 *
++	 *        The child objects created via this interface are unaffected and should
++	 *        be destroyed separately.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 *
++	 * @since 1
++	 *
++	 */
++	destroy(resource: XdgActivationV1Resource): void
++
++	/**
++	 *
++	 *        Creates an xdg_activation_token_v1 object that will provide
++	 *        the initiating client with a unique token for this activation. This
++	 *        token should be offered to the clients to be activated.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 * @param id  
++	 *
++	 * @since 1
++	 *
++	 */
++	getActivationToken(resource: XdgActivationV1Resource, id: number): void
++
++	/**
++	 *
++	 *        Requests surface activation. It's up to the compositor to display
++	 *        this information as desired, for example by placing the surface above
++	 *        the rest.
++	 *
++	 *        The compositor may know who requested this by checking the activation
++	 *        token and might decide not to follow through with the activation if it's
++	 *        considered unwanted.
++	 *
++	 *        Compositors can ignore unknown activation tokens when an invalid
++	 *        token is passed.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 * @param token the activation token of the initiating client 
++	 * @param surface the wl_surface to activate 
++	 *
++	 * @since 1
++	 *
++	 */
++	activate(resource: XdgActivationV1Resource, token: string, surface: Westfield.WlSurfaceResource): void
++}
++
++
++/**
++ *
++ *      An object for setting up a token and receiving a token handle that can
++ *      be passed as an activation token to another client.
++ *
++ *      The object is created using the xdg_activation_v1.get_activation_token
++ *      request. This object should then be populated with the app_id, surface
++ *      and serial information and committed. The compositor shall then issue a
++ *      done event with the token. In case the request's parameters are invalid,
++ *      the compositor will provide an invalid token.
++ *    
++ */
++export class XdgActivationTokenV1Resource extends Westfield.Resource {
++	static readonly protocolName = 'xdg_activation_token_v1'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: XdgActivationTokenV1Requests
++
++
++	/**
++	 *
++	 *        The 'done' event contains the unique token of this activation request
++	 *        and notifies that the provider is done.
++	 *      
++	 *
++	 * @param token the exported activation token 
++	 *
++	 * @since 1
++	 *
++	 */
++	done (token: string) {
++		this.client.marshall(this.id, 0, [string(token)])
++	}
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++	[0] (message: WlMessage) {
++		return this.implementation.setSerial(this, u(message), o<Westfield.WlSeatResource>(message, this.client.connection))
++	}
++	[1] (message: WlMessage) {
++		return this.implementation.setAppId(this, s(message))
++	}
++	[2] (message: WlMessage) {
++		return this.implementation.setSurface(this, o<Westfield.WlSurfaceResource>(message, this.client.connection))
++	}
++	[3] (message: WlMessage) {
++		return this.implementation.commit(this)
++	}
++	[4] (message: WlMessage) {
++		return this.implementation.destroy(this)
++	}
++}
++
++export interface XdgActivationTokenV1Requests {
++
++	/**
++	 *
++	 *        Provides information about the seat and serial event that requested the
++	 *        token.
++	 *
++	 *        The serial can come from an input or focus event. For instance, if a
++	 *        click triggers the launch of a third-party client, the launcher client
++	 *        should send a set_serial request with the serial and seat from the
++	 *        wl_pointer.button event.
++	 *
++	 *        Some compositors might refuse to activate toplevels when the token
++	 *        doesn't have a valid and recent enough event serial.
++	 *
++	 *        Must be sent before commit. This information is optional.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 * @param serial the serial of the event that triggered the activation 
++	 * @param seat the wl_seat of the event 
++	 *
++	 * @since 1
++	 *
++	 */
++	setSerial(resource: XdgActivationTokenV1Resource, serial: number, seat: Westfield.WlSeatResource): void
++
++	/**
++	 *
++	 *        The requesting client can specify an app_id to associate the token
++	 *        being created with it.
++	 *
++	 *        Must be sent before commit. This information is optional.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 * @param appId the application id of the client being activated. 
++	 *
++	 * @since 1
++	 *
++	 */
++	setAppId(resource: XdgActivationTokenV1Resource, appId: string): void
++
++	/**
++	 *
++	 *        This request sets the surface requesting the activation. Note, this is
++	 *        different from the surface that will be activated.
++	 *
++	 *        Some compositors might refuse to activate toplevels when the token
++	 *        doesn't have a requesting surface.
++	 *
++	 *        Must be sent before commit. This information is optional.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 * @param surface the requesting surface 
++	 *
++	 * @since 1
++	 *
++	 */
++	setSurface(resource: XdgActivationTokenV1Resource, surface: Westfield.WlSurfaceResource): void
++
++	/**
++	 *
++	 *        Requests an activation token based on the different parameters that
++	 *        have been offered through set_serial, set_surface and set_app_id.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 *
++	 * @since 1
++	 *
++	 */
++	commit(resource: XdgActivationTokenV1Resource): void
++
++	/**
++	 *
++	 *        Notify the compositor that the xdg_activation_token_v1 object will no
++	 *        longer be used. The received token stays valid.
++	 *      
++	 *
++	 * @param resource The protocol resource of this implementation.
++	 *
++	 * @since 1
++	 *
++	 */
++	destroy(resource: XdgActivationTokenV1Resource): void
++}
++
++export enum XdgActivationTokenV1Error {
++  /**
++   * The token has already been used previously
++   */
++  alreadyUsed = 0
++}
++
+diff --git a/packages/compositor/src/Globals.ts b/packages/compositor/src/Globals.ts
+index 066e8c8..e5c63e4 100644
+--- a/packages/compositor/src/Globals.ts
++++ b/packages/compositor/src/Globals.ts
+@@ -9,6 +9,7 @@ import Subcompositor from './Subcompositor'
+ import XdgWmBase from './XdgWmBase'
+ import XdgDecorationManager from './XdgDecorationManager'
+ import AuraShell from './AuraShell'
++import XdgActivation from './XdgActivation'
+ import { WebBuffersFactory } from './web/WebBuffersFactory'
+ import { Shm } from './Shm'
+ 
+@@ -25,6 +26,7 @@ class Globals implements CompositorGlobals {
+     const xdgWmBase = XdgWmBase.create(session, seat)
+     const xdgDecorationManager = XdgDecorationManager.create(session)
+     const auraShell = AuraShell.create(session)
++    const xdgActivation = XdgActivation.create(session)
+ 
+     const webBuffersFactory = WebBuffersFactory.create(session)
+ 
+@@ -39,6 +41,7 @@ class Globals implements CompositorGlobals {
+       xdgWmBase,
+       xdgDecorationManager,
+       auraShell,
++      xdgActivation,
+       webBuffersFactory,
+     )
+   }
+@@ -54,6 +57,7 @@ class Globals implements CompositorGlobals {
+     public readonly xdgWmBase: XdgWmBase,
+     public readonly xdgDecorationManager: XdgDecorationManager,
+     public readonly auraShell: AuraShell,
++    public readonly xdgActivation: XdgActivation,
+     public readonly webBuffersFactory: WebBuffersFactory,
+     public outputs: Output[] = [],
+   ) {}
+@@ -78,6 +82,7 @@ class Globals implements CompositorGlobals {
+     this.xdgWmBase.registerGlobal(this.session.display.registry)
+     this.xdgDecorationManager.registerGlobal(this.session.display.registry)
+     this.auraShell.registerGlobal(this.session.display.registry)
++    this.xdgActivation.registerGlobal(this.session.display.registry)
+     this.webBuffersFactory.registerGlobal(this.session.display.registry)
+   }
+ 
+@@ -91,6 +96,7 @@ class Globals implements CompositorGlobals {
+     this.xdgWmBase.unregisterGlobal()
+     this.xdgDecorationManager.unregisterGlobal()
+     this.auraShell.unregisterGlobal()
++    this.xdgActivation.unregisterGlobal()
+     this.webBuffersFactory.unregisterGlobal()
+   }
+ }
+diff --git a/packages/compositor/src/Keyboard.ts b/packages/compositor/src/Keyboard.ts
+index 05cca46..c81d380 100644
+--- a/packages/compositor/src/Keyboard.ts
++++ b/packages/compositor/src/Keyboard.ts
+@@ -237,6 +237,8 @@ export class Keyboard implements WlKeyboardRequests, CompositorKeyboard {
+     }
+ 
+     const serial = this.seat.session.display.nextEventSerial()
++    if (event.pressed)
++      this.seat.session.globals.xdgActivation.noteInputSerial(this.focus.resource.client.id, serial)
+     this.resources
+       .filter((keyboardResource) => keyboardResource.client == this.focus?.resource.client)
+       .forEach((keyboardResource) => {
+diff --git a/packages/compositor/src/Pointer.ts b/packages/compositor/src/Pointer.ts
+index ad0b846..ed7d8af 100644
+--- a/packages/compositor/src/Pointer.ts
++++ b/packages/compositor/src/Pointer.ts
+@@ -671,6 +671,8 @@ export class Pointer implements WlPointerRequests {
+     }
+ 
+     const serial = this.seat.session.display.nextEventSerial()
++    if (!event.released)
++      this.seat.session.globals.xdgActivation.noteInputSerial(this.focus.surface.resource.client.id, serial)
+     for (const pointerResource1 of this.resources.filter(
+       (pointerResource) => pointerResource.client === this.focus?.surface.resource.client,
+     )) {
+diff --git a/packages/compositor/src/UserShellApi.ts b/packages/compositor/src/UserShellApi.ts
+index 0f2ff7b..83c0c52 100644
+--- a/packages/compositor/src/UserShellApi.ts
++++ b/packages/compositor/src/UserShellApi.ts
+@@ -35,6 +35,7 @@ export interface UserShellApiEvents {
+   surfaceAppIdUpdated?: (compositorSurface: CompositorSurface, appId: string) => void
+   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void
+   surfaceAttentionRequested?: (compositorSurface: CompositorSurface) => void
++  surfaceFocusRequested?: (compositorSurface: CompositorSurface) => void
+   // Fired when a surface's pixel content updates, with the current frame as an
+   // ImageBitmap. Used by the DOM-windows shell to paint each window's own canvas.
+   surfaceContentUpdated?: (
+diff --git a/packages/compositor/src/XdgActivation.ts b/packages/compositor/src/XdgActivation.ts
+new file mode 100644
+index 0000000..1cfc0b4
+--- /dev/null
++++ b/packages/compositor/src/XdgActivation.ts
+@@ -0,0 +1,129 @@
++// xdg-activation-v1. Only a token minted from a recent input event delivered
++// to the currently focused client may transfer focus. Other activation
++// requests become attention requests for the named wl_surface.
++import {
++  Client,
++  Global,
++  Registry,
++  WlSeatResource,
++  WlSurfaceResource,
++  XdgActivationTokenV1Error,
++  XdgActivationTokenV1Requests,
++  XdgActivationTokenV1Resource,
++  XdgActivationV1Requests,
++  XdgActivationV1Resource,
++} from '@gfld/compositor-protocol'
++import Session from './Session'
++
++const INPUT_AGE_MS = 5000
++const TOKEN_AGE_MS = 10000
++
++class ActivationToken implements XdgActivationTokenV1Requests {
++  private serial?: number
++  private source?: WlSurfaceResource
++  private committed = false
++
++  constructor(private readonly owner: XdgActivation, private readonly resource: XdgActivationTokenV1Resource) {}
++
++  setSerial(_resource: XdgActivationTokenV1Resource, serial: number, seat: WlSeatResource): void {
++    if (!this.committed && seat.implementation === this.owner.session.globals.seat)
++      this.serial = serial
++  }
++
++  setAppId(_resource: XdgActivationTokenV1Resource, _appId: string): void {}
++
++  setSurface(_resource: XdgActivationTokenV1Resource, surface: WlSurfaceResource): void {
++    if (!this.committed) this.source = surface
++  }
++
++  commit(resource: XdgActivationTokenV1Resource): void {
++    if (this.committed) {
++      resource.postError(XdgActivationTokenV1Error.alreadyUsed, 'Activation token already committed.')
++      return
++    }
++    this.committed = true
++    const client = resource.client.id
++    const focused = this.owner.isFocusedClient(client)
++    const sourceMatches = !this.source || this.source.client.id === client
++    const valid = focused && sourceMatches && this.serial !== undefined && this.owner.validInput(client, this.serial)
++    const token = crypto.randomUUID()
++    this.owner.issue(token, valid)
++    resource.done(token)
++  }
++
++  destroy(resource: XdgActivationTokenV1Resource): void {
++    resource.destroy()
++  }
++}
++
++export default class XdgActivation implements XdgActivationV1Requests {
++  private global?: Global
++  private readonly inputSerials = new Map<number, { client: string; at: number }>()
++  private readonly tokens = new Map<string, { valid: boolean; at: number }>()
++
++  static create(session: Session): XdgActivation {
++    return new XdgActivation(session)
++  }
++
++  private constructor(readonly session: Session) {}
++
++  registerGlobal(registry: Registry): void {
++    if (this.global) return
++    this.global = registry.createGlobal(this, XdgActivationV1Resource.protocolName, 1, (client, id, version) => {
++      const resource = new XdgActivationV1Resource(client, id, version)
++      resource.implementation = this
++    })
++  }
++
++  unregisterGlobal(): void {
++    this.global?.destroy()
++    this.global = undefined
++    this.inputSerials.clear()
++    this.tokens.clear()
++  }
++
++  noteInputSerial(client: string, serial: number): void {
++    const now = Date.now()
++    for (const [key, entry] of this.inputSerials)
++      if (now - entry.at > INPUT_AGE_MS) this.inputSerials.delete(key)
++    this.inputSerials.set(serial, { client, at: now })
++    if (this.inputSerials.size > 1024) this.inputSerials.delete(this.inputSerials.keys().next().value!)
++  }
++
++  validInput(client: string, serial: number): boolean {
++    const entry = this.inputSerials.get(serial)
++    return !!entry && entry.client === client && Date.now() - entry.at <= INPUT_AGE_MS
++  }
++
++  isFocusedClient(client: string): boolean {
++    const seat = this.session.globals.seat
++    return seat.keyboard.focus?.resource.client.id === client || seat.pointer.focus?.surface.resource.client.id === client
++  }
++
++  issue(token: string, valid: boolean): void {
++    const now = Date.now()
++    for (const [key, entry] of this.tokens)
++      if (now - entry.at > TOKEN_AGE_MS) this.tokens.delete(key)
++    this.tokens.set(token, { valid, at: now })
++    if (this.tokens.size > 1024) this.tokens.delete(this.tokens.keys().next().value!)
++  }
++
++  destroy(resource: XdgActivationV1Resource): void {
++    resource.destroy()
++  }
++
++  getActivationToken(resource: XdgActivationV1Resource, id: number): void {
++    const token = new XdgActivationTokenV1Resource(resource.client, id, resource.version)
++    token.implementation = new ActivationToken(this, token)
++  }
++
++  activate(_resource: XdgActivationV1Resource, token: string, surface: WlSurfaceResource): void {
++    const issued = this.tokens.get(token)
++    this.tokens.delete(token)
++    const ref = { id: surface.id, client: { id: surface.client.id } }
++    if (issued?.valid && Date.now() - issued.at <= TOKEN_AGE_MS)
++      this.session.userShell.events.surfaceFocusRequested?.(ref)
++    else
++      this.session.userShell.events.surfaceAttentionRequested?.(ref)
++  }
++}
+diff --git a/protocol/xdg-activation-v1.xml b/protocol/xdg-activation-v1.xml
+new file mode 100644
+index 0000000..9adcc27
+--- /dev/null
++++ b/protocol/xdg-activation-v1.xml
+@@ -0,0 +1,200 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="xdg_activation_v1">
++
++  <copyright>
++    Copyright © 2020 Aleix Pol Gonzalez &lt;aleixpol@kde.org&gt;
++    Copyright © 2020 Carlos Garnacho &lt;carlosg@gnome.org&gt;
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <description summary="Protocol for requesting activation of surfaces">
++    The way for a client to pass focus to another toplevel is as follows.
++
++    The client that intends to activate another toplevel uses the
++    xdg_activation_v1.get_activation_token request to get an activation token.
++    This token is then forwarded to the client, which is supposed to activate
++    one of its surfaces, through a separate band of communication.
++
++    One established way of doing this is through the XDG_ACTIVATION_TOKEN
++    environment variable of a newly launched child process. The child process
++    should unset the environment variable again right after reading it out in
++    order to avoid propagating it to other child processes.
++
++    Another established way exists for Applications implementing the D-Bus
++    interface org.freedesktop.Application, which should get their token under
++    activation-token on their platform_data.
++
++    In general activation tokens may be transferred across clients through
++    means not described in this protocol.
++
++    The client to be activated will then pass the token
++    it received to the xdg_activation_v1.activate request. The compositor can
++    then use this token to decide how to react to the activation request.
++
++    The token the activating client gets may be ineffective either already at
++    the time it receives it, for example if it was not focused, for focus
++    stealing prevention. The activating client will have no way to discover
++    the validity of the token, and may still forward it to the to be activated
++    client.
++
++    The created activation token may optionally get information attached to it
++    that can be used by the compositor to identify the application that we
++    intend to activate. This can for example be used to display a visual hint
++    about what application is being started.
++
++    Warning! The protocol described in this file is currently in the testing
++    phase. Backward compatible changes may be added together with the
++    corresponding interface version bump. Backward incompatible changes can
++    only be done by creating a new major version of the extension.
++  </description>
++
++  <interface name="xdg_activation_v1" version="1">
++    <description summary="interface for activating surfaces">
++      A global interface used for informing the compositor about applications
++      being activated or started, or for applications to request to be
++      activated.
++    </description>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the xdg_activation object">
++        Notify the compositor that the xdg_activation object will no longer be
++        used.
++
++        The child objects created via this interface are unaffected and should
++        be destroyed separately.
++      </description>
++    </request>
++
++    <request name="get_activation_token">
++      <description summary="requests a token">
++        Creates an xdg_activation_token_v1 object that will provide
++        the initiating client with a unique token for this activation. This
++        token should be offered to the clients to be activated.
++      </description>
++
++      <arg name="id" type="new_id" interface="xdg_activation_token_v1"/>
++    </request>
++
++    <request name="activate">
++      <description summary="notify new interaction being available">
++        Requests surface activation. It's up to the compositor to display
++        this information as desired, for example by placing the surface above
++        the rest.
++
++        The compositor may know who requested this by checking the activation
++        token and might decide not to follow through with the activation if it's
++        considered unwanted.
++
++        Compositors can ignore unknown activation tokens when an invalid
++        token is passed.
++      </description>
++      <arg name="token" type="string" summary="the activation token of the initiating client"/>
++      <arg name="surface" type="object" interface="wl_surface"
++	   summary="the wl_surface to activate"/>
++    </request>
++  </interface>
++
++  <interface name="xdg_activation_token_v1" version="1">
++    <description summary="an exported activation handle">
++      An object for setting up a token and receiving a token handle that can
++      be passed as an activation token to another client.
++
++      The object is created using the xdg_activation_v1.get_activation_token
++      request. This object should then be populated with the app_id, surface
++      and serial information and committed. The compositor shall then issue a
++      done event with the token. In case the request's parameters are invalid,
++      the compositor will provide an invalid token.
++    </description>
++
++    <enum name="error">
++      <entry name="already_used" value="0"
++             summary="The token has already been used previously"/>
++    </enum>
++
++    <request name="set_serial">
++      <description summary="specifies the seat and serial of the activating event">
++        Provides information about the seat and serial event that requested the
++        token.
++
++        The serial can come from an input or focus event. For instance, if a
++        click triggers the launch of a third-party client, the launcher client
++        should send a set_serial request with the serial and seat from the
++        wl_pointer.button event.
++
++        Some compositors might refuse to activate toplevels when the token
++        doesn't have a valid and recent enough event serial.
++
++        Must be sent before commit. This information is optional.
++      </description>
++      <arg name="serial" type="uint"
++           summary="the serial of the event that triggered the activation"/>
++      <arg name="seat" type="object" interface="wl_seat"
++           summary="the wl_seat of the event"/>
++    </request>
++
++    <request name="set_app_id">
++      <description summary="specifies the application being activated">
++        The requesting client can specify an app_id to associate the token
++        being created with it.
++
++        Must be sent before commit. This information is optional.
++      </description>
++      <arg name="app_id" type="string"
++           summary="the application id of the client being activated."/>
++    </request>
++
++    <request name="set_surface">
++      <description summary="specifies the surface requesting activation">
++        This request sets the surface requesting the activation. Note, this is
++        different from the surface that will be activated.
++
++        Some compositors might refuse to activate toplevels when the token
++        doesn't have a requesting surface.
++
++        Must be sent before commit. This information is optional.
++      </description>
++      <arg name="surface" type="object" interface="wl_surface"
++	   summary="the requesting surface"/>
++    </request>
++
++    <request name="commit">
++      <description summary="issues the token request">
++        Requests an activation token based on the different parameters that
++        have been offered through set_serial, set_surface and set_app_id.
++      </description>
++    </request>
++
++    <event name="done">
++      <description summary="the exported activation token">
++        The 'done' event contains the unique token of this activation request
++        and notifies that the provider is done.
++      </description>
++      <arg name="token" type="string" summary="the exported activation token"/>
++    </event>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the xdg_activation_token_v1 object">
++        Notify the compositor that the xdg_activation_token_v1 object will no
++        longer be used. The received token stays valid.
++      </description>
++    </request>
++  </interface>
++</protocol>
+-- 
+2.55.0
+

@@ -8,8 +8,17 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** a checkout of https://github.com/codebutler/greenfield (outside pc).
-- **Commit:** `1528d65` (codebutler/greenfield `master`, after #13). Every change
-  listed below is in that commit, and `greenfield.mjs` is a clean rebuild from it
+- **Base commit:** `1528d65` (codebutler/greenfield `master`, after #13).
+  Apply [patches/aura-attention.patch](patches/aura-attention.patch) and then
+  [patches/xdg-activation.patch](patches/xdg-activation.patch), then
+  [patches/window-attention.patch](patches/window-attention.patch) before
+  building the compositor bundle. They add Aura v9 attention, native xdg
+  activation handling, and stateful attention set/clear by surface. They are
+  also committed locally in the fork as `f2a5233`, `3d22afd`, and `bd4446fa`.
+  The published fork has not received those
+  commits yet. The current `greenfield.mjs` was rebuilt from the patched
+  source. Every earlier change
+  listed below is in the base commit, and the previous bundle was a clean rebuild from it
   (see **Rebuild**). The DOM-windows-shell
   chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
   (extended fork)"):
@@ -226,7 +235,7 @@ keeping `greenfield.mjs` a single self-contained file with no sidecar assets.
 ## Build command
 
 Run from the pc worktree root, with `GF` a codebutler/greenfield checkout at the
-commit above, `yarn install`ed, and its workspaces built with the pinned
+base commit above, the patch applied, `yarn install`ed, and its workspaces built with the pinned
 TypeScript (`libs/common`, `libs/compositor-protocol`, `libs/xtsb`,
 `libs/compositor-wasm`, `libs/compositor-ffmpeg-h264`, then
 `packages/compositor`; see the Build note above):

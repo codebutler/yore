@@ -19,7 +19,7 @@ import {
 import { inspectBrowserProfileOwners } from "../profile/inspect-browser-profile.ts";
 import { composeNativeProfileTransfer } from "./compose-profile-transfer.ts";
 import { createNativeDiskJournal } from "./disk-journal.ts";
-import { createNativeIdentity, createNativeStorage } from "./desktop.ts";
+import { createNativeIdentity, createNativeStorage, startNativeDesktop } from "./desktop.ts";
 
 async function bytes(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
@@ -171,6 +171,31 @@ test.skipIf(process.platform !== "darwin")(
       expect([...new Uint8Array(await readFile(join(target, "local-media", hash)))]).toEqual([
         1, 2, 3,
       ]);
+      const library = process.env.YORE_SKIA_FFI_LIBRARY;
+      if (library) {
+        const desktop = await startNativeDesktop({
+          library,
+          profile: target,
+          bootUser: "Transfer Test",
+          headless: { scale: 1 },
+        });
+        try {
+          await desktop.ready;
+          const screenshot = desktop.renderer.screenshot();
+          expect(screenshot.length).toBeGreaterThan(100);
+          if (process.env.YORE_PROFILE_TRANSFER_SCREENSHOT)
+            await writeFile(process.env.YORE_PROFILE_TRANSFER_SCREENSHOT, screenshot);
+        } finally {
+          await desktop.dispose();
+          await desktop.closed;
+        }
+        const reopened = createNativeIdentity(target);
+        try {
+          expect((await reopened.getIdentity())?.nostrPubkey).toBe(keys.nostrPubkey);
+        } finally {
+          reopened.dispose();
+        }
+      }
       const manifest = join(scratch, "manifest.json");
       await writeFile(
         manifest,

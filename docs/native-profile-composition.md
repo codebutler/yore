@@ -80,6 +80,14 @@ This command does not switch the desktop to the new profile. Launch with
 source-owner inventory. The source browser profile and transfer files are not
 deleted.
 
+With a locally built native Skia library, the composition test also boots a
+desktop from its newly imported synthetic profile, captures a frame, disposes
+the desktop, and reopens the imported identity:
+
+```sh
+YORE_SKIA_FFI_LIBRARY=/path/to/libyore-skia.dylib bun test scripts/native/compose-profile-transfer.test.ts
+```
+
 ## Limits of this checkpoint
 
 The seven browser exports are separate operations, not one atomic browser

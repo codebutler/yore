@@ -1,0 +1,193 @@
+sdk/wren/runtime/testing/program-host.ts
+  s_7740727bc0763a::t_b8f8481ba710c7 2077
+  s_7740727bc0763a::t_277db71cf3c795 2078-2079,2081-2082
+  s_7740727bc0763a::t_a7490a607980bd 2080
+test-fixtures/wrench/legacy-samples/dinner-review.wrench
+  s_7740727bc0763a::t_a74ef1463d03bb 136-150
+blog/2026-10-18-tests-go-home.md
+  s_7740727bc0763a::t_8f57f8a113ab6b 1-4,6-7,9-12,14,17-21,26-28,32-33
+  s_7740727bc0763a::t_a9e20f23488a15 5
+  s_7740727bc0763a::t_e902115addb204 29
+  s_7740727bc0763a::t_886bf9765ddbaf 30
+  s_7740727bc0763a::t_cea5943510e907 8,15-16,22-23,31
+  s_7740727bc0763a::t_1880d8eb49d843 13,24-25
+test-fixtures/wrench/legacy-samples/hello.wrench
+  s_7740727bc0763a::t_982dd41525812e 72-73,75-81,83-88
+  s_7740727bc0763a::t_2e95a8a565bc09 82
+  s_7740727bc0763a::t_43ab3efd53e264 74
+apps/wrench/samples/walls.wrench
+  s_7740727bc0763a::t_088757c25f7049 510-533
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_7740727bc0763a::t_6f55054ed70cda 95-106,108-119
+  s_7740727bc0763a::t_d1b0555a6f3feb 107
+sdk/system/testing.ts
+  s_7740727bc0763a::t_b8f8481ba710c7 246
+  s_7740727bc0763a::t_37e8827e56cc3d 1274
+  s_7740727bc0763a::t_3ce1ea69bb21e2 417-428
+  s_7740727bc0763a::t_43defd5e90ca4d 401-415
+  s_66753b2e0a4314::t_19f34a61c3dd1e 416
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_7740727bc0763a::t_c7b3983a299f3a 234-259
+sdk/system/testing/internal/host.ts
+  s_7740727bc0763a::t_43defd5e90ca4d 19,57-62
+  s_7740727bc0763a::t_3ce1ea69bb21e2 63-64
+apps/wrench/samples/reversi.wrench
+  s_7740727bc0763a::t_37ebe53dc10774 299-300,306-308
+sdk/wren/generated/system/testing/TestForm.ts
+  s_7740727bc0763a::t_50ee4ab59c6607 37
+  s_7740727bc0763a::t_64814f3a838b55 124-132
+  s_7740727bc0763a::t_9d7c6268ae8c9b 27-31,115-123
+apps/wrench/samples/invaders.wrench
+  s_7740727bc0763a::t_088757c25f7049 431-454
+apps/wrench/samples/pinball.wrench
+  s_7740727bc0763a::t_38bbc62125b254 398-418
+apps/wrench/samples/hearts.wrench
+  s_7740727bc0763a::t_17962a77ce61f1 442-462
+apps/wrench/samples/tic-tac-toe.wrench
+  s_7740727bc0763a::t_baa85b9bd9c784 460,486-508
+  s_7740727bc0763a::t_044ca189ab9a54 470-472
+  s_7740727bc0763a::t_c4959870113a07 509
+test-fixtures/wrench/legacy-samples/contacts-library.wrench
+  s_7740727bc0763a::t_b77db1cd71aeff 85-98
+sdk/wren/generated/system/testing/host.ts
+  s_7740727bc0763a::t_64814f3a838b55 56-59
+  s_7740727bc0763a::t_9d7c6268ae8c9b 21,53-55
+  s_7740727bc0763a::t_36e28675d61e30 160
+docs/wren/SIGNATURES.md
+  s_7740727bc0763a::t_50ee4ab59c6607 7359
+  s_7740727bc0763a::t_36e28675d61e30 7447
+  s_7740727bc0763a::t_9d7c6268ae8c9b 7358,7370-7371
+  s_7740727bc0763a::t_64814f3a838b55 7372
+test-fixtures/wrench/legacy-samples/front-porch.wrench
+  s_7740727bc0763a::t_77e110eedeee36 238,249
+  s_7740727bc0763a::t_c7b3983a299f3a 226-237,239-248,250-251
+apps/wrench/samples/chomp.wrench
+  s_7740727bc0763a::t_088757c25f7049 501-524
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_7740727bc0763a::t_d9960f58312994 205-247
+apps/wrench/telnet.test.ts
+  s_7740727bc0763a::t_04518e05db045b 1,12,14-16
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_7740727bc0763a::t_290709c1b68513 100-117
+test-fixtures/wrench/star-rating.wrench
+  s_7740727bc0763a::t_f34b7ebe433936 79-100
+test-fixtures/wrench/legacy-samples/ledger.wrench
+  s_7740727bc0763a::t_732215eed71dd3 412-430,437-438
+  s_7740727bc0763a::t_db0f04f1507623 431-436
+test-fixtures/wrench/legacy-samples/bill-splitter.wrench
+  s_7740727bc0763a::t_d21c035709b705 927,1074-1082,1084-1087,1089-1091,1093-1102,1104-1122
+  s_7740727bc0763a::t_3efcee97a39534 987-989
+  s_7740727bc0763a::t_3fa0246b80b08f 1083,1088,1103
+  s_7740727bc0763a::t_0a5f250fa474f8 1092
+  s_7740727bc0763a::t_275522a693c3dc 953
+  s_7740727bc0763a::t_5ac2fe5ff729eb 930
+  s_7740727bc0763a::t_b3d62235888927 928,943,955,961,1023,1034,1053,1063
+  s_7740727bc0763a::t_3f474491084060 922-926,929,931-942,944-952,954,956-960,962-963,965-986,990-1022,1024-1033,1035-1052,1054-1062,1064-1073,1123
+  s_7740727bc0763a::t_f6c72c6d44435d 964
+test-fixtures/wrench/legacy-samples/shelf.wrench
+  s_7740727bc0763a::t_77e110eedeee36 207-208,214,220
+  s_7740727bc0763a::t_c7b3983a299f3a 197-206,209-213,215-219,221-224
+apps/wrench/samples/serpent.wrench
+  s_7740727bc0763a::t_088757c25f7049 499-522,525-528
+  s_7740727bc0763a::t_0ff414ba4bcb2a 523-524
+apps/wrench/help.md
+  s_7740727bc0763a::t_44820a405740fb 1466,1492-1493,1559
+  s_7740727bc0763a::t_da8f72b72d6bd7 1494-1495,1508-1509
+  s_7740727bc0763a::t_63a0f80bfd1389 1467-1468
+apps/wrench/samples/asteroids.wrench
+  s_7740727bc0763a::t_38bbc62125b254 617-638
+apps/wrench/samples/solitaire.wrench
+  s_7740727bc0763a::t_17962a77ce61f1 1037-1081
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_7740727bc0763a::t_732215eed71dd3 341-342,346,349
+  s_7740727bc0763a::t_89242da2f11fe6 326-336,338-340,344-345,347-348,350-351
+  s_7740727bc0763a::t_2a0d416c28ab77 337
+  s_7740727bc0763a::t_db0f04f1507623 343
+test-fixtures/wrench/legacy-samples/analog-clock.wrench
+  s_7740727bc0763a::t_c7b3983a299f3a 98-113,115-117
+  s_7740727bc0763a::t_77e110eedeee36 114
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_7740727bc0763a::t_c7b3983a299f3a 149-159,161-166,168-173
+  s_7740727bc0763a::t_77e110eedeee36 160,167
+apps/wrench/samples/20q.wrench
+  s_7740727bc0763a::t_16c2068dd9c3da 315-320,343-346
+  s_7740727bc0763a::t_38bbc62125b254 294-300,302-314,347-350
+  s_7740727bc0763a::t_eb75898587f9d4 301,321-342
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_7740727bc0763a::t_e0976291aab9c7 122-142,144-147
+  s_7740727bc0763a::t_5989e94645fb6d 143
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_7740727bc0763a::t_b3d62235888927 557,571,580,589,597,610
+  s_7740727bc0763a::t_d49c3f6f2dcdd7 603-607
+  s_7740727bc0763a::t_3f474491084060 551-556,558-570,572-579,581-588,590-596,598-600,609,611-613,615-629
+  s_7740727bc0763a::t_5ac2fe5ff729eb 601-602,608,614
+apps/wrench/samples/arkanoid.wrench
+  s_7740727bc0763a::t_088757c25f7049 424-447
+test-fixtures/wrench/legacy-samples/notes.wrench
+  s_7740727bc0763a::t_c3db0139749020 381-388,390-395
+  s_7740727bc0763a::t_bc7623a04fdc01 389
+apps/wrench/samples/tetris.wrench
+  s_7740727bc0763a::t_38bbc62125b254 608-632
+docs/wren/declarations/system/testing.wren
+  s_7740727bc0763a::t_64814f3a838b55 95-98
+  s_7740727bc0763a::t_50ee4ab59c6607 51-52
+  s_7740727bc0763a::t_9d7c6268ae8c9b 48-50,89-93
+  s_7740727bc0763a::t_36e28675d61e30 243-244
+  s_7740727bc0763a::t_81887ead9e812d 94,241-242
+apps/wrench/samples/mines.wrench
+  s_7740727bc0763a::t_088757c25f7049 411-432
+sdk/wren/generated/system/testing/FakeDialogs.ts
+  s_7740727bc0763a::t_36e28675d61e30 25
+test-fixtures/wrench/legacy-samples/life.wrench
+  s_7740727bc0763a::t_a78fc32d2cc335 145-160
+apps/wrench/samples.test.ts
+  s_7740727bc0763a::t_56c3322cf3f199 1468-1471
+  s_7740727bc0763a::t_2856e4439412ce 773-779,781
+  s_7740727bc0763a::t_dff50c1372ecbe 254-257
+  s_7740727bc0763a::t_77f6f28db53f35 1472-1473
+  s_7740727bc0763a::t_322fc7c2436312 212-215
+  s_7740727bc0763a::t_3174edae67085f 1466
+  s_7740727bc0763a::t_97f655f5c15435 478
+  s_7740727bc0763a::t_f215467926f695 1480-1484
+  s_7740727bc0763a::t_8ef11e2b89de13 41,1467
+  s_7740727bc0763a::t_312718f1101bc1 448
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_7740727bc0763a::t_dc2ed5f4a58d31 104-125
+test-fixtures/wrench/legacy-samples/warp.wrench
+  s_7740727bc0763a::t_a78fc32d2cc335 111-125
+test-fixtures/wrench/legacy-samples/sketchbook.wrench
+  s_7740727bc0763a::t_db0f04f1507623 703,708-709,713
+  s_7740727bc0763a::t_732215eed71dd3 707,712,714
+  s_7740727bc0763a::t_89242da2f11fe6 692-702,704-706,710-711,715-716
+sdk/wren/runtime/testing/form-driver.ts
+  s_7740727bc0763a::t_87cd0cac7a6b27 22,180-182
+  s_7740727bc0763a::t_97f8e475f5c43f 204,214-218
+  s_7740727bc0763a::t_43defd5e90ca4d 247-260,322-330
+  s_7740727bc0763a::t_a6e4f4360695b5 205-207,211-213
+  s_7740727bc0763a::t_3ce1ea69bb21e2 261-265,331
+  s_7740727bc0763a::t_5726985e4ba3ce 208-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7bab9d7cde3ce06489b7dc9d9857a9bc82c507f2",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7740727bc0763a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a150d7-7750-7351-852d-6142e6f3877c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

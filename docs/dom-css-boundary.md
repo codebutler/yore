@@ -79,7 +79,9 @@ pseudo-elements, print and font faces. The desktop palette is generated from
 TypeScript loads. Script-disabled content previews link the matching generated
 `theme-colors.css`, which also carries the default monospace stack. The early
 script writes the boot band and the selected monospace stack; `tokens.css` is
-gone.
+gone. `boot-document.js` writes the document and virtual-screen geometry,
+background, touch action, and native colour scheme before TypeScript loads;
+those global rules are no longer in the base sheet.
 
 ## Reviewed exclusions
 

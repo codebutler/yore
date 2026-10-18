@@ -47,32 +47,10 @@ export const BASE_CSS = `
    \`::slotted\`/\`:host\` rule in the cross-tree cascade (regardless of
    specificity). Listing the real carriers keeps the reset's intent without
    clobbering components. */
-html, body, h1, h2, h3, h4, h5, h6, p, blockquote, figure, figcaption,
+h1, h2, h3, h4, h5, h6, p, blockquote, figure, figcaption,
 ul, ol, dl, dd, fieldset, legend, menu, pre, table, th, td {
   margin: 0;
   padding: 0;
-}
-html, body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg-desktop, var(--bg-button));
-  /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
-     surface, and a stray double tap on a titlebar or icon must not scale the
-     whole page. \`manipulation\` keeps normal panning/scrolling; elements that
-     need finer control still set their own touch-action. */
-  touch-action: manipulation;
-}
-
-/* The virtual-desktop container groups the on-screen desktop layers (see
-   index.html). \`display: contents\` means it generates no box and no stacking
-   context, so its children lay out and stack exactly as if they were direct
-   <body> children — it only exists so the cube can enumerate the layers.
-   When permanent html-in-canvas hosts are active, #yore-screen is replaced by a
-   fullscreen <canvas layoutsubtree class="yore-screen-host"> and the contents
-   rules below do not apply. */
-#yore-screen {
-  display: contents;
 }
 canvas.yore-win-host {
   margin: 0;
@@ -123,9 +101,6 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 }
 #content > * { pointer-events: auto; }
 #content.fonts-loaded { opacity: 1; }
-
-/* Native UI (caret, autofill highlight, date picker) follows the theme. */
-:root { color-scheme: light dark; }
 
 ${NATIVE_CONTROL_RESET_CSS}
 ${NATIVE_CONTROLS_CSS}

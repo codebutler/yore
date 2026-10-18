@@ -1,0 +1,32 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_66753b2e0a4314::t_128dd90e8f4827 6307-6310,6312-6313,6322
+sdk/platform/renderer/skia-terminal.test.ts
+  s_66753b2e0a4314::t_f3d17fc52aca17 189-194
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_e13c4d3f32532f 72,86-100,258-273
+  s_66753b2e0a4314::t_6450524855dafb 73-78,200-217
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_8f6676ba751a7e 303
+  s_66753b2e0a4314::t_5ef6dfaca8b04c 304-305,313
+scripts/native/remote-desktop-native-pair.test.ts
+  s_66753b2e0a4314::t_5ef6dfaca8b04c 15
+sdk/platform/renderer/skia-rich-text.ts
+  s_66753b2e0a4314::t_128dd90e8f4827 700,711-718
+  s_66753b2e0a4314::t_e39b8e8b9d10fc 719-720
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c16f56cb1c318044c665679e87778842d66d1859",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

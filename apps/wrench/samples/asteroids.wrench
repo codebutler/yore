@@ -614,3 +614,25 @@ resources:
       - Hyperspace escapes a tight spot but can drop you into a rock, so use it
         sparingly.
       - An extra life is awarded for every 10,000 points.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Asteroids") {|it|
+        it.should("thrust, fire, hyperspace, pause, and restart") {
+          var form = TestRun.start()
+          Expect.value(form.paint("board").lines.count > 30).toEqual(true)
+          form.press("ArrowUp")
+          form.press(" ")
+          form.frame("board", 0.016)
+          form.press("Shift")
+          form.click("newButton")
+          form.click("pauseButton")
+          Expect.value(form["pauseButton"].text).toEqual("Resume")
+          form.click("newButton")
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0   LIVES 3   LEVEL 1")
+        }
+      }

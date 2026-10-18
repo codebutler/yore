@@ -498,3 +498,27 @@ resources:
       - Keep moving — standing still lets the ghosts close in.
       - Plan a route that sweeps up clusters of pellets without doubling back into a
         ghost.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Chomp") {|it|
+        it.should("draw the wallpaper ghosts and respond to keys") {
+          var form = TestRun.open("ChompDesktop")
+          Expect.value(form.paint("desktopBoard").circles.count).toEqual(3)
+          form.press("ArrowRight")
+          form.frame("desktopBoard", 0.016)
+          form.press(" ")
+        }
+        it.should("pause and restart the window") {
+          var form = TestRun.open("ChompWindow")
+          form.paint("board")
+          form.click("pauseButton")
+          Expect.value(form["pauseButton"].text).toEqual("Resume")
+          form.click("newButton")
+          Expect.value(form["pauseButton"].text).toEqual("Pause")
+        }
+      }

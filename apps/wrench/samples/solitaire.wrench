@@ -1034,3 +1034,48 @@ resources:
       Choose Klondike, FreeCell, Spider, or Pyramid from the game window. Move cards by clicking or dragging them. The toolbar provides a new deal, undo, and hints.
 
       This game uses the Card Table Library Wrench project. Use **Open in Wrench** from its app menu to edit a copy.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Solitaire", {"timeout": 20000}) {|it|
+        it.should("draw from stock, undo, and deal each variant") {
+          var form = TestRun.start()
+          var before = form.paint("board").paths
+          form.pointer("board", "down", 35, 54)
+          form.pointer("board", "up", 35, 54)
+          Expect.value(form.paint("board").paths > before).toEqual(true)
+          form.click("undoButton")
+          Expect.value(form.paint("board").paths).toEqual(before)
+          var buttons = ["freecellButton", "spiderButton", "pyramidButton", "klondikeButton"]
+          var minimums = [52, 10, 28, 7]
+          for (i in 0...buttons.count) {
+            form.click(buttons[i])
+            Expect.value(form.paint("board").texts.count >= minimums[i]).toEqual(true)
+          }
+        }
+        it.should("switch draw counts and show useful hints in each game") {
+          var form = TestRun.start()
+          if (form["drawButton"].text == "Draw 1") form.click("drawButton")
+          Expect.value(form["drawButton"].text).toEqual("Draw 3")
+          form.pointer("board", "down", 35, 54)
+          form.pointer("board", "up", 35, 54)
+          form.click("undoButton")
+          form.click("drawButton")
+          Expect.value(form["drawButton"].text).toEqual("Draw 1")
+          var buttons = ["klondikeButton", "freecellButton", "spiderButton", "pyramidButton"]
+          for (button in buttons) {
+            form.click(button)
+            form.click("hintButton")
+            var hints = form.paint("board").rects.where {|r| r.color == "#f4d35e" || r.color == "#62d9b5" }.toList
+            Expect.value(hints.count > 0).toEqual(true)
+          }
+          form.click("freecellButton")
+          Expect.value(form["drawButton"].visible).toEqual(false)
+          form.click("klondikeButton")
+          Expect.value(form["drawButton"].visible).toEqual(true)
+        }
+      }

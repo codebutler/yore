@@ -231,3 +231,29 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Beat Box") {|it|
+        it.should("play the first kick and hats, change tempo, and stop") {
+          var form = TestRun.start()
+          Expect.value(form["status"].text).toEqual("110 BPM")
+          form.click("playButton")
+          Expect.value(form["playButton"].text).toEqual("&Stop")
+          form.advance(500)
+          var tones = Fake.audio.played
+          Expect.value(tones.count > 0).toEqual(true)
+          var kick = tones.where {|tone| tone["type"] == "sine" }.toList
+          Expect.value(kick.count > 0).toEqual(true)
+          Expect.value(kick[0]["freq"]).toEqual(140)
+          Expect.value(kick[0]["endFreq"]).toEqual(45)
+          form.click("fasterButton")
+          Expect.value(form["status"].text).toEqual("120 BPM")
+          form.click("playButton")
+          Expect.value(form["playButton"].text).toEqual("&Play")
+        }
+      }

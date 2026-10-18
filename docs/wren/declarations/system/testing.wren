@@ -45,8 +45,11 @@ class TestForm {
   // Whether the form is on screen.
   shown as Bool // read-only
 
-  // Reads the named control as its live widget; aborts when the name is
-  // absent.
+  // The document app's current content, or null when it has no document.
+  documentValue as Any // read-only
+
+  // Reads a named control, or a qualified id for one inside a user control,
+  // as its live widget; aborts when absent.
   [name as String] as Widget
 
   // Clicks the named control.
@@ -82,6 +85,16 @@ class TestForm {
   // Runs the named Canvas's Paint handler once, at the canvas's size, and
   // answers what it drew.
   paint(name as String) as TestFrame
+
+  // Exports the current document with its `Exports` handler.
+  exportAs(format as String) as String
+
+  // Commits one Sheet cell at its one-based column and row.
+  cellCommit(name as String, col as Num, row as Num, text as String)
+
+  // Runs one Update and Paint frame of an animated canvas, advancing the
+  // program clock by elapsed seconds.
+  frame(name as String, elapsed as Num)
 
   // Moves the program's clock on by ms milliseconds; the timers due by then
   // fire, in order.
@@ -224,6 +237,10 @@ class FakeHttp {
 class FakeDialogs {
   // Every message a dialog showed, in order ("? message" for a prompt).
   shown as List(of String) // read-only
+
+  // Queues choice as the answer to the next dialog whose message contains
+  // match.
+  answer(match as String)
 
   // Queues choice as the answer to the next dialog whose message contains
   // match.

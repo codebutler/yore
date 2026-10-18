@@ -421,3 +421,27 @@ resources:
 
       - Hit the ball with the edge of the paddle to angle it toward stubborn bricks.
       - The faster the ball gets, the more you have to anticipate its path.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Arkanoid") {|it|
+        it.should("launch and move the wallpaper paddle") {
+          var form = TestRun.open("ArkanoidDesktop")
+          form.paint("desktopBoard")
+          form.pointer("desktopBoard", "move", 320, 300)
+          form.pointer("desktopBoard", "down", 320, 300)
+          form.frame("desktopBoard", 0.016)
+        }
+        it.should("paint the bricks, launch, and pause the window game") {
+          var form = TestRun.open("ArkanoidWindow")
+          Expect.value(form.paint("board").rects.count > 40).toEqual(true)
+          form.pointer("board", "down", 320, 300)
+          form.frame("board", 0.016)
+          form.click("pauseButton")
+          Expect.value(form["pauseButton"].text).toEqual("Resume")
+        }
+      }

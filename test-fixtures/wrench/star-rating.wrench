@@ -76,6 +76,28 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Star Rating") {|it|
+        it.should("keep two ratings independent and raise Changed to the form") {
+          var form = TestRun.start()
+          Expect.value(form["c_score~c_rating1"].text).toEqual("0 / 5")
+          Expect.value(form["c_score~c_rating2"].text).toEqual("2 / 5")
+          Expect.value(form["c_score~c_rating2"].foreground.toString).toEqual("accent")
+          form.click("c_star3~c_rating1")
+          Expect.value(form["c_score~c_rating1"].text).toEqual("3 / 5")
+          Expect.value(form["heard"].text).toEqual("Food: 3 of 5")
+          form.click("c_star5~c_rating2")
+          Expect.value(form["c_score~c_rating2"].text).toEqual("5 / 5")
+          Expect.value(form["heard"].text).toEqual("Service: 5 of 5")
+          Expect.value(form["c_score~c_rating1"].text).toEqual("3 / 5")
+        }
+      }
 userControls:
   - id: u_rating
     control:

@@ -2074,6 +2074,12 @@ export async function startProgramHost(
     focusedControl: () => focused,
     formId: formOf,
     controlId(name, formId) {
+      const exact = all.get(name);
+      if (exact && !rowOfControl.has(exact.spec.id)) {
+        let owner = exact.formId;
+        while (owner !== null && hostOfPart.has(owner)) owner = hostOfPart.get(owner)!.hostId;
+        if (owner === formId) return exact.spec.id;
+      }
       for (const c of all.values())
         if (c.formId === formId && c.spec.name === name && !rowOfControl.has(c.spec.id))
           return c.spec.id;

@@ -101,3 +101,25 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Stopwatch") {|it|
+        it.should("start, count tenths through the tray Timer, stop and reset") {
+          var form = TestRun.start()
+          Expect.value(form["readout"].text).toEqual("0.0")
+          form.click("startButton")
+          Expect.value(form["startButton"].text).toEqual("&Stop")
+          form.advance(1200)
+          Expect.value(form["readout"].text).toEqual("1.2")
+          form.click("startButton")
+          form.advance(100)
+          Expect.value(form["readout"].text).toEqual("1.2")
+          form.click("resetButton")
+          Expect.value(form["readout"].text).toEqual("0.0")
+        }
+      }

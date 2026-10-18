@@ -69,3 +69,20 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: HelloTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Hello") {|it|
+        it.should("greet a typed name and show the alert") {
+          var form = TestRun.start()
+          Expect.value(form["greeting"].text).toEqual("What's your name?")
+          form.type("nameText", "Ada")
+          form.click("helloButton")
+          Expect.value(form["greeting"].text).toEqual("Hello, Ada!")
+          Expect.value(Fake.dialogs.shown).toEqual(["Hello, Ada!"])
+        }
+      }

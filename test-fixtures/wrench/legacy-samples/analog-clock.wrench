@@ -95,3 +95,23 @@ forms:
         pad_(n as Num) { n < 10 ? "0%(n)" : "%(n)" }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Analog Clock") {|it|
+        it.should("draw the face and show the current time") {
+          var form = TestRun.start()
+          var frame = form.paint("face")
+          Expect.value(frame.lines.count).toEqual(63)
+          Expect.value(frame.circles.count).toEqual(2)
+          Expect.value(form["digital"].text).toEqual("10:08:30")
+          Expect.value(frame.lines[-1].y1 > 200).toEqual(true)
+          form.advance(1000)
+          form.paint("face")
+          Expect.value(form["digital"].text).toEqual("10:08:31")
+        }
+      }

@@ -24,12 +24,17 @@ export const TestForm = defineClass("TestForm", {
       readOnly: true,
       docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.close()\n  System.print(form.shown)\n}\n```',
     }),
+    documentValue: prop(
+      t.any,
+      "The document app's current content, or null when it has no document.",
+      { readOnly: true },
+    ),
   },
   methods: {
     "[]": method(
       { name: t.string },
       t.handle(Widget),
-      "Reads the named control as its live widget; aborts when the name is absent.",
+      "Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n}\n```',
       },
@@ -105,6 +110,24 @@ export const TestForm = defineClass("TestForm", {
       "Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.",
       {
         docs: 'The handler gets a Painter that records instead of drawing; the frame\nanswers what was drawn, and its pixels as the light theme paints them.\nThe form need not be shown: a loaded form\'s Canvas paints as well.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var frame = TestRun.start().paint("canvas1")\n  System.print(frame.rects.count)\n}\n```',
+      },
+    ),
+    exportAs: method(
+      { format: t.string },
+      t.string,
+      "Exports the current document with its `Exports` handler.",
+    ),
+    cellCommit: method(
+      { name: t.string, col: t.num, row: t.num, text: t.string },
+      t.void,
+      "Commits one Sheet cell at its one-based column and row.",
+    ),
+    frame: method(
+      { name: t.string, elapsed: t.num },
+      t.void,
+      "Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.",
+      {
+        docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().frame("board", 0.016)\n```',
       },
     ),
     advance: method(

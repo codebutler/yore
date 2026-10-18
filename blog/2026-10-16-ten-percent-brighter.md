@@ -830,6 +830,19 @@ The delete-only DOM-import ledger fell from three edges to one. Browser startup
 reached the desktop with the boot curtain retired and fonts ready; rollback
 tests still exercise failures at each startup stage.
 
+## Part twenty-nine: Quick Look hands its page chrome to WebView
+
+Quick Look's HTML preview still imported a DOM renderer stylesheet and wrote
+its scrollbar rules into the page before handing it to WebView. It now gives
+WebView the authored HTML plus a semantic desktop-chrome request. The DOM
+renderer adds its own theme and scrollbar sheet to `srcdoc`; the Gecko host
+already supplies content chrome through its theme. The last shell-to-DOM
+renderer import is gone, and the delete-only ledger is empty.
+
+In a before/after browser check, the iframe's complete `srcdoc` matched byte
+for byte and the Quick Look panel crop was pixel-identical. The WebView tests
+also check that the request reaches the fallback web engine on Skia.
+
 ## Lessons
 
 - **A ratio that holds on every channel is an alpha problem.** 0.9 on R, G

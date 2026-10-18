@@ -30,9 +30,14 @@ export const WebView = defineClass("WebView", {
       { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
     ),
     document: method(
-      { value: t.string },
+      {
+        value: t.string,
+        options: t.optional(
+          t.record({ desktopChrome: t.optional(t.bool) }, "WebViewDocumentOptions"),
+        ),
+      },
       t.void,
-      "Shows an HTML document given as text (instead of an address).",
+      "Shows HTML text; desktopChrome asks the host to style its embedded page.",
       { fluent: true },
     ),
     sandbox: method(

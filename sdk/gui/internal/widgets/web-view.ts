@@ -45,6 +45,11 @@ export type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/
 /** A link followed or a form submitted in the page. */
 type WebViewNavigation = Extract<WidgetEvent, { type: "web-view-navigation" }>["navigation"];
 
+export interface WebViewDocumentOptions {
+  /** Give an embedded document the desktop's content colours and scrollbars. */
+  readonly desktopChrome?: boolean;
+}
+
 /**
  * A web page in a box: an address or an HTML document. Links and form
  * submissions come back as events instead of navigating the desktop.
@@ -62,7 +67,10 @@ type WebViewNavigation = Extract<WidgetEvent, { type: "web-view-navigation" }>["
 export class WebView extends Widget {
   /** What it shows, for a renderer that has no web content of its own: the
    *  desktop's web engine then draws the page on a Canvas inside the view. */
-  #page: { readonly url: string } | { readonly document: string } | null = null;
+  #page:
+    | { readonly url: string }
+    | { readonly document: string; readonly desktopChrome?: boolean }
+    | null = null;
   #sandbox: WebViewSandbox | undefined;
   #engine: {
     readonly starting: AbortController;
@@ -103,7 +111,11 @@ export class WebView extends Widget {
     if (!page) return null;
     return "url" in page
       ? { url: page.url, sandbox: this.#sandbox }
-      : { document: page.document, sandbox: this.#sandbox };
+      : {
+          document: page.document,
+          sandbox: this.#sandbox,
+          ...(page.desktopChrome ? { desktopChrome: true } : {}),
+        };
   }
 
   #showOverlay(message: string | null): void {
@@ -208,7 +220,11 @@ export class WebView extends Widget {
   source(value: string | null): this {
     this.#page = value === null ? null : { url: value };
     this.#revision++;
-    this.content({ webSource: value ?? undefined, webDocument: undefined });
+    this.content({
+      webSource: value ?? undefined,
+      webDocument: undefined,
+      webDesktopChrome: undefined,
+    });
     this.#show();
     return this;
   }
@@ -218,11 +234,15 @@ export class WebView extends Widget {
     return this.own(effect(() => this.source(value.get())));
   }
 
-  /** Shows an HTML document given as text (instead of an address). */
-  document(value: string): this {
-    this.#page = { document: value };
+  /** Shows HTML text; desktopChrome asks the host to style its embedded page. */
+  document(value: string, options: WebViewDocumentOptions = {}): this {
+    this.#page = { document: value, ...(options.desktopChrome ? { desktopChrome: true } : {}) };
     this.#revision++;
-    this.content({ webSource: undefined, webDocument: value });
+    this.content({
+      webSource: undefined,
+      webDocument: value,
+      webDesktopChrome: options.desktopChrome ? true : undefined,
+    });
     this.#show();
     return this;
   }

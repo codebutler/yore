@@ -1020,6 +1020,8 @@ export interface ContentState {
   readonly mediaPixelated?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
+  /** Give an embedded document the desktop's page chrome in the host web engine. */
+  readonly webDesktopChrome?: boolean;
   /** What the page may do; absent, the page is not sandboxed. */
   readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;

@@ -116,7 +116,6 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `sdk/platform/native/web-document-host.ts` | Font stylesheet and bytes served inside isolated HTTP web documents on native Bun; no desktop styles or DOM operations |
 | `sdk/system/web/internal/directory-page.ts` | HTTP directory listing response document |
 | `shell/system-defaults.ts` | Seeded user website document, not shell chrome |
-| `shell/file-manager/quick-look.ts` | Isolated WebView document previews |
 | `sdk/platform/vendors/flash/player.html` | Independently loaded Flash player document |
 | `sdk/platform/vendors/emulatorjs/player.html` | Independently loaded emulator player document |
 | `tracker-check.html` | Standalone tracker diagnostic page; not loaded by desktop boot |

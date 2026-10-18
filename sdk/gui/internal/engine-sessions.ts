@@ -90,7 +90,11 @@ export function engineSessionFactory(kind: string): EngineSessionFactory | undef
  *  as text, each under the WebView's sandbox (absent: not sandboxed). */
 export type WebContentPage =
   | { readonly url: string; readonly sandbox?: WebViewSandbox }
-  | { readonly document: string; readonly sandbox?: WebViewSandbox };
+  | {
+      readonly document: string;
+      readonly sandbox?: WebViewSandbox;
+      readonly desktopChrome?: boolean;
+    };
 
 /** What a web-content session reports to its WebView. */
 export interface WebContentEvents {

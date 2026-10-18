@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { skiaDesktopBackgroundAt, skiaKeyboardIngress } from "./skia-desktop-queries.ts";
+import {
+  skiaDesktopBackgroundAt,
+  skiaKeyboardIngress,
+  skiaPointerCursorAt,
+} from "./skia-desktop-queries.ts";
 import type { SkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
 import type { KeyInput, KeyDispatchResult } from "../keyboard.ts";
 
@@ -126,4 +130,33 @@ test("a right click is on the bare desktop only where the desktop surface is top
   expect(skiaDesktopBackgroundAt(host, 500, 400)).toBe(true); // the desktop
   expect(skiaDesktopBackgroundAt(host, 720, 50)).toBe(false); // a desktop icon
   expect(skiaDesktopBackgroundAt(host, 900, 700)).toBe(true); // nothing at all
+});
+
+test("cursor lookup passes through transparent surfaces to the hit root", () => {
+  const roots = [
+    { rootId: 1, hit: () => false, cursor: null },
+    { rootId: 2, hit: (x: number, y: number) => x >= 100 && y >= 100, cursor: "pointer" },
+    { rootId: 3, hit: () => true, cursor: "default" },
+  ] as const;
+  const host = {
+    inputRoots: {
+      snapshot: () => ({
+        roots: roots.map((root) => ({
+          rootId: root.rootId,
+          current: () => true,
+          measure: () => ({
+            rect: { left: 0, top: 0, right: 800, bottom: 600 },
+            visible: true,
+            hit: root.hit,
+          }),
+        })),
+      }),
+    },
+    renderer: {
+      tree: (rootId: number) => roots.find((root) => root.rootId === rootId),
+      pointerCursor: (root: (typeof roots)[number]) => root.cursor,
+    },
+  } as unknown as SkiaDesktopEnvironment;
+  expect(skiaPointerCursorAt(host, 200, 200)).toBe("pointer");
+  expect(skiaPointerCursorAt(host, 50, 50)).toBe("default");
 });

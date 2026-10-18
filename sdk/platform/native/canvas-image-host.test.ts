@@ -22,7 +22,18 @@ async function checkImageDimensions(kit: SkiaApi, supportsSvg: boolean): Promise
     surface.dispose();
   }
   const dataUrl = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
-  const release = bindCanvasImageHost(createNativeCanvasImageHost(kit));
+  const requests: string[] = [];
+  const request: typeof fetch = async (input) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.endsWith("/missing.png")) return new Response(null, { status: 404 });
+    if (url.endsWith("/image.svg"))
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="13" height="9"/>', {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" },
+      });
+    return new Response(png, { headers: { "content-type": "image/png" } });
+  };
+  const release = bindCanvasImageHost(createNativeCanvasImageHost(kit, request));
   try {
     expect(await measureImage(dataUrl)).toEqual({ width: 12, height: 7 });
     expect(await measureImage(dataUrl.replace("image/png", "application/octet-stream"))).toEqual({
@@ -30,10 +41,18 @@ async function checkImageDimensions(kit: SkiaApi, supportsSvg: boolean): Promise
       height: 7,
     });
     await expect(measureImage("data:image/png;base64,AAAA")).rejects.toThrow("decoder");
-    await expect(measureImage("https://example.com/image.png")).rejects.toThrow("data URL");
+    expect(await measureImage("https://example.com/image.png")).toEqual({ width: 12, height: 7 });
+    await expect(measureImage("https://example.com/missing.png")).rejects.toThrow("HTTP 404");
+    await expect(measureImage("file:///image.png")).rejects.toThrow("HTTP(S) URL");
+    await expect(measureImage("relative/image.png")).rejects.toThrow("absolute HTTP(S) URL");
+    expect(requests).toEqual(["https://example.com/image.png", "https://example.com/missing.png"]);
     if (supportsSvg) {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="9"/>';
       expect(await measureImage(`data:image/svg+xml,${encodeURIComponent(svg)}`)).toEqual({
+        width: 13,
+        height: 9,
+      });
+      expect(await measureImage("https://example.com/image.svg")).toEqual({
         width: 13,
         height: 9,
       });

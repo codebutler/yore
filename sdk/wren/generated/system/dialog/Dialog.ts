@@ -283,6 +283,7 @@ export const Dialog = defineService("Dialog", {
               ),
               cancel: t.optional(t.bool),
               growBody: t.optional(t.bool),
+              edgeToEdge: t.optional(t.bool),
               primaryEnabled: t.optional(t.bool),
               resize: t.optional(
                 t.record(

@@ -347,7 +347,15 @@ export async function pickPath({
       .focusStyle(new Style().outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
-    savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);
+    savebar = new Box()
+      .flexRow()
+      .items("center")
+      .flexNone()
+      .gap(8)
+      .padX(12)
+      .padY(8)
+      .child(label)
+      .child(nameInput);
   }
 
   const view = createBrowseView({
@@ -456,6 +464,7 @@ export async function pickPath({
     parent,
     signal,
     growBody: true,
+    edgeToEdge: true,
     // The shared frame and resize grip consume the same size and floors.
     resize: { width: 600, height: 460, minWidth: 480, minHeight: 340 },
     // Seed the OK button's initial state — nothing selected yet, unless a

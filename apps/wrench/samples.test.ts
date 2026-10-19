@@ -1473,30 +1473,36 @@ describe("project tests", () => {
   for (const [file, dir] of projects) {
     const p = parseProject(readFileSync(new URL(file, dir), "utf8"));
     if (!p.tests.length) continue;
-    test(`${file}: its own tests pass, with every snapshot committed`, async () => {
-      const results: TestResult[] = [];
-      const summary = await runTests({
-        project: p,
-        files: p.tests,
-        libraries: new Map([
-          [CONTACTS_LIBRARY, readFileSync(sampleURL("contacts-library.wrench"), "utf8")],
-          [REVIEW_CONTROLS, readFileSync(sampleURL("review-controls.wrench"), "utf8")],
-          [CARD_TABLE_LIBRARY, readFileSync(sampleURL("card-table-library.wrench"), "utf8")],
-        ]),
-        onResult: (r) => results.push(r),
-        snapshots: {
-          read: async (name) => projectResource(p, snapshotResourceName(name)),
-          write: async (name) => {
-            throw new Error(`${file} is missing the snapshot "${name}"`);
+    test(
+      `${file}: its own tests pass, with every snapshot committed`,
+      async () => {
+        const results: TestResult[] = [];
+        const summary = await runTests({
+          project: p,
+          files: p.tests,
+          // 20Q parses its bundled catalogue in the worker during startup.
+          timeoutMs: file === "20q.wrench" ? 15_000 : undefined,
+          libraries: new Map([
+            [CONTACTS_LIBRARY, readFileSync(sampleURL("contacts-library.wrench"), "utf8")],
+            [REVIEW_CONTROLS, readFileSync(sampleURL("review-controls.wrench"), "utf8")],
+            [CARD_TABLE_LIBRARY, readFileSync(sampleURL("card-table-library.wrench"), "utf8")],
+          ]),
+          onResult: (r) => results.push(r),
+          snapshots: {
+            read: async (name) => projectResource(p, snapshotResourceName(name)),
+            write: async (name) => {
+              throw new Error(`${file} is missing the snapshot "${name}"`);
+            },
           },
-        },
-      }).done;
-      expect(
-        results
-          .filter((r) => r.status !== "pass" && r.status !== "skip")
-          .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
-      ).toEqual([]);
-      expect(summary.passed).toBeGreaterThan(0);
-    }, 30000);
+        }).done;
+        expect(
+          results
+            .filter((r) => r.status !== "pass" && r.status !== "skip")
+            .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
+        ).toEqual([]);
+        expect(summary.passed).toBeGreaterThan(0);
+      },
+      file === "20q.wrench" ? 60_000 : 30_000,
+    );
   }
 });

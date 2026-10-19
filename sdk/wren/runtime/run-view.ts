@@ -292,7 +292,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const instance = controls.get(id)?.instance;
     if (!list || !instance) return slotsOf(spec);
     const value = instance.get(list);
-    return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
+    const fixed = controlShape(spec.type).slots.map((slot) => slot.name);
+    return [
+      ...fixed,
+      ...(typeof value === "string" ? value.split("\n").filter((name) => name !== "") : []),
+    ];
   };
   /** The slot of its container control `id` sits in (null: none). */
   const slotIn = (id: string): string | null => {
@@ -321,6 +325,12 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const flow = flowOfControl(spec);
     if (flow) flows.set(spec.id, flow);
   }
+  // A slotted child belongs to its slot's layout, even when its container
+  // also flows ordinary children. DockLayout's panel and center are examples.
+  const parentFlow = (id: string): FlowProps | undefined => {
+    const up = parents.get(id) ?? null;
+    return up !== null && slotIn(id) === null ? flows.get(up) : undefined;
+  };
   // Anchors: where each placed control was, and how big its container was
   // then. Code that moves a control makes that its new resting place.
   // A control in a slot (a SplitView's pane) anchors to the slot, whose
@@ -344,10 +354,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
 
   /** Place a control's widget (not yet in its container): at its rect,
    *  wired for input, clipping what a container holds. */
-  function hostFor(control: RunControl, z: number, parent: string | null): Widget {
+  function hostFor(control: RunControl, z: number): Widget {
     const { spec, instance } = control;
     const kind = controlShape(spec.type);
-    const flow = parent === null ? undefined : flows.get(parent);
+    const flow = parentFlow(spec.id);
     const host = instance.widget.z(z);
     zs.set(spec.id, z);
     if (flow) flowHost(host, control.rect, liveModes(control));
@@ -409,7 +419,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
     };
     controls.set(spec.id, control);
-    placed.push([hostFor(control, z, parent), spec.id]);
+    placed.push([hostFor(control, z), spec.id]);
   }
   // Every host exists before any goes into its container's (a flowing Box's
   // flow box, for their controls).
@@ -499,7 +509,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       const up = parents.get(id) ?? null;
       const modes = liveModes(control);
       const laidOut =
-        (up !== null && flows.has(up)) || modes.width === "hug" || modes.height === "hug";
+        parentFlow(id) !== undefined || modes.width === "hug" || modes.height === "hug";
       if (!laidOut) continue;
       const host = hosts.get(id);
       const frame = up === null ? form : hosts.get(up);
@@ -551,8 +561,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       const host = hosts.get(id);
       if (!control) return;
       control.rect = rect;
-      const up = parents.get(id) ?? null;
-      const flow = up === null ? undefined : flows.get(up);
+      const flow = parentFlow(id);
       // In a Row/Column only the size can change; the flow places it.
       if (host && flow) {
         flowHost(host, rect, liveModes(control));
@@ -579,7 +588,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       flows.set(id, flow);
       applyFlow(layer, flow);
       for (const [childId, child] of controls) {
-        if ((parents.get(childId) ?? null) !== id) continue;
+        if ((parents.get(childId) ?? null) !== id || slotIn(childId) !== null) continue;
         const host = hosts.get(childId);
         if (host) flowHost(host, child.rect, liveModes(child));
       }
@@ -589,8 +598,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       const control = controls.get(id);
       const host = hosts.get(id);
       if (!control || !host) return;
-      const up = parents.get(id) ?? null;
-      if (up !== null && flows.has(up)) flowHost(host, control.rect, liveModes(control));
+      if (parentFlow(id)) flowHost(host, control.rect, liveModes(control));
       else {
         // A Fill axis stretches from where the control is now, keeping the
         // margins it has in its container at this size.
@@ -638,11 +646,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
         sizes.set(spec.id, { width: control.rect.width, height: control.rect.height });
       const flow = flowOfControl({ ...spec, props: { ...spec.props, ...liveFlowProps(control) } });
       if (flow) flows.set(spec.id, flow);
-      const host = hostFor(control, ++front, parent);
+      const host = hostFor(control, ++front);
       frameOf(spec.id).child(host);
       // Inside a disabled container it is as inert as the rest.
       if (frame && frame.instance.get("enabled") === false) host.inert(true);
-      if (parent !== null && flows.has(parent)) adoptFlow(spec.id);
+      if (parentFlow(spec.id)) adoptFlow(spec.id);
     },
     removeControl(id) {
       const control = controls.get(id);

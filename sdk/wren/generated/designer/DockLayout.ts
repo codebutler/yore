@@ -17,9 +17,29 @@ export const DockLayoutDesign: DesignerControl = {
     width: 160,
     height: 120,
   },
-  container: null,
+  container: "place",
   flow: null,
-  slots: [],
+  slots: [
+    {
+      name: "",
+      label: "Panel",
+      via: {
+        kind: "keyed",
+        member: "panelSlot",
+        keyIndex: 0,
+        widgetIndex: 1,
+        list: "panelNames",
+      },
+    },
+    {
+      name: "center",
+      label: "Center",
+      via: {
+        kind: "setter",
+        member: "center",
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",
@@ -50,6 +70,16 @@ export const DockLayoutDesign: DesignerControl = {
       setter: "bordered",
       reader: "isBordered",
       default: false,
+    },
+    {
+      key: "startupLayout",
+      label: "Default Layout",
+      description:
+        "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
+      kind: "multiline",
+      setter: "startupLayout",
+      reader: "getStartupLayout",
+      default: "",
     },
     {
       key: "draggable",
@@ -160,6 +190,16 @@ export const DockLayoutDesign: DesignerControl = {
       setter: "gridColumns",
       reader: "getGridColumns",
       default: 1,
+    },
+    {
+      key: "panelNames",
+      label: "Panels",
+      description:
+        "Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.",
+      kind: "list",
+      setter: "panelNames",
+      reader: "getPanelNames",
+      default: "",
     },
     {
       key: "tag",

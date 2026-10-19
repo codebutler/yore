@@ -43,7 +43,6 @@ import { manifest as internalsManifest } from "../apps/internals/manifest.ts";
 import { manifest as terminalManifest } from "../apps/terminal/manifest.ts";
 import { manifest as linuxManifest } from "../apps/linux/manifest.ts";
 import { manifest as glyphsManifest } from "../apps/glyphs/manifest.ts";
-import { manifest as remoteDesktopManifest } from "../apps/remote-desktop/manifest.ts";
 import { manifest as settingsScreensaverManifest } from "../apps/settings-screensaver/manifest.ts";
 import { manifest as settingsPackagesManifest } from "../apps/settings-packages/manifest.ts";
 import { manifest as settingsSecurityManifest } from "../apps/settings-security/manifest.ts";
@@ -119,7 +118,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   terminal: terminalManifest,
   linux: linuxManifest,
   glyphs: glyphsManifest,
-  "remote-desktop": remoteDesktopManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,
   "settings-security": settingsSecurityManifest,

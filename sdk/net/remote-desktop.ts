@@ -414,7 +414,7 @@ export class RemoteDesktopConnection {
   }
 }
 
-/** A discovery room is owned by the client app window, not by every session. */
+/** A discovery room can be leased by a picker or one or more viewer widgets. */
 export class RemoteDesktopDirectory {
   readonly #room: Room;
   readonly #release: () => void;

@@ -396,9 +396,29 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
           }))(a.spec),
         );
       },
+      panelNames: (a, _c) => {
+        o.panelNames([...a.names]);
+      },
+      getPanelNames: (_a, _c) => {
+        const r = o.getPanelNames();
+        return [...r];
+      },
+      configurePanel: (a, _c) => {
+        o.configurePanel(((r) => ({ ...compact(r) }))(a.spec));
+      },
+      panelSlot: (a, _c) => {
+        o.panelSlot(a.id, wrapWidget.unwrap(a.widget));
+      },
       center: (a, _c) => {
         o.center(wrapWidget.unwrap(a.widget));
       },
+      defaultLayout: (a, _c) => {
+        o.defaultLayout(in_DockLayoutValue(a.value) as never);
+      },
+      startupLayout: (a, _c) => {
+        o.startupLayout(a.value);
+      },
+      getStartupLayout: (_a, _c) => o.getStartupLayout(),
       empty: (a, _c) => {
         o.empty(a.text);
       },

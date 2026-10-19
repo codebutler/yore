@@ -9,18 +9,20 @@ import {
   type RemoteFrame,
   type RemoteHost,
 } from "./remote-desktop.ts";
+import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { remotePoint } from "./remote-desktop/internal/geometry.ts";
 import { remoteKeyChord } from "./remote-desktop/internal/key-chord.ts";
 
 /**
- * Displays and controls one Yore desktop. The caller supplies a shared
- * directory and a verified host advertisement; this widget owns approval,
+ * Displays and controls one Yore desktop. Given only its pinned host key,
+ * this widget discovers the verified advertisement and owns approval,
  * transport, input, frames, control leases, and disposal for that session.
  */
 export class RemoteDesktopSurface extends Box {
   readonly #window: Window;
   readonly #pubkey: string;
   readonly #invite?: string;
+  readonly #acquireDirectory: typeof acquireRemoteDesktopDirectory;
   readonly #screen: Canvas;
   readonly #promptLifetime = new AbortController();
   readonly #heldPointers = new Map<number, { id: number; last: { x: number; y: number } }>();
@@ -29,6 +31,9 @@ export class RemoteDesktopSurface extends Box {
   readonly #changeHandlers = new Set<() => void>();
   readonly #controlLostHandlers = new Set<() => void>();
   #connection: RemoteDesktopConnection | null = null;
+  #releaseDirectory: (() => void) | null = null;
+  #stopHosts: (() => void) | null = null;
+  #openingDirectory = false;
   #pendingRequest: AbortController | null = null;
   #frame: RemoteFrame | null = null;
   #status = "Waiting for this desktop to advertise on YoreNet…";
@@ -37,11 +42,17 @@ export class RemoteDesktopSurface extends Box {
   #fit = true;
   #closed = false;
 
-  constructor(ownerWindow: Window, pubkey: string, invite?: string) {
+  constructor(
+    ownerWindow: Window,
+    pubkey: string,
+    invite?: string,
+    acquireDirectory: typeof acquireRemoteDesktopDirectory = acquireRemoteDesktopDirectory,
+  ) {
     super();
     this.#window = ownerWindow;
     this.#pubkey = pubkey;
     this.#invite = invite;
+    this.#acquireDirectory = acquireDirectory;
     const screen = (this.#screen = new Canvas()
       .backing(1, 1)
       .tabIndex(0)
@@ -125,10 +136,30 @@ export class RemoteDesktopSurface extends Box {
     for (const handler of this.#changeHandlers) handler();
   }
 
-  /** Connects once the directory sees this key's verified advertisement. */
-  connect(directory: RemoteDesktopDirectory, host: RemoteHost): void {
-    if (this.#closed || this.#connecting || this.#connection || host.pubkey !== this.#pubkey)
-      return;
+  /** Finds the pinned host and requests its approval. Safe to call more than once. */
+  connect(): void {
+    if (this.#closed || this.#openingDirectory || this.#releaseDirectory) return;
+    this.#openingDirectory = true;
+    this.#reportStatus("Looking for this desktop on YoreNet…");
+    void this.#acquireDirectory()
+      .then(({ directory, release }) => {
+        if (this.#closed) return release();
+        this.#releaseDirectory = release;
+        this.#stopHosts = directory.onHosts((hosts) => {
+          const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
+          if (host) this.#connectHost(directory, host);
+        });
+      })
+      .catch((error: unknown) => {
+        if (!this.#closed) this.#stop(error instanceof Error ? error.message : String(error), true);
+      })
+      .finally(() => {
+        this.#openingDirectory = false;
+      });
+  }
+
+  #connectHost(directory: RemoteDesktopDirectory, host: RemoteHost): void {
+    if (this.#closed || this.#connecting || this.#connection) return;
     this.#connecting = true;
     const request = new AbortController();
     this.#pendingRequest = request;
@@ -229,6 +260,10 @@ export class RemoteDesktopSurface extends Box {
     this.#promptLifetime.abort();
     this.#connection?.close();
     this.#connection = null;
+    this.#stopHosts?.();
+    this.#stopHosts = null;
+    this.#releaseDirectory?.();
+    this.#releaseDirectory = null;
     this.#frame = null;
     this.#control = false;
     this.#heldPointers.clear();

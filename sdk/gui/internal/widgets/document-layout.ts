@@ -523,7 +523,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this;
   }
 
-  /** Shown in the pane area while there are no tabs. */
+  /** Shown in the pane area while there are no tabs.
+   *
+   * @wren-slot widget empty Empty State
+   */
   emptyState(widget: Widget): this {
     this.#empty?.dispose();
     this.#empty = widget.absolute().inset(0);

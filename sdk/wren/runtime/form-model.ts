@@ -697,11 +697,15 @@ export function slotOf(
  *  list (a TabbedPane's tabs, from its Tabs row). */
 export function slotNames(container: ControlSpec): string[] {
   const shape = controlShape(container.type);
+  const fixed = shape.slots.map((s) => s.name);
   if (shape.slotList) {
     const value = container.props[shape.slotList];
-    return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
+    return [
+      ...fixed,
+      ...(typeof value === "string" ? value.split("\n").filter((name) => name !== "") : []),
+    ];
   }
-  return shape.slots.map((s) => s.name);
+  return fixed;
 }
 
 /** A flowing container's layout — a Box whose `flow` prop is row, column or

@@ -22,8 +22,14 @@ dockable Desktops listview and standard document tabs, one per connection; the
 window-wide toolbar opens a host-key entry sheet and acts on the active tab.
 The single window status bar reports the active session. Closing a tab ends
 its connection, while several tabs and windows can share one
-reference-counted discovery room. The host and picker also share that room:
-opening and closing a picker leaves an enabled host's advertisement live, and
+reference-counted discovery room. The client window and Connect sheet are now designed in the Wrench project
+`apps/remote-desktop/remote-desktop.wap`; its Wren code handles state and
+commands, while the form designer defines the toolbar, dock arrangement,
+documents, status bar, and Connect sheet. `RemoteDesktopViewer` owns each
+connection's retained surface.
+The idle status bar is blank and toolbar icon labels come from designer
+tooltips. The host and picker also share the discovery room: opening and
+closing a picker leaves an enabled host's advertisement live, and
 hosting can start after the picker opens. The frame path uses
 128-pixel RGBA tile deltas when smaller than a PNG keyframe, validates each
 base frame, and can request a fresh keyframe after a missed or invalid delta.
@@ -765,7 +771,8 @@ Proposed responsibilities:
 | Skia environment / native presentation adapters | Snapshot a completed composed frame with its exact geometry and resource lifetime |
 | `sdk/system/windows/internal/` | Shared local/remote input authority and routing, protected local controls, cancellation |
 | Renderer input adapters | Coordinate hit projection, native realization, focus/editing mechanics; no permission policy |
-| `apps/remote-desktop/{manifest,index,view}.ts` | Docked host list, connection tabs, window toolbar and status, remote display; toolkit views only |
+| `apps/remote-desktop/remote-desktop.wap` | Wrench-designed client window and Connect sheet, with code for state and commands |
+| `sdk/net/remote-desktop-client.ts`, `sdk/net/remote-desktop-surface.ts` | Wren discovery/viewer bridge and self-contained retained connection surface |
 | `shell/desktop/index.ts` and host composition roots | Start/stop host service, bind capture/input, persistent sharing indicator |
 
 The server is a desktop-owned system service, independent of whether the client app is open. Register it with Tasks like Shell Server. The client owns its connections; closing a connection window ends that connection, and quitting ends all. Minimize/hide does not silently disconnect, but must cancel active input and may reduce frame delivery.

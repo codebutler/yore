@@ -208,6 +208,43 @@ describe("run view slots and own flow", () => {
 });
 
 describe("run view keyed slots (TabbedPane pages)", () => {
+  test("a keyed panel and fixed center stay in separate DockLayout slots", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "DockLayout", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "c_dock",
+    }).doc;
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_dock"
+          ? { ...c, props: { ...c.props, flow: "column", panelNames: "Desktops" } }
+          : c,
+      ),
+    };
+    doc = addControl(doc, "ListView", {
+      rect: { x: 0, y: 0, width: 100, height: 200 },
+      id: "c_hosts",
+      parent: "c_dock",
+      slot: "Desktops",
+    }).doc;
+    doc = addControl(doc, "DocumentLayout", {
+      rect: { x: 0, y: 0, width: 200, height: 200 },
+      id: "c_documents",
+      parent: "c_dock",
+      slot: "center",
+    }).doc;
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const dock = view.controls.get("c_dock")!.instance;
+    expect(view.controls.get("c_hosts")!.instance.widget.parent).toBe(dock.slot!("Desktops"));
+    expect(view.controls.get("c_documents")!.instance.widget.parent).toBe(dock.slot!("center"));
+    expect(dock.slot!("center")).not.toBe(dock.slot!("Desktops"));
+    expect(view.controls.get("c_hosts")!.instance.widget.state.layout.position).toBe("absolute");
+    expect(view.controls.get("c_documents")!.instance.widget.state.layout.position).toBe(
+      "absolute",
+    );
+  });
+
   test("a control goes in the page of its tab; an unknown tab is the first", () => {
     let doc = blankForm();
     doc = addControl(doc, "TabbedPane", {

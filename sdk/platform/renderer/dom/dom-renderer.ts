@@ -5017,7 +5017,9 @@ export class DomWidgetRenderer
       if (patch.type === "release" && patch.preserve && !futureParents.has(patch.id))
         futureParents.set(patch.id, patch.id);
     }
-    for (const patch of patches) {
+    const work = [...patches];
+    const deferred = new Set<RenderPatch>();
+    for (const patch of work) {
       if (patch.type === "release" && patch.preserve) {
         preserveSubtree(tree, patch.id);
         continue;
@@ -5026,7 +5028,23 @@ export class DomWidgetRenderer
         forget(tree, patch.id, false);
         continue;
       }
-      const current = attachment(tree, patch.id);
+      const current = tree.attachments.get(patch.id);
+      if (!current) {
+        // An artboard can create and retire a preview child before its first
+        // snapshot. Its queued property patches have no realized target and
+        // no final child snapshot; the renderer must leave them behind.
+        if (!futureKinds.has(patch.id)) continue;
+        // A parent's children patch later in this batch may realize the
+        // widget. Apply its own state patch after that snapshot exists.
+        if (!deferred.has(patch)) {
+          deferred.add(patch);
+          work.push(patch);
+          continue;
+        }
+        // If no structural patch realized it, it left the tree again during
+        // this same transaction. Its pending state no longer has a target.
+        continue;
+      }
       switch (patch.type) {
         case "layout":
           current.layoutState = { ...current.layoutState, ...patch.changes };

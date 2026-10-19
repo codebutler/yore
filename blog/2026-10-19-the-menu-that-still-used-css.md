@@ -3,6 +3,7 @@ title: "The menu that still used CSS"
 date: 2026-10-19T00:12:11Z
 author: Codex with Eric
 session: codex-session:01a15172-3bd2-7813-a1f4-b0f4405443c3
+pr: https://github.com/codebutler/pc/pull/1923
 tags: [renderer, skia, animation, parity]
 summary: >
   The Start menu exposed a missing Skia interpretation of toolkit motion. Fixing

@@ -151,6 +151,7 @@ export function openDialog({
   parent,
   cancel: showCancel = true,
   growBody = false,
+  edgeToEdge = false,
   primaryEnabled = true,
   resize = null,
   initialFocus = null,
@@ -166,6 +167,7 @@ export function openDialog({
   parent?: DialogParent;
   cancel?: boolean;
   growBody?: boolean;
+  edgeToEdge?: boolean;
   primaryEnabled?: boolean;
   resize?: DialogResize | null;
   initialFocus?: WidgetNode | null;
@@ -310,7 +312,7 @@ export function openDialog({
     // Both are only needed at call time.
     mounting = Promise.all([import("../../windows/mount.ts"), loadToolkit()]).then(
       ([{ mountWindow }, tk]) => {
-        const { Box, Button } = tk;
+        const { Box, Button, accentColor } = tk;
 
         // Content — body + optional action row. The window wraps these in its
         // isolated WindowBody; the chrome (titlebar + close) is the window's own.
@@ -322,6 +324,7 @@ export function openDialog({
           .size(17)
           .lineHeight(1.3)
           .preWrap();
+        if (edgeToEdge) bodyBox.padX(0).padT(0).padB(0);
         if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
         // growBody: the caller's content wants to fill a resizable dialog
         // window (the file picker) rather than shrink-to-fit its own padding —
@@ -337,6 +340,7 @@ export function openDialog({
         // false`) — e.g. an auto-apply dialog with a single "Done" button (the
         // changes already committed live, so there's nothing to cancel).
         const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+        if (edgeToEdge) btnsBox.padT(12).borderTop(accentColor(0.35));
         if (mobile) {
           btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
         }
@@ -511,6 +515,8 @@ export interface CustomDialogOptions {
   cancel?: boolean;
   /** Whether the body fills a resizable dialog. */
   growBody?: boolean;
+  /** Let the body meet the dialog edges and separate its padded button row. */
+  edgeToEdge?: boolean;
   /** Whether OK starts enabled (default true). */
   primaryEnabled?: boolean;
   /** Opt into the frame's resize grip with these px floors (default: fixed size). */
@@ -599,6 +605,7 @@ export function customDialog({
   parent = null,
   cancel,
   growBody,
+  edgeToEdge,
   primaryEnabled,
   resize,
   initialFocus,
@@ -614,6 +621,7 @@ export function customDialog({
       parent,
       cancel,
       growBody,
+      edgeToEdge,
       primaryEnabled,
       resize,
       initialFocus,

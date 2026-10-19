@@ -1,0 +1,33 @@
+shell/file-manager/path-bar.ts
+  s_feed39602d9434::t_a18b8aaa94e449 346-348
+  s_feed39602d9434::t_5f7ca24282e3a1 357
+shell/file-manager/file-browse-view.ts
+  s_feed39602d9434::t_64dc56420b2d07 186
+  s_feed39602d9434::t_cba02a23e8b422 147,151,153-155,161,170,205,217,225
+  s_feed39602d9434::t_9ec72a170ba4b2 31-39
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_feed39602d9434::t_102e47ff693400 286
+docs/wren/declarations/system/dialog.wren
+  s_feed39602d9434::t_102e47ff693400 19
+sdk/system/dialog/internal/open-dialog.ts
+  s_feed39602d9434::t_907fab23d5aa77 327
+  s_feed39602d9434::t_4f1bac5d412456 154,170,315,343,518-519,608,624
+sdk/system/dialog/internal/file-picker.ts
+  s_feed39602d9434::t_9a0500b2e709bc 350-358,467
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ff8c5549be0e6bd1c6e2d99130b5350e7919f25",
+  "prompts": {},
+  "sessions": {
+    "s_feed39602d9434": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15177-a2e4-7fc0-a630-99e0890c0d9c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

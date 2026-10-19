@@ -487,13 +487,39 @@ Two production-service-worker DOM browsers on distinct local web origins
 fresh viewing approval, and frame delivery over the separate loopback YoreNet
 relay. After a separate control grant, a click from the second origin selected
 the host's Home icon and the received frame displayed that selection. This
-checks cross-port origins with real independent browser profiles; a deployed
-Remote Desktop session through a subpath and a non-loopback TURN route remain
-untested.
+checks cross-port origins with real independent browser profiles; a non-loopback
+TURN route remains untested.
 The PR preview at `/pr-1905/` booted a full DOM desktop under its scoped
 service worker and displayed build `849955d1` in a read-only browser smoke
-check. That verifies subpath asset and boot loading, not a Remote Desktop
-session from the deployed origin; the deployed two-peer test remains open.
+check. A subsequent two-peer acceptance run on deployed build `f2676a05`
+used isolated `PerfHost` (browser Skia), `PerfDomHost` (DOM html-in-canvas),
+and `PerfClient` (DOM viewer) browser profiles at that subpath. Each host had
+three connected public signaling relays and was discovered by the viewer.
+After separate local viewing and control approvals for each host, the client
+received live frames and selected the host's Home icon by remote click; the
+selection appeared in both host and received screenshots. The two host
+sessions occupied independent document tabs in the same client window. Evidence
+is `/tmp/fresh-owl-rd-preview-{host,client}-clicked.png` and
+`/tmp/fresh-owl-rd-preview-dom{host,-client}-clicked.png` in this workspace
+session. `mocknet=1` bypassed the reachability probe, but discovery, consent,
+frames, and input used real public signaling relays and WebRTC peers. This does
+not establish whether ICE selected a direct or TURN path. The later Wrench
+client build `ddb0d454` also passed a fresh deployed-subpath two-peer run:
+the DOM client discovered a synthetic Skia host, received approved live frames,
+gained a separate local control approval, and selected Home remotely. Host and
+received screenshots show the selection at
+`/tmp/fresh-owl-rd-wap-preview-{host,client}-clicked.png`. Disconnect removed
+the tab and restored the full-height empty layout with its dock divider and
+blank status bar; the before/after client screenshots are
+`/tmp/fresh-owl-rd-wap-preview-{empty,disconnected}.png`.
+A separate relay-only ICE probe on the deployed preview wrapped the browser
+peer-connection constructor before the Remote Desktop rooms opened. Both
+isolated peers reported `iceTransportPolicy: "relay"` with the configured
+TURN servers, but neither gathered a relay candidate; discovery could not
+complete. Direct TCP connection attempts to the configured TURN host on ports
+80 and 443 timed out from this workspace. This is an environment/endpoint
+reachability result, not a passing forced-TURN session or proof of a protocol
+failure. The forced-TURN gate remains open.
 
 A local DOM html-in-canvas host and independent DOM client then tested the
 host's protected sharing controls through a real approved session. After
@@ -666,7 +692,7 @@ Remaining release gates for the 100% objective:
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames; minimizing a real native host window ended control/viewing, withdrew discovery, and required fresh consent after restore; minimizing a real native viewer window revoked control while viewing stayed live, and restoration required new control consent | Exercise forced TURN relay, high RTT/loss/bandwidth limits, a full deployed-subpath session, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
+| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; deployed-subpath browser Skia and DOM html-in-canvas hosts each passed discovery, viewing/control consent, live frames, and a remote Home click into one two-tab DOM viewer; the later Wrench client repeated the deployed Skia-host session and returned to its empty state on disconnect; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames; minimizing a real native host window ended control/viewing, withdrew discovery, and required fresh consent after restore; minimizing a real native viewer window revoked control while viewing stayed live, and restoration required new control consent | Exercise forced TURN relay, high RTT/loss/bandwidth limits, temporary WebRTC ICE/UDP flap on a surviving connection, native sleep/wake, and broader blocked-main-thread/decode interruption cases |
 | Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on connected Skia and DOM hosts updated geometry, revoked control, and delivered new frames; fresh grants mapped remote Home clicks correctly after both transitions; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus native GPU context-loss and wider lock-transition coverage |
 | Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; trace native main-thread tasks over 50 ms; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
 

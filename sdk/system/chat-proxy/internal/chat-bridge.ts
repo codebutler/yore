@@ -366,6 +366,26 @@ export async function renameBridgeGuest(
 ): Promise<void> {
   identity.screenName = screenName;
   await announceGuest(identity);
+  // Lobby presence updates the IRC side, but room membership is maintained
+  // separately. Reannounce in every joined room so Buzz (and remote peers)
+  // replace this guest's old name under the same signing key.
+  for (const slug of identity.rooms) {
+    const pres = {
+      pubkey: identity.signingPubkey,
+      screenName,
+      ts: Date.now(),
+    };
+    const entry = getJoinedRoom(slug);
+    if (entry) {
+      try {
+        const sig = await sign(pres, identity.signingPrivateKey);
+        await entry.actions.sendPresence({ ...pres, sig });
+      } catch (e) {
+        warn("bridge: room rename presence failed", slug, String(e));
+      }
+    }
+    busEmit(TOPIC_PROXY_ROOM_PRESENCE, { slug, ...pres });
+  }
 }
 
 export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<boolean> {

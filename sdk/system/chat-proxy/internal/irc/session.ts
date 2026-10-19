@@ -102,7 +102,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         const current = after.get(pubkey);
         if (!current) write("PART", [chan], `${prior.nick}!${prior.nick}@${SERVER}`);
         else if (current.nick !== prior.nick) {
-          write("NICK", [current.nick], `${prior.nick}!${prior.nick}@${SERVER}`);
+          write("NICK", [current.nick], `${prior.nick}!${prior.nick}@${SERVER}`, true);
         }
       }
       for (const [pubkey, current] of after) {
@@ -205,7 +205,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         // A signed presence update keeps the same guest key in every room, so
         // peers see NICK rather than a PART/JOIN pair. Acknowledge the change
         // to the requesting client too; XChat waits for that before relabeling.
-        write("NICK", [nextNick], `${priorNick}!${user || priorNick}@${SERVER}`);
+        write("NICK", [nextNick], `${priorNick}!${user || priorNick}@${SERVER}`, true);
         await renameBridgeGuest(identity, nextNick);
         break;
       }

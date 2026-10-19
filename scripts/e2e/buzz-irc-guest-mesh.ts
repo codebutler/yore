@@ -10,6 +10,7 @@
 import * as vnet from "../../sdk/system/vnet.ts";
 import { on } from "../../sdk/system/bus.ts";
 import { parseIrcLine } from "../../sdk/system/chat-proxy/internal/irc/framing.ts";
+import { roomMembers } from "../../sdk/net/chat/internal/rooms.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -137,12 +138,13 @@ export async function probeRoomMembership(room = "membershipprobe") {
     b.send("NICK memberTux");
     const sawBNick = await Promise.all(
       clients.map((client) =>
-        waitFor(client, (line) => line.includes("memberB!memberB@buzz.internal NICK memberTux")),
+        waitFor(client, (line) => line.includes("memberB!memberB@buzz.internal NICK :memberTux")),
       ),
     );
     b.nick = "memberTux";
     nicks[1] = "memberTux";
     const afterNick = await Promise.all(clients.map((client) => names(client, `#${room}`)));
+    const buzzAfterNick = roomMembers(room).map((member) => member.screenName);
 
     c.send(`JOIN #${room}-other`);
     await waitFor(c, (line) => line.includes(` 366 ${c.nick} #${room}-other `));
@@ -166,6 +168,8 @@ export async function probeRoomMembership(room = "membershipprobe") {
         third.every((list) => same(list, ["memberA", "memberB", "memberC"])) &&
         sawBNick.every(Boolean) &&
         afterNick.every((list) => same(list, nicks)) &&
+        buzzAfterNick.includes("memberTux") &&
+        !buzzAfterNick.includes("memberB") &&
         same(other, ["memberC"]) &&
         sawBPart.every(Boolean) &&
         afterPart.every((list) => same(list, ["memberA", "memberC"])),
@@ -176,6 +180,7 @@ export async function probeRoomMembership(room = "membershipprobe") {
       third,
       sawBNick,
       afterNick,
+      buzzAfterNick,
       other,
       sawBPart,
       afterPart,

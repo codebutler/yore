@@ -44,6 +44,15 @@ import {
 export interface SceneLayoutEnvironment {
   readonly metrics: LayoutMetrics;
   readonly typography: TypographyState;
+  /** Renderer-owned presentation between authored widget states. */
+  readonly present?: (
+    id: WidgetId,
+    layout: LayoutState,
+    paint: PaintState,
+  ) => {
+    layout: LayoutState;
+    paint: PaintState;
+  };
   /**
    * Must be a pure function of its arguments for the life of the SceneLayout:
    * a leaf is re-measured only when its text, resolved typography or lead
@@ -437,6 +446,8 @@ export class SceneLayout {
             paint: node.state.paint,
           });
         if (frameEnv) resolved.paint = { ...resolved.paint, ...frameRootOverride(frameEnv) };
+        if (environment.present)
+          resolved = environment.present(id, resolved.layout, resolved.paint);
         // DOM block boxes establish an inline formatting context when their
         // children are inline elements. Yoga defaults to a column and would
         // stack those runs vertically (chat transcripts expose this clearly).

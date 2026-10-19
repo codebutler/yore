@@ -414,3 +414,65 @@ test("determinate progress lays out flat and chunky bars and repaints values", a
     surface.dispose();
   }
 });
+
+test("determinate progress fill advances over its shared transition duration", () => {
+  let time = 0;
+  const surface = kit.MakeSurface(100, 8)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const bar = new Progress(0).w(100);
+  const mounted = bar.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    clock: { now: () => time },
+    reducedMotion: false,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 8,
+        containingWidth: 100,
+        containingHeight: 8,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(bar.id);
+  const sample = (x: number) => {
+    renderer.draw(tree);
+    const image = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        image.readPixels(x, 4, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    const empty = sample(25);
+    bar.value(100).flush();
+    expect(sample(25)).toEqual(empty);
+    time = 100;
+    expect(sample(25)).not.toEqual(empty);
+    expect(sample(75)).toEqual(empty);
+    time = 200;
+    expect(sample(75)).not.toEqual(empty);
+    expect(tree.painter.animating).toBeFalse();
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

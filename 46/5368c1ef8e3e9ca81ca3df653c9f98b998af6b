@@ -1,0 +1,22 @@
+sdk/system/windows/toolkit-app.ts
+  s_66753b2e0a4314::t_3e304d38a8a860 94
+apps/wrench/index.ts
+  s_66753b2e0a4314::t_aa7bb6b304d7a5 103,734-738
+  s_66753b2e0a4314::t_3e304d38a8a860 727-733,739-740,749-750,753
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "465368c1ef8e3e9ca81ca3df653c9f98b998af6b",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

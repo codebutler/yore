@@ -100,6 +100,7 @@ import {
   type DebugSessions,
 } from "./debug-model.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import * as screen from "../../sdk/system/screen.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -723,6 +724,20 @@ export function create() {
     tests.testsOnSave.set(testsOnSave(testsOnSaveMap(), id));
     loadLibrary();
 
+    // Leave room for the toolbox and inspector around a form's full design
+    // surface. A large form otherwise opens inside the fixed 960px IDE with
+    // its right edge (and the bottom of its dock divider) out of view.
+    const widestForm = Math.max(0, ...project.forms.map(({ doc }) => doc.form.width));
+    const tallestForm = Math.max(0, ...project.forms.map(({ doc }) => doc.form.height));
+    const desiredWidth = Math.max(960, widestForm + 440);
+    const desiredHeight = Math.max(620, tallestForm + 220);
+    const screenWidth = screen.width();
+    const screenHeight = screen.height();
+    const initialWidth = screenWidth ? Math.min(desiredWidth, screenWidth) : desiredWidth;
+    const initialHeight = screenHeight
+      ? Math.min(desiredHeight, Math.max(420, screenHeight - 28))
+      : desiredHeight;
+
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
         app: "wrench",
@@ -731,10 +746,11 @@ export function create() {
         label: pathLabel(startPath),
         document: wrenchDocumentCfg,
         minimized: true,
-        width: 960,
-        height: 620,
+        width: initialWidth,
+        height: initialHeight,
         minWidth: 640,
         minHeight: 420,
+        center: desiredWidth > 960 || desiredHeight > 620,
         isolated: true,
       },
       (window) =>

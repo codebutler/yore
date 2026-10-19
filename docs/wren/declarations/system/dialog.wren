@@ -16,6 +16,7 @@ record CustomDialogOptions {
   extraButtons as List(of DialogExtraButton) or Null
   cancel as Bool or Null
   growBody as Bool or Null
+  edgeToEdge as Bool or Null
   primaryEnabled as Bool or Null
   resize as DialogResize or Null
   initialFocus as WidgetNode or Null

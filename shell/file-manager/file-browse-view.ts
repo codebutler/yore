@@ -28,7 +28,15 @@ import type {
   PickerBrowseOptions,
   PickerBrowseView,
 } from "../../sdk/system/dialog/internal/file-picker-browse.ts";
-import { Box, SplitView, Tree, signal, accentColor, Segmented } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  SplitView,
+  Toolbar,
+  Tree,
+  signal,
+  accentColor,
+  Segmented,
+} from "../../sdk/gui/toolkit.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const VIEW_KEY = "yore.file-picker.view";
@@ -136,20 +144,21 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     .flex("0 0 168px")
     .minH(0)
     .padY(4)
-    .border(accentColor(0.35))
-    .background(accentColor(0.06))
+    .background(accentColor(0.03))
     .clip()
     .child(tree);
 
-  const paneBox = new Box().flexCol().growAuto().minW(0).minH(0).gap(6);
+  const paneBox = new Box().flexCol().growAuto().minW(0).minH(0);
 
-  const topbar = new Box().flexRow().items("stretch").gap(6);
-  paneBox.child(topbar);
+  // Match Filer's hierarchy: one toolbar spans the whole browser, with the
+  // places rail and folder contents below it.
+  const toolbar = new Toolbar().items("stretch");
 
   // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
   // view owns history, so we hand the bar our go*/canGo* + navigateTo.
   const pathBar = new PathBar({
     path: currentPath,
+    variant: "toolbar",
     onNavigate: navigateTo,
     goBack,
     goForward,
@@ -158,9 +167,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     canGoForward,
     canGoUp,
   });
-  // PathBar is itself the root widget; the topbar owns its placement and
-  // disposal like every other child.
-  topbar.child(pathBar);
+  toolbar.child(pathBar);
 
   const viewToggle = new Segmented<FolderViewMode>(
     [
@@ -176,7 +183,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
       saveView(v);
       view.setViewMode(v);
     });
-  topbar.child(viewToggle);
+  toolbar.child(viewToggle.w(84));
 
   const view = createFolderView({
     path: currentPath,
@@ -195,9 +202,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     onSelectionChange: (paths: Set<string>) => opts.onSelectionChange(paths),
   });
 
-  // Folder View's semantic root already self-sizes as a flex child; this
-  // wrapper just carries the framing border.
-  const viewHost = new Box().flexCol().growAuto().minH(0).border(accentColor(0.35));
+  const viewHost = new Box().flexCol().growAuto().minH(0);
   view.mountInto(viewHost);
   paneBox.child(viewHost);
 
@@ -209,6 +214,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     min: 120,
     max: 320,
   }).growAuto();
+  const root = new Box().flexCol().growAuto().minW(0).minH(0).child(toolbar).child(split);
 
   // Initial paint. (Nav buttons + crumbs paint themselves in PathBar;
   // the places tree paints from its store's async rebuild via syncTree.)
@@ -216,7 +222,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   void treeStore.setCurrentPath(currentPath);
 
   return {
-    root: split,
+    root,
     setSelection: (paths) => view.setSelection(paths),
     entryType: (path) => view.getEntry(path)?.type,
     browsedFolder: () => view.browsedFolder(),

@@ -63,6 +63,7 @@ import {
   confirmDialog,
   promptDialog,
   openFileDialog,
+  saveFileDialog,
 } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -569,19 +570,29 @@ export function create() {
           if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
         }
         const title = pathLabel(path).slice(0, -4);
-        const copyName = await promptDialog(
-          `Apps are read only. Save a copy in your Wrench projects to edit ${title}.`,
-          { title: "Save a Copy", defaultValue: title, okLabel: "Save Copy", trim: true },
-        );
-        if (!copyName) return false;
-        if (copyName.includes("/") || copyName === "." || copyName === "..") {
-          await alertDialog("Choose a file name without a slash.", { title: "Save a Copy" });
+        await vfsMkdir("/Home/Documents/Wrench");
+        const selectedPath = await saveFileDialog({
+          title: "Save a Copy",
+          description: `Apps are read only. Choose where to save an editable copy of ${title}.`,
+          folder: "/Home/Documents/Wrench",
+          name: `${title}.wrench`,
+          okLabel: "Save Copy",
+        });
+        if (!selectedPath) return false;
+        const copyName = selectedPath.slice(selectedPath.lastIndexOf("/") + 1);
+        const stem = copyName.replace(/\.wrench$/i, "");
+        if (!stem || stem === "." || stem === "..") {
+          await alertDialog("Choose a valid file name.", { title: "Save a Copy" });
           return false;
         }
-        await vfsMkdir("/Home/Documents/Wrench");
-        let copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")}.wrench`;
+        const copyFolder = selectedPath.slice(0, -copyName.length - 1) || "/";
+        if ((await vfsStat(copyFolder))?.writable === false) {
+          await alertDialog("Choose a writable folder for the copy.", { title: "Save a Copy" });
+          return false;
+        }
+        let copyPath = `${selectedPath.slice(0, -copyName.length)}${stem}.wrench`;
         for (let suffix = 2; await vfsStat(copyPath); suffix++)
-          copyPath = `/Home/Documents/Wrench/${copyName.replace(/\.wrench$/i, "")} (${suffix}).wrench`;
+          copyPath = `${selectedPath.slice(0, -copyName.length)}${stem} (${suffix}).wrench`;
         let body = await vfsReadText(path);
         const snapshots = installed.libraries;
         if (

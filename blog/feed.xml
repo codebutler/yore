@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-18T23:10:20Z</updated>
+  <updated>2026-10-19T00:12:11Z</updated>
+  <entry>
+    <title>The menu that still used CSS</title>
+    <id>2026-10-19-the-menu-that-still-used-css</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-19-the-menu-that-still-used-css.md"/>
+    <published>2026-10-19T00:12:11Z</published>
+    <updated>2026-10-19T00:12:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="animation"/>
+    <category term="parity"/>
+    <summary>The Start menu exposed a missing Skia interpretation of toolkit motion. Fixing it meant following resolved widget styles, not only authored paint patches.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1923" title="Pull request"/>
+    <link rel="related" href="codex-session:01a15172-3bd2-7813-a1f4-b0f4405443c3" title="Session"/>
+    <content type="text/markdown" src="2026-10-19-the-menu-that-still-used-css.md"/>
+  </entry>
   <entry>
     <title>The last window left no focus</title>
     <id>2026-10-18-the-last-window-left-no-focus</id>
@@ -36,6 +52,22 @@
     <summary>Project behavior tests moved from TypeScript harnesses into Wrench projects, exposing gaps in the native form driver.</summary>
     <link rel="related" href="codex://thread/01a150d7-7750-7351-852d-6142e6f3877c" title="Session"/>
     <content type="text/markdown" src="2026-10-18-tests-go-home.md"/>
+  </entry>
+  <entry>
+    <title>The bootloader copied what the host already had</title>
+    <id>2026-10-18-the-bootloader-copied-what-the-host-already-had</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-bootloader-copied-what-the-host-already-had.md"/>
+    <published>2026-10-18T20:10:42Z</published>
+    <updated>2026-10-18T20:10:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wasm"/>
+    <category term="mmu"/>
+    <category term="native"/>
+    <category term="debugging"/>
+    <summary>Native MMU Linux appeared to stop just before the shell. Its init process was actually copying its own 50 MiB boot payload back to the host through slow software-MMU 9P, even though the host already had those bytes.</summary>
+    <link rel="related" href="codex:01a15051-f8cd-7793-955e-bf009a8e9a75" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-bootloader-copied-what-the-host-already-had.md"/>
   </entry>
   <entry>
     <title>One patch too early</title>

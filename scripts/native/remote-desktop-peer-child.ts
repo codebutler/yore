@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GUI, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 import { createNativeStorage } from "./desktop.ts";
+import type { NativeTrace } from "./desktop.ts";
 import type { RemoteDesktopDirectory } from "../../sdk/net/remote-desktop.ts";
 
 const role = process.argv[2];
@@ -16,6 +17,7 @@ const soakSampleMs = Number(process.env.YORE_RD_SOAK_SAMPLE_MS ?? 5 * 60_000);
 const soakMaxRssMb = Number(process.env.YORE_RD_SOAK_MAX_RSS_MB ?? 3072);
 const protectedControls = process.env.YORE_RD_PROTECTED_CONTROLS === "1";
 const guestInput = process.env.YORE_RD_GUEST_INPUT === "1";
+const nativeTrace = process.env.YORE_RD_NATIVE_TRACE === "1";
 if ((role !== "host" && role !== "client") || !library || !coordinateFile)
   throw new Error("Usage: YORE_SKIA_FFI_LIBRARY=… bun remote-desktop-peer-child.ts host|client");
 if (!Number.isSafeInteger(soakMs) || soakMs < 0 || soakMs > 40 * 60_000)
@@ -40,13 +42,47 @@ function soakSample(elapsedMs: number, extra: Record<string, number | Record<str
 }
 
 const profile = await mkdtemp(join(tmpdir(), `yore-rd-native-${role}-`));
+const captureDurations = new Map<string, number[]>();
+const longNativeOperations = new Map<string, number>();
+const recordTrace = (record: NativeTrace) => {
+  if (typeof record.duration !== "number") return;
+  if (record.kind.startsWith("remote-capture-")) {
+    const values = captureDurations.get(record.kind) ?? [];
+    values.push(record.duration);
+    captureDurations.set(record.kind, values);
+  } else if (record.kind === "native-operation" && record.duration > 50) {
+    const operation = String(record.operation);
+    longNativeOperations.set(operation, (longNativeOperations.get(operation) ?? 0) + 1);
+  }
+};
+const traceSummary = () => ({
+  capture: Object.fromEntries(
+    [...captureDurations].map(([kind, values]) => {
+      const sorted = values.toSorted((a, b) => a - b);
+      return [
+        kind,
+        {
+          count: sorted.length,
+          medianMs: sorted[Math.floor((sorted.length - 1) * 0.5)],
+          p95Ms: sorted[Math.floor((sorted.length - 1) * 0.95)],
+          maxMs: sorted.at(-1),
+          over50Ms: sorted.filter((duration) => duration > 50).length,
+        },
+      ];
+    }),
+  ),
+  longNativeOperations: Object.fromEntries(longNativeOperations),
+});
 const preferences = createNativeStorage(profile);
 preferences.local.set("yore.saver.disabled", "1");
 preferences.local.set("yore.welcome.disabled", "1");
 if (process.env.YORE_RD_FRAMES_DEBUG === "1")
   preferences.local.set("yore.remoteDesktop.framesDebug", "1");
 preferences.dispose();
-const journey = await startPageJourney(library, `remote-desktop-${role}`, { profile });
+const journey = await startPageJourney(library, `remote-desktop-${role}`, {
+  profile,
+  trace: role === "host" && nativeTrace ? recordTrace : undefined,
+});
 let directory: RemoteDesktopDirectory | null = null;
 try {
   if (role === "host") {
@@ -791,6 +827,11 @@ try {
   console.log(`CLEANUP ${role} directory`);
   await journey.dispose();
   console.log(`CLEANUP ${role} desktop`);
+  if (role === "host" && nativeTrace) {
+    const summary = traceSummary();
+    await Bun.write(`${coordinateFile}.host-trace.json`, JSON.stringify(summary));
+    console.log("NATIVE TRACE host", JSON.stringify(summary));
+  }
   await rm(profile, { recursive: true, force: true });
   console.log(`CLEANUP ${role} profile`);
 }

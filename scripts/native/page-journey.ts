@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { RichTextAction } from "../../sdk/platform/renderer/rich-text-contract.ts";
+import type { NativeTrace } from "./desktop.ts";
 
 // SDL3 event codes, key codes (keycode, scancode) and modifier bits.
 export const KEY_DOWN = 0x300,
@@ -44,6 +45,7 @@ export async function startPageJourney(
     /** Boot on this profile (a second desktop on a first's files); the
      *  journey then leaves it in place when it is disposed. */
     readonly profile?: string;
+    readonly trace?: (record: NativeTrace) => void;
   } = {},
 ) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
@@ -58,6 +60,7 @@ export async function startPageJourney(
     profile,
     bootUser: options.bootUser ?? "Page Test",
     printDestination: options.printDestination,
+    trace: options.trace,
   });
   // Apps register from their installed files during boot (#1651).
   await desktop.ready;

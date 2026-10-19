@@ -711,6 +711,7 @@ export async function createNativeRenderer(options: {
                 if (capturePixelsRequested) {
                   const width = frame.surface.width();
                   const height = frame.surface.height();
+                  const readbackStarted = performance.now();
                   const data = frame.surface.getCanvas().readPixels(0, 0, {
                     width,
                     height,
@@ -719,6 +720,13 @@ export async function createNativeRenderer(options: {
                     colorSpace: native.kit.ColorSpace.SRGB,
                   });
                   if (!data) throw new Error("Native desktop frame readback failed");
+                  options.trace?.({
+                    kind: "remote-capture-readback",
+                    time: performance.now(),
+                    duration: performance.now() - readbackStarted,
+                    width,
+                    height,
+                  });
                   capturedPixels = { width, height, data };
                 } else {
                   const snapshot = frame.surface.makeImageSnapshot();
@@ -813,7 +821,13 @@ export async function createNativeRenderer(options: {
         capturePixelsRequested = true;
         capturedPixels = null;
         try {
+          const drawStarted = performance.now();
           host.drawNow();
+          options.trace?.({
+            kind: "remote-capture-draw",
+            time: performance.now(),
+            duration: performance.now() - drawStarted,
+          });
           if (!capturedPixels) throw new Error("Native screenshot did not acquire pixels");
           return capturedPixels;
         } finally {
@@ -1032,6 +1046,14 @@ export async function startNativeDesktop(options: {
             frame.surfacePixels.height !== pixels.height
           )
             throw new Error("Native desktop geometry changed during capture");
+          const copyStarted = performance.now();
+          const data = new Uint8ClampedArray(pixels.data);
+          options.trace?.({
+            kind: "remote-capture-copy",
+            time: performance.now(),
+            duration: performance.now() - copyStarted,
+            bytes: data.byteLength,
+          });
           return {
             width: pixels.width,
             height: pixels.height,
@@ -1042,7 +1064,7 @@ export async function startNativeDesktop(options: {
               height: pixels.height,
               // Tile comparison transfers this buffer to its worker. Keep
               // the readback separately for the occasional PNG keyframe.
-              data: new Uint8ClampedArray(pixels.data),
+              data,
             },
             encodePng: async () => encodeNativeDesktopPng(renderer.native.kit, pixels),
           };

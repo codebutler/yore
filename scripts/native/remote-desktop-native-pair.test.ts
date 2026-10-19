@@ -104,6 +104,14 @@ gpu(
         if (client.exitCode === null) client.kill();
       }
       expect(await host.exited).toBe(0);
+      if (process.env.YORE_RD_NATIVE_TRACE === "1") {
+        const trace = JSON.parse(
+          await readFile(join(shared, "host-home.json.host-trace.json"), "utf8"),
+        ) as { capture: Record<string, { count: number }> };
+        expect(trace.capture["remote-capture-draw"]?.count).toBeGreaterThan(0);
+        expect(trace.capture["remote-capture-readback"]?.count).toBeGreaterThan(0);
+        expect(trace.capture["remote-capture-copy"]?.count).toBeGreaterThan(0);
+      }
       if (soakMs) {
         const hostSamples = JSON.parse(
           await readFile(join(shared, "host-home.json.host-soak.json"), "utf8"),

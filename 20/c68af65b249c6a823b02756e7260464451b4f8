@@ -1,0 +1,19 @@
+scripts/e2e/buzz-irc-guest-mesh.ts
+  s_e176bdd30b413e::t_d9daf277e6a207 13,71,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20c68af65b249c6a823b02756e7260464451b4f8",
+  "prompts": {},
+  "sessions": {
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

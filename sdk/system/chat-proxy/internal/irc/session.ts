@@ -13,6 +13,7 @@ import {
   sendBridgeChat,
   listBridgeRooms,
   setGuestStatus,
+  renameBridgeGuest,
 } from "../chat-bridge.ts";
 import { mintGuestIdentity, type GuestIdentity } from "../guest-identity.ts";
 import {
@@ -40,14 +41,15 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let identity: GuestIdentity | null = null;
   let nickMap = new Map<string, NickEntry>();
   const joined = new Set<string>();
+  const roomMembers = new Map<string, Map<string, NickEntry>>();
   let release: (() => void) | null = null;
   let closed = false;
 
   const write = (cmd: string, params: string[] = [], prefix = SERVER, forceTrailing = false) => {
     surface.write(encodeIrcLine(cmd, params, prefix, forceTrailing));
   };
-  const numeric = (code: string, params: string[]) => {
-    write(code, [nick || "*", ...params]);
+  const numeric = (code: string, params: string[], forceTrailing = false) => {
+    write(code, [nick || "*", ...params], SERVER, forceTrailing);
   };
 
   const refreshNicks = () => {
@@ -65,6 +67,50 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
           screenName: host.screenName || hostNick,
         });
       }
+    }
+  };
+
+  const membersInRoom = (slug: string): Map<string, NickEntry> => {
+    const members = new Map<string, NickEntry>();
+    const host = hostIdentity();
+    const present = new Set(
+      getRoster()
+        .filter((peer) => peer.rooms.includes(slug))
+        .map((peer) => peer.pubkey),
+    );
+    if (host?.signingPubkey && listBridgeRooms().includes(slug)) {
+      present.add(host.signingPubkey);
+    }
+    for (const entry of nickMap.values()) {
+      if (present.has(entry.pubkey)) members.set(entry.pubkey, entry);
+    }
+    return members;
+  };
+
+  const namesForRoom = (slug: string): string[] => [
+    ...(joined.has(slug) ? [nick] : []),
+    ...[...membersInRoom(slug).values()].map((entry) => entry.nick),
+  ];
+
+  const refreshRoomMembers = () => {
+    if (closed || !registered) return;
+    for (const slug of joined) {
+      const before = roomMembers.get(slug) || new Map<string, NickEntry>();
+      const after = membersInRoom(slug);
+      const chan = channelForSlug(slug);
+      for (const [pubkey, prior] of before) {
+        const current = after.get(pubkey);
+        if (!current) write("PART", [chan], `${prior.nick}!${prior.nick}@${SERVER}`);
+        else if (current.nick !== prior.nick) {
+          write("NICK", [current.nick], `${prior.nick}!${prior.nick}@${SERVER}`, true);
+        }
+      }
+      for (const [pubkey, current] of after) {
+        if (!before.has(pubkey)) {
+          write("JOIN", [chan], `${current.nick}!${current.nick}@${SERVER}`);
+        }
+      }
+      roomMembers.set(slug, after);
     }
   };
 
@@ -98,6 +144,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     },
     onRoster() {
       refreshNicks();
+      refreshRoomMembers();
     },
   };
 
@@ -146,8 +193,20 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     dbg("←", msg.command, msg.params.join(" "));
     switch (msg.command) {
       case "NICK": {
-        nick = sanitizeNick(msg.params[0] || "guest");
-        await finishRegister();
+        const nextNick = sanitizeNick(msg.params[0] || "guest");
+        if (!registered) {
+          nick = nextNick;
+          await finishRegister();
+          break;
+        }
+        if (nextNick === nick || !identity) break;
+        const priorNick = nick;
+        nick = nextNick;
+        // A signed presence update keeps the same guest key in every room, so
+        // peers see NICK rather than a PART/JOIN pair. Acknowledge the change
+        // to the requesting client too; XChat waits for that before relabeling.
+        write("NICK", [nextNick], `${priorNick}!${user || priorNick}@${SERVER}`, true);
+        await renameBridgeGuest(identity, nextNick);
         break;
       }
       case "USER": {
@@ -202,10 +261,8 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
           write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
           numeric("332", [chan, "Buzz room #" + slug]);
           refreshNicks();
-          const names = [nick, ...nickMap.values()].map((n) =>
-            typeof n === "string" ? n : n.nick,
-          );
-          numeric("353", ["=", chan, names.join(" ")]);
+          roomMembers.set(slug, membersInRoom(slug));
+          numeric("353", ["=", chan, namesForRoom(slug).join(" ")], true);
           numeric("366", [chan, "End of /NAMES list."]);
         }
         break;
@@ -214,6 +271,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         const slug = slugFromChannel(msg.params[0] || "");
         await leaveBridgeRoom(slug, handlers);
         joined.delete(slug);
+        roomMembers.delete(slug);
         write("PART", [channelForSlug(slug)], `${nick}!${user || nick}@${SERVER}`);
         break;
       }
@@ -227,10 +285,13 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         break;
       }
       case "NAMES": {
-        const chan = msg.params[0] || "";
         refreshNicks();
-        numeric("353", ["=", chan, [nick, ...[...nickMap.values()].map((e) => e.nick)].join(" ")]);
-        numeric("366", [chan || "*", "End of /NAMES list."]);
+        const channels = msg.params[0] ? [msg.params[0]] : [...joined].map(channelForSlug);
+        for (const chan of channels) {
+          numeric("353", ["=", chan, namesForRoom(slugFromChannel(chan)).join(" ")], true);
+          numeric("366", [chan, "End of /NAMES list."]);
+        }
+        if (!channels.length) numeric("366", ["*", "End of /NAMES list."]);
         break;
       }
       case "WHOIS": {

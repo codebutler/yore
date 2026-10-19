@@ -11,6 +11,8 @@ import {
 import { notify } from "../../sdk/system/notify.ts";
 import {
   bindDesktopRemoteInput,
+  onRemoteDesktopControlChange,
+  remoteDesktopControlActive,
   remoteDesktopPointerId,
 } from "../../sdk/platform/desktop-remote-input.ts";
 import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
@@ -561,8 +563,19 @@ export async function createNativeRenderer(options: {
       }
       return true;
     };
+    cleanups.push(
+      onRemoteDesktopControlChange((active) => {
+        if (active) releasePointerLock();
+      }),
+    );
     const pointerLockHost: SkiaPointerLockHost = {
       request(id, changed) {
+        if (remoteDesktopControlActive()) {
+          const alreadyOwned = pointerLockOwner?.id === id;
+          releasePointerLock();
+          if (!alreadyOwned) changed(false);
+          return;
+        }
         if (pointerLockOwner?.id === id) {
           pointerLockOwner.changed = changed;
           changed(true);

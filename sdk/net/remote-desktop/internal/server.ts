@@ -17,6 +17,7 @@ import { remoteDesktopFramesDebug, remoteDesktopTransportDebug } from "./transpo
 import {
   desktopRemoteInput,
   remoteDesktopInputActive,
+  setRemoteDesktopControlActive,
 } from "../../../platform/desktop-remote-input.ts";
 import { notifyServicesChanged, registerService } from "../../../system/apps.ts";
 import { enabled } from "../../../system/remote-desktop/internal/config.ts";
@@ -154,6 +155,7 @@ function closeSession(expected = session): void {
     } catch (error) {
       console.warn("[remote-desktop] input cleanup failed", error);
     }
+  setRemoteDesktopControlActive(false);
   expected.stopCapture();
   if (expected.joinTimer) clearTimeout(expected.joinTimer);
   if (expected.healthTimer) clearInterval(expected.healthTimer);
@@ -182,6 +184,7 @@ export function revokeRemoteDesktopControl(): void {
   } catch (error) {
     console.warn("[remote-desktop] input cleanup failed", error);
   }
+  setRemoteDesktopControlActive(false);
   current.room.channel("grant").send({ sid: current.sid, control: false, lease: 0 }, current.peer);
   notifyServicesChanged();
 }
@@ -636,6 +639,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         .then((approved) => {
           if (current.closed || approval.signal.aborted) return;
           current.control = !!approved && !!desktopRemoteInput() && current.presentedFrame > 0;
+          setRemoteDesktopControlActive(current.control);
           current.controlLease = current.control ? ++current.nextControlLease : 0;
           current.controlFrame = current.control ? current.presentedFrame : 0;
           privateRoom

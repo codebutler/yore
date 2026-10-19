@@ -1,4 +1,8 @@
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
+import {
+  onRemoteDesktopControlChange,
+  remoteDesktopControlActive,
+} from "../../desktop-remote-input.ts";
 import { canvasKitEffectMeshBackend } from "../canvaskit-effect-mesh.ts";
 import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
@@ -124,7 +128,20 @@ export async function createBrowserSkiaDesktop(
       owner.changed(locked);
       if (!locked) lockedCanvas = null;
     };
+    const releasePointerLockForRemoteControl = () => {
+      if (lockedCanvas) {
+        const owner = lockedCanvas;
+        lockedCanvas = null;
+        owner.changed(false);
+      }
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    };
     document.addEventListener("pointerlockchange", pointerLockChange);
+    cleanups.push(
+      onRemoteDesktopControlChange((active) => {
+        if (active) releasePointerLockForRemoteControl();
+      }),
+    );
     cleanups.push(() => {
       if (lockedCanvas) {
         lockedCanvas.changed(false);
@@ -135,6 +152,12 @@ export async function createBrowserSkiaDesktop(
     });
     const pointerLockHost: SkiaPointerLockHost = {
       request(id, changed) {
+        if (remoteDesktopControlActive()) {
+          const alreadyOwned = lockedCanvas?.id === id;
+          releasePointerLockForRemoteControl();
+          if (!alreadyOwned) changed(false);
+          return;
+        }
         if (lockedCanvas && lockedCanvas.id !== id) lockedCanvas.changed(false);
         lockedCanvas = { id, changed };
         try {

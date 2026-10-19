@@ -25,6 +25,32 @@ export function remoteDesktopPointerId(id = 1): number {
 
 let bound: DesktopRemoteInput | null = null;
 let remoteInputDepth = 0;
+let remoteControlActive = false;
+const remoteControlListeners = new Set<(active: boolean) => void>();
+
+/** Host control authority, including asynchronous guest callbacks that run
+ * after the admitted remote input stack has returned. Renderer hosts use this
+ * to avoid capturing the host's physical pointer on behalf of a viewer. */
+export function remoteDesktopControlActive(): boolean {
+  return remoteControlActive;
+}
+
+/** The Remote Desktop host service owns this state for its single lease. */
+export function setRemoteDesktopControlActive(active: boolean): void {
+  if (remoteControlActive === active) return;
+  remoteControlActive = active;
+  for (const listener of remoteControlListeners)
+    try {
+      listener(active);
+    } catch (error) {
+      console.warn("[remote-desktop] pointer capture cleanup failed", error);
+    }
+}
+
+export function onRemoteDesktopControlChange(listener: (active: boolean) => void): () => void {
+  remoteControlListeners.add(listener);
+  return () => remoteControlListeners.delete(listener);
+}
 
 /** Synchronous provenance for callbacks entered by an authorized remote
  * sample. A retained widget action can consult this without renderer names or

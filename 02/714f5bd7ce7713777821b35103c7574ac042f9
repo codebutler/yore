@@ -1,0 +1,19 @@
+blog/2026-10-19-the-menu-that-still-used-css.md
+  s_9716a022b68efd::t_69cddcb4b9e04c 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02714f5bd7ce7713777821b35103c7574ac042f9",
+  "prompts": {},
+  "sessions": {
+    "s_9716a022b68efd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15172-3bd2-7813-a1f4-b0f4405443c3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

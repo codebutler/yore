@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-18T21:17:29Z</updated>
+  <updated>2026-10-18T23:10:20Z</updated>
+  <entry>
+    <title>The last window left no focus</title>
+    <id>2026-10-18-the-last-window-left-no-focus</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-last-window-left-no-focus.md"/>
+    <published>2026-10-18T23:10:20Z</published>
+    <updated>2026-10-18T23:10:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="skia"/>
+    <category term="windows"/>
+    <category term="focus"/>
+    <category term="wine"/>
+    <category term="debugging"/>
+    <summary>Skia&#39;s window chrome, taskbar, and Wine guest could disagree about focus. The missing event was clearest when the final window minimized and no replacement window existed to raise.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1921" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a1513f-2aef-70d3-aa4b-d773bdc33ff0" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-last-window-left-no-focus.md"/>
+  </entry>
   <entry>
     <title>The Tests Go Home</title>
     <id>2026-10-18-tests-go-home</id>

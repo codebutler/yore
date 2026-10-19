@@ -10,7 +10,7 @@
 import * as vnet from "../../sdk/system/vnet.ts";
 import { on } from "../../sdk/system/bus.ts";
 import { parseIrcLine } from "../../sdk/system/chat-proxy/internal/irc/framing.ts";
-import { roomMembers } from "../../sdk/net/chat/internal/rooms.ts";
+import { joinRoom, leaveRoom, roomMembers } from "../../sdk/net/chat/internal/rooms.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,6 +68,7 @@ export async function probeGuestMesh(room = "meshprobe") {
 /** Check live JOIN/PART fanout and channel-specific NAMES on real IRC sockets. */
 export async function probeRoomMembership(room = "membershipprobe") {
   if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+  await joinRoom(room);
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const nicks = ["memberA", "memberB", "memberC"];
@@ -187,5 +188,6 @@ export async function probeRoomMembership(room = "membershipprobe") {
     };
   } finally {
     for (const client of clients) client.close();
+    await leaveRoom(room);
   }
 }

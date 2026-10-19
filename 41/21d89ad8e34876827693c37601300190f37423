@@ -1,0 +1,44 @@
+sdk/net/remote-desktop/internal/server.ts
+  s_66753b2e0a4314::t_8fd56903fd160e 20,158,187,642
+sdk/platform/desktop-remote-input.ts
+  s_66753b2e0a4314::t_02dfae9f8c8e0b 43-47
+  s_66753b2e0a4314::t_0eb52a58720691 29,40,48-52
+  s_66753b2e0a4314::t_b78465f0550b87 28,30-39,41,53
+  s_66753b2e0a4314::t_eed87ac0b140c7 42
+sdk/platform/renderer/dom/canvas-surface.test.ts
+  s_66753b2e0a4314::t_168e12f67cd0aa 4-55
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_66753b2e0a4314::t_16597d297ea518 156,158
+  s_66753b2e0a4314::t_135f026b89dfd1 140-144
+  s_66753b2e0a4314::t_6728d8b3e734c4 155,159-160
+  s_66753b2e0a4314::t_d9b6971c36ed5f 2-5,131-137,157
+  s_66753b2e0a4314::t_8d2353cc6d56fb 138
+sdk/platform/renderer/dom/canvas-surface.ts
+  s_66753b2e0a4314::t_52a6e0ef5942cc 329,331-332
+  s_66753b2e0a4314::t_135f026b89dfd1 355-357
+  s_66753b2e0a4314::t_0de79878981144 5-8,43,94-96,206,330,336
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_9537a1d74c1249 570-580
+  s_66753b2e0a4314::t_4f09a355b59cde 712
+scripts/native/desktop.ts
+  s_66753b2e0a4314::t_135f026b89dfd1 566-570
+  s_66753b2e0a4314::t_78a50f79c2c4cc 14
+  s_66753b2e0a4314::t_17d335f2eefa6e 15,573,575,577-578
+  s_66753b2e0a4314::t_8ab8f3217c3040 574,576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4121d89ad8e34876827693c37601300190f37423",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

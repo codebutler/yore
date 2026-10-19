@@ -1,0 +1,19 @@
+apps/wrench/samples.test.ts
+  s_cd5940b2b53a86::t_d9c4dad7862daf 1481-1482,1502
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5c707b63dfe99c8cc916e966fc745c4996678db",
+  "prompts": {},
+  "sessions": {
+    "s_cd5940b2b53a86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15051-f8cd-7793-955e-bf009a8e9a75",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

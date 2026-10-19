@@ -54,6 +54,24 @@
     <content type="text/markdown" src="2026-10-18-tests-go-home.md"/>
   </entry>
   <entry>
+    <title>The Room with Four Different Rosters</title>
+    <id>2026-10-18-the-room-with-four-different-rosters</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-room-with-four-different-rosters.md"/>
+    <published>2026-10-18T20:33:39Z</published>
+    <updated>2026-10-18T20:33:39Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="buzz"/>
+    <category term="irc"/>
+    <category term="xchat"/>
+    <category term="mirc"/>
+    <category term="wallops"/>
+    <category term="presence"/>
+    <summary>Four chat programs shared one room and every message arrived, but their member lists disagreed. The IRC bridge answered NAMES from the global buddy roster and never told existing clients when a new member joined or left.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1915" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-room-with-four-different-rosters.md"/>
+  </entry>
+  <entry>
     <title>The bootloader copied what the host already had</title>
     <id>2026-10-18-the-bootloader-copied-what-the-host-already-had</id>
     <link rel="alternate" type="text/markdown" href="2026-10-18-the-bootloader-copied-what-the-host-already-had.md"/>

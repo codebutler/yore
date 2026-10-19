@@ -153,6 +153,25 @@ A scenario default-exports `async (driver: RecorderDriver) => void`, with
 (`sdk/system/apps.ts`) directly, because they run in the same process.
 Guest engines run in real time in their own workers, so a recording does too.
 
+### Linux boot smoke
+
+Use an already installed native profile to check the actual guest shell behind
+the visible Terminal window. The scenario waits three minutes for NOMMU or ten
+minutes for MMU, then fails with the
+last guest console line if no prompt appears, and writes a screenshot to the OS
+temporary directory on success or failure (the path is printed). Set
+`YORE_LINUX_SMOKE_SHOT` to choose a path, or `YORE_LINUX_SMOKE_TIMEOUT_MS`
+to override the timeout. Copy the profile first if its installed
+disk must remain untouched by the smoke run.
+
+```sh
+YORE_SKIA_FFI_LIBRARY=…/libyore-skia.dylib \
+  bun scripts/native/record-desktop.ts \
+  --scenario scripts/native/linux-boot-smoke.ts \
+  --out /tmp/yore-native-linux-boot-smoke.mp4 \
+  --profile /path/to/installed-native-profile --paused
+```
+
 Limits: no display, GPU, ANGLE or speakers. Worker canvases are pixel
 surfaces, audio goes to SDL's dummy driver, and window effects (genie,
 dissolve), which need a GPU surface, are reported unavailable. ffmpeg must be

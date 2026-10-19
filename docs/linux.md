@@ -8,7 +8,25 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-18 (**guest desktop integration draft PRs**).
+> **Last updated:** 2026-10-18 (**native MMU boot handoff, ticket #1908**).
+> The MMU guest previously blocked init while exporting more than 50 MiB of
+> boot files through software-MMU 9P. For a pinned baseline or matching durable
+> mirror, the host hides the export directory only during startup and reveals
+> it at the shell prompt; future guest generation changes can still export.
+> On first activation, the host commits the pinned image's boot blobs after the
+> state-disk frame, then marks the installation ready. An explicit rollback
+> keeps the directory visible so the guest can select its older system profile.
+> The memory mode choice uses the desktop storage host, so native profiles
+> retain an MMU selection across launches. Setting the storage key
+> `yore.linux.kernelDebug` to `1` forwards engine log lines as `[linux-kernel]`
+> on browser and native hosts. It helps locate a silent guest boot after the
+> worker starts. First-boot copy progress counts only the selected memory mode's
+> retained files, so an earlier NOMMU export does not appear as MMU progress
+> and console chunks cannot replace a complete guest status line with fragments.
+> The VFS uses the shared live-writer registry, allowing the
+> progress toast to show an active 9P copy before it closes and persists.
+>
+> **2026-10-18 — guest desktop integration draft PRs.**
 > [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
 > tray, menu, notification, activation, and taskbar-attention paths.
 > [nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) adds a guest
@@ -24,7 +42,7 @@
 > See the [full integration plan](./linux-guest-tray-attention-plan.md) for the
 > remaining gates. Polari is a stretch goal after the platform features ship.
 >
-> **Last updated:** 2026-10-16 (**guest cursors and the clipboard**).
+> **2026-10-16 — guest cursors and the clipboard.**
 > Guest cursors now show on every renderer and host: Greenfield's cursor (a
 > picture with a hotspot, or a name) leaves the worker as a value and the
 > window host applies it to the surface (`Canvas.cursorImage` / `cursor`);

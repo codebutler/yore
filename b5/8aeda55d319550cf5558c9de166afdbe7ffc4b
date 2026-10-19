@@ -1,0 +1,27 @@
+scripts/native/remote-desktop-native-pair.test.ts
+  s_66753b2e0a4314::t_c1e6cc82436577 107-114
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_2f4c8d88266c3e 430-444,730
+scripts/native/remote-desktop-peer-child.ts
+  s_66753b2e0a4314::t_34db7657f50286 8,20,45-75,82-85,830-834
+scripts/native/desktop.ts
+  s_66753b2e0a4314::t_1536666a9debc9 714,723-729,824,826-830,1049-1056,1067
+scripts/native/page-journey.ts
+  s_66753b2e0a4314::t_567c3e05e29b9e 10,48,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b58aeda55d319550cf5558c9de166afdbe7ffc4b",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

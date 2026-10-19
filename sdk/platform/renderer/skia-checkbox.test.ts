@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
+import { Radio } from "../../gui/internal/widgets/radio.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -11,8 +12,9 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
-function fixture() {
-  const root = new Checkbox();
+function fixture(reducedMotion = true, radio = false) {
+  let time = 0;
+  const root = radio ? new Radio() : new Checkbox();
   const surface = kit.MakeSurface(40, 40)!;
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
@@ -22,6 +24,8 @@ function fixture() {
     text,
     scale: 1,
     palette: themePalette("light"),
+    clock: { now: () => time },
+    reducedMotion,
     environment: {
       typography: { family: "ui", size: 14 },
       metrics: {
@@ -43,6 +47,9 @@ function fixture() {
     mounted,
     renderer,
     target,
+    setTime(value: number) {
+      time = value;
+    },
     click() {
       renderer.pointer(tree, { type: "down", x: 5, y: 5 });
       renderer.pointer(tree, { type: "up", x: 5, y: 5 });
@@ -273,6 +280,33 @@ test("checkbox intrinsic chrome is 14px and checked updates repaint its mark", (
     expect(host.pixels()).toEqual(unchecked);
     host.root.enabled(false).flush();
     expect(host.pixels()).not.toEqual(unchecked);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("radio mark scales in and out on the host clock", () => {
+  const host = fixture(false, true);
+  try {
+    const unchecked = host.pixels();
+    host.click();
+    const start = host.pixels();
+    host.setTime(30);
+    const middle = host.pixels();
+    host.setTime(60);
+    const end = host.pixels();
+    expect(start).not.toEqual(unchecked); // checked border changes immediately
+    expect(middle).not.toEqual(start);
+    expect(end).not.toEqual(middle);
+    expect(host.tree.painter.animating).toBeFalse();
+    host.root.checked(false).flush();
+    host.setTime(90);
+    const reverseMiddle = host.pixels();
+    host.setTime(120);
+    expect(host.pixels()).not.toEqual(reverseMiddle);
+    host.setTime(180);
+    host.pixels();
+    expect(host.tree.painter.animating).toBeFalse();
   } finally {
     host.dispose();
   }

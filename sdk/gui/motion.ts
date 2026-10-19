@@ -1,3 +1,5 @@
+import { motionEase } from "../platform/renderer/motion-easing.ts";
+
 /** A pose in a finite motion sequence. Omitted components use the identity pose. */
 export interface MotionPose {
   readonly translateX?: number;
@@ -33,27 +35,6 @@ const REST: Required<MotionPose> = {
   saturation: 1,
 };
 
-/** Invert a cubic timing curve's time axis, matching the standard motion easings. */
-function eased(progress: number, easing: MotionSequence["easing"]): number {
-  if (easing === "linear" || progress <= 0 || progress >= 1) return progress;
-  const [x1, y1, x2, y2] = {
-    ease: [0.25, 0.1, 0.25, 1],
-    "ease-in": [0.42, 0, 1, 1],
-    "ease-out": [0, 0, 0.58, 1],
-    "ease-in-out": [0.42, 0, 0.58, 1],
-  }[easing];
-  const sample = (t: number, a: number, b: number) =>
-    3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3;
-  let low = 0,
-    high = 1;
-  for (let i = 0; i < 24; i++) {
-    const t = (low + high) / 2;
-    if (sample(t, x1, x2) < progress) low = t;
-    else high = t;
-  }
-  return sample((low + high) / 2, y1, y2);
-}
-
 /** Sample a sequence. Easing applies between keyframes, including held poses. */
 export function sampleMotion(sequence: MotionSequence, elapsedMs: number): Required<MotionPose> {
   const progress = Math.max(0, Math.min(1, elapsedMs / sequence.durationMs));
@@ -61,7 +42,8 @@ export function sampleMotion(sequence: MotionSequence, elapsedMs: number): Requi
   const next = frames.findIndex((frame) => frame.offset > progress);
   const a = frames[next < 0 ? frames.length - 1 : Math.max(0, next - 1)];
   const b = next < 0 ? a : frames[next];
-  const t = a === b ? 0 : eased((progress - a.offset) / (b.offset - a.offset), sequence.easing);
+  const t =
+    a === b ? 0 : motionEase((progress - a.offset) / (b.offset - a.offset), sequence.easing);
   const result = { ...REST };
   for (const key of Object.keys(REST) as (keyof MotionPose)[]) {
     const start = a[key] ?? REST[key],

@@ -56,6 +56,7 @@ export function progressCss(): string {
       "progress-chunky",
       `repeating-linear-gradient(90deg, ${accent(P.chunkyOpacity)} 0 ${P.chunkWidth}px, transparent ${P.chunkWidth}px ${P.chunkPeriod}px)`,
     ),
+    `@media (prefers-reduced-motion: reduce) { [data-yore-recipe^="progress"]::-webkit-progress-value { transition: none; } }`,
   ].join("\n");
 }
 

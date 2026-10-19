@@ -1,0 +1,174 @@
+apps/remote-desktop/remote-desktop.wap
+  s_66753b2e0a4314::t_0ee15f4ae0022c 276
+  s_66753b2e0a4314::t_35e7fd252438ce 149,157,244
+  s_66753b2e0a4314::t_b1ec589e434c4b 387
+  s_66753b2e0a4314::t_fb9ab64702c353 279-300,302,317,338-339,352-353,365,368-369,372-373
+  s_66753b2e0a4314::t_0915fae97da663 43-61,63-67,70-80,82-94,96-101,104-114,116-136,138-146,151-156,158-176,179-204,206-222,224
+  s_66753b2e0a4314::t_ff73c4ae9b2639 147,177
+  s_66753b2e0a4314::t_ab46093a1b0e44 1-42,225-237,239,241,243,248-256,258-261,263-267,269-275,277-278,303-316,318-328,336-337,340-344,346-351,355-364,366-367,370-371,374-386,388-441
+  s_66753b2e0a4314::t_4a82de0d3be9cb 68-69,102-103
+  s_66753b2e0a4314::t_3eb2d1a33c36fc 150,246
+  s_66753b2e0a4314::t_504684a23eedd3 354
+  s_66753b2e0a4314::t_7cd53925bc5969 62,81,95,115,137,223
+  s_66753b2e0a4314::t_f4c76cbbcfa527 240,242,245,247,257,262
+  s_66753b2e0a4314::t_f9918850ad659e 205,238,268
+  s_66753b2e0a4314::t_cc576290571d9e 330-335
+  s_66753b2e0a4314::t_d1300220c8dab1 148,178
+  s_66753b2e0a4314::t_b8f2e6c5bb6367 301,329,345
+sdk/wren/generated/index.ts
+  s_66753b2e0a4314::t_b0681365648b1f 31,98
+  s_66753b2e0a4314::t_b788c17dac84d9 32,99
+sdk/gui/internal/widgets/document-layout.ts
+  s_66753b2e0a4314::t_c06c1ef4677ebf 526-529
+docs/wren/declarations/net/remote-desktop-client.wren
+  s_66753b2e0a4314::t_c043670aeb61f4 82,85,88
+  s_66753b2e0a4314::t_b0681365648b1f 6-12,15-17,32,45-47,63-65
+  s_66753b2e0a4314::t_b788c17dac84d9 1-5,13-14,18-31,33-44,48-62,66-81,83-84,86-87,89-129
+sdk/wren/generated/net/remote-desktop-client/host.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-3,11-12,14-51,56-68,72-104,114-117
+  s_66753b2e0a4314::t_b0681365648b1f 4-10,13,52-55,69-71,105-113
+sdk/net/remote-desktop-address.ts
+  s_66753b2e0a4314::t_49d7b3bcc23daf 4
+  s_66753b2e0a4314::t_291c42d41d2a0c 6,8
+  s_66753b2e0a4314::t_d0b915035ac44a 1-3,5,7,9-28
+shell/bundled-wap-catalog.ts
+  s_66753b2e0a4314::t_4a32ab31c20786 29-33
+  s_9716a022b68efd::t_b4a1f217fbab43 28
+sdk/net/remote-desktop-directory.ts
+  s_66753b2e0a4314::t_6bc10c8cf48a68 1-2,4-5,8-10,12,16,27,37
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_66753b2e0a4314::t_110631a7474a8e 97,228
+  s_66753b2e0a4314::t_c82234a75ff504 211-217
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopViewerCloseEvent.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-21
+docs/wren/SIGNATURES.md
+  s_66753b2e0a4314::t_ed28cd40f381d1 4538-4539,4547-4550,4552
+  s_66753b2e0a4314::t_b0681365648b1f 5691-5694,5697-5703,5708,5713,5721,5727
+  s_66753b2e0a4314::t_c043670aeb61f4 5695-5696,5737-5739
+  s_66753b2e0a4314::t_a0f93dc1e9c6d0 4540-4541,4553-4554
+  s_66753b2e0a4314::t_b788c17dac84d9 5704-5707,5709-5712,5714-5720,5722-5726,5728-5736,5740-5773
+sdk/wren/generated/designer/DockLayout.ts
+  s_66753b2e0a4314::t_ed28cd40f381d1 20,22-42,74,194-202
+  s_66753b2e0a4314::t_a0f93dc1e9c6d0 75-83,203
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopViewerStatusEvent.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-21
+sdk/wren/generated/host.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 29,87
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopViewerChangeEvent.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-15
+sdk/wren/generated/gui/tools/host.ts
+  s_66753b2e0a4314::t_a0f93dc1e9c6d0 417-421
+  s_66753b2e0a4314::t_ed28cd40f381d1 399-411,415-416
+docs/wren/declarations/gui/tools.wren
+  s_66753b2e0a4314::t_a0f93dc1e9c6d0 706-715,756-763
+  s_66753b2e0a4314::t_ed28cd40f381d1 33-41,698-705,736-749,753-755
+  s_66753b2e0a4314::t_5e8a83bd0bed43 764
+sdk/net/remote-desktop-client.ts
+  s_66753b2e0a4314::t_9837a5886d820a 73-80,89,100
+  s_66753b2e0a4314::t_c745178b1fddd9 11-15
+  s_66753b2e0a4314::t_34a658411a9c43 1-8,10,16,18,20,22,24-34,39-60,62-72,81-85,87,90-97,99,101-102,108,110-132,134-144,146-149,151-154,156-159,161-166,168-172,174-178,180-184,186-189,191-194,196-199,201-202,208-209
+  s_66753b2e0a4314::t_f8afb52f0226fa 35-37
+  s_66753b2e0a4314::t_3607eb6e5b2e71 86
+  s_66753b2e0a4314::t_e5dcfee3e1c082 88,103-107,109,133,203-207
+  s_66753b2e0a4314::t_e3c6691de8ca30 9
+  s_66753b2e0a4314::t_3779ab647bae38 17,38,61,98,145,150,155,160,167,173,179,185,190,195,200
+  s_66753b2e0a4314::t_291c42d41d2a0c 19,21,23
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopViewerControlLostEvent.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-20
+sdk/net/remote-desktop-surface.ts
+  s_66753b2e0a4314::t_84b4de375c6a43 12,17-18,25,34-36,45-50,55,139-162,263-266
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopClient.ts
+  s_66753b2e0a4314::t_b0681365648b1f 1-21
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_66753b2e0a4314::t_59ed722c064237 5032-5036,5047
+  s_66753b2e0a4314::t_e177281e7a8599 5031
+  s_66753b2e0a4314::t_763aada00d9cbc 5020-5022,5037-5043
+  s_66753b2e0a4314::t_ea5c1b685ab6f3 5044-5046
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopViewer.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-26,28-36,38-57
+  s_66753b2e0a4314::t_b0681365648b1f 27,37
+sdk/net/remote-desktop-surface.test.ts
+  s_66753b2e0a4314::t_c08f2a9adf39a1 25,27-30,52-58,62,67
+sdk/gui/internal/widgets/dock-layout.ts
+  s_66753b2e0a4314::t_00aff8772d58d6 617
+  s_66753b2e0a4314::t_fd9fd13bc2812c 155
+  s_66753b2e0a4314::t_c06c1ef4677ebf 197,199,554-569,571-590,598-600,602-603,605
+  s_66753b2e0a4314::t_cd0c23bddd4f76 403,601,606,618-620,625
+  s_66753b2e0a4314::t_e0ede9b497d0d8 126-135,570
+  s_66753b2e0a4314::t_e3c6691de8ca30 604
+  s_66753b2e0a4314::t_1b91629c545da1 607,609-616,621-624,626-627
+  s_e176bdd30b413e::t_80d83e38607e92 608
+sdk/net/remote-desktop.ts
+  s_66753b2e0a4314::t_6bc10c8cf48a68 417
+sdk/wren/generated/net/remote-desktop-address/index.ts
+  s_66753b2e0a4314::t_b0681365648b1f 1-13
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopHostItem.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-12,18
+  s_66753b2e0a4314::t_c043670aeb61f4 13-17
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopDiscovery.ts
+  s_66753b2e0a4314::t_b0681365648b1f 4,13-15
+  s_66753b2e0a4314::t_b788c17dac84d9 1-3,5-12,16-26
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_66753b2e0a4314::t_ed28cd40f381d1 20,22-31
+sdk/wren/runtime/form-model.ts
+  s_66753b2e0a4314::t_da999ef4e7231b 700,703-706,708
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_f8fb78edec9223 25,31-32
+  s_66753b2e0a4314::t_18e6017f8b1a1a 26,30,774-775
+  s_66753b2e0a4314::t_2fae441d1081a4 27-29
+sdk/wren/generated/net/remote-desktop-client/index.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-4,6-14,16-25,27-30,32-41
+  s_66753b2e0a4314::t_b0681365648b1f 5,15,26,31
+docs/wren/declarations/net/remote-desktop-address.wren
+  s_66753b2e0a4314::t_c043670aeb61f4 8,11
+  s_66753b2e0a4314::t_b0681365648b1f 1-7,9-10,12-13
+sdk/wren/generated/net/remote-desktop-client/RemoteDesktopDiscoveryHostsEvent.ts
+  s_66753b2e0a4314::t_b788c17dac84d9 1-22
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_66753b2e0a4314::t_ed28cd40f381d1 39-43,81-111,118-122
+  s_66753b2e0a4314::t_a0f93dc1e9c6d0 44-48,123-134
+sdk/wren/runtime/run-view.test.ts
+  s_66753b2e0a4314::t_29df480c636dc7 220-222,242-245
+  s_66753b2e0a4314::t_134ec6813f1fe1 211-219,223-241,246-247
+sdk/wren/generated/net/remote-desktop-address/RemoteDesktopAddress.ts
+  s_66753b2e0a4314::t_c043670aeb61f4 13-16
+  s_66753b2e0a4314::t_b0681365648b1f 1-12,17
+sdk/wren/runtime/run-view.ts
+  s_66753b2e0a4314::t_dce401ad8247e8 296-299
+  s_66753b2e0a4314::t_07b215ac79c435 295
+  s_66753b2e0a4314::t_7d0e779db6dd41 328-333,360,512,564,591,601
+  s_66753b2e0a4314::t_992d3c0cbc76a8 649,653
+  s_66753b2e0a4314::t_9d83617268568c 357,422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ddb0d4541f18387dbff12ea9f0cb0bc3927ebecb",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9716a022b68efd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a15172-3bd2-7813-a1f4-b0f4405443c3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

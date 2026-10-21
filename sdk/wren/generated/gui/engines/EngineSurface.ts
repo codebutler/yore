@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { EngineSurfaceBusySample } from "./EngineSurfaceBusySample.ts";
+import { EngineSurfaceConsoleEvent } from "./EngineSurfaceConsoleEvent.ts";
 import { EngineSurfaceLocationSample } from "./EngineSurfaceLocationSample.ts";
 import { EngineSurfaceNewWindowEvent } from "./EngineSurfaceNewWindowEvent.ts";
 import { EngineSurfaceStatusEvent } from "./EngineSurfaceStatusEvent.ts";
@@ -76,6 +77,11 @@ export const EngineSurface = defineClass("EngineSurface", {
     reload: method({}, t.void, "Loads the current address again.", { fluent: true }),
     back: method({}, t.void, "Goes back a page (Gecko).", { fluent: true }),
     forward: method({}, t.void, "Goes forward a page (Gecko).", { fluent: true }),
+    evaluate: method(
+      { js: t.string },
+      t.string,
+      "Evaluate JavaScript in the current page (Gecko).",
+    ),
     park: method(
       {},
       t.void,
@@ -101,6 +107,10 @@ export const EngineSurface = defineClass("EngineSurface", {
     NewWindow: event(
       { e: t.value(EngineSurfaceNewWindowEvent) },
       "The page asked for a new window with this address (Gecko).",
+    ),
+    Console: event(
+      { e: t.value(EngineSurfaceConsoleEvent) },
+      "Page console messages and engine diagnostics (Gecko).",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

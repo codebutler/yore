@@ -17,6 +17,7 @@ import { EngineSurfaceLocation } from "./EngineSurfaceLocation.ts";
 import { EngineSurfaceStatusEvent } from "./EngineSurfaceStatusEvent.ts";
 import { EngineSurfaceTitleEvent } from "./EngineSurfaceTitleEvent.ts";
 import { EngineSurfaceNewWindowEvent } from "./EngineSurfaceNewWindowEvent.ts";
+import { EngineSurfaceConsoleEvent } from "./EngineSurfaceConsoleEvent.ts";
 import { TerminalSurfaceDataEvent } from "./TerminalSurfaceDataEvent.ts";
 import { TerminalSurfaceErrorEvent } from "./TerminalSurfaceErrorEvent.ts";
 import { TerminalSurfaceTitleEvent } from "./TerminalSurfaceTitleEvent.ts";
@@ -40,6 +41,7 @@ export {
   EngineSurfaceStatusEvent,
   EngineSurfaceTitleEvent,
   EngineSurfaceNewWindowEvent,
+  EngineSurfaceConsoleEvent,
   TerminalSurfaceDataEvent,
   TerminalSurfaceErrorEvent,
   TerminalSurfaceTitleEvent,
@@ -49,7 +51,7 @@ export {
   TerminalSurfaceMarksChangeEvent,
 };
 
-/** `import "gui/engines" for EngineSurface, TerminalSurface, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalSurfaceReady, TerminalNotification, TerminalKeySample, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent` */
+/** `import "gui/engines" for EngineSurface, TerminalSurface, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalSurfaceReady, TerminalNotification, TerminalKeySample, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, EngineSurfaceConsoleEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent` */
 export const MODULE = {
   path: "gui/engines",
   file: "sdk/gui/engines.ts",
@@ -69,6 +71,7 @@ export const MODULE = {
     EngineSurfaceStatusEvent,
     EngineSurfaceTitleEvent,
     EngineSurfaceNewWindowEvent,
+    EngineSurfaceConsoleEvent,
     TerminalSurfaceDataEvent,
     TerminalSurfaceErrorEvent,
     TerminalSurfaceTitleEvent,

@@ -44,6 +44,7 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
       forward: (_a, _c) => {
         o.forward();
       },
+      evaluate: async (a, _c) => await o.evaluate(a.js),
       park: (_a, _c) => {
         o.park();
       },
@@ -76,6 +77,11 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
       NewWindow: (fire) => {
         o.onNewWindow((p0) => {
           fire({ e: { url: p0 } });
+        });
+      },
+      Console: (fire) => {
+        o.onConsole((p0, p1) => {
+          fire({ e: { level: p0, text: p1 } });
         });
       },
     },

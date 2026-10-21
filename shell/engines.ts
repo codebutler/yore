@@ -56,6 +56,7 @@ export function installEngines(): () => void {
           title: events.title,
           location: events.location,
           newWindow: events.newWindow,
+          console: events.console ?? (() => {}),
           popupLayer: stage.layer(),
         }),
     }),

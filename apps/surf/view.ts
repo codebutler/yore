@@ -57,7 +57,9 @@ import { surfBookmarks } from "./bookmarks.ts";
 
 function initialDockLayout() {
   const base = closePanel(
-    dockLayout(dockSplit("x", [dockTabs(["bookmarks", "history"]), dockCenter()], [200, 1])),
+    dockLayout(dockSplit("x", [dockTabs(["bookmarks", "history"]), dockCenter()], [200, 1]), [
+      "console",
+    ]),
     "history",
   );
   return isMobile() ? closePanel(base, "bookmarks") : base;
@@ -464,6 +466,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .onBack(() => void front()?.goBack())
     .onForward(() => void front()?.goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
+  const consoleBtn = navBtn("terminal", "Console").onClick(() => {
+    dock.show("console").activatePanel("console");
+  });
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlBox = new Box().grow().flexRow().items("stretch").m(0).child(urlInput);
@@ -491,6 +496,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         .minW(0)
         .child(navGroup)
         .child(reloadBtn)
+        .child(consoleBtn)
         .child(urlBox)
         .child(goBtn),
     )
@@ -553,6 +559,45 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     });
     return list;
   });
+  const consoleInput = new Input()
+    .placeholder("JavaScript expression")
+    .autocomplete("off")
+    .flexNone()
+    .h(26);
+  consoleInput.onEnter(() => {
+    const expression = consoleInput.getValue().trim();
+    if (!expression) return;
+    consoleInput.value("");
+    void front()
+      ?.evaluate(expression)
+      .catch(() => {});
+  });
+  const consolePanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(consoleInput)
+    .child(
+      bindWidget(() => {
+        const lines = focused.get()?.view.consoleLines.get() ?? [];
+        const list = new Box().flexCol().grow().minH(0).overflow("auto");
+        if (!lines.length) return list.child(new Text("Console messages will appear here."));
+        for (const line of [...lines].reverse())
+          list.child(
+            new Text(
+              `${line.level === "error" ? "!" : line.level === "input" ? ">" : "·"} ${line.text}`,
+            )
+              .size(12)
+              .wFull()
+              .ellipsis()
+              .maxW(percent(100))
+              .tooltip(line.text),
+          );
+        return list;
+      })
+        .grow()
+        .minH(0),
+    );
   const dock = new DockLayout({ persistKey: "surf.dock", defaultLayout: initialDockLayout() })
     .panel({
       id: "bookmarks",
@@ -580,6 +625,13 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
       minWidth: 150,
       content: historyPanel,
     })
+    .panel({
+      id: "console",
+      title: "Console",
+      icon: "terminal",
+      minWidth: 240,
+      content: consolePanel,
+    })
     .floating()
     .center(main)
     .grow()
@@ -588,7 +640,16 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   status.child(new Spacer()).child(dock.panelsButton());
   const viewMenu = new Menu("View");
   viewMenu.onOpen(() => viewMenu.replaceItems(dock.viewMenuItems()));
-  titleMenu.add(new Menu().separator()).add(viewMenu);
+  cx.action("console", () => dock.show("console").activatePanel("console"));
+  cx.bindKeys({ "mod+shift+j": "console" });
+  titleMenu
+    .add(new Menu().separator())
+    .add(viewMenu)
+    .add(
+      new Menu("Console")
+        .shortcutHint(cx.shortcut("console"))
+        .onClick(() => cx.dispatch("console")),
+    );
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(topbar).child(dock).child(status);

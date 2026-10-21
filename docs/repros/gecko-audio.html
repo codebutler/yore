@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Gecko HTML5 audio repro</title>
+<h1>HTML5 audio</h1>
+<p>A repeating 440 Hz AAC tone stored beside this page, with no external media dependency.</p>
+<audio controls autoplay loop src="gecko-audio-tone.m4a"></audio>
+<output id="state">Loading audio…</output>
+<script>
+  const audio = document.querySelector("audio");
+  audio.addEventListener("playing", () => (document.querySelector("#state").textContent = "Playing"));
+  audio.addEventListener("error", () => (document.querySelector("#state").textContent = "Error"));
+  audio.play().catch((error) => (document.querySelector("#state").textContent = String(error)));
+</script>

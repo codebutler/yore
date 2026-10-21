@@ -1,0 +1,66 @@
+sdk/lib/linux/internal/mode.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 3,14-19,25,27,33,35
+blog/2026-10-18-the-bootloader-copied-what-the-host-already-had.md
+  s_5b827e6e957bca::t_9a81780c12f2a3 1-61
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 16,44,51-52,73-116,147,196-209,264-265,274,289-294
+apps/buzz/chat-room-view.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 126-127,160,169-170,178-179,183,186,189,215-216,218-221,223-241,253
+sdk/lib/linux/internal/linux-store.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 60-61,853-855,859,862-867,1312-1313
+sdk/system/files/internal/browser-file-operations.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 3,51
+sdk/lib/linux/internal/linux-store.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 153,613-627,748
+scripts/e2e/buzz-irc-guest-mesh.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 12-13,67-191
+  s_5b827e6e957bca::t_52511c061e54f0 192-193
+sdk/lib/linux.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 51,61-62,79-80,153,212-219,241-260,266-270,486-530,543,549,559,561-562,698-699,703,706,720-721,752-753,781-786,822-834,874,878-879,882,901-928,1095-1097
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 362-390
+sdk/system/files/internal/vfs-instance.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 21,32-50
+  s_5b827e6e957bca::t_fa40b7ec44977e 51
+sdk/system/speech/internal/synthesis.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 19
+blog/feed.xml
+  s_5b827e6e957bca::t_9a81780c12f2a3 8-24,56-89
+docs/linux.md
+  s_5b827e6e957bca::t_9a81780c12f2a3 11-29,45
+docs/native-desktop-manual.md
+  s_5b827e6e957bca::t_9a81780c12f2a3 156-174
+sdk/lib/linux/internal/mode.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 3,24-45
+  s_5b827e6e957bca::t_c7ca66291cee4e 46-47
+apps/wrench/samples.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 1320,1476-1495,1497-1506
+scripts/native/desktop.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 822,829,840
+scripts/native/linux-boot-smoke.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 1-70
+blog/2026-10-18-the-room-with-four-different-rosters.md
+  s_5b827e6e957bca::t_9a81780c12f2a3 1-61
+sdk/system/apps/internal/native-app-vfs.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 21,34,42
+sdk/wren/runtime/testing/runner.test.ts
+  s_5b827e6e957bca::t_9a81780c12f2a3 707-708,735
+apps/help/sdk-index.json
+  s_5b827e6e957bca::t_c7d41c320cfc02 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "954bc1487449b59f292c5e00951fb0698aa27d41",
+  "prompts": {},
+  "sessions": {
+    "s_5b827e6e957bca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a151cb-5013-7021-afbb-2af3c54aa13e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

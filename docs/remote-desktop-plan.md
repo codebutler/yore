@@ -546,8 +546,11 @@ local resolver and resolves to documentation-only `192.0.2.1` through
 Cloudflare DNS. Metered's current `global.relay.metered.ca` responds on 80/443,
 but the old public credential did not allocate there. The dead built-in TURN
 fallback has therefore been replaced by a user-supplied relay in Settings →
-YoreNet, injected into all new rooms. It still needs a real provider account
-and a public relay-only two-peer acceptance run before cross-network release.
+YoreNet, injected into all new rooms. This is a system-wide fallback for
+restricted networks, including Remote Shell's YoreNet sessions; ordinary
+direct peer connections still use Trystero's STUN servers and browser ICE.
+The relay-only release gate still needs a real provider account and a public
+two-peer acceptance run.
 A subsequent loopback forced-TURN test used disposable coturn
 4.18.0_2 on `127.0.0.1:34789` and a separate local Nostr signaling relay.
 The DOM html-in-canvas host and an independent DOM viewer browser each forced

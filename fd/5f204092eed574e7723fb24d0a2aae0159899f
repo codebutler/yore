@@ -1,0 +1,32 @@
+sdk/net/remote-desktop/internal/server.ts
+  s_66753b2e0a4314::t_1f254fb5322d67 600-604
+scripts/e2e/udp-fault-proxy.ts
+  s_66753b2e0a4314::t_af7dd2f61c2415 87-90
+  s_66753b2e0a4314::t_85920367fd9a17 32-33,36-42,68-72,152-155
+  s_66753b2e0a4314::t_06d1ceeb43e41c 12-13
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_4a559e8cd78bfb 588-605
+  s_66753b2e0a4314::t_683062227e849a 789
+  s_66753b2e0a4314::t_39daaf95eab850 586
+  s_66753b2e0a4314::t_09f9179137d7a0 587
+sdk/net/remote-desktop.ts
+  s_66753b2e0a4314::t_9e47cf901640ad 171-175,179,379-380
+sdk/net/remote-desktop.test.ts
+  s_66753b2e0a4314::t_0e88ca99fd6fa6 188,237-241,247-248,261-262,265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd5f204092eed574e7723fb24d0a2aae0159899f",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

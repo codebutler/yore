@@ -75,6 +75,7 @@ export class RemoteDesktopConnection {
   #decoding = false;
   #decodeTimer: ReturnType<typeof setTimeout> | null = null;
   #lastFrame = 0;
+  #discardThroughFrame = 0;
   #pixels: CanvasPixels | null = null;
   readonly #tileDecoder = new DesktopTileDecoder();
   #resyncs = 0;
@@ -271,7 +272,7 @@ export class RemoteDesktopConnection {
   }
 
   async #chunk(meta: FrameMeta, bytes: Uint8Array): Promise<void> {
-    if (meta.frame <= this.#lastFrame) return;
+    if (meta.frame <= this.#lastFrame || meta.frame <= this.#discardThroughFrame) return;
     let assembly = this.#assembly;
     if (!assembly) {
       assembly = {
@@ -280,9 +281,29 @@ export class RemoteDesktopConnection {
         received: 0,
         bytes: 0,
         startedAt: performance.now(),
-        timer: setTimeout(() => this.close("Frame timed out"), 10_000),
+        timer: setTimeout(() => {
+          const pending = this.#assembly;
+          if (this.#closed || !pending || pending.meta.frame !== meta.frame) return;
+          remoteDesktopFramesDebug("client-frame-timeout", {
+            frame: pending.meta.frame,
+            received: pending.received,
+            parts: pending.meta.parts,
+            bytes: pending.bytes,
+            length: pending.meta.length,
+            elapsedMs: Math.round(performance.now() - pending.startedAt),
+          });
+          clearTimeout(pending.timer);
+          this.#assembly = null;
+          this.#discardThroughFrame = Math.max(this.#discardThroughFrame, meta.frame);
+          this.#resync();
+        }, 20_000),
       };
       this.#assembly = assembly;
+      remoteDesktopFramesDebug("client-frame-start", {
+        frame: meta.frame,
+        parts: meta.parts,
+        length: meta.length,
+      });
     }
     if (
       assembly.meta.frame !== meta.frame ||
@@ -300,6 +321,15 @@ export class RemoteDesktopConnection {
     assembly.chunks[meta.part] = new Uint8Array(bytes);
     assembly.received++;
     assembly.bytes += bytes.length;
+    if (meta.parts > 1)
+      remoteDesktopFramesDebug("client-frame-part", {
+        frame: meta.frame,
+        part: meta.part,
+        received: assembly.received,
+        parts: meta.parts,
+        bytes: assembly.bytes,
+        elapsedMs: Math.round(performance.now() - assembly.startedAt),
+      });
     if (assembly.bytes > MAX_IMAGE_BYTES || assembly.bytes > meta.length)
       return this.close("Frame exceeds limit");
     if (assembly.received !== meta.parts) return;

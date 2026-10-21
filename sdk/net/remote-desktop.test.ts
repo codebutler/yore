@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { Room, ByteMessage } from "./rooms.ts";
 import { RemoteDesktopConnection, type RemoteFrame } from "./remote-desktop.ts";
 import { bindDesktopImageDecoder } from "../platform/desktop-image.ts";
@@ -146,6 +146,114 @@ test("a private session presents PNG, raw and compressed tiles, then resyncs a s
   } finally {
     connection.close();
     expect(remoteDesktopClientActive()).toBe(false);
+    unbind();
+  }
+});
+
+test("a partial frame times out into view-only resync and ignores late parts", async () => {
+  let receivePixels: ((message: ByteMessage) => void) | null = null;
+  let receiveGrant: ((message: { from: string; data: unknown }) => void) | null = null;
+  const sent: Array<{ channel: string; data: unknown }> = [];
+  const room = {
+    byteChannel() {
+      return {
+        onMessage(handler: (message: ByteMessage) => void) {
+          receivePixels = handler;
+        },
+      };
+    },
+    channel(name: string) {
+      return {
+        onMessage(handler: (message: { from: string; data: unknown }) => void) {
+          if (name === "grant") receiveGrant = handler;
+        },
+        send(data: unknown) {
+          sent.push({ channel: name, data });
+        },
+      };
+    },
+    onJoin() {},
+    onLeave() {},
+    peers: () => ["host"],
+    leave() {},
+  } as unknown as Room;
+  const unbind = bindDesktopImageDecoder({
+    async decode(_bytes, width, height) {
+      return { width, height, data: new Uint8ClampedArray(4) };
+    },
+  });
+  const frames: RemoteFrame[] = [];
+  const grants: boolean[] = [];
+  let closed = "";
+  const connection = new RemoteDesktopConnection(
+    room,
+    "host",
+    "session-1",
+    {
+      v: VERSION,
+      sid: "session-1",
+      nonce: "nonce-123",
+      from: "client",
+      to: "host",
+      pubkey: "a".repeat(64),
+      sig: "b".repeat(128),
+    },
+    (frame) => frames.push(frame),
+    (reason) => {
+      closed = reason;
+    },
+    (control) => grants.push(control),
+  );
+  const timer = spyOn(globalThis, "setTimeout");
+  try {
+    const png = new Uint8Array(33);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+    new DataView(png.buffer).setUint32(16, 1);
+    new DataView(png.buffer).setUint32(20, 1);
+    const meta = {
+      v: VERSION,
+      sid: "session-1",
+      frame: 1,
+      encoding: "png",
+      base: 0,
+      part: 0,
+      parts: 1,
+      length: png.length,
+      width: 1,
+      height: 1,
+      logicalWidth: 1,
+      logicalHeight: 1,
+    };
+    receivePixels?.({ from: "host", bytes: png, meta });
+    await waitFor(() => frames.length === 1);
+    receiveGrant?.({ from: "host", data: { sid: "session-1", control: true, lease: 1 } });
+    expect(connection.control).toBe(true);
+    receivePixels?.({
+      from: "host",
+      bytes: png.subarray(0, 16),
+      meta: { ...meta, frame: 2, parts: 2 },
+    });
+    const timeoutCallback = timer.mock.calls.findLast((call) => call[1] === 20_000)?.[0];
+    expect(typeof timeoutCallback).toBe("function");
+    if (typeof timeoutCallback === "function") timeoutCallback();
+    expect(closed).toBe("");
+    expect(connection.control).toBe(false);
+    expect(grants).toEqual([true, false]);
+    expect(sent).toContainEqual({ channel: "resync", data: { sid: "session-1", frame: 1 } });
+    receivePixels?.({
+      from: "host",
+      bytes: png.subarray(16),
+      meta: { ...meta, frame: 2, parts: 2, part: 1 },
+    });
+    expect(frames).toHaveLength(1);
+    receivePixels?.({ from: "host", bytes: png, meta: { ...meta, frame: 3 } });
+    await waitFor(() => frames.length === 2);
+    expect(frames[1]?.number).toBe(3);
+    expect(sent).toContainEqual({ channel: "ack", data: { sid: "session-1", frame: 3 } });
+    expect(closed).toBe("");
+  } finally {
+    timer.mockRestore();
+    connection.close();
     unbind();
   }
 });

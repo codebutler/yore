@@ -36,6 +36,6 @@ The concrete repro also changed when the fork's experimental JavaScript-to-Wasm 
 
 Surf now has a Console button and a dock panel. It shows page `console` output and page script errors, accepts a JavaScript expression, and keeps a bounded history per tab. Early output included a flood of Gecko chrome exceptions such as an undefined uncaught exception. Filtering messages with a page URL kept the panel about the page being inspected. It is a small diagnostic surface, deliberately short of a full developer tools suite.
 
-![Surf playing the local AAC tone with the Console panel showing the page's Playing state](./assets/surf-gecko-audio-and-stalls/console.png)
+![Surf with its Console panel docked beneath a new tab](./assets/surf-gecko-audio-and-stalls/console.png)
 
 The useful lesson was to trace each boundary separately. “Video plays” did not imply that audio samples reached the host. “Loading” did not imply that the network was still loading. And seeing samples in a ring did not imply that the reader was consuming them at the right speed. A small amount of instrumentation at those handoffs made all three problems tractable.

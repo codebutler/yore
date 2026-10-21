@@ -57,9 +57,19 @@ import { surfBookmarks } from "./bookmarks.ts";
 
 function initialDockLayout() {
   const base = closePanel(
-    dockLayout(dockSplit("x", [dockTabs(["bookmarks", "history"]), dockCenter()], [200, 1]), [
+    closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [
+            dockTabs(["bookmarks", "history"]),
+            dockSplit("y", [dockCenter(), dockTabs(["console"])], [1, 170]),
+          ],
+          [200, 1],
+        ),
+      ),
       "console",
-    ]),
+    ),
     "history",
   );
   return isMobile() ? closePanel(base, "bookmarks") : base;

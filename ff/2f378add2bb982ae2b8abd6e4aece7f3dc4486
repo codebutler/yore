@@ -1,0 +1,26 @@
+apps/settings-yorenet/help.md
+  s_66753b2e0a4314::t_c5ae0f3b891b2f 26-31
+apps/settings-yorenet/status-view.ts
+  s_66753b2e0a4314::t_c5ae0f3b891b2f 175,184,293
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_8c540de1ddd5dd 569-582
+sdk/system/yorenet/internal/fabric.ts
+  s_66753b2e0a4314::t_fef817fe5b2bbc 293-294
+  s_66753b2e0a4314::t_c34e6dfd409f1f 289-292,295-297,312-315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff2f378add2bb982ae2b8abd6e4aece7f3dc4486",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

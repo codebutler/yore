@@ -9,6 +9,8 @@
  *   curl -X POST http://127.0.0.1:48766/_test/config \
  *     -H 'content-type: application/json' \
  *     -d '{"delayMs":150,"lossPercent":8,"bytesPerSecond":250000}'
+ * Set dropDownAboveBytes to 600 after a multipart frame's first part to
+ * withhold its remaining data while small ICE and heartbeat packets pass.
  */
 
 import dgram from "node:dgram";
@@ -27,9 +29,17 @@ interface Faults {
   lossPercent: number;
   bytesPerSecond: number;
   blackhole: boolean;
+  /** Withhold frame-sized server-to-client datagrams while small ICE/liveness traffic passes. */
+  dropDownAboveBytes: number;
 }
 
-const faults: Faults = { delayMs: 0, lossPercent: 0, bytesPerSecond: 0, blackhole: false };
+const faults: Faults = {
+  delayMs: 0,
+  lossPercent: 0,
+  bytesPerSecond: 0,
+  blackhole: false,
+  dropDownAboveBytes: 0,
+};
 const counters = {
   upPackets: 0,
   downPackets: 0,
@@ -55,7 +65,11 @@ function dropped(): boolean {
 
 function forward(up: boolean, bytes: Buffer, send: () => void): void {
   const dropKey = up ? "droppedUp" : "droppedDown";
-  if (dropped() || counters.queuedBytes + bytes.length > MAX_QUEUED_BYTES) {
+  if (
+    dropped() ||
+    (!up && faults.dropDownAboveBytes > 0 && bytes.length >= faults.dropDownAboveBytes) ||
+    counters.queuedBytes + bytes.length > MAX_QUEUED_BYTES
+  ) {
     counters[dropKey]++;
     return;
   }
@@ -70,7 +84,10 @@ function forward(up: boolean, bytes: Buffer, send: () => void): void {
   setTimeout(
     () => {
       counters.queuedBytes -= bytes.length;
-      if (faults.blackhole) {
+      if (
+        faults.blackhole ||
+        (!up && faults.dropDownAboveBytes > 0 && bytes.length >= faults.dropDownAboveBytes)
+      ) {
         counters[dropKey]++;
         return;
       }
@@ -132,7 +149,10 @@ const control = Bun.serve({
       !Number.isFinite(next.bytesPerSecond) ||
       next.bytesPerSecond < 0 ||
       next.bytesPerSecond > 1_000_000_000 ||
-      typeof next.blackhole !== "boolean"
+      typeof next.blackhole !== "boolean" ||
+      !Number.isSafeInteger(next.dropDownAboveBytes) ||
+      next.dropDownAboveBytes < 0 ||
+      next.dropDownAboveBytes > 65535
     )
       return new Response("Invalid fault configuration", { status: 400 });
     Object.assign(faults, next);

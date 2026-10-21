@@ -168,10 +168,15 @@ export class RemoteDesktopConnection {
       // Count actual unanswered probes. A suspended browser/native process
       // may run one delayed timer after waking; elapsed wall time alone must
       // not turn that single tick into a false transport failure.
-      if (this.#lastFrame && this.#unansweredPings >= 10) {
+      // A reliable data channel can stall every stream while a multipart
+      // frame retransmits. Let its bounded resync and the host's 30-second
+      // ACK deadline run before treating missing pongs as a dead connection.
+      const probeLimit = this.#assembly || this.#resyncs ? 35 : 10;
+      if (this.#lastFrame && this.#unansweredPings >= probeLimit) {
         remoteDesktopTransportDebug("client-timeout", {
           silence,
           probes: this.#unansweredPings,
+          limit: probeLimit,
           frame: this.#lastFrame,
         });
         this.close("Host connection timed out");
@@ -371,10 +376,8 @@ export class RemoteDesktopConnection {
       const decodedAt = performance.now();
       if (meta.encoding === "png") this.#resyncs = 0;
       this.#lastFrame = meta.frame;
-      if (meta.frame === 1) {
-        this.#lastPong = performance.now();
-        this.#unansweredPings = 0;
-      }
+      this.#lastPong = performance.now();
+      this.#unansweredPings = 0;
       this.#pixels = pixels;
       if (this.#readyTimer) clearInterval(this.#readyTimer);
       this.#readyTimer = null;

@@ -185,6 +185,7 @@ test("a partial frame times out into view-only resync and ignores late parts", a
   const frames: RemoteFrame[] = [];
   const grants: boolean[] = [];
   let closed = "";
+  const heartbeat = spyOn(globalThis, "setInterval");
   const connection = new RemoteDesktopConnection(
     room,
     "host",
@@ -233,12 +234,18 @@ test("a partial frame times out into view-only resync and ignores late parts", a
       bytes: png.subarray(0, 16),
       meta: { ...meta, frame: 2, parts: 2 },
     });
+    const ping = heartbeat.mock.calls.find((call) => call[1] === 1000)?.[0];
+    expect(typeof ping).toBe("function");
+    if (typeof ping === "function") for (let probe = 0; probe < 12; probe++) ping();
+    expect(closed).toBe("");
+    expect(connection.control).toBe(false);
     const timeoutCallback = timer.mock.calls.findLast((call) => call[1] === 20_000)?.[0];
     expect(typeof timeoutCallback).toBe("function");
     if (typeof timeoutCallback === "function") timeoutCallback();
     expect(closed).toBe("");
     expect(connection.control).toBe(false);
-    expect(grants).toEqual([true, false]);
+    expect(grants[0]).toBe(true);
+    expect(grants.at(-1)).toBe(false);
     expect(sent).toContainEqual({ channel: "resync", data: { sid: "session-1", frame: 1 } });
     receivePixels?.({
       from: "host",
@@ -251,8 +258,11 @@ test("a partial frame times out into view-only resync and ignores late parts", a
     expect(frames[1]?.number).toBe(3);
     expect(sent).toContainEqual({ channel: "ack", data: { sid: "session-1", frame: 3 } });
     expect(closed).toBe("");
+    if (typeof ping === "function") for (let probe = 0; probe < 11; probe++) ping();
+    expect(closed).toBe("Host connection timed out");
   } finally {
     timer.mockRestore();
+    heartbeat.mockRestore();
     connection.close();
     unbind();
   }

@@ -597,6 +597,11 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       if (payload.sid !== sid || payload.frame !== current.presentedFrame) return;
       if (Date.now() - current.lastResyncAt < 500) return;
       current.lastResyncAt = Date.now();
+      remoteDesktopFramesDebug("host-resync", {
+        frame: current.frame,
+        presentedFrame: current.presentedFrame,
+        awaitingAck: current.awaitingAck,
+      });
       if (current.ackTimer) clearTimeout(current.ackTimer);
       current.ackTimer = null;
       current.awaitingAck = 0;

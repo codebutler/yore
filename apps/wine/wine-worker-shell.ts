@@ -311,6 +311,16 @@ export function createWineWorkerDriver(
   let watchdogPrompting = false;
 
   let shutdownTimer: ReturnType<typeof setTimeout> | null = null;
+  let shutdownReceipt: Promise<void> | null = null;
+  let resolveShutdown: (() => void) | null = null;
+
+  function finishShutdown(): void {
+    if (shutdownTimer) clearTimeout(shutdownTimer);
+    shutdownTimer = null;
+    worker?.terminate();
+    resolveShutdown?.();
+    resolveShutdown = null;
+  }
 
   // Clipboard bridge (shell half): Yore's clipboard lives on the main thread, the
   // guest EDIT buffer in the worker. We forward Yore→worker on change
@@ -934,6 +944,12 @@ export function createWineWorkerDriver(
   // ── Exit / failure ────────────────────────────────────────────────────────
 
   function onExited(m: ExitedMessage): void {
+    if (tornDown) {
+      // Guest exit flushes live files before reporting itself, just like
+      // shutdown-done. Its UI windows may already have been retired.
+      finishShutdown();
+      return;
+    }
     exited = true;
     running = false;
     disarmWatchdog();
@@ -953,6 +969,10 @@ export function createWineWorkerDriver(
   }
 
   function onFatal(message: string): void {
+    if (tornDown) {
+      finishShutdown();
+      return;
+    }
     exited = true;
     running = false;
     disarmWatchdog();
@@ -1063,6 +1083,17 @@ export function createWineWorkerDriver(
   // ── Message dispatch ──────────────────────────────────────────────────────
 
   function dispatch(m: WorkerToMain): void {
+    // A retiring worker may still send queued UI messages. Only file and
+    // settings writes, plus terminal acknowledgements, belong to shutdown.
+    if (
+      tornDown &&
+      m.type !== "go" &&
+      m.type !== "storage-set" &&
+      m.type !== "shutdown-done" &&
+      m.type !== "exited" &&
+      m.type !== "fatal"
+    )
+      return;
     switch (m.type) {
       case "status":
         cb.onStatus(m.text);
@@ -1224,11 +1255,7 @@ export function createWineWorkerDriver(
         break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
-        if (shutdownTimer) {
-          clearTimeout(shutdownTimer);
-          shutdownTimer = null;
-        }
-        worker?.terminate();
+        finishShutdown();
         break;
     }
   }
@@ -1427,8 +1454,11 @@ export function createWineWorkerDriver(
     }
   }
 
-  function teardown(): void {
-    if (tornDown) return;
+  function teardown(): Promise<void> {
+    if (shutdownReceipt) return shutdownReceipt;
+    shutdownReceipt = new Promise<void>((resolve) => {
+      resolveShutdown = resolve;
+    });
     tornDown = true;
     disarmWatchdog();
     unsubFocus();
@@ -1473,12 +1503,12 @@ export function createWineWorkerDriver(
       // SHUTDOWN_GRACE_MS either way.
       post({ type: "shutdown" });
       shutdownTimer = setTimeout(() => {
-        shutdownTimer = null;
-        worker?.terminate();
+        finishShutdown();
       }, SHUTDOWN_GRACE_MS);
     } else {
-      worker?.terminate();
+      finishShutdown();
     }
+    return shutdownReceipt;
   }
 
   return {

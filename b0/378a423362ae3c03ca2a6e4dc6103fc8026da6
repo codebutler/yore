@@ -1,0 +1,42 @@
+scripts/e2e/udp-fault-proxy.ts
+  s_66753b2e0a4314::t_5a3650657423dd 5-6
+  s_66753b2e0a4314::t_bc597281242941 1-4,7-19,21-85,87-153
+  s_e176bdd30b413e::t_3e611e4bf36c80 20,86
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_0b828e4e468965 577
+  s_66753b2e0a4314::t_6a6e8814f99789 559-576,587
+  s_66753b2e0a4314::t_6370f70e0a9843 770
+  s_66753b2e0a4314::t_82bf029368f049 578-586
+sdk/net/remote-desktop.ts
+  s_66753b2e0a4314::t_497e44fbf64ef8 284-285,287,294,302-306,324-332
+  s_66753b2e0a4314::t_acab0bd827ff6a 295
+  s_66753b2e0a4314::t_1047c0a02c31cc 78,275,286,288-293,296-299
+sdk/net/remote-desktop.test.ts
+  s_66753b2e0a4314::t_c6c298dd605ba5 236
+  s_66753b2e0a4314::t_65cbfe3d89f793 1,153-235,237-256
+  s_66753b2e0a4314::t_02de142eb39268 257-260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0378a423362ae3c03ca2a6e4dc6103fc8026da6",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,88 @@
+docs/wren/SIGNATURES.md
+  s_5b827e6e957bca::t_586ec821645aaf 1302,1310,1458-1463
+  s_5b827e6e957bca::t_61d12fc3b7a35c 1464-1465
+apps/surf/tab-view.ts
+  s_5b827e6e957bca::t_fc508df2e403f1 90-91,129-132,195,487-488,490-499
+  s_5b827e6e957bca::t_d7299b5b585543 489
+sdk/lib/gecko/internal/protocol.ts
+  s_5b827e6e957bca::t_ba6cc797cae37c 62
+sdk/platform/vendors/gecko-audio-worker.ts
+  s_5b827e6e957bca::t_c9e086f9081e6c 1-52
+sdk/wren/generated/gui/engines/EngineSurfaceConsoleEvent.ts
+  s_5b827e6e957bca::t_586ec821645aaf 1-23
+sdk/gui/internal/engine-sessions.ts
+  s_5b827e6e957bca::t_51eb4611b7d4a4 29-30,53-54
+sdk/wren/generated/gui/engines/host.ts
+  s_5b827e6e957bca::t_586ec821645aaf 47,82-84
+  s_5b827e6e957bca::t_9cabd6b4efa2d8 85-86
+docs/repros/gecko-audio.html
+  s_5b827e6e957bca::t_049639ec0cb061 5-6
+  s_5b827e6e957bca::t_07492c495b6035 1-4,8-13
+  s_5b827e6e957bca::t_1d1cce737efaad 7
+docs/wren/declarations/gui/engines.wren
+  s_5b827e6e957bca::t_586ec821645aaf 81-83,106-108,392-398
+  s_5b827e6e957bca::t_7074111fbc9f20 399-403
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_5b827e6e957bca::t_586ec821645aaf 7,80-84,111-114
+shell/engines.ts
+  s_5b827e6e957bca::t_51eb4611b7d4a4 59
+sdk/gui/internal/widgets/engine-surface.ts
+  s_5b827e6e957bca::t_51eb4611b7d4a4 79,177-179,301-305,351-354
+  s_e176bdd30b413e::t_65653e8091c5bf 355-356
+apps/surf/view.ts
+  s_5b827e6e957bca::t_f9a17c669c1f23 567-570,574-578,580-585,596-599,643-647
+  s_5b827e6e957bca::t_4c722b14938995 571-573,586-588,595,628-634,648-652
+  s_5b827e6e957bca::t_3923d46099ac27 469-471
+  s_5b827e6e957bca::t_6ced30bf14ef04 499
+  s_5b827e6e957bca::t_91ed94417f6aa4 579,600
+  s_5b827e6e957bca::t_1cb1b5c10df656 60-62
+  s_5b827e6e957bca::t_0aadc0170001bc 562-566,589-594
+sdk/lib/gecko/audio.ts
+  s_5b827e6e957bca::t_08a7c5085e3347 49-50,155-166
+  s_5b827e6e957bca::t_32de37db9c4bee 122-125
+  s_5b827e6e957bca::t_0ee24eb81a34d6 21-22,55-56,86,105-106,114,119,135-140
+  s_5b827e6e957bca::t_bf4b34395ceea0 1-3,5-6,15-20,23-27,31-48,58,62-64,70-85,87-104,107-113,120-121,126-134,141-148,150,152-153,169-181
+  s_5b827e6e957bca::t_777c9561db74ab 4,28-30,149,151,154,167-168
+  s_5b827e6e957bca::t_4c722b14938995 7-14,51-54,57,59-61,65-69
+  s_5b827e6e957bca::t_799b1dbbbbef77 115-118
+sdk/lib/gecko/session.ts
+  s_5b827e6e957bca::t_5dc18388aaddd9 269,590,592,596,600,604,608,611,619
+  s_5b827e6e957bca::t_33a0f8bedd785a 50,247,511-514,643,696,700-701
+  s_5b827e6e957bca::t_07812691cadfb3 58-59,259-264,268,270-272,274-280,284-285,396,403-419,538-541,544-545,603,637-640,642
+  s_5b827e6e957bca::t_fc4103bf5a636a 102,460
+  s_5b827e6e957bca::t_c6de3ae898e517 87,461
+  s_5b827e6e957bca::t_4c722b14938995 281-283
+  s_5b827e6e957bca::t_bb89850484d171 103-106
+  s_5b827e6e957bca::t_9c5e7f29e5e143 462,702
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_5b827e6e957bca::t_f74987edef8252 60-67,273-274,278-279
+  s_5b827e6e957bca::t_3e305733f3f41d 17-20,203,284
+  s_5b827e6e957bca::t_ba6cc797cae37c 271-272,275-277,280
+  s_5b827e6e957bca::t_165144859e5da2 48-55,319-320,322-329,334-335,371
+sdk/wren/generated/gui/engines/index.ts
+  s_5b827e6e957bca::t_586ec821645aaf 20,44,54,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05899e46d7b0af5c81c68f592c5322db430c90a6",
+  "prompts": {},
+  "sessions": {
+    "s_5b827e6e957bca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a151cb-5013-7021-afbb-2af3c54aa13e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e176bdd30b413e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c49-5608-7353-8d6e-6b03731a58a9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

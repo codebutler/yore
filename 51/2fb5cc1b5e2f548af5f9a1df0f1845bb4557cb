@@ -1,0 +1,19 @@
+docs/remote-desktop-plan.md
+  s_66753b2e0a4314::t_8b2ecf3c4912a3 549-553
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "512fb5cc1b5e2f548af5f9a1df0f1845bb4557cb",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

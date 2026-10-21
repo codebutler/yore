@@ -87,6 +87,8 @@ export interface SurfTabView {
   readonly address: ReadSignal<string>;
   /** The sidebar row for the page's server (a pubkey), when it has one. */
   readonly host: ReadSignal<string | null>;
+  readonly consoleLines: ReadSignal<readonly { level: "log" | "error" | "input"; text: string }[]>;
+  evaluate(js: string): Promise<string>;
   /** What an address bar shows once focused (the real address). */
   editAddress(): string;
   navigate(url: string): Promise<void>;
@@ -124,6 +126,10 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   const historySnapshot = signal<HistorySnapshot>(history.snapshot());
   const address = signal("");
   const host = signal<string | null>(null);
+  const consoleLines = signal<readonly { level: "log" | "error" | "input"; text: string }[]>([]);
+  const appendConsole = (level: "log" | "error" | "input", text: string) => {
+    consoleLines.set([...consoleLines.get().slice(-199), { level, text: text.slice(0, 4000) }]);
+  };
   const showingPage = signal(false);
   const shown = signal(false);
   /** The engine load waiting for this tab to be shown and mounted. */
@@ -186,6 +192,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onNewWindow((url) => {
       void openRequestedLink(url);
     })
+    .onConsole((level, text) => appendConsole(level, text))
     .park();
 
   const pane = new Box().grow().minH(0).minW(0).relative().child(messageView).child(engineView);
@@ -477,6 +484,19 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     history: historySnapshot,
     address,
     host,
+    consoleLines,
+    async evaluate(js) {
+      appendConsole("input", js);
+      try {
+        const result = await engineView.evaluate(js);
+        appendConsole("log", result || "undefined");
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        appendConsole("error", message);
+        throw error;
+      }
+    },
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url) => load(normalizeInput(url)),
     goBack,

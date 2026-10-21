@@ -76,6 +76,7 @@ export class EngineSurface extends Widget {
   readonly #titleHandlers = new Set<(title: string) => void>();
   readonly #locationHandlers = new Set<(sample: EngineSurfaceLocationSample) => void>();
   readonly #newWindowHandlers = new Set<(url: string) => void>();
+  readonly #consoleHandlers = new Set<(level: "log" | "error", text: string) => void>();
   readonly #busyHandlers = new Set<(sample: EngineSurfaceBusySample) => void>();
   /** A load made while the session was still starting. */
   #pendingLoad: EngineSurfaceLoad | null = null;
@@ -172,6 +173,9 @@ export class EngineSurface extends Widget {
       },
       newWindow: (url: string) => {
         for (const handler of this.#newWindowHandlers) handler(url);
+      },
+      console: (level: "log" | "error", text: string) => {
+        for (const handler of this.#consoleHandlers) handler(level, text);
       },
     };
     factory.start(canvas, options, events, starting.signal, stageApi).then(
@@ -294,6 +298,11 @@ export class EngineSurface extends Widget {
     return this;
   }
 
+  /** Evaluate JavaScript in the current page (Gecko). */
+  evaluate(js: string): Promise<string> {
+    return this.#session?.evaluate?.(js) ?? Promise.reject(new Error("Page is not ready"));
+  }
+
   /** Hides the surface and pauses its drawing; the engine keeps its state. */
   park(): this {
     return this.#setParked(true);
@@ -337,6 +346,12 @@ export class EngineSurface extends Widget {
   /** The page asked for a new window with this address (Gecko). */
   onNewWindow(handler: (url: string) => void): this {
     this.#newWindowHandlers.add(handler);
+    return this;
+  }
+
+  /** Page console messages and engine diagnostics (Gecko). */
+  onConsole(handler: (level: "log" | "error", text: string) => void): this {
+    this.#consoleHandlers.add(handler);
     return this;
   }
 }

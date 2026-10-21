@@ -14,6 +14,10 @@ import {
 import { workerBitmapForwarder, workerFramePublisher } from "../../worker-frame-publisher.ts";
 import { WORKER_FRAME_PORTS } from "../../../std/worker-frame-protocol.ts";
 import { isNativeWebGLWorkerSurface } from "../../../platform/renderer/worker-surface-contract.ts";
+import {
+  installGeckoAudioWorker,
+  exposeGeckoAudioWindow,
+} from "../../../platform/vendors/gecko-audio-worker.ts";
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
 import type {
   GeckoBoot,
@@ -41,10 +45,26 @@ let engine: GeckoInstance | undefined;
 let stopped = false;
 let debug = false;
 let scopes: readonly { name: string; index: number }[] = [];
+const pendingCommands = new Map<number, { op: string; started: number }>();
+const commandWatch = setInterval(() => {
+  if (!debug || !pendingCommands.size) return;
+  const wrapper = engine as unknown as { queue?: unknown[]; running?: boolean } | undefined;
+  log(
+    `commands pending=${pendingCommands.size} wrapperQueue=${wrapper?.queue?.length ?? "?"} wrapperRunning=${wrapper?.running ?? "?"} oldest=${Math.round(performance.now() - Math.min(...[...pendingCommands.values()].map((v) => v.started)))}ms`,
+  );
+}, 2000);
 
 const log = (text: string) => {
   if (debug) self.postMessage({ type: "log", text });
 };
+
+function pageConsoleLevel(text: string): "log" | "error" | null {
+  if (/^console\.(?:error|warn):/.test(text)) return "error";
+  if (/^console\.(?:log|info|debug):/.test(text)) return "log";
+  // Gecko also prints chrome errors here. Only surface errors with a page URL.
+  if (/^JavaScript error: (?:https?:\/\/|file:\/\/)/.test(text)) return "error";
+  return null;
+}
 // Debug: frames reaching the canvas each second (changed software frames, or
 // GPU presents), logged while any arrive.
 let framesThisSecond = 0;
@@ -180,6 +200,7 @@ function framesOverPort(message: GeckoBoot, binding: string): boolean {
 
 async function boot(message: GeckoBoot): Promise<void> {
   debug = message.debug;
+  installGeckoAudioWorker((data) => self.postMessage(data));
   const gpu = gpuCapable(message);
   const exported =
     gpu && !isNativeWebGLWorkerSurface(message.canvas) && framesOverPort(message, "canvas");
@@ -247,11 +268,20 @@ async function boot(message: GeckoBoot): Promise<void> {
         error: (text: string) => call<void>("save-error", [target.id, text]),
       };
     },
-    print: (text: string) => log(text),
-    printErr: (text: string) => log(`err: ${text}`),
+    print: (text: string) => {
+      log(text);
+      const level = pageConsoleLevel(text);
+      if (level) emit({ name: "console", level, text });
+    },
+    printErr: (text: string) => {
+      log(`err: ${text}`);
+      const level = pageConsoleLevel(text);
+      if (level) emit({ name: "console", level, text });
+    },
   });
   await engine.init();
   if (stopped) return;
+  exposeGeckoAudioWindow();
   self.postMessage({ type: "ready" });
 }
 
@@ -286,14 +316,23 @@ self.onmessage = ({ data }) => {
       );
       break;
     case "cmd":
+      pendingCommands.set(data.id, { op: data.op, started: performance.now() });
+      log(`cmd ${data.id} ${data.op} pending=${pendingCommands.size}`);
       void command(data).then(
-        (value) => self.postMessage({ type: "done", id: data.id, value }),
-        (error: unknown) =>
+        (value) => {
+          const started = pendingCommands.get(data.id)?.started ?? performance.now();
+          pendingCommands.delete(data.id);
+          log(`done ${data.id} ${data.op} ${Math.round(performance.now() - started)}ms`);
+          self.postMessage({ type: "done", id: data.id, value });
+        },
+        (error: unknown) => {
+          pendingCommands.delete(data.id);
           self.postMessage({
             type: "done",
             id: data.id,
             error: error instanceof Error ? error.message : String(error),
-          }),
+          });
+        },
       );
       break;
     case "reply": {
@@ -329,6 +368,7 @@ self.onmessage = ({ data }) => {
       break;
     case "quit":
       stopped = true;
+      clearInterval(commandWatch);
       host?.stop();
       try {
         engine?.destroy();

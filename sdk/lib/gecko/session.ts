@@ -47,6 +47,7 @@ import {
   type GeckoContextMenuInfo,
 } from "./chrome.ts";
 import type { GeckoBoot, GeckoCall, GeckoEvent } from "./internal/protocol.ts";
+import { GeckoAudioOutput } from "./audio.ts";
 
 const debug = () => readLocalStorage("yore.gecko.sessionDebug") === "1";
 const dbg = (...args: unknown[]) => {
@@ -54,6 +55,8 @@ const dbg = (...args: unknown[]) => {
 };
 
 const POLL_MS = 500;
+const EVAL_TIMEOUT_MS = 20_000;
+const LOAD_TIMEOUT_MS = 60_000;
 /** Where a profile lives when the worker has no OPFS of its own. */
 const PROFILE_DIR = "/Home/Library/Gecko/Profile";
 
@@ -81,6 +84,7 @@ export interface GeckoLaunch {
   title(title: string): void;
   location(location: ReturnType<typeof fromEngineUrl>, change: EngineSurfaceLocationChange): void;
   newWindow(url: string): void;
+  console?(level: "log" | "error", text: string): void;
   /** A load finished (not an error page). */
   loaded?(): void;
   /** A transparent canvas over the page, for popups when the GPU draws it. */
@@ -95,6 +99,11 @@ function engineEnv(): Record<string, string> {
   if (flag("yore.gecko.chromeDebug")) env.GECKO_SELECT_DEBUG = "1";
   if (flag("yore.gecko.saveDebug")) env.GECKO_SAVE_DEBUG = "1";
   if (flag("yore.gecko.lifecycleDebug")) env.GECKO_LIFECYCLE_DEBUG = "1";
+  env.GECKO_CONTENT_CONSOLE = "1";
+  // The fork's JS→Wasm JIT is experimental and can strand the engine command
+  // thread on script-heavy pages. The portable baseline is the stable default;
+  // the JIT remains opt-in for profiling and fork development.
+  if (!flag("yore.gecko.wasmJit")) env.GECKO_NOWASMJIT = "1";
   return env;
 }
 
@@ -235,6 +244,7 @@ export async function startGecko(
     type: "module",
     name: "gecko-session",
   });
+  const audio = new GeckoAudioOutput();
 
   let disposed = false;
   let ready!: () => void;
@@ -246,13 +256,33 @@ export async function startGecko(
 
   // Engine commands.
   let nextCommand = 1;
-  const commands = new Map<number, { resolve(value: unknown): void; reject(e: Error): void }>();
+  const commands = new Map<
+    number,
+    { resolve(value: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }
+  >();
+  const timedOutEvals = new Set<number>();
+  let evalStalled = false;
   const command = <T>(op: string, ...args: unknown[]): Promise<T> => {
     if (disposed) return Promise.reject(new Error("Gecko is closed"));
     const id = nextCommand++;
-    dbg("cmd", op, typeof args[0] === "string" ? args[0].slice(0, 80) : "");
+    const startedAt = performance.now();
+    const timeout = op === "eval" ? EVAL_TIMEOUT_MS : op === "load" ? LOAD_TIMEOUT_MS : 120_000;
+    dbg("cmd", id, op, typeof args[0] === "string" ? args[0].slice(0, 80) : "", {
+      pending: commands.size,
+    });
     return new Promise<T>((resolve, reject) => {
-      commands.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      const timer = setTimeout(() => {
+        if (!commands.delete(id)) return;
+        if (op === "eval") {
+          timedOutEvals.add(id);
+          evalStalled = true;
+        }
+        dbg("timeout", id, op, { elapsed: Math.round(performance.now() - startedAt) });
+        reject(
+          new Error(`Gecko ${op} did not respond within ${Math.round(timeout / 1000)} seconds`),
+        );
+      }, timeout);
+      commands.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
       worker.postMessage({ type: "cmd", id, op, args });
     });
   };
@@ -363,23 +393,30 @@ export async function startGecko(
   };
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let polling = false;
   let parked = false;
   const reportLocation = (href: string, kind: EngineSurfaceLocationChange) => {
     if (kind === "redirect" || kind === "navigate" || kind === "seed")
       launch.location(fromEngineUrl(href, zones()), kind);
   };
   const tickPoll = async () => {
-    if (disposed || !engineUp) return;
-    const revision = poll.revision;
-    const href = await evalChrome(EVAL_LOCATION);
-    if (disposed) return;
-    reportLocation(
-      href,
-      classifyLocationSample(poll, href, revision) as EngineSurfaceLocationChange,
-    );
-    const titleRevision = poll.revision;
-    const title = await evalChrome(EVAL_TITLE);
-    if (!disposed && titleRevision === poll.revision && noteTitle(poll, title)) launch.title(title);
+    if (disposed || !engineUp || polling || evalStalled) return;
+    polling = true;
+    try {
+      const revision = poll.revision;
+      const href = await evalChrome(EVAL_LOCATION);
+      if (disposed || evalStalled) return;
+      reportLocation(
+        href,
+        classifyLocationSample(poll, href, revision) as EngineSurfaceLocationChange,
+      );
+      const titleRevision = poll.revision;
+      const title = await evalChrome(EVAL_TITLE);
+      if (!disposed && !evalStalled && titleRevision === poll.revision && noteTitle(poll, title))
+        launch.title(title);
+    } finally {
+      polling = false;
+    }
   };
   const stopPoll = () => {
     if (pollTimer) clearInterval(pollTimer);
@@ -419,6 +456,9 @@ export async function startGecko(
       }
       case "new-window":
         launch.newWindow(displayUrlFromEngine(event.url, zones()));
+        break;
+      case "console":
+        launch.console?.(event.level, event.text);
         break;
       case "cursor":
         canvas.cursor(CURSORS[event.cursor] ?? "default");
@@ -468,6 +508,10 @@ export async function startGecko(
   worker.onmessage = ({ data }) => {
     if (data.type === "quit-done") return quitDone?.();
     if (disposed) return;
+    if (typeof data.type === "string" && data.type.startsWith("audio-")) {
+      audio.message(data);
+      return;
+    }
     switch (data.type) {
       case "frame":
         commitCanvasWorkerFrame(canvas);
@@ -491,8 +535,14 @@ export async function startGecko(
         onEvent(data.event);
         break;
       case "done": {
+        if (timedOutEvals.delete(data.id)) {
+          evalStalled = timedOutEvals.size > 0;
+          dbg("late eval reply", data.id, { stalled: evalStalled });
+        }
         const pending = commands.get(data.id);
         commands.delete(data.id);
+        if (pending) clearTimeout(pending.timer);
+        dbg("done", data.id, { error: data.error, pending: commands.size });
         if (data.error !== undefined) pending?.reject(new Error(data.error));
         else pending?.resolve(data.value);
         break;
@@ -537,25 +587,28 @@ export async function startGecko(
     failed(new Error(event.message || "Gecko's worker failed"));
   };
 
+  let navigationSeq = 0;
   async function navigate(engineUrl: string, label: string): Promise<void> {
+    const seq = ++navigationSeq;
     lastEngineUrl = engineUrl;
     try {
       await controller.warmGateway?.();
-      if (disposed) return;
+      if (disposed || seq !== navigationSeq) return;
       noteLoadStarted(poll);
       progress(label);
       await command("load", engineUrl);
-      if (disposed) return;
+      if (disposed || seq !== navigationSeq) return;
       // An initial Necko load can land on an error page even though a retry
       // succeeds; warm the gateway and reload once.
-      const href = await evalChrome(EVAL_LOCATION);
+      const href = await command<string>("eval", EVAL_LOCATION);
+      if (disposed || seq !== navigationSeq) return;
       if (/about:neterror|about:certerror/i.test(href)) {
         dbg("neterror after load, retrying once", href.slice(0, 80));
         await controller.warmGateway?.();
-        if (disposed) return;
+        if (disposed || seq !== navigationSeq) return;
         await command("load", engineUrl);
       }
-      if (disposed) return;
+      if (disposed || seq !== navigationSeq) return;
       noteLoadSettled(poll);
       classifyLocationChange(poll, engineUrl);
       launch.status("Done");
@@ -563,7 +616,7 @@ export async function startGecko(
       if (poll.title) launch.title(poll.title);
       launch.loaded?.();
     } catch (error) {
-      if (disposed) return;
+      if (disposed || seq !== navigationSeq) return;
       noteLoadSettled(poll);
       const message = error instanceof Error ? error.message : String(error);
       launch.status(`Error: ${message}`);
@@ -581,8 +634,13 @@ export async function startGecko(
       for (const stop of owned.splice(0)) stop();
       for (const abort of calls.values()) abort.abort();
       calls.clear();
-      for (const pending of commands.values()) pending.reject(new Error("Gecko is closed"));
+      for (const pending of commands.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error("Gecko is closed"));
+      }
       commands.clear();
+      timedOutEvals.clear();
+      audio.close();
       for (const socket of sockets.values()) socket.close();
       sockets.clear();
       for (const source of sources.values()) void source.close().catch(() => {});
@@ -635,8 +693,12 @@ export async function startGecko(
   // events; a right press also places the context menu Gecko then asks for.
   // A paste chord on the canvas arms one clipboard read.
   canvas.onKeyStroke((key) => {
+    if (key.kind === "down") audio.resume();
     if (key.kind === "down" && (key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "v")
       pasteArmedUntil = performance.now() + 2000;
+  });
+  canvas.onPointer((point) => {
+    if (point.phase === "down") audio.resume();
   });
   const stopInput = bindLegacyWorkerInput(canvas, worker, {
     release: "capture",

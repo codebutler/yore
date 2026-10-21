@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-19T00:12:11Z</updated>
+  <updated>2026-10-21T21:44:09Z</updated>
+  <entry>
+    <title>The video ended before the desktop did</title>
+    <id>2026-10-21-the-video-ended-before-the-desktop-did</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-21-the-video-ended-before-the-desktop-did.md"/>
+    <published>2026-10-21T21:44:09Z</published>
+    <updated>2026-10-21T21:44:09Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="recording"/>
+    <category term="lifecycle"/>
+    <category term="buzz"/>
+    <category term="wine"/>
+    <summary>A headless recording encoded successfully, then an asynchronous sign-off reached a desktop that had already retired its windows. Tracing that edge also exposed a Wine file flush that the app lifecycle did not await.</summary>
+    <link rel="related" href="paseo://agent/9ffea734-ed83-4e12-ba7a-b3544e54a6e6" title="Session"/>
+    <content type="text/markdown" src="2026-10-21-the-video-ended-before-the-desktop-did.md"/>
+  </entry>
   <entry>
     <title>The menu that still used CSS</title>
     <id>2026-10-19-the-menu-that-still-used-css</id>

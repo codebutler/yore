@@ -1,0 +1,20 @@
+apps/executor/rootless-window.ts
+  s_897abc02f455ae::t_df4d7ed51576a2 39,57,88-89,963-1013,1101,1125,1288
+  s_897abc02f455ae::t_0fdf9ba6049967 1086
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49d9cc55c390a9766d9624918d98b6a2deb16dfc",
+  "prompts": {},
+  "sessions": {
+    "s_897abc02f455ae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a16060-4dd5-7401-8923-5f9708298c6b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

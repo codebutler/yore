@@ -23,11 +23,12 @@ connect to YoreNet when needed.
 
 If a direct connection cannot reach another desktop, enter a TURN URL,
 username, and password from a TURN provider. For example, a TLS URL may look
-like `turns:relay.example.com:443?transport=tcp`. Choose **Save**; new YoreNet
-connections use that relay. Existing connections keep their current route.
-The credential is stored locally on this computer. **Remove** clears it and
-returns new connections to direct ICE. For relay-only connectivity, configure
-both computers; the same provider can supply credentials to both.
+like `turns:relay.example.com:443?transport=tcp`. Choose **Save**, then
+disconnect and reconnect YoreNet so its rooms use that relay. Existing
+connections keep their current route. The credential is stored locally on
+this computer. **Remove** clears it; reconnect YoreNet to return to direct
+ICE. For relay-only connectivity, configure both computers; the same provider
+can supply credentials to both.
 
 ### Computer Name
 

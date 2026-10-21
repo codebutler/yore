@@ -566,6 +566,20 @@ This proves a real TURN-relayed data path for the local browser pair, not
 reachability or latency of the configured public Metered endpoint across
 networks. The cross-network/public-TURN acceptance remains open.
 
+The new Settings → YoreNet override then passed its own real two-browser
+acceptance run. Independent browser Skia host and DOM viewer profiles each
+saved `turn:127.0.0.1:34790?transport=udp` with disposable coturn credentials;
+the test-only WebRTC wrapper forced `iceTransportPolicy: "relay"` without
+replacing the application's `iceServers`. New peer connections showed the
+user-configured TURN URL, and a separate loopback Nostr relay carried
+signaling. The viewer discovered the host, received frames after local viewing
+approval, gained control after a second approval, and selected Home on the
+host through a remote click. Both host and received screenshots show the
+selection (`/tmp/rd-custom-turn-{host,client}-click.png`). The nominated data
+pair was succeeded `relay/relay` with 1,794,242 received bytes after the
+click. This verifies central configuration and image/input delivery over a
+TURN data path, while public-provider reachability remains open.
+
 An impaired loopback TURN run on 2026-10-21 put a UDP proxy between the two
 browser peers and coturn, with the WebRTC nominated pair confirmed as
 `relay/relay`. With 150 ms of added delay in each direction and a 250 kB/s

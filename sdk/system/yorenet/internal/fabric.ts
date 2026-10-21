@@ -286,7 +286,15 @@ const TEST_RELAY = (() => {
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
   const [config, ...rest] = args;
   if (!config || typeof config !== "object") return args;
-  const turnServer = TEST_RELAY ? null : getTurnServer();
+  const turnServer = getTurnServer();
+  // Loopback signaling tests avoid external ICE traffic. An explicitly
+  // configured loopback TURN server is safe to use for relay-only tests.
+  const testTurnServer =
+    TEST_RELAY &&
+    turnServer &&
+    /^turns?:(?:127\.0\.0\.1|localhost|\[::1\])(?::|\?|$)/i.test(turnServer.urls)
+      ? turnServer
+      : null;
   const given = config as {
     turnConfig?: unknown;
     rtcConfig?: Record<string, unknown>;
@@ -301,7 +309,10 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
       // route desktop pixels through one. Trystero's rtcConfig overrides its
       // built-in ICE defaults as well as the turnConfig injected below.
       ...(TEST_RELAY
-        ? { turnConfig: [], rtcConfig: { ...given.rtcConfig, iceServers: [] } }
+        ? {
+            turnConfig: testTurnServer ? [testTurnServer] : [],
+            rtcConfig: { ...given.rtcConfig, iceServers: testTurnServer ? [testTurnServer] : [] },
+          }
         : given.turnConfig == null && turnServer
           ? { turnConfig: [turnServer] }
           : {}),

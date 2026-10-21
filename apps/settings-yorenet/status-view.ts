@@ -172,7 +172,7 @@ export function buildStatusView(): StatusViewHandle {
     }
     turnPassword.value("");
     turnConfigured.set(true);
-    notify("TURN server saved. New connections will use it.");
+    notify("TURN server saved. Reconnect YoreNet to apply.");
   }
 
   function removeTurn(): void {
@@ -181,7 +181,7 @@ export function buildStatusView(): StatusViewHandle {
     turnUser.value("");
     turnPassword.value("");
     turnConfigured.set(false);
-    notify("TURN server removed. New connections use direct ICE.");
+    notify("TURN server removed. Reconnect YoreNet to apply.");
   }
 
   async function saveHostname(): Promise<void> {
@@ -290,7 +290,7 @@ export function buildStatusView(): StatusViewHandle {
         .child(new Button().text("Save").tint().onClick(saveTurn))
         .child(new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn)),
     )
-    .child(hint("Stored on this computer. Changes apply to new YoreNet connections."));
+    .child(hint("Stored on this computer. Reconnect YoreNet to apply changes."));
 
   // ── computer name (folded in from the retired Sharing app) ──
   // hostInput + saveHostname are declared above, near refresh().

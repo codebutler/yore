@@ -295,7 +295,7 @@ export function create() {
           },
           onFailed: (message: string) => {
             try {
-              instRef?.driver.teardown();
+              void instRef?.driver.teardown();
             } catch {
               /* ignore */
             }
@@ -313,8 +313,7 @@ export function create() {
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {
-      inst.driver.teardown();
-      drivers.delete(inst.driver);
+      void inst.driver.teardown().finally(() => drivers.delete(inst.driver));
     });
     showWindowGroup(win);
     if (!inst.booted) {
@@ -489,11 +488,12 @@ export function create() {
       }
       await openExeEntry(entry, opts);
     },
-    onQuit(): void {
-      for (const d of drivers) d.teardown();
+    async onQuit(): Promise<void> {
+      const shutdowns = [...drivers].map((driver) => driver.teardown());
       drivers.clear();
       for (const view of catalogViews) view.dispose();
       catalogViews.clear();
+      await Promise.all(shutdowns);
     },
   };
 }

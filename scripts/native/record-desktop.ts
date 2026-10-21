@@ -281,9 +281,12 @@ async function main() {
     }
   };
   const ticker = setInterval(() => void writeDue().catch(fail), 1000 / fps / 2);
-  let failure: unknown = null;
+  let failure: unknown;
+  let failed = false;
   function fail(error: unknown) {
-    failure ??= error;
+    if (failed) return;
+    failed = true;
+    failure = error;
   }
 
   let buttons = 0;
@@ -429,9 +432,9 @@ async function main() {
   if (recording) await writeDue().catch(fail);
   stopped = true;
   const code = await ffmpeg.finish();
-  await desktop.dispose().catch((error: unknown) => console.error("[record] dispose", error));
+  await desktop.dispose().catch(fail);
   console.log(`[record] ${written} frames (${(written / fps).toFixed(1)} s) → ${out}`);
-  if (failure) throw failure;
+  if (failed) throw failure;
   if (code !== 0) throw new Error(`ffmpeg exited ${code}`);
 }
 

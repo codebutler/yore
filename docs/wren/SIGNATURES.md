@@ -1299,6 +1299,7 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
 - `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
 - `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
+- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (Gecko).
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
@@ -1306,6 +1307,7 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
 - `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
 - `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
+- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (Gecko).
 
 ## TerminalSurface (class is Widget, import "gui/engines")
 
@@ -1451,6 +1453,14 @@ What a EngineSurface's Title event carries.
 What a EngineSurface's NewWindow event carries.
 
 - `url` — `url as String`. The page asked for a new window with this address (Gecko).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfaceConsoleEvent (value, import "gui/engines")
+
+What a EngineSurface's Console event carries.
+
+- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (Gecko).
+- `text` — `text as String`. Page console messages and engine diagnostics (Gecko).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalSurfaceDataEvent (value, import "gui/engines")

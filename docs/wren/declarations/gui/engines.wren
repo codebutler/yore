@@ -78,6 +78,9 @@ class EngineSurface is Widget {
   // Goes forward a page (Gecko).
   forward() as EngineSurface
 
+  // Evaluate JavaScript in the current page (Gecko).
+  evaluate(js as String) as String
+
   // Hides the surface and pauses its drawing; the engine keeps its state.
   park() as EngineSurface
 
@@ -100,6 +103,9 @@ class EngineSurface is Widget {
 
   // The page asked for a new window with this address (Gecko).
   onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))
+
+  // Page console messages and engine diagnostics (Gecko).
+  onConsole(fn as Fn(EngineSurfaceConsoleEvent))
 }
 
 // A terminal: bytes in, bytes out. `write` shows a program's output (escape
@@ -378,6 +384,18 @@ class EngineSurfaceTitleEvent(of T as EngineSurface) {
 class EngineSurfaceNewWindowEvent(of T as EngineSurface) {
   // The page asked for a new window with this address (Gecko).
   url as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a EngineSurface's Console event carries.
+class EngineSurfaceConsoleEvent(of T as EngineSurface) {
+  // Page console messages and engine diagnostics (Gecko).
+  level as "log" or "error"
+
+  // Page console messages and engine diagnostics (Gecko).
+  text as String
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

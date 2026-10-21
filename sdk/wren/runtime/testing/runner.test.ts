@@ -704,8 +704,9 @@ Testie.test("A") {|it|
     let handle!: ReturnType<typeof runTests>;
     handle = runTests({
       project: withScore(),
-      // Paused well past the backstop (budget + 1 s): the test still finishes.
-      timeoutMs: 50,
+      // Allow a loaded CI runner to reach the breakpoint, then pause well
+      // past the backstop (budget + 1 s): the test still finishes.
+      timeoutMs: 500,
       files: [
         {
           id: "t_1",
@@ -732,7 +733,7 @@ Testie.test("A") {|it|
             x: frame?.variables.find((v) => v.name === "x")?.value ?? null,
           });
           expect(handle.debug!.paused()).not.toBeNull();
-          setTimeout(() => handle.debug!.resume("continue"), 1400);
+          setTimeout(() => handle.debug!.resume("continue"), 1800);
         },
       },
     });

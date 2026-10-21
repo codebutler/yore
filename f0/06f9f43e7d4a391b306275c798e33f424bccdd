@@ -1,0 +1,20 @@
+scripts/native/recorder-busy-shutdown-smoke.ts
+  s_d1b620aea8d2d9::t_319a94895b0577 38-42
+  s_d1b620aea8d2d9::t_f65616391f9bb5 1-37,43-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f006f9f43e7d4a391b306275c798e33f424bccdd",
+  "prompts": {},
+  "sessions": {
+    "s_d1b620aea8d2d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a16060-54ce-7e40-a320-4f625c3d2029",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+sdk/wren/runtime/testing/runner.test.ts
+  s_5b827e6e957bca::t_9c99a47c3057d0 707-709,736
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b182c1a50a055073642ab0b48b6a8eec51e1283",
+  "prompts": {},
+  "sessions": {
+    "s_5b827e6e957bca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a151cb-5013-7021-afbb-2af3c54aa13e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

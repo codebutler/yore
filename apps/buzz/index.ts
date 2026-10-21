@@ -148,10 +148,12 @@ function createScriptsStorage(): ScriptsStorage {
 export function create() {
   const store = createBuzzStore();
   let signedOn = false;
+  let signingOff = false;
   let autoConnectAttempted = false;
   let signingOn = false;
   let disposed = false;
   let serviceHeld = false;
+  let serviceRelease: Promise<void> | null = null;
 
   // Window objects (hand-cached singletons + instance maps). mountToolkitWindow
   // / mountToolkitInstanceWindow return semantic Window objects; visibility
@@ -230,7 +232,7 @@ export function create() {
 
   async function showSignon(): Promise<void> {
     await ensureSignon();
-    if (!signonWin) return;
+    if (disposed || !signonWin) return;
     signonHandle?.reset();
     showWindowGroup(signonWin);
     signonHandle?.focus();
@@ -1049,7 +1051,8 @@ export function create() {
   }
 
   async function handleSignOff({ reason = "" }: { reason?: string } = {}): Promise<void> {
-    if (!signedOn) return;
+    if (!signedOn || signingOff || disposed) return;
+    signingOff = true;
     teardownDisconnectionDetection();
     if (unsubSaver) {
       unsubSaver();
@@ -1061,16 +1064,23 @@ export function create() {
     }
     void doorSlam().catch(() => {});
     await sleep(80);
+    if (disposed) return;
     // Refcounted — keeps the lobby up if a guest IRC/AIM proxy session is live.
     serviceHeld = false;
-    await releaseBuzzService("app");
+    serviceRelease = releaseBuzzService("app");
+    await serviceRelease;
+    serviceRelease = null;
+    if (disposed) return;
     closeAllConversationWindows();
     store.revokeAll();
     signedOn = false;
+    signingOff = false;
     refreshTrayLabel();
     if (buddyWin) hideWindowGroup(buddyWin);
     setTimeout(() => {
+      if (disposed) return;
       showSignon().then(() => {
+        if (disposed) return;
         if (reason) signonHandle?.setError(reason);
       });
     }, 80);
@@ -1255,12 +1265,10 @@ export function create() {
     if (pubkey) void openImWindow(pubkey);
   }
 
-  function onQuit(): void {
+  async function onQuit(): Promise<void> {
     disposed = true;
-    if (serviceHeld) {
-      serviceHeld = false;
-      void releaseBuzzService("app");
-    }
+    const releaseService = serviceHeld ? releaseBuzzService("app") : serviceRelease;
+    serviceHeld = false;
     signedOn = false;
     teardownDisconnectionDetection();
     if (unsubPresence) {
@@ -1301,6 +1309,7 @@ export function create() {
     store.revokeAll();
     buzzScripts.dispose();
     removeTray("buzz");
+    if (releaseService) await releaseService;
   }
 
   return { show, hide, isVisible, onQuit, openIm };

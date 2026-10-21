@@ -1,0 +1,36 @@
+scripts/native/record-desktop.ts
+  s_d1b620aea8d2d9::t_4a2556389b45bd 435
+  s_d1b620aea8d2d9::t_06bbce684ffb01 284-285,287-289,437
+scripts/native/recorder-shutdown-smoke.ts
+  s_d1b620aea8d2d9::t_6d6275f35671ca 1-24
+apps/buzz/index.ts
+  s_d1b620aea8d2d9::t_350974d7375e10 156,1070-1072,1270,1312
+  s_d1b620aea8d2d9::t_e9632f0f782c5b 151,235,1054-1055,1067,1073,1077,1081,1083,1268,1271
+apps/wine/wine-common.ts
+  s_d1b620aea8d2d9::t_ef406d2e24f560 42-43
+apps/wine/index.ts
+  s_d1b620aea8d2d9::t_ef406d2e24f560 298,316,491-492,496
+apps/wine/wine-worker-shell.ts
+  s_d1b620aea8d2d9::t_5556cf44cc70f4 947-952,972-975,1086-1096
+  s_d1b620aea8d2d9::t_ef406d2e24f560 314-323,1258,1457-1461,1506,1509,1511
+scripts/native/wine-shutdown-smoke.ts
+  s_d1b620aea8d2d9::t_6d6275f35671ca 1-24
+blog/2026-10-21-the-video-ended-before-the-desktop-did.md
+  s_d1b620aea8d2d9::t_a2fea9cac5d55f 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cef286002c26aa301e559d61e6019343f0cad3cb",
+  "prompts": {},
+  "sessions": {
+    "s_d1b620aea8d2d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a16060-54ce-7e40-a320-4f625c3d2029",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

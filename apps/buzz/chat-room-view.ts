@@ -123,8 +123,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const span = new Text().style("inline");
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
-        // lineAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
-        // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
+        // lineAlign takes EM for a number; a bare -3 reads as -3em and drops
+        // the glyph a line down.
         span.child(
           new Image()
             .lazy()
@@ -157,7 +157,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .m(4)
         .justify("center")
         .flexRow()
-        .size(12)
+        .size(15)
         .italic()
         .foreground(fg(0.5))
         .child(new Text().style("inline").foreground(accent(0.4)).text(" — "))
@@ -166,7 +166,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
-    const row = new Box().marginY(2).wrapAnywhere();
+    const row = new Box().marginY(3).flexRow().items("start");
+    const content = new Box().grow().minW(0).wrapAnywhere();
     if (mentionsMe) row.background(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
@@ -174,18 +175,18 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .lazy()
         .fill()
         .pixelated()
-        .w(16)
-        .h(16)
+        .w(20)
+        .h(20)
         .inlineFlex()
         .lineAlign(-0.2)
         .mR(4);
-      store.identiconUri(m.fromPubkey, 16).then((uri) => {
+      store.identiconUri(m.fromPubkey, 20).then((uri) => {
         av.source(uri);
       });
-      row.child(av);
+      content.child(av);
     }
     if (m.body.action) {
-      row.child(
+      content.child(
         new Text()
           .style("inline")
           .italic()
@@ -211,19 +212,33 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
           );
         });
       }
-      row.child(who);
-      row.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
+      content.child(who);
+      content.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
     }
-    row.child(new Text().style("inline").size(11).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)));
+    content.child(
+      new Text().style("inline").size(12).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)),
+    );
+    row.child(content);
     if (m.proof) {
-      row.child(
-        new Button()
-          .look("tool")
-          .icon("lock")
-          .tooltip("View Signature")
-          .mL(5)
-          .onClick(() => cb.onInspectSignature(m, slug)),
-      );
+      const signature = new Button()
+        .look("tool")
+        .icon("lock")
+        .tooltip("View Signature")
+        .flexNone()
+        .mL(6)
+        .opacity(0)
+        .onClick(() => cb.onInspectSignature(m, slug));
+      let hovered = false;
+      let focused = false;
+      const syncVisibility = () => signature.opacity(hovered || focused ? 1 : 0);
+      row.child(signature).onHoverChange((value) => {
+        hovered = value;
+        syncVisibility();
+      });
+      signature.onFocusChange((value) => {
+        focused = value;
+        syncVisibility();
+      });
     }
     return row;
   }
@@ -235,7 +250,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .padX(10)
     .padY(6)
     .background(bgWindow())
-    .size(13)
+    .size(18)
     .lineHeight(1.45)
     .foreground(fg(0.9))
     .selectable()

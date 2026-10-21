@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { linuxModeLabel, loadLinuxMode, normalizeLinuxMode, saveLinuxMode } from "./mode.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 
 test("Linux mode defaults unknown and missing values to NOMMU", () => {
   expect(normalizeLinuxMode(undefined)).toBe("nommu");
@@ -18,6 +19,30 @@ test("Linux mode persists through the injected storage seam", () => {
   saveLinuxMode("nommu", storage);
   expect(loadLinuxMode(storage)).toBe("nommu");
   expect(linuxModeLabel(loadLinuxMode(storage))).toBe("NOMMU");
+});
+
+test("Linux mode persists through the desktop storage host", () => {
+  const values = new Map<string, string>();
+  const local: KeyValueStorage = {
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
+      values.set(key, value);
+    },
+    delete: (key) => {
+      values.delete(key);
+    },
+    clear: () => values.clear(),
+    entries: () => [...values],
+  };
+  const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+  try {
+    expect(loadLinuxMode()).toBe("nommu");
+    saveLinuxMode("mmu");
+    expect(values.get("yore.linux.mode")).toBe("mmu");
+    expect(loadLinuxMode()).toBe("mmu");
+  } finally {
+    release();
+  }
 });
 
 test("Linux mode storage failures fall back safely", () => {

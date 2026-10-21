@@ -57,6 +57,8 @@ export type LinuxState = {
   generation?: number;
   kernelAbi?: number;
   systemPath?: string;
+  /** A rollback selected a different system; let the guest sync its profile on next boot. */
+  pendingProfileSwitch?: boolean;
   diskBytes: number;
   /** Immutable preseeded filesystem beneath this installation's CBHD journal. */
   base?: LinuxStateBaseSource;
@@ -848,14 +850,21 @@ async function exportDirFiles(
 }
 
 /** Host-visible first-boot copy progress. The guest writes kernel/initramfs
- * (or numbered payload blobs) over 9P, then `manifest.json` last. */
+ * (or numbered payload blobs) over 9P, then `manifest.json` last. Scope retained
+ * payloads to the active mode so a prior mode's mirror cannot impersonate this
+ * boot's copy. */
 export async function guestBootExportProgress(
   expected?: { kernelBytes?: number; initramfsBytes?: number },
   v?: LinuxStoreVfs,
+  mode?: LinuxMode,
 ): Promise<GuestBootExportProgress> {
   const vfs = await vfsOf(v);
-  const roots = [linuxBootDir(), linuxBootModeDir("nommu"), linuxBootModeDir("mmu")];
-  const dirs = [guestBootCurrentDir(), linuxBootCurrentDir("nommu"), linuxBootCurrentDir("mmu")];
+  const roots = mode
+    ? [linuxBootDir(), linuxBootModeDir(mode)]
+    : [linuxBootDir(), linuxBootModeDir("nommu"), linuxBootModeDir("mmu")];
+  const dirs = mode
+    ? [guestBootCurrentDir(), linuxBootCurrentDir(mode)]
+    : [guestBootCurrentDir(), linuxBootCurrentDir("nommu"), linuxBootCurrentDir("mmu")];
   for (const root of roots) {
     try {
       for (const entry of await vfs.list(root)) {
@@ -1300,6 +1309,8 @@ export async function selectBootGeneration(
     vfs,
   );
   await writeBootSelection(mirror.manifest, vfs, expected.mode);
+  const state = await loadLinuxState(vfs, expected.mode);
+  if (state) await saveLinuxState({ ...state, pendingProfileSwitch: true }, vfs, expected.mode);
   return mirror.manifest;
 }
 

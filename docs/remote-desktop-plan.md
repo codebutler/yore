@@ -541,7 +541,14 @@ TURN servers, but neither gathered a relay candidate; discovery could not
 complete. Direct TCP connection attempts to the configured TURN host on ports
 80 and 443 timed out from this workspace. This is an environment/endpoint
 reachability result, not a passing forced-TURN session or proof of a protocol
-failure. A subsequent loopback forced-TURN test used disposable coturn
+failure. A later DNS check found `openrelay.metered.ca` has no A record on the
+local resolver and resolves to documentation-only `192.0.2.1` through
+Cloudflare DNS. Metered's current `global.relay.metered.ca` responds on 80/443,
+but the old public credential did not allocate there. The dead built-in TURN
+fallback has therefore been replaced by a user-supplied relay in Settings →
+YoreNet, injected into all new rooms. It still needs a real provider account
+and a public relay-only two-peer acceptance run before cross-network release.
+A subsequent loopback forced-TURN test used disposable coturn
 4.18.0_2 on `127.0.0.1:34789` and a separate local Nostr signaling relay.
 The DOM html-in-canvas host and an independent DOM viewer browser each forced
 `iceTransportPolicy: "relay"` with that TURN server before joining their

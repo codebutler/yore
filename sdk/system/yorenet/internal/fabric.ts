@@ -34,6 +34,7 @@ import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { networkHost } from "../../../platform/network-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { getTurnServer } from "../../yorenet-turn.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -246,45 +247,9 @@ function makeTrysteroProxy(m: typeof trystero) {
   }) as unknown as TrysteroAdapter;
 }
 
-// Free public TURN — Metered's "openrelayproject" credentials are
-// intentionally public, published on metered.ca, and documented for
-// open use. TURN relays WebRTC data when STUN-only ICE can't punch
-// through (symmetric NAT, strict firewalls). Listed on multiple
-// ports/transports because real-world networks vary in what they let
-// out:
-//   - UDP 80         — fastest when allowed
-//   - TCP 80         — fallback when UDP is blocked
-//   - TCP 443        — fallback when only web ports are open
-//   - TLS 443        — last resort, gets through corporate MITM proxies
-// For higher SLA / volume, swap to Cloudflare TURN (free tier exists
-// but needs account-scoped, time-limited credentials fetched at runtime
-// — not a drop-in replacement).
-const TURN_SERVERS = [
-  {
-    urls: "turn:openrelay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:80?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:443?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turns:openrelay.metered.ca:443?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-];
-
-// Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
-// into config.turnConfig unless the caller already set one — apps that
-// want their own TURN setup win — and the host's WebRTC class as its
+// Trystero's joinRoom is (config, roomId, ...). Inject a configured TURN
+// server unless the caller already set one — apps that want their own TURN
+// setup win — and the host's WebRTC class as its
 // rtcPolyfill (the browser's own; libdatachannel's on the native host), so
 // every host connects peers the same way.
 type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
@@ -321,6 +286,7 @@ const TEST_RELAY = (() => {
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
   const [config, ...rest] = args;
   if (!config || typeof config !== "object") return args;
+  const turnServer = TEST_RELAY ? null : getTurnServer();
   const given = config as {
     turnConfig?: unknown;
     rtcConfig?: Record<string, unknown>;
@@ -336,8 +302,8 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
       // built-in ICE defaults as well as the turnConfig injected below.
       ...(TEST_RELAY
         ? { turnConfig: [], rtcConfig: { ...given.rtcConfig, iceServers: [] } }
-        : given.turnConfig == null
-          ? { turnConfig: TURN_SERVERS }
+        : given.turnConfig == null && turnServer
+          ? { turnConfig: [turnServer] }
           : {}),
       ...(rtcPolyfill ? { rtcPolyfill } : {}),
       ...(TEST_RELAY && given.relayConfig == null

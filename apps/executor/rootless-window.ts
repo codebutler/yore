@@ -36,6 +36,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { cancelFrame, requestFrame } from "../../sdk/lib/frame-clock.ts";
+import { Color } from "../../sdk/std/color.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
@@ -53,7 +54,7 @@ function makeCanvasPixels(width: number, height: number): CanvasPixels {
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
 const YORE_MAGIC = 0x45524f59; // 'YORE'
-const YORE_VERSION = 4;
+const YORE_VERSION = 5;
 const HDR_WORDS = 16;
 const SLOT_WORDS = 32;
 const MAX_WINS = 64;
@@ -84,6 +85,8 @@ const C_SEQ = CUR_OFF,
   C_HOTX = CUR_OFF + 2,
   C_HOTY = CUR_OFF + 3,
   C_PIXELS = CUR_OFF + 4;
+// v5 appends a grow outline after the cursor block; protected by H_SEQ.
+const GROW_OFF = CUR_OFF + 4 + 16 * 16;
 const IN_RESIZE_SCREEN = 5;
 const IN_RAISE = 6;
 // Host app focus → MultiFinder suspend/resume (mirrors SDL FOCUS_LOST/
@@ -957,6 +960,57 @@ export function createRootlessCompositor(
     }
   }
 
+  // GrowWindow cannot repaint the app while tracking. Draw its proposed
+  // structure rectangle independently, leaving guest pixels and input origins
+  // untouched until the app calls SizeWindow after release. The contrasting
+  // two-pixel outline stays visible over both the guest and desktop.
+  let growOutline: Surface | null = null;
+  let lastGrowRect = "";
+
+  function dropGrowOutline(): void {
+    growOutline?.close();
+    growOutline = null;
+    lastGrowRect = "";
+  }
+
+  function syncGrowOutline(): void {
+    const U = u32();
+    if (U[tableW + H_VERSION] < 5) return;
+    const seq = Atomics.load(U, tableW + H_SEQ);
+    if (seq & 1) return;
+    const offset = tableW + GROW_OFF;
+    const hwnd = U[offset];
+    const l = U[offset + 1] | 0;
+    const t = U[offset + 2] | 0;
+    const r = U[offset + 3] | 0;
+    const b = U[offset + 4] | 0;
+    if (Atomics.load(U, tableW + H_SEQ) !== seq) return;
+    if (!hwnd || r <= l || b <= t) {
+      if (rootlessDebug && growOutline) console.log("[executor-rootless] grow-end");
+      dropGrowOutline();
+      return;
+    }
+    if (!growOutline) {
+      growOutline = new Surface({ shadow: false })
+        .controlId("executor-grow-outline")
+        .fixed()
+        .z(10000)
+        .pointerEvents("none")
+        .border(Color.hex("#000000"))
+        .outline(Color.hex("#ffffff"), 1, -2);
+      growOutline.open(desktopEnvironment());
+    }
+    const rect = `${hwnd}:${l},${t},${r},${b}`;
+    if (rect === lastGrowRect) return;
+    lastGrowRect = rect;
+    growOutline
+      .left(l)
+      .top(t)
+      .w(r - l)
+      .h(b - t);
+    if (rootlessDebug) console.log("[executor-rootless] grow-preview", { hwnd, l, t, r, b });
+  }
+
   // ── cursor bridge: classic 16×16 cursor → CSS cursor on our surfaces ──
 
   function applyGuestCursor(widget: Surface | Canvas): void {
@@ -1029,7 +1083,7 @@ export function createRootlessCompositor(
     const U = u32();
     if (rootlessDebug && ++dbgTicks % 60 === 0) {
       const magicOk = U[tableW + H_MAGIC] === YORE_MAGIC;
-      const verOk = U[tableW + H_VERSION] === YORE_VERSION;
+      const verOk = U[tableW + H_VERSION] === 4 || U[tableW + H_VERSION] === YORE_VERSION;
       let vis = 0;
       if (magicOk && verOk) {
         for (let i = 0; i < MAX_WINS; i++) {
@@ -1044,7 +1098,7 @@ export function createRootlessCompositor(
       );
     }
     if (U[tableW + H_MAGIC] !== YORE_MAGIC) return; // engine not up yet
-    if (U[tableW + H_VERSION] !== YORE_VERSION) return; // ABI mismatch
+    if (U[tableW + H_VERSION] !== 4 && U[tableW + H_VERSION] !== YORE_VERSION) return; // ABI mismatch
 
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
     const mbarH = U[tableW + H_MBAR] | 0;
@@ -1068,6 +1122,7 @@ export function createRootlessCompositor(
     syncCursor();
     const menuCount = U[tableW + H_MENUCOUNT] | 0;
     syncMenus(menuCount);
+    syncGrowOutline();
     // One gate for all Classic system chrome: the Platinum menubar strip
     // AND the Browser's launcher band (shell views below) show only while
     // an Executor window is focused (or a menu is down).
@@ -1230,6 +1285,7 @@ export function createRootlessCompositor(
     disposeKeys = null;
     clearTimeout(resizeTimer);
     dropOverlay();
+    dropGrowOutline();
     if (closeHostWindows) {
       dropStrip();
       for (const view of Array.from(views.values())) destroyView(view);

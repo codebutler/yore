@@ -14,7 +14,7 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `ee78c2b93fd3dd82d3783f4daaef41b9a7dd63a7` (codebutler/executor —
+- Pinned revision: `f10e0e02616050bcd7e55394aae0c68adfc22709` (codebutler/executor —
   `master`; [#8](https://github.com/codebutler/executor/pull/8) publishes the
   MacTCP resolver in a discoverable System Folder resource file;
   [#9](https://github.com/codebutler/executor/pull/9) retargets screen drawing
@@ -25,7 +25,10 @@ so the desktop boots from nothing.
   control erases into rootless window buffers;
   [#12](https://github.com/codebutler/executor/pull/12) reconciles the actual
   List Manager scrollbar controls after `LSize`, even when a caller has
-  already changed the view rectangle)
+  already changed the view rectangle;
+  [#13](https://github.com/codebutler/executor/pull/13) publishes a live
+  rootless grow outline without resizing app pixels during synchronous
+  `GrowWindow` tracking — rootless bridge ABI v5)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 source 2.32.10. The
   build script uses Emscripten's local-port override to keep that SDL source
@@ -139,8 +142,11 @@ after bumping the pin to pick up MacTCP changes.
 bash vendor/executor/build.sh
 ```
 
-Bumping the pinned revision: update `EXECUTOR_REF` in build.sh, re-run, fix
-patch conflicts, re-record the submodule SHAs here. If the emitted glue shape
+Bumping the pinned revision: update `EXECUTOR_REF` in build.sh and check out
+that exact commit in any existing `$WORK/executor` checkout before rebuilding
+(the script only checks out the pin when cloning a new source directory).
+Verify the top-level source is clean and submodule edits are exactly the fork's
+`patches/wasm/` patches, then rebuild and re-record the submodule SHAs here. If the emitted glue shape
 changes, `patch-glue.mjs` fails loudly — update its match strings. Do not
 hand-edit `executor.mjs`/`executor.wasm`.
 

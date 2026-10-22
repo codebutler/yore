@@ -1,0 +1,421 @@
+apps/surf/tab-view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 90-91,129-132,195,487-499
+test-fixtures/wrench/legacy-samples/flashcards.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 326-351
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_66753b2e0a4314::t_08403cda7c8196 679-682
+test-fixtures/wrench/legacy-samples/hello.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 72-88
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_66753b2e0a4314::t_04eec9c009efee 286
+apps/wrench/samples/tetris.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 608-632
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 8,258-261
+  s_66753b2e0a4314::t_f325a49209607d 262
+scripts/native/wine-shutdown-smoke.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-24
+sdk/gui/widget-kernel.ts
+  s_66753b2e0a4314::t_04eec9c009efee 178,3299-3302,3379-3397,3410-3416,5142-5145
+sdk/system/dialog/internal/file-picker.ts
+  s_66753b2e0a4314::t_04eec9c009efee 350-358,467
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_66753b2e0a4314::t_04eec9c009efee 3299-3304,4978-4984,5040
+sdk/lib/gecko/audio.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-181
+scripts/renderer/check-retained-attachment-order.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-53
+sdk/system/files/internal/vfs-instance.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 21,32-50
+  s_66753b2e0a4314::t_dfa1be6fe53be1 51
+docs/native-desktop-manual.md
+  s_66753b2e0a4314::t_04eec9c009efee 156-174
+sdk/platform/renderer/scene-layout.ts
+  s_66753b2e0a4314::t_04eec9c009efee 47-55,449-450,489-526
+scripts/native/desktop.ts
+  s_66753b2e0a4314::t_04eec9c009efee 340-342,344,346-350,951,958,969
+sdk/system/notify/internal/toast.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-125
+test-fixtures/wrench/legacy-samples/analog-clock.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 98-117
+test-fixtures/wrench/legacy-samples/countdown.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 95-119
+test-fixtures/wrench/legacy-samples/shelf.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 197-224
+sdk/wren/generated/gui/engines/EngineSurfaceConsoleEvent.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-23
+apps/wrench/samples/20q.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 294-350
+apps/wrench/samples/serpent.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 499-528
+sdk/wren/runtime/testing/program-host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 2077-2082
+apps/wrench/samples/solitaire.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 1037-1081
+apps/wine/help.md
+  s_66753b2e0a4314::t_04eec9c009efee 49-51
+blog/2026-10-18-tests-go-home.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-33
+apps/tips/view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 88
+apps/wine/catalog-local.ts
+  s_66753b2e0a4314::t_04eec9c009efee 213-240
+sdk/platform/vendors/wayland/compositor.ts
+  s_66753b2e0a4314::t_04eec9c009efee 112-113,206-209,260-261,374-377,425-462,509,528,537,971-985,1005,1048-1058,1246-1248
+test-fixtures/wrench/legacy-samples/front-porch.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 226-251
+sdk/platform/renderer/dom/theme.ts
+  s_66753b2e0a4314::t_04eec9c009efee 5-10
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_66753b2e0a4314::t_04eec9c009efee 32,56-59
+sdk/wren/generated/system/testing/host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 21,53-59,160
+scripts/native/desktop.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 6,137-142,378,383,386,394,422-445,447
+  s_66753b2e0a4314::t_96028921a590de 446,448-452
+sdk/platform/vendors/wayland/greenfield-session.ts
+  s_66753b2e0a4314::t_04eec9c009efee 95-98
+sdk/system/appearance/internal/color-scheme-prefs.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-18
+sdk/wren/runtime/testing/runner.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 708,735
+shell/file-manager/file-browse-view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 31-39,147,151,153-155,161,170,186,205,217,225
+sdk/lib/linux/internal/mode.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 3,24-45
+  s_66753b2e0a4314::t_0b0360cedcef10 46-47
+sdk/system/testing.ts
+  s_66753b2e0a4314::t_04eec9c009efee 246,401-428,1274
+apps/settings-display/view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 41-43,86-90,361,370,425-453
+blog/2026-10-21-surf-gecko-audio-and-stalls.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-41
+docs/wren/declarations/gui/engines.wren
+  s_66753b2e0a4314::t_04eec9c009efee 81-83,106-108,392-398
+  s_66753b2e0a4314::t_7b54aab8b697c9 399-403
+docs/repros/gecko-audio.html
+  s_66753b2e0a4314::t_04eec9c009efee 1-13
+sdk/system/dialog/internal/open-dialog.ts
+  s_66753b2e0a4314::t_04eec9c009efee 154,170,315,327,343,518-519,608,624
+test-fixtures/wrench/legacy-samples/stopwatch.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 104-125
+sdk/platform/renderer/dom/code-editor.ts
+  s_66753b2e0a4314::t_04eec9c009efee 27-32,193-194,202,224-225,227-228,471-473,1257-1266,1272-1275,1549,1551,1656,1714
+sdk/system/speech/internal/synthesis.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 19
+sdk/platform/renderer/dom/boot-document.js
+  s_66753b2e0a4314::t_04eec9c009efee 16
+apps/wrench/samples/tic-tac-toe.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 460,470-472,486-508
+  s_66753b2e0a4314::t_9af2f1e037fa3f 509
+sdk/system/appearance/internal/preferences.ts
+  s_66753b2e0a4314::t_04eec9c009efee 4,19,22,24-28,40-45,62-65,67
+test-fixtures/wrench/legacy-samples/notes.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 381-395
+apps/wrench/samples.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 41,212-215,254-257,448,478,773-779,781,1320-1321,1467-1474,1476-1495,1497-1506
+sdk/platform/renderer/scene-layout.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 9,90-116
+  s_66753b2e0a4314::t_2175b02dfe1d77 117-121
+apps/wrench/samples/invaders.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 431-454
+sdk/platform/renderer/skia-icons.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 51-67
+sdk/platform/vendors/wayland/greenfield-protocol.ts
+  s_66753b2e0a4314::t_04eec9c009efee 71-75
+  s_66753b2e0a4314::t_7ccb5946631227 70
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 100-117
+sdk/wren/generated/system/testing/FakeDialogs.ts
+  s_66753b2e0a4314::t_04eec9c009efee 25
+test-fixtures/wrench/legacy-samples/bill-splitter.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 922-1123
+sdk/system/windows/internal/activation.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 120-211
+test-fixtures/wrench/legacy-samples/beat-box.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 234-259
+sdk/gui/widget-kernel.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 53-70
+sdk/platform/vendors/gecko-audio-worker.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-52
+scripts/e2e/buzz-irc-guest-mesh.ts
+  s_66753b2e0a4314::t_04eec9c009efee 12-13,67-191
+  s_66753b2e0a4314::t_04dd575b363647 192-193
+sdk/lib/linux/internal/linux-store.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 153,613-627,748
+docs/linux.md
+  s_66753b2e0a4314::t_04eec9c009efee 11-45,685
+sdk/platform/renderer/skia-desktop-queries.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 2-6,134-161
+  s_66753b2e0a4314::t_c4a84208b11684 162
+blog/2026-10-19-the-menu-that-still-used-css.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-31
+apps/wrench/samples/chomp.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 501-524
+sdk/platform/icon-assets.ts
+  s_66753b2e0a4314::t_04eec9c009efee 201
+sdk/platform/renderer/skia-widget-motion.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-412
+sdk/lib/gecko/internal/protocol.ts
+  s_66753b2e0a4314::t_04eec9c009efee 62
+sdk/lib/linux.ts
+  s_66753b2e0a4314::t_04eec9c009efee 20,51,61-62,79-80,153,168,212-219,241-260,266-270,486-530,543,549,559,561-562,618-624,698-699,703,706,720-721,752-753,781-786,822-834,874,878-879,882,901-928,1076-1079,1095-1097
+sdk/platform/renderer/dom/native-controls-css.ts
+  s_66753b2e0a4314::t_04eec9c009efee 47-49
+sdk/platform/renderer/skia-progress.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 417-478
+sdk/platform/renderer/code-editor-presentation.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-66
+apps/settings-display/help.md
+  s_66753b2e0a4314::t_04eec9c009efee 3,9-11,34
+apps/wine/wine-common.ts
+  s_66753b2e0a4314::t_04eec9c009efee 42-43
+blog/2026-10-18-the-bootloader-copied-what-the-host-already-had.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-61
+sdk/platform/renderer/skia-desktop-queries.ts
+  s_66753b2e0a4314::t_04eec9c009efee 188,190-191
+blog/2026-10-21-the-video-ended-before-the-desktop-did.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-54
+docs/wren/SIGNATURES.md
+  s_66753b2e0a4314::t_04eec9c009efee 1302,1310,1458-1465,6262-6263,7478-7479,7490-7492,7567
+sdk/platform/renderer/skia-checkbox.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 6,15-17,27-28,50-52,288-309
+  s_66753b2e0a4314::t_fc9f712cce6ec1 310-314
+sdk/gui/internal/widgets/engine-surface.ts
+  s_66753b2e0a4314::t_04eec9c009efee 79,177-179,301-305,351-354
+  s_66753b2e0a4314::t_2fe87a350d50ca 355-356
+sdk/platform/renderer/dom/theme-vars.js
+  s_66753b2e0a4314::t_04eec9c009efee 10,18
+apps/executor/rootless-window.ts
+  s_66753b2e0a4314::t_04eec9c009efee 39,57,88-89,963-1013,1086,1101,1125,1288
+sdk/wren/generated/gui/engines/host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 47,82-84
+  s_66753b2e0a4314::t_8bd056643bb591 85-86
+sdk/system/notify/internal/guest.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-29
+sdk/wren/generated/gui/engines/index.ts
+  s_66753b2e0a4314::t_04eec9c009efee 20,44,54,74
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_66753b2e0a4314::t_04eec9c009efee 16,44,51-52,73-116,147,196-209,264-265,274,289-294
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_66753b2e0a4314::t_04eec9c009efee 104-113
+sdk/wren/generated/system/testing/TestForm.ts
+  s_66753b2e0a4314::t_04eec9c009efee 27-31,37,115-130,132
+  s_66753b2e0a4314::t_9982f94769b0d6 131
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 205-247
+test-fixtures/wrench/legacy-samples/ledger.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 412-438
+test-fixtures/wrench/legacy-samples/sketchbook.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 692-716
+scripts/native/recorder-busy-shutdown-smoke.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-71
+test-fixtures/wrench/legacy-samples/telnet.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 551-629
+apps/surf/view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 60-72,479-481,509,572-610,638-644,653-662
+test-fixtures/wrench/legacy-samples/glyph-finder.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 122-147
+docs/wren/declarations/system/dialog.wren
+  s_66753b2e0a4314::t_04eec9c009efee 19
+sdk/platform/renderer/skia-widget-motion.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-344
+sdk/platform/renderer/dom/recipe-css.ts
+  s_66753b2e0a4314::t_04eec9c009efee 32-33,59
+sdk/platform/vendors/wayland/contract.ts
+  s_66753b2e0a4314::t_04eec9c009efee 121-122
+scripts/native/linux-boot-smoke.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-70
+apps/wine/wine-worker-shell.ts
+  s_66753b2e0a4314::t_04eec9c009efee 314-323,947-952,972-975,1086-1096,1258,1457-1461,1506,1509,1511
+apps/wrench/telnet.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1,12,14-16
+sdk/platform/renderer/dom/cursor-sheet.js
+  s_66753b2e0a4314::t_04eec9c009efee 26-27
+sdk/platform/renderer/skia-renderer.ts
+  s_66753b2e0a4314::t_04eec9c009efee 138,373-375,835,1158,1183-1184,1193,1198,1210-1225,1231-1243,2139-2141,2279,2310
+blog/2026-10-18-one-patch-too-early.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-57
+apps/wrench/samples/reversi.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 299-300,306-308
+sdk/lib/linux/internal/linux-store.ts
+  s_66753b2e0a4314::t_04eec9c009efee 60-61,853-855,859,862-867,1312-1313
+sdk/gui/internal/widgets/icon-grid.ts
+  s_66753b2e0a4314::t_04eec9c009efee 183-184,219-223,543-544,546-547
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 44,236-268
+  s_66753b2e0a4314::t_f88a0e859226b2 269-272
+sdk/platform/renderer/dom/boot-theme.js
+  s_66753b2e0a4314::t_04eec9c009efee 2,6-14
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_66753b2e0a4314::t_04eec9c009efee 7,80-84,111-114
+sdk/platform/renderer/dom/build-theme-colors.mjs
+  s_66753b2e0a4314::t_04eec9c009efee 61,69
+apps/wrench/samples/asteroids.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 617-638
+apps/wrench/samples/mines.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 411-432
+blog/2026-10-18-the-room-with-four-different-rosters.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-61
+sdk/system/testing/internal/host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 19,57-64
+apps/wrench/index.ts
+  s_66753b2e0a4314::t_04eec9c009efee 66,574-586,589-594,596
+test-fixtures/wrench/legacy-samples/dinner-review.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 136-150
+scripts/check-icon-contract.mjs
+  s_66753b2e0a4314::t_04eec9c009efee 104-108
+  s_66753b2e0a4314::t_40b6f486131fea 102-103
+apps/wrench/help.md
+  s_66753b2e0a4314::t_04eec9c009efee 1466-1468,1492-1495,1508-1509,1559
+sdk/system/files/internal/browser-file-operations.ts
+  s_66753b2e0a4314::t_04eec9c009efee 3,51
+docs/linux-guest-tray-attention-plan.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-302
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_66753b2e0a4314::t_04eec9c009efee 17-20,48-55,60-67,203,271-280,284,319-320,322-329,334-335,371
+sdk/system/appearance/internal/preferences.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-45
+test-fixtures/wrench/legacy-samples/contacts-library.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 85-98
+test-fixtures/wrench/legacy-samples/life.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 145-160
+shell/file-manager/path-bar.ts
+  s_66753b2e0a4314::t_04eec9c009efee 346-348,357
+sdk/system/notify.ts
+  s_66753b2e0a4314::t_04eec9c009efee 29-30,159-160,207,209
+sdk/system/appearance.ts
+  s_66753b2e0a4314::t_04eec9c009efee 59-63
+apps/buzz/index.ts
+  s_66753b2e0a4314::t_04eec9c009efee 151,156,235,1054-1055,1067,1070-1073,1077,1081,1083,1268,1270-1271,1312
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 98-119
+docs/wren/declarations/system/testing.wren
+  s_66753b2e0a4314::t_04eec9c009efee 48-52,89-98,241-243
+  s_66753b2e0a4314::t_d38d3866d76091 244
+sdk/lib/linux/internal/mode.ts
+  s_66753b2e0a4314::t_04eec9c009efee 3,14-19,25,27,33,35
+sdk/wren/generated/system/appearance/host.ts
+  s_66753b2e0a4314::t_04eec9c009efee 39-42
+blog/feed.xml
+  s_66753b2e0a4314::t_04eec9c009efee 8-154
+sdk/system/windows/internal/desktop-window-system.ts
+  s_66753b2e0a4314::t_04eec9c009efee 372-378,419-427,441,756,762,766-770
+apps/wrench/samples/pinball.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 398-418
+sdk/lib/gecko/session.ts
+  s_66753b2e0a4314::t_04eec9c009efee 50,58-59,87,102-106,247,259-264,268-272,274-285,396,403-419,460-462,511-514,538-541,544-545,590,592,596,600,603-604,608,611,619,637-640,642-643,696,700-701
+  s_66753b2e0a4314::t_603bafaee8c698 702
+sdk/system/apps/internal/native-app-vfs.ts
+  s_66753b2e0a4314::t_04eec9c009efee 21,34,42
+docs/linux-xembed-proxy-evaluation.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-28
+test-fixtures/wrench/star-rating.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 79-100
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_66753b2e0a4314::t_04eec9c009efee 362-390
+blog/2026-10-18-miranda-original-buzz.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-70
+apps/wine/index.ts
+  s_66753b2e0a4314::t_04eec9c009efee 298,316,491-492,496
+apps/wrench/samples/arkanoid.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 424-447
+apps/wrench/samples/walls.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 510-533
+blog/2026-10-18-the-last-window-left-no-focus.md
+  s_66753b2e0a4314::t_04eec9c009efee 1-65
+sdk/gui/motion.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-2,45-46
+sdk/lib/linux/internal/guest-tray.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-494
+sdk/platform/renderer/skia-icons.ts
+  s_66753b2e0a4314::t_04eec9c009efee 30,125-131
+sdk/wren/runtime/testing/form-driver.ts
+  s_66753b2e0a4314::t_04eec9c009efee 22,180-182,204-218,247-265,322-331
+apps/buzz/chat-room-view.ts
+  s_66753b2e0a4314::t_04eec9c009efee 126-127,160,169-170,178-179,183,186,189,215-216,218-221,223-241,253
+apps/wrench/samples/hearts.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 442-462
+scripts/native/recorder-shutdown-smoke.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-24
+sdk/lib/linux/internal/wl-map-policy.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 37-39
+docs/wren/declarations/system/appearance.wren
+  s_66753b2e0a4314::t_04eec9c009efee 72-77
+shell/engines.ts
+  s_66753b2e0a4314::t_04eec9c009efee 59
+sdk/platform/renderer/widget-defaults.ts
+  s_66753b2e0a4314::t_04eec9c009efee 33-34,198-199,221-222
+sdk/platform/renderer/motion-easing.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-23
+sdk/platform/renderer/skia-painter.ts
+  s_66753b2e0a4314::t_04eec9c009efee 11,25-28,79-90,149-150,176-208,905-908,966-967,971-973,978-980,983-985,988-990,1336,1342-1355,1359,1455-1462,1502,1508,1512-1513,1541,1545-1549,1575-1576,1583-1585,1600-1602,1931-1932
+sdk/lib/linux/internal/guest-tray.test.ts
+  s_66753b2e0a4314::t_04eec9c009efee 1-479
+scripts/native/record-desktop.ts
+  s_66753b2e0a4314::t_04eec9c009efee 40,44-49,284-285,287-289,356,358,435,437
+sdk/platform/vendors/wayland/map-policy.ts
+  s_66753b2e0a4314::t_04eec9c009efee 8-10,33-35
+sdk/gui/internal/engine-sessions.ts
+  s_66753b2e0a4314::t_04eec9c009efee 29-30,53-54
+sdk/platform/renderer/skia-editor.ts
+  s_66753b2e0a4314::t_04eec9c009efee 27-31,175,267-275,1363-1391,1418,1424-1430,1433-1435,1440-1441,1443,1499,1553-1563
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 149-173
+test-fixtures/wrench/legacy-samples/warp.wrench
+  s_66753b2e0a4314::t_04eec9c009efee 111-125
+apps/help/sdk-index.json
+  s_66753b2e0a4314::t_ac1a2122a6f9ac 1
+vendor/executor/SOURCE.md
+  s_66753b2e0a4314::t_e61f54cef9f091 17,28-31,145-149
+vendor/executor/build.sh
+  s_66753b2e0a4314::t_d0754aaa069cfa 45
+vendor/executor/executor.mjs
+  s_66753b2e0a4314::t_48faf04de1e717 10
+vendor/greenfield/SOURCE.md
+  s_66753b2e0a4314::t_6c4856ee06ba3d 11-21,238
+vendor/greenfield/greenfield.d.mts
+  s_66753b2e0a4314::t_d6b2e393e66065 27-28
+vendor/greenfield/greenfield.mjs
+  s_66753b2e0a4314::t_372eaf7b521dbe 7,852,875,1198,1347,1758,1990,2655,2666,2888,2931-3058,3093,3191,3336,3409,3416,3452,3546,3722,3757,4004,7005,7071,7081,8176,8303,8750,8852,8889,8892,8895,8898,8901,8904,8907,8910,8913,8916,8930,8962,8976,9001,9439,12157,12185,12252,12267,12285,12405,12555,12614,12665,12716,12807,12872,13162,13180,13277,13316,13322,13368,13456,13873,14075,14086,14305,14328,14485,14721,14724,14727,14730,15567,16299,16350,16416,17541,17602,17616,17672,18145,18274,18430,18438,18460,18842,18890,19026,19114,19156,19169,19314-19315,19322,19793-19794,19887,19902,20484,20670,20708,20752,20969,20975,21250,21354,21593,21695,21763-21963,22030,22063,22207,22218-22220,22222,22224,22234-22236,22257-22259,22271-22273,22279,22292,22508,22782,22901,22940,22963,23009,23134,23196,23370,23524,23687,23800,23893,24153,24234,24319,24383,24511,24524
+vendor/greenfield/patches/aura-attention.patch
+  s_66753b2e0a4314::t_927e75eabcfdd0 1-399
+vendor/greenfield/patches/window-attention.patch
+  s_66753b2e0a4314::t_d75887ae76d47b 1-291
+vendor/greenfield/patches/xdg-activation.patch
+  s_66753b2e0a4314::t_216c275812e7f0 1-752
+vendor/wine-assembly/SOURCE.md
+  s_66753b2e0a4314::t_1a3d3a0ac314d9 12-19
+vendor/wine-assembly/fetch.sh
+  s_66753b2e0a4314::t_bfbed4b456828c 19
+vendor/wine-assembly/src/api_table.json
+  s_66753b2e0a4314::t_14bab3ad889e8b 39010-39016
+vendor/wine-demos/README.md
+  s_66753b2e0a4314::t_5116659e7bb5ff 12-13
+vendor/wine-demos/miranda/LICENSE.txt
+  s_66753b2e0a4314::t_905436695d3e4a 1-351
+vendor/wine-demos/miranda/Plugins/IRC_servers.ini
+  s_66753b2e0a4314::t_5c54a5a3551f3e 1
+vendor/wine-demos/miranda/README.md
+  s_66753b2e0a4314::t_11d89c65dffe31 1-31
+vendor/wine-demos/miranda/autoexec_buzz.ini
+  s_66753b2e0a4314::t_d0a718b2d2ed7e 1-30
+vendor/wine-demos/miranda/mirandaboot.ini
+  s_66753b2e0a4314::t_6f7d71eece396a 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45350f7f115762fc96b7a4cf13dbf5d4f9f90915",
+  "prompts": {},
+  "sessions": {
+    "s_66753b2e0a4314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c5f-06e8-7b13-b93c-e320cffbf21a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

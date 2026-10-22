@@ -69,6 +69,13 @@ Most of the bugs in this project lived there, and live peers found every one:
   and keys travel on separate channels. Binding input to the control grant and
   display geometry, instead of a frame number, fixed it without letting a
   revoked grant's stragglers in.
+- On a Retina Mac, clicks landed a little above where they were aimed, and
+  the remote screen was stretched. The viewer letterboxes its canvas with
+  `object-fit: contain` and maps the pointer through that letterbox, but the
+  html-in-canvas compositor draws window canvases itself and stretched every
+  bitmap over its whole box. Every test had compared the host's coordinates
+  with the math rather than with the picture, so they agreed with each other
+  and were both wrong. The compositor now honours `object-fit`.
 
 Each fix was generic. None of them knows Remote Desktop is the caller.
 

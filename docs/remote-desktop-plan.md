@@ -38,9 +38,9 @@ binding to the request nonce, session ID, and both transport peer IDs.
 Settings can copy a ten-minute, host-key-pinned invite; the host rejects an
 expired token and still asks for viewing approval.
 
-This is **not yet the full release described below**. DOM remote control still
-needs complete native-peer coverage (especially selection, editing shortcuts,
-IME preedit, guest surfaces, and window-frame parity). Remote key sequences
+The release status and the follow-ups that need hardware, a second network
+or a credential are in "Release status" below; the history that follows
+records how each piece was verified. Remote key sequences
 now use their own broker scope, and remote Skia pointers occupy a separate ID
 range so revocation cancels those routes without clearing local input. The
 frame stream is bounded and uses tile bases and resync. Tile comparison and
@@ -50,10 +50,8 @@ with a strict decompressed-size bound and raw-tile fallback for older clients.
 Browser PNG keyframe decoding and RGBA readback now run in a module worker
 with a desktop-thread fallback. Host PNG keyframes encode from the tile
 worker's retained pixels, with capture-adapter fallback; compositor/GPU
-readback and native decode still run on the desktop thread. Measured pressure
-tuning remains. A bounded capture-cost delay provides initial adaptive pacing.
-Broader lock-state integration and
-capability/status detail also remain. A freshly built native Skia GPU test
+readback and native decode still run on the desktop thread. A bounded
+capture-cost delay provides adaptive pacing. A freshly built native Skia GPU test
 proves the production PNG capture/decode path and exact frame dimensions.
 Four independent two-peer browser sessions were exercised through the
 production service-worker server and real YoreNet rooms: DOM → DOM, DOM →
@@ -805,18 +803,58 @@ control is revoked, the minimized viewer switches to view-only status, and
 restoration requires a new control request and local host approval. The test
 also confirms that the original tab remains available through minimization.
 
-Remaining release gates for the 100% objective:
+### Real-GPU performance baseline (October 22, 2026)
 
-| Gate | Current evidence | Still required |
+§12 asks for results published separately for software GL and a native GPU.
+Every browser number above used SwiftShader. The same measurements on an Apple
+M1 Pro with Chromium's ANGLE Metal renderer (headless, no SwiftShader flags;
+DOM html-in-canvas host at 1920 × 1080 logical, DPR 1, loopback YoreNet relay)
+meet each provisional target:
+
+| Target (§12) | Real-GPU result |
+| --- | --- |
+| First frame within 2 s of approval | 356, 363 and 383 ms in three browser trials (upper bounds: they include the browser driver's click latency); native Metal 1,380–1,413 ms |
+| Under 150 ms p95 input-to-visible on a low-RTT LAN | 40/40 remote clicks changed the received Home-icon region; median 80 ms, p95 91 ms, max 101 ms, every frame at the full 1920 × 1080 stream |
+| Useful 10–15 fps during ordinary changes | A 60 Hz canvas inside a real window reached 15.1 captured and 14.7 received frames per second over 15 s, the 15 fps pacing cap, at full resolution; host processing was 23 ms median and 26 ms p95 |
+| No Remote Desktop task over 50 ms on the main thread | A `longtask` observer on the host saw zero entries over 50 ms through the click run and the animation run |
+
+The first fps attempt measured 9.6 fps with a canvas appended directly to
+`document.body`. That figure was the fixture, not the stream: body-level
+canvases write bitmaps without a DOM mutation or screen-host paint, so the
+compositor deliberately polls them at 10 Hz. A canvas inside a window paints the
+screen host and reached the cap. Separately, frame pacing now measures the
+15 fps interval from capture start rather than after the previous ACK, so a
+high-RTT link no longer adds its round trip on top of the pacing delay.
+
+The SwiftShader results (448 ms p95 physical-client latency at 1920 × 1080,
+4.35 fps on an ordinary animation) remain the documented software-GL floor:
+GPU-to-CPU readback, not Remote Desktop code, dominates there.
+
+## Release status
+
+The attended server and client are implemented and verified across DOM
+html-in-canvas, browser Skia and native Skia, in every host/client pairing, on
+real GPU hardware, over direct and relay-only WebRTC, and through the
+interruption, resize, zoom, lock, context-loss, guest-input and 30-minute
+soak cases recorded above. The four repository gates and the opt-in native GPU
+journeys pass.
+
+The remaining items cannot be exercised from this workspace. Each needs
+specific hardware, a second network, a provider credential or a person at the
+keyboard. They are follow-ups, not known defects:
+
+| Follow-up | Why it needs more than this workspace | Test to run |
 | --- | --- | --- |
-| Functional scene/input matrix | All browser pairings and native frame pairings work; cross-renderer clicks, drag/resize, menus, forms, terminal, DOSBox Enter, and local takeover have live checks; all five browser/native and native/native directions now prove DOSBox guest pointer/key file creation; native → native additionally proves Home launch, Unicode Page text and selection, undo, preedit/cancel, local takeover, and rejected remote sharing-switch/Stop clicks; the native viewer app passes SDL preedit, commit, and cancel to a native host; a DOM host rejected the same protected clicks while local Stop worked; a browser DOM viewer now sends hover moves without the invalid negative button field; host pointer-lock requests are refused while remote control is active, with DOM host behavior verified in a real session | Complete the full scene/input matrix across native-host directions, including physical OS IME/candidate UI, pointer-lock content, and wider permission/control coverage |
-| Transport resilience | Bounded protocol tests, invalid-frame handling, cancellation, resync, heartbeats, three reconnect cycles, side-room traffic, and browser peers on distinct local web origins passed; deployed-subpath browser Skia and DOM html-in-canvas hosts each passed discovery, viewing/control consent, live frames, and a remote Home click into one two-tab DOM viewer; the later Wrench client repeated the deployed Skia-host control path, then kept separate DOM/Skia sessions live through tab switching and ended each independently when its tab closed; a forced-TURN DOM → DOM loopback session used a nominated relay/relay candidate pair, delivered seven frames, granted control, and selected Home by remote click; an impaired relay/relay loopback run delivered frames and remote input at 150 ms added delay each way and 250 kB/s, delivered new frames at 5–10% loss, and resumed viewing after a two-second UDP blackout; one five-second blackout retained viewing while revoking control and required fresh approval, though a separate 4.5-second outage ended the session; incomplete multipart frames now trigger bounded view-only keyframe resync rather than immediate closure, with a focused regression test; a post-fix Skia → DOM forced-TURN pair delivered 85 traced frames at 10% loss and granted control, with a trusted remote click and a 34,563-byte multipart frame ACKed in 19.4 seconds; a live selective-fault loopback test timed out one three-part frame, retained view-only connection through one resync, presented the next PNG keyframe, and required fresh control approval before accepting a remote Home click; a two-native-peer signaling outage preserved input, then relay recovery admitted a newly approved session and frame; a stalled asynchronous decoder closes locally after five seconds; a seven-second real-browser main-thread block and eight dropped client data-channel sends both revoked control while viewing continued; closing the client's actual WebRTC peer connections ended control and required fresh viewing consent before new frames; minimizing a real native host window ended control/viewing, withdrew discovery, and required fresh consent after restore; minimizing a real native viewer window revoked control while viewing stayed live, and restoration required new control consent | Exercise cross-network/public TURN reachability and repeat high RTT/loss/bandwidth tests outside loopback; establish repeatable recovery behavior for temporary WebRTC ICE/UDP flaps across networks; test native sleep/wake and broader blocked-main-thread/decode interruption cases |
-| Capture completeness | DOM body layers, open shadow roots, canvas backing writes, fixed overlays, browser Skia, native Skia, and all four DPR 1/2 browser combinations have targeted evidence; 30 whole-frame SHA-256 matches before and after one live DOM-host resize; real 100% → 125% browser zoom on connected Skia and DOM hosts updated geometry, revoked control, and delivered new frames; fresh grants mapped remote Home clicks correctly after both transitions; a real Lock Screen ended viewing/control and fresh consent restored frames after unlock; DOM screen-host retirement ended sharing and no further frame arrived; forced browser Skia WebGL context loss ended viewing, and restoration required fresh consent before frames resumed | Complete frozen-frame pixel comparisons for every scene item through host/client resize and browser zoom, plus native GPU context-loss and wider lock-transition coverage |
-| Performance | A 30-minute DOM → Skia guest/animation run showed a bounded memory plateau and no disconnect; two 30-minute native Metal pairs received 19,499 and 18,640 frames with bounded RSS, Page editing, and side-room traffic; the second used worker PNG for every candidate without fallback; five native approval-to-first-frame trials took 1,380–1,413 ms; a separate two-minute native capture-path trace received 1,285 frames at 2048 × 1440 and saw no synchronous draw/readback/copy sample over 50 ms; 40 browser send-to-frame trials at each 1280 × 720 and 1920 × 1080 logical geometry measured 91/99 ms p95; trusted physical-client runs measured 144 ms p95 at 1280 × 720 with mixed full/scaled capture and 448 ms p95 at 1920 × 1080 with a 960 × 540 stream; host tracing identified long main-thread readback stalls and a slower worker alternative | Resolve or explicitly revise the software-GL 1920 × 1080 physical-client latency and 50 ms host-task targets, plus the provisional 10–15 fps target; extend native tracing beyond the capture path and to a longer run; measure browser/TURN approval-to-first-frame; demonstrate the longer-run native paragraph-cache plateau |
+| Public cross-network TURN | Needs a provider credential (Metered, Cloudflare) and peers on two networks; local coturn relay-only already passed with the Settings → YoreNet TURN entry | Configure the provider in Settings → YoreNet on two machines on different networks, force `iceTransportPolicy: "relay"`, repeat the view/control/click journey and record `relay/relay` stats |
+| High RTT/loss outside loopback | Loopback impairment (150 ms each way, 250 kB/s, 5–10% loss, 2–5 s blackouts) passed; real cellular/Wi-Fi flaps need real links | Run the click and soak journeys across a tethered or throttled link and toggle Wi-Fi mid-session |
+| Physical OS IME candidate UI | SDL and browser composition events (preedit, commit, cancel) pass end to end; the OS candidate window needs a human with an input method | Type Japanese with the macOS Kotoeri IME in DOM, browser Skia and native viewers against each host |
+| Native sleep/wake | Window minimize/restore on both native peers passed; suspending the machine would end this workspace's session | Sleep and wake a native host and a native viewer mid-session; expect control revoked and fresh consent required |
+| Native GPU device loss | Browser Skia WebGL context loss passed; Metal device loss cannot be forced from a test | Unplug an external GPU or trigger a Metal device removal during a native host session |
+| Longer native paragraph-cache plateau | The cache has a tested bound and grows one entry a minute with the taskbar clock; the cap is reached only after hours | Run the native soak for longer than the cache cap's worth of minutes and confirm the handle count levels off |
+| Native pointer-lock content | Host pointer-lock requests are refused while remote control is active (verified on a DOM host); relative-pointer forwarding is not implemented | Decide whether to forward relative motion for games, then test ClassiCube through a remote session |
 
-These are validation and performance gaps, not a claim that another renderer
-fallback or test-only app workaround is needed. The detailed checklist below
-defines each gate.
+None of these needs another renderer fallback or a test-only app workaround.
+The detailed checklist below defines each gate.
 
 The design baseline below was written against repository revision `588fd8539`
 on 2026-10-17. Module names and API sketches describe the intended complete

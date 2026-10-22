@@ -12,7 +12,7 @@ export const ACT_DATA = "shData";
 export const ACT_RESIZE = "shResize";
 export const ACT_HANGUP = "shHangup";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const HEARTBEAT_MS = 15_000;
 export const STALE_MS = 45_000;
 
@@ -27,11 +27,35 @@ export interface HelloPayload {
 export interface OfferPayload {
   v: number;
   reqId: string;
-  /** Caller's system (Nostr) pubkey — shown in the consent dialog. */
+  /** Caller's system (Nostr) pubkey — shown in the consent dialog, and what
+   *  the host's trust and block lists are keyed on. */
   pubkey: string;
   screenName?: string | null;
   cols: number;
   rows: number;
+  /** The caller's BIP-340 signature (hex) over `offerTranscript`, proving the
+   *  pubkey is theirs and binding the offer to this caller and this host. */
+  sig: string;
+}
+
+/** What an offer's signature covers: the request, who it claims to be, and
+ *  both transport peer ids, so an offer cannot be replayed from another peer
+ *  or to another host. A loopback offer names this peer at both ends. */
+export function offerTranscript(
+  offer: Omit<OfferPayload, "sig" | "cols" | "rows">,
+  from: string,
+  to: string,
+): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify([
+      "yore-shell-offer-v2",
+      offer.reqId,
+      offer.pubkey,
+      offer.screenName ?? "",
+      from,
+      to,
+    ]),
+  );
 }
 
 export interface DecidePayload {

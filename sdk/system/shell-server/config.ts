@@ -4,6 +4,7 @@
 
 import { property as busProperty } from "../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
+import { access } from "./internal/access.ts";
 
 const SERVING_KEY = "yore.shellServer.serving";
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
@@ -34,3 +35,13 @@ export function setServingEnabled(on: boolean) {
 
 /** Default winsize for headless / telnet sessions before NAWS arrives. */
 export const DEFAULT_WINSIZE = { cols: 80, rows: 24 } as const;
+
+/** Who may open a remote shell here without being asked, and who is refused
+ *  without being asked (Settings ▸ YoreNet ▸ Remote Shell lists them). */
+export const shellPeers = access.state;
+
+/** Forgets a requester's trust or block so they are asked again. False while
+ *  a remote viewer is driving this desktop. */
+export function forgetShellPeer(pubkey: string): boolean {
+  return access.forget(pubkey);
+}

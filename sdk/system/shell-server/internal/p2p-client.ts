@@ -2,7 +2,9 @@
 // duplex for the Terminal `remote` provider.
 
 import { ensureOnline } from "../../yorenet.ts";
-import { loadOrCreate } from "../../identity/internal/keys.ts";
+import { loadOrCreate, signBytes } from "../../identity/internal/keys.ts";
+import { bytesToHex } from "../../../std/hex.ts";
+import { getTrystero } from "../../yorenet/internal/fabric.ts";
 import {
   start as startLobby,
   getActions,
@@ -12,7 +14,7 @@ import {
 } from "./lobby.ts";
 import { clientLive, onDecide } from "./p2p-wire.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
-import { PROTOCOL_VERSION, type DecidePayload } from "./protocol.ts";
+import { PROTOCOL_VERSION, offerTranscript, type DecidePayload } from "./protocol.ts";
 import type { ShellSession } from "./types.ts";
 
 const pending = new Map<
@@ -98,17 +100,20 @@ export async function openRemoteSession(opts: {
       reject(new Error("remote: offer timed out"));
     }, 60_000);
     pending.set(offerId, { resolve, reject, timer });
-    actions.sendOffer(
-      {
-        v: PROTOCOL_VERSION,
-        reqId: offerId,
-        pubkey: id.nostrPubkey,
-        screenName: id.screenName,
-        cols,
-        rows,
-      },
-      peerId,
-    );
+    const offer = {
+      v: PROTOCOL_VERSION,
+      reqId: offerId,
+      pubkey: id.nostrPubkey,
+      screenName: id.screenName,
+    };
+    const self = getTrystero().selfId;
+    void signBytes(id.nostrPrivKey, offerTranscript(offer, self, peerId))
+      .then((sig) => actions.sendOffer({ ...offer, cols, rows, sig: bytesToHex(sig) }, peerId))
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        pending.delete(offerId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      });
   });
 
   if (!decide.ok || !decide.sid) {

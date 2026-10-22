@@ -161,6 +161,24 @@ which is the 15 fps pacing cap. Along the way pacing started counting from
 capture start rather than from the previous ACK, so a slow link no longer adds
 its round trip to every frame.
 
+## Asking without taking over
+
+The approval prompts started as screen modals: a dimmed desktop and a
+centred box, because a request that arrives unasked must not hide behind
+a window. Holding a whole desktop hostage to a neighbour's request was
+the wrong trade. The prompts became floating, always-on-top windows
+with no backdrop, so the person keeps working while they decide. They
+also take no keys, so an Enter they were already typing can't approve
+anything. Each prompt offers Block, Deny, Always Allow and Allow Once,
+and Settings ▸ YoreNet lists who is trusted and who is blocked.
+
+Remote Shell got the same treatment, and that exposed a real gap. Its
+offers carried a pubkey the caller merely claimed, which was harmless
+when a person read every request but fatal for an "always allow" list.
+Anyone could have claimed a trusted key. Offers are now signed over the
+request and both peer IDs, and the host verifies the signature before it
+consults either list.
+
 ## What's left
 
 Seven things can't be tested from one machine: a TURN provider across two real

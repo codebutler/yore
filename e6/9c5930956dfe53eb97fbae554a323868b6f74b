@@ -1,0 +1,30 @@
+sdk/system/shell-server/internal/protocol.test.ts
+  s_2d3b8248993493::t_38fa4f9d4c8449 1-17
+sdk/system/shell-server/internal/protocol.ts
+  s_2d3b8248993493::t_7aed3bcbf560ce 15,30-31,36-58
+sdk/system/shell-server/internal/p2p-host.ts
+  s_2d3b8248993493::t_f987c35cad7fa3 3-7,12,18-22,52-80,82,84-93,95,97
+sdk/system/shell-server/internal/p2p-client.ts
+  s_2d3b8248993493::t_69d71c6438c2df 17,110
+  s_2d3b8248993493::t_7aed3bcbf560ce 5-7,103-109,111-116
+sdk/system/shell-server/config.ts
+  s_2d3b8248993493::t_f987c35cad7fa3 7,38-47
+sdk/system/shell-server/internal/access.ts
+  s_2d3b8248993493::t_f987c35cad7fa3 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e69c5930956dfe53eb97fbae554a323868b6f74b",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

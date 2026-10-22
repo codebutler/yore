@@ -37,6 +37,7 @@ import {
   overflowClientBlitRect,
   type BlitRect,
   type CanvasBlit,
+  objectFitRect,
   snapBlitRect,
   snapshotHidePlan,
 } from "../../hosted-canvas-clip.ts";
@@ -1086,9 +1087,14 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
   // over that wrap's scrollbars and every sibling below it (palette,
   // statusbar). Clip to each overflow client box, then to the host.
   const hostClip: BlitRect = { x: 0, y: 0, w: host.width, h: host.height };
-  const blits: Array<
-    { canvas: HTMLCanvasElement; alpha: number; smooth: boolean; bg: string | null } & CanvasBlit
-  > = [];
+  const blits: Array<{
+    canvas: HTMLCanvasElement;
+    alpha: number;
+    smooth: boolean;
+    bg: string | null;
+    box: CanvasBlit;
+    image: CanvasBlit | null;
+  }> = [];
   for (const canvas of canvases) {
     if (!canvas.width || !canvas.height) continue;
     const cs = getComputedStyle(canvas);
@@ -1111,9 +1117,14 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
       w: overflow.w * dpr,
       h: overflow.h * dpr,
     });
-    const blit = clipHostedCanvasBlit(dest, [overflowHost, hostClip], canvas.width, canvas.height);
-    if (!blit) continue;
-    if (fresh.has(canvas)) ctx.clearRect(blit.dx, blit.dy, blit.dw, blit.dh);
+    const clips = [overflowHost, hostClip];
+    // The box is where the canvas's background and mask sit; object-fit
+    // places the bitmap inside it (Remote Desktop's letterboxed viewer).
+    const boxBlit = clipHostedCanvasBlit(dest, clips, canvas.width, canvas.height);
+    if (!boxBlit) continue;
+    const image = snapBlitRect(objectFitRect(dest, canvas.width, canvas.height, cs.objectFit, dpr));
+    const blit = clipHostedCanvasBlit(image, [dest, ...clips], canvas.width, canvas.height);
+    if (fresh.has(canvas)) ctx.clearRect(boxBlit.dx, boxBlit.dy, boxBlit.dw, boxBlit.dh);
     const alpha = canvasCompositeAlpha(canvas, root);
     if (!(alpha > 0)) continue;
     const smooth = cs.imageRendering !== "pixelated" && cs.imageRendering !== "crisp-edges";
@@ -1121,7 +1132,7 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     // with its bitmap (Amp's viz tints its canvas `accent(0.05)`), so paint it
     // back under the bitmap, as CSS would.
     const bg = cssColorPaints(cs.backgroundColor) ? cs.backgroundColor : null;
-    blits.push({ canvas, alpha, smooth, bg, ...blit });
+    blits.push({ canvas, alpha, smooth, bg, box: boxBlit, image: blit });
   }
   for (const b of blits) {
     ctx.save();
@@ -1129,9 +1140,10 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     ctx.imageSmoothingEnabled = b.smooth;
     if (b.bg) {
       ctx.fillStyle = b.bg;
-      ctx.fillRect(b.dx, b.dy, b.dw, b.dh);
+      ctx.fillRect(b.box.dx, b.box.dy, b.box.dw, b.box.dh);
     }
-    ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
+    const i = b.image;
+    if (i) ctx.drawImage(b.canvas, i.sx, i.sy, i.sw, i.sh, i.dx, i.dy, i.dw, i.dh);
     ctx.restore();
   }
 }

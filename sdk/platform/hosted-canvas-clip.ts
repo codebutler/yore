@@ -63,6 +63,33 @@ export function intersectBlitRect(a: BlitRect, b: BlitRect): BlitRect | null {
   return { x, y, w, h };
 }
 
+/** Where CSS `object-fit` puts a `sourceW`×`sourceH` bitmap inside `box`
+ *  (centred: the default `object-position`, the only one the toolkit sets).
+ *  `sourceScale` converts bitmap pixels to the box's units (`none` and
+ *  `scale-down` draw one bitmap pixel per CSS pixel, so in device space that
+ *  is the dpr). Unknown values behave as `fill`. The result may overhang the
+ *  box (`cover`, `none`): clip it to the box. */
+export function objectFitRect(
+  box: BlitRect,
+  sourceW: number,
+  sourceH: number,
+  fit: string,
+  sourceScale = 1,
+): BlitRect {
+  if (!(sourceW > 0) || !(sourceH > 0)) return box;
+  const naturalW = sourceW * sourceScale;
+  const naturalH = sourceH * sourceScale;
+  let scale: number;
+  if (fit === "contain") scale = Math.min(box.w / naturalW, box.h / naturalH);
+  else if (fit === "cover") scale = Math.max(box.w / naturalW, box.h / naturalH);
+  else if (fit === "none") scale = 1;
+  else if (fit === "scale-down") scale = Math.min(1, box.w / naturalW, box.h / naturalH);
+  else return box;
+  const w = naturalW * scale;
+  const h = naturalH * scale;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
 /** Intersect `dest` with every clip, then express that visible box as a
  *  source rectangle on a `sourceW`×`sourceH` bitmap stretched over `dest`. */
 export function clipHostedCanvasBlit(

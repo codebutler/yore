@@ -26,8 +26,10 @@ test("window host paint reblits descendant canvases so buffer alpha is kept", as
   expect(source).toContain("snapBlitRect(");
   expect(source).toContain("ctx.globalAlpha = b.alpha");
   expect(source).toContain(
-    "ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh)",
+    "ctx.drawImage(b.canvas, i.sx, i.sy, i.sw, i.sh, i.dx, i.dy, i.dw, i.dh)",
   );
+  // object-fit places the bitmap inside its box, as the DOM would.
+  expect(source).toContain("objectFitRect(dest, canvas.width, canvas.height, cs.objectFit, dpr)");
 });
 
 test("descendant canvases are hidden from the snapshot, not punched out of it", async () => {
@@ -50,7 +52,7 @@ test("descendant canvases are hidden from the snapshot, not punched out of it", 
   expect(body.slice(drawAt)).not.toContain("ctx.clearRect(");
   // The mask also hides the canvas element's own CSS background (Amp's viz
   // tint), so it is painted back under the bitmap.
-  const fillAt = body.indexOf("ctx.fillRect(b.dx, b.dy, b.dw, b.dh)");
+  const fillAt = body.indexOf("ctx.fillRect(b.box.dx, b.box.dy, b.box.dw, b.box.dh)");
   expect(fillAt).toBeGreaterThan(-1);
   expect(fillAt).toBeLessThan(drawAt);
   // The mask is released when a host goes away, so an unhosted canvas paints.

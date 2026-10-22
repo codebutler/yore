@@ -1,5 +1,5 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
-import { Box, Canvas, effect, hexColor, windowColor, type Window } from "../gui/toolkit.ts";
+import { Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
@@ -60,7 +60,7 @@ export class RemoteDesktopSurface extends Box {
       .wFull()
       .hFull()
       .objectFit("contain")
-      .background(hexColor("#000"))
+      .background(windowColor())
       .imageRendering("auto"));
     this.fill()
       .flexCol()
@@ -72,7 +72,7 @@ export class RemoteDesktopSurface extends Box {
           .minH(0)
           .relative()
           .scroll()
-          .background(hexColor("#000"))
+          .background(windowColor())
           .child(screen),
       );
     this.#bindInput();

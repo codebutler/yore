@@ -71,7 +71,8 @@ interface HostedSession {
   joinTimer: ReturnType<typeof setTimeout> | null;
   healthTimer: ReturnType<typeof setInterval> | null;
   timer: ReturnType<typeof setTimeout> | null;
-  frameDelay: number;
+  /** When the last capture began; pacing targets frame-start intervals so ACK RTT is not added on top. */
+  frameStartedAt: number;
   capturePressure: CapturePressure;
   ackTimer: ReturnType<typeof setTimeout> | null;
   control: boolean;
@@ -199,13 +200,16 @@ function scheduleFrame(current: HostedSession): void {
     current.timer
   )
     return;
-  current.timer = setTimeout(() => {
-    current.timer = null;
-    void sendFrame(current).catch((error) => {
-      console.warn("[remote-desktop] frame failed", error);
-      closeSession(current);
-    });
-  }, current.frameDelay);
+  current.timer = setTimeout(
+    () => {
+      current.timer = null;
+      void sendFrame(current).catch((error) => {
+        console.warn("[remote-desktop] frame failed", error);
+        closeSession(current);
+      });
+    },
+    framePacingDelay(performance.now() - current.frameStartedAt),
+  );
 }
 
 async function sendFrame(current: HostedSession): Promise<void> {
@@ -222,6 +226,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
   current.busy = true;
   current.dirty = false;
   const started = performance.now();
+  current.frameStartedAt = started;
   const capturedScale = current.capturePressure.scale;
   let snapshotBitmap: DesktopCaptureBitmap | null = null;
   try {
@@ -398,7 +403,6 @@ async function sendFrame(current: HostedSession): Promise<void> {
 function updateCapturePressure(current: HostedSession, scalable: boolean, started: number): number {
   const now = performance.now();
   const processingMs = now - started;
-  current.frameDelay = framePacingDelay(processingMs);
   const previous = current.capturePressure;
   current.capturePressure = nextCapturePressure(previous, processingMs, now, scalable);
   if (current.capturePressure.scale !== previous.scale)
@@ -536,7 +540,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       joinTimer: null,
       healthTimer: null,
       timer: null,
-      frameDelay: 66,
+      frameStartedAt: 0,
       capturePressure: initialCapturePressure(),
       ackTimer: null,
       control: false,

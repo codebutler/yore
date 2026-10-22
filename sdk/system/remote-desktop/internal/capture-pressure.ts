@@ -40,6 +40,7 @@ export function nextCapturePressure(
   return { ...previous, slowFrames, fastFrames };
 }
 
-export function framePacingDelay(processingMs: number): number {
-  return Math.max(0, Math.round(1000 / 15 - processingMs));
+/** Delay before the next capture so captures start at most 15 times a second, given the time since the last one started. */
+export function framePacingDelay(sinceFrameStartMs: number): number {
+  return Math.max(0, Math.round(1000 / 15 - sinceFrameStartMs));
 }

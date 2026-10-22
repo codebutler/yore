@@ -32,6 +32,8 @@ import {
   getSharedPaths,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
+  shellPeers,
+  forgetShellPeer,
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
@@ -46,6 +48,9 @@ import {
   setRemoteDesktopEnabled,
   remoteDesktopAvailability,
   onRemoteDesktopAvailabilityChanged,
+  remoteDesktopPeers,
+  forgetRemoteDesktopPeer,
+  type PeerPolicyState,
   type RemoteDesktopAvailability,
 } from "../../sdk/system/remote-desktop.ts";
 import {
@@ -55,11 +60,110 @@ import {
 } from "../../sdk/net/remote-desktop-host.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
 
+// One row of a removable list (a shared folder, a blocked requester): its
+// glyph, its label, and a ghost × that removes it.
+function removableRow(icon: string, label: string, tooltip: string, onRemove: () => void): Box {
+  return new Box()
+    .flexRow()
+    .gap(8)
+    .padY(4)
+    .padL(14)
+    .padR(10)
+    .hover(new Style().background(accent(0.08)))
+    .child(new Icon(icon).w(16).h(16).foreground(accent(0.8)).flexNone())
+    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label))
+    .child(
+      new Button()
+        .look("ghost")
+        .size(16)
+        .lineHeight(1)
+        .rounded(0)
+        .padY(0)
+        .padX(5)
+        .foreground(fg(0.6))
+        .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
+        .tooltip(tooltip)
+        .onClick(onRemove)
+        .child(new Icon("cancel")),
+    );
+}
+
+const REMOTE_DESKTOP_GRANTS: Readonly<Record<string, string>> = {
+  view: "view",
+  control: "control",
+};
+
+interface PeerRow {
+  readonly key: string;
+  readonly pubkey: string;
+  readonly label: string;
+}
+
+// The Trusted and Blocked lists of one YoreNet service: who is let in, or
+// refused, without being asked. Removing a row forgets the choice, so that
+// requester is asked again. `grants` names what a trust covers, when a
+// service has more than one grant (Remote Desktop's view and control).
+function peerLists(
+  peers: { get(): PeerPolicyState; on(fn: () => void): () => boolean },
+  forget: (pubkey: string) => boolean,
+  grants: Readonly<Record<string, string>>,
+): Box {
+  const state = signal(peers.get());
+  onCleanup(peers.on(() => state.set(peers.get())));
+  const who = (peer: { name: string; pubkey: string }) =>
+    `${peer.name || "Unnamed"} · ${peer.pubkey.slice(0, 12)}…`;
+  const list = (
+    heading: string,
+    rows: ReadSignal<readonly PeerRow[]>,
+    empty: string,
+    icon: string,
+    tooltip: string,
+  ) => {
+    const none: PeerRow = { key: "", pubkey: "", label: "" };
+    return new Box()
+      .flexCol()
+      .gap(2)
+      .child(new Text(heading).style("section").padX(14).padT(8).padB(4))
+      .child(
+        each(
+          computed(() => (rows.get().length ? rows.get() : [none])),
+          (row) =>
+            row === none
+              ? new EmptyState(empty).padY(6)
+              : removableRow(icon, row.label, tooltip, () => void forget(row.pubkey)),
+        )
+          .flexCol()
+          .maxH(160)
+          .scrollY(),
+      );
+  };
+  // Rows are keyed by what they show, so an unchanged row keeps its widget.
+  const rowCache = new Map<string, PeerRow>();
+  const row = (pubkey: string, label: string): PeerRow => {
+    const key = `${pubkey}|${label}`;
+    let found = rowCache.get(key);
+    if (!found) rowCache.set(key, (found = { key, pubkey, label }));
+    return found;
+  };
+  const trusted = computed(() =>
+    state.get().trusted.map((peer) => {
+      const named = peer.grants.map((grant) => grants[grant]).filter(Boolean);
+      return row(peer.pubkey, who(peer) + (named.length ? ` · ${named.join(", ")}` : ""));
+    }),
+  );
+  const blocked = computed(() => state.get().blocked.map((peer) => row(peer.pubkey, who(peer))));
+  return new Box()
+    .flexCol()
+    .minH(0)
+    .child(list("Trusted", trusted, "Nobody is trusted.", "user-plus", "Stop trusting"))
+    .child(list("Blocked", blocked, "Nobody is blocked.", "user-x", "Unblock"));
+}
+
 function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailability): string {
   if (!enabled) return "Sharing is off. Enable it to allow requests from YoreNet neighbors.";
   switch (availability) {
     case "ready":
-      return "Each request asks for your approval before sharing begins.";
+      return "Each request asks for your approval, unless you trusted or blocked the requester below.";
     case "offline":
       return "YoreNet is offline. Sharing resumes when it reconnects.";
     case "hidden":
@@ -272,6 +376,14 @@ export function buildSharingTabs(): SharingTabsHandle {
             } else notify("No Remote Desktop session is active.");
           }),
         ),
+    )
+    .child(
+      new Box()
+        .flexCol()
+        .minH(0)
+        .gap(2)
+        .padB(10)
+        .child(peerLists(remoteDesktopPeers, forgetRemoteDesktopPeer, REMOTE_DESKTOP_GRANTS)),
     );
 
   async function addFolder(): Promise<void> {
@@ -316,31 +428,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     (path) =>
       path === " empty"
         ? new EmptyState("No folders shared.").padY(8)
-        : new Box()
-            .flexRow()
-            .gap(8)
-            .padY(4)
-            .padL(14)
-            .padR(10)
-            .hover(new Style().background(accent(0.08)))
-            .child(new Icon("folder").w(16).h(16).foreground(accent(0.8)).flexNone())
-            .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(path))
-            .child(
-              new Button()
-                .look("ghost")
-                .size(16)
-                .lineHeight(1)
-                .rounded(0)
-                .padY(0)
-                .padX(5)
-                .foreground(fg(0.6))
-                .hover(
-                  new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)),
-                )
-                .tooltip("Stop sharing")
-                .onClick(() => void removeFolder(path))
-                .child(new Icon("cancel")),
-            ),
+        : removableRow("folder", path, "Stop sharing", () => void removeFolder(path)),
   )
     .flexCol()
     // Natural height with a scroll cap — growing this list instead pins the
@@ -407,8 +495,8 @@ export function buildSharingTabs(): SharingTabsHandle {
     .child(
       hint(
         "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
-          "ssh where possible. Each connection prompts a one-time consent dialog " +
-          "naming the requester before any commands run.",
+          "ssh where possible. A YoreNet request asks you first, naming the " +
+          "requester, unless you trusted or blocked them below.",
       ),
     )
     .child(
@@ -416,7 +504,8 @@ export function buildSharingTabs(): SharingTabsHandle {
         "Off by default. SSH uses a persisted host key; with no password set, " +
           "auth is open on the LAN (encrypted, host-keyed).",
       ),
-    );
+    )
+    .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()
     .flexCol()

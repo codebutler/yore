@@ -48,3 +48,15 @@ export {
   enabled as remoteDesktopEnabled,
   setEnabled as setRemoteDesktopEnabled,
 } from "./remote-desktop/internal/config.ts";
+import { access } from "./remote-desktop/internal/config.ts";
+export type { TrustedPeer, BlockedPeer, PeerPolicyState } from "./yorenet/internal/peer-policy.ts";
+
+/** Who may view ("view") or control ("control") this desktop without being
+ *  asked, and who is refused without being asked. */
+export const remoteDesktopPeers = access.state;
+
+/** Forgets a requester's trust or block so they are asked again. False while
+ *  a remote viewer is driving this desktop. */
+export function forgetRemoteDesktopPeer(pubkey: string): boolean {
+  return access.forget(pubkey);
+}

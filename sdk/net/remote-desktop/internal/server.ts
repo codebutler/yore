@@ -1,7 +1,6 @@
 import { join, type Room } from "../../rooms.ts";
 import { loadOrCreate, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
-import { confirmDialog } from "../../../system/dialog.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { screensaverActive } from "../../../system/screensaver/internal/active.ts";
 import {
@@ -20,7 +19,8 @@ import {
   setRemoteDesktopControlActive,
 } from "../../../platform/desktop-remote-input.ts";
 import { notifyServicesChanged, registerService } from "../../../system/apps.ts";
-import { enabled } from "../../../system/remote-desktop/internal/config.ts";
+import { access, enabled } from "../../../system/remote-desktop/internal/config.ts";
+import { askPeer } from "../../../system/yorenet/internal/peer-request.ts";
 import { RemoteDesktopInvites } from "../../../system/remote-desktop/internal/invites.ts";
 import {
   framePacingDelay,
@@ -457,6 +457,11 @@ async function accept(value: unknown, from: string, room: Room, started: number)
   if (now - (peerRequestAt.get(from) ?? 0) < 5000) return;
   peerRequestAt.set(from, now);
   if (peerRequestAt.size > 256) peerRequestAt.delete(peerRequestAt.keys().next().value!);
+  // A blocked requester hears the same "denied" a person's Deny gives.
+  if (access.decide(request.pubkey, "view") === "blocked") {
+    await reply(room, request, false, "", "", "denied");
+    return;
+  }
   if (request.invite && !invites.valid(request.invite, now)) {
     await reply(room, request, false, "", "", "expired");
     return;
@@ -478,25 +483,25 @@ async function accept(value: unknown, from: string, room: Room, started: number)
   let approved = false;
   try {
     let stopWaiting = () => {};
-    const cancelled = new Promise<false>((resolve) => {
-      if (approval.abort.signal.aborted) return resolve(false);
-      const listener = () => resolve(false);
+    const cancelled = new Promise<null>((resolve) => {
+      if (approval.abort.signal.aborted) return resolve(null);
+      const listener = () => resolve(null);
       approval.abort.signal.addEventListener("abort", listener, { once: true });
       stopWaiting = () => approval.abort.signal.removeEventListener("abort", listener);
     });
     try {
-      approved = await Promise.race([
-        confirmDialog(
-          `${request.name} (${request.pubkey.slice(0, 12)}…) wants to view this Yore desktop.`,
-          {
+      approved =
+        (await Promise.race([
+          askPeer(access, {
+            pubkey: request.pubkey,
+            name: request.name,
+            grant: "view",
             title: "Remote Desktop",
-            okLabel: "Allow viewing",
-            cancelLabel: "Deny",
+            wants: "view this Yore desktop",
             signal: approval.abort.signal,
-          },
-        ),
-        cancelled,
-      ]);
+          }),
+          cancelled,
+        ])) === "allow";
     } finally {
       stopWaiting();
     }
@@ -636,18 +641,25 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.controlPending = true;
       const approval = new AbortController();
       current.controlApproval = approval;
-      void confirmDialog(
-        `${request.name} (${request.pubkey.slice(0, 12)}…) wants to control this Yore desktop.`,
-        {
-          title: "Remote Desktop control",
-          okLabel: "Allow control",
-          cancelLabel: "Keep view only",
-          signal: approval.signal,
-        },
-      )
-        .then((approved) => {
+      void askPeer(access, {
+        pubkey: request.pubkey,
+        name: request.name,
+        grant: "control",
+        title: "Remote Desktop control",
+        wants: "control this Yore desktop",
+        denyLabel: "View Only",
+        // Control without view is no grant at all: trusting one trusts both.
+        trustGrants: ["view", "control"],
+        signal: approval.signal,
+      })
+        .then((answer) => {
           if (current.closed || approval.signal.aborted) return;
-          current.control = !!approved && !!desktopRemoteInput() && current.presentedFrame > 0;
+          if (answer === "block") {
+            closeSession(current);
+            return;
+          }
+          const approved = answer === "allow";
+          current.control = approved && !!desktopRemoteInput() && current.presentedFrame > 0;
           setRemoteDesktopControlActive(current.control);
           current.controlLease = current.control ? ++current.nextControlLease : 0;
           current.controlFrame = current.control ? current.presentedFrame : 0;

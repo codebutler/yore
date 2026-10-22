@@ -833,8 +833,8 @@ GPU-to-CPU readback, not Remote Desktop code, dominates there.
 ## Release status
 
 The attended server and client are implemented and verified across DOM
-html-in-canvas, browser Skia and native Skia, in every host/client pairing, on
-real GPU hardware, over direct and relay-only WebRTC, and through the
+html-in-canvas, browser Skia and native Skia, in every host/client pairing,
+with the real-GPU DOM-host baseline above, over direct and relay-only WebRTC, and through the
 interruption, resize, zoom, lock, context-loss, guest-input and 30-minute
 soak cases recorded above. The four repository gates and the opt-in native GPU
 journeys pass.

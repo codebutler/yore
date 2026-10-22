@@ -1,0 +1,27 @@
+sdk/system/yorenet/internal/peer-request.ts
+  s_2d3b8248993493::t_b8f74528f5655d 9,45
+  s_2d3b8248993493::t_98c7ef7fbd1b88 53-55
+  s_2d3b8248993493::t_ee0364f4d936b8 1-8,10-22,25-44,46-52,56-61,64-72
+  s_2d3b8248993493::t_7ea50550eb171b 23-24,62-63
+sdk/system/yorenet/internal/peer-policy.ts
+  s_2d3b8248993493::t_8e3a1a43f275ef 1-84,89-120,125-133
+  s_2d3b8248993493::t_edfb3f55736b2f 85-88,121-124
+sdk/system/yorenet/internal/peer-policy.test.ts
+  s_2d3b8248993493::t_38fa4f9d4c8449 1-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f681dbd3edf6e93f6ebe2f9e77b7baa9108812c",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

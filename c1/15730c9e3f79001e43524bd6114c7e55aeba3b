@@ -1,0 +1,22 @@
+sdk/system/remote-desktop/internal/capture-pressure.ts
+  s_2d3b8248993493::t_748f1ac5938546 43-45
+sdk/net/remote-desktop/internal/server.ts
+  s_2d3b8248993493::t_dbd25f88792843 203-212
+  s_2d3b8248993493::t_748f1ac5938546 74-75,229,543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c115730c9e3f79001e43524bd6114c7e55aeba3b",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

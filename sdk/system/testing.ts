@@ -243,7 +243,7 @@ export class TestForm {
     return this.driver.isShown();
   }
 
-  /** Reads the named control as its live widget; aborts when the name is absent.
+  /** Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
    * @wren-operator []
    * @example
    * ```wren
@@ -396,6 +396,34 @@ export class TestForm {
    */
   async paint(name: string): Promise<TestFrame> {
     return makeTestFrame(await this.driver.paint(name));
+  }
+
+  /** The document app's current content, or null when it has no document. */
+  get documentValue(): JsonValue | null {
+    return this.driver.documentValue();
+  }
+
+  /** Exports the current document with its `Exports` handler. */
+  exportAs(format: string): Promise<string> {
+    return this.driver.exportAs(format);
+  }
+
+  /** Commits one Sheet cell at its one-based column and row. */
+  cellCommit(name: string, col: number, row: number, text: string): Promise<void> {
+    return this.driver.cellCommit(name, col, row, text);
+  }
+
+  /**
+   * Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().frame("board", 0.016)
+   * ```
+   */
+  frame(name: string, elapsed: number): Promise<void> {
+    return this.driver.frame(name, elapsed);
   }
 
   /**
@@ -1243,7 +1271,7 @@ export class FakeDialogs {
    * Fake.dialogs.answer("", "Ada")
    * ```
    */
-  answer(match: string, choice: string | boolean): void {
+  answer(match: string, choice: string | boolean | null): void {
     this.dialogs.answer(match, choice);
   }
 

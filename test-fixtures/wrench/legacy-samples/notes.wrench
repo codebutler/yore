@@ -378,3 +378,18 @@ modules:
           return path
         }
       }
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Notes") {|it|
+        it.should("edit a plain note") {
+          var form = TestRun.start()
+          Expect.value(form["plain"].visible).toEqual(true)
+          form.type("plain", "Tea <at> 4 & cake")
+          Expect.value(form["plain"].value).toEqual("Tea <at> 4 & cake")
+        }
+      }

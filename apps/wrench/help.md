@@ -1463,8 +1463,9 @@ left for the next.
   its properties (`form["status"].text`, `form["add"].enabled`). It is
   declared as a `Widget`; to get an Input's own members completed, check it
   first: `if (entry is Input) …`. A name the form does not have fails the
-  test. `form.name` is the form's name and `form.shown` whether it is on
-  screen.
+  test. A control inside a placed UserControl can be addressed by its
+  qualified id, such as `form["c_score~c_rating1"]`. `form.name` is the
+  form's name and `form.shown` whether it is on screen.
 - **Drivers** act as the user would, then wait until the handlers the event
   ran — and the dialogs they asked — have finished. A timer a handler starts
   does not fire on its own: the clock stands still until `advance` moves it.
@@ -1488,6 +1489,10 @@ left for the next.
     context menu.
   - `advance(ms)` moves the program's clock on; the timers due fire in
     order.
+  - `frame(name, elapsed)` runs an animated Canvas's Update and Paint
+    handlers, advancing its clock by `elapsed` seconds.
+  - `cellCommit(name, col, row, text)` edits a Sheet cell (columns and rows
+    start at 1).
   - `close()` closes the form, as its close box would.
 
   Driving a hidden or disabled control, a form that is not shown, or a
@@ -1500,6 +1505,8 @@ left for the next.
   `textAt(x, y)` (the text drawn over a point) and `pixel(x, y)`
   (`[r, g, b, a]` as the light theme paints it). The form need not be
   shown.
+- **Document apps.** `form.documentValue` reads the current document's
+  content, and `form.exportAs("csv")` runs its export handler on that value.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
@@ -1549,7 +1556,7 @@ In a test the program talks to a fake desktop, made fresh for every test.
   for a prompt). A dialog with no answer queued, or one the next answer does
   not match, fails the test. An alert only shows its message: it takes no
   answer. The colour, font and file pickers show no message, so queue
-  `answer("", …)` for each.
+  `answer("", …)` for each. Use `null` as the choice to cancel a prompt.
 - **`Fake.clock`** — the program's `Date` and its timers. It reads
   10:08:30 on 23 September 2003 and does not move by itself: `advance(ms)`
   moves it (as `form.advance` does), `set(epochMs)` sets another instant,

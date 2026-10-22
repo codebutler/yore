@@ -17,6 +17,7 @@ import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
 import type { CtlSeams } from "./emulator/internal/guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./linux/internal/guest-audio.ts";
 import { serveGuestFs } from "./linux/internal/guest-fs.ts";
+import { serveGuestTray } from "./linux/internal/guest-tray.ts";
 import { syncGuestFilesystems } from "./linux/internal/guest-sync.ts";
 import {
   getWaylandCompositor,
@@ -47,6 +48,7 @@ import {
   guestBootExportManifest,
   guestBootExportProgress,
   guestBootCommitMatches,
+  linuxBootDir,
   loadBootMirror,
   loadLinuxState,
   materializeStateDiskImage,
@@ -56,6 +58,8 @@ import {
   commitInstalledLinuxState,
   saveLinuxState,
   writeBootSelection,
+  writeBootMirror,
+  type BootMirrorManifest,
 } from "./linux/internal/linux-store.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
@@ -72,8 +76,8 @@ function initDbg(payload: Record<string, unknown>) {
 
 const DISK_AUTOSAVE_MS = 30_000;
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
-// The guest exports each boot generation over 9P, not the state block device,
-// so no blk-dirty callback announces that activation is ready to commit.
+// Later guest generations export over 9P, not the state block device, so no
+// blk-dirty callback announces that an updated mirror is ready to commit.
 const INSTALL_DURABILITY_POLL_MS = 500;
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
@@ -146,7 +150,7 @@ export type LinuxBootProgress =
  */
 export function createKernelService(
   opts: {
-    vfs?: { mount: Function; unmount: Function };
+    vfs?: typeof vfs & { mount: Function; unmount: Function };
     ctl?: CtlSeams;
     mode?: () => LinuxMode;
     onBootProgress?: (progress: LinuxBootProgress) => void;
@@ -161,6 +165,7 @@ export function createKernelService(
   // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
   let ctlVsockStop: (() => void) | null = null;
+  let guestTrayStop: (() => void) | null = null;
   /** @type {ReturnType<typeof createGuestAudioSink> | null} */
   let guestAudio: ReturnType<typeof createGuestAudioSink> | null = null;
   // Reverse 9P (issue #472): the guest's read-only 9P server (`ninepd`)
@@ -204,6 +209,14 @@ export function createKernelService(
   let installPollTimer: ReturnType<typeof setInterval> | null = null;
   let installPollInFlight = false;
   let lastGuestStatus: string | null = null;
+  let guestConsoleTail = "";
+  let guestBootDirHidden = false;
+  let hostBaselineMirror: {
+    manifest: BootMirrorManifest & { generation: number };
+    vmlinux: Blob | ArrayBuffer | Uint8Array;
+    initramfs: Blob | ArrayBuffer | Uint8Array;
+    ready: boolean;
+  } | null = null;
   let bootExportExpected: { kernelBytes: number; initramfsBytes: number } | null = null;
   let stopInstallStatus: (() => void) | null = null;
   /** Incremental frames that may not have reached durable storage yet. */
@@ -225,12 +238,36 @@ export function createKernelService(
     if (!stateDiskInstalled && activeMode) void reportInstallingProgress(activeMode);
   }
 
+  function rememberGuestConsoleChunk(text: string) {
+    const lines = (guestConsoleTail + text.replaceAll("\r", "\n")).split("\n");
+    guestConsoleTail = lines.pop()?.slice(-2048) ?? "";
+    for (const line of lines) rememberGuestStatus(line);
+    const escape = String.fromCharCode(27);
+    const printableTail = guestConsoleTail.replace(new RegExp(`${escape}\\[[0-9;]*m`, "g"), "");
+    if (guestBootDirHidden && /root@[^:\n]+:[^\n]*# $/.test(printableTail)) {
+      guestBootDirHidden = false;
+      stopInstallStatus?.();
+      stopInstallStatus = null;
+      if (hostBaselineMirror) {
+        hostBaselineMirror.ready = true;
+        reportBootProgress({ stage: "saving", mode: activeMode ?? "mmu" });
+        void persistStateDisk();
+      } else {
+        reportBootProgress({ stage: "ready", mode: activeMode ?? "mmu" });
+      }
+    }
+  }
+
   function isBootExportPath(path: string) {
     return path.includes(`${LINUX_ROOT}/boot/`);
   }
 
   async function reportInstallingProgress(mode: LinuxMode) {
-    const progress = await guestBootExportProgress(bootExportExpected ?? undefined);
+    const progress = await guestBootExportProgress(
+      bootExportExpected ?? undefined,
+      undefined,
+      mode,
+    );
     const written = progress.written;
     const inflight = liveWriteSizes()
       .filter((file) => isBootExportPath(file.path) && file.size > 0)
@@ -446,6 +483,51 @@ export function createKernelService(
       } else {
         await writeBootSelection(null, undefined, mode);
       }
+      const baseline = img.stateBaseline;
+      const pinnedBaseline = !!baseline && !!state.base && baseline.source.id === state.base.id;
+      const baselineMatchesState =
+        pinnedBaseline &&
+        state.generation === baseline.generation &&
+        state.systemPath === baseline.systemPath;
+      const mirrorMatchesState =
+        !!mirror?.manifest &&
+        state.installed &&
+        mirror.manifest.mode === mode &&
+        mirror.manifest.generation === state.generation &&
+        mirror.manifest.system === state.systemPath &&
+        mirror.manifest.kernelAbi === ENGINE_ABI;
+      // The current MMU guest blocks init while it copies 50+ MiB back over
+      // software-MMU 9P, even though this host already owns those boot blobs.
+      // Hide only the boot export directory during startup. Reveal it at the
+      // shell prompt so later in-guest generation changes can still export.
+      // A rollback must see selected.json and synchronize its guest profile.
+      guestBootDirHidden =
+        mode === "mmu" &&
+        !state.pendingProfileSwitch &&
+        ((pinnedBaseline && !state.installed) || baselineMatchesState || mirrorMatchesState);
+      hostBaselineMirror =
+        guestBootDirHidden && !state.installed && baseline
+          ? {
+              manifest: {
+                kernelAbi: ENGINE_ABI,
+                generation: baseline.generation,
+                system: baseline.systemPath,
+                mode,
+              },
+              vmlinux: img.vmlinux,
+              initramfs: img.initramfs,
+              ready: false,
+            }
+          : null;
+      const guestVfs = guestBootDirHidden
+        ? {
+            ...baseVfs,
+            stat: (path: string) =>
+              guestBootDirHidden && path === linuxBootDir()
+                ? Promise.resolve(null)
+                : baseVfs.stat(path),
+          }
+        : baseVfs;
       bootExportExpected = {
         kernelBytes: blobByteLength(vmlinux),
         initramfsBytes: blobByteLength(initramfs),
@@ -458,11 +540,13 @@ export function createKernelService(
       // event through onLog as "[worker error] <detail>", so we watch that and
       // reject the boot, which surfaces in the Terminal tab that awaited it.
       let bootDone = false;
+      guestConsoleTail = "";
       /** @type {(e: Error) => void} */
       let rejectBoot: (e: Error) => void = (): void => {};
       const bootFailed = new Promise<never>((_resolve, reject) => {
         rejectBoot = reject;
       });
+      const kernelDebug = readLocalStorage("yore.linux.kernelDebug") === "1";
       const booted: Promise<NixSystemHandle> = bootNixSystem({
         vmlinux,
         initramfs,
@@ -472,10 +556,10 @@ export function createKernelService(
           onDirty: () => scheduleDiskAutosave(),
         },
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
-        vfs: baseVfs,
+        vfs: guestVfs,
         onLog: (t) => {
-          if (getDevHook("__linuxWlDebug")) {
-            console.debug(t);
+          if (kernelDebug || getDevHook("__linuxWlDebug")) {
+            console.debug("[linux-kernel]", t);
           }
           if (typeof t === "string") rememberGuestStatus(t);
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
@@ -530,6 +614,13 @@ export function createKernelService(
               guestFsStop = serveGuestFs(device, { vfs: baseVfs });
             } catch (e) {
               console.error("[linux] guest fs serve failed", e);
+            }
+            try {
+              guestTrayStop = serveGuestTray(device, undefined, undefined, undefined, (x, y) =>
+                compositorReady?.expectTrayPopup(x, y),
+              );
+            } catch (e) {
+              console.error("[linux] guest tray serve failed", e);
             }
           },
         },
@@ -604,15 +695,15 @@ export function createKernelService(
         // every guest). Nothing Linux-specific to do here.
       }
       startDiskAutosave();
-      if (state.installed) reportBootProgress({ stage: "ready", mode });
-      else {
+      if (state.installed && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (!state.installed || guestBootDirHidden) {
         try {
           const dec = new TextDecoder();
           stopInstallStatus = h.console(0).onData((bytes: Uint8Array) => {
-            rememberGuestStatus(dec.decode(bytes));
+            rememberGuestConsoleChunk(dec.decode(bytes, { stream: true }));
           });
         } catch {}
-        void reportInstallingProgress(mode);
+        if (!state.installed) void reportInstallingProgress(mode);
       }
       return h;
     })();
@@ -626,6 +717,8 @@ export function createKernelService(
       stopDiskAutosave();
       activeMode = null;
       stateDiskInstalled = false;
+      guestBootDirHidden = false;
+      hostBaselineMirror = null;
       try {
         await stateLock?.release();
       } catch {}
@@ -656,7 +749,8 @@ export function createKernelService(
     if (!handle?.saveDisk) return;
     // An incomplete first install has no bootable metadata and safely reseeds
     // after interruption. Keep its dirties in the shared image until the guest
-    // exports a boot manifest, then persist one final ordered frame. Periodic
+    // exports a boot manifest or the pinned-baseline shell prompts, then persist
+    // one final ordered frame. Periodic
     // snapshots here used to queue hundreds of MiB behind that final commit.
     autosaveTimer = setInterval(() => {
       if (stateDiskInstalled) void persistStateDisk();
@@ -684,7 +778,12 @@ export function createKernelService(
         current.generation === manifest.generation &&
         current.kernelAbi === ENGINE_ABI &&
         current.systemPath === manifest.system;
-      if (currentMatches && (await guestBootCommitMatches(manifest))) return;
+      if (
+        currentMatches &&
+        !current?.pendingProfileSwitch &&
+        (await guestBootCommitMatches(manifest))
+      )
+        return;
       reportBootProgress({ stage: "saving", mode });
       await persistStateDisk();
     } finally {
@@ -720,8 +819,19 @@ export function createKernelService(
       current.systemPath === manifest.system
     ) {
       stateDiskInstalled = true;
-      if (await guestBootCommitMatches(manifest)) return null;
-      return { manifest, state: current };
+      if (!current.pendingProfileSwitch && (await guestBootCommitMatches(manifest))) return null;
+      return {
+        manifest,
+        state: current.pendingProfileSwitch
+          ? commitInstalledLinuxState(current, {
+              bootMode: mode,
+              diskBytes: current.diskBytes,
+              generation: manifest.generation,
+              kernelAbi: ENGINE_ABI,
+              systemPath: manifest.system,
+            })
+          : current,
+      };
     }
     stateDiskInstalled = true;
     return {
@@ -761,13 +871,15 @@ export function createKernelService(
       // is durable. A page reload may terminate this async flush at any await;
       // state.json must never claim an installed system whose disk is missing.
       const preparedInstall = await prepareBootMirrorState();
+      const hostInstall = !preparedInstall && hostBaselineMirror?.ready ? hostBaselineMirror : null;
       const pending = captureStateDiskDelta();
       const total = pending.reduce((bytes, overlay) => bytes + overlay.byteLength, 0);
       let written = 0;
-      if (preparedInstall) reportBootProgress({ stage: "saving", mode, written, total });
+      if (preparedInstall || hostInstall)
+        reportBootProgress({ stage: "saving", mode, written, total });
       for (const overlay of pending) {
         await appendStateDiskOverlay(overlay, undefined, mode, (frameWritten) => {
-          if (preparedInstall) {
+          if (preparedInstall || hostInstall) {
             reportBootProgress({
               stage: "saving",
               mode,
@@ -786,6 +898,34 @@ export function createKernelService(
         // The legacy guest handoff remains bootable if unload interrupts this
         // large archival copy. The next boot imports it before selection.
         await archiveGuestBootMirror(mode);
+      } else if (hostInstall) {
+        // The pinned preseeded image already contains this generation's boot
+        // payloads. Commit them directly after the guest reaches a shell and
+        // its state-disk delta is durable; no 9P round trip through the MMU.
+        await writeBootMirror({
+          generation: hostInstall.manifest.generation,
+          vmlinux: hostInstall.vmlinux,
+          initramfs: hostInstall.initramfs,
+          manifest: hostInstall.manifest,
+          updateState: false,
+        });
+        const current = await loadLinuxState(undefined, mode);
+        await saveLinuxState(
+          commitInstalledLinuxState(current, {
+            bootMode: mode,
+            diskBytes: stateDiskBytes,
+            generation: hostInstall.manifest.generation,
+            kernelAbi: ENGINE_ABI,
+            systemPath: hostInstall.manifest.system,
+          }),
+          undefined,
+          mode,
+        );
+        stateDiskInstalled = true;
+        hostBaselineMirror = null;
+        if (installPollTimer) clearInterval(installPollTimer);
+        installPollTimer = null;
+        reportBootProgress({ stage: "ready", mode });
       }
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
@@ -934,6 +1074,10 @@ export function createKernelService(
     } catch {}
     ctlVsockStop = null;
     try {
+      guestTrayStop?.();
+    } catch {}
+    guestTrayStop = null;
+    try {
       guestAudio?.stop();
     } catch {}
     guestAudio = null;
@@ -948,6 +1092,9 @@ export function createKernelService(
     } catch {}
     stopInstallStatus = null;
     lastGuestStatus = null;
+    guestConsoleTail = "";
+    guestBootDirHidden = false;
+    hostBaselineMirror = null;
     bootExportExpected = null;
     handle?.kill();
     handle = null;

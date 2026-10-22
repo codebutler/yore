@@ -8,6 +8,7 @@ import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
+import { motionEase } from "./motion-easing.ts";
 import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
 import { radialGeometry, radialRamp } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
@@ -21,6 +22,10 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import {
+  CODE_EDITOR_PRESENTATION as EDITOR,
+  codeEditorInsets,
+} from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
   MENU_CARET,
@@ -70,6 +75,18 @@ export type { ThemePalette } from "../theme-palette.ts";
  *  does not tint its neighbours (a translucent accent fading into an opaque
  *  window colour stays light midway, as in the browser). */
 const INTERPOLATE_PREMUL = 1;
+
+type ControlScalar = { target: number; from: number; start: number };
+
+function controlScalarValue(
+  state: ControlScalar,
+  now: number,
+  duration: number,
+  easing: "linear" | "ease-out",
+): number {
+  const progress = Math.max(0, Math.min(1, (now - state.start) / duration));
+  return state.from + (state.target - state.from) * motionEase(progress, easing);
+}
 
 /** The 3×3 matrix (row-major) a `spin` animation applies to its box at
  *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
@@ -129,6 +146,8 @@ export class SkiaPainter {
   readonly #spins = new Map<WidgetId, number>();
   #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
+  readonly #controlScalars = new Map<WidgetId, ControlScalar>();
+  #controlAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
@@ -154,7 +173,39 @@ export class SkiaPainter {
   /** A widget's decoded `maskImage`, or null until it has loaded. */
   maskImage: (id: WidgetId) => Image | null = () => null;
   get animating(): boolean {
-    return this.#spins.size > 0 || this.#progressAnimating;
+    return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
+  }
+
+  #controlScalar(
+    id: WidgetId,
+    target: number,
+    readTime: () => number,
+    duration: number,
+    easing: "linear" | "ease-out",
+    seen: Set<WidgetId>,
+  ): number {
+    seen.add(id);
+    // Native hosts supply an explicit preference. An absent preference keeps
+    // headless render targets deterministic, as for indeterminate Progress.
+    if (this.reducedMotion() !== false) {
+      this.#controlScalars.delete(id);
+      return target;
+    }
+    const now = readTime();
+    let state = this.#controlScalars.get(id);
+    if (!state) {
+      state = { target, from: target, start: now };
+      this.#controlScalars.set(id, state);
+    } else if (state.target !== target) {
+      state = {
+        target,
+        from: controlScalarValue(state, now, duration, easing),
+        start: now,
+      };
+      this.#controlScalars.set(id, state);
+    }
+    if (now < state.start + duration && state.from !== state.target) this.#controlAnimating = true;
+    return controlScalarValue(state, now, duration, easing);
   }
   constructor(
     readonly kit: CanvasKit,
@@ -851,6 +902,10 @@ export class SkiaPainter {
     progressStarts?: Map<WidgetId, number>,
   ): void {
     void progressStarts;
+    let sampledControlTime: number | undefined;
+    const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
+    const seenControls = new Set<WidgetId>();
+    this.#controlAnimating = false;
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
     const frameBodies = new Set<WidgetId>();
@@ -908,29 +963,31 @@ export class SkiaPainter {
         }
         if (
           (style.opacity !== undefined && style.opacity !== 1) ||
-          (style.saturation !== undefined && style.saturation !== 1)
+          (style.saturation !== undefined && style.saturation !== 1) ||
+          (style.brightness !== undefined && style.brightness !== 1)
         ) {
           layer = new this.kit.Paint();
           layer.setAlphaf(style.opacity ?? 1);
-          if (style.saturation !== undefined) {
-            const s = style.saturation,
+          if (style.saturation !== undefined || style.brightness !== undefined) {
+            const s = style.saturation ?? 1,
+              brightness = style.brightness ?? 1,
               r = 0.213 * (1 - s),
               g = 0.715 * (1 - s),
               b = 0.072 * (1 - s);
             const filter = this.kit.ColorFilter.MakeMatrix([
-              r + s,
-              g,
-              b,
+              (r + s) * brightness,
+              g * brightness,
+              b * brightness,
               0,
               0,
-              r,
-              g + s,
-              b,
+              r * brightness,
+              (g + s) * brightness,
+              b * brightness,
               0,
               0,
-              r,
-              g,
-              b + s,
+              r * brightness,
+              g * brightness,
+              (b + s) * brightness,
               0,
               0,
               0,
@@ -1276,18 +1333,30 @@ export class SkiaPainter {
           if (node.kind === "progress") {
             const progress = node.state.control.progress;
             const max = node.state.control.max;
-            if (
+            const fraction =
               progress !== null &&
               progress !== undefined &&
               Number.isFinite(progress) &&
-              progress > 0 &&
               Number.isFinite(max) &&
               max! > 0
-            ) {
+                ? Math.max(0, Math.min(1, progress / max!))
+                : 0;
+            const animatedFraction =
+              progress === null || progress === undefined
+                ? 0
+                : this.#controlScalar(
+                    id,
+                    fraction,
+                    controlTime,
+                    PROGRESS_DEFAULTS.transitionMs,
+                    "linear",
+                    seenControls,
+                  );
+            if (progress !== null && progress !== undefined && animatedFraction > 0) {
               const box = item.contentRect;
               // The GUI snapshot is authoritative. Bound only the realized
               // drawing fraction so malformed backend input cannot escape its box.
-              const width = box.width * Math.max(0, Math.min(1, progress / max!));
+              const width = box.width * animatedFraction;
               const chunky = node.state.paint.recipe === "progress-chunky";
               paint.setAntiAlias(false);
               paint.setColor(
@@ -1383,6 +1452,14 @@ export class SkiaPainter {
           }
           if ((node.kind === "checkbox" || node.kind === "radio") && item.checkRect) {
             const checked = node.state.control.checked ?? false;
+            const markScale = this.#controlScalar(
+              id,
+              checked ? 1 : 0,
+              controlTime,
+              CHECK_CONTROL_DEFAULTS.markTransitionMs,
+              "ease-out",
+              seenControls,
+            );
             const controlStyle = checkControlPaint(
               checked,
               node.state.control.enabled !== false,
@@ -1422,18 +1499,18 @@ export class SkiaPainter {
                   );
                 }
               }
-              if (checked && node.kind === "radio") {
+              if (markScale > 0 && node.kind === "radio") {
                 paint.setColor(this.#color({ token: "accent", opacity: 1 }, foreground));
                 paint.setAntiAlias(true);
                 canvas.drawCircle(
                   (checkRect.left + checkRect.right) / 2,
                   (checkRect.top + checkRect.bottom) / 2,
-                  CHECK_CONTROL_DEFAULTS.radioDot / 2,
+                  (CHECK_CONTROL_DEFAULTS.radioDot / 2) * markScale,
                   paint,
                 );
                 paint.setAntiAlias(false);
-              } else if (checked) {
-                const size = CHECK_CONTROL_DEFAULTS.mark;
+              } else if (markScale > 0) {
+                const size = CHECK_CONTROL_DEFAULTS.mark * markScale;
                 const left = checkRect.left + (checkRect.width - size) / 2;
                 const top = checkRect.top + (checkRect.height - size) / 2;
                 this.#icons.draw(
@@ -1461,12 +1538,15 @@ export class SkiaPainter {
             // A text field sets its text in its recipe's type; a one-line
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
+            const transparent = node.state.content.codeEditor?.transparentBackground === true;
             const size =
               field && typeof style.typography?.size === "number"
                 ? style.typography.size
-                : node.state.content.codeEditor?.transparentBackground
-                  ? 12
-                  : 14;
+                : field
+                  ? 14
+                  : transparent
+                    ? EDITOR.transparentFontSize
+                    : EDITOR.fontSize;
             // A field also sets its face and leading in its recipe's type (a
             // note pad's handwriting, whose ruled lines follow the leading).
             // A face the host does not bundle (Buzz's chat face) keeps the
@@ -1492,15 +1572,17 @@ export class SkiaPainter {
                 (typeof leading === "number" ||
                   (typeof leading === "object" && leading.unit === "px"))
                   ? leading
-                  : node.state.content.codeEditor?.transparentBackground
-                    ? 1.5
+                  : node.kind === "code-editor" || transparent
+                    ? EDITOR.lineHeight
                     : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"
                 ? { letterSpacing: style.typography.letterSpacing }
                 : {}),
             };
-            editor.inset = field ? { x: 0, y: 0 } : { x: 6, y: 4 };
+            editor.inset = field
+              ? { x: 0, y: 0 }
+              : codeEditorInsets(transparent, node.state.content.codeEditor?.commandLine === true);
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.transparentBackground =
               node.state.content.codeEditor?.transparentBackground === true;
@@ -1515,6 +1597,9 @@ export class SkiaPainter {
             editor.reducedMotion = this.reducedMotion() !== false;
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.isCodeEditor = node.kind === "code-editor";
+            editor.drawFoldIcon = editor.isCodeEditor
+              ? (surface, name, rect) => this.#icons.draw(surface, name, rect, foreground)
+              : undefined;
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
             const fieldLeading = editor.style.lineHeight;
             const line =
@@ -1843,6 +1928,8 @@ export class SkiaPainter {
       );
     }
     for (const id of this.#spins.keys()) if (!activeSpins.has(id)) this.#spins.delete(id);
+    for (const id of this.#controlScalars.keys())
+      if (!seenControls.has(id)) this.#controlScalars.delete(id);
     this.#progressAnimating = progressAnimating;
   }
 }

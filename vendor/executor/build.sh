@@ -42,7 +42,7 @@ echo '{"type":"commonjs"}' > "$WORK/package.json"
 
 # Pinned revision of the codebutler fork (+ its submodule SHAs)
 EXECUTOR_REPO="${EXECUTOR_REPO:-https://github.com/codebutler/executor.git}"
-EXECUTOR_REF="${EXECUTOR_REF:-ee78c2b93fd3dd82d3783f4daaef41b9a7dd63a7}"
+EXECUTOR_REF="${EXECUTOR_REF:-f10e0e02616050bcd7e55394aae0c68adfc22709}"
 BOOST_VER=1.86.0
 BOOST_URL="https://archives.boost.io/release/${BOOST_VER}/source/boost_${BOOST_VER//./_}.tar.gz"
 SDL2_TAG=release-2.32.10   # pin the source even when emscripten's port TAG differs

@@ -175,6 +175,7 @@ export type {
 
 // Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
 const SELECT_DEBUG = "yore.tree.selectDebug";
+const PATCH_DEBUG = "yore.gui.patchDebug";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 
@@ -3295,6 +3296,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
 
   queue(patch: RenderPatch): void {
     if (this.#stopped) return;
+    flagLog(PATCH_DEBUG, "gui-patch", "queue", this.node.id, patch.type, patch.id, {
+      flushing: this.#flushing,
+      unmounting: this.#unmounting,
+    });
     if (patch.type === "dispose") {
       this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
@@ -3371,8 +3376,25 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
           if (patch.type !== "children") continue;
           const parent = this.#childrenSources.get(patch.id);
           this.#childrenSources.delete(patch.id);
-          // A parent that has since left this root keeps what it queued.
-          if (!parent || parent._root !== this || parent.lifecycle === "disposed") continue;
+          if (this.#unmounting)
+            flagLog(PATCH_DEBUG, "gui-patch", "unmount children", this.node.id, patch.id, {
+              parent: parent?.parent?.id,
+              owned: parent?._root === this,
+              lifecycle: parent?.lifecycle,
+              reachable: parent === this.node || (parent ? this.node.contains(parent) : false),
+              rootChildren: this.node.childNodes.map((child) => child.id),
+            });
+          // Its former root's ancestor patch removes the subtree. Applying a
+          // stale child patch afterward would target an attachment now gone.
+          if (
+            !parent ||
+            parent._root !== this ||
+            parent.lifecycle === "disposed" ||
+            (parent !== this.node && !this.node.contains(parent))
+          ) {
+            coalesced.delete(key);
+            continue;
+          }
           coalesced.set(key, {
             type: "children",
             id: patch.id,
@@ -3385,6 +3407,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.
         const batch = [...coalesced.values(), ...ordered];
+        flagLog(
+          PATCH_DEBUG,
+          "gui-patch",
+          "apply",
+          this.node.id,
+          batch.map((patch) => `${patch.type}:${patch.id}`),
+        );
         const selected = batch.flatMap((patch) =>
           patch.type === "semantics" && "selected" in patch.changes
             ? [`${patch.id}=${patch.changes.selected}`]
@@ -5110,6 +5139,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
 
   unmount(): void {
     if (this.#stopped || this.#preparingRetirement || this.#unmounting) return;
+    flagLog(PATCH_DEBUG, "gui-patch", "unmount", this.node.id, {
+      coalesced: this.#coalesced.size,
+      ordered: this.#ordered.length,
+    });
     this.#unmounting = true;
     this.#sliderAdmissionPending = false;
     const failures: unknown[] = [];

@@ -135,6 +135,7 @@ import {
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { printPalette, resolveThemeColor } from "../theme-palette.ts";
 import { vectorHitAt, vectorScenePoint } from "./vector-canvas-geometry.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
@@ -369,6 +370,9 @@ function sampleProgressClock(target: SkiaTarget): number {
 export class SkiaTree {
   readonly scene: RetainedScene;
   readonly layout = new SceneLayout();
+  readonly widgetMotion = new SkiaWidgetMotion();
+  readonly motionPalette: () => ThemePalette;
+  #motionTime = 0;
   readonly painter: SkiaPainter;
   clientDecorated = false;
   /** Guest content-size limits the resize grip keeps to (appearance). */
@@ -828,6 +832,7 @@ export class SkiaTree {
       }
       return cachedPalette;
     };
+    this.motionPalette = windowPalette;
     this.painter = new SkiaPainter(
       target.kit,
       target.text,
@@ -1150,6 +1155,7 @@ export class SkiaTree {
   #layoutInputs(expandedOnly: boolean): Record<string, unknown> {
     return {
       revision: this.scene.revision,
+      widgetMotionTime: this.widgetMotion.active ? this.#motionTime : null,
       images: this.images.revision,
       environment: this.target.environment,
       expandedOnly,
@@ -1174,6 +1180,8 @@ export class SkiaTree {
 
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
+    const motionWasActive = this.widgetMotion.active;
+    if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
     const inputs = this.#layoutInputs(expandedOnly);
     if (this.#flushedInputs !== null && plainEqual(this.#flushedInputs, inputs)) {
       noteSkippedFlush();
@@ -1182,12 +1190,12 @@ export class SkiaTree {
     // A flush that throws leaves no layout to trust.
     this.#flushedInputs = null;
     const started = flushDebugEnabled() ? performance.now() : 0;
-    this.#flush(expandedOnly);
+    this.#flush(expandedOnly, motionWasActive);
     this.#flushedInputs = plainClone({ ...inputs, left: this.left, top: this.top });
     if (started) noteFlush(performance.now() - started, this.layout.size);
   }
 
-  #flush(expandedOnly: boolean): void {
+  #flush(expandedOnly: boolean, motionTimeSampled: boolean): void {
     const left = resolveWindowFrameLength(
       this.authoredLeft,
       this.target.environment.metrics.containingWidth,
@@ -1199,11 +1207,40 @@ export class SkiaTree {
     this.left = this.effectGeometry?.left ?? left ?? this.defaultLeft;
     this.top = this.effectGeometry?.top ?? top ?? this.defaultTop;
     const presentationPath = new Set(this.presentationPath);
+    let motionReduced: boolean | null = null;
+    const reducedMotionForWidget = () => {
+      if (motionReduced === null) motionReduced = this.target.reducedMotion === true;
+      return motionReduced;
+    };
+    const timeForWidget = () => {
+      if (!motionTimeSampled) {
+        this.#motionTime = this.target.clock?.now() ?? performance.now();
+        motionTimeSampled = true;
+      }
+      return this.#motionTime;
+    };
+    let widgetPalette: ThemePalette | null = null;
+    const paletteForWidget = () => (widgetPalette ??= this.motionPalette());
+    let widgetMode: "light" | "dark" | null = null;
+    const modeForWidget = () => (widgetMode ??= this.target.colorScheme ?? "light");
     const focusWithin = new Set<WidgetId>();
     for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
       focusWithin.add(id);
     const environment: SceneLayoutEnvironment = {
       ...this.target.environment,
+      present: (id, layout, paint) => {
+        const hasMotion = !!paint.motion || this.widgetMotion.active;
+        const reduced = hasMotion ? reducedMotionForWidget() : false;
+        return this.widgetMotion.present(
+          id,
+          layout,
+          paint,
+          hasMotion && !reduced ? timeForWidget() : 0,
+          reduced,
+          paletteForWidget,
+          modeForWidget,
+        );
+      },
       scrollOffset: (id) => this.scrollOffsets.get(id),
       imageSize: (id) => {
         const image = this.images.get(id);
@@ -2099,6 +2136,9 @@ export class SkiaWidgetRenderer
       }
     }
     sliderStaging.complete();
+    const attachedMotionIds = new Set<WidgetId>();
+    tree.scene.walk((node) => attachedMotionIds.add(node.id));
+    tree.widgetMotion.prune((id) => attachedMotionIds.has(id));
     tree.syncCanvasSurfaces();
     if (!tree.scene.has(tree.scene.rootId)) return;
     if (tree.stopped) return;
@@ -2236,7 +2276,7 @@ export class SkiaWidgetRenderer
         !tree.stopped &&
         tree.visible &&
         [...tree.windowMirrors.values()].some(
-          (source) => !source.stopped && source.painter.animating,
+          (source) => !source.stopped && (source.painter.animating || source.widgetMotion.active),
         ),
     );
   }
@@ -2267,6 +2307,7 @@ export class SkiaWidgetRenderer
         tree.target.scale !== target.scale
       )
         throw new Error("Composed Skia roots must share a surface, engine, and scale");
+      if (tree.widgetMotion.active) tree.flush();
       this.observeProgressMotion(tree);
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia composition changed during frame observation");

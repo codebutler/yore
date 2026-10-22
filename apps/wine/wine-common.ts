@@ -39,7 +39,8 @@ export interface WineDriver {
    *  a guest WM_CLOSE (window stays open until the guest closes); false when
    *  there's no live guest window and the Yore window should just close. */
   requestClose(): boolean;
-  teardown(): void;
+  /** Resolves after the worker flushes its live files or its shutdown grace expires. */
+  teardown(): Promise<void>;
   isRunning(): boolean;
 }
 

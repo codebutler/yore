@@ -18,6 +18,7 @@ import { applicationVfs, createVfsInstance, type BackendFs } from "./vfs-instanc
 import { appVolumes } from "../../apps/internal/app-volumes.ts";
 import type { NativeFileCatalog } from "../../apps/internal/native-file-volume.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
+import { defaultLiveWriterRegistry, liveWriteSizes } from "./open-write.ts";
 
 const catalog = Object.freeze({
   fixture: Object.freeze({
@@ -27,6 +28,26 @@ const catalog = Object.freeze({
     module: async () => ({}),
   }),
 }) satisfies NativeFileCatalog;
+
+test("a native desktop VFS exposes an in-flight boot copy through the shared writer registry", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-live-writer-"));
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    liveWriters: defaultLiveWriterRegistry(),
+  });
+  const path = "/Home/Documents/boot-copy.bin";
+  try {
+    await vfs.init();
+    const writer = await vfs.openWrite(path, { deferPersistence: true });
+    await writer.write(new Uint8Array([1, 2, 3]));
+    expect(liveWriteSizes()).toContainEqual({ path, size: 3 });
+    await writer.close();
+    expect(liveWriteSizes().some((entry) => entry.path === path)).toBe(false);
+  } finally {
+    await vfs.dispose();
+  }
+});
 
 test("large native writes require confirmed space, including headroom", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-capacity-"));

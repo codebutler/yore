@@ -337,10 +337,17 @@ export function checkoutAssets(
         if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
         return new Uint8Array(await response.arrayBuffer());
       }
+      // Bundled app icons use import.meta.url, which is a file: URL in the
+      // native Bun host. Resolve it as an absolute file, then apply the same
+      // checkout containment check as checkout-relative assets.
       const clean = path.startsWith("/") ? path.slice(1) : path;
-      const file = resolve(root, clean),
+      const file = path.startsWith("file:") ? fileURLToPath(path) : resolve(root, clean),
         relation = relative(root, file);
-      if (relation === ".." || relation.startsWith(".." + sep) || /^\w+:/.test(path))
+      if (
+        relation === ".." ||
+        relation.startsWith(".." + sep) ||
+        (/^\w+:/.test(path) && !path.startsWith("file:"))
+      )
         throw new Error(`Asset is outside checkout: ${path}`);
       return new Uint8Array(await readFile(file, { signal }));
     },
@@ -941,12 +948,14 @@ export async function startNativeDesktop(options: {
       { createNativeVfs },
       { applicationVfs },
       { bindFileSystem },
+      { defaultLiveWriterRegistry },
     ] = await Promise.all([
       import("../../shell/app-table.ts"),
       import("../../shell/bundled-wap-catalog.ts"),
       import("../../sdk/system/apps/internal/native-app-vfs.ts"),
       import("../../sdk/system/files/internal/vfs-instance.ts"),
       import("../../sdk/system/files/internal/files-binding.ts"),
+      import("../../sdk/system/files/internal/open-write.ts"),
     ]);
     const { identityParticipants } =
       await import("../../sdk/system/files/internal/session-participants.ts");
@@ -957,6 +966,7 @@ export async function startNativeDesktop(options: {
       readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
       participants: identityParticipants,
       storageEstimate: () => nativeDiskCapacity(options.profile),
+      liveWriters: defaultLiveWriterRegistry(),
     });
     cleanups.push(() => files.dispose());
     await files.init();

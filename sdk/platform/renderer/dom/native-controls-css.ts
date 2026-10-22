@@ -44,6 +44,9 @@ input[type="checkbox"]::before, input[type="radio"]::before {
   transform: scale(0);
   transition: transform ${C.markTransitionMs}ms ease-out;
 }
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"]::before, input[type="radio"]::before { transition: none; }
+}
 input[type="checkbox"]::before {
   width: ${C.mark}px;
   height: ${C.mark}px;

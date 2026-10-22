@@ -26,6 +26,8 @@ export interface EngineSessionEvents {
   location(location: EngineSurfaceLocation, change: EngineSurfaceLocationChange): void;
   /** The page asked for a new window with this address (a browser engine). */
   newWindow(url: string): void;
+  /** A browser engine's page or engine diagnostic output. */
+  console?(level: "log" | "error", text: string): void;
 }
 
 /** Where a session draws besides its canvas. */
@@ -48,6 +50,8 @@ export interface EngineSession {
   /** Goes back or forward a page (an engine that navigates). */
   back?(): void;
   forward?(): void;
+  /** Evaluate an expression in the current page, if the engine supports it. */
+  evaluate?(js: string): Promise<string>;
   /** The surface was hidden or shown again; a parked engine stops drawing. */
   park?(parked: boolean): void;
   /** The session reports its own loading status and overlay, so the surface

@@ -37,11 +37,16 @@ export interface RecorderDriver {
   move(x: number, y: number, duration?: number): Promise<void>;
   down(button?: "left" | "right" | "middle"): Promise<void>;
   up(button?: "left" | "right" | "middle"): Promise<void>;
-  /** Moves there, then presses and releases (twice for a double click). */
+  /** Moves there, then holds the press long enough for guest event loops to see it. */
   click(
     x: number,
     y: number,
-    options?: { button?: "left" | "right" | "middle"; double?: boolean; duration?: number },
+    options?: {
+      button?: "left" | "right" | "middle";
+      double?: boolean;
+      duration?: number;
+      hold?: number;
+    },
   ): Promise<void>;
   /** Presses at one point, glides to another, releases. */
   drag(x0: number, y0: number, x1: number, y1: number, duration?: number): Promise<void>;
@@ -276,9 +281,12 @@ async function main() {
     }
   };
   const ticker = setInterval(() => void writeDue().catch(fail), 1000 / fps / 2);
-  let failure: unknown = null;
+  let failure: unknown;
+  let failed = false;
   function fail(error: unknown) {
-    failure ??= error;
+    if (failed) return;
+    failed = true;
+    failure = error;
   }
 
   let buttons = 0;
@@ -345,7 +353,9 @@ async function main() {
       await Bun.sleep(80);
       for (let i = 0; i < (options.double ? 2 : 1); i++) {
         await driver.down(options.button);
+        await Bun.sleep(options.hold ?? 60);
         await driver.up(options.button);
+        if (options.double && i === 0) await Bun.sleep(60);
       }
     },
     async drag(x0, y0, x1, y1, duration = 600) {
@@ -422,9 +432,9 @@ async function main() {
   if (recording) await writeDue().catch(fail);
   stopped = true;
   const code = await ffmpeg.finish();
-  await desktop.dispose().catch((error: unknown) => console.error("[record] dispose", error));
+  await desktop.dispose().catch(fail);
   console.log(`[record] ${written} frames (${(written / fps).toFixed(1)} s) → ${out}`);
-  if (failure) throw failure;
+  if (failed) throw failure;
   if (code !== 0) throw new Error(`ffmpeg exited ${code}`);
 }
 

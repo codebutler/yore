@@ -146,3 +146,28 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun, Fake
+
+      Testie.test("Note to Self") {|it|
+        it.should("receive, send, and clear a note") {
+          Fake.mail.receive({"fromName": "Yore", "subject": "Welcome to Yore Mail"})
+          var form = TestRun.start()
+          Expect.value(form["inbox"].options).toEqual(["Yore: Welcome to Yore Mail"])
+          form.click("sendButton")
+          Expect.value(form["status"].text).toEqual("Give it a subject.")
+          form.type("subject", "Buy milk")
+          form.type("body", "and bread")
+          form.click("sendButton")
+          Expect.value(form["status"].text).toEqual("Arrived: Buy milk")
+          Expect.value(form["inbox"].options).toEqual(["Ada: Buy milk", "Yore: Welcome to Yore Mail"])
+          Expect.value(Fake.mail.list("Inbox")[0].envelope.body).toEqual("and bread")
+          Expect.value(form["subject"].value).toEqual("")
+          form.click("forgetButton")
+          Expect.value(form["status"].text).toEqual("Nothing saved (Once, or never asked).")
+        }
+      }

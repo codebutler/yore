@@ -117,6 +117,98 @@ function frameResult(left = 0) {
 }
 
 describe("DesktopWindowSystem", () => {
+  test("activation publishes the new lead after updating the stack", async () => {
+    const leads: Array<string | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeGroup()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const wine = fakeWindow({ app: "wine", group: "wine-1" });
+    const buzz = fakeWindow({ app: "buzz", group: "buzz-1" });
+    system.register(wine.window);
+    system.register(buzz.window);
+    leads.length = 0;
+    try {
+      system.bringToFront(wine.window);
+      await Promise.resolve();
+      system.bringToFront(buzz.window);
+      await Promise.resolve();
+      system.bringToFront(wine.window);
+      await Promise.resolve();
+      expect(wine.state().active).toBe(true);
+      expect(buzz.state().active).toBe(false);
+      system.deactivateDesktop();
+      await Promise.resolve();
+      expect(leads).toEqual(["wine-1", "buzz-1", "wine-1", null]);
+      expect(wine.state().active).toBe(false);
+      expect(buzz.state().active).toBe(false);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("a frame-only write cannot swallow the activation notification", async () => {
+    const leads: Array<Window | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeWindow()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const first = fakeWindow({ app: "first" });
+    const second = fakeWindow({ app: "second" });
+    system.register(first.window);
+    system.register(second.window);
+    leads.length = 0;
+    try {
+      system.bringToFront(first.window);
+      await Promise.resolve();
+      leads.length = 0;
+
+      system.bringToFront(second.window);
+      // Guest focus can update the frame before the queued window-change edge.
+      second.window.applyFrameState({ attention: true });
+      await Promise.resolve();
+
+      expect(leads).toEqual([second.window]);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("focusPrevious publishes the edge when no visible window remains", async () => {
+    const leads: Array<Window | null> = [];
+    let system!: DesktopWindowSystem;
+    system = new DesktopWindowSystem(new ManualUiScheduler(), {
+      windowsChanged: () => leads.push(system.activeWindow()),
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const only = fakeWindow({ app: "only" });
+    system.register(only.window);
+    system.bringToFront(only.window);
+    await Promise.resolve();
+    leads.length = 0;
+    try {
+      // The animated minimize path changes state before focusPrevious, without
+      // the plain minimize path's explicit registration.changed() call.
+      only.window.applyFrameState({ minimized: true, active: false });
+      system.removeFromActiveStack(only.window);
+      system.focusPrevious();
+      await Promise.resolve();
+
+      expect(system.activeWindow()).toBeNull();
+      expect(leads).toEqual([null]);
+    } finally {
+      system.dispose();
+    }
+  });
+
   test("two recording desktops isolate semantic roster, activation, and scheduler ownership", () => {
     const a = recordingEnvironment();
     const b = recordingEnvironment();

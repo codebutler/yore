@@ -9,12 +9,14 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `cf0fadd04dea2fa0055354039f0a513fdeb5b3c6` (2026-10-18).
-- **Since the previous pin:** GDI maps `BitBlt` and `StretchDIBits` destination
-  extents through the DC, including upward-Y `MM_TWIPS`. `GetClipBox` preserves
-  logical corner order; text extents and metrics return logical units; path
-  strokes map pen widths before rasterizing. In Comic Chat, the native IRC join
-  completes and incoming balloons draw over the selected comic art.
+- **Vendored snapshot:** fork commit `13bb54e5da7ee43aa2a859a9f3c22825968b2ce0` (2026-10-18).
+- **Since the previous pin:** the CRT resolves the historical `_strcmpi` alias;
+  common controls implement `ImageList_SetOverlayImage`; and
+  `MsgWaitForMultipleObjectsEx` handles alertable object/message waits while
+  resuming a yielded caller at its return address. Registered status bars now
+  retain and paint owner-drawn protocol panes; built icon records expand on the
+  guest heap when the original fixed pool fills. Together these let original
+  Miranda IM run its AIM and IRC plugins with visible status and tray icons.
 - **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
   (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
   2519 upstream commits past the previous base `00a89bcf`.

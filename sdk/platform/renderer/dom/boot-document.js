@@ -13,7 +13,7 @@
       touchAction: "manipulation",
     });
   }
-  root.style.colorScheme = "light dark";
+  root.style.colorScheme = root.getAttribute("data-color-scheme") ?? "light dark";
   const screen = document.getElementById("yore-screen");
   if (screen) screen.style.display = "contents";
   const content = document.getElementById("content");

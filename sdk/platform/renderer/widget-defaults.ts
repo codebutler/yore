@@ -30,6 +30,8 @@ export const ICON_LAYOUT_DEFAULTS = {
 export const BUTTON_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
+    align: "center",
+    justify: "center",
     minWidth: { unit: "px", value: 72 },
     padding: { top: 3, right: 12, bottom: 3, left: 12 },
   },
@@ -193,6 +195,8 @@ export function drawsMenuCaret(
 export const TINT_BUTTON_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
+    align: "center",
+    justify: "center",
     minWidth: { unit: "px", value: 0 },
     padding: { top: 4, right: 12, bottom: 4, left: 12 },
   },
@@ -214,6 +218,8 @@ export const TINT_BUTTON_DEFAULTS = {
 export const GHOST_BUTTON_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
+    align: "center",
+    justify: "center",
     minWidth: { unit: "px", value: 0 },
     padding: { top: 3, right: 12, bottom: 3, left: 12 },
   },

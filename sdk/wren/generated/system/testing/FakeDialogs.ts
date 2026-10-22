@@ -22,7 +22,7 @@ export const FakeDialogs = defineClass("FakeDialogs", {
   },
   methods: {
     answer: method(
-      { match: t.string, choice: t.oneOf(t.string, t.bool) },
+      { match: t.string, choice: t.optional(t.oneOf(t.string, t.bool)) },
       t.void,
       "Queues choice as the answer to the next dialog whose message contains match.",
       {

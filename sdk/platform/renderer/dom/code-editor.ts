@@ -24,6 +24,12 @@ import type {
   CodeEditorState,
 } from "../code-editor-contract.ts";
 import { CODE_EDITOR_MARK_LOOK, CODE_EDITOR_TEST_MARK_COLORS } from "../code-editor-contract.ts";
+import {
+  CODE_EDITOR_PRESENTATION as EDITOR,
+  codeEditorGutterWidth,
+  codeEditorInsets,
+  codeEditorLineNumberWidth,
+} from "../code-editor-presentation.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { MONO_FONT_STACK } from "../../font-assets.ts";
@@ -69,8 +75,6 @@ interface TextRun {
   end: number;
   folded?: boolean;
 }
-
-const FOLD_GUTTER_WIDTH = 18;
 
 function editingDebug(phase: string, data: Record<string, unknown>): void {
   if (localStorage.getItem("yore.editor.inputDebug") === "1")
@@ -186,8 +190,8 @@ export class CodeEditorSurface {
       color: "rgb(var(--c-fg))",
       background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
       fontFamily: MONO_FONT_STACK,
-      fontSize: state.transparentBackground ? "12px" : "13px",
-      lineHeight: "1.5",
+      fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
+      lineHeight: String(EDITOR.lineHeight),
       letterSpacing: "0",
     });
     Object.assign(this.#text.style, {
@@ -195,7 +199,7 @@ export class CodeEditorSurface {
       minHeight: "100%",
       minWidth: "100%",
       boxSizing: "border-box",
-      padding: "12px 14px",
+      padding: `${EDITOR.contentInsetY}px ${EDITOR.contentInsetX}px`,
       tabSize: "4",
       cursor: "text",
       userSelect: "none",
@@ -217,11 +221,11 @@ export class CodeEditorSurface {
       overflow: "hidden",
       pointerEvents: "none",
       color: "rgb(var(--c-fg))",
-      background: "color-mix(in srgb, var(--bg-input, var(--bg-window)) 94%, rgb(var(--c-accent)))",
-      borderRight: "1px solid rgb(var(--c-fg) / .16)",
+      background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${(1 - EDITOR.gutterAccentMix) * 100}%, rgb(var(--c-accent)))`,
+      borderRight: `1px solid rgb(var(--c-fg) / ${EDITOR.gutterBorderOpacity})`,
       fontFamily: MONO_FONT_STACK,
-      fontSize: state.transparentBackground ? "12px" : "13px",
-      lineHeight: "1.5",
+      fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
+      lineHeight: String(EDITOR.lineHeight),
     });
     Object.assign(this.#gutterMarks.style, {
       position: "absolute",
@@ -464,8 +468,9 @@ export class CodeEditorSurface {
 
   update(state: CodeEditorState): void {
     this.#state = state;
-    this.#viewport.style.fontSize = state.transparentBackground ? "12px" : "13px";
-    this.#gutter.style.fontSize = state.transparentBackground ? "12px" : "13px";
+    const fontSize = state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize;
+    this.#viewport.style.fontSize = `${fontSize}px`;
+    this.#gutter.style.fontSize = `${fontSize}px`;
     this.#input.style.height = state.transparentBackground ? "16px" : "20px";
     this.#viewport.style.background = state.transparentBackground
       ? "transparent"
@@ -1249,22 +1254,25 @@ export class CodeEditorSurface {
     try {
       const view = this.#apply({ type: "read" });
       this.#blink.enable(this.#focused && !view.state.composing && !prefersReducedMotion());
-      const gutter =
-        (view.diagnostics.length ? 16 : 0) +
-        (this.#state.breakpoints !== null ? 16 : 0) +
-        (this.#state.testMarks !== null ? 16 : 0) +
-        (this.#state.codeActions !== null ? 16 : 0) +
-        (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) +
-        (this.#state.lineNumbers ? String(view.state.text.split("\n").length).length * 8 + 18 : 0);
+      const lineCount = view.state.text.split("\n").length;
+      const gutter = codeEditorGutterWidth({
+        lineCount,
+        lineNumbers: this.#state.lineNumbers,
+        diagnostics: view.diagnostics.length > 0,
+        folding: this.#state.foldRanges !== null,
+        breakpoints: this.#state.breakpoints !== null,
+        testMarks: this.#state.testMarks !== null,
+        codeActions: this.#state.codeActions !== null,
+      });
       this.#gutter.style.display = gutter ? "block" : "none";
       this.#gutter.style.width = `${gutter}px`;
       this.#gutter.style.height = `${this.#viewport.clientHeight}px`;
       // Compact command lines use 2px above and below each line.
       // Keep the content padding in step or even an empty prompt scrolls.
-      const commandPad = this.#state.transparentBackground ? "2px" : "3px";
-      this.#text.style.paddingTop = this.#state.commandLine ? commandPad : "12px";
-      this.#text.style.paddingBottom = this.#state.commandLine ? commandPad : "12px";
-      this.#text.style.paddingLeft = `${(this.#state.transparentBackground ? 6 : 14) + gutter}px`;
+      const inset = codeEditorInsets(this.#state.transparentBackground, this.#state.commandLine);
+      this.#text.style.paddingTop = `${inset.y}px`;
+      this.#text.style.paddingBottom = `${inset.y}px`;
+      this.#text.style.paddingLeft = `${inset.x + gutter}px`;
       const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
       const visible =
         !this.#state.wrap && !view.hiddenFolds.length && !view.inlayHints.length
@@ -1538,9 +1546,9 @@ export class CodeEditorSurface {
           Object.assign(number.style, {
             position: "absolute",
             left: view.diagnostics.length ? "16px" : "0",
-            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.testMarks !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
+            width: `${codeEditorLineNumberWidth(lineCount)}px`,
             textAlign: "right",
-            opacity: "0.5",
+            opacity: String(EDITOR.lineNumberOpacity),
             top: `${row.top - box.top}px`,
           });
           this.#gutterMarks.append(number);
@@ -1645,7 +1653,7 @@ export class CodeEditorSurface {
           });
           this.#gutterControls.append(control);
         };
-        const right = gutter - (this.#state.foldRanges !== null ? FOLD_GUTTER_WIDTH : 0);
+        const right = gutter - (this.#state.foldRanges !== null ? EDITOR.foldGutterWidth : 0);
         if (this.#state.breakpoints !== null) {
           const marked = markers.some((marker) => marker.kind === "breakpoint");
           button(
@@ -1703,7 +1711,7 @@ export class CodeEditorSurface {
           position: "absolute",
           display: "grid",
           placeItems: "center",
-          left: `${gutter - FOLD_GUTTER_WIDTH}px`,
+          left: `${gutter - EDITOR.foldGutterWidth}px`,
           top: `${row.top - box.top}px`,
           width: "14px",
           height: `${row.height}px`,

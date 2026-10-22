@@ -50,6 +50,24 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("drops child patches for a subtree removed before flush", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const parent = new WidgetNode("column");
+    const child = new WidgetNode("text");
+    root.append(parent.append(child));
+    const mounted = root.mount(renderer, "window");
+    renderer.batches.length = 0;
+
+    parent.append(new WidgetNode("text"));
+    root.remove(parent);
+    mounted.flush();
+
+    expect(renderer.batches).toHaveLength(1);
+    expect(renderer.batches[0]).toEqual([{ type: "children", id: root.id, children: [] }]);
+    mounted.dispose();
+  });
+
   test("a children patch realizes the children as they are at flush, not when it was queued", () => {
     // A renderer re-applies every child's state from a children snapshot, so a
     // snapshot taken before a later state write would undo that write when a

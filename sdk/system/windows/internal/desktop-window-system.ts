@@ -369,6 +369,13 @@ export class DesktopWindowSystem {
     }
     this.#syncInputLead(win, ownsOperation);
     if (!windowTransition.current() || !ownsOperation()) return null;
+    // Skia has no DOM frame attribute observer. Publish activation only after
+    // the stack is updated so task buttons and guest hosts see the new lead.
+    queueMicrotask(() => {
+      // A later frame-only write (for example guest focus or attention) may
+      // supersede the transition receipt without changing the active lead.
+      if (ownsOperation()) this.#callbacks.windowsChanged();
+    });
     return {
       state: windowTransition.state,
       revision: windowTransition.revision,
@@ -409,7 +416,15 @@ export class DesktopWindowSystem {
       visible.push({ window: candidate, zIndex });
     }
     visible.sort((a, b) => b.zIndex - a.zIndex);
-    if (visible[0] && ownsOperation()) this.bringToFront(visible[0].window);
+    if (visible[0] && ownsOperation()) {
+      this.bringToFront(visible[0].window);
+    } else if (ownsOperation()) {
+      // The last window can be minimized without a replacement to raise.
+      // Consumers still need the edge to clear their previous active state.
+      queueMicrotask(() => {
+        if (ownsOperation()) this.#callbacks.windowsChanged();
+      });
+    }
   }
 
   removeFromActiveStack(win: Window): void {
@@ -423,7 +438,7 @@ export class DesktopWindowSystem {
       const candidate = this.#activeStack[index];
       if (!this.#isRegistered(candidate)) continue;
       const state = windowSystem(candidate).frameState();
-      if (!state.pinned && !state.minimized) return candidate;
+      if (state.active && !state.pinned && !state.minimized) return candidate;
     }
     return null;
   }
@@ -738,13 +753,20 @@ export class DesktopWindowSystem {
   deactivateDesktop(): void {
     const operation = ++this.#activationOperation;
     const ownsOperation = () => operation === this.#activationOperation;
+    let changed = false;
     for (const win of this.windows()) {
       if (!ownsOperation() || !this.#isRegistered(win)) return;
       if (!windowSystem(win).frameState().active) continue;
       const transition = windowSystem(win).applyFrameState({ active: false });
       if (!transition.current() || !ownsOperation()) return;
+      changed = true;
       this.#clearInputLead(win);
       if (!transition.current() || !ownsOperation()) return;
+    }
+    if (changed && ownsOperation()) {
+      queueMicrotask(() => {
+        if (ownsOperation()) this.#callbacks.windowsChanged();
+      });
     }
   }
 

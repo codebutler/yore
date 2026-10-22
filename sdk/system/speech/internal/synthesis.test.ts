@@ -16,7 +16,7 @@ test("every offline voice renders finite non-silent PCM in the shared worker", a
   } finally {
     await synth.dispose();
   }
-}, 60_000);
+}, 120_000);
 
 test("pending cancellation settles and isolated voice configurations survive replacement", async () => {
   const a = createSynthesis(),

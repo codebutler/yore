@@ -496,3 +496,33 @@ resources:
 
       - You can't reverse straight back into yourself, so plan turns ahead.
       - The longer you get, the less room you have — leave yourself an escape route.
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Serpent") {|it|
+        it.should("paint and pause the wallpaper") {
+          var form = TestRun.open("SerpentDesktop")
+          var words = form.paint("desktopBoard").texts.map {|t| t.text }.toList
+          Expect.value(words.contains("SERPENT · SCORE 0")).toEqual(true)
+          form.press(" ")
+          words = form.paint("desktopBoard").texts.map {|t| t.text }.toList
+          Expect.value(words.contains("PAUSED")).toEqual(true)
+        }
+        it.should("pause, lose, and restart the window game") {
+          var form = TestRun.open("SerpentWindow")
+          Expect.value(form["scoreText"].text).toEqual("SCORE 0")
+          form.paint("windowBoard")
+          form.click("pauseButton")
+          Expect.value(form["pauseButton"].iconName).toEqual("play")
+          Expect.value(form.paint("windowBoard").texts.any {|t| t.text == "PAUSED" }).toEqual(true)
+          form.click("pauseButton")
+          form.advance(110)
+          form.advance(110)
+          form.click("restartButton")
+          Expect.value(form["pauseButton"].tooltip).toEqual("Pause")
+        }
+      }

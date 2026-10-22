@@ -7,7 +7,7 @@
   root.style.setProperty("--z-curtain", "100000");
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = () => {
-    const mode = dark.matches ? "dark" : "light";
+    const mode = root.getAttribute("data-color-scheme") || (dark.matches ? "dark" : "light");
     const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;
     for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);
     root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');
@@ -15,5 +15,5 @@
   };
   paint();
   dark.addEventListener("change", paint);
-  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-mono-font"] });
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-accent", "data-color-scheme", "data-mono-font"] });
 })();

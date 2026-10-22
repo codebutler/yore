@@ -41,7 +41,7 @@ import {
 } from "../../windows.ts";
 import { progressDialog } from "../../dialog.ts";
 import { on } from "../../bus.ts";
-import { TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
+import { TOPIC_WINDOW_OPENED, TOPIC_WINDOWS_CHANGED } from "./window-system-events.ts";
 import { isOnCurrentWorkspace, moveWindowToDesktop } from "../../desktops.ts";
 
 const kit = await init({
@@ -229,6 +229,43 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
     showWindowGroup(a);
     await d.settle(600);
   } finally {
+    d.dispose();
+  }
+});
+
+test("Skia focus changes notify taskbar and guest listeners through the empty desktop", async () => {
+  const d = await desktop();
+  const leads: Array<Window | null> = [];
+  const stop = on(TOPIC_WINDOWS_CHANGED, () => leads.push(d.system.activeWindow()));
+  try {
+    const wine = await d.mount("Wine", { group: "wine-focus", minId: "wine-focus" });
+    const buzz = await d.mount("Buzz", { group: "buzz-focus", minId: "buzz-focus" });
+    await d.settle();
+    leads.length = 0;
+
+    wine.activate();
+    await d.settle();
+    expect(leads.at(-1)).toBe(wine);
+    buzz.activate();
+    await d.settle();
+    expect(leads.at(-1)).toBe(buzz);
+    wine.activate();
+    await d.settle();
+    expect(leads.at(-1)).toBe(wine);
+
+    minimizeWindow(wine);
+    await d.settle(600);
+    expect(leads.at(-1)).toBe(buzz);
+    minimizeWindow(buzz);
+    await d.settle(600);
+    expect(d.system.activeWindow()).toBeNull();
+    expect(leads.at(-1)).toBeNull();
+
+    restoreWindow("wine-focus");
+    await d.settle(600);
+    expect(leads.at(-1)).toBe(wine);
+  } finally {
+    stop();
     d.dispose();
   }
 });

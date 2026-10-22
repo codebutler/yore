@@ -48,6 +48,23 @@ const makeIcons = () => new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg }
 const preload = (icons: SkiaIcons, ...names: string[]) =>
   Promise.all(names.map((name) => icons.load(ICON_ASSETS[name as keyof typeof ICON_ASSETS])));
 
+test("unknown icon leaves the frame paintable and warns once", () => {
+  const icons = makeIcons();
+  const surface = kit.MakeSurface(48, 48)!;
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...values: unknown[]) => warnings.push(values.join(" "));
+  try {
+    icons.draw(surface.getCanvas(), "px-no-such-icon", ICON_RECT, RED);
+    icons.draw(surface.getCanvas(), "px-no-such-icon", ICON_RECT, RED);
+    expect(warnings).toEqual(["[skia-icons] Unknown icon: px-no-such-icon"]);
+  } finally {
+    console.warn = originalWarn;
+    icons.dispose();
+    surface.dispose();
+  }
+});
+
 test("a parsed path is released when native path setup fails", async () => {
   const icons = makeIcons();
   await preload(icons, "pin");

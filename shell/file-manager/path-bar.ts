@@ -343,7 +343,9 @@ function initializePathBar(
     const scroll = scrollWidget;
     if (!scroll) return;
     queueMicrotask(() => {
-      if (scroll.lifecycle === "mounted") scroll.scrollToEnd();
+      if (scroll.lifecycle !== "mounted") return;
+      const last = scroll.childNodes.at(-1);
+      if (last && last.measure().right > scroll.measure().right + 1) scroll.scrollToEnd();
     });
   }
 
@@ -352,7 +354,7 @@ function initializePathBar(
 
     const scroll = widgetKernel(new Box().growAuto().minW(0).flexRow().items("center").gap(2))
       .layout({ overflowX: "auto", overflowY: "hidden" })
-      .thinScrollbar();
+      .hideScrollbar();
     crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
     scrollWidget = scroll;

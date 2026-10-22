@@ -59,6 +59,7 @@ export type GeckoCommandOp = "load" | "eval" | "save" | "theme" | "resize" | "fi
 /** Something the engine reported. */
 export type GeckoEvent =
   | { readonly name: "location"; readonly href: string }
+  | { readonly name: "console"; readonly level: "log" | "error"; readonly text: string }
   | { readonly name: "context-menu"; readonly info: unknown }
   | { readonly name: "new-window"; readonly url: string }
   | { readonly name: "cursor"; readonly cursor: string };

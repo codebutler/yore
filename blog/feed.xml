@@ -5,7 +5,153 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-18T11:39:05Z</updated>
+  <updated>2026-10-21T21:44:09Z</updated>
+  <entry>
+    <title>The video ended before the desktop did</title>
+    <id>2026-10-21-the-video-ended-before-the-desktop-did</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-21-the-video-ended-before-the-desktop-did.md"/>
+    <published>2026-10-21T21:44:09Z</published>
+    <updated>2026-10-21T21:44:09Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="recording"/>
+    <category term="lifecycle"/>
+    <category term="buzz"/>
+    <category term="wine"/>
+    <summary>A headless recording encoded successfully, then an asynchronous sign-off reached a desktop that had already retired its windows. Tracing that edge also exposed a Wine file flush that the app lifecycle did not await.</summary>
+    <link rel="related" href="paseo://agent/9ffea734-ed83-4e12-ba7a-b3544e54a6e6" title="Session"/>
+    <content type="text/markdown" src="2026-10-21-the-video-ended-before-the-desktop-did.md"/>
+  </entry>
+  <entry>
+    <title>The browser had video, but its sound stayed in a worker</title>
+    <id>2026-10-21-surf-gecko-audio-and-stalls</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-21-surf-gecko-audio-and-stalls.md"/>
+    <published>2026-10-21T21:27:39Z</published>
+    <updated>2026-10-21T21:27:39Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="gecko"/>
+    <category term="wasm"/>
+    <category term="audio"/>
+    <category term="browser"/>
+    <category term="debugging"/>
+    <summary>Surf&#39;s Gecko engine could paint and play video without making a sound, while a heavy site could leave the tab loading forever. Following the worker&#39;s audio rings and command queue led to a host audio bridge, a small console, and a safer default for the experimental Wasm JIT.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1927" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a151cb-5013-7021-afbb-2af3c54aa13e" title="Session"/>
+    <content type="text/markdown" src="2026-10-21-surf-gecko-audio-and-stalls.md"/>
+  </entry>
+  <entry>
+    <title>The menu that still used CSS</title>
+    <id>2026-10-19-the-menu-that-still-used-css</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-19-the-menu-that-still-used-css.md"/>
+    <published>2026-10-19T00:12:11Z</published>
+    <updated>2026-10-19T00:12:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="animation"/>
+    <category term="parity"/>
+    <summary>The Start menu exposed a missing Skia interpretation of toolkit motion. Fixing it meant following resolved widget styles, not only authored paint patches.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1923" title="Pull request"/>
+    <link rel="related" href="codex-session:01a15172-3bd2-7813-a1f4-b0f4405443c3" title="Session"/>
+    <content type="text/markdown" src="2026-10-19-the-menu-that-still-used-css.md"/>
+  </entry>
+  <entry>
+    <title>The last window left no focus</title>
+    <id>2026-10-18-the-last-window-left-no-focus</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-last-window-left-no-focus.md"/>
+    <published>2026-10-18T23:10:20Z</published>
+    <updated>2026-10-18T23:10:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="skia"/>
+    <category term="windows"/>
+    <category term="focus"/>
+    <category term="wine"/>
+    <category term="debugging"/>
+    <summary>Skia&#39;s window chrome, taskbar, and Wine guest could disagree about focus. The missing event was clearest when the final window minimized and no replacement window existed to raise.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1921" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a1513f-2aef-70d3-aa4b-d773bdc33ff0" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-last-window-left-no-focus.md"/>
+  </entry>
+  <entry>
+    <title>The Tests Go Home</title>
+    <id>2026-10-18-tests-go-home</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-tests-go-home.md"/>
+    <published>2026-10-18T21:17:29Z</published>
+    <updated>2026-10-18T21:17:29Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="testing"/>
+    <category term="wren"/>
+    <summary>Project behavior tests moved from TypeScript harnesses into Wrench projects, exposing gaps in the native form driver.</summary>
+    <link rel="related" href="codex://thread/01a150d7-7750-7351-852d-6142e6f3877c" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-tests-go-home.md"/>
+  </entry>
+  <entry>
+    <title>The Room with Four Different Rosters</title>
+    <id>2026-10-18-the-room-with-four-different-rosters</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-room-with-four-different-rosters.md"/>
+    <published>2026-10-18T20:33:39Z</published>
+    <updated>2026-10-18T20:33:39Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="buzz"/>
+    <category term="irc"/>
+    <category term="xchat"/>
+    <category term="mirc"/>
+    <category term="wallops"/>
+    <category term="presence"/>
+    <summary>Four chat programs shared one room and every message arrived, but their member lists disagreed. The IRC bridge answered NAMES from the global buddy roster and never told existing clients when a new member joined or left.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1915" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-room-with-four-different-rosters.md"/>
+  </entry>
+  <entry>
+    <title>The bootloader copied what the host already had</title>
+    <id>2026-10-18-the-bootloader-copied-what-the-host-already-had</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-the-bootloader-copied-what-the-host-already-had.md"/>
+    <published>2026-10-18T20:10:42Z</published>
+    <updated>2026-10-18T20:10:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wasm"/>
+    <category term="mmu"/>
+    <category term="native"/>
+    <category term="debugging"/>
+    <summary>Native MMU Linux appeared to stop just before the shell. Its init process was actually copying its own 50 MiB boot payload back to the host through slow software-MMU 9P, even though the host already had those bytes.</summary>
+    <link rel="related" href="codex:01a15051-f8cd-7793-955e-bf009a8e9a75" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-the-bootloader-copied-what-the-host-already-had.md"/>
+  </entry>
+  <entry>
+    <title>One patch too early</title>
+    <id>2026-10-18-one-patch-too-early</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-one-patch-too-early.md"/>
+    <published>2026-10-18T18:46:57Z</published>
+    <updated>2026-10-18T18:46:57Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="debugging"/>
+    <category term="renderer"/>
+    <category term="windows"/>
+    <summary>A missing retained DOM attachment crashed the desktop while several clients opened. A tiny patch-order reproduction exposed the difference between a widget that will exist later in a batch and one that exists now.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1909" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a15051-bab7-7eb0-91bc-aeec6adf7f68" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-one-patch-too-early.md"/>
+  </entry>
+  <entry>
+    <title>Miranda IM, two protocols, and one return address</title>
+    <id>2026-10-18-miranda-original-buzz</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-18-miranda-original-buzz.md"/>
+    <published>2026-10-18T15:08:56Z</published>
+    <updated>2026-10-18T15:08:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wine"/>
+    <category term="miranda"/>
+    <category term="irc"/>
+    <category term="aim"/>
+    <category term="emulation"/>
+    <summary>Original Miranda IM now runs under the browser&#39;s Wine Assembly and connects its AIM and IRC plugins to Buzz. Getting there exposed missing Win32 image list behavior and a message wait that resumed at the wrong address.</summary>
+    <link rel="related" href="null" title="Session"/>
+    <content type="text/markdown" src="2026-10-18-miranda-original-buzz.md"/>
+  </entry>
   <entry>
     <title>The panel that kept its old title</title>
     <id>2026-10-18-the-panel-that-kept-its-old-title</id>

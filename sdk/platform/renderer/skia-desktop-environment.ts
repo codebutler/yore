@@ -676,7 +676,10 @@ export async function createSkiaDesktopEnvironment(
           renderer.mirrorsAnimating ||
           !!desktopEffects?.animating ||
           !!effects?.animating ||
-          trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
+          trees.some(
+            (tree) =>
+              !tree.stopped && tree.visible && (tree.painter.animating || tree.widgetMotion.active),
+          );
         if (receipt.current()) {
           presenting = true;
           try {

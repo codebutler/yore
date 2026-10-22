@@ -142,3 +142,19 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Life") {|it|
+        it.should("seed and paint the desktop grid") {
+          var form = TestRun.start()
+          var frame = form.paint("field")
+          Expect.value(frame.size.width).toEqual(400)
+          form.advance(110)
+          form.paint("field")
+        }
+      }

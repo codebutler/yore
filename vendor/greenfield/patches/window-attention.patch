@@ -1,0 +1,291 @@
+From bd4446faac502f0e757f1e7ea0acde378c128c89 Mon Sep 17 00:00:00 2001
+From: Eric Butler <eric@codebutler.com>
+Date: Sun, 18 Oct 2026 10:27:00 -0400
+Subject: [PATCH] Track stateful window attention by Wayland surface
+
+---
+ libs/compositor-protocol/package.json         |  3 +-
+ .../compositor-protocol/src/protocol/index.ts |  1 +
+ .../src/protocol/yore_window_attention_v1.ts  | 56 +++++++++++++++++++
+ packages/compositor/src/AuraShell.ts          |  2 +-
+ packages/compositor/src/Globals.ts            |  6 ++
+ packages/compositor/src/UserShellApi.ts       |  2 +-
+ packages/compositor/src/WindowAttention.ts    | 48 ++++++++++++++++
+ packages/compositor/src/XdgActivation.ts      |  2 +-
+ protocol/yore-window-attention-v1.xml         | 32 +++++++++++
+ 9 files changed, 148 insertions(+), 4 deletions(-)
+ create mode 100644 libs/compositor-protocol/src/protocol/yore_window_attention_v1.ts
+ create mode 100644 packages/compositor/src/WindowAttention.ts
+ create mode 100644 protocol/yore-window-attention-v1.xml
+
+diff --git a/libs/compositor-protocol/package.json b/libs/compositor-protocol/package.json
+index ebfae7b9..3ca62ebe 100644
+--- a/libs/compositor-protocol/package.json
++++ b/libs/compositor-protocol/package.json
+@@ -30,8 +30,9 @@
+     "generate:xdgdecoration": "yarn run compositor-generator ../../protocol/xdg-decoration-unstable-v1.xml -o src/protocol",
+     "generate:aura": "yarn run compositor-generator ../../protocol/aura-shell-v9.xml -o src/protocol",
+     "generate:xdgactivation": "yarn run compositor-generator ../../protocol/xdg-activation-v1.xml -o src/protocol",
++    "generate:yoreattention": "yarn run compositor-generator ../../protocol/yore-window-attention-v1.xml -o src/protocol",
+     "generate:wayland": "yarn run compositor-generator ../../protocol/wayland.xml -o src/protocol",
+-    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:aura && yarn generate:xdgactivation && yarn generate:webbuffer",
++    "generate": "yarn run rimraf dist types && yarn run mkdirp src/protocol/ && yarn generate:wayland && yarn generate:xdgshell && yarn generate:xdgdecoration && yarn generate:aura && yarn generate:xdgactivation && yarn generate:yoreattention && yarn generate:webbuffer",
+     "build": "yarn run tsc"
+   },
+   "dependencies": {
+diff --git a/libs/compositor-protocol/src/protocol/index.ts b/libs/compositor-protocol/src/protocol/index.ts
+index 400735b2..72955850 100644
+--- a/libs/compositor-protocol/src/protocol/index.ts
++++ b/libs/compositor-protocol/src/protocol/index.ts
+@@ -4,3 +4,4 @@ export * from './xdg_shell'
+ export * from './xdg_decoration_unstable_v1'
+ export * from './aura_shell'
+ export * from './xdg_activation_v1'
++export * from './yore_window_attention_v1'
+diff --git a/libs/compositor-protocol/src/protocol/yore_window_attention_v1.ts b/libs/compositor-protocol/src/protocol/yore_window_attention_v1.ts
+new file mode 100644
+index 00000000..5d961e8c
+--- /dev/null
++++ b/libs/compositor-protocol/src/protocol/yore_window_attention_v1.ts
+@@ -0,0 +1,56 @@
++/*
++ *
++ *    Copyright 2026 codebutler
++ *    Permission is hereby granted, free of charge, to any person obtaining a copy
++ *    of this software and associated documentation files (the "Software"), to deal
++ *    in the Software without restriction, including without limitation the rights
++ *    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++ *    copies of the Software, and to permit persons to whom the Software is
++ *    furnished to do so, subject to the following conditions:
++ *    The above copyright notice and this permission notice shall be included in
++ *    all copies or substantial portions of the Software.
++ *    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ *    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ *    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ *    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ *    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ *    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
++ *    IN THE SOFTWARE.
++ *  
++ */
++
++import { WlMessage, fileDescriptor, uint, int, 
++	fixed, object, objectOptional, newObject, string, stringOptional, 
++	array, arrayOptional, u, i, f, oOptional, o, n, sOptional, s, aOptional, a, h,	FD, Fixed } from '@gfld/common'
++import * as Westfield from '..'
++
++
++/**
++ *
++ *      Sommelier uses this extension to project X11 urgency state and clear it
++ *      when the X11 client withdraws urgency. It carries no XID or window title.
++ *    
++ */
++export class ZyoreWindowAttentionV1Resource extends Westfield.Resource {
++	static readonly protocolName = 'zyore_window_attention_v1'
++
++	//@ts-ignore Should always be set when resource is created.
++	implementation: ZyoreWindowAttentionV1Requests
++
++	constructor (client: Westfield.Client, id: number, version: number) {
++		super(client, id, version)
++	}
++
++	[0] (message: WlMessage) {
++		return this.implementation.destroy(this)
++	}
++	[1] (message: WlMessage) {
++		return this.implementation.setAttention(this, o<Westfield.WlSurfaceResource>(message, this.client.connection), u(message))
++	}
++}
++
++export interface ZyoreWindowAttentionV1Requests {
++	destroy(resource: ZyoreWindowAttentionV1Resource): void
++	setAttention(resource: ZyoreWindowAttentionV1Resource, surface: Westfield.WlSurfaceResource, requested: number): void
++}
++
+diff --git a/packages/compositor/src/AuraShell.ts b/packages/compositor/src/AuraShell.ts
+index f978adc8..32782dcb 100644
+--- a/packages/compositor/src/AuraShell.ts
++++ b/packages/compositor/src/AuraShell.ts
+@@ -37,7 +37,7 @@ class AuraSurface implements ZauraSurfaceRequests {
+     this.session.userShell.events.surfaceAttentionRequested?.({
+       id: this.surface.id,
+       client: { id: this.surface.client.id },
+-    })
++    }, true)
+   }
+ }
+ 
+diff --git a/packages/compositor/src/Globals.ts b/packages/compositor/src/Globals.ts
+index e5c63e44..5cfd7eae 100644
+--- a/packages/compositor/src/Globals.ts
++++ b/packages/compositor/src/Globals.ts
+@@ -10,6 +10,7 @@ import XdgWmBase from './XdgWmBase'
+ import XdgDecorationManager from './XdgDecorationManager'
+ import AuraShell from './AuraShell'
+ import XdgActivation from './XdgActivation'
++import WindowAttention from './WindowAttention'
+ import { WebBuffersFactory } from './web/WebBuffersFactory'
+ import { Shm } from './Shm'
+ 
+@@ -27,6 +28,7 @@ class Globals implements CompositorGlobals {
+     const xdgDecorationManager = XdgDecorationManager.create(session)
+     const auraShell = AuraShell.create(session)
+     const xdgActivation = XdgActivation.create(session)
++    const windowAttention = WindowAttention.create(session)
+ 
+     const webBuffersFactory = WebBuffersFactory.create(session)
+ 
+@@ -42,6 +44,7 @@ class Globals implements CompositorGlobals {
+       xdgDecorationManager,
+       auraShell,
+       xdgActivation,
++      windowAttention,
+       webBuffersFactory,
+     )
+   }
+@@ -58,6 +61,7 @@ class Globals implements CompositorGlobals {
+     public readonly xdgDecorationManager: XdgDecorationManager,
+     public readonly auraShell: AuraShell,
+     public readonly xdgActivation: XdgActivation,
++    public readonly windowAttention: WindowAttention,
+     public readonly webBuffersFactory: WebBuffersFactory,
+     public outputs: Output[] = [],
+   ) {}
+@@ -83,6 +87,7 @@ class Globals implements CompositorGlobals {
+     this.xdgDecorationManager.registerGlobal(this.session.display.registry)
+     this.auraShell.registerGlobal(this.session.display.registry)
+     this.xdgActivation.registerGlobal(this.session.display.registry)
++    this.windowAttention.registerGlobal(this.session.display.registry)
+     this.webBuffersFactory.registerGlobal(this.session.display.registry)
+   }
+ 
+@@ -97,6 +102,7 @@ class Globals implements CompositorGlobals {
+     this.xdgDecorationManager.unregisterGlobal()
+     this.auraShell.unregisterGlobal()
+     this.xdgActivation.unregisterGlobal()
++    this.windowAttention.unregisterGlobal()
+     this.webBuffersFactory.unregisterGlobal()
+   }
+ }
+diff --git a/packages/compositor/src/UserShellApi.ts b/packages/compositor/src/UserShellApi.ts
+index 83c0c529..c5158797 100644
+--- a/packages/compositor/src/UserShellApi.ts
++++ b/packages/compositor/src/UserShellApi.ts
+@@ -34,7 +34,7 @@ export interface UserShellApiEvents {
+   surfaceTitleUpdated?: (compositorSurface: CompositorSurface, title: string) => void
+   surfaceAppIdUpdated?: (compositorSurface: CompositorSurface, appId: string) => void
+   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void
+-  surfaceAttentionRequested?: (compositorSurface: CompositorSurface) => void
++  surfaceAttentionRequested?: (compositorSurface: CompositorSurface, requested: boolean) => void
+   surfaceFocusRequested?: (compositorSurface: CompositorSurface) => void
+   // Fired when a surface's pixel content updates, with the current frame as an
+   // ImageBitmap. Used by the DOM-windows shell to paint each window's own canvas.
+diff --git a/packages/compositor/src/WindowAttention.ts b/packages/compositor/src/WindowAttention.ts
+new file mode 100644
+index 00000000..b98ab005
+--- /dev/null
++++ b/packages/compositor/src/WindowAttention.ts
+@@ -0,0 +1,48 @@
++// Narrow guest compositor extension for stateful X11 window urgency. Aura's
++// draw_attention request is one-way; Sommelier needs a matching clear request
++// for WM_HINTS and _NET_WM_STATE_DEMANDS_ATTENTION transitions.
++import {
++  Client,
++  Global,
++  Registry,
++  WlSurfaceResource,
++  ZyoreWindowAttentionV1Requests,
++  ZyoreWindowAttentionV1Resource,
++} from '@gfld/compositor-protocol'
++import Session from './Session'
++
++export default class WindowAttention implements ZyoreWindowAttentionV1Requests {
++  private global?: Global
++
++  static create(session: Session): WindowAttention {
++    return new WindowAttention(session)
++  }
++
++  private constructor(private readonly session: Session) {}
++
++  registerGlobal(registry: Registry): void {
++    if (this.global) return
++    this.global = registry.createGlobal(this, ZyoreWindowAttentionV1Resource.protocolName, 1,
++      (client, id, version) => {
++        const resource = new ZyoreWindowAttentionV1Resource(client, id, version)
++        resource.implementation = this
++      })
++  }
++
++  unregisterGlobal(): void {
++    this.global?.destroy()
++    this.global = undefined
++  }
++
++  destroy(resource: ZyoreWindowAttentionV1Resource): void {
++    resource.destroy()
++  }
++
++  setAttention(_resource: ZyoreWindowAttentionV1Resource, surface: WlSurfaceResource, requested: number): void {
++    if (requested > 1) return
++    this.session.userShell.events.surfaceAttentionRequested?.({
++      id: surface.id,
++      client: { id: surface.client.id },
++    }, requested === 1)
++  }
++}
+diff --git a/packages/compositor/src/XdgActivation.ts b/packages/compositor/src/XdgActivation.ts
+index 1cfc0b4c..97397454 100644
+--- a/packages/compositor/src/XdgActivation.ts
++++ b/packages/compositor/src/XdgActivation.ts
+@@ -124,6 +124,6 @@ export default class XdgActivation implements XdgActivationV1Requests {
+     if (issued?.valid && Date.now() - issued.at <= TOKEN_AGE_MS)
+       this.session.userShell.events.surfaceFocusRequested?.(ref)
+     else
+-      this.session.userShell.events.surfaceAttentionRequested?.(ref)
++      this.session.userShell.events.surfaceAttentionRequested?.(ref, true)
+   }
+ }
+diff --git a/protocol/yore-window-attention-v1.xml b/protocol/yore-window-attention-v1.xml
+new file mode 100644
+index 00000000..8c41848a
+--- /dev/null
++++ b/protocol/yore-window-attention-v1.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="yore_window_attention_v1">
++  <copyright>
++    Copyright 2026 codebutler
++    Permission is hereby granted, free of charge, to any person obtaining a copy
++    of this software and associated documentation files (the "Software"), to deal
++    in the Software without restriction, including without limitation the rights
++    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++    copies of the Software, and to permit persons to whom the Software is
++    furnished to do so, subject to the following conditions:
++    The above copyright notice and this permission notice shall be included in
++    all copies or substantial portions of the Software.
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
++    IN THE SOFTWARE.
++  </copyright>
++  <interface name="zyore_window_attention_v1" version="1">
++    <description summary="Set window attention on an exact Wayland surface">
++      Sommelier uses this extension to project X11 urgency state and clear it
++      when the X11 client withdraws urgency. It carries no XID or window title.
++    </description>
++    <request name="destroy" type="destructor"/>
++    <request name="set_attention">
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="requested" type="uint"/>
++    </request>
++  </interface>
++</protocol>
+-- 
+2.55.0
+

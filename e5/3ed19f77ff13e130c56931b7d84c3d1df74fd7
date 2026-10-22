@@ -1,0 +1,29 @@
+docs/wren/declarations/system/dialog.wren
+  s_2d3b8248993493::t_6e4b343ed0ea21 23,62
+sdk/system/dialog.ts
+  s_2d3b8248993493::t_3e7470e690eeb9 174-175,177,221
+  s_2d3b8248993493::t_edfb3f55736b2f 176
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_2d3b8248993493::t_6e4b343ed0ea21 67,296
+sdk/system/dialog/internal/open-dialog.ts
+  s_2d3b8248993493::t_c52de414b5f281 419-424
+  s_2d3b8248993493::t_edfb3f55736b2f 454-478,480
+  s_2d3b8248993493::t_a0fdd763ef5140 244-251,271,441
+  s_2d3b8248993493::t_3e7470e690eeb9 159,176,229-232,236,268,303,554-556,639,656
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e53ed19f77ff13e130c56931b7d84c3d1df74fd7",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

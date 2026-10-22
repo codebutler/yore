@@ -1,0 +1,27 @@
+sdk/platform/hosted-canvas-clip.ts
+  s_2d3b8248993493::t_8373e6b0da90d9 66-92
+sdk/platform/renderer/dom/compositor.ts
+  s_2d3b8248993493::t_82fdd3f00f5e05 40,1090-1097,1120-1127,1135,1143,1145-1146
+sdk/platform/renderer/dom/compositor.test.ts
+  s_2d3b8248993493::t_1fd5200e13db99 31-32,55
+  s_2d3b8248993493::t_f0cde5fe913b0b 29
+sdk/platform/hosted-canvas-clip.test.ts
+  s_2d3b8248993493::t_82fdd3f00f5e05 7
+  s_2d3b8248993493::t_8373e6b0da90d9 234-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9554b2ee938e235c05226a2620c46a162e00fbc2",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

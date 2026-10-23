@@ -1,0 +1,19 @@
+blog/2026-10-22-remote-desktop-over-yorenet.md
+  s_2d3b8248993493::t_7f56be43cfb18c 182-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2422fd08d93c4d573e0d4168fb9bc7eedafc2c0",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

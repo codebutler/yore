@@ -1,0 +1,21 @@
+sdk/wren/language/arguments.test.ts
+  s_2d3b8248993493::t_d182355fdcc9a8 45-55,92,98
+sdk/wren/language/annotations.test.ts
+  s_2d3b8248993493::t_bb591712974334 1149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "692c6f9b0fbd5b6208371ea10910326224242a5c",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -42,8 +42,17 @@ describe("argument completions in calls into bindings", () => {
   });
 
   test("a record parameter's keys, less those written", () => {
-    expect(labels(`${DIALOG}Dialog.show("Hi", {|})`)).toEqual(['"title"', '"buttons"', '"icon"']);
-    expect(labels(`${DIALOG}Dialog.show("Hi", {"title": "T", "|"})`)).toEqual(["buttons", "icon"]);
+    expect(labels(`${DIALOG}Dialog.show("Hi", {|})`)).toEqual([
+      '"title"',
+      '"buttons"',
+      '"icon"',
+      '"modal"',
+    ]);
+    expect(labels(`${DIALOG}Dialog.show("Hi", {"title": "T", "|"})`)).toEqual([
+      "buttons",
+      "icon",
+      "modal",
+    ]);
     const key = at(`${DIALOG}Dialog.show("Hi", {|})`)!.options[0]!;
     expect(key).toMatchObject({ apply: '"title": ', kind: "key", detail: "optional String" });
     expect(at(`${DIALOG}Dialog.show("Hi", {|})`)).toMatchObject({ exclusive: true });
@@ -80,11 +89,13 @@ describe("argument completions in calls into bindings", () => {
     expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n  "|"\n})`)).toEqual([
       "buttons",
       "icon",
+      "modal",
     ]);
     // The caret at column 1 of a continuation line, and a brace on its own line.
     expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n|\n})`)).toEqual([
       '"buttons"',
       '"icon"',
+      '"modal"',
     ]);
     expect(labels(`${DIALOG}Dialog.show("Saved",\n{\n"icon": "|"})`)).toEqual([
       "info",

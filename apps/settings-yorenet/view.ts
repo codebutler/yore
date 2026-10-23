@@ -27,8 +27,12 @@ import { buildServerTab } from "./server-view.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
+  /** Shows one tab: status, sharing, web, shell or remote. */
+  selectTab(tab: string): void;
   dispose(): void;
 }
+
+const TABS = ["status", "sharing", "web", "shell", "remote"] as const;
 
 interface Hooks {
   /** Escape hides the window — the app instance wires this to its own hide(). */
@@ -130,10 +134,14 @@ function yoreNetSettingsView(
         .child(new Text().style("inline").bindText(statusBarText)),
     );
 
-  return { root, refresh };
+  function selectTab(tab: string): void {
+    if ((TABS as readonly string[]).includes(tab)) current.set(tab);
+  }
+
+  return { root, refresh, selectTab };
 }
 
 export function buildYoreNetSettingsView(window: Window, hooks: Hooks): YoreNetSettingsView {
-  const { refresh, dispose } = mountView(window, (cx) => yoreNetSettingsView(cx, hooks));
-  return { refresh, dispose };
+  const { refresh, selectTab, dispose } = mountView(window, (cx) => yoreNetSettingsView(cx, hooks));
+  return { refresh, selectTab, dispose };
 }

@@ -2,6 +2,10 @@
 // acceptConnection(); control panels and Internals read listSessions().
 
 import { bridgeSession } from "./bridge.ts";
+import { emit } from "../../bus.ts";
+
+/** Emitted whenever a remote shell session opens or closes. */
+export const TOPIC_SHELL_SESSIONS = "yore.shellServer.sessions";
 import { DEFAULT_WINSIZE } from "../config.ts";
 import type { ByteSurface, SessionInfo, ShellSession } from "./types.ts";
 
@@ -64,6 +68,7 @@ export async function acceptConnection(opts: {
   surface: ByteSurface;
   transport: string;
   peer?: string;
+  name?: string;
   cols?: number;
   rows?: number;
   cwd?: string;
@@ -82,6 +87,7 @@ export async function acceptConnection(opts: {
     id,
     transport: opts.transport,
     peer: opts.peer ?? "",
+    name: opts.name ?? "",
     cols,
     rows,
     startedAt: Date.now(),
@@ -92,10 +98,11 @@ export async function acceptConnection(opts: {
 
   const bridge = bridgeSession(session, surface, {
     onClose: () => {
-      sessions.delete(id);
+      if (sessions.delete(id)) emit(TOPIC_SHELL_SESSIONS);
     },
   });
 
   sessions.set(id, { info, bridge, session });
+  emit(TOPIC_SHELL_SESSIONS);
   return id;
 }

@@ -105,6 +105,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
       sid,
       peerId: String(peerId),
       pubkey: typeof payload.pubkey === "string" ? payload.pubkey : String(peerId),
+      name: screenName,
       cols: payload.cols || 80,
       rows: payload.rows || 24,
     });
@@ -121,6 +122,7 @@ async function acceptP2pSession(opts: {
   sid: string;
   peerId: string;
   pubkey: string;
+  name: string;
   cols: number;
   rows: number;
 }): Promise<void> {
@@ -175,6 +177,7 @@ async function acceptP2pSession(opts: {
     surface,
     transport: "p2p",
     peer: opts.pubkey,
+    name: opts.name,
     cols: opts.cols,
     rows: opts.rows,
     wrapSurface: async (surf, session) => {

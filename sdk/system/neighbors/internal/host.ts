@@ -28,7 +28,8 @@ import {
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
-import { getActions, onPeerLeave } from "./lobby.ts";
+import { getActions, getRoster, onPeerLeave } from "./lobby.ts";
+import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
   getSharedPaths,
   getSharingEnabled,
@@ -136,6 +137,10 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.
       return respond({ ok: false, error: "EOFFLINE" });
+    }
+    if (typeof peerId === "string") {
+      const name = getRoster().find((peer) => peer.peerId === peerId)?.hostname ?? "";
+      noteSharingRequest("files", peerId, name);
     }
     const remotePath = normalizeRemote(payload.path);
     if (remotePath == null) return respond({ ok: false, error: "EINVAL" });

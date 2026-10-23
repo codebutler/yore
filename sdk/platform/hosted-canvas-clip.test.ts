@@ -4,6 +4,7 @@ import {
   compositedOpacity,
   cssColorPaints,
   intersectBlitRect,
+  objectFitRect,
   overflowClientBlitRect,
   snapBlitRect,
   snapshotHidePlan,
@@ -229,4 +230,27 @@ test("a canvas at a half-pixel offset stays whole-pixel after its own overflow c
   expect(blit).not.toBeNull();
   for (const v of [blit!.dx, blit!.dy, blit!.dw, blit!.dh]) expect(Number.isInteger(v)).toBe(true);
   expect(blit!.sh).toBe(400);
+});
+
+test("objectFitRect letterboxes contain and centres it", () => {
+  expect(objectFitRect({ x: 10, y: 20, w: 660, h: 345 }, 1280, 577, "contain")).toEqual({
+    x: 10,
+    y: 20 + (345 - 577 * (660 / 1280)) / 2,
+    w: 660,
+    h: 577 * (660 / 1280),
+  });
+});
+
+test("objectFitRect covers, keeps fill, and sizes none by the source scale", () => {
+  expect(objectFitRect({ x: 0, y: 0, w: 100, h: 100 }, 200, 100, "cover")).toEqual({
+    x: -50,
+    y: 0,
+    w: 200,
+    h: 100,
+  });
+  const box = { x: 5, y: 5, w: 100, h: 50 };
+  expect(objectFitRect(box, 400, 400, "fill")).toEqual(box);
+  expect(objectFitRect(box, 20, 10, "none", 2)).toEqual({ x: 35, y: 20, w: 40, h: 20 });
+  expect(objectFitRect(box, 20, 10, "scale-down", 2)).toEqual({ x: 35, y: 20, w: 40, h: 20 });
+  expect(objectFitRect(box, 400, 100, "scale-down")).toEqual({ x: 5, y: 17.5, w: 100, h: 25 });
 });

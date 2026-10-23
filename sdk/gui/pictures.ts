@@ -30,6 +30,7 @@ export {
   type CanvasPaintEvent,
   type CanvasUpdateEvent,
 } from "./internal/widgets/canvas.ts";
+export type { CanvasTextInput } from "../platform/renderer/types.ts";
 export {
   Icon,
   type IconComposite,

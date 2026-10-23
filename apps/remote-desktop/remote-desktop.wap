@@ -1,0 +1,441 @@
+version: 12
+project:
+  name: Remote Desktop
+  description: View and control another Yore desktop over YoreNet.
+  defaultTarget: remote-desktop
+  icon: monitor
+  keywords:
+    - remote
+    - desktop
+    - screen
+    - yorenet
+    - sharing
+  app:
+    launch: new-window
+    entries:
+      - id: remote-desktop
+        label: Remote Desktop
+        kind: app
+        category: internet
+        startup: f_client
+forms:
+  - id: f_client
+    form:
+      name: RemoteDesktop
+      text: Remote Desktop
+      width: 860
+      height: 430
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 860
+        height: 430
+        props:
+          flow: column
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_toolbar
+        type: Toolbar
+        name: toolbar
+        parent: c_root
+        width: 860
+        height: 32
+        props:
+          widthSizing: fill
+      - id: c_connect
+        type: Button
+        name: connectButton
+        parent: c_toolbar
+        width: 28
+        height: 26
+        handlers:
+          Click: connectClick
+        props:
+          look: tool
+          iconName: plus
+          text: ''
+          tooltip: Connect to desktop
+      - id: c_firstSeparator
+        type: ToolbarSeparator
+        name: firstSeparator
+        parent: c_toolbar
+        width: 1
+        height: 20
+      - id: c_control
+        type: Button
+        name: controlButton
+        parent: c_toolbar
+        width: 28
+        height: 26
+        handlers:
+          Click: controlClick
+        props:
+          look: tool
+          iconName: cursor-minimal
+          text: ''
+          tooltip: Request control
+          enabled: false
+      - id: c_key
+        type: Button
+        name: keyButton
+        parent: c_toolbar
+        width: 28
+        height: 26
+        handlers:
+          Click: keyClick
+        props:
+          look: tool
+          iconName: text-box
+          text: ''
+          tooltip: Send key or shortcut
+          enabled: false
+      - id: c_secondSeparator
+        type: ToolbarSeparator
+        name: secondSeparator
+        parent: c_toolbar
+        width: 1
+        height: 20
+      - id: c_display
+        type: Button
+        name: displayButton
+        parent: c_toolbar
+        width: 28
+        height: 26
+        handlers:
+          Click: displayClick
+        props:
+          look: tool
+          iconName: expand
+          text: ''
+          tooltip: Show remote desktop at actual size
+          enabled: false
+      - id: c_toolbarSpacer
+        type: Spacer
+        name: toolbarSpacer
+        parent: c_toolbar
+        width: 8
+        height: 26
+        props:
+          widthSizing: fill
+      - id: c_disconnect
+        type: Button
+        name: disconnectButton
+        parent: c_toolbar
+        width: 28
+        height: 26
+        handlers:
+          Click: disconnectClick
+        props:
+          look: tool
+          iconName: logout
+          text: ''
+          tooltip: Disconnect
+          enabled: false
+      - id: c_dock
+        type: DockLayout
+        name: dock
+        parent: c_root
+        width: 860
+        height: 370
+        props:
+          flow: column
+          items: stretch
+          panelNames: Desktops
+          startupLayout: '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"tabs","panels":["Desktops"],"active":"Desktops"},{"kind":"center"}],"sizes":[200,1]},"hidden":[],"lastPosition":{},"autoHide":{"left":[],"right":[],"top":[],"bottom":[]},"autoHideSize":{},"floating":[]}'
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_hosts
+        type: ListView
+        name: hosts
+        parent: c_dock
+        slot: Desktops
+        width: 200
+        height: 370
+        handlers:
+          Change: hostSelected
+        props:
+          empty: No desktops available
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_documents
+        type: DocumentLayout
+        name: documents
+        parent: c_dock
+        slot: center
+        width: 660
+        height: 370
+        handlers:
+          Activate: documentActivated
+          Close: documentClosed
+        props:
+          flow: column
+          items: stretch
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_empty
+        type: EmptyState
+        name: emptyMessage
+        parent: c_documents
+        slot: empty
+        width: 600
+        height: 340
+        props:
+          text: Choose a desktop from the Desktops panel, or enter its key.
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        parent: c_root
+        width: 860
+        height: 26
+        props:
+          widthSizing: fill
+      - id: c_statusText
+        type: Text
+        name: statusText
+        parent: c_statusBar
+        width: 400
+        height: 20
+        props:
+          text: ''
+      - id: c_statusSpacer
+        type: Spacer
+        name: statusSpacer
+        parent: c_statusBar
+        width: 8
+        height: 20
+        props:
+          widthSizing: fill
+      - id: c_panelsButton
+        type: Button
+        name: panelsButton
+        parent: c_statusBar
+        width: 28
+        height: 22
+        props:
+          look: tool
+          iconName: sidebar
+          text: ''
+          tooltip: Panels
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
+      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopViewer
+      import "system/program" for Program
+
+      class RemoteDesktop is Form {
+        formLoad(e as FormLoadEvent) {
+          _tabs = []
+          _viewers = {}
+          _statuses = {}
+          _names = {}
+          _active = null
+          _globalStatus = ""
+
+          documents.onPaneNeeded {|request|
+            var viewer = _viewers[request.id]
+            if (viewer != null) documents.paneContent(request.id, viewer.widget())
+          }
+          dock.configurePanel({"id": "Desktops", "title": "Desktops", "icon": "monitor",
+                               "minWidth": 170})
+          dock.floating()
+          panelsButton.menu(dock.viewMenu())
+          refresh_()
+
+          _discovery = RemoteDesktopDiscovery.new()
+          _discovery.onHosts {|event|
+            var rows = []
+            for (host in event.hosts) {
+              _names[host.key] = host.name
+              rows.add({"id": host.key, "label": host.name, "detail": host.detail})
+            }
+            hosts.rows = rows
+            for (tab in _tabs) {
+              var name = _names[tab["id"]]
+              if (name != null) tab["title"] = name
+            }
+            documents.tabs(_tabs)
+          }
+          Fiber.new {
+            _globalStatus = "Connecting to YoreNet…"
+            refresh_()
+            _discovery.start()
+            _globalStatus = ""
+            refresh_()
+          }.try()
+          Program.onUrl {|event| openAddress_(event.url) }
+        }
+
+        formUnload(e as FormUnloadEvent) {
+          _discovery.close()
+          for (key in _viewers.keys) _viewers[key].dispose()
+        }
+
+        connectClick(e) { addHost_() }
+        controlClick(e) {
+          var viewer = activeViewer_()
+          if (viewer != null) viewer.requestOrReleaseControl()
+        }
+        keyClick(e) {
+          var viewer = activeViewer_()
+          if (viewer != null) viewer.sendKey()
+        }
+        displayClick(e) {
+          var viewer = activeViewer_()
+          if (viewer != null) viewer.toggleDisplay()
+        }
+        disconnectClick(e) {
+          var viewer = activeViewer_()
+          if (viewer != null) viewer.disconnect()
+        }
+        hostSelected(e) { openAddress_(e.id) }
+        documentActivated(e) {
+          _active = e.id
+          refresh_()
+        }
+        documentClosed(e) { closeTab_(e.id) }
+
+        addHost_() {
+          var value = Forms.ConnectHost.showDialog()
+          if (value != null) openAddress_(value)
+        }
+
+        openAddress_(value) {
+          var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
+          if (address == null) {
+            _globalStatus = "Enter a valid npub, 64-digit host key, or Remote Desktop invite link."
+            refresh_()
+            return
+          }
+          var key = address.key
+          if (_viewers[key] != null) {
+            documents.activeTab(key)
+            _active = key
+            refresh_()
+            return
+          }
+          var viewer = RemoteDesktopViewer.new()
+          _viewers[key] = viewer
+          _statuses[key] = "Waiting for this desktop to advertise on YoreNet…"
+          viewer.onStatus {|event|
+            _statuses[key] = event.text
+            if (_active == key) refresh_()
+          }
+          viewer.onClose {|event| closeTab_(key) }
+          viewer.onChange {|event|
+            if (_active == key) refresh_()
+          }
+          viewer.onControlLost {|event|
+            if (_active == key) controlButton.focus()
+          }
+          var title = _names[key] == null ? "Key %(key[0..7])…" : _names[key]
+          _tabs.add({"id": key, "title": title, "icon": "monitor", "closable": true})
+          documents.tabs(_tabs)
+          documents.activeTab(key)
+          _active = key
+          viewer.open(value)
+          refresh_()
+        }
+
+        closeTab_(key) {
+          var viewer = _viewers[key]
+          if (viewer == null) return
+          _viewers.remove(key)
+          _statuses.remove(key)
+          viewer.dispose()
+          _tabs = _tabs.where {|tab| tab["id"] != key }.toList
+          documents.tabs(_tabs)
+          _active = documents.getActiveTab()
+          if (_tabs.count == 0) _globalStatus = ""
+          refresh_()
+        }
+
+        activeViewer_() { _active == null ? null : _viewers[_active] }
+
+        refresh_() {
+          var viewer = activeViewer_()
+          var frame = viewer != null && viewer.hasFrame
+          var controlling = viewer != null && viewer.controlling
+          var fitting = viewer == null || viewer.fitting
+          controlButton.enabled(frame).selected(controlling)
+            .tooltip(controlling ? "Release control" : "Request control")
+            .ariaLabel(controlling ? "Release control" : "Request control")
+          keyButton.enabled(controlling)
+          displayButton.enabled(frame).icon(fitting ? "expand" : "monitor")
+            .tooltip(fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window")
+            .ariaLabel(fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window")
+          disconnectButton.enabled(viewer != null)
+          statusText.text = viewer == null ? _globalStatus : _statuses[_active]
+        }
+      }
+  - id: f_connect
+    form:
+      name: ConnectHost
+      text: Connect to desktop
+      width: 470
+      height: 155
+      resizable: false
+      maximizable: false
+    controls:
+      - id: d_label
+        type: Text
+        name: addressLabel
+        x: 16
+        y: 14
+        width: 438
+        height: 24
+        props:
+          text: "Desktop address or key:"
+      - id: d_address
+        type: Input
+        name: address
+        x: 16
+        y: 40
+        width: 438
+        height: 28
+        props:
+          placeholder: "npub, 64-digit key, or invite link"
+      - id: d_cancel
+        type: Button
+        name: cancelButton
+        x: 272
+        y: 103
+        width: 88
+        height: 30
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+      - id: d_connect
+        type: Button
+        name: connectButton
+        x: 366
+        y: 103
+        width: 88
+        height: 30
+        handlers:
+          Click: connectClick
+        props:
+          text: Connect
+          default: true
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/toolkit" for Button, PressSample
+
+      class ConnectHost is Form {
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        connectClick(e as PressSample(of Button)) {
+          var value = address.value.trim()
+          if (value == "") {
+            address.focus()
+            return
+          }
+          close(value)
+        }
+      }

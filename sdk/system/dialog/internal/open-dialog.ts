@@ -156,6 +156,7 @@ export function openDialog({
   resize = null,
   initialFocus = null,
   signal = null,
+  modal = true,
 }: {
   title?: string;
   message?: string;
@@ -172,6 +173,7 @@ export function openDialog({
   resize?: DialogResize | null;
   initialFocus?: WidgetNode | null;
   signal?: AbortSignal | null;
+  modal?: boolean;
 }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
@@ -224,16 +226,28 @@ export function openDialog({
     if (parentWin && !sheetIsReachableOn(parentWin)) {
       parentWin = null;
     }
+    // A floating dialog is an ordinary window on the screen: nothing dims,
+    // the desktop stays usable, and it holds no slot, so it neither replaces
+    // nor is replaced by another dialog. A sheet and mobile are never floating.
+    const floating = !modal && !parentWin && !mobile;
     // Concurrency: replace any existing dialog on the same target.
     if (parentWin) {
       sheetDialogs.get(parentWin)?.reject();
-    } else if (screenDialog) screenDialog.reject();
+    } else if (!floating && screenDialog) screenDialog.reject();
 
     // Untitled: the window it is a sheet on names it (a Wrench form's text,
     // an app's window), as a classic message box takes its program's title;
     // on the screen, what kind of box it is.
     const defaultTitle =
       parentWin?.getTitle() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
+
+    // A floating dialog has no sheet or modal presentation to tear down: it
+    // is destroyed like progressDialog's window. (Dynamic: windows.ts imports
+    // this module's dialogs.)
+    const dismissWindow = (w: Window): Promise<unknown> =>
+      floating
+        ? import("../../windows.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w))
+        : closeWindowPresentation(w);
 
     // Single settle path: clears the concurrency slot, drops the key handler,
     // and tears down the host/sheet (via the hooks set by mountWindow), whose
@@ -251,10 +265,10 @@ export function openDialog({
       offKeys?.();
       if (parentWin) {
         if (sheetDialogs.get(parentWin) === slot) sheetDialogs.delete(parentWin);
-      } else if (screenDialog === slot) screenDialog = null;
+      } else if (!floating && screenDialog === slot) screenDialog = null;
       // The sheet/modal teardown owns the window widget tree. It must run
       // before resolution so a sheet's genie animation can capture live content.
-      return win ? closeWindowPresentation(win) : mounting.then(closeWindowPresentation);
+      return win ? dismissWindow(win) : mounting.then(dismissWindow);
     }
 
     function resolveWith(value: unknown) {
@@ -286,7 +300,7 @@ export function openDialog({
     }
     signal?.addEventListener("abort", withdraw, { once: true });
     if (parentWin) sheetDialogs.set(parentWin, slot);
-    else screenDialog = slot;
+    else if (!floating) screenDialog = slot;
 
     // Wire the primary-button handle. `primaryEnabled` seeds the state a
     // caller wants at open (e.g. the file picker opens with nothing
@@ -402,7 +416,12 @@ export function openDialog({
           // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
           // than base.css's bare `button{}`) coincidentally won that fight.
           // Deleting that file exposed the gap (epic #420 dialogs PR4).
-          ...(parentWin ? { sheet: parentWin } : { modal: true }),
+          ...(parentWin
+            ? { sheet: parentWin }
+            : floating
+              ? // Above ordinary windows, so working on behind it never buries it.
+                { center: true, alwaysOnTop: true }
+              : { modal: true }),
           body: [bodyBox, btnsBox],
         });
       },
@@ -419,7 +438,7 @@ export function openDialog({
         if (settled) {
           // Open was cancelled before mount finished — tear down chrome, then
           // drop widgets (same dispose-after-teardown order as resolveWith).
-          void closeWindowPresentation(win).catch(reject);
+          void dismissWindow(win).catch(reject);
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
@@ -432,29 +451,33 @@ export function openDialog({
         // which is never `.active` but IS the focus while its sheet is open. The
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
-        offKeys = pushHandler("yore-dialog", (e: KeySample) => {
-          if (
-            parentWin &&
-            !parentWin.isActive() &&
-            !widgetKernel(windowFrameNode(parentWin)).state.content.windowFrame?.noActivate
-          )
+        // A floating dialog takes no keys, like progressDialog: it floats over
+        // a desktop that is still in use, and a question that arrived unasked
+        // must not be answered by an Enter someone was already typing.
+        if (!floating)
+          offKeys = pushHandler("yore-dialog", (e: KeySample) => {
+            if (
+              parentWin &&
+              !parentWin.isActive() &&
+              !widgetKernel(windowFrameNode(parentWin)).state.content.windowFrame?.noActivate
+            )
+              return false;
+            if (e.key === "Escape") {
+              resolveWith(cancelValue);
+              return true;
+            }
+            // A disabled primary button swallows Enter the way it swallows a
+            // click; the key goes on to the focused control instead. So does a
+            // plain Enter in a multi-line field (a textarea, a code editor),
+            // where it types a new line; Ctrl/Cmd+Enter still accepts.
+            if (e.key === "Enter") {
+              if (!primaryOn) return false;
+              if (e.inMultilineText && !e.ctrl && !e.meta) return false;
+              resolveWith(okValue);
+              return true;
+            }
             return false;
-          if (e.key === "Escape") {
-            resolveWith(cancelValue);
-            return true;
-          }
-          // A disabled primary button swallows Enter the way it swallows a
-          // click; the key goes on to the focused control instead. So does a
-          // plain Enter in a multi-line field (a textarea, a code editor),
-          // where it types a new line; Ctrl/Cmd+Enter still accepts.
-          if (e.key === "Enter") {
-            if (!primaryOn) return false;
-            if (e.inMultilineText && !e.ctrl && !e.meta) return false;
-            resolveWith(okValue);
-            return true;
-          }
-          return false;
-        });
+          });
         const stopFocus = environment.services.scheduler.frame(() => {
           if (settled || win?.lifecycle !== "mounted") return;
           if (initialFocus) initialFocus.focus();
@@ -528,6 +551,9 @@ export interface CustomDialogOptions {
    *  never settles. A parentless dialog opened by an app passes its
    *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
   signal?: AbortSignal | null;
+  /** False: a parentless dialog floats as an ordinary window that leaves the
+   *  desktop usable, for a question nobody at the desktop asked (default true). */
+  modal?: boolean;
 }
 
 /**
@@ -610,6 +636,7 @@ export function customDialog({
   resize,
   initialFocus,
   signal,
+  modal,
 }: CustomDialogOptions = {}): CustomDialog {
   return makeCustomDialog(
     openDialog({
@@ -626,6 +653,7 @@ export function customDialog({
       resize,
       initialFocus,
       signal,
+      modal,
       mode: "custom",
     }),
   );

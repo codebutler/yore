@@ -17,9 +17,18 @@ export const DocumentLayoutDesign: DesignerControl = {
     width: 120,
     height: 80,
   },
-  container: null,
+  container: "place",
   flow: null,
-  slots: [],
+  slots: [
+    {
+      name: "empty",
+      label: "Empty State",
+      via: {
+        kind: "setter",
+        member: "emptyState",
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",

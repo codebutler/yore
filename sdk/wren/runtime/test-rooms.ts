@@ -180,6 +180,20 @@ export function createTestRoomHub(): TestRoomHub {
                 );
             }
           },
+          sendAwait: async ({ bytes, to, meta }) => {
+            if (!me.joined) return;
+            sent.push([name, channelName, peer, to ?? null, bytes.length]);
+            const targets = to === peer ? [me] : members.filter((m) => m !== me);
+            for (const m of targets) {
+              if (!m.joined || (to && to !== peer && m.peer !== to)) continue;
+              for (const fire of m.byteChannels.get(channelName) ?? [])
+                later(() =>
+                  fire({
+                    e: { from: peer, bytes: bytes.slice(), meta: (meta ?? null) as JsonValue },
+                  }),
+                );
+            }
+          },
         },
         events: { Message: (fire) => void handlers.push(fire) },
       });

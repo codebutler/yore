@@ -2,7 +2,8 @@
 
 System preferences for **YoreNet** — the peer-to-peer fabric this desktop
 comes online with, and how this computer presents itself to peers. One tab
-per service: **Status**, **File Sharing**, **Web Site**, **Remote Shell**.
+per service: **Status**, **File Sharing**, **Web Site**, **Remote Shell**,
+and **Remote Desktop**.
 Each service tab's label carries a small LED so you can tell what's on/off
 from any tab.
 
@@ -17,6 +18,17 @@ the status bar at the bottom of the window whenever the fabric is online.
 off to start offline. Changes are saved for the next boot and do not change
 the current connection; use **Connect / Disconnect** for that. Apps can still
 connect to YoreNet when needed.
+
+### TURN relay
+
+If a direct connection cannot reach another desktop, enter a TURN URL,
+username, and password from a TURN provider. For example, a TLS URL may look
+like `turns:relay.example.com:443?transport=tcp`. Choose **Save**, then
+disconnect and reconnect YoreNet so its rooms use that relay. Existing
+connections keep their current route. The credential is stored locally on
+this computer. **Remove** clears it; reconnect YoreNet to return to direct
+ICE. For relay-only connectivity, configure both computers; the same provider
+can supply credentials to both.
 
 ### Computer Name
 

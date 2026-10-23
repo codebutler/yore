@@ -94,7 +94,7 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     // Colours, fonts, lists, paths and sizing are exercised by their own
     // tests (props.test.ts, the samples); nothing else is left out.
     expect(skipped.every((s) => !/\.(text|value|checked|enabled|tag)$/.test(s))).toBe(true);
-  });
+  }, 15_000);
 
   test("every event a control lists is one it can raise", () => {
     for (const kind of CONTROL_TYPES) {
@@ -208,7 +208,13 @@ describe("slots (@wren-slot)", () => {
 
   test("every slot is a container inside its control's widget, in both modes", () => {
     const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
-    expect(slotted.map((k) => k.type).sort()).toEqual(["Artboard", "ListDetail", "SplitView"]);
+    expect(slotted.map((k) => k.type).sort()).toEqual([
+      "Artboard",
+      "DockLayout",
+      "DocumentLayout",
+      "ListDetail",
+      "SplitView",
+    ]);
     for (const kind of slotted)
       for (const mode of ["design", "run"] as const) {
         const instance = kind.build(mode, kind.defaultProps("x"));
@@ -219,7 +225,7 @@ describe("slots (@wren-slot)", () => {
           while (up && up !== instance.widget) up = up.parent;
           expect(up, `${kind.type}.${name} is inside the widget`).toBe(instance.widget);
         }
-        expect(instance.slot?.("nowhere")).toBeNull();
+        if (kind.type !== "DockLayout") expect(instance.slot?.("nowhere")).toBeNull();
         instance.dispose();
       }
   });

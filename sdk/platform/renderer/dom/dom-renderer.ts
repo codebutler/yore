@@ -5,6 +5,14 @@ import { drawEdgeStrokes } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
+import {
+  cancelRemoteNativeTextPointers,
+  cancelRemoteNativeTextComposition,
+  remoteNativeTextInsert,
+  remoteNativeTextKey,
+  remoteNativeTextPointer,
+  remoteNativeTextPreedit,
+} from "./remote-native-text.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
@@ -50,6 +58,7 @@ import { type InteractionEvents, trackInteractions } from "./interaction-events.
 
 import type {
   CodeEditorAction,
+  CanvasTextInput,
   ContentState,
   ControlState,
   InteractionState,
@@ -84,6 +93,11 @@ import type {
   WebViewMessage,
   WebViewSandbox,
 } from "../types.ts";
+import type {
+  DesktopKeySample,
+  DesktopPointerSample,
+  DesktopWheelSample,
+} from "../../desktop-input-routing.ts";
 import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
@@ -192,6 +206,7 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
+  textInputPeer: HTMLTextAreaElement | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -1044,6 +1059,7 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
   let active: Element | null = attachment.element.ownerDocument.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (!(active instanceof HTMLElement)) return null;
+  if (active === attachment.textInputPeer) return active;
   for (let node: Node | null = active; node; ) {
     if (node === attachment.element) return active;
     node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
@@ -2295,6 +2311,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
+    textInputPeer: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -2555,6 +2572,91 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.canvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
+    if (snapshot.state.interactions.textInput) {
+      const field = document.createElement("textarea");
+      field.tabIndex = -1;
+      field.setAttribute("aria-hidden", "true");
+      field.setAttribute("autocomplete", "off");
+      field.setAttribute("autocapitalize", "off");
+      field.spellcheck = false;
+      field.style.cssText =
+        "position:absolute;left:0;top:0;width:1px;height:1px;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none";
+      let retired = false;
+      let pendingFrame = 0;
+      const attachField = () => {
+        if (retired || field.isConnected) return;
+        if (attachment.element.parentNode) attachment.element.after(field);
+        else pendingFrame = requestAnimationFrame(attachField);
+      };
+      attachField();
+      attachment.textInputPeer = field;
+      attachment.capabilityFocus = () => field.focus({ preventScroll: true });
+      tree.elements.set(field, attachment.id);
+      realizedWidgetIds.set(field, attachment.id);
+      attachmentOfElement.set(field, attachment);
+      let composing = false;
+      let pendingCompositionInput: string | null = null;
+      let compositionTimer: ReturnType<typeof setTimeout> | null = null;
+      const emit = (input: CanvasTextInput) =>
+        tree.events({ type: "text-input", id: attachment.id, input });
+      const onUpdate = (event: CompositionEvent) =>
+        emit({ type: "preedit", text: event.data, start: event.data.length, length: 0 });
+      const onEnd = (event: CompositionEvent) => {
+        composing = false;
+        pendingCompositionInput = event.data || null;
+        if (compositionTimer !== null) clearTimeout(compositionTimer);
+        compositionTimer = setTimeout(() => {
+          pendingCompositionInput = null;
+          compositionTimer = null;
+        }, 0);
+        field.value = "";
+        if (event.data) emit({ type: "text", text: event.data });
+        else emit({ type: "cancel-composition" });
+      };
+      const onInput = (event: InputEvent) => {
+        if (composing || event.isComposing) return;
+        const value = field.value;
+        field.value = "";
+        if (pendingCompositionInput === value) {
+          pendingCompositionInput = null;
+          return;
+        }
+        pendingCompositionInput = null;
+        if (value) emit({ type: "text", text: value });
+      };
+      const onKeyDown = () => {
+        pendingCompositionInput = null;
+      };
+      const onBlur = () => {
+        if (!composing) return;
+        composing = false;
+        field.value = "";
+        emit({ type: "cancel-composition" });
+      };
+      field.addEventListener("compositionstart", () => {
+        composing = true;
+      });
+      field.addEventListener("compositionupdate", onUpdate);
+      field.addEventListener("compositionend", onEnd);
+      field.addEventListener("input", onInput);
+      field.addEventListener("keydown", onKeyDown);
+      field.addEventListener("blur", onBlur);
+      attachment.capabilityDisposers.push(() => {
+        retired = true;
+        if (pendingFrame) cancelAnimationFrame(pendingFrame);
+        if (compositionTimer !== null) clearTimeout(compositionTimer);
+        field.removeEventListener("compositionupdate", onUpdate);
+        field.removeEventListener("compositionend", onEnd);
+        field.removeEventListener("input", onInput);
+        field.removeEventListener("keydown", onKeyDown);
+        field.removeEventListener("blur", onBlur);
+        tree.elements.delete(field);
+        realizedWidgetIds.delete(field);
+        attachmentOfElement.delete(field);
+        field.remove();
+        attachment.textInputPeer = null;
+      });
+    }
   }
   if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
     const media = attachment.element;
@@ -4824,6 +4926,7 @@ export class DomWidgetRenderer
     if (!(active instanceof HTMLElement)) return "confirmed";
     const ownsActive = (candidate: Attachment): boolean =>
       candidate.element === active ||
+      candidate.textInputPeer === active ||
       candidate.element.contains(active) ||
       candidate.contentRoot?.contains(active) === true;
     const owned =
@@ -4926,7 +5029,9 @@ export class DomWidgetRenderer
       if (patch.type === "release" && patch.preserve && !futureParents.has(patch.id))
         futureParents.set(patch.id, patch.id);
     }
-    for (const patch of patches) {
+    const work = [...patches];
+    const deferred = new Set<RenderPatch>();
+    for (const patch of work) {
       if (patch.type === "release" && patch.preserve) {
         preserveSubtree(tree, patch.id);
         continue;
@@ -4935,11 +5040,23 @@ export class DomWidgetRenderer
         forget(tree, patch.id);
         continue;
       }
-      // A patch for a widget that is not attached yet (or was removed by an
-      // earlier patch) has no current target. A later children snapshot carries
-      // its complete state and realizes it before any subsequent updates.
-      if (!tree.attachments.has(patch.id)) continue;
-      const current = attachment(tree, patch.id);
+      const current = tree.attachments.get(patch.id);
+      if (!current) {
+        // An artboard can create and retire a preview child before its first
+        // snapshot. Its queued property patches have no realized target and
+        // no final child snapshot; the renderer must leave them behind.
+        if (!futureKinds.has(patch.id)) continue;
+        // A parent's children patch later in this batch may realize the
+        // widget. Apply its own state patch after that snapshot exists.
+        if (!deferred.has(patch)) {
+          deferred.add(patch);
+          work.push(patch);
+          continue;
+        }
+        // If no structural patch realized it, it left the tree again during
+        // this same transaction. Its pending state no longer has a target.
+        continue;
+      }
       switch (patch.type) {
         case "layout":
           current.layoutState = { ...current.layoutState, ...patch.changes };
@@ -5305,4 +5422,598 @@ export function cancelDomDesktopPointers(): void {
     }
     tree.inputs.cancelPointerGestures(null);
   }
+}
+
+interface RemoteDomHit {
+  readonly tree: DomTree;
+  readonly target: Attachment;
+  readonly path: readonly WidgetId[];
+}
+
+const remoteDomPointers = new Map<number, RemoteDomHit>();
+const remoteDomHover = new Map<number, RemoteDomHit>();
+const remoteDomSliderOperations = new Map<number, number>();
+let remoteDomCompositionOwner: Attachment | null = null;
+
+export function domRemoteDesktopCancelComposition(): void {
+  const owner = remoteDomCompositionOwner;
+  remoteDomCompositionOwner = null;
+  cancelRemoteNativeTextComposition();
+  owner?.codeEditor?.remoteComposition({ type: "cancel-composition" });
+  owner?.richText?.remoteTextInput({ type: "cancel-composition" });
+}
+
+function remoteDomPath(x: number, y: number): Element[] {
+  const path: Element[] = [];
+  let deepest = document.elementFromPoint(x, y);
+  for (let depth = 0; deepest?.shadowRoot && depth < 8; depth++) {
+    const child = deepest.shadowRoot.elementFromPoint(x, y);
+    if (!child || child === deepest) break;
+    deepest = child;
+  }
+  for (let node: Element | null = deepest; node; ) {
+    path.push(node);
+    const parent: Node | null = node.parentNode;
+    node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+  }
+  return path;
+}
+
+function remoteDomHit(x: number, y: number): RemoteDomHit | null {
+  const elements = remoteDomPath(x, y);
+  for (const element of elements) {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(element));
+      const target = id === undefined ? null : tree.attachments.get(id);
+      if (!target) continue;
+      const path: WidgetId[] = [];
+      for (
+        let current: Attachment | null = target;
+        current;
+        current = current.parent === null ? null : (tree.attachments.get(current.parent) ?? null)
+      )
+        path.push(current.id);
+      return { tree, target, path };
+    }
+  }
+  return null;
+}
+
+/** Native pointerenter/leave target every widget boundary, including menu
+ * rows above their text children. Remote samples have coordinates but no DOM
+ * event, so derive the same retained transitions from the hit paths. */
+function remoteDomHoverAt(id: number, hit: RemoteDomHit | null, sample: DesktopPointerSample) {
+  const previous = remoteDomHover.get(id);
+  if (previous?.tree === hit?.tree && previous?.target === hit?.target) return;
+  const oldPath = previous?.tree.stopped ? [] : [...(previous?.path ?? [])].reverse();
+  const nextPath = hit?.tree.stopped ? [] : [...(hit?.path ?? [])].reverse();
+  let common = 0;
+  if (previous?.tree === hit?.tree)
+    while (common < oldPath.length && oldPath[common] === nextPath[common]) common++;
+  const emit = (owner: RemoteDomHit, widget: WidgetId, phase: "enter" | "leave") => {
+    const target = owner.tree.attachments.get(widget);
+    if (!target) return;
+    const event = {
+      type: "pointer" as const,
+      id: widget,
+      phase,
+      pointerId: id,
+      pointerType: sample.pointerType ?? ("mouse" as const),
+      primary: sample.primary ?? true,
+      button: sample.button ?? 0,
+      buttons: sample.buttons ?? 0,
+      clientX: sample.x,
+      clientY: sample.y,
+      movementX: sample.movementX ?? 0,
+      movementY: sample.movementY ?? 0,
+      pressure: sample.pressure ?? 0,
+      bounds: rect(target.element),
+      modifiers: sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false },
+    };
+    if (target.kind === "button" || target.kind === "checkbox" || target.kind === "radio")
+      owner.tree.inputs.event(event);
+    else owner.tree.events(event);
+  };
+  if (previous && !previous.tree.stopped)
+    for (let i = oldPath.length - 1; i >= common; i--) emit(previous, oldPath[i]!, "leave");
+  if (hit && !hit.tree.stopped)
+    for (let i = common; i < nextPath.length; i++) emit(hit, nextPath[i]!, "enter");
+  if (hit && !hit.tree.stopped) remoteDomHover.set(id, hit);
+  else remoteDomHover.delete(id);
+}
+
+/** Coordinate-driven identity for externally admitted input. This uses the
+ * same retained attachments as real DOM events, without dispatching events. */
+export function domRemoteDesktopTarget(
+  x: number,
+  y: number,
+  pointerId?: number,
+): { windowId: WidgetId | null; background: boolean } {
+  const hit =
+    (pointerId === undefined ? null : remoteDomPointers.get(pointerId)) ?? remoteDomHit(x, y);
+  if (!hit) return { windowId: null, background: true };
+  return {
+    windowId: hit.tree.attachments.get(hit.tree.rootId)?.windowFrame ? hit.tree.rootId : null,
+    background:
+      hit.path.length === 1 &&
+      hit.tree.attachments.get(hit.tree.rootId)?.element.id === "yore-desktop",
+  };
+}
+
+export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
+  const id = sample.pointerId ?? 1;
+  let pressed = remoteDomPointers.get(id);
+  if (sample.type === "cancel") {
+    remoteDomPointers.delete(id);
+    if (pressed && !pressed.tree.stopped) {
+      const captured = pressed;
+      captured.target.codeEditor?.remotePointer(sample);
+      remoteNativeTextPointer(nativeControl(captured.target), sample);
+      const framePart = captured.path
+        .map((widget) => captured.tree.attachments.get(widget))
+        .find((item) => item && ["window-titlebar", "window-resize"].includes(item.kind));
+      if (framePart)
+        captured.tree.attachments
+          .get(captured.tree.rootId)
+          ?.windowFrame?.remotePointer(sample, framePart.kind);
+    }
+    const operation = remoteDomSliderOperations.get(id);
+    remoteDomSliderOperations.delete(id);
+    if (operation !== undefined && pressed && !pressed.tree.stopped)
+      pressed.tree.inputs.slider({
+        type: "slider-operation-cancel",
+        id: pressed.target.id,
+        operation,
+        reason: "pointer-cancel",
+      });
+    pressed?.tree.inputs.cancelPointerGestures(id);
+    return true;
+  }
+  if (sample.type === "down" && pressed) {
+    // A new press supersedes a missing release. The viewer has already
+    // started a new gesture with this pointer ID, so an old live capture
+    // must not redirect the new click to its former target.
+    domRemoteDesktopPointer({ ...sample, type: "cancel", buttons: 0 });
+    pressed = undefined;
+  }
+  if (
+    pressed &&
+    (pressed.tree.stopped || pressed.tree.attachments.get(pressed.target.id) !== pressed.target)
+  ) {
+    // A press can close its own dialog or replace its surface before its
+    // release arrives. Retaining that dead capture would reject every later
+    // click from the same remote pointer ID.
+    remoteDomPointers.delete(id);
+    remoteDomSliderOperations.delete(id);
+    if (!pressed.tree.stopped) pressed.tree.inputs.cancelPointerGestures(id);
+    pressed = undefined;
+    if (sample.type === "up") return true;
+  }
+  if (sample.type === "up" && !pressed) return true;
+  const current = remoteDomHit(sample.x, sample.y);
+  if (sample.type === "move" && !pressed) remoteDomHoverAt(id, current, sample);
+  const hit = pressed ?? current;
+  if (!hit || hit.tree.stopped || hit.tree.attachments.get(hit.target.id) !== hit.target) {
+    if (sample.type === "down") {
+      if (remoteDomCompositionOwner) domRemoteDesktopCancelComposition();
+      // Physical background presses still enter the shared outside-press
+      // policy even though no retained widget owns the point. Give that same
+      // empty path to an admitted remote press so menus and desktop selection
+      // retire without synthesizing a DOM event.
+      const press = nextPointerPress();
+      const physicalTarget = document.elementFromPoint(sample.x, sample.y);
+      for (const tree of mountedTrees) {
+        // Respect the same boundary as a physical document press. Trees in
+        // one input scope share the press identifier and deliver it once.
+        if (
+          tree.stopped ||
+          (tree.inputBoundary && (!physicalTarget || !tree.inputBoundary.contains(physicalTarget)))
+        )
+          continue;
+        tree.inputs.pointerDown({
+          press,
+          clientX: sample.x,
+          clientY: sample.y,
+          targetWidgets: [],
+        });
+      }
+      if (interactionDebug()) console.debug("[dom-remote-input] background down");
+      return true;
+    }
+    return sample.type === "move";
+  }
+  const { tree, target } = hit;
+  if (sample.type === "down" && remoteDomCompositionOwner && remoteDomCompositionOwner !== target)
+    domRemoteDesktopCancelComposition();
+  const bounds = rect(target.element);
+  const pointer = {
+    pointerId: id,
+    pointerType: sample.pointerType ?? ("mouse" as const),
+    primary: sample.primary ?? true,
+    button: sample.button ?? 0,
+    buttons: sample.buttons ?? 0,
+    clientX: sample.x,
+    clientY: sample.y,
+    movementX: sample.movementX ?? 0,
+    movementY: sample.movementY ?? 0,
+    pressure: sample.pressure ?? 0,
+    bounds,
+    modifiers: sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false },
+  };
+  if (sample.type === "down") {
+    remoteDomPointers.set(id, hit);
+    // A root that yields physical hit testing (for example a full-viewport
+    // compositor layer) must also be outside the press path for shared
+    // outside-press policy. Keep routing the pointer to the retained root so
+    // its drag behavior still works, just as with a local background press.
+    const rootPointerEvents =
+      hit.path.length === 1 ? getComputedStyle(target.element).pointerEvents : null;
+    const pressPath = rootPointerEvents === "none" ? [] : hit.path;
+    const pressResult = tree.inputs.pointerDown({
+      press: nextPointerPress(),
+      clientX: sample.x,
+      clientY: sample.y,
+      targetWidgets: pressPath,
+    });
+    if (interactionDebug())
+      console.debug("[dom-remote-input] down", {
+        target: target.element.id || target.element.className,
+        pathLength: hit.path.length,
+        rootPointerEvents,
+        outside: pressPath.length === 0,
+        pressResult: pressResult.type,
+      });
+  }
+  const framePart = hit.path
+    .map((widget) => tree.attachments.get(widget))
+    .find(
+      (item) =>
+        item &&
+        [
+          "window-titlebar",
+          "window-resize",
+          "window-close",
+          "window-minimize",
+          "window-maximize",
+          "window-collapse",
+        ].includes(item.kind),
+    );
+  const frame = tree.attachments.get(tree.rootId)?.windowFrame;
+  if (
+    framePart &&
+    frame?.remotePointer(
+      sample.type === "up" && !current?.path.includes(framePart.id)
+        ? { ...sample, type: "cancel" }
+        : sample,
+      framePart.kind,
+    )
+  ) {
+    if (sample.type === "up") remoteDomPointers.delete(id);
+    return true;
+  }
+  if (target.codeEditor?.remotePointer(sample)) {
+    if (sample.type === "up") remoteDomPointers.delete(id);
+    return true;
+  }
+  if (remoteNativeTextPointer(nativeControl(target), sample)) {
+    if (sample.type === "up") remoteDomPointers.delete(id);
+    return true;
+  }
+  if (sample.type === "down") nativeControl(target).focus({ preventScroll: true });
+  const pointerEvent = { type: "pointer" as const, id: target.id, phase: sample.type, ...pointer };
+  if (target.kind === "slider") {
+    let operation = remoteDomSliderOperations.get(id);
+    if (sample.type === "down") {
+      operation = tree.inputs.beginSliderOperation(target.id, "pointer");
+      remoteDomSliderOperations.set(id, operation);
+    }
+    applyNativeSliderResult(
+      tree,
+      target,
+      undefined,
+      tree.inputs.slider({
+        type: "slider-native-pointer",
+        id: target.id,
+        operation: sample.type === "move" ? null : (operation ?? null),
+        phase: sample.type,
+        sample: pointer,
+      }),
+    );
+    const control = nativeControl(target);
+    if (operation !== undefined && control instanceof HTMLInputElement) {
+      const min = Number(control.min || 0);
+      const max = Number(control.max || 100);
+      if (Number.isFinite(min) && Number.isFinite(max) && max > min && bounds.width > 0) {
+        const fraction = Math.max(0, Math.min(1, (sample.x - bounds.left) / bounds.width));
+        control.value = String(min + (max - min) * fraction);
+        applyNativeSliderResult(
+          tree,
+          target,
+          undefined,
+          tree.inputs.slider({
+            type: "slider-native-input",
+            id: target.id,
+            operation,
+            cause: "pointer",
+            observedValue: control.value,
+          }),
+        );
+      }
+      if (sample.type === "up") {
+        applyNativeSliderResult(
+          tree,
+          target,
+          undefined,
+          tree.inputs.slider({
+            type: "slider-native-change",
+            id: target.id,
+            operation,
+            observedValue: control.value,
+            notification: "change",
+          }),
+        );
+        remoteDomSliderOperations.delete(id);
+      }
+    }
+  } else if (target.kind === "button" || target.kind === "checkbox" || target.kind === "radio")
+    tree.inputs.event(pointerEvent);
+  else tree.events(pointerEvent);
+  if (sample.type !== "up") return true;
+  remoteDomPointers.delete(id);
+  const activation =
+    hit.path
+      .map((widget) => tree.attachments.get(widget))
+      .find(
+        (item) =>
+          item?.kind === "button" ||
+          item?.kind === "checkbox" ||
+          item?.kind === "radio" ||
+          item?.interactions.press,
+      ) ?? target;
+  if (!current?.path.includes(activation.id) || sample.button !== 0) {
+    if (sample.button === 2) {
+      const context = hit.path
+        .map((widget) => tree.attachments.get(widget))
+        .find((item) => item?.interactions.contextPress);
+      if (context)
+        tree.events({
+          type: "context-press",
+          id: context.id,
+          clientX: sample.x,
+          clientY: sample.y,
+          modifiers: pointer.modifiers,
+        });
+    }
+    return true;
+  }
+  const press = {
+    button: 0,
+    clientX: sample.x,
+    clientY: sample.y,
+    clickCount: 1,
+    pointerType: pointer.pointerType,
+    bounds: rect(activation.element),
+    modifiers: pointer.modifiers,
+  };
+  if (activation.kind === "button") {
+    const operation = tree.inputs.beginButtonOperation(activation.id, "native-observation");
+    tree.inputs.button({
+      type: "button-native-activation",
+      id: activation.id,
+      operation,
+      cause: "assistive",
+      sample: press,
+    });
+  } else if (activation.kind === "checkbox" || activation.kind === "radio") {
+    const control = nativeControl(activation);
+    if (control instanceof HTMLInputElement) {
+      const operation = tree.inputs.beginCheckOperation(activation.id, "assistive");
+      control.checked = activation.kind === "radio" ? true : !control.checked;
+      const result = tree.inputs.check({
+        type: "check-native-provisional",
+        id: activation.id,
+        operation,
+        cause: "assistive",
+        sample: press,
+        observed: nativeCheckObservations(tree, activation),
+      });
+      applyNativeCheckEffect(tree, result.effect);
+      const settled = tree.inputs.check({
+        type: "check-native-settlement",
+        id: activation.id,
+        operation,
+        observed: nativeCheckObservations(tree, activation),
+        notification: "change",
+      });
+      applyNativeCheckEffect(tree, settled.effect);
+    }
+  } else if (activation.kind !== "slider") {
+    if (tree.inputs.userInteractionEligible(activation.id, hit.path))
+      tree.events({ type: "press", id: activation.id, ...press });
+  }
+  return true;
+}
+
+export function domRemoteDesktopWheel(sample: DesktopWheelSample): boolean {
+  const hit = remoteDomHit(sample.x, sample.y);
+  if (!hit) return false;
+  const { tree, target } = hit;
+  const response = tree.events({
+    type: "wheel",
+    id: target.id,
+    deltaX: sample.deltaX,
+    deltaY: sample.deltaY,
+    unit: sample.unit ?? "pixel",
+    clientX: sample.x,
+    clientY: sample.y,
+    bounds: rect(target.element),
+    modifiers: sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  if (response.type === "prevent-default" || response.type === "consume") return true;
+  const scale =
+    sample.unit === "line"
+      ? (sample.lineStep ?? 16)
+      : sample.unit === "page"
+        ? window.innerHeight
+        : 1;
+  for (const id of hit.path) {
+    const current = tree.attachments.get(id);
+    if (!current) continue;
+    const element = scrollOwner(current);
+    if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth)
+      continue;
+    element.scrollBy(sample.deltaX * scale, sample.deltaY * scale);
+    return true;
+  }
+  return false;
+}
+
+export function domRemoteDesktopKey(sample: DesktopKeySample): boolean {
+  let node: Element | null = document.activeElement;
+  for (let depth = 0; node?.shadowRoot?.activeElement && depth < 8; depth++)
+    node = node.shadowRoot.activeElement;
+  while (node) {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      const target = id === undefined ? null : tree.attachments.get(id);
+      if (!target) continue;
+      if (target.terminalSurface) return target.terminalSurface.remoteKey(sample);
+      if (target.codeEditor) return target.codeEditor.remoteKey(sample);
+      const result = tree.inputs.key({
+        ...sample,
+        ...sample.modifiers,
+        inText:
+          node instanceof HTMLInputElement ||
+          node instanceof HTMLTextAreaElement ||
+          node.hasAttribute("contenteditable"),
+        inMultilineText: node instanceof HTMLTextAreaElement,
+        preventDefault() {},
+        stopPropagation() {},
+        consume() {},
+      });
+      if (
+        result.nativeDefault === "allow" &&
+        (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
+      ) {
+        const before = node.value;
+        if (remoteNativeTextKey(node, sample)) {
+          if (node.value !== before) {
+            if (node instanceof HTMLTextAreaElement && target.autoGrowRows)
+              autoGrowTextArea(node, target.autoGrowRows);
+            tree.events({ type: "input", id: target.id, value: node.value });
+          }
+          return true;
+        }
+      }
+      return result.response.type !== "ignored";
+    }
+    const parent: Node | null = node.parentNode;
+    node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+  }
+  return false;
+}
+
+export function domRemoteDesktopText(value: string): boolean {
+  let node: Element | null = document.activeElement;
+  for (let depth = 0; node?.shadowRoot?.activeElement && depth < 8; depth++)
+    node = node.shadowRoot.activeElement;
+  while (node) {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      const target = id === undefined ? null : tree.attachments.get(id);
+      if (!target) continue;
+      if (remoteDomCompositionOwner && remoteDomCompositionOwner !== target)
+        domRemoteDesktopCancelComposition();
+      if (remoteDomCompositionOwner === target) remoteDomCompositionOwner = null;
+      if (target.codeEditor) return target.codeEditor.remoteText(value);
+      if (target.terminalSurface) return target.terminalSurface.remoteText(value);
+      if (target.richText) return target.richText.remoteTextInput({ type: "text", text: value });
+      if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) continue;
+      if (node.disabled || node.readOnly) return false;
+      if (
+        node instanceof HTMLInputElement &&
+        !["text", "password", "search", "tel", "url", "email"].includes(node.type)
+      )
+        return false;
+      if (!remoteNativeTextInsert(node, value)) return false;
+      if (node instanceof HTMLTextAreaElement && target.autoGrowRows)
+        autoGrowTextArea(node, target.autoGrowRows);
+      tree.events({ type: "input", id: target.id, value: node.value });
+      return true;
+    }
+    const parent: Node | null = node.parentNode;
+    node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+  }
+  return false;
+}
+
+export function domRemoteDesktopPreedit(value: string, start: number, length: number): boolean {
+  let node: Element | null = document.activeElement;
+  for (let depth = 0; node?.shadowRoot?.activeElement && depth < 8; depth++)
+    node = node.shadowRoot.activeElement;
+  while (node) {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(node));
+      const target = id === undefined ? null : tree.attachments.get(id);
+      if (!target) continue;
+      if (remoteDomCompositionOwner && remoteDomCompositionOwner !== target)
+        domRemoteDesktopCancelComposition();
+      const input = { type: "preedit" as const, text: value, start, length };
+      const accepted = target.codeEditor
+        ? target.codeEditor.remoteComposition(input)
+        : target.richText
+          ? target.richText.remoteTextInput(input)
+          : node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+            ? remoteNativeTextPreedit(node, value, start, length)
+            : false;
+      if (accepted) remoteDomCompositionOwner = target;
+      return accepted;
+    }
+    const parent: Node | null = node.parentNode;
+    node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+  }
+  return false;
+}
+
+export function cancelDomRemoteDesktopInput(): void {
+  domRemoteDesktopCancelComposition();
+  for (const [id] of remoteDomHover)
+    remoteDomHoverAt(id, null, { type: "move", x: 0, y: 0, pointerId: id });
+  for (const [id, hit] of remoteDomPointers) {
+    if (!hit.tree.stopped) {
+      hit.target.codeEditor?.remotePointer({ type: "cancel", x: 0, y: 0, pointerId: id });
+      remoteNativeTextPointer(nativeControl(hit.target), {
+        type: "cancel",
+        x: 0,
+        y: 0,
+        pointerId: id,
+      });
+      const framePart = hit.path
+        .map((widget) => hit.tree.attachments.get(widget))
+        .find((item) => item && ["window-titlebar", "window-resize"].includes(item.kind));
+      if (framePart)
+        hit.tree.attachments
+          .get(hit.tree.rootId)
+          ?.windowFrame?.remotePointer(
+            { type: "cancel", x: 0, y: 0, pointerId: id },
+            framePart.kind,
+          );
+      const operation = remoteDomSliderOperations.get(id);
+      if (operation !== undefined)
+        hit.tree.inputs.slider({
+          type: "slider-operation-cancel",
+          id: hit.target.id,
+          operation,
+          reason: "pointer-cancel",
+        });
+      hit.tree.inputs.cancelPointerGestures(id);
+    }
+  }
+  remoteDomPointers.clear();
+  remoteDomSliderOperations.clear();
+  cancelRemoteNativeTextPointers();
 }

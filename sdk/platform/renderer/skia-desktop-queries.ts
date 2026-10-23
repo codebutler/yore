@@ -124,8 +124,8 @@ export function skiaKeyboardIngress(
   delivery: () => SkiaKeyDelivery | null = () => null,
 ): DesktopKeyboardIngress {
   return {
-    captureCancellation: () => keyboard.captureCancellation(),
-    dispatch(sample: DesktopKeySample) {
+    captureCancellation: (source) => keyboard.captureCancellation(source),
+    dispatch(sample: DesktopKeySample, source) {
       const event = delivery();
       const editing = host.renderer.editingTarget();
       const input: KeyInput = {
@@ -140,7 +140,7 @@ export function skiaKeyboardIngress(
           event?.stopPropagation();
         },
       };
-      return keyboard.dispatch(input);
+      return keyboard.dispatch(input, undefined, source);
     },
   };
 }

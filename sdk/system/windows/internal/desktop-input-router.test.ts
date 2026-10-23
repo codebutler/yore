@@ -52,8 +52,8 @@ function keyInput(sample: DesktopKeySample): KeyInput {
 
 function uiKeyboardIngress(keyboard: UiKeyboard): DesktopKeyboardIngress {
   return {
-    dispatch: (sample) => keyboard.dispatch(keyInput(sample)),
-    captureCancellation: () => keyboard.captureCancellation(),
+    dispatch: (sample, source) => keyboard.dispatch(keyInput(sample), undefined, source),
+    captureCancellation: (source) => keyboard.captureCancellation(source),
   };
 }
 
@@ -319,6 +319,24 @@ describe("DesktopInputRouter", () => {
     host.dispose();
     expect(() => host.router.key(sample, admitted)).toThrow("disposed");
     expect(samples).toEqual([sample]);
+  });
+
+  test("remote revocation keeps a locally held key route active", () => {
+    const keyboard = new UiKeyboard();
+    const host = fixture(uiKeyboardIngress(keyboard));
+    const delivered: string[] = [];
+    keyboard.pushRoute("observed", () => ({
+      deliver: (sample) => void delivered.push(sample.kind),
+      cancel() {},
+    }));
+    host.router.key(keySample("KeyA"), admitted);
+    host.router.key(keySample("KeyA"), admitted, "remote");
+    expect(keyboard.activeSequenceCount).toBe(2);
+    host.router.cancelRemoteKeys();
+    expect(keyboard.activeSequenceCount).toBe(1);
+    host.router.key(keySample("KeyA", "up"), admitted);
+    expect(delivered).toEqual(["down", "down", "up"]);
+    host.dispose();
   });
 
   test("key rejects stale outer admission after disposal, recovery, or a reentrant replacement", () => {

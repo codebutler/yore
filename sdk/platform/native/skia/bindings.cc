@@ -274,14 +274,6 @@ YORE_EXPORT int ys_surface_flush(uint32_t h) noexcept {
     return 1;
   });
 }
-YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
-                               uint8_t *pixels, size_t length) noexcept {
-  return boundary<int>(-1, [&] {
-    span(pixels, length, w, ht, size_t(w) * 4);
-    return canvas(h)->readPixels(rgba(w, ht), pixels, size_t(w) * 4, x, y) ? 1
-                                                                           : 0;
-  });
-}
 YORE_EXPORT int ys_canvas_write(uint32_t h, int x, int y, int w, int ht,
                                 const uint8_t *pixels, size_t length) noexcept {
   return boundary<int>(-1, [&] {

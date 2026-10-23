@@ -9,6 +9,7 @@ import type {
   CanvasWorkerContext,
   CanvasSurfaceProfile,
   CanvasSurfaceState,
+  CanvasTextInput,
   RenderResult,
 } from "../../../platform/renderer/types.ts";
 import {
@@ -191,6 +192,12 @@ export class Canvas extends Widget {
     this.onCanvasPointerLockEvent((event) => {
       this.#pointerLocked = event.locked;
     });
+  }
+
+  /** Text committed by an input method, or its provisional composition, while
+   * this canvas owns keyboard focus. Physical keys arrive through onKeyStroke. */
+  onTextInput(handler: (input: CanvasTextInput) => void): this {
+    return this.onTextInputEvent((event) => handler(event.input));
   }
 
   /**

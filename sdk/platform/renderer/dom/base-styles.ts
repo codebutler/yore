@@ -63,9 +63,13 @@ canvas.yore-win-host {
  * hosts drawn later (drawElementImage hit order). Punch pointer-events through
  * those layers; icons and window hosts keep receiving clicks. */
 html[data-html-canvas-hosts] #grid,
-html[data-html-canvas-hosts] #content,
-html[data-html-canvas-hosts] .yore-desktop {
+html[data-html-canvas-hosts] #content {
   pointer-events: none;
+}
+/* The retained desktop root declares an inline pointer policy. Its
+ * full-viewport hit box must still yield to window hosts in this mode. */
+html[data-html-canvas-hosts] .yore-desktop {
+  pointer-events: none !important;
 }
 html[data-html-canvas-hosts] .yore-desktop-icon {
   pointer-events: auto;

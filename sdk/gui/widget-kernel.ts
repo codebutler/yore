@@ -432,6 +432,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "outside-press") return "outsidePress";
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
+  if (type === "text-input") return "textInput";
   if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
   if (type === "rich-text-error") return "richTextError";
@@ -780,6 +781,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("key", handler, phase);
+  }
+
+  protected onTextInputEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "text-input" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("text-input", handler, phase);
   }
 
   protected onFocusEvent(

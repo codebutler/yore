@@ -9,6 +9,13 @@ import {
   decodeNativeWheel,
 } from "../../sdk/platform/native/native-input-decoder.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import {
+  bindDesktopRemoteInput,
+  onRemoteDesktopControlChange,
+  remoteDesktopControlActive,
+  remoteDesktopPointerId,
+} from "../../sdk/platform/desktop-remote-input.ts";
+import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
@@ -35,7 +42,7 @@ import {
 import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
 import { desktopPointerActionService } from "../../sdk/platform/input.ts";
-import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
+import type { createNativeSkia, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
@@ -391,6 +398,65 @@ export interface NativeTrace {
   [key: string]: string | number | boolean;
 }
 
+/** Decode a remote PNG through the native Skia surface API, owning both
+ * temporary resources until the RGBA copy has been read. */
+export function decodeNativeDesktopPng(
+  kit: ReturnType<typeof createNativeSkia>["kit"],
+  bytes: Uint8Array,
+  width: number,
+  height: number,
+): { width: number; height: number; data: Uint8ClampedArray } {
+  const image = kit.MakeImageFromEncoded(bytes);
+  if (!image) throw new Error("Remote PNG cannot be decoded");
+  try {
+    if (image.width() !== width || image.height() !== height)
+      throw new Error("Remote frame size mismatch");
+    const surface = kit.MakeSurface(width, height);
+    if (!surface) throw new Error("Remote PNG cannot allocate a decode surface");
+    try {
+      const canvas = surface.getCanvas();
+      canvas.drawImage(image, 0, 0);
+      const pixels = canvas.readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
+      if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
+      return { width, height, data: new Uint8ClampedArray(pixels) };
+    } finally {
+      surface.delete();
+    }
+  } finally {
+    image.delete();
+  }
+}
+
+/** Encode the captured CPU pixels only when a PNG keyframe is needed, after
+ * tile comparison has released the presented Metal drawable. */
+function encodeNativeDesktopPng(
+  kit: ReturnType<typeof createNativeSkia>["kit"],
+  pixels: { width: number; height: number; data: Uint8Array },
+): Uint8Array {
+  const surface = kit.MakeSurface(pixels.width, pixels.height);
+  if (!surface) throw new Error("Native desktop PNG cannot allocate a raster surface");
+  try {
+    if (!surface.getCanvas().writePixels(pixels.data, pixels.width, pixels.height, 0, 0))
+      throw new Error("Native desktop PNG cannot copy frame pixels");
+    const image = surface.makeImageSnapshot();
+    try {
+      const bytes = image.encodeToBytes();
+      if (!bytes) throw new Error("Native desktop PNG encoding failed");
+      return bytes;
+    } finally {
+      image.delete();
+    }
+  } finally {
+    surface.delete();
+  }
+}
+
 export async function createNativeRenderer(options: {
   trace?: (record: NativeTrace) => void;
   library: string;
@@ -428,6 +494,9 @@ export async function createNativeRenderer(options: {
   cleanups.push(bindGamepadHost(nativeGamepadHost));
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
+  let capturePixelsRequested = false;
+  let capturedPixels: { width: number; height: number; data: Uint8Array } | null = null;
+  const remotePaintListeners = new Set<() => void>();
   let disposing: Promise<void> | null = null;
   const dispose = (): Promise<void> => {
     if (disposing) return disposing;
@@ -501,8 +570,19 @@ export async function createNativeRenderer(options: {
       }
       return true;
     };
+    cleanups.push(
+      onRemoteDesktopControlChange((active) => {
+        if (active) releasePointerLock();
+      }),
+    );
     const pointerLockHost: SkiaPointerLockHost = {
       request(id, changed) {
+        if (remoteDesktopControlActive()) {
+          const alreadyOwned = pointerLockOwner?.id === id;
+          releasePointerLock();
+          if (!alreadyOwned) changed(false);
+          return;
+        }
         if (pointerLockOwner?.id === id) {
           pointerLockOwner.changed = changed;
           changed(true);
@@ -622,7 +702,7 @@ export async function createNativeRenderer(options: {
         acquireFrame(geometry) {
           const begin = performance.now();
           const frame = window.acquireFrame(geometry);
-          if (!options.trace && !captureRequested) return frame;
+          if (!options.trace && !captureRequested && remotePaintListeners.size === 0) return frame;
           options.trace?.({
             kind: "frame-acquired",
             time: performance.now(),
@@ -635,15 +715,38 @@ export async function createNativeRenderer(options: {
               const now = performance.now();
               options.trace?.({ kind: "paint-complete", time: now, frame: frame.id });
               if (captureRequested) {
-                const snapshot = frame.surface.makeImageSnapshot();
-                try {
-                  capturedPng = snapshot.encodeToBytes();
-                  if (!capturedPng) throw new Error("Native screenshot encoding failed");
-                } finally {
-                  snapshot.delete();
+                if (capturePixelsRequested) {
+                  const width = frame.surface.width();
+                  const height = frame.surface.height();
+                  const readbackStarted = performance.now();
+                  const data = frame.surface.getCanvas().readPixels(0, 0, {
+                    width,
+                    height,
+                    colorType: native.kit.ColorType.RGBA_8888,
+                    alphaType: native.kit.AlphaType.Unpremul,
+                    colorSpace: native.kit.ColorSpace.SRGB,
+                  });
+                  if (!data) throw new Error("Native desktop frame readback failed");
+                  options.trace?.({
+                    kind: "remote-capture-readback",
+                    time: performance.now(),
+                    duration: performance.now() - readbackStarted,
+                    width,
+                    height,
+                  });
+                  capturedPixels = { width, height, data };
+                } else {
+                  const snapshot = frame.surface.makeImageSnapshot();
+                  try {
+                    capturedPng = snapshot.encodeToBytes();
+                    if (!capturedPng) throw new Error("Native screenshot encoding failed");
+                  } finally {
+                    snapshot.delete();
+                  }
                 }
               }
               frame.present();
+              if (!captureRequested) for (const listener of remotePaintListeners) listener();
               options.trace?.({
                 kind: "frame-submitted",
                 time: performance.now(),
@@ -700,10 +803,15 @@ export async function createNativeRenderer(options: {
       releasePointerLock,
       pointerLocked: () => pointerLockOwner !== null,
       dispose,
+      onRemotePaint(listener: () => void): () => void {
+        remotePaintListeners.add(listener);
+        return () => remotePaintListeners.delete(listener);
+      },
       /** Explicit diagnostic export only. Normal frames never read GPU pixels. */
       screenshot(): Uint8Array {
         if (captureRequested) throw new Error("Native screenshot is already in progress");
         captureRequested = true;
+        capturePixelsRequested = false;
         capturedPng = null;
         try {
           host.drawNow();
@@ -712,6 +820,27 @@ export async function createNativeRenderer(options: {
         } finally {
           captureRequested = false;
           capturedPng = null;
+        }
+      },
+      screenshotPixels(): { width: number; height: number; data: Uint8Array } {
+        if (captureRequested) throw new Error("Native screenshot is already in progress");
+        captureRequested = true;
+        capturePixelsRequested = true;
+        capturedPixels = null;
+        try {
+          const drawStarted = performance.now();
+          host.drawNow();
+          options.trace?.({
+            kind: "remote-capture-draw",
+            time: performance.now(),
+            duration: performance.now() - drawStarted,
+          });
+          if (!capturedPixels) throw new Error("Native screenshot did not acquire pixels");
+          return capturedPixels;
+        } finally {
+          captureRequested = false;
+          capturePixelsRequested = false;
+          capturedPixels = null;
         }
       },
     };
@@ -891,6 +1020,74 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/canvas-image-host.ts"),
     ]);
     cleanups.push(bindCanvasImageHost(createNativeCanvasImageHost(renderer.native.kit)));
+    const [{ bindDesktopCapture }, { bindDesktopImageDecoder }] = await Promise.all([
+      import("../../sdk/platform/desktop-capture.ts"),
+      import("../../sdk/platform/desktop-image.ts"),
+    ]);
+    cleanups.push(
+      bindDesktopCapture({
+        backend: "native-skia",
+        available: () => true,
+        onChanged: (listener) => renderer.onRemotePaint(listener),
+        async snapshot() {
+          // A live Metal window can still have its preceding frames in flight
+          // when a Remote Desktop snapshot requests a new presentation.
+          // Backpressure is transient; wait for a free frame instead of
+          // ending an otherwise healthy sharing session.
+          let pixels: { width: number; height: number; data: Uint8Array };
+          const deadline = performance.now() + 1000;
+          while (true) {
+            try {
+              pixels = renderer.screenshotPixels();
+              break;
+            } catch (error) {
+              if (
+                !(error instanceof Error) ||
+                !error.message.includes("presentation backpressure") ||
+                performance.now() >= deadline
+              )
+                throw error;
+              await Bun.sleep(16);
+            }
+          }
+          const frame = renderer.window.poll().geometry;
+          if (
+            frame.surfacePixels.width !== pixels.width ||
+            frame.surfacePixels.height !== pixels.height
+          )
+            throw new Error("Native desktop geometry changed during capture");
+          const copyStarted = performance.now();
+          const data = new Uint8ClampedArray(pixels.data);
+          options.trace?.({
+            kind: "remote-capture-copy",
+            time: performance.now(),
+            duration: performance.now() - copyStarted,
+            bytes: data.byteLength,
+          });
+          return {
+            width: pixels.width,
+            height: pixels.height,
+            logicalWidth: frame.geometry.width,
+            logicalHeight: frame.geometry.height,
+            pixels: {
+              width: pixels.width,
+              height: pixels.height,
+              // Tile comparison transfers this buffer to its worker. Keep
+              // the readback separately for the occasional PNG keyframe.
+              data,
+            },
+            encodePng: async () => encodeNativeDesktopPng(renderer.native.kit, pixels),
+          };
+        },
+      }),
+    );
+    cleanups.push(
+      bindDesktopImageDecoder({
+        async decode(bytes, width, height) {
+          return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
+        },
+      }),
+    );
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),
@@ -1247,6 +1444,58 @@ export async function startNativeDesktop(options: {
     let inputFocused = previous.focused;
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
+    const remotePointers = new Set<number>();
+    cleanups.push(
+      bindDesktopRemoteInput({
+        pointer: (sample) => {
+          const pointerId = remoteDesktopPointerId(sample.pointerId);
+          remotePointers.add(pointerId);
+          return router.pointer(
+            {
+              ...sample,
+              pointerId,
+              background: skiaDesktopBackgroundAt(renderer.host, sample.x, sample.y),
+            },
+            admission,
+          );
+        },
+        wheel: (sample) => router.wheel(sample, admission),
+        key: (sample) => {
+          router.key(sample, admission, "remote");
+        },
+        text: (value) => {
+          renderer.host.renderer.textInput({ type: "text", text: value, source: "paste" });
+        },
+        preedit: (value, start, length) => {
+          renderer.host.renderer.textInput({ type: "preedit", text: value, start, length });
+        },
+        cancelComposition: () => {
+          renderer.host.renderer.textInput({ type: "cancel-composition" });
+        },
+        cancel: () => {
+          const failures: unknown[] = [];
+          for (const id of remotePointers)
+            try {
+              router.cancelPointer(id);
+            } catch (error) {
+              failures.push(error);
+            }
+          remotePointers.clear();
+          try {
+            router.cancelRemoteKeys();
+          } catch (error) {
+            failures.push(error);
+          }
+          try {
+            renderer.host.renderer.textInput({ type: "cancel-composition" });
+          } catch (error) {
+            failures.push(error);
+          }
+          if (failures.length)
+            throw new AggregateError(failures, "Remote input cancellation failed");
+        },
+      }),
+    );
     let buttons = 0;
     let cursorStale = false;
     cleanups.push(
@@ -1493,6 +1742,7 @@ export async function startNativeDesktop(options: {
             deltaY: kind === 2 ? v[7] : 0,
             sampleCount: 1,
           });
+          if (kind === 3) revokeRemoteDesktopControl();
           if (clickConsumed) router.cancelPointer(1);
           else
             router.pointer(
@@ -1509,6 +1759,7 @@ export async function startNativeDesktop(options: {
             });
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
+          revokeRemoteDesktopControl();
           observeInput({ type: "wheel" });
           if (isInputShielded()) continue;
           router.wheel(
@@ -1571,8 +1822,12 @@ export async function startNativeDesktop(options: {
             },
           };
           observeInput({ type: "key", sample });
-          if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
+          if (!stopped) {
+            if (mapped.value.kind === "down") revokeRemoteDesktopControl();
+            router.key({ ...mapped.value, composing: sample.composing }, admission);
+          }
         } else if (kind === 8 || kind === 9) {
+          revokeRemoteDesktopControl();
           if (!inputFocused) continue;
           const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
           renderer.host.renderer.textInput(

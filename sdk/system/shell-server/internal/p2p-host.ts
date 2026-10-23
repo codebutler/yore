@@ -1,17 +1,25 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
-import { SELF } from "../../yorenet/internal/fabric.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
+import { verifyBytes } from "../../identity/internal/keys.ts";
+import { hexToBytes } from "../../../std/hex.ts";
+import { askPeer } from "../../yorenet/internal/peer-request.ts";
+import { access } from "./access.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import { hostLive, onOffer } from "./p2p-wire.ts";
-import { PROTOCOL_VERSION, type OfferPayload } from "./protocol.ts";
+import { PROTOCOL_VERSION, offerTranscript, type OfferPayload } from "./protocol.ts";
 import type { ByteSurface } from "./types.ts";
 
 let started = false;
 let unsub: (() => void) | null = null;
 let nextSid = 1;
+/** Offers already answered (by caller peer and request id), so a resent
+ *  offer is not asked about twice. */
+const seenOffers = new Map<string, number>();
+const PUBKEY = /^[0-9a-f]{64}$/;
+const SIG = /^[0-9a-f]{128}$/;
 
 export function start() {
   if (started) return;
@@ -41,24 +49,52 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     return;
   }
 
-  const who =
-    (payload.screenName && String(payload.screenName).trim()) ||
-    (typeof payload.pubkey === "string" ? payload.pubkey.slice(0, 12) + "…" : "a peer");
-
-  let ok = false;
-  try {
-    // Screen modal by design: this arrives UNBIDDEN from the network. A sheet on
-    // some window could be minimized or hidden behind others, and the user would
-    // never see a request to hand out a shell on their computer.
-    ok = !!(await confirmDialog(`${who} wants a remote shell on this Yore computer.`, {
-      title: "Remote shell",
-      okLabel: "Allow",
-      cancelLabel: "Deny",
-    }));
-  } catch {
-    ok = false;
+  // Only a signed offer is asked about: the trust and block lists are keyed
+  // on the pubkey, so it must be the caller's own.
+  if (
+    typeof payload.pubkey !== "string" ||
+    !PUBKEY.test(payload.pubkey) ||
+    typeof payload.sig !== "string" ||
+    !SIG.test(payload.sig)
+  ) {
+    reject("EBADOFFER");
+    return;
   }
-  if (!ok) {
+  const self = getTrystero().selfId;
+  const from = peerId === SELF ? self : String(peerId);
+  const screenName =
+    typeof payload.screenName === "string" ? payload.screenName.trim().slice(0, 64) : "";
+  const signed = await verifyBytes(
+    payload.pubkey,
+    offerTranscript({ ...payload, screenName: payload.screenName ?? null }, from, self),
+    hexToBytes(payload.sig),
+  ).catch(() => false);
+  if (!signed) {
+    reject("EBADOFFER");
+    return;
+  }
+  const now = Date.now();
+  for (const [key, expires] of seenOffers) if (expires < now) seenOffers.delete(key);
+  const seen = `${from}:${payload.reqId}`;
+  if (seenOffers.has(seen)) return;
+  seenOffers.set(seen, now + 120_000);
+
+  let answer: Awaited<ReturnType<typeof askPeer>> = "deny";
+  try {
+    // A floating dialog, not a screen modal: the person keeps working while
+    // they decide. It comes up centered and on top, so it is seen; trusted
+    // and blocked requesters are answered without one.
+    answer = await askPeer(access, {
+      pubkey: payload.pubkey,
+      name: screenName,
+      grant: "shell",
+      title: "Remote Shell",
+      wants: "open a remote shell on this Yore computer",
+    });
+  } catch {
+    answer = "deny";
+  }
+  if (answer !== "allow") {
     reject("EDENIED");
     return;
   }

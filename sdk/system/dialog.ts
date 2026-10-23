@@ -171,6 +171,10 @@ export interface MessageBoxOptions {
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
+  /** False: with no parent, an ordinary floating window that leaves the
+   *  desktop usable (a request that arrived unasked) instead of a screen
+   *  modal. It takes no keys: answer it with its buttons or its close box. */
+  modal?: boolean;
 }
 
 /**
@@ -214,6 +218,7 @@ export async function messageDialog(
     extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
     parent: opts.parent ?? null,
     signal: opts.signal,
+    ...(opts.modal === false ? { modal: false } : {}),
   }).result();
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;

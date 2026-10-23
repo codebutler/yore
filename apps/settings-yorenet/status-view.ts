@@ -33,6 +33,7 @@ import {
   getAutoConnect,
   setAutoConnect,
 } from "../../sdk/system/yorenet.ts";
+import { getTurnServer, setTurnServer, clearTurnServer } from "../../sdk/system/yorenet-turn.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
@@ -148,6 +149,41 @@ export function buildStatusView(): StatusViewHandle {
     )
     .onEnter(() => void saveHostname());
 
+  const turnUrl = new Input()
+    .wFull()
+    .placeholder("turns:relay.example.com:443?transport=tcp")
+    .spellcheck(false)
+    .autocomplete("off");
+  const turnUser = new Input().wFull().placeholder("Username").autocomplete("off");
+  const turnPassword = new Input().wFull().password().placeholder("Password").autocomplete("off");
+  const turnConfigured = signal(false);
+
+  function saveTurn(): void {
+    const previous = getTurnServer();
+    const url = turnUrl.getValue().trim();
+    const username = turnUser.getValue().trim();
+    const password =
+      turnPassword.getValue() ||
+      (previous?.urls === url && previous.username === username ? previous.credential : "");
+    const error = setTurnServer({ urls: url, username, credential: password });
+    if (error) {
+      notify(error);
+      return;
+    }
+    turnPassword.value("");
+    turnConfigured.set(true);
+    notify("TURN server saved. Reconnect YoreNet to apply.");
+  }
+
+  function removeTurn(): void {
+    clearTurnServer();
+    turnUrl.value("");
+    turnUser.value("");
+    turnPassword.value("");
+    turnConfigured.set(false);
+    notify("TURN server removed. Reconnect YoreNet to apply.");
+  }
+
   async function saveHostname(): Promise<void> {
     const result = await saveComputerName(hostInput.getValue());
     if (result === "empty") {
@@ -160,6 +196,11 @@ export function buildStatusView(): StatusViewHandle {
 
   async function refresh(): Promise<void> {
     autoConnect.checked(getAutoConnect());
+    const turn = getTurnServer();
+    turnUrl.value(turn?.urls ?? "");
+    turnUser.value(turn?.username ?? "");
+    turnPassword.value("");
+    turnConfigured.set(Boolean(turn));
     try {
       const id = await loadIdentity();
       npub.set(id.npub);
@@ -235,6 +276,21 @@ export function buildStatusView(): StatusViewHandle {
     .gap(6)
     .child(autoConnect)
     .child(hint("Applies on the next boot. Apps can still connect when needed."));
+
+  const turnPanel = new Frame("TURN relay")
+    .gap(6)
+    .child(hint("Use your own TURN server when direct connections cannot reach another desktop."))
+    .child(turnUrl)
+    .child(turnUser)
+    .child(turnPassword)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(6)
+        .child(new Button().text("Save").tint().onClick(saveTurn))
+        .child(new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn)),
+    )
+    .child(hint("Stored on this computer. Reconnect YoreNet to apply changes."));
 
   // ── computer name (folded in from the retired Sharing app) ──
   // hostInput + saveHostname are declared above, near refresh().
@@ -354,6 +410,7 @@ export function buildStatusView(): StatusViewHandle {
         .padX(12)
         .padY(10)
         .child(startupPanel)
+        .child(turnPanel)
         .child(namePanel)
         .child(identityPanel),
     );

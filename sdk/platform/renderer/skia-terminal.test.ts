@@ -186,6 +186,12 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     renderer.pointer(tree, { type: "up", x: 7 * port.session.cellWidth, y: 2, button: 0 });
     expect(tree.pointerLifetimes.size).toBe(0);
     expect(renderer.editingTarget()).toMatchObject({ composing: false, multiline: true });
+    const cancelledStart = data.length;
+    renderer.textInput({ type: "preedit", text: "にほ", start: 0, length: 2 });
+    expect(renderer.editingTarget()).toMatchObject({ composing: true, multiline: true });
+    renderer.textInput({ type: "cancel-composition" });
+    expect(renderer.editingTarget()).toMatchObject({ composing: false, multiline: true });
+    expect(data.slice(cancelledStart)).toEqual([]);
     renderer.textInput({ type: "text", text: "host paste", source: "paste" });
     await until(() => data.includes("\x1b[200~host paste\x1b[201~"));
     renderer.pointer(tree, { type: "down", x: 2 * port.session.cellWidth, y: 2, button: 0 });

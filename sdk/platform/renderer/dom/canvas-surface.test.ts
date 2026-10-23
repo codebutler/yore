@@ -1,6 +1,58 @@
 import { expect, test } from "bun:test";
 import { CanvasBackingCommittedError } from "../canvas-surface-contract.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
+import { setRemoteDesktopControlActive } from "../../desktop-remote-input.ts";
+
+test("remote control releases DOM pointer lock and refuses new host capture", () => {
+  let locked: unknown = null;
+  let requests = 0;
+  let releases = 0;
+  const document = {
+    get pointerLockElement() {
+      return locked;
+    },
+    exitPointerLock() {
+      releases++;
+      locked = null;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const element = {
+    style: {},
+    ownerDocument: document,
+    getRootNode: () => document,
+    addEventListener() {},
+    removeEventListener() {},
+    requestPointerLock() {
+      requests++;
+      locked = element;
+    },
+  };
+  const surface = new DomCanvasSurface(element as never, {
+    profile: "unclaimed",
+    fixed: false,
+    pixelated: false,
+  });
+  try {
+    surface.command({ type: "request-pointer-lock" });
+    expect(requests).toBe(1);
+    expect(locked).toBe(element);
+
+    setRemoteDesktopControlActive(true);
+    expect(releases).toBe(1);
+    expect(locked).toBeNull();
+    surface.command({ type: "request-pointer-lock" });
+    expect(requests).toBe(1);
+
+    setRemoteDesktopControlActive(false);
+    surface.command({ type: "request-pointer-lock" });
+    expect(requests).toBe(2);
+  } finally {
+    surface.dispose();
+    setRemoteDesktopControlActive(false);
+  }
+});
 
 test("DOM Canvas publishes accepted Skia backing before surfacing old cleanup failure", async () => {
   const oldSurface = {

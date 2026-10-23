@@ -19,6 +19,13 @@ import { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION } from "./desktop-runt
 import { browserHostPlatform } from "./browser-host-platform.ts";
 import { createRetainedBootPresentation } from "./boot-curtain.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
+import { bindDesktopCapture } from "../sdk/platform/desktop-capture.ts";
+import { bindDesktopImageDecoder } from "../sdk/platform/desktop-image.ts";
+import {
+  bindDesktopRemoteInput,
+  remoteDesktopPointerId,
+} from "../sdk/platform/desktop-remote-input.ts";
+import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
 
 export async function bootstrapCanvasUi() {
   const cleanups: Array<() => void | Promise<void>> = [];
@@ -31,6 +38,8 @@ export async function bootstrapCanvasUi() {
   try {
     const desktop = await bootstrapCanvasDesktop();
     cleanups.push(() => desktop.dispose());
+    cleanups.push(bindDesktopCapture(desktop.capture));
+    cleanups.push(bindDesktopImageDecoder(desktop.imageDecoder));
     const { host } = desktop;
     browserInputContext.background = (x, y) => desktop.backgroundAt(x, y);
     browserInputContext.key = (sample) => ({
@@ -69,15 +78,75 @@ export async function bootstrapCanvasUi() {
       active = false;
     });
     const admission = { current: () => active };
+    const remotePointers = new Set<number>();
+    cleanups.push(
+      bindDesktopRemoteInput({
+        pointer: (sample) => {
+          const pointerId = remoteDesktopPointerId(sample.pointerId);
+          remotePointers.add(pointerId);
+          return router.pointer(
+            {
+              ...sample,
+              pointerId,
+              background: desktop.backgroundAt(sample.x, sample.y),
+            },
+            admission,
+          );
+        },
+        wheel: (sample) => router.wheel(sample, admission),
+        key: (sample) => {
+          router.key(sample, admission, "remote");
+        },
+        text: (value) => {
+          host.renderer.textInput({ type: "text", text: value, source: "paste" });
+        },
+        preedit: (value, start, length) => {
+          host.renderer.textInput({ type: "preedit", text: value, start, length });
+        },
+        cancelComposition: () => {
+          host.renderer.textInput({ type: "cancel-composition" });
+        },
+        cancel: () => {
+          const failures: unknown[] = [];
+          for (const id of remotePointers)
+            try {
+              router.cancelPointer(id);
+            } catch (error) {
+              failures.push(error);
+            }
+          remotePointers.clear();
+          try {
+            router.cancelRemoteKeys();
+          } catch (error) {
+            failures.push(error);
+          }
+          try {
+            host.renderer.textInput({ type: "cancel-composition" });
+          } catch (error) {
+            failures.push(error);
+          }
+          if (failures.length)
+            throw new AggregateError(failures, "Remote input cancellation failed");
+        },
+      }),
+    );
     cleanups.push(
       desktop.attach({
-        pointer: (sample) =>
-          router.pointer(
+        pointer: (sample) => {
+          if (sample.type === "down") revokeRemoteDesktopControl();
+          return router.pointer(
             { ...sample, background: desktop.backgroundAt(sample.x, sample.y) },
             admission,
-          ),
-        wheel: (sample) => router.wheel(sample, admission),
-        key: (sample) => router.key(sample, admission),
+          );
+        },
+        wheel: (sample) => {
+          revokeRemoteDesktopControl();
+          return router.wheel(sample, admission);
+        },
+        key: (sample) => {
+          if (sample.kind === "down") revokeRemoteDesktopControl();
+          return router.key(sample, admission);
+        },
         cancelPointer: (id) => router.cancelPointer(id),
         blur: () => router.blur(),
         resize: (publish) => router.recoverGeometry(publish),

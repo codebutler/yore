@@ -8,6 +8,10 @@ import { desktopRendererChoice } from "../sdk/system/environment/internal/boot-f
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { browserHostPlatform } from "./browser-host-platform.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
+import { bindDesktopCapture } from "../sdk/platform/desktop-capture.ts";
+import { bindDesktopImageDecoder } from "../sdk/platform/desktop-image.ts";
+import { bindDesktopRemoteInput } from "../sdk/platform/desktop-remote-input.ts";
+import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
@@ -20,6 +24,8 @@ async function bootstrapBrowserUi() {
     );
   try {
     host = bootstrapDomUi();
+    cleanups.push(bindDesktopCapture(host.capture));
+    cleanups.push(bindDesktopImageDecoder(host.imageDecoder));
     const owner = await createDesktopRuntime({
       environment: host.environment,
       vfs,
@@ -36,11 +42,64 @@ async function bootstrapBrowserUi() {
       active = false;
     });
     const admission = { current: () => active };
-    const stopKeys = host.keyboard.routeDesktop((sample) => router.key(sample, admission));
+    const remoteInput = host.input.remote;
+    cleanups.push(
+      bindDesktopRemoteInput({
+        pointer: (sample) =>
+          sample.type === "cancel"
+            ? remoteInput.pointer(sample)
+            : router.admitExternalTarget(
+                remoteInput.target(sample.x, sample.y, sample.pointerId),
+                sample.type === "down",
+                admission,
+              ) && remoteInput.pointer(sample),
+        wheel: (sample) =>
+          router.admitExternalTarget(remoteInput.target(sample.x, sample.y), false, admission) &&
+          remoteInput.wheel(sample),
+        key: (sample) => {
+          router.key(sample, admission, "remote");
+          remoteInput.key(sample);
+        },
+        text: (value) => {
+          remoteInput.text(value);
+        },
+        preedit: (value, start, length) => {
+          remoteInput.preedit(value, start, length);
+        },
+        cancelComposition: () => {
+          remoteInput.cancelComposition();
+        },
+        cancel: () => {
+          const failures: unknown[] = [];
+          try {
+            remoteInput.cancel();
+          } catch (error) {
+            failures.push(error);
+          }
+          try {
+            router.cancelRemoteKeys();
+          } catch (error) {
+            failures.push(error);
+          }
+          if (failures.length)
+            throw new AggregateError(failures, "Remote input cancellation failed");
+        },
+      }),
+    );
+    const stopKeys = host.keyboard.routeDesktop((sample) => {
+      if (sample.kind === "down") revokeRemoteDesktopControl();
+      return router.key(sample, admission);
+    });
     cleanups.push(stopKeys);
     const stopPointer = host.input.attach({
-      pointer: (sample) => router.pointer(sample, admission),
-      wheel: (sample) => router.wheel(sample, admission),
+      pointer: (sample) => {
+        if (sample.type === "down") revokeRemoteDesktopControl();
+        return router.pointer(sample, admission);
+      },
+      wheel: (sample) => {
+        revokeRemoteDesktopControl();
+        return router.wheel(sample, admission);
+      },
       blur: () => router.blur(),
     });
     cleanups.push(stopPointer);

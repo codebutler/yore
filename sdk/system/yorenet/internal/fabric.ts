@@ -34,6 +34,7 @@ import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { networkHost } from "../../../platform/network-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { getTurnServer } from "../../yorenet-turn.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -246,59 +247,79 @@ function makeTrysteroProxy(m: typeof trystero) {
   }) as unknown as TrysteroAdapter;
 }
 
-// Free public TURN — Metered's "openrelayproject" credentials are
-// intentionally public, published on metered.ca, and documented for
-// open use. TURN relays WebRTC data when STUN-only ICE can't punch
-// through (symmetric NAT, strict firewalls). Listed on multiple
-// ports/transports because real-world networks vary in what they let
-// out:
-//   - UDP 80         — fastest when allowed
-//   - TCP 80         — fallback when UDP is blocked
-//   - TCP 443        — fallback when only web ports are open
-//   - TLS 443        — last resort, gets through corporate MITM proxies
-// For higher SLA / volume, swap to Cloudflare TURN (free tier exists
-// but needs account-scoped, time-limited credentials fetched at runtime
-// — not a drop-in replacement).
-const TURN_SERVERS = [
-  {
-    urls: "turn:openrelay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:80?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:443?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turns:openrelay.metered.ca:443?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-];
-
-// Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
-// into config.turnConfig unless the caller already set one — apps that
-// want their own TURN setup win — and the host's WebRTC class as its
+// Trystero's joinRoom is (config, roomId, ...). Inject a configured TURN
+// server unless the caller already set one — apps that want their own TURN
+// setup win — and the host's WebRTC class as its
 // rtcPolyfill (the browser's own; libdatachannel's on the native host), so
 // every host connects peers the same way.
 type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
 
+// A loopback relay makes real two-peer WebRTC checks deterministic when the
+// public Nostr relays rate-limit CI. It is opt-in through a test URL or a
+// native test process environment variable; ordinary YoreNet keeps its own
+// relay selection.
+const TEST_RELAY = (() => {
+  let value: string | undefined;
+  try {
+    const params = new URLSearchParams(location.search);
+    if (params.get("mocknet") === "1") value = params.get("netrelay") ?? undefined;
+  } catch {
+    // Native hosts have no location.
+  }
+  if (!value)
+    value = (globalThis as { Bun?: { env?: { YORE_NET_TEST_RELAY?: string } } }).Bun?.env
+      ?.YORE_NET_TEST_RELAY;
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      (url.protocol === "ws:" || url.protocol === "wss:") &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+    )
+      return url.href;
+  } catch {
+    // Invalid test relay URLs are ignored.
+  }
+  return null;
+})();
+
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
   const [config, ...rest] = args;
   if (!config || typeof config !== "object") return args;
-  const given = config as { turnConfig?: unknown; rtcPolyfill?: unknown };
+  const turnServer = getTurnServer();
+  // Loopback signaling tests avoid external ICE traffic. An explicitly
+  // configured loopback TURN server is safe to use for relay-only tests.
+  const testTurnServer =
+    TEST_RELAY &&
+    turnServer &&
+    /^turns?:(?:127\.0\.0\.1|localhost|\[::1\])(?::|\?|$)/i.test(turnServer.urls)
+      ? turnServer
+      : null;
+  const given = config as {
+    turnConfig?: unknown;
+    rtcConfig?: Record<string, unknown>;
+    rtcPolyfill?: unknown;
+    relayConfig?: unknown;
+  };
   const rtcPolyfill = given.rtcPolyfill ?? networkHost().peerConnection() ?? undefined;
   return [
     {
       ...config,
-      ...(given.turnConfig == null ? { turnConfig: TURN_SERVERS } : {}),
+      // Loopback peer tests must not contact public STUN/TURN services or
+      // route desktop pixels through one. Trystero's rtcConfig overrides its
+      // built-in ICE defaults as well as the turnConfig injected below.
+      ...(TEST_RELAY
+        ? {
+            turnConfig: testTurnServer ? [testTurnServer] : [],
+            rtcConfig: { ...given.rtcConfig, iceServers: testTurnServer ? [testTurnServer] : [] },
+          }
+        : given.turnConfig == null && turnServer
+          ? { turnConfig: [turnServer] }
+          : {}),
       ...(rtcPolyfill ? { rtcPolyfill } : {}),
+      ...(TEST_RELAY && given.relayConfig == null
+        ? { relayConfig: { urls: [TEST_RELAY], redundancy: 1 } }
+        : {}),
     },
     ...rest,
   ] as JoinRoomArgs;
@@ -678,13 +699,15 @@ const STUN_URLS = [
 // Status-window stats can be exercised headless / in the visual harness.
 // Only the reachability probes short-circuit; setState('online') still runs.
 // Strictly opt-in via the query param; no effect otherwise.
-const MOCK_NET = (() => {
-  try {
-    return new URLSearchParams(location.search).get("mocknet") === "1";
-  } catch {
-    return false;
-  }
-})();
+const MOCK_NET =
+  TEST_RELAY !== null ||
+  (() => {
+    try {
+      return new URLSearchParams(location.search).get("mocknet") === "1";
+    } catch {
+      return false;
+    }
+  })();
 
 async function probeWebrtc(opts: {
   timeoutMs?: number;

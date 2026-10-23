@@ -1,0 +1,34 @@
+sdk/system/sharing/internal/activity.test.ts
+  s_2d3b8248993493::t_2c25a0a527dd6b 1-30
+sdk/system/neighbors/internal/host.ts
+  s_2d3b8248993493::t_f970d3c1d90559 31-32,141-143
+  s_2d3b8248993493::t_69705b84f71d9c 144
+sdk/system/shell-server/internal/types.ts
+  s_2d3b8248993493::t_f604ecdad21df2 25-26
+sdk/system/web/internal/host.ts
+  s_2d3b8248993493::t_f970d3c1d90559 28-29,145-149
+sdk/system/shell-server/internal/p2p-host.ts
+  s_2d3b8248993493::t_f604ecdad21df2 108,125,180
+sdk/system/shell-server/internal/sessions.ts
+  s_2d3b8248993493::t_f604ecdad21df2 71,90
+  s_2d3b8248993493::t_f970d3c1d90559 5-8,101,106
+sdk/system/sharing/internal/activity.ts
+  s_2d3b8248993493::t_5a595ff737f41b 1-47,50
+  s_2d3b8248993493::t_2c25a0a527dd6b 48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff3530545375e0d452a12275b2fba37660e85966",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

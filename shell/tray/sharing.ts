@@ -4,16 +4,24 @@
 // or a File Sharing / Web Site request in the last 30 seconds — and pulsed
 // by each request. A live Remote Desktop session also holds it down
 // (attention): the person at this desktop must always see that it is being
-// watched. Its menu lists each service and who is using it, with Stop and
-// Disconnect for live sessions. It is a pure subscriber: it reads each
-// service's state and drives them only through their own commands.
+// watched. Its menu checks the services that are on (choosing one turns it
+// on or off) and says who is using each, with Stop and Disconnect for live
+// sessions. It reads each service's state and drives them only through their
+// own commands.
 
 import { Menu, foregroundColor, shareColor } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_SERVICES_CHANGED } from "../../sdk/system/apps/internal/app-runtime-events.ts";
-import { fileSharing, shellServing, webServing } from "../../sdk/system/sharing.ts";
-import { remoteDesktopEnabled } from "../../sdk/system/remote-desktop.ts";
+import {
+  fileSharing,
+  setFileSharing,
+  setShellServing,
+  setWebServing,
+  shellServing,
+  webServing,
+} from "../../sdk/system/sharing.ts";
+import { remoteDesktopEnabled, setRemoteDesktopEnabled } from "../../sdk/system/remote-desktop.ts";
 import {
   activeRemoteDesktopSession,
   revokeRemoteDesktopControl,
@@ -100,44 +108,54 @@ function names(clients: RecentClient[]): string {
   return [...new Set(clients.map(neighbor))].join(", ");
 }
 
+// One checkable row per service, always all four: the check says whether
+// it is on, and choosing the row turns it on or off. Who is using a service
+// follows its row, with Disconnect and Stop for live sessions.
 function buildMenu(state: Snapshot): Menu {
   const items: Menu[] = [new Menu("Sharing").header()];
-  const row = (label: string, tab: string) => new Menu(label).onClick(() => openSettings(tab));
+  const service = (label: string, on: boolean, set: (on: boolean) => unknown) =>
+    new Menu(label)
+      .indicator("check")
+      .checked(on)
+      .onClick(() => {
+        void Promise.resolve(set(!on)).catch((error: unknown) =>
+          console.warn(`[sharing-tray] ${label} toggle failed`, error),
+        );
+      });
+  const detail = (text: string) => new Menu(text).enabled(false);
   const files = state.recent.filter((client) => client.service === "files");
   const web = state.recent.filter((client) => client.service === "web");
-  if (state.files)
-    items.push(row(files.length ? `File Sharing — ${names(files)}` : "File Sharing", "sharing"));
-  if (state.web) items.push(row(web.length ? `Web Site — ${names(web)}` : "Web Site", "web"));
-  if (state.shell) {
-    const count = state.shells.length;
+
+  items.push(service("File Sharing", state.files, setFileSharing));
+  if (files.length) items.push(detail(`Browsing: ${names(files)}`));
+
+  items.push(service("Web Site", state.web, setWebServing));
+  if (web.length) items.push(detail(`Visiting: ${names(web)}`));
+
+  items.push(service("Remote Shell", state.shell, setShellServing));
+  for (const session of state.shells)
     items.push(
-      row(
-        count ? `Remote Shell — ${count} session${count === 1 ? "" : "s"}` : "Remote Shell",
-        "shell",
+      new Menu(`Disconnect ${who(session.name, session.peer)} · ${session.transport}`).onClick(() =>
+        kickSession(session.id),
       ),
     );
-    for (const session of state.shells)
-      items.push(
-        new Menu(`Disconnect ${who(session.name, session.peer)} · ${session.transport}`).onClick(
-          () => kickSession(session.id),
-        ),
-      );
-  }
-  if (state.remote) {
-    const desktop = state.desktop;
+
+  items.push(service("Remote Desktop", state.remote, setRemoteDesktopEnabled));
+  const desktop = state.desktop;
+  if (desktop) {
     items.push(
-      row(
-        desktop
-          ? `Remote Desktop — ${desktop.control ? "controlled by" : "viewed by"} ${who(desktop.name, desktop.pubkey)}`
-          : "Remote Desktop",
-        "remote",
+      detail(
+        `${desktop.control ? "Controlled by" : "Viewed by"} ${who(desktop.name, desktop.pubkey)}`,
       ),
     );
-    if (desktop?.control)
-      items.push(new Menu("Revoke Control").onClick(revokeRemoteDesktopControl));
-    if (desktop) items.push(new Menu("Stop Sharing Screen").onClick(stopRemoteDesktopSession));
+    if (desktop.control) items.push(new Menu("Revoke Control").onClick(revokeRemoteDesktopControl));
+    items.push(new Menu("Stop Sharing Screen").onClick(stopRemoteDesktopSession));
   }
-  items.push(new Menu().separator(), row("Sharing Settings…", "status"));
+
+  items.push(
+    new Menu().separator(),
+    new Menu("Sharing Settings…").onClick(() => openSettings("status")),
+  );
   return new Menu().replaceItems(items);
 }
 

@@ -1,0 +1,22 @@
+apps/settings-yorenet/view.ts
+  s_2d3b8248993493::t_6a41c95aff0171 30-31,35-36,137-141,145-146
+apps/settings-yorenet/index.ts
+  s_2d3b8248993493::t_6a41c95aff0171 27,30,35-37
+  s_2d3b8248993493::t_06651bbd29aa4b 28-29,31-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f889e0811e54d28beb09ede537f28143bf252c4",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

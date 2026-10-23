@@ -25,7 +25,8 @@ import {
   type WebResp,
   type WebPageEntry,
 } from "../protocol.ts";
-import { getActions } from "./lobby.ts";
+import { getActions, getRoster } from "./lobby.ts";
+import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderWebDocument } from "../document.ts";
@@ -141,6 +142,11 @@ async function handleRequest(payload: WebReqPayload, peerId: string | typeof SEL
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
+  // A real neighbor, not this computer viewing its own site.
+  if (typeof peerId === "string" && getServingEnabledSync()) {
+    const known = getRoster().find((peer) => peer.peerId === peerId);
+    noteSharingRequest("web", peerId, known?.hostname ?? "", known?.pubkey ?? "");
+  }
   const t0 = performance.now();
   let resp: WebResp;
   try {

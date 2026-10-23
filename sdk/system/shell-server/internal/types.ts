@@ -22,6 +22,8 @@ export interface SessionInfo {
   id: string;
   transport: string;
   peer: string;
+  /** The name the peer gave (a signed YoreNet offer's screen name), or "". */
+  name: string;
   cols: number;
   rows: number;
   startedAt: number;

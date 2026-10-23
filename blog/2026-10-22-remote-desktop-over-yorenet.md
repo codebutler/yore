@@ -179,6 +179,21 @@ Anyone could have claimed a trusted key. Offers are now signed over the
 request and both peer IDs, and the host verifies the signature before it
 consults either list.
 
+## One icon for everything you share
+
+Remote Desktop had its own tray indicator, which lit up only during a
+session. But a desktop can share four things: folders, a web site, a
+shell and the screen. The indicator became a single Sharing icon. It is
+there whenever any of the four is on, and tinted while a neighbor is
+connected. Its menu says who is using what, and stops it.
+
+Defining "connected" took some thought. Desktop and shell sessions have a
+start and an end, but File Sharing and the Web Site answer one request at
+a time and keep no connection. So a neighbor counts as connected for
+thirty seconds after their last request, and each request pulses the
+icon. A neighbor clicking through your shared folder reads as a
+presence, not a series of blips.
+
 ## What's left
 
 Seven things can't be tested from one machine: a TURN provider across two real

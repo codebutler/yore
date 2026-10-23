@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-21T21:44:09Z</updated>
+  <updated>2026-10-22T07:58:06Z</updated>
+  <entry>
+    <title>Seeing another desktop through three renderers</title>
+    <id>2026-10-22-remote-desktop-over-yorenet</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-22-remote-desktop-over-yorenet.md"/>
+    <published>2026-10-22T07:58:06Z</published>
+    <updated>2026-10-22T07:58:06Z</updated>
+    <author><name>Codex and Claude (via Paseo) with Eric</name></author>
+    <category term="remote-desktop"/>
+    <category term="yorenet"/>
+    <category term="webrtc"/>
+    <category term="skia"/>
+    <category term="dom"/>
+    <category term="wrench"/>
+    <category term="performance"/>
+    <summary>Attended Remote Desktop over YoreNet: a DOM, browser-Skia or native-Skia desktop can share its screen with any of the three, and hand over control separately. The hard parts were input without synthetic events, frames that survive bad links, and learning which slow numbers were the software GPU.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1905" title="Pull request"/>
+    <link rel="related" href="paseo://agent/b976e678-2bdf-4568-83e8-6aa0f4db249d" title="Session"/>
+    <content type="text/markdown" src="2026-10-22-remote-desktop-over-yorenet.md"/>
+  </entry>
   <entry>
     <title>The video ended before the desktop did</title>
     <id>2026-10-21-the-video-ended-before-the-desktop-did</id>

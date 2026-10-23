@@ -13,9 +13,9 @@ test("a neighbor counts as connected for RECENT_MS after its last request", () =
   clearSharingClients();
   const heard: unknown[] = [];
   const off = on(TOPIC_SHARING_REQUEST, (client) => heard.push(client));
-  noteSharingRequest("files", "peer-a", "ada-pc");
-  noteSharingRequest("web", "peer-b", "");
-  noteSharingRequest("files", "peer-a", "ada-pc");
+  noteSharingRequest("files", "peer-a", "ada-pc", "");
+  noteSharingRequest("web", "peer-b", "", "");
+  noteSharingRequest("files", "peer-a", "ada-pc", "");
   off();
   expect(heard.length).toBe(3);
   const t = now();
@@ -24,7 +24,7 @@ test("a neighbor counts as connected for RECENT_MS after its last request", () =
     ["web", "peer-b"],
   ]);
   expect(recentSharingClients(t + RECENT_MS + 1)).toEqual([]);
-  noteSharingRequest("web", "peer-b", "");
+  noteSharingRequest("web", "peer-b", "", "");
   clearSharingClients("web");
   expect(recentSharingClients()).toEqual([]);
 });

@@ -53,8 +53,18 @@ function short(key: string): string {
   return key.length > 16 ? `${key.slice(0, 12)}…` : key;
 }
 
+// Names are chosen by the peer, so one can pose as someone else: strip
+// control and format characters (bidirectional overrides, zero-widths), and always pair the name
+// with the identifier it cannot choose (its verified key, or the address).
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+function who(name: string, id: string): string {
+  const clean = name.replace(UNSAFE, "").trim().slice(0, 40);
+  return clean ? `${clean} (${short(id)})` : short(id);
+}
+
 function neighbor(client: RecentClient): string {
-  return client.name || short(client.peer);
+  return who(client.name, client.key || client.peer);
 }
 
 function openSettings(tab: string): void {
@@ -108,9 +118,9 @@ function buildMenu(state: Snapshot): Menu {
     );
     for (const session of state.shells)
       items.push(
-        new Menu(
-          `Disconnect ${session.name || short(session.peer)} (${session.transport})`,
-        ).onClick(() => kickSession(session.id)),
+        new Menu(`Disconnect ${who(session.name, session.peer)} · ${session.transport}`).onClick(
+          () => kickSession(session.id),
+        ),
       );
   }
   if (state.remote) {
@@ -118,7 +128,7 @@ function buildMenu(state: Snapshot): Menu {
     items.push(
       row(
         desktop
-          ? `Remote Desktop — ${desktop.control ? "controlled by" : "viewed by"} ${desktop.name}`
+          ? `Remote Desktop — ${desktop.control ? "controlled by" : "viewed by"} ${who(desktop.name, desktop.pubkey)}`
           : "Remote Desktop",
         "remote",
       ),
@@ -144,12 +154,12 @@ function tooltip(state: Snapshot): string {
     state.shell && "Remote Shell",
     state.remote && "Remote Desktop",
   ].filter(Boolean);
-  const who = new Set<string>([
+  const people = new Set<string>([
     ...state.recent.map(neighbor),
-    ...state.shells.map((session) => session.name || short(session.peer)),
-    ...(state.desktop ? [state.desktop.name] : []),
+    ...state.shells.map((session) => who(session.name, session.peer)),
+    ...(state.desktop ? [who(state.desktop.name, state.desktop.pubkey)] : []),
   ]);
-  const connected = who.size ? ` — ${[...who].join(", ")} connected` : "";
+  const connected = people.size ? ` — ${[...people].join(", ")} connected` : "";
   return `Sharing: ${on.join(", ")}${connected}`;
 }
 

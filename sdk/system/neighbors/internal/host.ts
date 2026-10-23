@@ -139,8 +139,8 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
       return respond({ ok: false, error: "EOFFLINE" });
     }
     if (typeof peerId === "string") {
-      const name = getRoster().find((peer) => peer.peerId === peerId)?.hostname ?? "";
-      noteSharingRequest("files", peerId, name);
+      const known = getRoster().find((peer) => peer.peerId === peerId);
+      noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
     const remotePath = normalizeRemote(payload.path);
     if (remotePath == null) return respond({ ok: false, error: "EINVAL" });

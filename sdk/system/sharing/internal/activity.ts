@@ -16,8 +16,10 @@ export interface RecentClient {
   readonly service: RequestService;
   /** Their transport peer id. */
   readonly peer: string;
-  /** Their computer's name, when the host's roster knows it. */
+  /** Their computer's name, when the host's roster knows it (self-chosen). */
   readonly name: string;
+  /** Their identity pubkey from the roster's signed hello, or "". */
+  readonly key: string;
   /** When their last request arrived (epoch ms). */
   readonly at: number;
 }
@@ -31,8 +33,13 @@ export const TOPIC_SHARING_REQUEST = "yore.sharing.request";
 const recent = new Map<string, RecentClient>();
 
 /** Notes a request a neighbor made to a sharing service. */
-export function noteSharingRequest(service: RequestService, peer: string, name: string): void {
-  const client: RecentClient = { service, peer, name, at: now() };
+export function noteSharingRequest(
+  service: RequestService,
+  peer: string,
+  name: string,
+  key: string,
+): void {
+  const client: RecentClient = { service, peer, name, key, at: now() };
   recent.set(`${service}\0${peer}`, client);
   emit(TOPIC_SHARING_REQUEST, client);
 }

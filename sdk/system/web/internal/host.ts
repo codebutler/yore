@@ -144,8 +144,8 @@ async function handleRequest(payload: WebReqPayload, peerId: string | typeof SEL
   if (!reqId) return;
   // A real neighbor, not this computer viewing its own site.
   if (typeof peerId === "string" && getServingEnabledSync()) {
-    const name = getRoster().find((peer) => peer.peerId === peerId)?.hostname ?? "";
-    noteSharingRequest("web", peerId, name);
+    const known = getRoster().find((peer) => peer.peerId === peerId);
+    noteSharingRequest("web", peerId, known?.hostname ?? "", known?.pubkey ?? "");
   }
   const t0 = performance.now();
   let resp: WebResp;

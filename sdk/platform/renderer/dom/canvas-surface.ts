@@ -2,6 +2,10 @@
 // Native canvas objects never cross this boundary.
 
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../types.ts";
+import {
+  onRemoteDesktopControlChange,
+  remoteDesktopControlActive,
+} from "../../desktop-remote-input.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "./canvas-presentation.ts";
 import {
   CanvasBackingCommittedError,
@@ -36,6 +40,7 @@ export class DomCanvasSurface {
   #refocusEnabled = false;
   #nativeContext: CanvasRenderingContext2D | null = null;
   readonly #pointerLockChange: () => void;
+  #stopRemoteControl: () => void = () => {};
   readonly #workerFrameDue: () => void;
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
   /** The realization family. A surface mounted "unclaimed" takes its profile
@@ -86,6 +91,9 @@ export class DomCanvasSurface {
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
+    this.#stopRemoteControl = onRemoteDesktopControlChange((active) => {
+      if (active && this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
+    });
     if (this.profile === "drawing") this.#startSkia();
   }
 
@@ -195,6 +203,7 @@ export class DomCanvasSurface {
     this.#refocusDispose = null;
     this.#refocusPending = false;
     this.#element.ownerDocument.removeEventListener("pointerlockchange", this.#pointerLockChange);
+    this.#stopRemoteControl();
     this.#skia?.presentation.dispose();
     this.#skia = null;
   }
@@ -317,10 +326,14 @@ export class DomCanvasSurface {
         invalidateHostedDescendant(this.#element);
         return { type: "none" };
       case "request-pointer-lock":
+        if (remoteDesktopControlActive()) {
+          if (this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
+          return { type: "none" };
+        }
         if (!this.#isPointerLocked()) this.#element.requestPointerLock?.();
         return { type: "none" };
       case "exit-pointer-lock":
-        if (this.#isPointerLocked()) document.exitPointerLock?.();
+        if (this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
         return { type: "none" };
     }
   }
@@ -339,7 +352,9 @@ export class DomCanvasSurface {
 
   #isPointerLocked(): boolean {
     const root = this.#element.getRootNode() as Document | ShadowRoot;
-    return (root.pointerLockElement ?? document.pointerLockElement) === this.#element;
+    return (
+      (root.pointerLockElement ?? this.#element.ownerDocument.pointerLockElement) === this.#element
+    );
   }
 
   #setBacking(width: number, height: number): void {

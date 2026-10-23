@@ -26,6 +26,7 @@ import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
 import { bindings as m_net_chat } from "./net/chat/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
+import { bindings as m_net_remote_desktop_client } from "./net/remote-desktop-client/host.ts";
 import { bindings as m_net_rooms } from "./net/rooms/host.ts";
 import { bindings as m_net_socket } from "./net/socket/host.ts";
 import { bindings as m_net_testing } from "./net/testing/host.ts";
@@ -83,6 +84,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_lib_markdown,
   ...m_net_chat,
   ...m_net_http,
+  ...m_net_remote_desktop_client,
   ...m_net_rooms,
   ...m_net_socket,
   ...m_net_testing,

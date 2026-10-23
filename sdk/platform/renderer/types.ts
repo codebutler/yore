@@ -1227,6 +1227,8 @@ export interface InteractionState {
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
+  /** Focused canvas accepts committed text and IME preedit values. */
+  readonly textInput?: boolean;
   readonly focus?: boolean;
   readonly windowTitleLabelEdit?: boolean;
   readonly scroll?: boolean;
@@ -1549,6 +1551,29 @@ export interface EventModifiers {
   readonly meta: boolean;
 }
 
+/** Text values delivered to a focused canvas independently of physical keys. */
+export type CanvasTextInput =
+  | {
+      /** A committed text value, ready for insertion. */
+      readonly type: "text";
+      /** Text committed by the input method. */
+      readonly text: string;
+    }
+  | {
+      /** A provisional input-method composition. */
+      readonly type: "preedit";
+      /** The current provisional text. */
+      readonly text: string;
+      /** Caret position within the provisional text, in UTF-16 units. */
+      readonly start: number;
+      /** Selected length after the caret, in UTF-16 units. */
+      readonly length: number;
+    }
+  | {
+      /** Discard the current provisional composition without inserting it. */
+      readonly type: "cancel-composition";
+    };
+
 export type WidgetEvent =
   | {
       readonly type: "window-frame";
@@ -1593,6 +1618,11 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "text-input";
+      readonly id: WidgetId;
+      readonly input: CanvasTextInput;
+    }
   | {
       readonly type: "change";
       readonly id: WidgetId;

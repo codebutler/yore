@@ -36,7 +36,11 @@ module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
 } });
 module("shell/browser-window-composition.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
-module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/platform/lifecycle.ts", {
+  isPageHidden: () => false,
+  onPageHide: () => () => {},
+  onVisibilityChange: () => () => {},
+});
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (stage === "input") return { windows: {}, dispose: () => { calls.push("owner"); } };
@@ -96,7 +100,11 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
 module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
 module("shell/browser-window-composition.ts", { browserWindowComposition: {} });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
-module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
+module("sdk/platform/lifecycle.ts", {
+  isPageHidden: () => false,
+  onPageHide: () => () => {},
+  onVisibilityChange: () => () => {},
+});
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {

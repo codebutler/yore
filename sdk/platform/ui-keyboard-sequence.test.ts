@@ -44,6 +44,30 @@ const route = (
   cancel: KeySequenceRoute["cancel"] = () => {},
 ): KeySequenceRoute => ({ deliver, cancel });
 
+test("remote sequence cancellation leaves the same locally held physical key live", () => {
+  const keyboard = new UiKeyboard();
+  const delivered: string[] = [];
+  const cancelled: string[] = [];
+  let source = "local";
+  keyboard.pushRoute("tracked", () => {
+    const owner = source;
+    return route(
+      (event) => void delivered.push(`${owner}:${event.kind}`),
+      () => void cancelled.push(owner),
+    );
+  });
+  keyboard.dispatch(key("down"));
+  source = "remote";
+  keyboard.dispatch(key("down"), undefined, "remote");
+  expect(keyboard.activeSequenceCount).toBe(2);
+  keyboard.captureCancellation("remote").finish();
+  expect(cancelled).toEqual(["remote"]);
+  keyboard.dispatch(key("up"));
+  keyboard.dispatch(key("up"), undefined, "remote");
+  expect(delivered).toEqual(["local:down", "remote:down", "local:up"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
 test("legacy registrations retain exact per-event routing without claiming held-state cleanup", () => {
   const keyboard = new UiKeyboard();
   const calls: string[] = [];

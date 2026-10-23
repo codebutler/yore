@@ -37,6 +37,7 @@ import {
   overflowClientBlitRect,
   type BlitRect,
   type CanvasBlit,
+  objectFitRect,
   snapBlitRect,
   snapshotHidePlan,
 } from "../../hosted-canvas-clip.ts";
@@ -126,6 +127,187 @@ type HostCanvas = HTMLCanvasElement & {
 let _supported: boolean | null = null;
 let _nestedSupported: boolean | null = null;
 let _screenHost: HostCanvas | null = null;
+const desktopPaintListeners = new Set<() => void>();
+
+/** Observe a completed screen composite without retaining its canvas. */
+export function onDesktopHostPainted(listener: () => void): () => void {
+  desktopPaintListeners.add(listener);
+  return () => desktopPaintListeners.delete(listener);
+}
+
+const CAPTURE_MIRROR_CLASS = "yore-desktop-capture-mirror";
+
+// A static body-level leaf (the desktop vignette is one example) need not be
+// cloned and rasterized for every unrelated window or canvas paint. Dynamic
+// subtrees still take the live path below. Cache entries are full-screen
+// bitmaps so compositing order and transparent edges remain identical.
+let captureOverlayRevision = 0;
+const captureLeafCache = new Map<
+  HTMLElement,
+  {
+    readonly canvas: HTMLCanvasElement;
+    readonly revision: number;
+    readonly key: string;
+  }
+>();
+
+function invalidateCaptureLeaves(): void {
+  captureOverlayRevision++;
+  captureLeafCache.clear();
+}
+
+function overlayCandidate(element: Element): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    element !== _screenHost &&
+    element !== _taskbarHost &&
+    !element.classList.contains(CAPTURE_MIRROR_CLASS) &&
+    !["STYLE", "SCRIPT", "LINK"].includes(element.tagName)
+  );
+}
+
+function overlayAncestor(node: Node): HTMLElement | null {
+  let current: Node | null = node;
+  while (current && current.parentNode !== document.body)
+    current = current instanceof ShadowRoot ? current.host : current.parentNode;
+  return current instanceof Element && overlayCandidate(current) ? current : null;
+}
+
+/** Body-level menus, dialogs and tooltips paint above the nested screen host.
+ * Observe them only while a complete-desktop consumer is subscribed. */
+export function onDesktopCompositeChanged(listener: () => void): () => void {
+  const offPaint = onDesktopHostPainted(listener);
+  let queued = false;
+  let subscribed = true;
+  const notify = () => {
+    if (queued || !subscribed) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (subscribed) listener();
+    });
+  };
+  let canvasTick: ReturnType<typeof setTimeout> | null = null;
+  const activeBodyCanvas = () => {
+    for (const element of document.body.children) {
+      if (!overlayCandidate(element)) continue;
+      let active = false;
+      const check = (canvas: HTMLCanvasElement) => {
+        const style = getComputedStyle(canvas);
+        const rect = canvas.getBoundingClientRect();
+        active ||=
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.right > 0 &&
+          rect.bottom > 0 &&
+          rect.left < window.innerWidth &&
+          rect.top < window.innerHeight &&
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          Number(style.opacity) > 0;
+      };
+      if (element instanceof HTMLCanvasElement) check(element);
+      eachDescendantCanvas(element, check);
+      if (active) return true;
+    }
+    return false;
+  };
+  const scheduleCanvasTick = () => {
+    if (canvasTick || !activeBodyCanvas()) return;
+    canvasTick = setTimeout(() => {
+      canvasTick = null;
+      if (!activeBodyCanvas()) return;
+      // Canvas bitmap writes have no DOM mutation. Keep active body-level
+      // transition/guest stages live at a bounded rate while they are shown.
+      notify();
+      scheduleCanvasTick();
+    }, 100);
+  };
+  const observedShadowRoots = new WeakSet<ShadowRoot>();
+  const observeShadowRoots = (node: Node) => {
+    if (node instanceof Element && node.shadowRoot) {
+      const root = node.shadowRoot;
+      if (!observedShadowRoots.has(root)) {
+        observedShadowRoots.add(root);
+        observer.observe(root, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+      }
+      observeShadowRoots(root);
+    }
+    if (node instanceof Element || node instanceof ShadowRoot)
+      for (const child of node.children) observeShadowRoots(child);
+  };
+  const observer = new MutationObserver((changes) => {
+    let changed = false;
+    for (const change of changes) {
+      if (document.head.contains(change.target)) changed = true;
+      if (change.type === "childList")
+        for (const node of change.addedNodes) if (overlayAncestor(node)) observeShadowRoots(node);
+      if (overlayAncestor(change.target)) {
+        changed = true;
+      }
+      if (
+        change.target === document.body &&
+        change.type === "childList" &&
+        [...change.addedNodes, ...change.removedNodes].some(
+          (node) => node instanceof Element && overlayCandidate(node),
+        )
+      ) {
+        changed = true;
+      }
+      if (change.target === document.body && change.type === "attributes") changed = true;
+    }
+    if (changed) {
+      invalidateCaptureLeaves();
+      notify();
+      scheduleCanvasTick();
+    }
+  });
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  observer.observe(document.head, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  for (const child of document.body.children)
+    if (overlayCandidate(child)) observeShadowRoots(child);
+  const onScroll = (event: Event) => {
+    if (event.target instanceof Node && overlayAncestor(event.target)) {
+      invalidateCaptureLeaves();
+      notify();
+    }
+  };
+  const onValue = (event: Event) => {
+    if (event.target instanceof Node && overlayAncestor(event.target)) {
+      invalidateCaptureLeaves();
+      notify();
+    }
+  };
+  document.addEventListener("scroll", onScroll, true);
+  document.addEventListener("input", onValue, true);
+  document.addEventListener("change", onValue, true);
+  scheduleCanvasTick();
+  return () => {
+    subscribed = false;
+    offPaint();
+    observer.disconnect();
+    invalidateCaptureLeaves();
+    if (canvasTick) clearTimeout(canvasTick);
+    document.removeEventListener("scroll", onScroll, true);
+    document.removeEventListener("input", onValue, true);
+    document.removeEventListener("change", onValue, true);
+  };
+}
 let _taskbarHost: HostCanvas | null = null;
 let _taskbarDock: { edge: "top" | "bottom" | "left" | "right"; thickness: number } | null = null;
 
@@ -754,10 +936,10 @@ function paintWindowHost(host: HostCanvas) {
 }
 
 function eachDescendantCanvas(root: ParentNode, visit: (canvas: HTMLCanvasElement) => void) {
+  if (root instanceof Element && root.shadowRoot) eachDescendantCanvas(root.shadowRoot, visit);
   for (const child of root.children) {
     if (child instanceof HTMLCanvasElement) visit(child);
     eachDescendantCanvas(child, visit);
-    if (child.shadowRoot) eachDescendantCanvas(child.shadowRoot, visit);
   }
 }
 
@@ -905,9 +1087,14 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
   // over that wrap's scrollbars and every sibling below it (palette,
   // statusbar). Clip to each overflow client box, then to the host.
   const hostClip: BlitRect = { x: 0, y: 0, w: host.width, h: host.height };
-  const blits: Array<
-    { canvas: HTMLCanvasElement; alpha: number; smooth: boolean; bg: string | null } & CanvasBlit
-  > = [];
+  const blits: Array<{
+    canvas: HTMLCanvasElement;
+    alpha: number;
+    smooth: boolean;
+    bg: string | null;
+    box: CanvasBlit;
+    image: CanvasBlit | null;
+  }> = [];
   for (const canvas of canvases) {
     if (!canvas.width || !canvas.height) continue;
     const cs = getComputedStyle(canvas);
@@ -930,9 +1117,14 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
       w: overflow.w * dpr,
       h: overflow.h * dpr,
     });
-    const blit = clipHostedCanvasBlit(dest, [overflowHost, hostClip], canvas.width, canvas.height);
-    if (!blit) continue;
-    if (fresh.has(canvas)) ctx.clearRect(blit.dx, blit.dy, blit.dw, blit.dh);
+    const clips = [overflowHost, hostClip];
+    // The box is where the canvas's background and mask sit; object-fit
+    // places the bitmap inside it (Remote Desktop's letterboxed viewer).
+    const boxBlit = clipHostedCanvasBlit(dest, clips, canvas.width, canvas.height);
+    if (!boxBlit) continue;
+    const image = snapBlitRect(objectFitRect(dest, canvas.width, canvas.height, cs.objectFit, dpr));
+    const blit = clipHostedCanvasBlit(image, [dest, ...clips], canvas.width, canvas.height);
+    if (fresh.has(canvas)) ctx.clearRect(boxBlit.dx, boxBlit.dy, boxBlit.dw, boxBlit.dh);
     const alpha = canvasCompositeAlpha(canvas, root);
     if (!(alpha > 0)) continue;
     const smooth = cs.imageRendering !== "pixelated" && cs.imageRendering !== "crisp-edges";
@@ -940,7 +1132,7 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     // with its bitmap (Amp's viz tints its canvas `accent(0.05)`), so paint it
     // back under the bitmap, as CSS would.
     const bg = cssColorPaints(cs.backgroundColor) ? cs.backgroundColor : null;
-    blits.push({ canvas, alpha, smooth, bg, ...blit });
+    blits.push({ canvas, alpha, smooth, bg, box: boxBlit, image: blit });
   }
   for (const b of blits) {
     ctx.save();
@@ -948,9 +1140,10 @@ function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HT
     ctx.imageSmoothingEnabled = b.smooth;
     if (b.bg) {
       ctx.fillStyle = b.bg;
-      ctx.fillRect(b.dx, b.dy, b.dw, b.dh);
+      ctx.fillRect(b.box.dx, b.box.dy, b.box.dw, b.box.dh);
     }
-    ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
+    const i = b.image;
+    if (i) ctx.drawImage(b.canvas, i.sx, i.sy, i.sw, i.sh, i.dx, i.dy, i.dw, i.dh);
     ctx.restore();
   }
 }
@@ -1826,6 +2019,7 @@ export function installDesktopHost(): HostCanvas | null {
     if (screenPaintIsOffDesktopOnly(ev)) return;
     _screenPaintRequested = false;
     paintScreenHost(host);
+    for (const listener of desktopPaintListeners) listener();
   };
   watchContextLoss(host);
   _screenHost = host;
@@ -2029,6 +2223,240 @@ function copyCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   const ctx = out.getContext("2d");
   if (ctx && src.width && src.height) ctx.drawImage(src, 0, 0);
   return out;
+}
+
+/** Walk matching light and open-shadow descendants of a capture clone. */
+function visitCaptureClone(
+  source: Element,
+  clone: Element,
+  visit: (from: Element, to: Element) => void,
+): void {
+  visit(source, clone);
+  const sourceShadow = source.shadowRoot;
+  if (sourceShadow) {
+    const cloneShadow = clone.shadowRoot ?? clone.attachShadow({ mode: "open" });
+    if (!cloneShadow.hasChildNodes()) {
+      cloneShadow.adoptedStyleSheets = sourceShadow.adoptedStyleSheets;
+      for (const child of sourceShadow.childNodes) cloneShadow.appendChild(child.cloneNode(true));
+    }
+    const shadowChildren = [...sourceShadow.children];
+    const clonedShadowChildren = [...cloneShadow.children];
+    shadowChildren.forEach((child, index) => {
+      const partner = clonedShadowChildren[index];
+      if (partner) visitCaptureClone(child, partner, visit);
+    });
+  }
+  const children = [...source.children];
+  const clonedChildren = [...clone.children];
+  children.forEach((child, index) => {
+    const partner = clonedChildren[index];
+    if (partner) visitCaptureClone(child, partner, visit);
+  });
+}
+
+function staticCaptureLeafKey(
+  element: HTMLElement,
+  rect: DOMRect,
+  width: number,
+  height: number,
+): string | null {
+  if (
+    element.childNodes.length ||
+    !["DIV", "SPAN"].includes(element.tagName) ||
+    element.isContentEditable ||
+    element.getAnimations({ subtree: true }).some((animation) => animation.playState === "running")
+  )
+    return null;
+  const style = getComputedStyle(element);
+  return [
+    width,
+    height,
+    rect.left,
+    rect.top,
+    rect.width,
+    rect.height,
+    style.background,
+    style.border,
+    style.borderRadius,
+    style.boxShadow,
+    style.filter,
+    style.transform,
+    style.opacity,
+  ].join("|");
+}
+
+/** Snapshot the visible body layers as well as the hosted desktop. Chromium's
+ * drawElementImage can only rasterize a canvas's own descendants, while menus
+ * and dialogs deliberately live beside the screen host so they keep their
+ * normal focus, hit testing, and taskbar stacking. An inert capture canvas
+ * gives each layer a temporary descendant without moving the live element. */
+export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | null> {
+  const screen = _screenHost;
+  if (!screen?.isConnected || !screen.width || !screen.height) return null;
+  const result = copyCanvas(screen);
+  const bodyChildren = [...document.body.children];
+  const screenOrder = bodyChildren.indexOf(screen);
+  const layers = bodyChildren
+    .filter(overlayCandidate)
+    .map((element) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      const parsedZ = Number.parseInt(style.zIndex, 10);
+      const z = Number.isFinite(parsedZ) ? parsedZ : 0;
+      return { element, order: bodyChildren.indexOf(element), rect, z };
+    })
+    .filter(
+      ({ element, order, rect, z }) =>
+        (z > 0 || (z === 0 && order > screenOrder)) &&
+        element.isConnected &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        getComputedStyle(element).visibility !== "hidden" &&
+        getComputedStyle(element).display !== "none" &&
+        Number(getComputedStyle(element).opacity) > 0,
+    )
+    .sort((a, b) => a.z - b.z || a.order - b.order);
+  if (!layers.length) return result;
+
+  const revisionBeforePaint = captureOverlayRevision;
+  for (const element of captureLeafCache.keys())
+    if (!element.isConnected) captureLeafCache.delete(element);
+  const leafKeys = layers.map(({ element, rect }) =>
+    element instanceof HTMLCanvasElement
+      ? null
+      : staticCaptureLeafKey(element, rect, screen.width, screen.height),
+  );
+  const reused = layers.map(({ element }, index) => {
+    const cached = captureLeafCache.get(element);
+    return !!(
+      leafKeys[index] &&
+      cached &&
+      cached.revision === captureOverlayRevision &&
+      cached.key === leafKeys[index]
+    );
+  });
+  const needsMirror = layers.some(
+    ({ element }, index) => !(element instanceof HTMLCanvasElement) && !reused[index],
+  );
+  // A dynamic layer requires two paint turns. Re-clone all DOM layers in that
+  // case so a mutation during those awaits cannot retire a cache entry that
+  // this snapshot planned to reuse.
+  if (needsMirror) reused.fill(false);
+  const mirror = needsMirror ? (document.createElement("canvas") as HostCanvas) : null;
+  if (mirror) {
+    mirror.className = CAPTURE_MIRROR_CLASS;
+    mirror.setAttribute("layoutsubtree", "");
+    mirror.width = screen.width;
+    mirror.height = screen.height;
+    mirror.style.cssText =
+      "position:fixed;inset:0;width:100vw;height:100vh;display:block;margin:0;padding:0;border:0;z-index:-1;pointer-events:none";
+  }
+  const clones = layers.map(({ element }, index) => {
+    if (element instanceof HTMLCanvasElement || reused[index]) return null;
+    const clone = element.cloneNode(true) as HTMLElement;
+    // cloneNode omits ordinary shadow roots. They contain the whole visible
+    // body-level context menu, tooltip, and some modal surfaces.
+    visitCaptureClone(element, clone, () => {});
+    mirror!.appendChild(clone);
+    return clone;
+  });
+  if (mirror) document.body.appendChild(mirror);
+  try {
+    layers.forEach(({ element, rect }, index) => {
+      const clone = clones[index];
+      if (!clone) return;
+      // An inset-sized fixed overlay uses the viewport as its containing
+      // block in the live body. Chromium gives that same clone a zero-size
+      // containing block under layoutsubtree; pin the original border box.
+      const cloneRect = clone.getBoundingClientRect();
+      if (!cloneRect.width && rect.width) {
+        clone.style.boxSizing = "border-box";
+        clone.style.width = `${rect.width}px`;
+      }
+      if (!cloneRect.height && rect.height) {
+        clone.style.boxSizing = "border-box";
+        clone.style.height = `${rect.height}px`;
+      }
+      visitCaptureClone(element, clone, (source, target) => {
+        if (source.scrollLeft) target.scrollLeft = source.scrollLeft;
+        if (source.scrollTop) target.scrollTop = source.scrollTop;
+        if (source instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement) {
+          target.width = source.width;
+          target.height = source.height;
+          if (source.width && source.height) target.getContext("2d")?.drawImage(source, 0, 0);
+        }
+        // Clone markup omits live native form values.
+        if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
+          target.value = source.value;
+          target.checked = source.checked;
+        } else if (source instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) {
+          target.value = source.value;
+        } else if (source instanceof HTMLSelectElement && target instanceof HTMLSelectElement) {
+          target.selectedIndex = source.selectedIndex;
+        }
+      });
+    });
+    // The html-in-canvas implementation needs a committed paint record for
+    // each cloned subtree; a same-turn draw throws or returns empty pixels.
+    if (mirror) {
+      await nextFrame();
+      await nextFrame();
+    }
+    if (!screen.isConnected) return null;
+    const ctx = result.getContext("2d") as DrawElementCtx | null;
+    const mirrorCtx = mirror?.getContext("2d") as DrawElementCtx | null | undefined;
+    if (!ctx || (mirror && !mirrorCtx)) return result;
+    const dpr = dprNow();
+    let taskbarRestored = false;
+    for (let i = 0; i < layers.length; i++) {
+      const { element, rect, z } = layers[i]!;
+      if (!taskbarRestored && z >= taskbarStageZ()) {
+        // The screen bitmap already contains the taskbar. Repaint it after
+        // lower body layers, which live behind it in the actual DOM stack.
+        paintTaskbarIntoScreen(ctx);
+        taskbarRestored = true;
+      }
+      try {
+        if (element instanceof HTMLCanvasElement) {
+          // Body-level transition/effect canvases retain their bitmap in the
+          // live element; cloneNode would create a blank backing store.
+          ctx.save();
+          ctx.globalAlpha = Number(getComputedStyle(element).opacity);
+          ctx.drawImage(
+            element,
+            rect.left * dpr,
+            rect.top * dpr,
+            rect.width * dpr,
+            rect.height * dpr,
+          );
+          ctx.restore();
+        } else if (reused[i]) {
+          ctx.drawImage(captureLeafCache.get(element)!.canvas, 0, 0);
+        } else {
+          mirrorCtx!.clearRect(0, 0, mirror!.width, mirror!.height);
+          mirrorCtx!.drawElementImage(clones[i]!, rect.left * dpr, rect.top * dpr);
+          ctx.drawImage(mirror!, 0, 0);
+          const key = leafKeys[i];
+          if (key && captureOverlayRevision === revisionBeforePaint) {
+            const image = copyCanvas(mirror!);
+            captureLeafCache.set(element, {
+              canvas: image,
+              revision: captureOverlayRevision,
+              key,
+            });
+            if (captureLeafCache.size > 4)
+              captureLeafCache.delete(captureLeafCache.keys().next().value!);
+          }
+        }
+      } catch (error) {
+        console.warn("[compositor] body layer capture failed:", error);
+      }
+    }
+    if (!taskbarRestored) paintTaskbarIntoScreen(ctx);
+    return result;
+  } finally {
+    mirror?.remove();
+  }
 }
 
 /** Snapshot the live desktop host bitmap (cube face). Null if not hosted.

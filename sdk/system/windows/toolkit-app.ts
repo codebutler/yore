@@ -91,6 +91,7 @@ export interface ToolkitInstanceWindowOpts {
   height?: number;
   minWidth?: number | "content";
   minHeight?: number | "content";
+  center?: boolean;
   minimized?: boolean;
   noResize?: boolean;
   noMaximize?: boolean;

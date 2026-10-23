@@ -30,6 +30,15 @@ record DockLayoutOptions {
   modes as Map(of String, DockLayoutValue) or Null
 }
 
+record DockPanelConfig {
+  id as String
+  title as String
+  icon as String or Null
+  closable as Bool or Null
+  minWidth as Num or Null
+  minHeight as Num or Null
+}
+
 record DockPanelSpec {
   id as String
   title as String
@@ -686,6 +695,24 @@ class DockLayout is Box {
   // An empty layout: give it `panel`s and a `center`.
   construct new(options as DockLayoutOptions)
 
+  // Declares simple named panels for form designers. Programs may refine
+  // their titles and icons with `configurePanel` after loading the form.
+  panelNames as List(of String)
+
+  // Declares simple named panels for form designers. Programs may refine
+  // their titles and icons with `configurePanel` after loading the form.
+  panelNames=(value as List(of String))
+
+  // A serialized default arrangement for form-designed layouts. The Panels
+  // row declares its ids first; the designer can then show this arrangement
+  // without running the form's program.
+  startupLayout as String
+
+  // A serialized default arrangement for form-designed layouts. The Panels
+  // row declares its ids first; the designer can then show this arrangement
+  // without running the form's program.
+  startupLayout=(value as String)
+
   // The note shown while it has no panels ("" shows none).
   empty as String
 
@@ -706,8 +733,34 @@ class DockLayout is Box {
   // closed (View menu, `show`).
   panel(spec as DockPanelSpec) as DockLayout
 
+  // Declares simple named panels for form designers. Programs may refine
+  // their titles and icons with `configurePanel` after loading the form.
+  panelNames(names as List(of String)) as DockLayout
+
+  // The ids of the panels this layout owns.
+  getPanelNames() as List(of String)
+
+  // Updates a declared panel's header and limits without replacing its
+  // content.
+  configurePanel(spec as DockPanelConfig) as DockLayout
+
+  // The pane of a named panel in a form designer.
+  panelSlot(id as String, widget as Widget) as DockLayout
+
   // The work area in the middle, which never docks or closes.
   center(widget as Widget) as DockLayout
+
+  // Replaces the current mode's default arrangement. Existing user changes
+  // keep their positions; Reset Layout uses this new arrangement.
+  defaultLayout(value as DockLayoutValue) as DockLayout
+
+  // A serialized default arrangement for form-designed layouts. The Panels
+  // row declares its ids first; the designer can then show this arrangement
+  // without running the form's program.
+  startupLayout(value as String) as DockLayout
+
+  // The serialized default arrangement shown by the form designer.
+  getStartupLayout() as String
 
   // The note shown while it has no panels ("" shows none).
   empty(text as String) as DockLayout

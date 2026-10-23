@@ -123,6 +123,16 @@ export interface DockPanelSpec {
   readonly menu?: Menu;
 }
 
+/** Header and size settings for a panel already declared by the designer. */
+export interface DockPanelConfig {
+  readonly id: string;
+  readonly title: string;
+  readonly icon?: string;
+  readonly closable?: boolean;
+  readonly minWidth?: number;
+  readonly minHeight?: number;
+}
+
 /** What a DockLayout starts from. */
 export interface DockLayoutOptions {
   /** Persist the arrangement under `yore-dock.<persistKey>` (the default
@@ -142,7 +152,7 @@ export interface DockLayoutOptions {
 export const DOCK_DEFAULT_MODE = "default";
 
 interface PanelEntry {
-  readonly spec: DockPanelSpec;
+  spec: DockPanelSpec;
   /** The permanent host the content lives in; this is what moves. */
   readonly host: Box;
   tools: readonly Widget[] | null;
@@ -184,9 +194,9 @@ interface PinnedShell {
 
 interface ModeState {
   readonly name: string;
-  readonly defaultLayout: DockLayoutValue;
+  defaultLayout: DockLayoutValue;
   readonly storageKey: string | null;
-  readonly loaded: DockLayoutValue;
+  loaded: DockLayoutValue;
   pristine: boolean;
   readonly value: Signal<DockLayoutValue>;
 }
@@ -390,6 +400,7 @@ export class DockLayout extends Box {
   #viewMenu: Menu | null = null;
   readonly #options: DockLayoutOptions;
   readonly #panels = new Map<string, PanelEntry>();
+  #startupLayoutText = "";
   /** Whether it has a panel or a center yet. */
   readonly #populated = signal(false);
   /** "No panels" while it has neither. */
@@ -540,12 +551,78 @@ export class DockLayout extends Box {
     return this;
   }
 
-  /** The work area in the middle, which never docks or closes. */
+  /** Declares simple named panels for form designers. Programs may refine
+   * their titles and icons with `configurePanel` after loading the form.
+   *
+   * @wren-design row=list label=Panels
+   */
+  panelNames(names: readonly string[]): this {
+    for (const id of names) if (id && !this.#panels.has(id)) this.panel({ id, title: id });
+    return this;
+  }
+
+  /** The ids of the panels this layout owns. */
+  getPanelNames(): string[] {
+    return [...this.#panels.keys()];
+  }
+
+  /** Updates a declared panel's header and limits without replacing its content. */
+  configurePanel(spec: DockPanelConfig): this {
+    const entry = this.#panels.get(spec.id);
+    if (!entry) throw new Error(`no dock panel "${spec.id}"`);
+    entry.spec = { ...entry.spec, ...spec };
+    this.#reconcile();
+    return this;
+  }
+
+  /** The pane of a named panel in a form designer.
+   *
+   * @wren-slot widget id=panelNames Panel
+   */
+  panelSlot(id: string, widget: Widget): this {
+    if (!this.#panels.has(id)) this.panel({ id, title: id });
+    return this.panelContent(id, widget);
+  }
+
+  /** The work area in the middle, which never docks or closes.
+   *
+   * @wren-slot widget center Center
+   */
   center(widget: Widget): this {
     this.#centerSlot.clearChildren();
     this.#centerSlot.child(widget);
     this.#populated.set(true);
     return this;
+  }
+
+  /** Replaces the current mode's default arrangement. Existing user changes
+   * keep their positions; Reset Layout uses this new arrangement. */
+  defaultLayout(value: DockLayoutValue): this {
+    this.#startupLayoutText = serialize(value);
+    const mode = this.#mode_();
+    mode.defaultLayout = value;
+    mode.loaded = mode.storageKey ? parse(readPersistentValue(mode.storageKey), value) : value;
+    this.#reconcile();
+    return this;
+  }
+
+  /** A serialized default arrangement for form-designed layouts. The Panels
+   * row declares its ids first; the designer can then show this arrangement
+   * without running the form's program.
+   *
+   * @wren-design row=multiline label=Default_Layout
+   * @wren-default ""
+   */
+  startupLayout(value: string): this {
+    if (this.#startupLayoutText === value) return this;
+    this.defaultLayout(parse(value, dockLayout(dockCenter())));
+    this.#startupLayoutText = value;
+    return this;
+  }
+
+  /** The serialized default arrangement shown by the form designer. */
+  getStartupLayout(): string {
+    return this.#startupLayoutText;
   }
 
   /**

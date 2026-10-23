@@ -496,6 +496,20 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
     }
   });
 }
+YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
+                               uint8_t *pixels, size_t length) noexcept {
+  return boundary<int>(-1, [&] {
+    // GPU readback creates autoreleased Metal staging resources. A streaming
+    // caller can enter this C ABI many times in one Bun event loop; without a
+    // pool here those resources accumulate until the outer loop drains.
+    @autoreleasepool {
+      span(pixels, length, w, ht, size_t(w) * 4);
+      return canvas(h)->readPixels(rgba(w, ht), pixels, size_t(w) * 4, x, y)
+                 ? 1
+                 : 0;
+    }
+  });
+}
 YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {

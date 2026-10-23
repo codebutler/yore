@@ -36,6 +36,16 @@ export const DockLayout = defineClass("DockLayout", {
     ),
   },
   props: {
+    panelNames: prop(
+      t.list(t.string),
+      "Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.",
+      { wren: { get: "return this.getPanelNames()", set: "this.panelNames(value)" } },
+    ),
+    startupLayout: prop(
+      t.string,
+      "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
+      { wren: { get: "return this.getStartupLayout()", set: "this.startupLayout(value)" } },
+    ),
     empty: prop(t.string, 'The note shown while it has no panels ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -68,11 +78,59 @@ export const DockLayout = defineClass("DockLayout", {
       "Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).",
       { fluent: true },
     ),
+    panelNames: method(
+      { names: t.list(t.string) },
+      t.void,
+      "Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.",
+      { fluent: true, nowait: true },
+    ),
+    getPanelNames: method({}, t.list(t.string), "The ids of the panels this layout owns."),
+    configurePanel: method(
+      {
+        spec: t.record(
+          {
+            id: t.string,
+            title: t.string,
+            icon: t.optional(t.string),
+            closable: t.optional(t.bool),
+            minWidth: t.optional(t.num),
+            minHeight: t.optional(t.num),
+          },
+          "DockPanelConfig",
+        ),
+      },
+      t.void,
+      "Updates a declared panel's header and limits without replacing its content.",
+      { fluent: true },
+    ),
+    panelSlot: method(
+      { id: t.string, widget: t.handle(Widget) },
+      t.void,
+      "The pane of a named panel in a form designer.",
+      { fluent: true },
+    ),
     center: method(
       { widget: t.handle(Widget) },
       t.void,
       "The work area in the middle, which never docks or closes.",
       { fluent: true },
+    ),
+    defaultLayout: method(
+      { value: t.value(DockLayoutValue) },
+      t.void,
+      "Replaces the current mode's default arrangement. Existing user changes keep their positions; Reset Layout uses this new arrangement.",
+      { fluent: true },
+    ),
+    startupLayout: method(
+      { value: t.string },
+      t.void,
+      "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
+      { fluent: true, nowait: true },
+    ),
+    getStartupLayout: method(
+      {},
+      t.string,
+      "The serialized default arrangement shown by the form designer.",
     ),
     empty: method(
       { text: t.string },

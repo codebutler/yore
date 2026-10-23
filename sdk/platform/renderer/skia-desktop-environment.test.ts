@@ -1245,6 +1245,7 @@ test("failed root admission leaves the host reusable and disposal errors retire 
 
 async function acquiredHostFixture(
   hooks: {
+    available?: () => boolean;
     acquire?: () => void;
     present?: () => void;
     release?: () => void;
@@ -1265,6 +1266,7 @@ async function acquiredHostFixture(
         geometry: { width: 12, height: 8, scale: 1 },
       },
       acquireFrame(geometry) {
+        if (hooks.available?.() === false) return null;
         const id = surfaces.length;
         events.push(`acquire:${id}`);
         const surface = kit.MakeSurface(
@@ -1346,6 +1348,38 @@ test("frame-local acquisition paints fresh surfaces and releases exact receipts 
       [12, 34, 56, 255],
       [12, 34, 56, 255],
     ]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("temporarily unavailable presentation skips painting and resumes on explicit draw", async () => {
+  let available = false;
+  let painted = 0;
+  const current = await acquiredHostFixture({
+    available: () => available,
+    postDraw: () => painted++,
+  });
+  try {
+    const root = new Box()
+      .w(12)
+      .h(8)
+      .background(rgbColor(12, 34, 56));
+    current.host.environment.mount(root);
+    current.scheduler.advance(0);
+    expect(current.events).toEqual([]);
+    expect(painted).toBe(0);
+
+    root.w(10);
+    current.scheduler.advance(0);
+    expect(current.events).toEqual([]);
+    expect(painted).toBe(0);
+
+    available = true;
+    current.host.drawNow();
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+    expect(painted).toBe(1);
+    expect(current.host.rootCount).toBe(1);
   } finally {
     current.dispose();
   }

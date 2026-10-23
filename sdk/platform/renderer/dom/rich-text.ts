@@ -1417,6 +1417,24 @@ export class RichTextSurface {
     this.format("insertText", text);
   }
 
+  remoteTextInput(
+    input:
+      | { readonly type: "text"; readonly text: string }
+      | {
+          readonly type: "preedit";
+          readonly text: string;
+          readonly start: number;
+          readonly length: number;
+        }
+      | { readonly type: "cancel-composition" },
+  ): boolean {
+    if (this.disposed || !this.editable) return false;
+    if (this.sharedInput) return this.sharedInput.remoteInput(input);
+    if (input.type !== "text") return false;
+    this.insertText(input.text);
+    return true;
+  }
+
   /** Programmatic Range surgery over an offset range: delete it and put `text`
    *  in its place. Deliberately does NOT fire `input` — find's Replace has
    *  always scheduled its own save rather than going through the edit path. */

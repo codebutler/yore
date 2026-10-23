@@ -211,7 +211,7 @@ export class RoomChannel {
   readonly #room: Room;
   readonly #name: string;
   readonly #send: Send;
-  readonly #handlers: ((message: RoomMessage) => void)[] = [];
+  readonly #handlers = new Set<(message: RoomMessage) => void>();
 
   static {
     makeChannel = (room, name, pair) => new RoomChannel(room, name, pair);
@@ -226,7 +226,7 @@ export class RoomChannel {
         from: peerId === SELF ? room.peerId : String(peerId),
         data: data as JsonValue,
       };
-      for (const fn of this.#handlers) fn(message);
+      for (const fn of Array.from(this.#handlers)) fn(message);
     });
   }
 
@@ -248,8 +248,9 @@ export class RoomChannel {
   }
 
   /** A message arrived on the channel. */
-  onMessage(handler: (message: RoomMessage) => void): void {
-    this.#handlers.push(handler);
+  onMessage(handler: (message: RoomMessage) => void): () => void {
+    this.#handlers.add(handler);
+    return () => this.#handlers.delete(handler);
   }
 
   /**
@@ -284,7 +285,7 @@ export class ByteChannel {
   readonly #room: Room;
   readonly #name: string;
   readonly #send: Send;
-  readonly #handlers: ((message: ByteMessage) => void)[] = [];
+  readonly #handlers = new Set<(message: ByteMessage) => void>();
 
   static {
     makeByteChannel = (room, name, pair) => new ByteChannel(room, name, pair);
@@ -300,7 +301,7 @@ export class ByteChannel {
         bytes: data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer),
         meta: (meta ?? null) as JsonValue | null,
       };
-      for (const fn of this.#handlers) fn(message);
+      for (const fn of Array.from(this.#handlers)) fn(message);
     });
   }
 
@@ -321,9 +322,19 @@ export class ByteChannel {
     void this.#send(bytes, target, meta);
   }
 
+  /** Wait until the transport accepts this chunk. This is not a receiver ACK;
+   * callers still need an application-level acknowledgement before producing
+   * an unbounded stream of new frames. */
+  async sendAwait(bytes: Uint8Array, to?: string, meta?: JsonValue): Promise<void> {
+    if (!this.#room.joined) throw new Error("Room was left");
+    const target = to === undefined ? undefined : to === this.#room.peerId ? SELF : to;
+    await this.#send(bytes, target, meta);
+  }
+
   /** Bytes arrived on the channel. */
-  onMessage(handler: (message: ByteMessage) => void): void {
-    this.#handlers.push(handler);
+  onMessage(handler: (message: ByteMessage) => void): () => void {
+    this.#handlers.add(handler);
+    return () => this.#handlers.delete(handler);
   }
 }
 
@@ -350,6 +361,10 @@ export class Room {
   readonly #native: TrysteroRoom;
   readonly #self: string;
   readonly #channels = new Map<string, RoomChannel | ByteChannel>();
+  readonly #joinHandlers = new Set<(peer: string) => void>();
+  readonly #leaveHandlers = new Set<(peer: string) => void>();
+  #joinBound = false;
+  #leaveBound = false;
   #joined = true;
   readonly #onLeft: (() => void)[] = [];
 
@@ -421,23 +436,54 @@ export class Room {
   }
 
   /** A peer came into the room (peers already in it when the handler is given count too). */
-  onJoin(handler: (peer: string) => void): void {
-    this.#native.onPeerJoin((peerId) => {
-      if (this.#joined) handler(peerId);
-    });
+  onJoin(handler: (peer: string) => void): () => void {
+    this.#joinHandlers.add(handler);
+    if (!this.#joinBound) {
+      this.#joinBound = true;
+      this.#native.onPeerJoin((peerId) => {
+        if (!this.#joined) return;
+        for (const fn of Array.from(this.#joinHandlers))
+          try {
+            fn(peerId);
+          } catch (error) {
+            console.error("[rooms] join listener failed", error);
+          }
+      });
+    } else {
+      for (const peerId of this.peers())
+        try {
+          handler(peerId);
+        } catch (error) {
+          console.error("[rooms] join listener failed", error);
+        }
+    }
+    return () => this.#joinHandlers.delete(handler);
   }
 
   /** A peer left the room. */
-  onLeave(handler: (peer: string) => void): void {
-    this.#native.onPeerLeave((peerId) => {
-      if (this.#joined) handler(peerId);
-    });
+  onLeave(handler: (peer: string) => void): () => void {
+    this.#leaveHandlers.add(handler);
+    if (!this.#leaveBound) {
+      this.#leaveBound = true;
+      this.#native.onPeerLeave((peerId) => {
+        if (!this.#joined) return;
+        for (const fn of Array.from(this.#leaveHandlers))
+          try {
+            fn(peerId);
+          } catch (error) {
+            console.error("[rooms] leave listener failed", error);
+          }
+      });
+    }
+    return () => this.#leaveHandlers.delete(handler);
   }
 
   /** Leaves the room; its channels send nothing after. */
   leave(): void {
     if (!this.#joined) return;
     this.#joined = false;
+    this.#joinHandlers.clear();
+    this.#leaveHandlers.clear();
     for (const fn of this.#onLeft.splice(0)) fn();
     try {
       this.#native.leave();

@@ -2174,6 +2174,7 @@ A surface a program draws on, one frame at a time.
 - `requestPointerLock()` → `gui/pictures.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
 - `exitPointerLock()` → `gui/pictures.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
 - `isPointerLocked()` → `gui/pictures.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
+- `onTextInput(_)` → `gui/pictures.Canvas.onTextInput` — `onTextInput(fn as Fn(CanvasTextInput))`. Text committed by an input method, or its provisional composition, while this canvas owns keyboard focus. Physical keys arrive through onKeyStroke.
 - `onPaint(_)` → `gui/pictures.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
 - `onUpdate(_)` → `gui/pictures.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 - `onPointerLockChange(_)` → `gui/pictures.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
@@ -2277,6 +2278,16 @@ The desktop assistant's animated character: a 64×64 sprite that plays gestures,
 - `gesture(_)` → `gui/pictures.AssistantCharacter.gesture` — `gesture(value as "blink" or "nod" or "shake" or "wave" or "celebrate" or "sad" or "surprised" or "confused" or "think" or "listen" or "process" or "announce" or "magic" or "idle" or "show" or "hide" or "gesture-left" or "gesture-right" or "gesture-up" or "gesture-down")`. Plays a gesture; null stops it. Repeating the gesture restarts it.
 - `waveform()` → `gui/pictures.AssistantCharacter.waveform` — `waveform()`. The unsigned byte speech waveform its mouth follows (null: silent).
 - `waveform(_)` → `gui/pictures.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The unsigned byte speech waveform its mouth follows (null: silent).
+
+## CanvasTextInput (value, import "gui/pictures")
+
+Text values delivered to a focused canvas independently of physical keys.
+
+- `type` — `type as String`. A committed text value, ready for insertion.
+- `text` — `text as String or Null`. Text committed by the input method.
+- `start` — `start as Num or Null`. Caret position within the provisional text, in UTF-16 units.
+- `length` — `length as Num or Null`. Selected length after the caret, in UTF-16 units.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## CanvasPaintEvent (value, import "gui/pictures")
 
@@ -4534,12 +4545,23 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 
 - `static new()` (Wren) — `new()`. An empty layout: give it `panel`s and a `center`.
 - `static new(_)` (Wren) — `new(options as DockLayoutOptions)`. An empty layout: give it `panel`s and a `center`.
+- `panelNames` (Wren) — `panelNames as List(of String)`. Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.
+- `panelNames=(_)` (Wren) — `panelNames=(value as List(of String))`. Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.
+- `startupLayout` (Wren) — `startupLayout as String`. A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.
+- `startupLayout=(_)` (Wren) — `startupLayout=(value as String)`. A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.
 - `empty` (Wren) — `empty as String`. The note shown while it has no panels ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no panels ("" shows none).
 - `mode` (Wren) — `mode as String`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `mode=(_)` (Wren) — `mode=(value as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec as DockPanelSpec)`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
+- `panelNames(_)` → `gui/tools.DockLayout.panelNames` — `panelNames(names as List(of String))`. Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.
+- `getPanelNames()` → `gui/tools.DockLayout.getPanelNames` — `getPanelNames() as List(of String)`. The ids of the panels this layout owns.
+- `configurePanel(_)` → `gui/tools.DockLayout.configurePanel` — `configurePanel(spec as DockPanelConfig)`. Updates a declared panel's header and limits without replacing its content.
+- `panelSlot(_,_)` → `gui/tools.DockLayout.panelSlot` — `panelSlot(id as String, widget as Widget)`. The pane of a named panel in a form designer.
 - `center(_)` → `gui/tools.DockLayout.center` — `center(widget as Widget)`. The work area in the middle, which never docks or closes.
+- `defaultLayout(_)` → `gui/tools.DockLayout.defaultLayout` — `defaultLayout(value as DockLayoutValue)`. Replaces the current mode's default arrangement. Existing user changes keep their positions; Reset Layout uses this new arrangement.
+- `startupLayout(_)` → `gui/tools.DockLayout.startupLayout` — `startupLayout(value as String)`. A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.
+- `getStartupLayout()` → `gui/tools.DockLayout.getStartupLayout` — `getStartupLayout() as String`. The serialized default arrangement shown by the form designer.
 - `empty(_)` → `gui/tools.DockLayout.empty` — `empty(text as String)`. The note shown while it has no panels ("" shows none).
 - `getEmpty()` → `gui/tools.DockLayout.getEmpty` — `getEmpty() as String`. The note shown while it has no panels.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no panels (see `empty`).
@@ -5676,6 +5698,89 @@ A server's reply: its status and headers, and a body read once as text, JSON or 
 - `json()` → `net/http.HttpResponse.json` — `json() as Any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
 - `bytes()` → `net/http.HttpResponse.bytes` — `bytes() as Bytes`. The body's raw bytes (an image, an archive).
 
+## RemoteDesktopAddress (value, import "net/remote-desktop-address")
+
+A normalized, pinned host key with an optional short-lived invite token.
+
+- `key` — `key as String`. The normalized 64-digit public key of the host.
+- `invite` — `invite as String or Null`. The optional one-use token carried by an invite link.
+
+## RemoteDesktopClient (service, import "net/remote-desktop-client")
+
+Remote Desktop discovery and viewer controls for Wrench programs. The program owns its window chrome; each viewer owns its transport and input.
+
+- `static resolveRemoteDesktopAddress(_)` → `net/remote-desktop-client.RemoteDesktopClient.resolveRemoteDesktopAddress` — `resolveRemoteDesktopAddress(value as String) as RemoteDesktopAddress or Null`. Parses a host key, npub, or Remote Desktop invite link.
+
+## RemoteDesktopDiscovery (class, import "net/remote-desktop-client")
+
+A shared, verified list of desktops advertising on YoreNet.
+
+- `static new()` (Wren) — `new()`. A picker that has not yet joined the shared discovery room.
+- `start()` → `net/remote-desktop-client.RemoteDesktopDiscovery.start` — `start()`. Begins watching advertisements; a viewer may outlive this picker.
+- `close()` → `net/remote-desktop-client.RemoteDesktopDiscovery.close` — `close()`. Stops watching and releases this picker’s directory lease.
+- `onHosts(_)` → `net/remote-desktop-client.RemoteDesktopDiscovery.onHosts` — `onHosts(fn as Fn(RemoteDesktopDiscoveryHostsEvent))`. Calls back immediately, then on each verified discovery change.
+
+## RemoteDesktopViewer (class, import "net/remote-desktop-client")
+
+One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it to any pane, then open a host key, npub, or invite link. It discovers the host, asks for approval, displays frames, sends input, and disposes the connection when removed.
+
+- `static new()` (Wren) — `new()`. An empty viewer; add it to a pane before opening an address.
+- `hasFrame` → `net/remote-desktop-client.RemoteDesktopViewer.hasFrame` — `hasFrame as Bool (read-only)`. Whether a host frame has arrived.
+- `controlling` → `net/remote-desktop-client.RemoteDesktopViewer.controlling` — `controlling as Bool (read-only)`. Whether the host has granted input control.
+- `fitting` → `net/remote-desktop-client.RemoteDesktopViewer.fitting` — `fitting as Bool (read-only)`. Whether the received image fits the pane.
+- `widget()` → `net/remote-desktop-client.RemoteDesktopViewer.widget` — `widget() as Box`. The retained widget to put in a document pane.
+- `open(_)` → `net/remote-desktop-client.RemoteDesktopViewer.open` — `open(address as String) as Bool`. Opens one address; returns false for invalid input or an already opened viewer.
+- `requestOrReleaseControl()` → `net/remote-desktop-client.RemoteDesktopViewer.requestOrReleaseControl` — `requestOrReleaseControl()`. Requests control, or releases an active grant.
+- `sendKey()` → `net/remote-desktop-client.RemoteDesktopViewer.sendKey` — `sendKey()`. Prompts for a special key or key chord.
+- `toggleDisplay()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleDisplay` — `toggleDisplay()`. Toggles fit and actual-pixel display.
+- `disconnect()` → `net/remote-desktop-client.RemoteDesktopViewer.disconnect` — `disconnect()`. Ends the session and asks its tab to close.
+- `dispose()` → `net/remote-desktop-client.RemoteDesktopViewer.dispose` — `dispose()`. Removes the pane and releases its session.
+- `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.
+- `onClose(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onClose` — `onClose(fn as Fn(RemoteDesktopViewerCloseEvent))`. Reports a finished or rejected connection.
+- `onChange(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onChange` — `onChange(fn as Fn(RemoteDesktopViewerChangeEvent))`. Reports toolbar-relevant state changes.
+- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports the local Escape route or a revoked control grant.
+
+## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
+
+A verified host advertisement formatted for a picker list.
+
+- `key` — `key as String`. The verified public key used to connect to this desktop.
+- `name` — `name as String`. The host's advertised display name.
+- `detail` — `detail as String`. A short key hint shown alongside the display name.
+
+## RemoteDesktopDiscoveryHostsEvent (value, import "net/remote-desktop-client")
+
+What a RemoteDesktopDiscovery's Hosts event carries.
+
+- `hosts` — `hosts as List(of RemoteDesktopHostItem)`. Calls back immediately, then on each verified discovery change.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RemoteDesktopViewerStatusEvent (value, import "net/remote-desktop-client")
+
+What a RemoteDesktopViewer's Status event carries.
+
+- `text` — `text as String`. Reports connection and frame status, immediately and on change.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RemoteDesktopViewerCloseEvent (value, import "net/remote-desktop-client")
+
+What a RemoteDesktopViewer's Close event carries.
+
+- `reason` — `reason as String`. Reports a finished or rejected connection.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RemoteDesktopViewerChangeEvent (value, import "net/remote-desktop-client")
+
+What a RemoteDesktopViewer's Change event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RemoteDesktopViewerControlLostEvent (value, import "net/remote-desktop-client")
+
+What a RemoteDesktopViewer's ControlLost event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Rooms (service, import "net/rooms")
 
 Rooms on YoreNet: join one by name, and talk to the peers in it on named channels.
@@ -5726,6 +5831,9 @@ Bytes in a room: a packet, a file's chunk, a frame of audio — sent as they are
 - `send(_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
 - `send(_,_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes, to as String)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
 - `send(_,_,_)` → `net/rooms.ByteChannel.send` — `send(bytes as Bytes, to as String, meta as Any)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `sendAwait(_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
+- `sendAwait(_,_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes, to as String)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
+- `sendAwait(_,_,_)` → `net/rooms.ByteChannel.sendAwait` — `sendAwait(bytes as Bytes, to as String, meta as Any)`. Wait until the transport accepts this chunk. This is not a receiver ACK; callers still need an application-level acknowledgement before producing an unbounded stream of new frames.
 - `onMessage(_)` → `net/rooms.ByteChannel.onMessage` — `onMessage(fn as Fn(ByteMessage))`. Bytes arrived on the channel.
 
 ## RoomMessage (value, import "net/rooms")

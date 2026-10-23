@@ -405,6 +405,14 @@ function setLeadingLabel(element: HTMLElement, value: string): void {
 
 /** The private attachment held by an application-window renderer node. */
 export class DomWindowFrameAttachment {
+  private remoteGesture: {
+    kind: "drag" | "resize";
+    pointerId: number;
+    x: number;
+    y: number;
+    frame: WindowFrameRect;
+    started: boolean;
+  } | null = null;
   private readonly listeners: Array<() => void> = [];
   private partListeners: Array<() => void> = [];
   private titlebar: HTMLElement | null = null;
@@ -665,6 +673,136 @@ export class DomWindowFrameAttachment {
       height: options.height,
     });
     this.bindDragTracking();
+  }
+
+  /** External coordinate input realizes frame behavior through frame intents,
+   * without manufacturing browser events or user activation. */
+  remotePointer(
+    sample: {
+      type: "move" | "down" | "up" | "cancel";
+      x: number;
+      y: number;
+      pointerId?: number;
+      button?: number;
+    },
+    part: string,
+  ): boolean {
+    if (this.disposed) return false;
+    const id = sample.pointerId ?? 1;
+    if (sample.type === "down") {
+      if (sample.button === 2 && part === "window-maximize") {
+        this.eventSink({
+          type: "intent",
+          intent: { type: "snap-menu", anchor: frameOf(this.element) },
+        });
+        return true;
+      }
+      if (sample.button !== 0) return false;
+      if (part === "window-titlebar" || part === "window-resize") {
+        const kind = part === "window-resize" ? "resize" : "drag";
+        this.remoteGesture = {
+          kind,
+          pointerId: id,
+          x: sample.x,
+          y: sample.y,
+          frame: layoutFrameOf(this.element),
+          started: false,
+        };
+        if (kind === "resize")
+          this.eventSink({ type: "resize-start", gesture: { frame: this.remoteGesture.frame } });
+        return true;
+      }
+      return ["window-close", "window-minimize", "window-maximize", "window-collapse"].includes(
+        part,
+      );
+    }
+    const gesture = this.remoteGesture;
+    if (gesture?.pointerId === id) {
+      if (sample.type === "move") {
+        const dx = sample.x - gesture.x;
+        const dy = sample.y - gesture.y;
+        if (gesture.kind === "drag") {
+          if (!gesture.started && !windowDragStarted(dx, dy)) return true;
+          if (!gesture.started) {
+            gesture.started = true;
+            this.eventSink({
+              type: "drag-start",
+              gesture: { pointer: { x: gesture.x, y: gesture.y }, frame: gesture.frame },
+            });
+          }
+          const next = windowDragPosition(
+            gesture.frame,
+            dx,
+            dy,
+            !!this.snapSource?.(),
+            this.dragClamp,
+          );
+          setGeometry(this.element, next);
+          this.eventSink({
+            type: "drag-move",
+            gesture: {
+              frame: layoutFrameOf(this.element),
+              delta: { x: next.left - gesture.frame.left, y: next.top - gesture.frame.top },
+            },
+          });
+        } else {
+          const minWidth =
+            this.options.minWidth === "content"
+              ? this.measureContentMin().width
+              : (this.options.minWidth ?? 220);
+          const minHeight =
+            this.options.minHeight === "content"
+              ? this.measureContentMin().height
+              : (this.options.minHeight ?? 60);
+          const next = windowResizeGeometry(
+            gesture.frame,
+            {
+              minWidth,
+              minHeight,
+              maxWidth: this.contentSizeLimits?.maxWidth || Infinity,
+              maxHeight: this.contentSizeLimits?.maxHeight || Infinity,
+              aspect: null,
+            },
+            dx,
+            dy,
+            !!this.options.resizeY,
+            !!this.snapSource?.(),
+          );
+          setGeometry(this.element, next);
+          this.eventSink({ type: "resize-move", gesture: { frame: layoutFrameOf(this.element) } });
+        }
+        return true;
+      }
+      this.remoteGesture = null;
+      if (gesture.kind === "drag" && gesture.started) {
+        const frame = layoutFrameOf(this.element);
+        this.eventSink({ type: "drag-end", gesture: { frame } });
+        this.eventSink({ type: "geometry-settled", frame });
+      } else if (gesture.kind === "resize") {
+        const frame = layoutFrameOf(this.element);
+        this.eventSink({ type: "resize-end", gesture: { frame } });
+        this.eventSink({ type: "geometry-settled", frame });
+      }
+      return true;
+    }
+    if (sample.type !== "up" || sample.button !== 0) return false;
+    const intent =
+      part === "window-close"
+        ? "close"
+        : part === "window-minimize"
+          ? "minimize"
+          : part === "window-maximize"
+            ? "maximize"
+            : part === "window-collapse"
+              ? "collapse"
+              : null;
+    if (!intent) return false;
+    this.eventSink({
+      type: "intent",
+      intent:
+        intent === "close" ? { type: "close", anchor: frameOf(this.element) } : { type: intent },
+    });
+    return true;
   }
 
   applyPaperAppearance(appearance: WindowFramePaperAppearance | undefined): void {

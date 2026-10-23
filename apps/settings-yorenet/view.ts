@@ -104,6 +104,7 @@ function yoreNetSettingsView(
       { value: "sharing", label: "File Sharing", trailing: tabLed(sharingTabs.sharingOn) },
       { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
       { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
+      { value: "remote", label: "Remote Desktop", trailing: tabLed(sharingTabs.remoteOn) },
     ],
     { variant: "connected" },
   )
@@ -112,7 +113,8 @@ function yoreNetSettingsView(
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)
     .pane("web", serverTab.widget)
-    .pane("shell", sharingTabs.remoteShellWidget);
+    .pane("shell", sharingTabs.remoteShellWidget)
+    .pane("remote", sharingTabs.remoteDesktopWidget);
 
   const root = cx.window;
   root.fill().clip().size(16).foreground(fg(0.9));

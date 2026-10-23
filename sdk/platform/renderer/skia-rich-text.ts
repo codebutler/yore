@@ -697,10 +697,7 @@ export class SkiaRichText {
     this.#focused = focused;
     if (!focused) {
       this.#clicks.reset();
-      if (this.#composing) {
-        this.#composing = false;
-        this.#send({ type: "cancel-composition" });
-      }
+      this.cancelComposition();
     }
     this.#syncBlink();
     this.services.invalidate();
@@ -709,6 +706,16 @@ export class SkiaRichText {
   #syncBlink(): void {
     this.#blink.enable(this.#focused && !this.#composing && !this.services.reducedMotion());
     this.#blink.reset();
+  }
+
+  /** Discard provisional text while retaining keyboard focus. */
+  cancelComposition(): void {
+    this.#check();
+    if (!this.#composing) return;
+    this.#composing = false;
+    this.#send({ type: "cancel-composition" });
+    this.#syncBlink();
+    this.services.invalidate();
   }
 
   /** Text and composition from the host's text-input service. An input method

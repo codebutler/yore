@@ -3,7 +3,18 @@ import type {
   DesktopPointerSample,
   DesktopWheelSample,
 } from "../../desktop-input-routing.ts";
-import { cancelDomDesktopPointers, domDesktopInputTarget } from "./dom-renderer.ts";
+import {
+  cancelDomDesktopPointers,
+  domDesktopInputTarget,
+  domRemoteDesktopTarget,
+  domRemoteDesktopPointer,
+  domRemoteDesktopWheel,
+  domRemoteDesktopKey,
+  domRemoteDesktopText,
+  domRemoteDesktopPreedit,
+  domRemoteDesktopCancelComposition,
+  cancelDomRemoteDesktopInput,
+} from "./dom-renderer.ts";
 
 /** DOM mechanism: let admitted events continue to native controls. A rejected
  * target never reaches its native default or its retained widget listeners. */
@@ -18,6 +29,16 @@ export function createBrowserDesktopInput(document: Document) {
   };
   return {
     source,
+    remote: {
+      target: domRemoteDesktopTarget,
+      pointer: domRemoteDesktopPointer,
+      wheel: domRemoteDesktopWheel,
+      key: domRemoteDesktopKey,
+      text: domRemoteDesktopText,
+      preedit: domRemoteDesktopPreedit,
+      cancelComposition: domRemoteDesktopCancelComposition,
+      cancel: cancelDomRemoteDesktopInput,
+    },
     attach(router: {
       pointer(sample: DesktopPointerSample): boolean;
       wheel(sample: DesktopWheelSample): boolean;

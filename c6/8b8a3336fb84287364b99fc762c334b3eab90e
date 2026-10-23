@@ -1,0 +1,21 @@
+shell/tray/sharing.ts
+  s_2d3b8248993493::t_8d10adbe1467c4 7-10,138-139,151
+  s_2d3b8248993493::t_5956b45a7f0da5 17-24,111-113,116-125,128-136,142-145,147-148,152,154-158
+  s_2d3b8248993493::t_76ad0f4dd1c38b 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c68b8a3336fb84287364b99fc762c334b3eab90e",
+  "prompts": {},
+  "sessions": {
+    "s_2d3b8248993493": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19b5ac76-f0a0-4181-836b-73239a13d5ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

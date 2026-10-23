@@ -24,5 +24,15 @@ export function create(context: AppFactoryContext) {
       onQuit: (view) => view.dispose(),
     },
   );
-  return app;
+  // settings-yorenet:<tab> opens on that tab (the Sharing tray menu's rows).
+  // dispatchUrl hands over the parsed URL (or the raw text when it has none).
+  async function openUrl(url: URL | string): Promise<void> {
+    await app.show();
+    const tab = String(url)
+      .replace(/^settings-yorenet:/i, "")
+      .replace(/^\/+/, "");
+    app.active()?.selectTab(tab);
+  }
+
+  return { ...app, openUrl };
 }

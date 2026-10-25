@@ -1,0 +1,19 @@
+sdk/gui/internal/widgets/status-bar.ts
+  s_d319f2f50e4c1e::t_61f31927b416a6 3,16,24-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e3a9abebead11b3b4c2f4a09d68841f10429b8f",
+  "prompts": {},
+  "sessions": {
+    "s_d319f2f50e4c1e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e0dba151-9f6e-4ff1-8a7d-5ec8ef27075c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

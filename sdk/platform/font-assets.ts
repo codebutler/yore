@@ -320,7 +320,7 @@ export function onCoreMonoFontChange(listener: (id: MonoFontId) => void): () => 
 }
 
 /** Terminal cell size in CSS px (xterm.js and Ghostty). */
-export const TERMINAL_FONT_SIZE = 17;
+export const TERMINAL_FONT_SIZE = 14;
 
 /** Test/embedding adapter for hosts that intentionally provide one face per role. */
 export function singleFaceFontAssets<Family extends string>(

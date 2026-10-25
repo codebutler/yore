@@ -1,0 +1,19 @@
+blog/2026-10-25-arranging-dock-panels-by-hand.md
+  s_c7ad36d48f2907::t_605f2a5839108a 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efcab8ed8185bc91a6b1b7ee2c866de292ffd712",
+  "prompts": {},
+  "sessions": {
+    "s_c7ad36d48f2907": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ceb69bec-a9f7-44cd-89dd-48b5f2c382e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

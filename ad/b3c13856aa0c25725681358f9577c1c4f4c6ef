@@ -1,0 +1,19 @@
+blog/2026-10-25-the-teapot-skia-never-saw.md
+  s_3cda466664e8eb::t_25fbaa53b367a5 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adb3c13856aa0c25725681358f9577c1c4f4c6ef",
+  "prompts": {},
+  "sessions": {
+    "s_3cda466664e8eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32f1c9fd-3bc9-4b33-ba58-1ab1db8d67cc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

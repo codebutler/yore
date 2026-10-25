@@ -1,0 +1,20 @@
+blog/2026-10-25-skia-scrollbar-gutter.md
+  s_afbb542d73e41d::t_eaa871384a5918 177-179
+  s_afbb542d73e41d::t_939063e58188ac 131-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30c7ab2527d7ab4e4e02a644ed08179c394ff738",
+  "prompts": {},
+  "sessions": {
+    "s_afbb542d73e41d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d884cd6-5f62-4167-87d7-cae70d12436a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

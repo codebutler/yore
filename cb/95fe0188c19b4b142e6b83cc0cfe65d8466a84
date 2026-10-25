@@ -1,0 +1,33 @@
+scripts/native/remote-desktop-gpu.test.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 307
+docs/remote-desktop-plan.md
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 20,26,956,976
+apps/porthole/porthole.wap
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 1-441
+sdk/net/remote-desktop-address.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 15
+scripts/native/remote-desktop-viewer-ime-child.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 111
+sdk/net/remote-desktop/internal/server.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 133
+scripts/native/remote-desktop-viewer-visibility-child.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 80
+shell/bundled-wap-catalog.ts
+  s_c629ac5d2d7ff1::t_d8ae82a6a440a9 29-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb95fe0188c19b4b142e6b83cc0cfe65d8466a84",
+  "prompts": {},
+  "sessions": {
+    "s_c629ac5d2d7ff1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b78e08ba-fd79-4e7d-8bc3-a219fc2d43e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

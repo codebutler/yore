@@ -1,0 +1,25 @@
+sdk/platform/worker-frame-publisher.ts
+  s_3cda466664e8eb::t_cafbfef4681aea 1-124
+sdk/platform/renderer/mesh-worker.ts
+  s_3cda466664e8eb::t_84e9115a8e3db5 8,132-134,168,255
+sdk/lib/worker-frame-publisher.ts
+  s_3cda466664e8eb::t_7a686fa83643ed 1-3
+sdk/platform/worker-frame-publisher.test.ts
+  s_3cda466664e8eb::t_9cf19b35c3a299 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "038e7ea14d8a3c50856ac4a298f03cd975b97f9f",
+  "prompts": {},
+  "sessions": {
+    "s_3cda466664e8eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32f1c9fd-3bc9-4b33-ba58-1ab1db8d67cc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

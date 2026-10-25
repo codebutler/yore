@@ -1,0 +1,20 @@
+docs/superpowers/specs/2026-10-25-commands-and-do-palette-design.md
+  s_6832e8f142d46c::t_4f847a693267bc 1-298
+  s_6832e8f142d46c::t_e59ee89cfadff9 299-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ad35d01ac45e77b9824bbb61443e8424e7359f6",
+  "prompts": {},
+  "sessions": {
+    "s_6832e8f142d46c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75792fb9-191e-4da7-ae6d-ec57bf890eb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

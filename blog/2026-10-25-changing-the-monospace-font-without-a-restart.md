@@ -120,15 +120,23 @@ live switch too.
 
 ![The Terminal in Spleen at 16px (left) and, after a live switch, Departure Mono at 11px (right). Bold is the doubled-pixel faux bold.](assets/changing-the-monospace-font-without-a-restart/spleen-and-departure.png)
 
+Code editors and consoles had the same problem at their own 13px, which is
+off Spleen's 16px grid, so Spleen looked slightly soft there. Both renderers
+now take code text's type from one shared function, `codeEditorType`: Spleen
+at 16px on a 24px line pitch, Departure Mono at 11px on 16px, and the outline
+faces at the 13px they always used. The pitch is in whole pixels on purpose.
+Departure at 11px with the old 1.5 leading would be a 16.5px pitch, which puts
+every other baseline on a half pixel and blurs exactly the font this was meant
+to sharpen.
+
+![Scribe's editor, console and prompt in Spleen at 16px, Departure Mono at 11px and Iosevka at 13px, switched live in one session.](assets/changing-the-monospace-font-without-a-restart/editor-three-faces.png)
+
 ## What is still not live
 
 - Gecko's UA sheet includes the stack in its theme CSS. A Gecko page picks up
   the new face the next time the theme is pushed to it.
 - The crosshair, HUD and Matrix wallpapers draw in their own painter workers
   and keep their face until they are started again.
-- Code editors and consoles keep their own 13px size, which is off Spleen's
-  16px grid, so Spleen is slightly soft there. Changing those sizes per face
-  is still undecided.
 - The native desktop loads its fonts before its storage host is bound, so it
   has never applied the saved choice at launch. A live switch works there
   through the shared Skia environment. Applying the saved choice at launch is

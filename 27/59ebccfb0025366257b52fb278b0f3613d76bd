@@ -1,0 +1,23 @@
+apps/buzz/buddy-list-view.ts
+  s_f1ffb7a0eb8964::t_ed33a6f7bcffb0 198
+  s_f1ffb7a0eb8964::t_51535116b98557 197
+  s_f1ffb7a0eb8964::t_f07b4c89e9a2bb 114-116,132-133,136-138,140-141,143,186-196,207,221
+  s_f1ffb7a0eb8964::t_a48d3a5cc599b3 134,139,142,201,215-218,220,222
+  s_f1ffb7a0eb8964::t_f17cce06a2f0b2 219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2759ebccfb0025366257b52fb278b0f3613d76bd",
+  "prompts": {},
+  "sessions": {
+    "s_f1ffb7a0eb8964": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84195688-efef-4647-97ac-e1d69e20059b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

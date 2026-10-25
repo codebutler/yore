@@ -14,8 +14,10 @@ try {
   document.documentElement.style.colorScheme = scheme;
   // Keep in sync with sdk/platform/mono-font-prefs.ts. This runs before CSS
   // paints; font-assets.ts reads the same key when the desktop modules start.
-  if (localStorage.getItem("yore.monospaceFont") === "krypton") {
-    document.documentElement.setAttribute("data-mono-font", "krypton");
+  // Spleen, the default, has no attribute; theme-colors.css styles the rest.
+  const mono = localStorage.getItem("yore.monospaceFont");
+  if (mono === "departure" || mono === "iosevka" || mono === "krypton") {
+    document.documentElement.setAttribute("data-mono-font", mono);
   }
 } catch {
   // Blocked storage leaves the default theme in place.

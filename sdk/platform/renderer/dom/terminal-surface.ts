@@ -10,7 +10,7 @@ import { terminalHex, terminalRuns, terminalCursorRun } from "../../terminal/pai
 import type { TerminalGrid, TerminalColors } from "../../terminal/grid.ts";
 import type { TerminalSurfaceEvents } from "../../terminal/events.ts";
 import type { TerminalSurfaceAction, TerminalSurfaceState } from "../terminal-surface-contract.ts";
-import { MONO_FONT_STACK, onCoreMonoFontChange } from "../../font-assets.ts";
+import { MONO_FONT_STACK, monoFaceFauxBold, onCoreMonoFontChange } from "../../font-assets.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { ScrollbackViewport } from "./terminal-scrollback.ts";
 import { keySampleFrom } from "./dom.ts";
@@ -440,10 +440,14 @@ export class TerminalSurface {
       if (run.text === " " && !run.underline && !run.strike) return;
       const x = run.column * cw,
         y = run.row * ch;
-      ctx.font = `${run.italic ? "italic " : ""}${run.bold ? "bold " : ""}${this.#session.fontSize}px ${MONO_FONT_STACK}`;
+      // A pixel face has no bold cut: its bold is the glyphs drawn again one
+      // pixel right (faux bold), as everywhere else on the desktop.
+      const faux = run.bold && monoFaceFauxBold();
+      ctx.font = `${run.italic ? "italic " : ""}${run.bold && !faux ? "bold " : ""}${this.#session.fontSize}px ${MONO_FONT_STACK}`;
       ctx.fillStyle = terminalHex(run.foreground);
       ctx.globalAlpha = run.faint ? 0.5 : 1;
       ctx.fillText(run.text, x, y + this.#baseline);
+      if (faux) ctx.fillText(run.text, x + 1, y + this.#baseline);
       if (run.underline) ctx.fillRect(x, y + this.#baseline + 2, run.width * cw, 1);
       if (run.strike) ctx.fillRect(x, y + ch / 2, run.width * cw, 1);
     };

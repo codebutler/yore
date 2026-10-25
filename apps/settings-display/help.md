@@ -15,7 +15,8 @@ window placement).
 
 ## Typography
 
-- **Monospace** — choose Iosevka Term Slab or Monaspace Krypton for terminals,
+- **Monospace** — choose Spleen (the default, an old-school console font),
+  Departure Mono, Iosevka Term Slab or Monaspace Krypton for terminals,
   code editors, consoles, tables, and code blocks. The choice persists in this
   browser, and open windows change to the new font at once.
 

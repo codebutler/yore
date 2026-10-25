@@ -23,6 +23,10 @@ const valid = {
   stacks: { ui: ["primary"], mono: ["primary"], display: ["primary"] },
 } as const;
 
+/** The core faces some role's stack names. */
+const stackedFaces = () =>
+  new Set(Object.values(CORE_FONT_ASSETS).flatMap((stack) => stack.map((face) => face.id))).size;
+
 test("native collection registers physical bytes once and owns its provider", () => {
   const fonts = new NativeFontCollection(kit, valid);
   expect(fonts.provider.countFamilies()).toBe(1);
@@ -84,8 +88,9 @@ test("the core assets give every typography role a stack CanvasKit loads", async
       expect(fonts.familiesFor(role)).toEqual(
         (CORE_FONT_ASSETS[role] as readonly BundledFontFace[]).map((face) => face.id),
       );
-    // One family per face id, its style files included.
-    expect(fonts.provider.countFamilies()).toBe(Object.keys(CORE_FONT_FACES).length);
+    // One family per face id a stack names, its style files included; the
+    // monospace faces not selected register when a role first uses them.
+    expect(fonts.provider.countFamilies()).toBe(stackedFaces());
     // Native resolves document names through the OS; with neither system
     // fonts nor bound document families, a name is refused, not guessed.
     expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("unavailable");
@@ -148,7 +153,7 @@ test("a host without system fonts resolves its bound document families to bundle
       "document-liberation-serif",
     ]);
     expect(fonts.provider.countFamilies()).toBe(
-      Object.keys(CORE_FONT_FACES).length + Object.keys(DOCUMENT_FONT_FACES).length,
+      stackedFaces() + Object.keys(DOCUMENT_FONT_FACES).length,
     );
   } finally {
     fonts.dispose();

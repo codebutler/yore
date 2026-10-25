@@ -1,0 +1,24 @@
+sdk/platform/renderer/skia-hug-text-layout.test.ts
+  s_05005cb30b69b5::t_68654328f95be6 61,86-89
+  s_05005cb30b69b5::t_a95ff3bfc221fe 70-77
+  s_05005cb30b69b5::t_9a7dc9ba88cb2a 1-60,62-69,78-85,90-103
+sdk/platform/renderer/scene-layout.ts
+  s_05005cb30b69b5::t_a95ff3bfc221fe 1569-1571
+  s_05005cb30b69b5::t_068828b1170ddb 456-463,469,1565-1566,1568
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25a094fccbb6784626a5c65980634ce9ad55c7a8",
+  "prompts": {},
+  "sessions": {
+    "s_05005cb30b69b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "20436050-7e5b-4b22-ac44-84dfcb576688",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

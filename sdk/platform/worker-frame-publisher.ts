@@ -1,0 +1,124 @@
+// Worker-side frame export. A browser worker snapshots its OffscreenCanvas;
+// native software workers copy their RGBA buffer. Both paths use one in-flight
+// frame and coalesce dirty commits while waiting for the renderer's ack.
+import { WORKER_FRAME_PORTS, type WorkerFrameAck } from "../std/worker-frame-protocol.ts";
+
+interface PixelCanvas {
+  readonly width: number;
+  readonly height: number;
+  pixels(): Uint8ClampedArray;
+}
+
+/** Null when the worker's canvas is drawn directly or through native WebGL. */
+export function workerFramePublisher(
+  boot: object,
+  binding: string,
+  canvas: unknown,
+): (() => void) | null {
+  const ports = (boot as Record<string, unknown>)[WORKER_FRAME_PORTS] as
+    | Record<string, MessagePort>
+    | undefined;
+  const port = ports?.[binding];
+  if (!port) return null;
+  const pixelCanvas =
+    canvas !== null &&
+    typeof canvas === "object" &&
+    typeof (canvas as PixelCanvas).pixels === "function"
+      ? (canvas as PixelCanvas)
+      : null;
+  const browserCanvas =
+    !pixelCanvas && typeof OffscreenCanvas !== "undefined" && canvas instanceof OffscreenCanvas
+      ? canvas
+      : null;
+  if (!browserCanvas && !pixelCanvas)
+    throw new Error("Worker frame port requires a readable canvas");
+  let closed = false;
+  let awaitingAck = false;
+  let dirty = false;
+
+  const send = async () => {
+    if (closed || awaitingAck || !dirty) return;
+    dirty = false;
+    awaitingAck = true;
+    let bitmap: ImageBitmap | null = null;
+    try {
+      if (browserCanvas) {
+        bitmap = await createImageBitmap(browserCanvas);
+        if (closed) return;
+        port.postMessage({ type: "frame", bitmap }, [bitmap]);
+        bitmap = null;
+      } else if (pixelCanvas) {
+        const { width, height } = pixelCanvas;
+        const pixels = pixelCanvas.pixels().slice();
+        if (closed) return;
+        port.postMessage({ type: "frame", width, height, pixels }, [pixels.buffer]);
+      }
+    } catch (error) {
+      awaitingAck = false;
+      console.error("[worker-frame] snapshot failed", error);
+    } finally {
+      bitmap?.close();
+    }
+    if (!awaitingAck && dirty) void send();
+  };
+  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
+    if (event.data?.type === "stop") {
+      closed = true;
+      port.close();
+      return;
+    }
+    if (event.data?.type !== "ack") return;
+    awaitingAck = false;
+    if (dirty) void send();
+  };
+  port.start();
+  return () => {
+    if (closed) return;
+    dirty = true;
+    void send();
+  };
+}
+
+/** Frames another thread already snapshotted (an engine's render thread),
+ *  forwarded to the renderer's frame port: one in flight, the latest waiting,
+ *  older ones closed. Returns null when the binding has no port (the renderer
+ *  shows the canvas itself). */
+export function workerBitmapForwarder(
+  boot: object,
+  binding: string,
+): ((bitmap: ImageBitmap) => void) | null {
+  const ports = (boot as Record<string, unknown>)[WORKER_FRAME_PORTS] as
+    | Record<string, MessagePort>
+    | undefined;
+  const port = ports?.[binding];
+  if (!port) return null;
+  let closed = false;
+  let awaitingAck = false;
+  let waiting: ImageBitmap | null = null;
+  const send = () => {
+    if (closed || awaitingAck || !waiting) return;
+    const bitmap = waiting;
+    waiting = null;
+    awaitingAck = true;
+    port.postMessage({ type: "frame", bitmap }, [bitmap]);
+  };
+  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
+    if (event.data?.type === "stop") {
+      closed = true;
+      waiting?.close();
+      waiting = null;
+      port.close();
+      return;
+    }
+    if (event.data?.type !== "ack") return;
+    awaitingAck = false;
+    send();
+  };
+  port.start();
+  return (bitmap) => {
+    if (closed) return void bitmap.close();
+    waiting?.close();
+    waiting = bitmap;
+    send();
+  };
+}

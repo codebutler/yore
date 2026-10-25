@@ -3,6 +3,7 @@ title: "The teapot Skia never saw"
 date: 2026-10-25T19:46:30Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/5e92f368-04fb-49b6-95d8-39f3ded0af4d
+pr: https://github.com/codebutler/pc/pull/1940
 tags: [skia, renderer, workers, webgl, meshview, debugging]
 summary: >
   Opening Teapot.obj in Viewer under ?renderer=skia showed an empty window.

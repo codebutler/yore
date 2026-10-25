@@ -204,6 +204,14 @@ export class SceneLayout {
     return this.#boxes.size;
   }
 
+  /** The faces changed: every text leaf and inline paragraph measures again
+   *  on the next flush, though its own inputs did not change. */
+  invalidateTextMeasurements(): void {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+    for (const entry of this.#measures.values()) entry.inputs = { stale: true };
+    this.#inlineCache.clear();
+  }
+
   /** How many passes the last flush took to settle. */
   get lastFlushPasses(): number {
     return this.#passes;

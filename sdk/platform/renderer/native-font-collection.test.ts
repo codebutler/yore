@@ -197,3 +197,50 @@ test("document family stacks are validated like role stacks", () => {
     () => new NativeFontCollection(kit, { ...valid, documentFamilies: { Times: [] } }),
   ).toThrow("empty");
 });
+
+test("a role moves to another bundled face, registered on first use, fallbacks kept last", async () => {
+  const assets = await loadCoreFontAssets(readAsset);
+  const krypton = CORE_FONT_FACES.krypton.id;
+  const iosevka = CORE_FONT_FACES.iosevka.id;
+  const symbols = CORE_FONT_FACES.symbols.id;
+  // A host that started on Krypton never registered Iosevka.
+  const fonts = new NativeFontCollection(kit, {
+    faces: assets.faces,
+    stacks: { ui: [krypton], mono: [krypton, symbols], display: [krypton] },
+  });
+  try {
+    const families = fonts.provider.countFamilies();
+    fonts.registerFallbackFont("late", bytes);
+    fonts.replaceStack("mono", [iosevka, symbols]);
+    expect(fonts.familiesFor("mono")).toEqual([iosevka, symbols, "late"]);
+    expect(fonts.familiesFor("ui")).toEqual([krypton, "late"]);
+    expect(fonts.provider.countFamilies()).toBe(families + 2);
+    // Back again: nothing new to register.
+    fonts.replaceStack("mono", [krypton, symbols]);
+    expect(fonts.provider.countFamilies()).toBe(families + 2);
+    expect(() => fonts.replaceStack("serif", [krypton])).toThrow("not registered");
+    expect(() => fonts.replaceStack("mono", ["missing"])).toThrow("unavailable");
+    expect(() => fonts.replaceStack("mono", [])).toThrow("empty");
+  } finally {
+    fonts.dispose();
+  }
+});
+
+test("replacing the mono stack reshapes text and moves the font revision", async () => {
+  const assets = await loadCoreFontAssets(readAsset);
+  const text = new SkiaText(kit, assets);
+  try {
+    const style = { family: "mono", size: 20, lineHeight: 1 } as const;
+    const ids = (face: BundledFontFace) => [face.id, CORE_FONT_FACES.symbols.id];
+    await text.replaceFontStacks({ mono: ids(CORE_FONT_FACES.iosevka) });
+    const revision = text.fontRevision;
+    const narrow = text.measure("MMMMMMMMMM", style).width;
+    await text.replaceFontStacks({ mono: ids(CORE_FONT_FACES.krypton) });
+    expect(text.fontRevision).toBe(revision + 1);
+    // Krypton is the wider face; a cached Iosevka measure would not move.
+    expect(text.measure("MMMMMMMMMM", style).width).toBeGreaterThan(narrow);
+  } finally {
+    await text.layoutsSettled();
+    text.dispose();
+  }
+});

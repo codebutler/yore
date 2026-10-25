@@ -293,11 +293,30 @@ export function monoFontStack(id: MonoFontId): string {
 /** The selected stack for canvas fonts, terminals and document font loads. */
 export let MONO_FONT_STACK = monoFontStack(selectedMonoFont);
 
-/** Configure the one system monospace face before creating a desktop host.
- * A font switch restarts the desktop because terminals cache cell metrics. */
+const monoFontListeners = new Set<(id: MonoFontId) => void>();
+
+/** The system monospace face in use. */
+export function coreMonoFont(): MonoFontId {
+  return selectedMonoFont;
+}
+
+/** Select the one system monospace face. Before a desktop host starts it
+ * only sets what the host loads; afterwards every renderer that cached the
+ * face (terminal cells, Skia's role stacks and measurements) hears the change
+ * through `onCoreMonoFontChange` and follows it live. */
 export function configureCoreMonoFont(id: MonoFontId): void {
-  selectedMonoFont = parseMonoFontId(id);
+  const next = parseMonoFontId(id);
+  if (next === selectedMonoFont) return;
+  selectedMonoFont = next;
   MONO_FONT_STACK = monoFontStack(selectedMonoFont);
+  for (const listener of Array.from(monoFontListeners))
+    if (monoFontListeners.has(listener)) listener(next);
+}
+
+/** Hear each change of the system monospace face. */
+export function onCoreMonoFontChange(listener: (id: MonoFontId) => void): () => void {
+  monoFontListeners.add(listener);
+  return () => monoFontListeners.delete(listener);
 }
 
 /** Terminal cell size in CSS px (xterm.js and Ghostty). */

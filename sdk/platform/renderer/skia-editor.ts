@@ -894,6 +894,8 @@ export class SkiaEditorSurface {
     const palette = this.#rangeColors.map((color) => this.colorFor?.(color));
     const key = JSON.stringify([
       this.#rangeRevision,
+      // A face change (the system monospace choice) reshapes the same text.
+      this.text.fontRevision,
       this.style,
       this.wrap,
       width,
@@ -906,7 +908,14 @@ export class SkiaEditorSurface {
       next.update(
         this.#rendered,
         ranges,
-        JSON.stringify([this.style, this.wrap, width, this.#color, palette]),
+        JSON.stringify([
+          this.text.fontRevision,
+          this.style,
+          this.wrap,
+          width,
+          this.#color,
+          palette,
+        ]),
         (value, ranges) =>
           this.text.editingLayout(
             value,

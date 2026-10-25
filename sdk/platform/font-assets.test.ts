@@ -5,11 +5,14 @@ import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
   configureCoreMonoFont,
+  coreMonoFont,
   DOCUMENT_FONT_FACES,
   DOCUMENT_FONT_FAMILIES,
   loadCoreFontAssets,
   requireNativeFontRoles,
   MONO_FONT_STACK,
+  monoFontStack,
+  onCoreMonoFontChange,
   type BundledFontFace,
 } from "./font-assets.ts";
 import { parseMonoFontId } from "./mono-font-options.ts";
@@ -132,4 +135,23 @@ test("the selected system face changes both native roles and the DOM/terminal st
   } finally {
     configureCoreMonoFont("iosevka");
   }
+});
+
+test("a face change is heard once, and only when the face really changes", () => {
+  const heard: string[] = [];
+  const stop = onCoreMonoFontChange((id) => heard.push(`${id}:${MONO_FONT_STACK}`));
+  try {
+    configureCoreMonoFont("iosevka");
+    expect(heard).toEqual([]);
+    configureCoreMonoFont("krypton");
+    expect(coreMonoFont()).toBe("krypton");
+    // Listeners read the new stack.
+    expect(heard).toEqual([`krypton:${monoFontStack("krypton")}`]);
+  } finally {
+    configureCoreMonoFont("iosevka");
+    stop();
+  }
+  configureCoreMonoFont("krypton");
+  configureCoreMonoFont("iosevka");
+  expect(heard).toHaveLength(2);
 });

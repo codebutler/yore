@@ -32,7 +32,7 @@ import {
 } from "../code-editor-presentation.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
-import { MONO_FONT_STACK } from "../../font-assets.ts";
+import { domFontFamily } from "./dom-fonts.ts";
 import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
 import { textareaEdit } from "./textarea-edit.ts";
@@ -189,7 +189,7 @@ export class CodeEditorSurface {
       overflow: "auto",
       color: "rgb(var(--c-fg))",
       background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
-      fontFamily: MONO_FONT_STACK,
+      fontFamily: domFontFamily("mono"),
       fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
       lineHeight: String(EDITOR.lineHeight),
       letterSpacing: "0",
@@ -223,7 +223,7 @@ export class CodeEditorSurface {
       color: "rgb(var(--c-fg))",
       background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${(1 - EDITOR.gutterAccentMix) * 100}%, rgb(var(--c-accent)))`,
       borderRight: `1px solid rgb(var(--c-fg) / ${EDITOR.gutterBorderOpacity})`,
-      fontFamily: MONO_FONT_STACK,
+      fontFamily: domFontFamily("mono"),
       fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
       lineHeight: String(EDITOR.lineHeight),
     });

@@ -41,9 +41,10 @@ export function domFontFamily(
     case "ui":
       return ui;
     // One monospace face: "code" is the programming-text spelling of it.
+    // Through the variable, so text already styled follows a face change.
     case "mono":
     case "code":
-      return MONO_FONT_STACK;
+      return `var(--font-mono, ${MONO_FONT_STACK})`;
     case "classic-mono":
       return "'Courier','Courier New',monospace";
     case "serif":

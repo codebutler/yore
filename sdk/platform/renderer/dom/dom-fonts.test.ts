@@ -6,8 +6,9 @@ test("core DOM stacks preserve the ui hook and put symbols before generic fallba
     "var(--font-ui, 'VT323','Noto Sans Symbols','Monaspace Krypton','Noto Sans Symbols 2',sans-serif)",
   );
   expect(domFontFamily("ui", "'Preference UI',monospace")).toBe("'Preference UI',monospace");
+  // Through the variable, so styled text follows a live face change.
   expect(domFontFamily("mono")).toBe(
-    "'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace",
+    "var(--font-mono, 'Iosevka Term Slab','Noto Sans Symbols',ui-monospace,monospace)",
   );
   expect(domFontFamily("code")).toBe(domFontFamily("mono"));
   expect(domFontFamily("display")).toBe(

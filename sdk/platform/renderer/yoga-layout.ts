@@ -288,10 +288,21 @@ export class YogaLayoutBox {
           ? Align.SpaceAround
           : alignment[layout.contentAlign ?? "stretch"],
     );
-    node.setWidth(dimension(layout.width, metrics, "x"));
-    node.setHeight(dimension(layout.height, metrics, "y"));
-    const limit = (value: Length | undefined, axis: "x" | "y") => {
+    // CSS takes a scroll bar out of the content box, whatever the box
+    // sizing. Yoga adds a content-box border outside the given size, so a
+    // definite content-box size gives the gutter back. (A percentage is
+    // left alone: Yoga resolves it later.)
+    const sized = (value: Length | undefined, axis: "x" | "y") => {
       const result = dimension(value, metrics, axis);
+      const gutterSize = axis === "x" ? gutter.right : gutter.bottom;
+      return layout.boxSizing === "content-box" && typeof result === "number"
+        ? Math.max(0, result - gutterSize)
+        : result;
+    };
+    node.setWidth(sized(layout.width, "x"));
+    node.setHeight(sized(layout.height, "y"));
+    const limit = (value: Length | undefined, axis: "x" | "y") => {
+      const result = sized(value, axis);
       return result === "auto" ? undefined : result;
     };
     node.setMinWidth(limit(layout.minWidth, "x"));

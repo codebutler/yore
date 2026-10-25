@@ -1470,3 +1470,20 @@ test("thin and hidden scrollbars reserve their own gutter", () => {
     layout.dispose();
   }
 });
+
+test("a content-box scroll container gives its gutter out of its content box", () => {
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const pane = new Box().flexCol().boxContent().w(200).maxH(100).p(4).scrollY().children(rows);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    // As in CSS: the box keeps its size and the bar narrows the content.
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
+    expect(layout.get(pane.id).rect.width).toBe(200 + 8);
+    expect(layout.get(pane.id).rect.height).toBe(100 + 8);
+    expect(layout.get(rows[0].id).rect.width).toBe(200 - 16);
+  } finally {
+    layout.dispose();
+  }
+});

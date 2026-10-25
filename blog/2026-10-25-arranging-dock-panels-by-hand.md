@@ -107,7 +107,44 @@ settles, so the first draft read `dock.layoutText()` after `await
 dialog.result()`, from a disposed widget. The fix keeps the text current
 from `onLayoutChange` while the dialog is open.
 
-![After OK: the Default Layout row reads "3 docked" in bold, and the DockLayout on the form shows Toolbox on the left with Output and Properties tabbed on the right](assets/dock-layout-editor/after-row.png)
+## The screenshot that was wrong
+
+The first "after" screenshot went into the PR looking fine at a glance:
+the row read "3 docked", and the form showed a TOOLBOX header on the left
+and the Output/Properties tabs on the right. Looked at closely, though,
+every panel on the design surface was only its header band, about 23px
+tall, with the form's dotted grid showing underneath. Review caught it. I
+had checked that the arrangement changed and never checked that it looked
+right.
+
+The dialog was fine; only the designer's copy was broken. And it had been
+broken before this change. The default layout collapsed the same way, so
+nobody had ever seen a correct DockLayout in Wrench's designer. Measuring
+up from a panel title found the break at one level:
+
+```
+8 div  480x0    display:flex  flex-grow:1   ← DockLayout's stage
+9 div  480x320  display:block height:100%   ← DockLayout itself
+```
+
+DockLayout's constructor makes itself a `flexCol()` so its stage can
+`grow()` to the full height. But DockLayout extends `Box`, so it also
+inherited Box's **Flow** property, whose designer default is "free". The
+designer applies every row's value when it builds a control, and
+`flow("free")` means `block()`. That quietly undid the constructor's
+flex column, leaving a `flex-grow:1` child inside a block parent, which is
+zero pixels tall.
+
+SplitView, Toolbar, ListDetail and MediaControls already had the fix:
+`omit=flow,gridColumns` on their `@wren-control` tag, because a widget
+that lays itself out has no business offering Flow. DockLayout didn't.
+One tag and a regenerate later, the panels fill the layout:
+
+![After OK: the Default Layout row reads "3 docked" in bold, and the DockLayout on the form shows a full-height Toolbox panel on the left and full-height Output and Properties tabs on the right](assets/dock-layout-editor/after-row.png)
+
+About two dozen other Box-based controls (TabbedPane, DocumentLayout,
+Artboard, Sidebar and more) still expose Flow. Some may break the same way;
+that audit is a follow-up.
 
 ## What's left
 
@@ -131,6 +168,9 @@ from `onLayoutChange` while the dialog is open.
 - **Copy the existing request/answer pair.** `onPickPath`/`pathPicked`
   already modeled "the grid asks, the host opens a window, the host
   answers". Following it meant no new kind of control flow.
+- **Read the after screenshot as closely as the before.** A render that is
+  mostly right is the easiest kind to wave through. List what should be on
+  screen, including how tall each thing is, and check each item.
 - **Anything in a spec record must survive the trip into Wren.** If a value
   crosses into Wren, a function field isn't an option. Make the
   toolkit own the behavior and key it on a closed value.

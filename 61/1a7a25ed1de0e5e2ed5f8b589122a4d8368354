@@ -1,0 +1,40 @@
+sdk/platform/renderer/scrollbar-art.ts
+  s_90462c1d3f2e7c::t_4eb58df161a7a4 6-7,9-14
+sdk/platform/vendors/gecko-web-theme.ts
+  s_90462c1d3f2e7c::t_4eb58df161a7a4 38-43,52-56,81,84,90-91
+  s_90462c1d3f2e7c::t_2729b56433a65c 2,5-13,15-19,29-32,66
+sdk/lib/gecko/session.ts
+  s_90462c1d3f2e7c::t_e27dba24d3b84b 250
+  s_90462c1d3f2e7c::t_c2dcc77e46219f 251,526,751-753
+sdk/platform/vendors/gecko-theme.test.ts
+  s_90462c1d3f2e7c::t_4f16d14f7d18f1 8-10
+  s_90462c1d3f2e7c::t_38e5aa1f279bc2 1-3,5-7,11-42,48-49
+  s_90462c1d3f2e7c::t_8cd6d05538a70d 45-47
+  s_90462c1d3f2e7c::t_2729b56433a65c 43-44
+  s_90462c1d3f2e7c::t_e27dba24d3b84b 4
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_90462c1d3f2e7c::t_e27dba24d3b84b 287-288
+  s_90462c1d3f2e7c::t_c2dcc77e46219f 39-40,289
+sdk/platform/vendors/gecko-theme.ts
+  s_90462c1d3f2e7c::t_6b5d702466772e 3-4,12-13,16-17,19-39,87,92-95
+  s_90462c1d3f2e7c::t_c2dcc77e46219f 114,116-119,142
+  s_90462c1d3f2e7c::t_9dec5c6de5fea8 47-50,59,72,76-83
+  s_90462c1d3f2e7c::t_e27dba24d3b84b 18,115
+  s_90462c1d3f2e7c::t_f913219bbf7791 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "611a7a25ed1de0e5e2ed5f8b589122a4d8368354",
+  "prompts": {},
+  "sessions": {
+    "s_90462c1d3f2e7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c2603ee-98bf-4208-851a-dac79f5dd79c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -17,13 +17,13 @@ indicator can revoke control directly. Active client sessions suspend hosting
 on the same desktop, and the screensaver or a hidden host desktop ends active
 sharing. The client has
 Fit and 1:1 presentation, direct typing into the remote screen, an icon toolbar,
-and a host-key-pinned `remote-desktop:join?key=…` route. The client uses a
+and a host-key-pinned `porthole:join?key=…` route. The client uses a
 dockable Desktops listview and standard document tabs, one per connection; the
 window-wide toolbar opens a host-key entry sheet and acts on the active tab.
 The single window status bar reports the active session. Closing a tab ends
 its connection, while several tabs and windows can share one
 reference-counted discovery room. The client window and Connect sheet are now designed in the Wrench project
-`apps/remote-desktop/remote-desktop.wap`; its Wren code handles state and
+`apps/porthole/porthole.wap`; its Wren code handles state and
 commands, while the form designer defines the toolbar, dock arrangement,
 documents, status bar, and Connect sheet. `RemoteDesktopViewer` owns each
 connection's retained surface.
@@ -953,7 +953,7 @@ Proposed responsibilities:
 | Skia environment / native presentation adapters | Snapshot a completed composed frame with its exact geometry and resource lifetime |
 | `sdk/system/windows/internal/` | Shared local/remote input authority and routing, protected local controls, cancellation |
 | Renderer input adapters | Coordinate hit projection, native realization, focus/editing mechanics; no permission policy |
-| `apps/remote-desktop/remote-desktop.wap` | Wrench-designed client window and Connect sheet, with code for state and commands |
+| `apps/porthole/porthole.wap` | Wrench-designed client window and Connect sheet, with code for state and commands |
 | `sdk/net/remote-desktop-client.ts`, `sdk/net/remote-desktop-surface.ts` | Wren discovery/viewer bridge and self-contained retained connection surface |
 | `shell/desktop/index.ts` and host composition roots | Start/stop host service, bind capture/input, persistent sharing indicator |
 
@@ -973,7 +973,7 @@ For initial discovery, a dedicated announcement channel is sufficient. Reuse `Ro
 
 Connection sequence:
 
-1. Client chooses a discovered host or opens `remote-desktop:join?...` through the existing URL dispatcher. Pin the expected host key. Invite secrets are random, expiring capabilities for rendezvous, not permanent control credentials.
+1. Client chooses a discovered host or opens `porthole:join?...` through the existing URL dispatcher. Pin the expected host key. Invite secrets are random, expiring capabilities for rendezvous, not permanent control credentials.
 2. Both peers exchange fresh challenges and signed proofs binding protocol/domain, both peer IDs and keys, desktop instance, request ID, nonces, requested capabilities, and negotiation parameters. Canonicalize values; do not sign arbitrary JSON serialization from a peer.
 3. Host rejects unknown versions, invalid proofs, expired/replayed requests, self-connections, disabled service, or an occupied host before opening a prompt. Limit concurrent pending requests and rate-limit by peer/identity and globally.
 4. A local-only dialog identifies the verified requester and offers **View**, **View and control**, or **Deny**. A view session can request control later, causing another local decision. Remote input can never approve this dialog or alter persistent remote-access permissions.

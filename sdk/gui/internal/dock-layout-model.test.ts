@@ -382,6 +382,25 @@ describe("reconcile", () => {
     expect(isPanelVisible(next, "extra")).toBe(true);
   });
 
+  test("a new panel the default closes reopens where the default would put it", () => {
+    const persisted = dockLayout(dockSplit("x", [dockTabs(["props"]), dockCenter()], [200, 1]));
+    const fallback = closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [dockTabs(["props"]), dockSplit("y", [dockCenter(), dockTabs(["output"])], [1, 170])],
+          [200, 1],
+        ),
+      ),
+      "output",
+    );
+    const next = reconcile(persisted, ["props", "output"], fallback);
+    expect(next.hidden).toEqual(["output"]);
+    const shown = showPanel(next, "output", fallback);
+    expect(shape(shown)).toEqual({ x: ["props", { y: ["C", "output"] }] });
+    expect(nearestSide(shown.root, "output")).toBe("bottom");
+  });
+
   test("an already-reconciled layout is unchanged by identity", () => {
     const value = burst();
     expect(reconcile(value, ["props", "layers"], value)).toBe(value);

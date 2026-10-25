@@ -1,8 +1,8 @@
 version: 12
 project:
-  name: Remote Desktop
+  name: Porthole
   description: View and control another Yore desktop over YoreNet.
-  defaultTarget: remote-desktop
+  defaultTarget: porthole
   icon: monitor
   keywords:
     - remote
@@ -13,16 +13,16 @@ project:
   app:
     launch: new-window
     entries:
-      - id: remote-desktop
-        label: Remote Desktop
+      - id: porthole
+        label: Porthole
         kind: app
         category: internet
         startup: f_client
 forms:
   - id: f_client
     form:
-      name: RemoteDesktop
-      text: Remote Desktop
+      name: Porthole
+      text: Porthole
       width: 860
       height: 430
       handlers:
@@ -228,7 +228,7 @@ forms:
       import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopViewer
       import "system/program" for Program
 
-      class RemoteDesktop is Form {
+      class Porthole is Form {
         formLoad(e as FormLoadEvent) {
           _tabs = []
           _viewers = {}
@@ -308,7 +308,7 @@ forms:
         openAddress_(value) {
           var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
           if (address == null) {
-            _globalStatus = "Enter a valid npub, 64-digit host key, or Remote Desktop invite link."
+            _globalStatus = "Enter a valid npub, 64-digit host key, or Porthole invite link."
             refresh_()
             return
           }

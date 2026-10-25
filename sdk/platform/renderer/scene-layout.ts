@@ -472,12 +472,20 @@ export class SceneLayout {
         // stack those runs vertically (chat transcripts expose this clearly).
         // Shape text runs as one paragraph so words can wrap between inline
         // widgets. A row handles inline children without text; authored flex,
-        // grid and flow layouts keep their own placement.
+        // grid and flow layouts keep their own placement. A lone text leaf has
+        // nothing to wrap between, so it keeps its own measure: an inline
+        // context's children are positioned out of flow, which would leave a
+        // box that hugs its content (a toast) with no intrinsic width.
+        const soleTextLeaf =
+          node.children.length === 1 &&
+          scene.get(node.children[0]!).kind === "text" &&
+          scene.get(node.children[0]!).children.length === 0;
         if (
           (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
           !withinInline &&
           node.state.content.text === undefined &&
           node.children.length > 0 &&
+          !soleTextLeaf &&
           node.children.every((child) => inlineFormattingChild(scene.get(child)))
         ) {
           if (
@@ -1683,10 +1691,13 @@ function inlineFormattingChild(node: SceneNode): boolean {
     return false;
   if (node.state.layout.inline !== undefined) return node.state.layout.inline;
   if (node.kind === "text")
+    // An authored mode without `inline` is block-level, as the DOM lowers it
+    // (`display: block`/`flex`/`grid`), whatever the text style's default.
     return (
-      node.state.content.textStyle === "inline" ||
-      node.state.content.textStyle === "bold" ||
-      node.state.content.textStyle === "code"
+      node.state.layout.mode === undefined &&
+      (node.state.content.textStyle === "inline" ||
+        node.state.content.textStyle === "bold" ||
+        node.state.content.textStyle === "code")
     );
   return (
     node.kind === "image" ||

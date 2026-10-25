@@ -143,7 +143,6 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     .flexCol()
     .flex("0 0 168px")
     .minH(0)
-    .padY(4)
     .background(accentColor(0.03))
     .clip()
     .child(tree);

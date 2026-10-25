@@ -130,7 +130,7 @@ export async function createRemoteDesktopInvite(): Promise<string> {
   if (!enabled.get() || isPageHidden() || !lobby?.joined)
     throw new Error("Remote Desktop is no longer available");
   const token = invites.issue();
-  return `remote-desktop:join?key=${identity.nostrPubkey}&invite=${token}`;
+  return `porthole:join?key=${identity.nostrPubkey}&invite=${token}`;
 }
 
 export function activeRemoteDesktopSession(): {

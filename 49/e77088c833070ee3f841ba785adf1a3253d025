@@ -1,0 +1,19 @@
+blog/2026-10-25-the-pages-policy-ate-our-scrollbar-arrows.md
+  s_90462c1d3f2e7c::t_78846c2e50a367 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49e77088c833070ee3f841ba785adf1a3253d025",
+  "prompts": {},
+  "sessions": {
+    "s_90462c1d3f2e7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c2603ee-98bf-4208-851a-dac79f5dd79c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

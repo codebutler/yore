@@ -25,19 +25,23 @@ Wren bindings generator, agent-browser for verification.
 
 ## Plan sequence
 
-This plan is the foundation. Plans 2–4 are written after it lands, against
-the API it actually ships:
+This plan is the foundation; the others build on the API it ships. Each
+plan's tasks name what they consume from it.
 
-- **Plan 2 — group 1 apps:** Page, Sheet, Slide, Brush, Burst (and its guest
-  window), Scribe, Groove, Surf, Viewer (and the 3D view's toolbar), plus
-  Wrench's main toolbar contents. Then delete `DocumentCfg.extraMenuItems`,
-  `titleMenu`, `installAuxiliaryTitleMenu` and `Window.menu()`, and add the
-  gate that keeps them out.
-- **Plan 3 — group 2 apps, Flash, WASM-4, and context menus built from
-  commands** inside the converted apps.
-- **Plan 4 — Wren/Wrench:** the Commands editor that replaces the Menu
-  Editor, the runtime and project format, the designer's toolbar slot,
-  popup menus built from commands, Tasks and Porthole.
+- **Plan 2 — group 1 apps** (`2026-10-25-commands-group1-apps.md`): Page,
+  Sheet, Slide, Brush, Burst (and its guest window), Scribe, Groove, Surf,
+  Viewer (including a toolbar for the 3D view), and Wrench's main toolbar
+  moving into the slot. No app passes `extraMenuItems`, `titleMenu` or
+  `installAuxiliaryTitleMenu` afterwards.
+- **Plan 3 — group 2 apps, Flash, WASM-4, and context menus**
+  (`2026-10-25-commands-group2-apps.md`).
+- **Plan 4 — Wren/Wrench and the final removal**
+  (`2026-10-25-commands-wren.md`): the Commands editor that replaces the
+  Menu Editor, the runtime and project format, the designer's toolbar slot,
+  popup menus built from commands, Tasks and Porthole. Then it deletes
+  `extraMenuItems`, `titleMenu`, `installAuxiliaryTitleMenu` and
+  `Window.menu()` and adds the gate that keeps them out. That has to come
+  last, because Wren forms use those hooks until then.
 
 ## Global Constraints
 
@@ -96,13 +100,14 @@ the API it actually ships:
     - `icon(name: string | null): this` / `getIcon(): string | null`
     - `group(path: string): this` / `getGroup(): string` (default `""`)
     - `tooltip(v: string | null): this` / `getTooltip(): string` (falls back to the label)
-    - `shortcut(chord: string | null): this` / `getShortcut(): string | null` (a `parseChord` source such as `"mod+p"`)
+    - `shortcut(chord: string | null, ...more: string[]): this` / `getShortcut(): string | null` (the first one) / `getShortcuts(): readonly string[]`. Each is a `parseChord` source such as `"mod+p"`. Every chord runs the command; hints show the first.
     - `shortcutHint(): string | null` (`formatShortcut` of the chord)
     - `enabled(v: boolean): this` / `bindEnabled(v: ReadSignal<boolean>): this` / `isEnabled(): boolean` (a reactive read)
     - `checked(v: boolean | null): this` / `bindChecked(v: ReadSignal<boolean>): this` / `isChecked(): boolean | null` (null means not a toggle)
     - `submenu(menu: Menu | null): this` / `getSubmenu(): Menu | null`
-    - `onRun(handler: () => void): this` and `run(): boolean` (false when disabled or there is no handler)
+    - `onRun(handler: (e: CommandRunEvent) => void): this`, where `interface CommandRunEvent { readonly source: Command }`. Wren sees this as the event `Run` (`cmd.onRun {|e| … }`). `run(): boolean` returns false when the command is disabled or has no handler.
     - `menuItem(): Menu` (a live row that follows the command's label, icon, hint, enabled, checked and submenu, and runs it)
+    - `toolButton(): Button` (a tool-look button bound to the command: its icon, or the label as text when there's no icon; tooltip `"Label (hint)"`; pressed state from `isChecked`; `.menu(submenu)` when it has one; disabled from `isEnabled`; `keepFocusOnPress()`). The slot (Task 5) and any secondary toolbar build their buttons with it, so a second toolbar row can't drift from its command.
   - `type PaletteCommand = { label; path; shortcut?; icon?; enabled: boolean; run(): void }`. This renames the old interface. `commandItems(commands: readonly PaletteCommand[])` keeps its body and adds `disabled: !enabled` to each row.
 
 - [ ] **Step 1: Write the failing tests** in `commands.test.ts`:
@@ -110,6 +115,7 @@ the API it actually ships:
   - `test("tooltip and hint derive from label and chord")`: `.shortcut("mod+p")`; `getTooltip()` → `"Go"`; `shortcutHint()` equals `formatShortcut("mod+p")`.
   - `test("menuItem follows the command")`: build `cmd.menuItem()`, read its row with `sourceRows`, then `cmd.label("Stop").enabled(false)`; re-read and expect label `"Stop"` and `disabled: true`; clicking the row while enabled runs the command.
   - `test("bindEnabled is reactive")`: `const s = signal(true)`; `cmd.bindEnabled(s)`; `s.set(false)`; `isEnabled()` → false.
+  - `test("toolButton follows the command")`: with an icon, the button shows the icon; with none, its text is the label. `checked(true)` presses it, `enabled(false)` disables it, and the tooltip is `"Go (" + formatShortcut("mod+p") + ")"`.
 - [ ] **Step 2:** Run `bun test sdk/gui/commands.test.ts`. Expected: FAIL (`Command` is not a constructor).
 - [ ] **Step 3:** Implement `Command` in `sdk/gui/commands.ts`. Keep state in signals so `isEnabled`/`isChecked`/`getLabel` are reactive reads. Rename the old interface to `PaletteCommand`. Update `sdk/gui/view.ts` and `sdk/system/command-palette.ts` to the new name, and re-export `Command` from `toolkit.ts`.
 - [ ] **Step 4:** Run `bun test sdk/gui/commands.test.ts` and `bun run build:wren-bindings`. Expected: PASS, and generation succeeds with `import "gui/commands" for Command` in `docs/wren/SIGNATURES.md`.
@@ -208,16 +214,19 @@ the API it actually ships:
     - `addEntry(list, entry, index)`, `removeAt(list, index)`, `moveEntry(list, from, to)`. Spacers and separators may repeat; command and item ids may not.
     - `arrangementKey(app: string | null, id: string): string` → `yore-toolbar.<app ?? "system">.<id>`
   - `class ToolbarItem`: `constructor(id: string, label: string)`, `icon(name): this`, `content(widget: Widget): this` (the slot owns it).
-  - `Window.toolbar(defaults: readonly ToolbarEntry[], options: { id: string }): this` and `Window.addToolbarItem(item: ToolbarItem): this`.
-  - `Window.toolbarEntries(): readonly ToolbarEntry[]` (reactive) and `Window.setToolbarEntries(list: readonly ToolbarEntry[] | null): this` (null resets to the defaults and clears the saved value).
-  - The slot exists only while the window has at least one command. It renders each entry as a tool-look `Button` (the icon, or the label as text when there's no icon; tooltip `"Label (hint)"`; pressed state from `isChecked`; `.menu(submenu)` when the command has one; `keepFocusOnPress()`). It ends with a `Spacer` and the pinned `Do…` button, which opens `openCommandPalette()`.
+  - `Window.toolbar(defaults: readonly ToolbarEntry[], options: { id: string; labels?: ToolbarLabels }): this` with `type ToolbarLabels = "icons" | "icons-and-text"` (default `"icons"`; `"icons-and-text"` renders `look("iconLabel")`, the face Archiver and Machines use). `Window.addToolbarItem(item: ToolbarItem): this`.
+  - `Window.toolbarEntries(): readonly ToolbarEntry[]` (reactive) and `Window.setToolbarEntries(list: readonly ToolbarEntry[] | null): this` (null resets to the defaults).
+  - `Window.toolbarLabels(): ToolbarLabels` and `Window.setToolbarLabels(v: ToolbarLabels | null): this` (null is the app's default).
+  - The saved value is JSON under the arrangement key: `{ "entries": ToolbarEntry[] | null, "labels": ToolbarLabels | null }`. A null field means the app's default.
+  - The slot exists only while the window has at least one command. Each command entry is `command.toolButton()`. It ends with a `Spacer` and the pinned `Do…` button, which opens `openCommandPalette()`.
 
 - [ ] **Step 1: Write the failing tests:**
   - arrangement: `test("saved wins; unknown ids drop; duplicates keep the first")`: `resolveArrangement(["a","b"], ["b","gone","b","separator"], new Set(["a","b"]))` → `["b","separator"]` (Review Focus 2).
   - arrangement: `test("moveEntry/addEntry/removeAt")` with exact before/after lists, and `addEntry` of an id already present returns the list unchanged.
   - slot: `test("no commands, no slot")`: a fresh `Window` has no slot child in its frame. After `addCommand`, the slot sits between the titlebar and the body (Review Focus 5).
   - slot: `test("Do… is last and never overflows")`: with the `RowRenderer` approach from `toolbar.test.ts` and width 120 with six commands, the overflowed set excludes Do…, and Do… is the last visible child (Review Focus 3).
-  - slot: `test("setToolbarEntries persists and null resets")`: stub `writePersistentValue` and check the key `yore-toolbar.<app>.<id>` and the JSON array value.
+  - slot: `test("setToolbarEntries persists and null resets")`: stub `writePersistentValue` and check the key `yore-toolbar.<app>.<id>` and the value `{"entries":[…],"labels":null}`; `setToolbarEntries(null)` writes `"entries":null`.
+  - slot: `test("icons-and-text renders iconLabel buttons")`.
   - slot: `test("a disabled command's button is disabled, not hidden")`.
 - [ ] **Step 2:** Run both test files. Expected: FAIL.
 - [ ] **Step 3:** Implement. The slot is frame chrome (like the titlebar), so `sizeToContent` measures it. `contentWidth`/`setBodySize` already size the body, so they stay exact.
@@ -236,7 +245,7 @@ the API it actually ships:
 **Interfaces:**
 - Consumes: `toolbarEntries`/`setToolbarEntries`, `commands()`, `ToolbarItem`, and the `moveEntry`/`addEntry`/`removeAt` operations (Task 5).
 - Produces:
-  - `class ToolbarCustomizer extends Box`, `constructor(window: Window)`. On the left is a well of every command (grouped by `getGroup()`, with "Other" for `""`) and every toolbar item, plus Separator, Space and Flexible Space. Below the well is a live copy of the toolbar's entries. **Reset** calls `setToolbarEntries(null)`; **Done** closes the sheet.
+  - `class ToolbarCustomizer extends Box`, `constructor(window: Window)`. On the left is a well of every command (grouped by `getGroup()`, with "Other" for `""`) and every toolbar item, plus Separator, Space and Flexible Space. Below the well is a live copy of the toolbar's entries. A **Show: Icons / Icons and Text** Select calls `setToolbarLabels`. **Reset** calls `setToolbarEntries(null)` and `setToolbarLabels(null)`; **Done** closes the sheet.
   - Dragging uses `reorderable`/`reorderItem`/`onItemReorder`/`onItemAdopt` with one shared mime: well → toolbar adds, toolbar → well removes, and dragging along the toolbar reorders. Items already placed appear dimmed in the well.
   - Keyboard: Enter on a well item appends it; Delete on a toolbar entry removes it; Alt+Left/Right moves it.
 
@@ -292,7 +301,7 @@ the API it actually ships:
   - Document windows get these commands in group `"File"`, with ids `doc.new`, `doc.open`, `doc.save`, `doc.move`, `doc.duplicate`, `doc.export` (submenu), `doc.history`, `doc.revert` (submenu), and `doc.name-version`. Their labels and enabled rules are the existing menu rows'.
   - The titlebar document menu is built from those commands with `menuItem()`, so both stay in step.
   - The window's history registers on the `Window` as the fallback edit target for `undo`/`redo` (replacing the menu's own Undo/Redo rows, which become `edit.undo`/`edit.redo` `menuItem()`s).
-  - `extraMenuItems` keeps working until Plan 2 deletes it.
+  - `extraMenuItems` keeps working until Plan 4 deletes it (Wrench document forms still use it until then).
 
 - [ ] **Step 1: Write the failing tests:**
   - `test("a document window lists the File commands")`, checking the ids in order.
@@ -324,24 +333,46 @@ the API it actually ships:
 - [ ] **Step 4:** Run the test and `bun run typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(text): commands and a toolbar replace titlebar rows`.
 
-### Task 10: Wrench's palette on the shared component
+### Task 10: Wrench — titlebar rows become commands; its palette is the shared one
+
+Wrench is the palette's only consumer today, and it has the biggest titlebar
+menu (`apps/wrench/index.ts:419`):
+- Start, End, Restart, Run Tests, Run Tests in File
+- Add Form / Module / Test, Menu Editor, Project Preferences, Make App…
+- Edit ▸, Code ▸, Debug ▸, Format ▸, View ▸
+- Options…, Print…, Print Setup…, YoreLink…, Wrench Help
+
+Once Task 4 stops scraping titlebar menus, any row that isn't a command
+disappears from the palette, so this task converts every one of them.
+Moving the main toolbar into the slot is Plan 2.
 
 **Files:**
-- Modify: `apps/wrench/view.ts` (the `openSearch` block near line 880 and its `symbolPalette` call)
-- Modify: `apps/wrench/index.ts` (the `extraMenuItems` rows Start, End, Restart, Run Tests, Run Tests in File, Add Form, Add Module become commands, each reusing its existing action)
-- Modify: `sdk/wren/language/editor.ts` (`symbolPalette` returns a `PaletteSearch` instead of opening its own quick-open)
+- Modify: `apps/wrench/view.ts`:
+  - the `openSearch` block (~:880)
+  - `menuRow(label, action)` (:944) and the row builders (`editMenuItems` :5094, `designerMenuItems` :5105, and the code/debug/format/view rows), which become `Command`s whose rows are `command.menuItem()`
+- Modify: `apps/wrench/store.ts` (`WRENCH_SHORTCUTS` :674 stays the one chord table; each command takes its chord from `wrenchShortcut(id)`)
+- Modify: `apps/wrench/index.ts` (drop `extraMenuItems`)
+- Modify: `sdk/wren/language/editor.ts`:
+  - `symbolPalette` returns a `PaletteSearch`
+  - `wireCodeLanguage`'s `commandMenuItems` (:704) rows become commands on the editor's window (ids `code.*`, group `"Code"`), and its right-click menu (:880) builds them with `menuItem()`
 
 **Interfaces:**
-- Consumes: `PaletteSearch`, `addPaletteSearch`, `openCommandPalette` (Task 4).
+- Consumes: `PaletteSearch`, `addPaletteSearch`, `openCommandPalette` (Task 4); `edit.*`, `editOperations`, `onEditCommand` (Task 7).
 - Produces:
-  - `symbolSearch(options): PaletteSearch` in `sdk/wren/language/editor.ts`, with prefix `""` and placeholder `"Go to a symbol, or type > for commands"`.
-  - Wrench registers it once. Ctrl+T and its toolbar search field call `openCommandPalette({ query: "" })`, and ⌘/Ctrl+Shift+P and Do… open on commands.
+  - `symbolSearch(options): PaletteSearch` in `sdk/wren/language/editor.ts`, with prefix `""` and placeholder `"Go to a symbol, or type > for commands"`. Wrench registers it once.
+  - Ctrl+T and Wrench's toolbar search field call `openCommandPalette({ query: "" })`. ⌘/Ctrl+Shift+P and Do… open on commands.
+  - Command ids are Wrench's action names prefixed `wrench.` (`wrench.run`, `wrench.end`, `wrench.debug-step-into`, …). Groups: `"Run"`, `"Project"`, `"Code"`, `"Debug"`, `"Format"`, `"View"`, `"Help"`.
+  - The Edit rows use the system `edit.*` commands. Wrench's design surface declares `editOperations` and handles `onEditCommand`; there is no `wrench.cut`. Duplicate and Delete stay Wrench commands.
+  - `wrenchKeyCommand` stops handling any chord a command owns. It keeps only the keys that have no command (arrow nudges, Escape).
 
-- [ ] **Step 1:** Update `apps/wrench/language-provider.test.ts` (or the nearest palette test). A new test, `test("symbol search is a palette search")`, checks that the returned search's `items()` lists the workspace symbols and that `onPick` of a symbol calls `goTo`.
-- [ ] **Step 2:** Run it. Expected: FAIL.
-- [ ] **Step 3:** Implement. Delete the hand-rolled `typedAhead` palette plumbing that the shared palette replaces, and keep the typed-ahead behavior if the field still opens it.
-- [ ] **Step 4:** Run `bun test apps/wrench/language-provider.test.ts sdk/wren/language` and `bun run typecheck`. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor(wrench): its palette is the shared Command Palette`.
+- [ ] **Step 1: Write the failing tests:**
+  - `apps/wrench/language-provider.test.ts` `test("symbol search is a palette search")`: `items()` lists the workspace symbols, and `onPick` of a symbol calls `goTo`.
+  - `apps/wrench/view.test.ts` `test("every former titlebar row is a command")`: the window's command ids include `wrench.run`, `wrench.end`, `wrench.restart`, `wrench.run-tests`, `wrench.add-form`, `wrench.make-app`, `wrench.print`, `wrench.options`, `wrench.help` and `edit.copy`. Rewrite the `getMenu()` assertions at `view.test.ts:264` and `samples.test.ts:840,851,1025` to read commands instead.
+  - `apps/wrench/view.test.ts` `test("one key runs once")`: F5 runs `wrench.run` exactly once.
+- [ ] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Implement. Delete the hand-rolled `typedAhead` plumbing that the shared palette replaces, keeping typed-ahead if the field still opens it. Update `scripts/e2e/wrench-samples-smoke.mjs:659,683` (`titleMenuItem`) to go through the palette.
+- [ ] **Step 4:** Run `bun test apps/wrench/language-provider.test.ts apps/wrench/view.test.ts apps/wrench/samples.test.ts apps/wrench/store.test.ts sdk/wren/language`, then `bun run typecheck`. Expected: PASS.
+- [ ] **Step 5: Commit** `refactor(wrench): titlebar rows are commands; the palette is shared`.
 
 ### Task 11: Rules, verification, blog, PR
 
@@ -356,7 +387,7 @@ the API it actually ships:
     - app menubars and File/Edit/View/Help menu buttons are banned (the Flash/Retro exception is deleted);
     - context menus build rows with `command.menuItem()`.
   - Rewrite the "Command palette" and "Shortcut hints" paragraphs to match.
-- Modify: `.claude/rules/document-windows.md` (rows are commands; `extraMenuItems` is deprecated and removed in Plan 2)
+- Modify: `.claude/rules/document-windows.md` (rows are commands; `extraMenuItems` is deprecated and removed in Plan 4)
 - Modify: `apps/toolbar-rule.test.ts` (also check every `window.toolbar(defaults…)` call's defaults for the `edit.*` ids, `doc.*` ids and Print/Settings/Help commands)
 - Create: `blog/2026-10-25-…md` via the `session-blog-post` skill
 

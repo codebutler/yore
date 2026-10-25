@@ -36,6 +36,8 @@ interface GeckoInstance {
   evalChrome(js: string): Promise<string>;
   save(url: string, options?: { document?: boolean }): Promise<void>;
   setTheme?(theme: unknown): Promise<void>;
+  /** Where `setTheme`'s assets are served; absent on older engines. */
+  readonly themeAssetBase?: unknown;
   readonly firstPaint?: Promise<void>;
 }
 type GeckoConstructor = new (options: Record<string, unknown>) => GeckoInstance;
@@ -282,7 +284,8 @@ async function boot(message: GeckoBoot): Promise<void> {
   await engine.init();
   if (stopped) return;
   exposeGeckoAudioWindow();
-  self.postMessage({ type: "ready" });
+  const themeAssetBase = typeof engine.themeAssetBase === "string" ? engine.themeAssetBase : null;
+  self.postMessage({ type: "ready", themeAssetBase });
 }
 
 async function command(message: GeckoCommand): Promise<unknown> {

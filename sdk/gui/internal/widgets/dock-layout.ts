@@ -371,7 +371,7 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *   .center(new Box());
  * ```
  *
- * @wren-control icon=app size=480x320 min=160x120 event=LayoutChange
+ * @wren-control icon=app size=480x320 min=160x120 omit=flow,gridColumns event=LayoutChange
  * @wren-category Layout
  */
 /*  The arrangement is a `DockLayoutValue` (`../dock-layout-model.ts`); this

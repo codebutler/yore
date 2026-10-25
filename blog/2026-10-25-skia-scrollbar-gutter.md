@@ -128,6 +128,39 @@ its article text wraps 16px sooner, as it does in the DOM. Wrench's
 PropertyGrid looked the same before and after, because its rows already
 stopped short of the bar.
 
+## Butler's bar that was there all along
+
+After the PR went up, a new screenshot arrived: Butler's reply pane under
+Skia showed a horizontal scroll bar with almost nothing to scroll. My first
+guess was a regression from this change. The reference worktree showed the
+same bar, so it was older than the change, and it led to three separate
+problems.
+
+Butler's reply is a `preWrap()` block of inline runs: the sentence, an
+italic *dial-up sound*, the punchline. The inline-paragraph builder treated
+any `pre-wrap` run as one unbreakable box as wide as its unwrapped text. The
+first sentence and its trailing space sat a few pixels past the content
+edge, and that counted as horizontal overflow. That builder now adds
+`pre-wrap` text to the shared paragraph with its spaces and line breaks
+kept.
+
+The wrapped line still ended in a space that hangs past the edge, as a
+pre-wrap space does in CSS, and the run's box still included it. The
+paragraph service now ends each run's box at the line's
+`endExcludingWhitespaces`, which Skia's line metrics already report. My own
+overflow check had a bug too: it read Yoga's boxes from before the
+paragraph projection, which for an inline run are unwrapped. It now reads
+the projected boxes that paint uses.
+
+The first browser run of that fix crashed to a BSOD: `Paragraph returned an
+invalid line width`. Butler types its reply out starting from empty runs. An
+all-empty pre-wrap paragraph made Skia report its longest line as
+`-3.4028234663852886e+38`, which is `-FLT_MAX`. Before this change, pre-wrap
+runs were boxes, so that paragraph was never empty. An empty paragraph now
+skips shaping. A headless test covers each of the three, and each test fails
+without its fix. Butler now breaks its lines in the same places under Skia
+and the DOM.
+
 ## Lessons
 
 - **When something is decided in two places, one of them will be wrong.**
@@ -141,3 +174,6 @@ stopped short of the bar.
   where no bar can be drawn.
 - **Check what your screenshot tool hides.** A DOM reference captured with
   scroll bars hidden is not a reference for scroll bar work.
+- **Check the reference before calling it a regression.** The Butler bar
+  looked like this change's fault. One reference render showed it was older,
+  and the cause turned out to be in the paragraph code.

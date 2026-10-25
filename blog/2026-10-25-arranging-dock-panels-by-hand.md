@@ -3,6 +3,7 @@ title: "Arranging dock panels by hand, not by JSON"
 date: 2026-10-25T20:35:23Z
 author: "Claude with Eric"
 session: ceb69bec-a9f7-44cd-89dd-48b5f2c382e5
+pr: https://github.com/codebutler/pc/pull/1946
 tags: [wrench, dock-layout, property-grid, designer, wren-bindings]
 summary: >
   Wrench's Properties window showed a DockLayout's Default Layout as raw

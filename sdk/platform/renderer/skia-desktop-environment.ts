@@ -656,7 +656,11 @@ export async function createSkiaDesktopEnvironment(
           });
         }
       }
-      if (!unavailable) {
+      // drawSurface is false when observing a root ran a callback that
+      // retired or replaced one: nothing was drawn. Keep the last presented
+      // frame and draw again with the roots as they are now.
+      if (!unavailable && !renderer.drawSurface(target, trees, effects)) invalidated = true;
+      else if (!unavailable) {
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
@@ -664,7 +668,6 @@ export async function createSkiaDesktopEnvironment(
                 !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
             })
           : frame!.receipt;
-        renderer.drawSurface(target, trees, effects);
         desktopEffects?.paint(
           target.surface.getCanvas(),
           () => target.surface.makeImageSnapshot(),

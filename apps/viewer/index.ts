@@ -64,7 +64,6 @@ export function create() {
         if (format === "obj") return mountObjViewer(window);
         let engine: ViewerEngine | null = null;
         const view = buildViewerView(window, {
-          onToggleSidebar: () => engine?.toggleSidebar(),
           onPrev: () => engine?.goPrev(),
           onNext: () => engine?.goNext(),
           onZoomOut: () => engine?.zoomOut(),
@@ -73,7 +72,6 @@ export function create() {
           onOpen: () => void pickDocument(),
           onPageCommit: (raw) => engine?.commitPageInput(raw),
           onZoomChange: (v) => engine?.onZoomChange(v),
-          onTabChange: (v) => engine?.onTabChange(v),
           onOutlineSelect: (key) => engine?.onOutlineSelect(key),
           onSearchInput: (v) => engine?.onSearchInput(v),
           onSearchEnter: (shift) => engine?.onSearchEnter(shift),

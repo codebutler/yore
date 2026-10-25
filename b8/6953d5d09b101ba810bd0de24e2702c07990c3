@@ -1,0 +1,23 @@
+apps/viewer/help.md
+  s_8552bbd2325e40::t_7574ae117baea9 36-37
+apps/viewer/view.ts
+  s_8552bbd2325e40::t_7574ae117baea9 311
+apps/viewer/index.ts
+  s_8552bbd2325e40::t_7574ae117baea9 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b86953d5d09b101ba810bd0de24e2702c07990c3",
+  "prompts": {},
+  "sessions": {
+    "s_8552bbd2325e40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0bd570b-daf9-43c3-95da-f3d03c2582d0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

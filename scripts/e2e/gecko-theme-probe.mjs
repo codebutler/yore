@@ -62,7 +62,7 @@ export async function probeTheme({
     return true;
   })()`);
   command(["set", "media", "light"]);
-  evaluate("document.documentElement.setAttribute('data-accent','blue'); true");
+  evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('blue'), true))");
   fillHostTextbox("file:///Home/Documents/gecko-forms.html");
   command(["find", "role", "button", "click", "--name", "Go", "--exact"]);
   await until(guestPredicate("document.title === 'Gecko form defaults'"), 15000);
@@ -137,7 +137,7 @@ export async function probeTheme({
   ]) {
     command(["set", "media", mode]);
     evaluate(
-      `document.documentElement.setAttribute('data-accent',${JSON.stringify(accent)}); true`,
+      `import('/sdk/system/appearance.ts').then((m) => (m.setAccent(${JSON.stringify(accent)}), true))`,
     );
     const expected = palette(mode, accent);
     await waitColor(expected.foreground);
@@ -192,7 +192,7 @@ export async function probeTheme({
   })()`);
   check("native dropdown preserves author-styled option pixels", optionPixels > 100, optionPixels);
   command(["screenshot", join(out, `${scenario}-forms-popup-purple.png`)]);
-  evaluate("document.documentElement.setAttribute('data-accent','green'); true");
+  evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
   await waitColor(palette("dark", "green").foreground);
   const changedPopup = await until(
     `(()=>{const p=${popupPixels}; return p && p.hash!==${popup.hash} && p;})()`,
@@ -229,5 +229,5 @@ export async function probeTheme({
   clickGuest('button[type="submit"]');
   check("themed form retains native submission", guest("submissions[0] === 'Keep this value'"));
   command(["set", "media", "light"]);
-  evaluate("document.documentElement.setAttribute('data-accent','blue'); true");
+  evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('blue'), true))");
 }

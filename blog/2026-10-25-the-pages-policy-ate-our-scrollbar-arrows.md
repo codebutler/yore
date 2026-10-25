@@ -145,5 +145,9 @@ right about what they saw. Only the second had the whole threat model.
 - **Anything in a computed style is public.** Randomizing a URL to hide it
   makes it an identifier.
 
-The new engine is building now. Once the candidate disc is packaged and
-promoted, Hacker News gets its arrows back.
+The engine build took two hours from a cold cache. The candidate disc
+passed the scrollbar probe 20/20 under `img-src 'self'`, which first meant
+fixing the probe's accent switch: it wrote a `data-accent` attribute nothing
+reads any more. Then came the real test, Hacker News in Surf on the Skia
+renderer, arrows and all. It was promoted to the live channel the same
+evening.

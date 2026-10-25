@@ -11,7 +11,6 @@ import {
   Image,
   Select,
   accentColor as accent,
-  buttonColor as bgButton,
   each,
   foregroundColor as fg,
   Style,
@@ -112,8 +111,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   // ── self header ──────────────────────────────────────────────────────────
   const selfName = new Text()
     .style("inline")
-    .size(14)
-    .foreground(fg(0.9))
+    .size(16)
+    .weight("bold")
+    .foreground(fg(0.95))
     .letterSpacing(0.03)
     .bindText(
       computed(() => {
@@ -129,8 +129,18 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     })),
     { value: "signout", label: "Sign Out" },
   ])
+    // A content-width pill under the name rather than a full-width form
+    // field; the status dot sits in its left padding (statusPill below).
+    .subtleCaret()
     .size(12)
-    .background(bgButton())
+    .rounded(9)
+    .background(accent(0.1))
+    .border(accent(0.25))
+    .padY(1)
+    .padL(17)
+    .padR(6)
+    .gap(4)
+    .flexNone()
     .bindValue(store.selfStatus)
     .onChange((v) => {
       if (v === "signout") {
@@ -173,16 +183,28 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     sharingLine.child(musicRow).child(gameRow);
   }
 
-  const selfIcon = new Box();
+  const statusDot = new Badge()
+    .dot(7)
+    .bindBackground(computed(() => DOT_BG[DOT_COLOR[store.selfStatus.get()] || "gray"]));
+  const statusPill = new Box()
+    .relative()
+    .alignSelf("start")
+    .flexNone()
+    .children([statusSelect, statusDot.absolute().left(6).top("50%").mT(-3).noPointer()]);
+
+  // The avatar spans the name and status lines beside it, in a thin frame
+  // that sets its pale tile off from the header tint.
+  const SELF_AVATAR = 40;
+  const selfIcon = new Box().w(SELF_AVATAR).h(SELF_AVATAR).outline(accent(0.45), 1, 1);
   {
     const id = store.me();
-    if (id) selfIcon.child(avatar(id.pubkey, 20));
+    if (id) selfIcon.child(avatar(id.pubkey, SELF_AVATAR));
   }
 
   const selfHeader = new Box()
     .flexRow()
     .items("start")
-    .gap(6)
+    .gap(8)
     .padX(8)
     .padY(6)
     .borderBottom(accent(0.3))
@@ -190,7 +212,14 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .flexNone()
     .child(selfIcon.flexNone())
     .child(
-      new Box().grow().minW(0).flexCol().child(selfName).child(statusSelect).child(sharingLine),
+      new Box()
+        .grow()
+        .minW(0)
+        .flexCol()
+        .gap(2)
+        .child(selfName)
+        .child(statusPill)
+        .child(sharingLine),
     );
 
   // ── row builders ─────────────────────────────────────────────────────────

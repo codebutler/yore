@@ -89,6 +89,26 @@ navigation.
 
 ## Live channel
 
+[Promotion run 40239312347](https://github.com/codebutler/pc/actions/runs/40239312347)
+published the theme-assets candidate on 2026-10-25 UTC. The live ISO is
+`56cd12395585e589567bc12386f0222c27917ec8e68951768c19d43cedea2be1`
+(70,582,272 bytes), with wrapper `d3420929988e9e2a2e9de820199286323e40a915`
+([firefox-wasm#17](https://github.com/codebutler/firefox-wasm/pull/17),
+[build 40228669959](https://github.com/codebutler/firefox-wasm/actions/runs/40228669959),
+release [`surf-gecko-candidate-d342092`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-d342092))
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`. The wrapper serves
+`setTheme` images from `resource://embed-theme/`, so pages whose CSP `img-src`
+omits `data:` keep the scrollbar arrows, select arrow and checkbox marks (see
+[Native scrollbars](#native-scrollbars)). The scrollbar probe
+[passed 20/20](./candidate-d342092-scrollbars.json) under `img-src 'self'`, and
+news.ycombinator.com showed its arrows on the Skia renderer
+([validation](https://github.com/codebutler/pc/pull/1944#issuecomment-6404110188)).
+After promotion, a fresh client resolved the live channel to this hash. The
+previous image stays available for rollback at
+`history/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.json`.
+
+The paragraphs below describe earlier live images and are kept as history.
+
 [Promotion run 38950426077](https://github.com/codebutler/pc/actions/runs/38950426077)
 published the [scoped IPv6 candidate](#scoped-ipv6-candidate-4b7af3b) on
 2026-10-16 UTC. The live ISO is
@@ -101,8 +121,6 @@ went through the real live channel with native fetch and no manifest override,
 and both retained the exact promoted hash. The previous image stays available
 for rollback at
 `history/a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21.json`.
-
-The paragraphs below describe earlier live images and are kept as history.
 
 [Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)
 published the combined native-save and YoreUI scrollbar disc on 2026-10-06 UTC.
@@ -233,7 +251,9 @@ the art as `setTheme` assets, served from the CSP-exempt
 `resource://embed-theme/`; older engines keep the inline URLs. The scrollbar
 fixture sends `img-src 'self'`, so in candidate mode the probe now fails on any
 engine without theme assets (every disc before #17). Use `baseline` mode to
-measure an older image.
+measure an older image. The probes change the accent through Appearance's
+`setAccent`: `data-accent` on `<html>` is now written by the preferences store,
+not read, so setting it changes nothing.
 
 ```sh
 node scripts/e2e/surf-gecko-scrollbars-probe.mjs \

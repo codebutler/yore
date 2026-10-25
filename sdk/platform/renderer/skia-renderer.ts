@@ -1,6 +1,5 @@
 import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
-import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
 import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
@@ -33,7 +32,7 @@ import { windowMoveProgress } from "./window-motion.ts";
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
-import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import { clientBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaSurface as Surface,
@@ -505,7 +504,6 @@ export class SkiaTree {
       start: number;
       offset: number;
       drag: boolean;
-      size: number;
     }
   >();
   readonly buttonPointerOperations = new Map<
@@ -1323,7 +1321,7 @@ export class SkiaTree {
       seen.add(node.id);
       const item = this.layout.get(node.id);
       if (item.layout.hidden) return;
-      const box = paddingBoxRect(item.rect, item.paint);
+      const box = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const width = Math.round(box.width),
         height = Math.round(box.height);
       if (!(width > 0 && height > 0)) return;
@@ -1359,7 +1357,9 @@ export class SkiaTree {
         const item = this.scene.has(root) ? this.layout.get(root) : null;
         viewports.set(
           root,
-          item && !item.layout.hidden ? paddingBoxRect(item.rect, item.paint) : null,
+          item && !item.layout.hidden
+            ? clientBoxRect(item.rect, item.paint, item.scrollbarGutter)
+            : null,
         );
       }
       return viewports.get(root)!;
@@ -1403,7 +1403,8 @@ export class SkiaTree {
   scrollMetrics(id: WidgetId) {
     const item = this.layout.get(id),
       offset = this.scrollOffsets.get(id);
-    const { left, top, width, height } = paddingBoxRect(item.rect, item.paint);
+    // The client box: content scrolls beside the bars, never under them.
+    const { left, top, width, height } = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
     let right = left + width;
@@ -2479,7 +2480,7 @@ export class SkiaWidgetRenderer
       const local = inverseTransformPoint(item.transform, point);
       if (!local) return;
       const { layout } = item;
-      const rect = paddingBoxRect(item.rect, item.paint);
+      const rect = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const clipX = layout.overflowX && layout.overflowX !== "visible";
       const clipY = layout.overflowY && layout.overflowY !== "visible";
       if (clipX && (local.x < rect.left || local.x >= rect.right)) return;
@@ -3535,26 +3536,9 @@ export class SkiaWidgetRenderer
     if (pointer)
       for (const id of path) {
         const item = tree.layout.get(id);
-        if (item.paint.scrollbar === "none") continue;
-        const overflowX = item.layout.overflowX ?? "visible";
-        const overflowY = item.layout.overflowY ?? "visible";
-        if (
-          overflowX !== "auto" &&
-          overflowX !== "scroll" &&
-          overflowY !== "auto" &&
-          overflowY !== "scroll"
-        )
-          continue;
+        if (!item.scrollbarGutter) continue;
         const point = this.#sliderPoint(tree, id, pointer);
         if (!point) continue;
-        const thinScope = path
-          .slice(path.indexOf(id))
-          .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-        const size = tree.painter.paperScrollbar()
-          ? SCROLLBAR_DEFAULTS.paper.size
-          : item.paint.scrollbar === "thin" || thinScope
-            ? SCROLLBAR_DEFAULTS.thinSize
-            : SCROLLBAR_DEFAULTS.size;
         const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
         const geometry = skiaScrollbarGeometry(
           {
@@ -3562,9 +3546,7 @@ export class SkiaWidgetRenderer
             scrollLeft: offset.left,
             scrollTop: offset.top,
           },
-          overflowX,
-          overflowY,
-          size,
+          item.scrollbarGutter,
         );
         const hit = skiaScrollbarHover(geometry, point);
         if (hit) {
@@ -4091,9 +4073,7 @@ export class SkiaWidgetRenderer
           const item = tree.layout.get(held.id);
           const geometry = skiaScrollbarGeometry(
             { ...metrics, scrollLeft: 0, scrollTop: 0 },
-            item.layout.overflowX ?? "visible",
-            item.layout.overflowY ?? "visible",
-            held.size,
+            item.scrollbarGutter,
           );
           const bar = held.axis === "vertical" ? geometry.vertical : geometry.horizontal;
           if (bar) {
@@ -4127,33 +4107,14 @@ export class SkiaWidgetRenderer
       x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
     for (const id of path) {
       const item = tree.layout.get(id);
-      if (item.paint.scrollbar === "none") continue;
-      const overflowX = item.layout.overflowX ?? "visible";
-      const overflowY = item.layout.overflowY ?? "visible";
-      if (
-        overflowX !== "auto" &&
-        overflowX !== "scroll" &&
-        overflowY !== "auto" &&
-        overflowY !== "scroll"
-      )
-        continue;
+      if (!item.scrollbarGutter) continue;
       const point = this.#sliderPoint(tree, id, sample);
       if (!point) continue;
-      const scope = path
-        .slice(path.indexOf(id))
-        .some((ancestor) => tree.layout.get(ancestor).paint.scrollbars === "thin");
-      const size = tree.painter.paperScrollbar()
-        ? SCROLLBAR_DEFAULTS.paper.size
-        : item.paint.scrollbar === "thin" || scope
-          ? SCROLLBAR_DEFAULTS.thinSize
-          : SCROLLBAR_DEFAULTS.size;
       const metrics = tree.scrollMetrics(id);
       const offset = tree.scrollOffsets.get(id) ?? { left: 0, top: 0 };
       const geometry = skiaScrollbarGeometry(
         { ...metrics, scrollLeft: offset.left, scrollTop: offset.top },
-        overflowX,
-        overflowY,
-        size,
+        item.scrollbarGutter,
       );
       const hit = (bar: SkiaScrollbarAxis | null, axis: "horizontal" | "vertical") => {
         if (!bar || !contains(bar.track, point.x, point.y)) return false;
@@ -4171,7 +4132,6 @@ export class SkiaWidgetRenderer
           start: coordinate,
           offset: current,
           drag,
-          size,
         });
         if (!drag) {
           const delta =
@@ -4198,7 +4158,6 @@ export class SkiaWidgetRenderer
           start: point.y,
           offset: offset.top,
           drag: false,
-          size,
         });
         return true;
       }

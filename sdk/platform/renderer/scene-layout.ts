@@ -6,6 +6,13 @@ import { WINDOW_BODY_VIEWPORT_LAYOUT } from "./frame-defaults.ts";
 import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import {
+  NO_SCROLLBAR_GUTTER,
+  clientBoxRect,
+  paddingBoxRect,
+  type ScrollbarGutter,
+} from "./box-geometry.ts";
 import type {
   ParagraphRangeFormat,
   ParagraphRangeState,
@@ -136,6 +143,9 @@ export interface LaidOutNode {
   readonly frameUnsaved: boolean;
   /** Part of a paper window's frame (FRAME_PAPER). */
   readonly framePaper: boolean;
+  /** The room this scroll container's bars take, when it shows any. Layout
+   *  decides whether a bar shows; paint and hit tests only follow. */
+  readonly scrollbarGutter?: ScrollbarGutter;
 }
 
 interface InlineRect {
@@ -197,6 +207,9 @@ export class SceneLayout {
    * box must not become the containing block of Yoga's next pass. */
   #rawOutput = new Map<WidgetId, LaidOutNode>();
   #output = new Map<WidgetId, LaidOutNode>();
+  /** Which bars each `auto` scroll container showed when last laid out:
+   *  whether its content overflowed with the bars it had then. */
+  #scrollbars = new Map<WidgetId, { vertical: boolean; horizontal: boolean }>();
   #disposed = false;
   #passes = 0;
 
@@ -325,6 +338,10 @@ export class SceneLayout {
     // resulting boxes stabilize; never quietly accept a still-changing layout.
     let previousFloatBottoms = this.#floatBottoms;
     let previousInlineHeights = this.#inlineHeights;
+    // A bar shown in this flush stays shown: a bar that takes width can make
+    // content taller, so dropping it again could flip forever.
+    const barsShownThisFlush = new Set<string>();
+    const paperScrollbars = scene.get(scene.rootId).state.content.windowPaper !== undefined;
     for (let pass = 0; pass < 8; pass++) {
       this.#passes = pass + 1;
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
@@ -342,6 +359,8 @@ export class SceneLayout {
       // `flow` containers met so far this pass: where their flow has got to.
       const flows = new Map<WidgetId, FlowCursor>();
       const hiddenSubtree = new Set<WidgetId>();
+      const thinScrollbars = new Set<WidgetId>();
+      const scrollbarSizes = new Map<WidgetId, number>();
       for (const id of order) {
         const node = scene.get(id);
         const withinInline =
@@ -578,6 +597,33 @@ export class SceneLayout {
             overflowX: overflowX === "visible" ? "auto" : overflowX,
             overflowY: overflowY === "visible" ? "auto" : overflowY,
           };
+        if (
+          resolved.paint.scrollbars === "thin" ||
+          (node.parent !== null && thinScrollbars.has(node.parent))
+        )
+          thinScrollbars.add(id);
+        let gutter = NO_SCROLLBAR_GUTTER;
+        const scrollsX =
+          resolved.layout.overflowX === "auto" || resolved.layout.overflowX === "scroll";
+        const scrollsY =
+          resolved.layout.overflowY === "auto" || resolved.layout.overflowY === "scroll";
+        if (
+          (scrollsX || scrollsY) &&
+          resolved.paint.scrollbar !== "none" &&
+          !hiddenSubtree.has(id)
+        ) {
+          const size = paperScrollbars
+            ? SCROLLBAR_DEFAULTS.paper.size
+            : resolved.paint.scrollbar === "thin" || thinScrollbars.has(id)
+              ? SCROLLBAR_DEFAULTS.thinSize
+              : SCROLLBAR_DEFAULTS.size;
+          scrollbarSizes.set(id, size);
+          const shown = this.#scrollbars.get(id);
+          gutter = {
+            right: scrollsY && shown?.vertical ? size : 0,
+            bottom: scrollsX && shown?.horizontal ? size : 0,
+          };
+        }
         const inherited = parentStyle?.paint.typography ?? environment.typography;
         const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
         const size = typography.size;
@@ -730,6 +776,7 @@ export class SceneLayout {
             environment.frameOptions.dialog !== "floating",
           frameUnsaved: environment.frameUnsaved ?? false,
           framePaper: environment.frameOptions?.paper === true,
+          ...(gutter.right || gutter.bottom ? { scrollbarGutter: gutter } : {}),
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;
@@ -740,7 +787,7 @@ export class SceneLayout {
             : canvasBacking?.width && canvasBacking.height
               ? { width: canvasBacking.width, height: canvasBacking.height }
               : undefined;
-        box.update(resolved.layout, paint, { ...metrics, fontSize });
+        box.update(resolved.layout, paint, { ...metrics, fontSize }, gutter);
         const viewport = this.#windowBodyViewports.get(id);
         if (viewport) {
           viewport.update(
@@ -1096,6 +1143,13 @@ export class SceneLayout {
           textClipRect,
         });
       }
+      const scrollbarsChanged = this.#decideScrollbars(
+        scene,
+        next,
+        scrollbarSizes,
+        barsShownThisFlush,
+        environment,
+      );
       const projected = new Map(next);
       if (environment.inlineParagraph)
         for (const id of inlineContexts) {
@@ -1111,6 +1165,9 @@ export class SceneLayout {
         [...inlineReads].every(([id, read]) => read === inlineHeights.get(id))
       )
         stable = true;
+      // A bar that came or went changes its container's content box next
+      // pass, though nothing read this pass differs yet.
+      if (scrollbarsChanged) stable = false;
       previous = next;
       previousViewports = viewportRects;
       previousFloatBottoms = floatBottoms;
@@ -1127,6 +1184,71 @@ export class SceneLayout {
       }
     }
     throw new Error("Scene layout did not converge after eight passes");
+  }
+
+  /** Which bars each scroll container shows: a `scroll` axis always, an
+   *  `auto` one when its content overflows the room this pass left it, as
+   *  the DOM decides for a classic bar. A bar too short for its two buttons
+   *  and a thumb is not shown and takes no room, so a tiny scroller keeps
+   *  its content box. Returns whether any decision changed. */
+  #decideScrollbars(
+    scene: RetainedScene,
+    laidOut: ReadonlyMap<WidgetId, LaidOutNode>,
+    sizes: ReadonlyMap<WidgetId, number>,
+    shownThisFlush: Set<string>,
+    environment: SceneLayoutEnvironment,
+  ): boolean {
+    let changed = false;
+    for (const id of this.#scrollbars.keys()) if (!sizes.has(id)) this.#scrollbars.delete(id);
+    for (const id of sizes.keys()) {
+      const item = laidOut.get(id)!;
+      const size = sizes.get(id)!;
+      const box = paddingBoxRect(item.rect, item.paint);
+      const fitsY = box.height >= size * 3 && box.width >= size;
+      const fitsX = box.width >= size * 3 && box.height >= size;
+      const autoX = item.layout.overflowX === "auto",
+        autoY = item.layout.overflowY === "auto";
+      const client = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+      const offset = environment.scrollOffset?.(id);
+      const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
+      const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
+      let right = client.right,
+        bottom = client.bottom;
+      // The renderer's scrollMetrics, before transforms: an axis stops at
+      // a nested scroll container, the other may go on into its children.
+      const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+        const child = laidOut.get(childId);
+        if (!child || child.layout.hidden) return;
+        if (x) right = Math.max(right, child.rect.right + (offset?.left ?? 0) + paddingRight);
+        if (y) bottom = Math.max(bottom, child.rect.bottom + (offset?.top ?? 0) + paddingBottom);
+        const childX = x && (child.layout.overflowX ?? "visible") === "visible";
+        const childY = y && (child.layout.overflowY ?? "visible") === "visible";
+        if (childX || childY)
+          for (const descendant of scene.get(childId).children) visit(descendant, childX, childY);
+      };
+      if (autoX || autoY) for (const child of scene.get(id).children) visit(child, autoX, autoY);
+      const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
+      const keep = (axis: "vertical" | "horizontal", overflows: boolean) => {
+        const key = `${id}:${axis}`;
+        if (overflows && !shown[axis]) shownThisFlush.add(key);
+        return overflows || (shown[axis] && shownThisFlush.has(key));
+      };
+      const next = {
+        vertical:
+          item.layout.overflowY === "scroll"
+            ? fitsY
+            : autoY && keep("vertical", fitsY && bottom > client.bottom + 0.5),
+        horizontal:
+          item.layout.overflowX === "scroll"
+            ? fitsX
+            : autoX && keep("horizontal", fitsX && right > client.right + 0.5),
+      };
+      if (next.vertical !== shown.vertical || next.horizontal !== shown.horizontal) {
+        this.#scrollbars.set(id, next);
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /** A plain block with inline children is one paragraph, even when a Text

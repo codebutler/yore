@@ -16,6 +16,7 @@ import Yoga, {
 } from "../../../vendor/yoga/yoga.mjs";
 import type { LayoutState, Length, PaintState, Rect } from "./types.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import { NO_SCROLLBAR_GUTTER, type ScrollbarGutter } from "./box-geometry.ts";
 
 export interface LayoutMetrics {
   readonly viewportWidth: number;
@@ -172,6 +173,7 @@ export class YogaLayoutBox {
   #applied: {
     readonly layout: LayoutState;
     readonly borders: readonly (number | undefined)[];
+    readonly gutter: ScrollbarGutter;
     readonly metrics: LayoutMetrics;
   } | null = null;
 
@@ -179,7 +181,15 @@ export class YogaLayoutBox {
     if (this.#disposed) throw new Error("Layout box is disposed");
   }
 
-  update(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
+  /** `gutter` is the room a scroll container's scroll bars take: between
+   *  its border and its padding, as the DOM's classic scroll bars sit, so
+   *  its children are laid out beside the bars rather than under them. */
+  update(
+    layout: LayoutState,
+    paint: PaintState,
+    metrics: LayoutMetrics,
+    gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
+  ): void {
     this.#assertLive();
     // Paint contributes only its border widths to layout; colours and the
     // rest may change (a hover) without touching Yoga.
@@ -194,6 +204,8 @@ export class YogaLayoutBox {
     if (
       last &&
       plainEqual(last.borders, borders) &&
+      last.gutter.right === gutter.right &&
+      last.gutter.bottom === gutter.bottom &&
       plainEqual(last.layout, layout) &&
       plainEqual(last.metrics, metrics)
     )
@@ -201,11 +213,21 @@ export class YogaLayoutBox {
     // Cleared first so an input that throws part-way is never mistaken for
     // an applied one.
     this.#applied = null;
-    this.#applyStyle(layout, paint, metrics);
-    this.#applied = { layout: plainClone(layout), borders, metrics: plainClone(metrics) };
+    this.#applyStyle(layout, paint, metrics, gutter);
+    this.#applied = {
+      layout: plainClone(layout),
+      borders,
+      gutter: { ...gutter },
+      metrics: plainClone(metrics),
+    };
   }
 
-  #applyStyle(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
+  #applyStyle(
+    layout: LayoutState,
+    paint: PaintState,
+    metrics: LayoutMetrics,
+    gutter: ScrollbarGutter,
+  ): void {
     const node = this.#node;
     if (layout.mode === "stack") throw new Error("Stack layout is not implemented yet");
     const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
@@ -318,7 +340,12 @@ export class YogaLayoutBox {
           : safeAreaBase + metrics.safeArea[side],
       );
       node.setMargin(edge, layout.margin?.[side] ?? 0);
-      node.setBorder(edge, borders[side]?.width ?? paint.border?.width ?? 0);
+      // Yoga has no scroll bars; an extra border reserves the same room.
+      node.setBorder(
+        edge,
+        (borders[side]?.width ?? paint.border?.width ?? 0) +
+          (side === "right" ? gutter.right : side === "bottom" ? gutter.bottom : 0),
+      );
       const value = layout[side];
       if (value?.unit === "auto") {
         node.setPositionAuto(edge);

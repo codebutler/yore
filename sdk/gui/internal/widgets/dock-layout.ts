@@ -610,7 +610,7 @@ export class DockLayout extends Box {
    * row declares its ids first; the designer can then show this arrangement
    * without running the form's program.
    *
-   * @wren-design row=multiline label=Default_Layout
+   * @wren-design row=dockLayout label=Default_Layout
    * @wren-default ""
    */
   startupLayout(value: string): this {
@@ -772,6 +772,12 @@ export class DockLayout extends Box {
   /** The current mode's arrangement. */
   value(): DockLayoutValue {
     return untrack(() => this.#signal().get());
+  }
+
+  /** The current mode's arrangement as text, the form `startupLayout`
+   *  takes: a designer that let the user arrange the panels stores it. */
+  layoutText(): string {
+    return serialize(this.value());
   }
 
   /** Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps

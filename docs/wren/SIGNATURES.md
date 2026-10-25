@@ -4420,6 +4420,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `editFormula(_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `editFormula(_,_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String, preferCustom as Bool) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key as String, path as String)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
+- `valueEdited(_,_)` → `gui/tools.PropertyGrid.valueEdited` — `valueEdited(key as String, value as String)`. The answer to `onEditValue`: commits `value` as the row's value (one `commit` edit).
 - `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys as List(of String))`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
 - `bindMixed(_)` (Wren) — `bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of mixed keys (see `mixed`).
 - `selectedKey()` → `gui/tools.PropertyGrid.selectedKey` — `selectedKey()`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
@@ -4436,6 +4437,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `onRowContext(_)` → `gui/tools.PropertyGrid.onRowContext` — `onRowContext(fn as Fn(PropertyGridRowContextEvent))`. Report a context press on a property row to the host.
 - `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn as Fn(PropertyEdit))`. A value was previewed, committed or cancelled in a row's editor.
 - `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn as Fn(PropertyPathRequest))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
+- `onEditValue(_)` → `gui/tools.PropertyGrid.onEditValue` — `onEditValue(fn as Fn(PropertyValueRequest))`. A `dockLayout` row's "…" button (or Enter on the row) was pressed: open an editor, then hand the result to `valueEdited` (nothing, when the user cancelled). Without a handler, such rows are multi-line text — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
 
 ## ToolPalette (class is Box, import "gui/tools")
@@ -4582,6 +4584,7 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `isFloating(_)` → `gui/tools.DockLayout.isFloating` — `isFloating(id as String) as Bool`. Whether a panel is floating in a tool window.
 - `reset()` → `gui/tools.DockLayout.reset` — `reset()`. Restore the current mode's default arrangement.
 - `value()` → `gui/tools.DockLayout.value` — `value() as DockLayoutValue`. The current mode's arrangement.
+- `layoutText()` → `gui/tools.DockLayout.layoutText` — `layoutText() as String`. The current mode's arrangement as text, the form `startupLayout` takes: a designer that let the user arrange the panels stores it.
 - `mode(_)` → `gui/tools.DockLayout.mode` — `mode(name as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `getMode()` → `gui/tools.DockLayout.getMode` — `getMode() as String`. The current mode's name.
 - `isPanelVisible(_)` → `gui/tools.DockLayout.isPanelVisible` — `isPanelVisible(id as String) as Bool`. Docked, floating or auto-hidden — true until the panel is closed.
@@ -4773,6 +4776,14 @@ A `path` row's "…" asking for a file (`onPickPath`).
 
 - `key` — `key as String`. The row's key: answer with `pathPicked(key, path)`.
 - `current` — `current as String`. The row's current value, where a picker may start.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PropertyValueRequest (value, import "gui/tools")
+
+A row the host edits in a window of its own (a `dockLayout` row's "…", `onEditValue`).
+
+- `key` — `key as String`. The row's key: answer with `valueEdited(key, value)`.
+- `current` — `current as String`. The row's current value, where the editor starts.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ToolPaletteGroupPick (value, import "gui/tools")

@@ -33,6 +33,7 @@ export type PropSpec = PropSpecBase &
   (
     | { readonly kind: "text" }
     | { readonly kind: "multiline" }
+    | { readonly kind: "dockLayout" }
     | {
         readonly kind: "number";
         readonly min?: number;

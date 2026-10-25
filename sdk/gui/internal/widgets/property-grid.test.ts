@@ -10,6 +10,14 @@ import { Input } from "./input.ts";
 import { Select } from "./select.ts";
 import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
+import {
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  pinPanel,
+  serialize,
+} from "../dock-layout-model.ts";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -698,6 +706,41 @@ test("path rows without a picker are a plain field", () => {
     .values({ p: "/x.png" });
   expect(walk(grid).some((n) => n.state.semantics.label === "Choose Picture")).toBe(false);
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
+});
+
+test("dock layout rows summarise the arrangement and ask the host to edit it", () => {
+  const asks: string[] = [];
+  const edits: PropertyEdit[] = [];
+  const layout = serialize(
+    pinPanel(dockLayout(dockSplit("x", [dockTabs(["a", "b"]), dockCenter()], [160, 1])), "b"),
+  );
+  const grid = new PropertyGrid()
+    .onEditValue(({ key, current }) => {
+      asks.push(`${key}:${current === layout}`);
+      grid.valueEdited(key, "");
+    })
+    .onEdit((edit) => edits.push(edit))
+    .sections([
+      { id: "all", specs: [{ key: "layout", label: "Default Layout", kind: "dockLayout" }] },
+    ])
+    .values({ layout });
+  expect(labels(grid)).toContain("1 docked, 1 auto-hidden");
+  const open = walk(grid).find((n) => n.state.semantics.label === "Edit Default Layout");
+  expect(open).toBeDefined();
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "root");
+  press(renderer, open!.id);
+  expect(asks).toEqual(["layout:true"]);
+  expect(edits.at(-1)).toEqual({ key: "layout", value: "", phase: "commit" });
+  mounted.dispose();
+});
+
+test("dock layout rows without an editor are multi-line text", () => {
+  const grid = new PropertyGrid()
+    .sections([{ id: "all", specs: [{ key: "l", label: "Layout", kind: "dockLayout" }] }])
+    .values({ l: "{}" });
+  expect(walk(grid).some((n) => n.state.semantics.label === "Edit Layout")).toBe(false);
+  expect((editor(grid, "Layout") as TextArea).getValue()).toBe("{}");
 });
 
 test("a context press on a property row reports its key and position", () => {

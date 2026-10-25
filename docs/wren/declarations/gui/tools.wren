@@ -96,7 +96,7 @@ record PropertySection {
 }
 
 record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path"
+  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path" or "dockLayout"
   min as Num or Null
   max as Num or Null
   step as Num or Null
@@ -330,6 +330,10 @@ class PropertyGrid is Box {
   // typing it would (one `commit` edit).
   pathPicked(key as String, path as String) as PropertyGrid
 
+  // The answer to `onEditValue`: commits `value` as the row's value (one
+  // `commit` edit).
+  valueEdited(key as String, value as String) as PropertyGrid
+
   // Keys whose rows render blank because the selection disagrees on them. An
   // edit to a blank row still emits normally, so the caller can apply it to
   // every selected object.
@@ -395,6 +399,12 @@ class PropertyGrid is Box {
   // chosen path to `pathPicked` (nothing, when the user cancelled). Without a
   // handler, path rows are a plain text field — give it before the sections.
   onPickPath(fn as Fn(PropertyPathRequest))
+
+  // A `dockLayout` row's "…" button (or Enter on the row) was pressed: open
+  // an editor, then hand the result to `valueEdited` (nothing, when the user
+  // cancelled). Without a handler, such rows are multi-line text — give it
+  // before the sections.
+  onEditValue(fn as Fn(PropertyValueRequest))
 
   // The user moved to another row (or a rebuild dropped the selected one:
   // null).
@@ -833,6 +843,10 @@ class DockLayout is Box {
 
   // The current mode's arrangement.
   value() as DockLayoutValue
+
+  // The current mode's arrangement as text, the form `startupLayout` takes: a
+  // designer that let the user arrange the panels stores it.
+  layoutText() as String
 
   // Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
   // its own arrangement; switching moves the live panel content into the
@@ -1443,6 +1457,19 @@ class PropertyPathRequest(of T as PropertyGrid) {
   key as String
 
   // The row's current value, where a picker may start.
+  current as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A row the host edits in a window of its own (a `dockLayout` row's "…",
+// `onEditValue`).
+class PropertyValueRequest(of T as PropertyGrid) {
+  // The row's key: answer with `valueEdited(key, value)`.
+  key as String
+
+  // The row's current value, where the editor starts.
   current as String
 
   // The object the event happened to: the one whose handler or block it is.

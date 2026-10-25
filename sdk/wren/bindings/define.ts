@@ -80,7 +80,8 @@ export type DesignRow =
   | "readonly"
   | "font"
   | "list"
-  | "path";
+  | "path"
+  | "dockLayout";
 
 /** A stored design value. */
 export type DesignValue = string | number | boolean | null;

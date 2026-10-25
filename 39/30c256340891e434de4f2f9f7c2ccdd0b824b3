@@ -1,0 +1,31 @@
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_3910415f57b60e::t_16e921f759fc5b 659-663
+sdk/platform/renderer/dom/canvas-ui-environment.ts
+  s_3910415f57b60e::t_364700835f20a1 127-133,231-232
+sdk/platform/renderer/skia-renderer.ts
+  s_3910415f57b60e::t_2a938bd95643b1 128,2285-2286,2289-2295,2300,2306-2307,2309-2329,2331-2341,2383,7010
+  s_3910415f57b60e::t_b60dc49a3a47c5 2330
+sdk/platform/renderer/skia-frame-debug.ts
+  s_3910415f57b60e::t_2a938bd95643b1 39
+  s_3910415f57b60e::t_2085e2ecfd16fe 1-38,40-46
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_3910415f57b60e::t_7e85656880afec 1402-1418
+  s_3910415f57b60e::t_eabf2193ec782a 1446,1546
+  s_3910415f57b60e::t_2dfe14c5c9fc9a 583-585,615-617
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3930c256340891e434de4f2f9f7c2ccdd0b824b3",
+  "prompts": {},
+  "sessions": {
+    "s_3910415f57b60e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "697af8a0-91ba-4fb6-95af-057000ef10f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

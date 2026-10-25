@@ -1,0 +1,78 @@
+sdk/gui/internal/widgets/dock-layout.ts
+  s_c7ad36d48f2907::t_84b0769508a97b 777-782
+  s_c7ad36d48f2907::t_1345a277423470 613
+apps/wrench/language-provider.ts
+  s_c7ad36d48f2907::t_0a4c6346a60e18 861
+apps/wrench/view.ts
+  s_c7ad36d48f2907::t_d56e3c9c05b36c 1231-1238
+  s_c7ad36d48f2907::t_fa6567e2dea6ec 154
+  s_c7ad36d48f2907::t_c5a80cef990644 1239-1240
+sdk/gui/internal/widgets/property-grid.ts
+  s_c7ad36d48f2907::t_2414245071df53 98
+  s_c7ad36d48f2907::t_74a95900dadf35 220-228,283-284,351-359,435,632-647,989-991,1084-1085,1318,1417-1432,1436-1445
+  s_c7ad36d48f2907::t_d03ee4bae758ab 1433-1435
+  s_c7ad36d48f2907::t_3f7d35f053b4d1 1446
+sdk/wren/generated/gui/tools/PropertyGrid.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 12,76,186,319-324,387-390
+sdk/gui/internal/dock-layout-model.test.ts
+  s_c7ad36d48f2907::t_1e424a4fd9ccac 12,1099-1104,1106-1108
+  s_c7ad36d48f2907::t_df8c58f93a1cf1 1105
+  s_c7ad36d48f2907::t_e3a7a2e88834f8 1109
+sdk/wren/generated/designer/DockLayout.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 79
+apps/wrench/dock-layout-editor.test.ts
+  s_c7ad36d48f2907::t_526855e5ea550e 1-7
+docs/wren/declarations/gui/tools.wren
+  s_c7ad36d48f2907::t_7c822546a1ddd4 99,333-336,403-408,847-850,1466-1472
+  s_c7ad36d48f2907::t_df3d96d8f71c66 1473-1478
+apps/wrench/dock-layout-editor.ts
+  s_c7ad36d48f2907::t_86bdadde5e2837 51-52,83
+  s_c7ad36d48f2907::t_fa6567e2dea6ec 13-15
+  s_c7ad36d48f2907::t_1cdd607cac742f 8,29,71
+  s_c7ad36d48f2907::t_0e36f0f039432b 1-7,9-12,16-28,30-49,54-55,57-70,72-77,79-82,84
+  s_c7ad36d48f2907::t_86dd5d223e25f3 50,53,56,78
+sdk/wren/generated/gui/tools/index.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 21,80,124,145
+docs/wren/SIGNATURES.md
+  s_c7ad36d48f2907::t_7c822546a1ddd4 4423,4440,4587,4781-4786
+  s_c7ad36d48f2907::t_a73edaf81a803c 4787-4788
+sdk/gui/tools.ts
+  s_c7ad36d48f2907::t_09866eddc35a5f 38,49
+sdk/gui/internal/dock-layout-model.ts
+  s_c7ad36d48f2907::t_df8c58f93a1cf1 1037-1040
+  s_c7ad36d48f2907::t_2a0d63cde73843 1029-1031
+  s_c7ad36d48f2907::t_1c345c1623c442 1024-1028,1032-1036,1041-1045
+sdk/wren/bindings/designer.ts
+  s_c7ad36d48f2907::t_1345a277423470 18
+sdk/wren/generated/gui/tools/host.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 81-83,133-137,473
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 214-218
+sdk/wren/generated/gui/tools/PropertyValueRequest.ts
+  s_c7ad36d48f2907::t_7c822546a1ddd4 1-24
+sdk/wren/bindings/define.ts
+  s_c7ad36d48f2907::t_1345a277423470 83-84
+sdk/wren/runtime/controls/types.ts
+  s_c7ad36d48f2907::t_1345a277423470 36
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_c7ad36d48f2907::t_461529b286796d 711-745
+  s_c7ad36d48f2907::t_1e424a4fd9ccac 13-20
+sdk/wren/runtime/prelude.ts
+  s_c7ad36d48f2907::t_0a4c6346a60e18 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb42d0a6536086f03d7d8a44ec6633882cfff8e1",
+  "prompts": {},
+  "sessions": {
+    "s_c7ad36d48f2907": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ceb69bec-a9f7-44cd-89dd-48b5f2c382e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

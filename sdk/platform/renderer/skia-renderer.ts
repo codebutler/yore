@@ -125,6 +125,7 @@ import {
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
 import {
   skiaScrollbarGeometry,
@@ -2281,46 +2282,63 @@ export class SkiaWidgetRenderer
     );
   }
 
-  draw(tree: SkiaTree): void {
-    this.drawSurface(tree.target, [tree]);
+  draw(tree: SkiaTree): boolean {
+    return this.drawSurface(tree.target, [tree]);
   }
 
-  /** Compose roots back-to-front, clearing and presenting the surface once. */
+  /** The observation step a frame is running, for `[skia-frame]` logs. */
+  #observing: string | null = null;
+
+  /** Compose roots back-to-front, clearing and presenting the surface once.
+   *  Returns false, touching no pixels, when observing a root ran a callback
+   *  that retired or replaced one of `trees`: the caller skips presenting this
+   *  frame and draws the next one with the current roots. */
   drawSurface(
     target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
     trees: readonly SkiaTree[],
     effects?: SkiaWindowEffects,
-  ): void {
+  ): boolean {
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");
-    for (const tree of trees) {
-      // A prior root's observation may synchronously retire a later member.
-      // Reject before observing or preparing that stale generation.
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-      if (
-        tree.target.surface !== target.surface ||
-        tree.target.kit !== target.kit ||
-        tree.target.scale !== target.scale
-      )
-        throw new Error("Composed Skia roots must share a surface, engine, and scale");
-      if (tree.widgetMotion.active) tree.flush();
-      this.observeProgressMotion(tree);
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-      this.#preparePointerPresentation(tree);
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
-    }
+    const current = (tree: SkiaTree) =>
+      !tree.stopped && this.#trees.get(tree.scene.rootId) === tree;
     // Observation can synchronously publish semantic events. A callback may
-    // dispose a root or replace the same root id; never paint the stale
-    // generation after that callback returns.
-    for (const tree of trees)
-      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
-        throw new Error("Skia composition changed during frame observation");
+    // dispose a root or replace the same root id; never observe or paint the
+    // stale generation after that callback returns.
+    const changed = (tree: SkiaTree, step: string) => {
+      frameDebug("frame skipped: composition changed during observation", {
+        root: tree.scene.rootId,
+        step,
+      });
+      return false;
+    };
+    try {
+      for (const tree of trees) {
+        // A prior root's observation may synchronously retire a later member.
+        if (!current(tree)) return changed(tree, "before observation");
+        if (
+          tree.target.surface !== target.surface ||
+          tree.target.kit !== target.kit ||
+          tree.target.scale !== target.scale
+        )
+          throw new Error("Composed Skia roots must share a surface, engine, and scale");
+        this.#observing = "flush";
+        if (tree.widgetMotion.active) tree.flush();
+        if (!current(tree)) return changed(tree, "flush");
+        this.#observing = "progress motion";
+        this.observeProgressMotion(tree);
+        if (!current(tree)) return changed(tree, "progress motion");
+        this.#observing = "pointer presentation";
+        this.#preparePointerPresentation(tree);
+        if (!current(tree)) return changed(tree, "pointer presentation");
+      }
+    } finally {
+      this.#observing = null;
+    }
+    for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
     const { kit, surface, scale, palette } = target;
     for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
     const canvas = surface.getCanvas();
@@ -2362,6 +2380,7 @@ export class SkiaWidgetRenderer
       this.#presented = null;
     }
     this.#deliverWorkerFrames(presented, trees);
+    return true;
   }
 
   /** Mirror sources painted during the current frame (null outside a frame). */
@@ -6988,6 +7007,7 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    if (this.#observing !== null) frameDebugUnmount(tree.scene.rootId, this.#observing);
     this.#cancelFrameMotion(tree);
     if (this.#externalDrop?.tree === tree) {
       this.#externalDrop = null;

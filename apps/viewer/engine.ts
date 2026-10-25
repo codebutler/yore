@@ -33,8 +33,6 @@ function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (.
 export interface ViewerEngine {
   loadPath(path: string): Promise<void>;
   openViaPicker(): Promise<void>;
-  toggleSidebar(): void;
-  onTabChange(val: string): void;
   openFind(): void;
   zoomIn(): void;
   zoomOut(): void;
@@ -276,16 +274,10 @@ export function mountViewerEngine(
 
   // ── Panels / window ─────────────────────────────────────────────
 
-  function toggleSidebar(): void {
-    view.sidebarShown.set(!view.sidebarShown.get());
-  }
-  function onTabChange(val: string): void {
-    // Deferred a tick so the pane is visible (unhidden) before focus lands.
-    if (val === "search") setTimeout(() => view.focusSearch(), 0);
-  }
   function openFind(): void {
-    view.sidebarShown.set(true);
-    view.activeTab.set("search");
+    view.dock.show("search");
+    // Deferred a tick so the panel is shown before focus lands.
+    setTimeout(() => view.focusSearch(), 0);
   }
 
   window.onKey((e) => {
@@ -344,8 +336,6 @@ export function mountViewerEngine(
   return {
     loadPath,
     openViaPicker,
-    toggleSidebar,
-    onTabChange,
     openFind,
     zoomIn,
     zoomOut,

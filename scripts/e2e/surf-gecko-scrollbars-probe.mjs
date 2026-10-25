@@ -198,13 +198,13 @@ try {
     await reset();
     report.phase = "dark-purple theme update";
     command(["set", "media", "dark"]);
-    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('purple'), true))");
     await until(() => metrics().color.includes("185, 145, 255"));
     await pause(500);
     shot("scrollbars-dark-purple");
     check("live dark-purple accent reaches the native page", true, metrics());
     report.phase = "green accent update";
-    evaluate("document.documentElement.setAttribute('data-accent','green');true");
+    evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
     await until(() => metrics().color.includes("115, 215, 155"));
     await pause(500);
     shot("scrollbars-dark-green");

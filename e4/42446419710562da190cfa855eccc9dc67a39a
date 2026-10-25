@@ -1,0 +1,31 @@
+apps/viewer/help.md
+  s_8552bbd2325e40::t_9c1ca0fd3dba75 23,25,27,33-39
+.claude/rules/gui-apps.md
+  s_8552bbd2325e40::t_f524b28a773782 264,622-623
+scripts/e2e/retained-composition.mjs
+  s_8552bbd2325e40::t_9c1ca0fd3dba75 219
+apps/viewer/engine.ts
+  s_8552bbd2325e40::t_62e4b5ab470dd5 278-280
+apps/viewer/index.ts
+  s_8552bbd2325e40::t_62e4b5ab470dd5 4,28-29,38-42,87
+apps/viewer/view.ts
+  s_8552bbd2325e40::t_12833870c2fdbb 29,370-371,374,376-383
+  s_8552bbd2325e40::t_0319a961152091 1-2,32-36,48-56,83,109-110,171,181,198,266,310-328,335-336,339,344,372-373,375
+  s_8552bbd2325e40::t_54ad6e5d5101a0 384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e442446419710562da190cfa855eccc9dc67a39a",
+  "prompts": {},
+  "sessions": {
+    "s_8552bbd2325e40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0bd570b-daf9-43c3-95da-f3d03c2582d0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

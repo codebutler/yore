@@ -1,0 +1,20 @@
+apps/buzz/scripts/console-view.ts
+  s_698f69971b8680::t_b0da235f361445 61,64
+  s_698f69971b8680::t_5a1dbc40cde141 110,114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47e0c9c04e20151b6044a60cfbdbe41c00ce8f06",
+  "prompts": {},
+  "sessions": {
+    "s_698f69971b8680": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5571341-6e16-416e-b6b0-df0f0a3213aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -33,7 +33,7 @@ Three panels sit beside the pages, tabbed together:
 Drag a panel by its tab to dock it on another side, beside the others, or
 out of the window into a tool window of its own. The pushpin tucks a panel
 into the window's edge until you point at it; the × closes it. The
-**Panels** button at the end of the status bar (or **View** in the window's
-menu) reopens a closed panel and resets the layout.
+**Panels** button at the end of the status bar reopens a closed panel and
+resets the layout.
 
 The **find** button on the toolbar opens the Find panel.

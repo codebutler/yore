@@ -308,7 +308,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(loadingOverlay);
 
   // The panels dock, tab, float and auto-hide like Burst's; Panels▾ at the
-  // end of the status bar (and the document menu's View) opens a closed one.
+  // end of the status bar opens a closed one.
   const dock = new DockLayout({ persistKey: "viewer.dock", defaultLayout: VIEWER_DEFAULT_LAYOUT })
     .panel({ id: "thumbs", title: "Pages", minWidth: 150, content: thumbsPane })
     .panel({ id: "outline", title: "Contents", minWidth: 150, content: outlinePane })

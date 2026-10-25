@@ -1,7 +1,7 @@
 // One document per window, keyed by VFS inode so a renamed file keeps its
 // window and opening an already visible document raises that window.
 
-import { Menu, type DockLayout, type Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as files from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
@@ -25,8 +25,6 @@ function basename(path: string): string {
 export function create() {
   const entries = new Map<string, ViewerEntry>();
   const pending = new Map<string, Promise<void>>();
-  // Each PDF window's panels, for the document menu's View submenu.
-  const docks = new WeakMap<Window, DockLayout>();
   let retired = false;
 
   const documentCfg: DocumentCfg = {
@@ -35,11 +33,6 @@ export function create() {
     folderIcon: "px-sunglasses",
     canCreate: false,
     open: (path) => show(path),
-    extraMenuItems: (win) => {
-      const dock = docks.get(win);
-      if (!dock) return [];
-      return [new Menu().separator(), new Menu("View").replaceItems(dock.viewMenuItems())];
-    },
   };
 
   async function pickDocument(): Promise<void> {
@@ -84,7 +77,6 @@ export function create() {
           onSearchEnter: (shift) => engine?.onSearchEnter(shift),
           onMatchClick: (key) => engine?.onMatchClick(key),
         });
-        docks.set(window, view.dock);
         engine = mountViewerEngine(window, view, show);
         return engine;
       },

@@ -13,8 +13,8 @@ summary: >
 
 Open Wrench's Toolbox in List view under `?renderer=skia` and the selected
 Pointer row runs straight under the scroll bar. Its right border vanishes
-behind the track. The same thing happened in Help's contents tree, in Filer
-and in every other pane that scrolls. Under the DOM renderer the same row
+behind the track. Help's contents tree did the same, and so did every
+other pane that overflowed. Under the DOM renderer the same row
 ends a few pixels before the bar.
 
 ![Wrench's Toolbox in List view: Skia before the fix (the Pointer row's border runs under the scroll bar), Skia after (it stops before the bar), and the DOM renderer for reference](assets/2026-10-25-skia-scrollbar-gutter/toolbox-before-after-dom.png)
@@ -94,14 +94,21 @@ The first full run failed one test, in a way that looked like a false alarm.
 A 20×10 scroll view's content was now 4px wide, and a pixel probe landed in
 the gutter. My first idea was to hide that test's scroll bar. That would have
 hidden a real problem: a 16px gutter in a box too small to draw a bar is just
-a dead strip. A second test showed the worse case. In an 8×8 box, a 17px
-right border made Yoga *grow the box* to fit it.
+a dead strip. A second test, an 8×8 pane, pointed at the worse case: Yoga
+makes a box at least as big as its border and padding, so a 16px gutter
+in a box that small would have grown the box itself.
 
 The painter already had a rule for this, used only at paint time: draw
 nothing shorter than two buttons and a thumb. That rule moved into the layout
 decision. A bar that cannot fit is never shown, and it takes no room. I put
 the original test back as it was, and the new layout test covers the tiny
 pane.
+
+Review turned up one more mismatch. Omnia's reader popover is a
+`content-box` pane, `w(280)` with `scrollY()`. CSS takes a scroll bar out of
+the content box whatever the box sizing, but Yoga adds a content-box border
+*outside* the given width, so that popover would have grown by 16px. A
+definite content-box width or height now gives the gutter back.
 
 One existing test did need its number changed, and the change is correct. A
 300px pane of `50%`-wide rows that overflows now gives each row

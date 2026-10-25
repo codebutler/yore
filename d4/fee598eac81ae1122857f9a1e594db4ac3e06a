@@ -1,0 +1,29 @@
+scripts/e2e/gecko-theme-probe.mjs
+  s_90462c1d3f2e7c::t_8339664fade137 65,140,195,232
+scripts/e2e/surf-gecko-scrollbars-probe.mjs
+  s_90462c1d3f2e7c::t_8339664fade137 201,207
+docs/gecko/README.md
+  s_90462c1d3f2e7c::t_9ca0e6344ef4fb 92-111,254-256
+docs/gecko/candidate-d342092-scrollbars.json
+  s_90462c1d3f2e7c::t_3a0db1d024f1e1 1-124
+scripts/e2e/surf-gecko-saves-probe.mjs
+  s_90462c1d3f2e7c::t_8339664fade137 320,324
+scripts/e2e/surf-yorenet-probe.mjs
+  s_90462c1d3f2e7c::t_8339664fade137 222,301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4fee598eac81ae1122857f9a1e594db4ac3e06a",
+  "prompts": {},
+  "sessions": {
+    "s_90462c1d3f2e7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c2603ee-98bf-4208-851a-dac79f5dd79c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

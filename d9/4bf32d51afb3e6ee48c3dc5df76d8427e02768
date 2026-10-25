@@ -1,0 +1,21 @@
+apps/surf/index.ts
+  s_9e540167660dad::t_c013a518141e4c 47
+apps/surf/help.md
+  s_9e540167660dad::t_98e0777b30ee37 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d94bf32d51afb3e6ee48c3dc5df76d8427e02768",
+  "prompts": {},
+  "sessions": {
+    "s_9e540167660dad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83671732-7273-4323-a915-5aa65d949bae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -107,3 +107,107 @@ test("a plain block shares one wrapping paragraph across nested inline text and 
     surface.dispose();
   }
 });
+
+// Butler's reply pane: a `pre-wrap` block scroller whose inline runs wrap as
+// one paragraph. A pre-wrap run used to be one unbreakable box as wide as its
+// unwrapped text, and a line's hanging space counted as overflow, so the pane
+// grew a horizontal bar it had nothing to scroll with.
+for (const width of [200, 230]) {
+  test(`a pre-wrap paragraph wraps inside a ${width}px scroller and shows no bar`, () => {
+    const surface = kit.MakeSurface(320, 240)!;
+    const text = new SkiaText(kit, { ui: font, mono: font });
+    const renderer = new SkiaWidgetRenderer();
+    const first = new Text("Why did the computer go to the doctor? ").style("inline");
+    const pane = new Box()
+      .w(width)
+      .h(100)
+      .scrollY()
+      .preWrap()
+      .wrapAnywhere()
+      .padX(8)
+      .children([
+        first,
+        new Text("dial-up sound").style("inline").italic(),
+        new Text(" It had a virus!").style("inline"),
+      ]);
+    const root = new Window({
+      frame: { name: "reply", noTitlebar: true, width: 320, height: 240 },
+    });
+    root.flexCol().items("start").justify("start").child(pane);
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      reducedMotion: true,
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 320,
+          viewportHeight: 240,
+          containingWidth: 320,
+          containingHeight: 240,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    try {
+      root.reveal(false);
+      const tree = renderer.tree(root.frameId());
+      const laid = tree.layout.get(pane.id);
+      expect(laid.inlineParagraph).toBeDefined();
+      expect(tree.layout.get(first.id).inlineTextPainted).toBe(true);
+      expect(tree.layout.get(first.id).rect.right).toBeLessThanOrEqual(laid.contentRect.right);
+      expect(laid.scrollbarGutter).toBeUndefined();
+    } finally {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  });
+}
+
+// Butler types its reply out from empty runs. An empty pre-wrap paragraph
+// made Skia report its longest line as -FLT_MAX, and the layout threw.
+test("a pre-wrap paragraph whose runs have no text yet lays out", () => {
+  const surface = kit.MakeSurface(320, 240)!;
+  const text = new SkiaText(kit, { ui: font, mono: font });
+  const renderer = new SkiaWidgetRenderer();
+  const runs = [new Text("").style("inline"), new Text("").style("inline").italic()];
+  const pane = new Box().w(200).h(100).scrollY().preWrap().children(runs);
+  const root = new Window({ frame: { name: "typing", noTitlebar: true, width: 320, height: 240 } });
+  root.flexCol().items("start").justify("start").child(pane);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 240,
+        containingWidth: 320,
+        containingHeight: 240,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  try {
+    root.reveal(false);
+    runs[0].text("Why did the computer go to the doctor? ");
+    mounted.flush();
+    expect(renderer.tree(root.frameId()).layout.get(pane.id).inlineParagraph).toBeDefined();
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

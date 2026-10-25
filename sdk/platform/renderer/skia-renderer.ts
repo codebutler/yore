@@ -1258,9 +1258,20 @@ export class SkiaTree {
       inlineParagraph: (value, style, width, styled, requests) => {
         const paragraph = this.target.text.editingLayout(value, style, width, undefined, styled);
         try {
+          // A run's boxes stop at each line's last visible character: white
+          // space a line ends with hangs past the edge, as in CSS, and makes
+          // no box (nor scrollable overflow). An all-space run keeps its own.
+          const lines = paragraph.getLineMetrics();
           return {
             height: paragraph.height,
-            ranges: requests.map(({ start, end }) => paragraph.ranges(start, end)),
+            ranges: requests.map(({ start, end }) => {
+              const visible = lines.flatMap((line) => {
+                const from = Math.max(start, line.startIndex);
+                const to = Math.min(end, line.endExcludingWhitespaces);
+                return to > from ? paragraph.ranges(from, to) : [];
+              });
+              return visible.length ? visible : paragraph.ranges(start, end);
+            }),
             placeholders: paragraph.placeholders(),
           };
         } finally {

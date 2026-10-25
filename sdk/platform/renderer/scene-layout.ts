@@ -1143,19 +1143,20 @@ export class SceneLayout {
           textClipRect,
         });
       }
-      const scrollbarsChanged = this.#decideScrollbars(
-        scene,
-        next,
-        scrollbarSizes,
-        barsShownThisFlush,
-        environment,
-      );
       const projected = new Map(next);
       if (environment.inlineParagraph)
         for (const id of inlineContexts) {
           const height = this.#layoutInlineParagraph(scene, id, projected, environment);
           if (height !== null) inlineHeights.set(id, height);
         }
+      // On the boxes paint shows: an inline run's raw Yoga box is unwrapped.
+      const scrollbarsChanged = this.#decideScrollbars(
+        scene,
+        projected,
+        scrollbarSizes,
+        barsShownThisFlush,
+        environment,
+      );
       if (!plainEqual([...inlineHeights], [...previousInlineHeights])) stable = false;
       if (
         !stable &&
@@ -1315,7 +1316,6 @@ export class SceneLayout {
       item.layout.paddingBottom === undefined &&
       !item.paint.typography?.pre &&
       !item.paint.typography?.preLine &&
-      !item.paint.typography?.preWrap &&
       !item.paint.typography?.uppercase &&
       !item.paint.typography?.ellipsis &&
       !item.paint.typography?.nowrap &&
@@ -1326,8 +1326,12 @@ export class SceneLayout {
       (item.paint.typography?.align === undefined || item.paint.typography.align === "left");
     const appendText = (item: LaidOutNode) => {
       if (item.text === null || item.text.length === 0) return;
-      const text = item.text.replace(/\s+/g, " ");
-      const normalized = value.length === 0 || value.endsWith(" ") ? text.replace(/^ /, "") : text;
+      // `pre-wrap` keeps its spaces and line breaks and still wraps; other
+      // text collapses white space as a DOM inline run does.
+      const preserved = item.paint.typography?.preWrap === true;
+      const text = preserved ? item.text : item.text.replace(/\s+/g, " ");
+      const normalized =
+        preserved || !(value.length === 0 || value.endsWith(" ")) ? text : text.replace(/^ /, "");
       if (!normalized) return;
       const start = value.length;
       value += normalized;
@@ -1380,6 +1384,9 @@ export class SceneLayout {
       atoms.push({ id: childId, placeholder, left, top });
     };
     for (const child of scene.get(id).children) collect(child);
+    // Nothing to shape (runs that have no text yet, as a reply typed out
+    // from empty): leave the block as Yoga laid it out.
+    if (value.length === 0) return null;
     const styled: StyledParagraph = { state: { text: value, ranges, links: [] } };
     const requests = texts.map(({ start, end }) => ({ start, end }));
     const inputs = { value, ranges, base, width: parent.contentRect.width, requests };

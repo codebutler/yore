@@ -108,7 +108,7 @@ try {
       10_000,
     );
   } else {
-    await (await import("../../sdk/system/apps.ts")).openApp("remote-desktop");
+    await (await import("../../sdk/system/apps.ts")).openApp("porthole");
     await journey.until(
       "native viewer discovers IME host",
       () => !!journey.find((content) => content.text === "IME Host")?.rect,

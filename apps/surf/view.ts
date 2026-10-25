@@ -476,9 +476,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .onBack(() => void front()?.goBack())
     .onForward(() => void front()?.goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
-  const consoleBtn = navBtn("terminal", "Console").onClick(() => {
-    dock.show("console").activatePanel("console");
-  });
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlBox = new Box().grow().flexRow().items("stretch").m(0).child(urlInput);
@@ -506,7 +503,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         .minW(0)
         .child(navGroup)
         .child(reloadBtn)
-        .child(consoleBtn)
         .child(urlBox)
         .child(goBtn),
     )

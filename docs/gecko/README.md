@@ -225,6 +225,16 @@ scrollbars. Keep the outer scrollbar's native appearance: removing it collapses
 the gutter. Theme and accent changes update existing pages and embedded frames.
 Page-authored `scrollbar-width: none` and `overflow: hidden` remain effective.
 
+The theme's images (the scrollbar chevrons, select arrow and checkbox marks)
+must not be `data:` URLs. Gecko charges a UA sheet's image loads to the page's
+document, so a page whose CSP `img-src` omits `data:` (Hacker News) blocks them.
+Engines with `codebutler/firefox-wasm#17` expose `themeAssetBase`. pc then sends
+the art as `setTheme` assets, served from the CSP-exempt
+`resource://embed-theme/`; older engines keep the inline URLs. The scrollbar
+fixture sends `img-src 'self'`, so in candidate mode the probe now fails on any
+engine without theme assets (every disc before #17). Use `baseline` mode to
+measure an older image.
+
 ```sh
 node scripts/e2e/surf-gecko-scrollbars-probe.mjs \
   http://127.0.0.1:8847 /tmp/candidate.json /tmp/gecko-scrollbars

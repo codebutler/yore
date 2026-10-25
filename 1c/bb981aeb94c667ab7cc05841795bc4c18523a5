@@ -1,0 +1,19 @@
+blog/2026-10-25-changing-the-monospace-font-without-a-restart.md
+  s_4c01de5804ab87::t_7d19da9b7dd52c 1-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cbb981aeb94c667ab7cc05841795bc4c18523a5",
+  "prompts": {},
+  "sessions": {
+    "s_4c01de5804ab87": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ce9a1fa-0dfb-4fe1-ac03-ac0f183a0b3c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -26,32 +26,33 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
-test("scrollbar geometry shows overflowing axes and moves thumbs with the offsets", () => {
+test("scrollbar geometry places the bars in layout's gutter and moves thumbs with the offsets", () => {
+  // The client box: an 80px padding box less a 16px gutter on each axis.
   const metrics = {
     left: 0,
     top: 0,
-    width: 80,
-    height: 80,
+    width: 64,
+    height: 64,
     scrollWidth: 160,
     scrollHeight: 160,
     scrollLeft: 0,
     scrollTop: 0,
   };
-  const initial = skiaScrollbarGeometry(metrics, "auto", "auto", 16);
+  const gutter = { right: 16, bottom: 16 };
+  const initial = skiaScrollbarGeometry(metrics, gutter);
   expect(initial.vertical?.track).toMatchObject({ left: 64, right: 80, bottom: 64 });
   expect(initial.horizontal?.track).toMatchObject({ top: 64, right: 64, bottom: 80 });
   expect(initial.corner).toMatchObject({ left: 64, top: 64, right: 80, bottom: 80 });
-  const moved = skiaScrollbarGeometry(
-    { ...metrics, scrollLeft: 80, scrollTop: 80 },
-    "auto",
-    "auto",
-    16,
-  );
+  const moved = skiaScrollbarGeometry({ ...metrics, scrollLeft: 80, scrollTop: 80 }, gutter);
   expect(moved.vertical!.thumb.top).toBeGreaterThan(initial.vertical!.thumb.top);
   expect(moved.horizontal!.thumb.left).toBeGreaterThan(initial.horizontal!.thumb.left);
-  expect(skiaScrollbarGeometry(metrics, "hidden", "hidden", 16)).toMatchObject({
+  expect(skiaScrollbarGeometry(metrics, undefined)).toMatchObject({
     vertical: null,
     horizontal: null,
+  });
+  expect(skiaScrollbarGeometry(metrics, { right: 16, bottom: 0 })).toMatchObject({
+    horizontal: null,
+    corner: null,
   });
   expect(skiaScrollbarHover(initial, { x: 75, y: 20 })).toEqual({
     axis: "vertical",

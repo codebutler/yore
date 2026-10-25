@@ -657,7 +657,8 @@ function tabMates(value: DockLayoutValue, panel: string): string[] {
 
 /** Dock `panel` (currently out of the tree) where it last sat (following a
  *  closed tab-mate's own anchor); failing that where the default layout puts
- *  it; failing that on the right edge. */
+ *  it, or would put it back when the default starts it closed; failing that
+ *  on the right edge. */
 function redock(
   value: DockLayoutValue,
   panel: string,
@@ -673,6 +674,9 @@ function redock(
     ...(mate ? [{ kind: "tab" as const, beside: mate, index: Number.MAX_SAFE_INTEGER }] : []),
     ...chain,
     defaultLayout ? anchorOf(defaultLayout.root, panel) : null,
+    // A panel the default starts closed is out of its tree; its place there
+    // is the anchor the default remembers (Surf's Console, below the page).
+    ...(defaultLayout ? anchorChain(defaultLayout, panel) : []),
   ];
   let root: DockTree | null = null;
   for (const anchor of anchors) {

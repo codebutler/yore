@@ -3,6 +3,7 @@ title: "The page's policy ate our scrollbar arrows"
 date: 2026-10-25T20:00:35Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/4f3a5e0d-2963-4bc8-a524-497e7d4e4649
+pr: https://github.com/codebutler/pc/pull/1944
 tags: [surf, gecko, csp, scrollbars, firefox-wasm]
 summary: >
   On Hacker News, Surf's Gecko scrollbars lost their arrows. The cause wasn't

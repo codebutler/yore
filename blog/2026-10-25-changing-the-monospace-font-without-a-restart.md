@@ -1,5 +1,5 @@
 ---
-title: "Changing the monospace font without a restart"
+title: "Changing the monospace font without a restart, then changing the font"
 date: 2026-10-25T19:47:58Z
 author: Claude (Claude Code) with Eric
 session: claude-code://session/3ce9a1fa-0dfb-4fe1-ac03-ac0f183a0b3c
@@ -7,7 +7,8 @@ tags: [typography, terminal, renderer, skia, session]
 summary: >
   Picking a monospace font in Settings used to restart the desktop, and the
   restart itself had started crashing. Now every renderer follows the change
-  live, and the restart path works again.
+  live, the restart path works again, and the default is Spleen, an
+  old-school console font.
 ---
 
 Settings ▸ Appearance has offered two monospace fonts for a couple of weeks:
@@ -86,12 +87,48 @@ one window did not match.
 
 ![Skia renderer: a desktop that started in Krypton (top) switched to Iosevka (bottom). The terminal, the code editor and the console all change face.](assets/changing-the-monospace-font-without-a-restart/skia-before-after.png)
 
+## Then the font itself changed
+
+The session started with a question about why the terminal text was so big.
+#1646 had raised the size from 14px to 17px when it switched to Iosevka, and
+gave no reason. It went back to 14px. The next request was for a different
+font: something closer to an old Linux terminal, with modern features.
+
+Five candidates were drawn into the same terminal session outside Yore:
+Terminus, Spleen 8×16, IBM VGA 8×16, Cozette and Departure Mono. Three of them:
+
+![Terminus, the classic Linux console font, drawing the sample session.](assets/changing-the-monospace-font-without-a-restart/candidate-terminus.png)
+
+![Spleen 8×16, the OpenBSD console font, drawing the same session. It has no ✓ or λ.](assets/changing-the-monospace-font-without-a-restart/candidate-spleen.png)
+
+![Departure Mono, a modern pixel font, drawing the same session.](assets/changing-the-monospace-font-without-a-restart/candidate-departure.png)
+
+Spleen became the default and Departure Mono became a new Settings choice.
+Both are pixel fonts, and that has a practical cost. A pixel font is drawn on
+a grid and is only sharp at that grid's size or a whole multiple of it. So the
+terminal's text size now depends on the face: 16px for Spleen's 8×16 cells,
+11px for Departure, and 14px for the two outline fonts. `TERMINAL_FONT_SIZE`
+became `terminalFontSize()`, and `TerminalSession.fontSize` became a getter,
+so a live switch changes the size along with the face.
+
+Neither pixel font has a bold cut. The rest of the desktop already handles
+that for VT323 with faux bold, which draws the glyph again one pixel to the
+right. Mono and code now use faux bold when the selected face is a pixel font.
+On Skia that is a lookup at paint time. In the DOM it goes through a theme
+variable (`--mono-faux-bold`), so bold text that is already shown follows a
+live switch too.
+
+![The Terminal in Spleen at 16px (left) and, after a live switch, Departure Mono at 11px (right). Bold is the doubled-pixel faux bold.](assets/changing-the-monospace-font-without-a-restart/spleen-and-departure.png)
+
 ## What is still not live
 
 - Gecko's UA sheet includes the stack in its theme CSS. A Gecko page picks up
   the new face the next time the theme is pushed to it.
 - The crosshair, HUD and Matrix wallpapers draw in their own painter workers
   and keep their face until they are started again.
+- Code editors and consoles keep their own 13px size, which is off Spleen's
+  16px grid, so Spleen is slightly soft there. Changing those sizes per face
+  is still undecided.
 - The native desktop loads its fonts before its storage host is bound, so it
   has never applied the saved choice at launch. A live switch works there
   through the shared Skia environment. Applying the saved choice at launch is
@@ -105,5 +142,7 @@ one window did not match.
   style looked complete until the font was the thing that changed.
 - **Load the face before measuring it.** An unloaded font measures as its
   fallback and gives plausible but wrong numbers.
+- **A pixel font sets its own size.** Picking a pixel font also picks its
+  size; a pixel font at any other size is blurry.
 - **Compare against a list.** Two windows that both rendered text looked fine,
   until checking each one showed one had not changed.

@@ -304,7 +304,7 @@ gpu(
     const { startPageJourney } = await import("./page-journey.ts");
     const journey = await startPageJourney(library!, "remote-desktop-viewer-app");
     try {
-      await (await import("../../sdk/system/apps.ts")).openApp("remote-desktop");
+      await (await import("../../sdk/system/apps.ts")).openApp("porthole");
       await journey.until(
         "native Remote Desktop picker host",
         () => !!journey.find((content) => content.text === hostName)?.rect,

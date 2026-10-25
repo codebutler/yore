@@ -77,7 +77,7 @@ try {
     );
     console.log("NATIVE HOST viewing survived client minimize; fresh control approval granted");
   } else {
-    await (await import("../../sdk/system/apps.ts")).openApp("remote-desktop");
+    await (await import("../../sdk/system/apps.ts")).openApp("porthole");
     await journey.until(
       "native viewer discovers visibility host",
       () => !!journey.find((content) => content.text === "Viewer Visibility Host")?.rect,

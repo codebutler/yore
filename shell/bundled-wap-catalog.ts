@@ -26,8 +26,8 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     present: present("px-modem"),
   },
   {
-    path: "/Apps/Internet/Remote Desktop.wap",
-    url: new URL("../apps/remote-desktop/remote-desktop.wap", import.meta.url).href,
+    path: "/Apps/Internet/Porthole.wap",
+    url: new URL("../apps/porthole/porthole.wap", import.meta.url).href,
     icon: "px-monitor",
     present: present("px-monitor"),
   },

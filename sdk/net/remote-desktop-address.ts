@@ -12,7 +12,7 @@ export interface RemoteDesktopAddress {
 export function parseRemoteDesktopAddress(value: string): RemoteDesktopAddress | null {
   const input = value.trim();
   if (!input) return null;
-  if (/^remote-desktop:join\?/i.test(input)) {
+  if (/^porthole:join\?/i.test(input)) {
     try {
       const url = new URL(input);
       const key = decodeNpubOrHex(url.searchParams.get("key") ?? "");

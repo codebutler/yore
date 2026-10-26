@@ -68,7 +68,13 @@ export function openToolbarCustomizeSheet(owner: Window): Promise<ToolbarCustomi
       if (sample.id !== customizer.id || owner.lifecycle !== "mounted") return;
       const sheet = windowOf(customizer);
       if (!sheet) return;
-      chrome ??= Math.max(0, sheet.frame().width - sample.width);
+      // A frame that has not yet followed its body reads no wider than it:
+      // wait for the next resize rather than latch a chrome of nothing.
+      if (chrome === null) {
+        const measured = sheet.frame().width - sample.width;
+        if (measured <= 0) return;
+        chrome = measured;
+      }
       const width = customizerWidth(owner.frame().width, chrome);
       if (width !== Math.round(sample.width)) customizer.w(width);
     });

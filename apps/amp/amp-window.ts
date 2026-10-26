@@ -381,8 +381,9 @@ export function createAmpDriver(
       .ellipsis()
       .noPointer()
       .hidden();
-    // Clickable like the picture it covers, so a panel with no canvas (an
-    // unavailable MilkDrop) still cycles to the next mode.
+    // Clickable like the picture it covers: while MilkDrop loads its clicks
+    // are the MilkDrop canvas's (focus first, the double-click wait); a panel
+    // with no canvas (an unavailable MilkDrop) cycles to the next mode.
     const status = new Text("")
       .uiFont()
       .size(14)
@@ -394,7 +395,11 @@ export function createAmpDriver(
       .verticalAlignment("middle")
       .cursor("pointer")
       .hidden()
-      .onClick(() => cycleVizMode());
+      .onClick((e) => {
+        if (milkdropPointer) milkdropPointer.press(e.clickCount);
+        else cycleVizMode();
+      })
+      .onDoubleClick(() => milkdropPointer?.doubleClick());
     host.children([slot, name, status]);
     vizHost = host;
     vizSlot = slot;
@@ -541,6 +546,9 @@ export function createAmpDriver(
   let vizClosed = false;
   let milkdropSize: { width: number; height: number } | null = null;
   let lastFrameTime: number | null = null;
+  // The live MilkDrop canvas's click handling, which the status line over it
+  // (while it loads) shares.
+  let milkdropPointer: { press(clickCount: number): void; doubleClick(): void } | null = null;
   // The Viz window is suspended (nobody can see it); parked = that, unless
   // full screen shows the picture anyway.
   let vizSuspended = false;
@@ -586,18 +594,26 @@ export function createAmpDriver(
       },
       setTimer: (fn, ms) => scheduler().delay(ms, fn),
     });
-    canvas.own(() => clicks.dispose());
     // Full screen, single clicks do nothing.
-    canvas.onClick((e) => {
-      if (fullScreen) return;
-      // Read at the press: by the arbiter's timer the press has given focus.
-      if (e.clickCount === 1) cycleOnSingle = vizHadFocus();
-      clicks.press(e.clickCount);
+    const pointer = {
+      press(clickCount: number): void {
+        if (fullScreen) return;
+        // Read at the press: by the arbiter's timer the press has given focus.
+        if (clickCount === 1) cycleOnSingle = vizHadFocus();
+        clicks.press(clickCount);
+      },
+      doubleClick(): void {
+        if (fullScreen) fullScreen.close();
+        else openFullScreen(canvas, clicks);
+      },
+    };
+    milkdropPointer = pointer;
+    canvas.own(() => {
+      clicks.dispose();
+      if (milkdropPointer === pointer) milkdropPointer = null;
     });
-    canvas.onDoubleClick(() => {
-      if (fullScreen) fullScreen.close();
-      else openFullScreen(canvas, clicks);
-    });
+    canvas.onClick((e) => pointer.press(e.clickCount));
+    canvas.onDoubleClick(() => pointer.doubleClick());
     // onResize bubbles: only this canvas's own size is the session's.
     canvas.onResize((e) => {
       if (e.id !== canvas.id) return;

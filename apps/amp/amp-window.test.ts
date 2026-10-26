@@ -930,3 +930,63 @@ test("the loading status shows how far MilkDrop has got", () => {
   report({ loaded: 50, total: 100 });
   expect(h.texts().some((t) => !t.isHidden() && t.getText().startsWith("Loading"))).toBe(false);
 });
+
+test("while MilkDrop loads, its status line takes the picture's clicks", async () => {
+  let focused = false;
+  const h = harness(() => new Promise(() => {}), new Map(), { vizHadFocus: () => focused });
+  toMilkdrop(h);
+  const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"))!;
+  const press = (clickCount: number) =>
+    h.recording.renderer.emit({
+      type: "press",
+      id: status.id,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      clickCount,
+      bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  // A double-click over the loading panel: no cycle (twice, before), no full screen.
+  focused = true;
+  press(1);
+  press(2);
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  expect(h.overlay()).toBeNull();
+  // Without the keys, a single click only gives them.
+  focused = false;
+  press(1);
+  h.frame(DOUBLE_CLICK_MS * 2);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  // With them, it changes the mode after the double-click wait.
+  focused = true;
+  press(1);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("an unavailable MilkDrop's message still cycles on a click", async () => {
+  const h = harness(
+    async () => {
+      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+    },
+    new Map(),
+    { vizHadFocus: () => false },
+  );
+  toMilkdrop(h);
+  await settle();
+  const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))!;
+  h.recording.renderer.emit({
+    type: "press",
+    id: status.id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(h.store.vizMode.get()).toBe("wave");
+});

@@ -10,6 +10,13 @@ import {
 } from "../list-navigation.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
+import {
+  WINDOW_ROWS,
+  revealTop,
+  uniformWindow,
+  windowDebug,
+  type RowWindow,
+} from "../row-window.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -117,6 +124,10 @@ type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type T = DataTableRow;
+// A one-line row (14px text, 4px padding, a 1px rule) and the header row,
+// until a realized row reports its own height.
+const ROW_ESTIMATE = 24;
+const HEAD_ESTIMATE = 22;
 
 /**
  * A table of rows under sortable, resizable, reorderable column headers —
@@ -124,7 +135,9 @@ type T = DataTableRow;
  * and cells. The app keeps the selection (a row's `selected`); clicks and
  * the arrow keys report a row through `onRowClick`, Enter and a
  * double-click through `onRowDblClick`. `persist(key)` remembers the
- * columns' order, widths and sorting.
+ * columns' order, widths and sorting. Past 400 rows only the rows near the
+ * view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long
+ * table shows only them.
  *
  * @example
  * ```wren
@@ -168,7 +181,21 @@ export class DataTable extends Widget {
    *  row or content leaves, focus falls back to the table. */
   #focusedCell: WidgetId | null = null;
   #head: TableHead | null = null;
+  /** The realized body rows, in order: rows `#range.start` up to `#range.end`. */
   #rowWidgets: TableRow[] = [];
+  /** Body cells per column, for a resize drag. */
+  #bodyCells = new Map<string, TableCell[]>();
+  // Windowing: past WINDOW_ROWS rows the body holds a spacer row, the rows
+  // near the view, and a spacer row. Every realized row is one line high.
+  #windowed = false;
+  #range: RowWindow = { start: 0, end: 0 };
+  #scrollTop = 0;
+  #scrollLeft = 0;
+  #viewportHeight = 0;
+  #rowHeight = ROW_ESTIMATE;
+  #headHeight = HEAD_ESTIMATE;
+  #spacers: readonly [TableRow, TableRow] | null = null;
+  #remeasure: ReturnType<typeof setTimeout> | undefined;
   #ringed: TableRow | null = null;
   /** The keyboard's row, by identity so a sort does not move it. */
   #cursor: { readonly id: string } | null = null;
@@ -212,6 +239,18 @@ export class DataTable extends Widget {
         } else if (event.focused) this.#focusedCell = event.id;
         else if (this.#focusedCell === event.id) this.#focusedCell = null;
       })
+      .onScrollEvent((event) => {
+        if (event.id !== this.id) return;
+        this.#scrollLeft = event.left;
+        if (!this.#windowed || event.top === this.#scrollTop) return;
+        this.#scrollTop = Math.max(0, event.top);
+        this.#renderWindow();
+      })
+      .onResize((event) => {
+        if (event.id !== this.id || event.height === this.#viewportHeight) return;
+        this.#viewportHeight = Math.max(0, event.height);
+        if (this.#windowed) this.#renderWindow();
+      })
       .onContextPressEvent((event) => {
         if (!this.#onEmptyContextMenu) return;
         this.#onEmptyContextMenu({
@@ -222,6 +261,7 @@ export class DataTable extends Widget {
         return { type: "consume" };
       });
     this.#model = new TableGridModel<T>(() => this.#render());
+    this.own(() => clearTimeout(this.#remeasure));
   }
 
   /**
@@ -418,22 +458,23 @@ export class DataTable extends Widget {
 
   #render(): void {
     const focusedCell = this.#focusedCell;
-    const oldRows = this.#rowById;
-    const oldCells = this.#cellsByRow;
-    this.#rowById = new Map();
-    this.#cellsByRow = new Map();
     this.#columnCells.clear();
     this.#headerCells.clear();
-    this.#rowWidgets = [];
     if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
     this.#ringed = null;
     const headers = this.#model.headers();
-    this.#hasRows.set(headers.length > 0 && this.#model.rows().length > 0);
+    const count = this.#model.rowCount();
+    this.#hasRows.set(headers.length > 0 && count > 0);
     if (!headers.length) {
       for (const widget of this.#cellWidgets) widget.parent?.remove(widget);
       this.#renderedTable?.dispose();
       this.#renderedTable = null;
       this.#head = null;
+      this.#spacers = null;
+      this.#rowById = new Map();
+      this.#cellsByRow = new Map();
+      this.#bodyCells.clear();
+      this.#rowWidgets = [];
       this.replaceChildren(this.#emptyNote.children);
       if (focusedCell !== null) {
         this.#focusedCell = null;
@@ -451,93 +492,21 @@ export class DataTable extends Widget {
       this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
     }
     const renderedTable = this.#renderedTable;
+    this.#windowed = count > WINDOW_ROWS;
+    const built: string[] = [];
     withTableUpdates(renderedTable, () => {
       renderedTable.minW(headers.reduce((sum, header) => sum + header.width, 0));
       const headRow = makeTableRow();
       for (const header of headers) headRow.child(this.#headerCell(header));
+      if (this.#windowed)
+        headRow.onResize(({ id, height }) => {
+          if (id === headRow.id && height > 0) this.#adoptHeights(height, null);
+        });
       const head = renderedTable.childNodes[0]! as TableHead;
       for (const previous of head.childNodes.slice()) previous.dispose();
       head.replaceChildren([headRow]);
       this.#head = head;
-      const body = renderedTable.childNodes[1]!;
-      const specs = new Map(this.#columns.map((column) => [column.id, column]));
-      const rows = this.#model.rows();
-      for (let index = 0; index < rows.length; index++) {
-        const value = rows[index];
-        const row =
-          oldRows.get(value.original.id) ??
-          makeTableRow()
-            .borderBottom(accentColor(0.12))
-            .hover(new Style().background(accentColor(0.1)))
-            // A row-click callback can replace the data, so deliver a double
-            // click in the same handler even if the callback removes this row.
-            .onClick((event) => {
-              // Row clicks put navigation here; a click in an editor leaves
-              // focus and the caret in that editor.
-              if (this.#focusedCell === null) this.focus(true);
-              if (this.#navigable()) this.#cursor = { id: value.original.id };
-              this.#clickRow({
-                id: value.original.id,
-                shift: event.modifiers.shift,
-                ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
-              });
-              this.#reportedSelection = this.#selectedRows().map((row) => row.id);
-              this.#paintCursor();
-              if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
-            });
-        row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
-        if (!oldRows.has(value.original.id)) {
-          widgetKernel(row).onContextPressEvent((event) => {
-            if (!this.#rowContext.length) return;
-            const context = {
-              id: value.original.id,
-              x: event.clientX,
-              y: event.clientY,
-              modifiers: event.modifiers,
-            };
-            for (const handler of this.#rowContext.slice()) handler(context);
-            return { type: "consume" };
-          });
-        }
-        if (value.original.selected)
-          widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
-        else widgetKernel(row).semantics({ selected: false });
-        row.opacity(value.original.muted ? 0.55 : 1);
-        const cells = new Map<string, TableCell>();
-        for (const valueCell of value.cells) {
-          const spec = specs.get(valueCell.columnId);
-          if (!spec) continue;
-          const cell = (oldCells.get(value.original.id)?.get(valueCell.columnId) ?? makeTableCell())
-            .w(valueCell.width)
-            .padY(4)
-            .padX(10)
-            .align(spec.align ?? "left")
-            .lineAlign("middle")
-            .ellipsis()
-            .boxBorder();
-          this.#columnCells.get(valueCell.columnId)?.push(cell);
-          const content = valueCell.row.cells[this.#columns.indexOf(spec)];
-          if (content instanceof WidgetNode) {
-            cell.text("").replaceChildren([content]);
-          } else {
-            cell.replaceChildren([]).text(String(content ?? ""));
-          }
-          cells.set(valueCell.columnId, cell);
-        }
-        row.replaceChildren([...cells.values()]);
-        this.#cellsByRow.set(value.original.id, cells);
-        this.#rowById.set(value.original.id, row);
-        this.#rowWidgets.push(row);
-      }
-      body.replaceChildren(this.#rowWidgets);
-      for (const [id, cells] of oldCells) {
-        for (const [column, cell] of cells) {
-          if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
-          for (const widget of this.#cellWidgets) if (widget.parent === cell) cell.remove(widget);
-          cell.dispose();
-        }
-      }
-      for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
+      this.#fillBody(this.#window(count), count, built);
     });
     this.#paintCursor();
     if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
@@ -546,6 +515,178 @@ export class DataTable extends Widget {
     }
     for (const id of this.#rowById.keys())
       for (const handler of this.#rowBuilt.slice()) handler(id);
+  }
+
+  /** The rows to realize: all of them, or (windowed) the ones near the view. */
+  #window(count: number): RowWindow {
+    if (!this.#windowed) return { start: 0, end: count };
+    const max = Math.max(0, this.#headHeight + count * this.#rowHeight - this.#viewportHeight);
+    this.#scrollTop = Math.min(this.#scrollTop, max);
+    return uniformWindow(
+      count,
+      this.#scrollTop,
+      this.#viewportHeight,
+      this.#rowHeight,
+      this.#headHeight,
+    );
+  }
+
+  /** A scroll or resize of a windowed table: realize the rows that now show. */
+  #renderWindow(): void {
+    const table = this.#renderedTable;
+    if (!table || !this.#windowed) return;
+    const count = this.#model.rowCount();
+    const range = this.#window(count);
+    if (range.start === this.#range.start && range.end === this.#range.end) return;
+    const focusedCell = this.#focusedCell;
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    this.#ringed = null;
+    const built: string[] = [];
+    withTableUpdates(table, () => this.#fillBody(range, count, built));
+    this.#paintCursor();
+    if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
+      this.#focusedCell = null;
+      this.focus(true);
+    }
+    // Rows that were already realized were reported when they were made.
+    for (const id of built) for (const handler of this.#rowBuilt.slice()) handler(id);
+  }
+
+  /** A realized row's (or the header row's) height, once laid out. Spacer
+   *  sizes and the window follow it on the next turn. */
+  #adoptHeights(head: number | null, row: number | null): void {
+    let changed = false;
+    if (head !== null && Math.abs(head - this.#headHeight) >= 0.5) {
+      this.#headHeight = head;
+      changed = true;
+    }
+    if (row !== null && Math.abs(row - this.#rowHeight) >= 0.5) {
+      this.#rowHeight = row;
+      changed = true;
+    }
+    if (!changed || this.#remeasure !== undefined) return;
+    this.#remeasure = setTimeout(() => {
+      this.#remeasure = undefined;
+      if (!this.#windowed || !this.#renderedTable || this.lifecycle === "disposed") return;
+      windowDebug("DataTable", "row height", this.#rowHeight, "head", this.#headHeight);
+      this.#range = { start: -1, end: -1 };
+      this.#renderWindow();
+    }, 0);
+  }
+
+  /** Realizes the body rows `range` of `count`; rows that stay keep their
+   *  widgets, rows that leave are disposed (the app's cell widgets stay the
+   *  table's until their row leaves the data). Ids of new rows go in `built`. */
+  #fillBody(range: RowWindow, count: number, built: string[]): void {
+    const table = this.#renderedTable!;
+    const oldRows = this.#rowById;
+    const oldCells = this.#cellsByRow;
+    this.#rowById = new Map();
+    this.#cellsByRow = new Map();
+    this.#bodyCells = new Map();
+    this.#rowWidgets = [];
+    if (this.#windowed && (range.start !== this.#range.start || range.end !== this.#range.end))
+      windowDebug("DataTable", "rows", range.start, range.end, "of", count);
+    this.#range = range;
+    const body = table.childNodes[1]!;
+    const specs = new Map(this.#columns.map((column) => [column.id, column]));
+    const rows = this.#model.rowsIn(range.start, range.end);
+    for (let offset = 0; offset < rows.length; offset++) {
+      const index = range.start + offset;
+      const value = rows[offset];
+      let row = oldRows.get(value.original.id);
+      if (!row) {
+        row = makeTableRow()
+          .borderBottom(accentColor(0.12))
+          .hover(new Style().background(accentColor(0.1)))
+          // A row-click callback can replace the data, so deliver a double
+          // click in the same handler even if the callback removes this row.
+          .onClick((event) => {
+            // Row clicks put navigation here; a click in an editor leaves
+            // focus and the caret in that editor.
+            if (this.#focusedCell === null) this.focus(true);
+            if (this.#navigable()) this.#cursor = { id: value.original.id };
+            this.#clickRow({
+              id: value.original.id,
+              shift: event.modifiers.shift,
+              ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+            });
+            this.#reportedSelection = this.#selectedRows().map((row) => row.id);
+            this.#paintCursor();
+            if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
+          });
+        widgetKernel(row).onContextPressEvent((event) => {
+          if (!this.#rowContext.length) return;
+          const context = {
+            id: value.original.id,
+            x: event.clientX,
+            y: event.clientY,
+            modifiers: event.modifiers,
+          };
+          for (const handler of this.#rowContext.slice()) handler(context);
+          return { type: "consume" };
+        });
+        if (this.#windowed) {
+          const made = row;
+          made.onResize(({ id, height }) => {
+            if (id === made.id && height > 0 && this.#windowed) this.#adoptHeights(null, height);
+          });
+        }
+        built.push(value.original.id);
+      }
+      row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
+      if (value.original.selected)
+        widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
+      else widgetKernel(row).semantics({ selected: false });
+      row.opacity(value.original.muted ? 0.55 : 1);
+      const cells = new Map<string, TableCell>();
+      for (const valueCell of value.cells) {
+        const spec = specs.get(valueCell.columnId);
+        if (!spec) continue;
+        const cell = (oldCells.get(value.original.id)?.get(valueCell.columnId) ?? makeTableCell())
+          .w(valueCell.width)
+          .padY(4)
+          .padX(10)
+          .align(spec.align ?? "left")
+          .lineAlign("middle")
+          .ellipsis()
+          .boxBorder();
+        let column = this.#bodyCells.get(valueCell.columnId);
+        if (!column) this.#bodyCells.set(valueCell.columnId, (column = []));
+        column.push(cell);
+        const content = valueCell.row.cells[this.#columns.indexOf(spec)];
+        if (content instanceof WidgetNode) {
+          cell.text("").replaceChildren([content]);
+        } else {
+          cell.replaceChildren([]).text(String(content ?? ""));
+        }
+        cells.set(valueCell.columnId, cell);
+      }
+      row.replaceChildren([...cells.values()]);
+      this.#cellsByRow.set(value.original.id, cells);
+      this.#rowById.set(value.original.id, row);
+      this.#rowWidgets.push(row);
+    }
+    if (this.#windowed) {
+      const spacers = (this.#spacers ??= [makeTableRow(), makeTableRow()]);
+      spacers[0].h(range.start * this.#rowHeight);
+      spacers[1].h((count - range.end) * this.#rowHeight);
+      body.replaceChildren([spacers[0], ...this.#rowWidgets, spacers[1]]);
+    } else {
+      body.replaceChildren(this.#rowWidgets);
+      for (const spacer of this.#spacers ?? []) spacer.dispose();
+      this.#spacers = null;
+    }
+    for (const [id, cells] of oldCells) {
+      for (const [column, cell] of cells) {
+        if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
+        // The app's widget outlives a cell that leaves the window.
+        for (const child of cell.childNodes.slice())
+          if (this.#cellWidgets.has(child as Widget)) cell.remove(child);
+        cell.dispose();
+      }
+    }
+    for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
   }
 
   #containsWidget(id: WidgetId): boolean {
@@ -580,32 +721,32 @@ export class DataTable extends Widget {
   }
 
   #selectedRows(): T[] {
-    return this.#model
-      .rows()
-      .map((value) => value.original)
-      .filter((row) => row.selected);
+    return this.#model.visibleRows().filter((row) => row.selected);
   }
 
   /** The row the keys move from: the table's cursor, unless the app has
    *  changed its selection since the table last reported one (the keys then
    *  continue from the first selected row). -1 when there is neither. */
   #cursorIndex(): number {
-    const rows = this.#model.rows();
+    const rows = this.#model.visibleRows();
     const selected = this.#selectedRows();
     const reported = new Set(this.#reportedSelection);
     const changed =
       selected.length !== reported.size || selected.some((row) => !reported.has(row.id));
     if (this.#cursor && !(this.#selectable() && changed)) {
       const cursor = this.#cursor.id;
-      const index = rows.findIndex((value) => value.original.id === cursor);
+      const index = rows.findIndex((row) => row.id === cursor);
       if (index >= 0) return index;
     }
     const first = selected[0];
-    return first === undefined ? -1 : rows.findIndex((value) => value.original.id === first.id);
+    return first === undefined ? -1 : rows.indexOf(first);
   }
 
   /** Rows per page: the scrolling viewport less the sticky header row. */
   #pageSize(): number {
+    // A windowed table knows its viewport and row height from its own events.
+    if (this.#windowed)
+      return listPageSize(this.#viewportHeight - this.#headHeight, this.#rowHeight);
     const viewport = listViewportHeight(this);
     const head = this.#head?.measure().height ?? 0;
     return listPageSize(viewport - head, this.#rowWidgets[0]?.measure().height ?? 0);
@@ -622,16 +763,16 @@ export class DataTable extends Widget {
     const { shift, alt, ctrl, meta } = event.modifiers;
     if (alt || ctrl || meta) return false;
     if (!this.#navigable()) return false;
-    const rows = this.#model.rows();
+    const rows = this.#model.visibleRows();
     const selectable = this.#selectable();
     if (event.key === "Enter") {
       if (shift) return false;
       const index = this.#cursorIndex();
       const value = rows[index];
       if (!value) return false;
-      if (this.#rowDoubleClick.length) this.#doubleClickRow(value.original.id);
+      if (this.#rowDoubleClick.length) this.#doubleClickRow(value.id);
       else if (!selectable && this.#rowClick.length)
-        this.#clickRow({ id: value.original.id, shift: false, ctrlOrMeta: false });
+        this.#clickRow({ id: value.id, shift: false, ctrlOrMeta: false });
       else return false;
       return true;
     }
@@ -643,13 +784,13 @@ export class DataTable extends Widget {
     const next = listNavigationIndex(key, index, rows.length, page);
     const value = rows[next];
     if (!value) return true;
-    this.#cursor = { id: value.original.id };
+    this.#cursor = { id: value.id };
     // A clamped press at either end reports nothing, unless a plain key would
     // still change the selection (a range collapses to its end row).
     const selected = this.#selectedRows();
-    const settled = shift || (selected.length === 1 && selected[0]?.id === value.original.id);
+    const settled = shift || (selected.length === 1 && selected[0]?.id === value.id);
     if (selectable && (next !== index || !settled)) {
-      this.#clickRow({ id: value.original.id, shift, ctrlOrMeta: false });
+      this.#clickRow({ id: value.id, shift, ctrlOrMeta: false });
       this.#reportedSelection = this.#selectedRows().map((row) => row.id);
     }
     this.#reveal();
@@ -663,6 +804,25 @@ export class DataTable extends Widget {
    *  the header. */
   #reveal(): void {
     const index = this.#cursorIndex();
+    if (this.#windowed) {
+      // Rows are one height: scroll by arithmetic, then realize what shows.
+      if (index >= 0) {
+        const top = revealTop(
+          this.#scrollTop,
+          this.#viewportHeight,
+          this.#headHeight + index * this.#rowHeight,
+          this.#rowHeight,
+          this.#headHeight,
+        );
+        if (top !== this.#scrollTop) {
+          this.#scrollTop = top;
+          this.#renderWindow();
+          if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, top);
+        }
+      }
+      this.#paintCursor();
+      return;
+    }
     const row = this.#rowWidgets[index];
     if (row?.lifecycle === "mounted") {
       const above = index === 0 ? this.#head?.childNodes[0] : this.#rowWidgets[index - 1];
@@ -677,9 +837,9 @@ export class DataTable extends Widget {
    *  or any row of a table with no selection). */
   #paintCursor(): void {
     const index = this.#focused && this.#cursor ? this.#cursorIndex() : -1;
-    const value = this.#model.rows()[index];
-    const row = this.#rowWidgets[index];
-    const next = row && value && !this.#isSelected(value.original) ? row : null;
+    const value = index < 0 ? undefined : this.#model.visibleRows()[index];
+    const row = index < 0 ? undefined : this.#rowWidgets[index - this.#range.start];
+    const next = row && value && !this.#isSelected(value) ? row : null;
     if (next === this.#ringed) return;
     if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
     if (next)
@@ -718,6 +878,7 @@ export class DataTable extends Widget {
 
   #setColumnWidth(id: string, width: number): void {
     for (const cell of this.#columnCells.get(id) ?? []) cell.w(width);
+    for (const cell of this.#bodyCells.get(id) ?? []) cell.w(width);
     this.#renderedTable?.minW(this.#model.headers().reduce((sum, header) => sum + header.width, 0));
   }
 

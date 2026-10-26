@@ -531,3 +531,123 @@ test("DataTable keeps the column widths as its horizontal scrolling minimum", ()
   expect(table.childNodes[0]).toBe(rendered);
   expect(rendered.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
 });
+
+// ── Windowing (#1994) ──────────────────────────────────────────────────────
+
+const many = (count: number, selected: ReadonlySet<string> = new Set()) =>
+  Array.from({ length: count }, (_, i) => {
+    const id = `r${String(i).padStart(5, "0")}`;
+    return { id, cells: [id], selected: selected.has(id) } satisfies DataTableRow;
+  });
+
+function windowFixture(count: number) {
+  const selected = new Set<string>();
+  const built: string[] = [];
+  const table = new DataTable().columns([...NAME]).data(many(count));
+  table
+    .rowSelection()
+    .onRowClick((click) => {
+      selected.clear();
+      selected.add(click.id);
+      table.data(many(count, selected));
+    })
+    .onRowBuilt((id) => built.push(id));
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const body = () => table.childNodes[0]!.childNodes[1]!;
+  const realized = () =>
+    body()
+      .childNodes.map((row) => row.childNodes[0]?.state.content.text)
+      .filter((text): text is string => !!text);
+  const spacerHeights = () => {
+    const nodes = body().childNodes;
+    return [nodes[0]!.state.layout.height, nodes.at(-1)!.state.layout.height];
+  };
+  const scrollTops = () =>
+    renderer.commands.flatMap((c) => (c.type === "scroll-to" && c.id === table.id ? [c.top] : []));
+  return { table, renderer, mounted, body, realized, spacerHeights, scrollTops, selected, built };
+}
+
+test("DataTable realizes only the rows near the view past 400 rows", () => {
+  const { table, renderer, mounted, realized, spacerHeights } = windowFixture(5000);
+  renderer.emit({ type: "resize", id: table.id, width: 320, height: 240 });
+  const first = realized();
+  expect(first[0]).toBe("r00000");
+  expect(first.length).toBeLessThan(40);
+  const [top, bottom] = spacerHeights();
+  expect(top).toEqual({ unit: "px", value: 0 });
+  expect(bottom).toEqual({ unit: "px", value: (5000 - first.length) * 24 });
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 2500, width: 320, height: 240 });
+  const scrolled = realized();
+  expect(scrolled.length).toBeLessThan(40);
+  // The first row under the header and its overscan.
+  expect(scrolled).toContain("r02499");
+  expect(scrolled).toContain("r02505");
+  expect(scrolled).not.toContain("r00000");
+  expect(spacerHeights()[0]).toEqual({
+    unit: "px",
+    value: Number(scrolled[0]!.slice(1)) * 24,
+  });
+  mounted.dispose();
+});
+
+test("A table of 400 rows or fewer realizes every row and no spacers", () => {
+  const { mounted, body, realized } = windowFixture(400);
+  expect(realized()).toHaveLength(400);
+  expect(body().childNodes).toHaveLength(400);
+  mounted.dispose();
+});
+
+test("Keys reach rows outside the window: End, Home and PageDown realize and reveal them", () => {
+  const { table, renderer, mounted, realized, scrollTops, selected } = windowFixture(5000);
+  renderer.emit({ type: "resize", id: table.id, width: 320, height: 22 + 24 * 10 });
+  const inputs = renderer.mounts[0].inputs;
+  inputs.observeFocus({ id: table.id, focused: true });
+  inputs.key(key("End"));
+  expect([...selected]).toEqual(["r04999"]);
+  expect(realized()).toContain("r04999");
+  // The last row's bottom at the viewport's bottom edge.
+  expect(scrollTops().at(-1)).toBe(22 + 24 * 5000 - (22 + 24 * 10));
+  inputs.key(key("Home"));
+  expect([...selected]).toEqual(["r00000"]);
+  expect(realized()[0]).toBe("r00000");
+  expect(scrollTops().at(-1)).toBe(0);
+  inputs.key(key("PageDown"));
+  expect([...selected]).toEqual(["r00010"]);
+  inputs.key(key("PageDown"));
+  inputs.key(key("PageDown"));
+  expect([...selected]).toEqual(["r00030"]);
+  // Revealed below the sticky header, scrolled the least.
+  expect(scrollTops().at(-1)).toBe(24 * 31 - 24 * 10);
+  expect(realized()).toContain("r00030");
+  mounted.dispose();
+});
+
+test("A windowed table reports newly realized rows through onRowBuilt", () => {
+  const { table, renderer, mounted, built } = windowFixture(5000);
+  built.length = 0;
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 1000, width: 320, height: 240 });
+  expect(built).toContain("r01000");
+  expect(built).not.toContain("r00000");
+  expect(table.rowWidget("r01000")).toBeDefined();
+  expect(table.rowWidget("r00000")).toBeUndefined();
+  mounted.dispose();
+});
+
+test("A cell widget outlives its row leaving the window and comes back with it", () => {
+  const button = new Button("Open");
+  const rows = many(5000).map((row, i) => (i === 0 ? { ...row, cells: [button] } : row));
+  const table = new DataTable().columns([...NAME]).data(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 320, height: 240 });
+  expect(button.parent).not.toBeNull();
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 3000, width: 320, height: 240 });
+  expect(button.lifecycle).not.toBe("disposed");
+  expect(button.parent).toBeNull();
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 0, width: 320, height: 240 });
+  expect(button.parent).not.toBeNull();
+  table.data(many(5000));
+  expect(button.lifecycle).toBe("disposed");
+  mounted.dispose();
+});

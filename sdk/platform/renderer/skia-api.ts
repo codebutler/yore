@@ -231,6 +231,9 @@ export interface SkiaApi {
 }
 
 export interface SkiaCanvas {
+  /** Browser CanvasKit clip queries for worker-backed visible text tiles. */
+  getDeviceClipBounds?(): Int32Array;
+  getTotalMatrix?(): number[];
   quickReject(rect: InputRect): boolean;
   drawPaint(paint: SkiaPaint): void;
   drawArc(oval: InputRect, start: number, sweep: number, center: boolean, paint: SkiaPaint): void;

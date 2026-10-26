@@ -112,6 +112,7 @@ function yoreHmr(): Plugin {
           const source = fs.readFileSync(path.join(root, pathname.slice(1)), "utf8");
           const code = transpileClassicWorker(source, {
             transforms: ["typescript"],
+            disableESTransforms: true,
             filePath: pathname,
           }).code;
           res.statusCode = 200;

@@ -75,11 +75,11 @@ import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
+import { BorrowedContentBox } from "./borrowed-content-box.ts";
 import { Icon } from "./icon.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Input } from "./input.ts";
 import { ListView } from "./list-view.ts";
-import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Text } from "./text.ts";
 import { Select } from "./select.ts";
 import type { SelectOption } from "./select-types.ts";
@@ -393,6 +393,13 @@ interface RowEntry {
   readonly spec: PropertySpec;
 }
 
+interface VirtualPropertyEntry {
+  readonly id: string;
+  readonly section: PropertySection;
+  readonly entry?: RowEntry;
+  readonly content?: Widget;
+}
+
 /**
  * The classic property grid: named rows of values, grouped in categories,
  * each value cell its own editor. Give it `sections` (the rows) and `values`
@@ -429,9 +436,10 @@ export class PropertyGrid extends Widget {
     (note) => this.#body.relative().child(note),
   );
   readonly #built: Widget[] = [];
+  readonly #borrowed = new Set<Widget>();
   #virtualList: ListView<string> | null = null;
-  #virtualEntries: Array<{ section: PropertySection; entry?: RowEntry }> = [];
-  #visibleVirtual: Array<{ section: PropertySection; entry?: RowEntry }> = [];
+  #virtualEntries: VirtualPropertyEntry[] = [];
+  #visibleVirtual: VirtualPropertyEntry[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
   #onSelect: ((key: string | null) => void) | null = null;
@@ -514,17 +522,6 @@ export class PropertyGrid extends Widget {
    *  disposes the widgets the old sections handed in); a values change does
    *  not. */
   sections(list: readonly PropertySection[]): this {
-    const count = list.reduce(
-      (total, section) =>
-        total +
-        (section.label === undefined ? 0 : 1) +
-        (section.specs?.length ?? 0) +
-        (section.content?.length ?? 0) +
-        (section.tools?.length ?? 0),
-      0,
-    );
-    if (count > 100 && list.some((section) => section.content?.length || section.tools?.length))
-      structuralLimit("PropertyGrid with widget content", count, 100);
     this.#sections.set(list);
     return this;
   }
@@ -758,6 +755,8 @@ export class PropertyGrid extends Widget {
 
   #disposeBuilt(): void {
     while (this.#built.length) this.#built.pop()?.dispose();
+    for (const widget of this.#borrowed) widget.dispose();
+    this.#borrowed.clear();
     this.#virtualList = null;
     this.#virtualEntries = [];
     this.#visibleVirtual = [];
@@ -772,19 +771,32 @@ export class PropertyGrid extends Widget {
     this.#cells.clear();
     const count = sections.reduce(
       (total, section) =>
-        total + (section.label === undefined ? 0 : 1) + (section.specs?.length ?? 0),
+        total +
+        (section.label === undefined && !section.tools?.length ? 0 : 1) +
+        (section.specs?.length ?? 0) +
+        (section.content?.length ?? 0),
       0,
     );
     if (count > 100) {
       this.#rows.grow().minH(0);
       const rows: RowEntry[] = [];
       for (const section of sections) {
-        if (section.label !== undefined) this.#virtualEntries.push({ section });
+        for (const widget of [...(section.tools ?? []), ...(section.content ?? [])])
+          this.#borrowed.add(widget);
+        if (section.label !== undefined || section.tools?.length)
+          this.#virtualEntries.push({ id: `section:${section.id}`, section });
         for (const spec of section.specs ?? []) {
           const entry: RowEntry = { key: spec.key, section: section.id, spec, row: null };
           rows.push(entry);
-          this.#virtualEntries.push({ section, entry });
+          this.#virtualEntries.push({ id: `row:${spec.key}`, section, entry });
         }
+        section.content?.forEach((widget, index) =>
+          this.#virtualEntries.push({
+            id: `content:${section.id}:${index}`,
+            section,
+            content: widget,
+          }),
+        );
       }
       const list = new ListView<string>()
         .picking(false)
@@ -793,11 +805,14 @@ export class PropertyGrid extends Widget {
           row.plain().wFull().minW(0);
           const item = this.#visibleVirtual[index];
           if (!item) return;
-          if (!item.entry) {
+          if (item.content) {
+            row.child(contentRow(item.content, true));
+          } else if (!item.entry) {
             row.child(
               this.#category(
                 item.section,
                 computed(() => !this.#collapsed.get().has(item.section.id)),
+                true,
               ),
             );
           } else {
@@ -851,17 +866,12 @@ export class PropertyGrid extends Widget {
     if (!this.#virtualList) return;
     const collapsed = this.#collapsed.get();
     this.#visibleVirtual = this.#virtualEntries.filter(
-      ({ section, entry }) => !entry || !collapsed.has(section.id),
+      ({ section, entry, content }) => (!entry && !content) || !collapsed.has(section.id),
     );
-    this.#virtualList.rows(
-      this.#visibleVirtual.map(({ section, entry }) => ({
-        id: entry ? `row:${entry.key}` : `section:${section.id}`,
-        label: "",
-      })),
-    );
+    this.#virtualList.rows(this.#visibleVirtual.map(({ id }) => ({ id, label: "" })));
   }
 
-  #category(section: PropertySection, open: ReadSignal<boolean>): Box {
+  #category(section: PropertySection, open: ReadSignal<boolean>, virtual = false): Box {
     const chevron = new Icon("chevron-down").w(12).h(12).flexNone().opacity(0.7);
     chevron.own(effect(() => chevron.name(open.get() ? "chevron-down" : "chevron-right")));
     const toggle = new Button()
@@ -890,7 +900,7 @@ export class PropertyGrid extends Widget {
         this.setCollapsed(section.id, open.get());
       });
     toggle.own(effect(() => widgetKernel(toggle).semantics({ expanded: open.get() })));
-    const row = new Box()
+    const row = (virtual ? new BorrowedContentBox(section.tools ?? []) : new Box())
       .flexRow()
       .items("center")
       .minH(ROW_HEIGHT)
@@ -1697,13 +1707,13 @@ function cellField<T extends TextControl>(field: T): T {
 }
 
 /** A category's extra content, laid in the value area with the gutter beside it. */
-function contentRow(widget: Widget): Box {
+function contentRow(widget: Widget, virtual = false): Box {
   return new Box()
     .flexRow()
     .padL(GUTTER)
     .background(shade())
     .child(
-      new Box()
+      (virtual ? new BorrowedContentBox([widget]) : new Box())
         .flexCol()
         .grow()
         .minW(0)

@@ -1668,6 +1668,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
+- `revealTile(_)` → `gui/lists.IconGrid.revealTile` — `revealTile(id as String) as Bool`. Brings an item into view before acting on its content (for example, inline rename).
 - `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
 - `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
@@ -1675,6 +1676,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `empty(_)` → `gui/lists.IconGrid.empty` — `empty(text as String)`. The note shown while it has no tiles ("" shows none).
 - `getEmpty()` → `gui/lists.IconGrid.getEmpty` — `getEmpty() as String`. The note shown while it has no tiles.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tiles (see `empty`).
+- `onTileNeeded(_)` → `gui/lists.IconGrid.onTileNeeded` — `onTileNeeded(fn as Fn(IconGridTileNeededEvent))`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn as Fn(IconGridSelectionChangeEvent))`. The user changed the selection (click, marquee or keys): the selected ids.
 - `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn as Fn(IconGridOpenEvent))`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
@@ -2121,6 +2123,14 @@ What a FileList's Load event carries.
 What a FolderList's Change event carries.
 
 - `folder` — `folder as String`. The user opened a folder (double-clicked its row): the open folder now.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileNeededEvent (value, import "gui/lists")
+
+What a IconGrid's TileNeeded event carries.
+
+- `id` — `id as String`. Runs whenever a tile wrapper is created, including after a virtual row returns.
+- `tile` — `tile as Widget`. Runs whenever a tile wrapper is created, including after a virtual row returns.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IconGridSelectionChangeEvent (value, import "gui/lists")

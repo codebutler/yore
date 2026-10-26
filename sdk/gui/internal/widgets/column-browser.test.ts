@@ -69,8 +69,10 @@ test("a large column keeps only nearby rows and reveals distant keyboard targets
     id: String(index),
     label: `Item ${index}`,
   }));
+  items[80_000] = { id: "80000", label: "Zebra" };
   const browser = new ColumnBrowser();
-  const mounted = browser.mount(new RecordingRenderer(), "large-column");
+  const renderer = new RecordingRenderer();
+  const mounted = browser.mount(renderer, "large-column");
   const focused: string[] = [];
   browser.onFocusRequest((id) => focused.push(id));
   browser.columns([{ id: "root", label: "Root", items }]);
@@ -82,5 +84,24 @@ test("a large column keeps only nearby rows and reveals distant keyboard targets
   expect(browser.handleKey({ key: "Home" })).toBe(true);
   expect(focused).toEqual(["0"]);
   expect(list.visibleRange().start).toBe(0);
+  browser.focusedItem("0");
+  renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 200, bottom: 240, width: 200, height: 240 },
+  });
+  expect(browser.handleKey({ key: "PageDown" })).toBe(true);
+  const pageTarget = Number(focused.at(-1));
+  expect(pageTarget).toBeGreaterThan(0);
+  browser.focusedItem(String(pageTarget));
+  renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 200, bottom: 240, width: 200, height: 240 },
+  });
+  expect(browser.handleKey({ key: "PageUp" })).toBe(true);
+  expect(focused.at(-1)).toBe("0");
+  expect(browser.handleKey({ key: "Z" })).toBe(true);
+  expect(focused.at(-1)).toBe("80000");
+  expect(list.visibleRange().start).toBeGreaterThan(79_900);
+  expect(browser.handleKey({ key: "Q" })).toBe(false);
   mounted.dispose();
 });

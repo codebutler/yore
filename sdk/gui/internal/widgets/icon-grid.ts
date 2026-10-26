@@ -1,6 +1,7 @@
 // Semantic IconGrid widget (#950).
 
 import { Style } from "../style.ts";
+import { ListTypeAhead } from "../list-typeahead.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -96,6 +97,7 @@ class IconGridGroup extends Widget {
 
 class IconGridTile extends Widget {
   readonly #content: Widget;
+  #retainContent: boolean;
   constructor(
     readonly itemId: string,
     readonly isSelectable: boolean,
@@ -103,22 +105,30 @@ class IconGridTile extends Widget {
     content: Widget,
     actions: IconGridActions,
     deferContent = false,
+    retainContent = false,
   ) {
     super("box", "icon-grid-tile");
     this.#content = content;
+    this.#retainContent = retainContent;
     this.semantics({ role: "gridcell", selected: false, disabled: dimmed })
       .noDrag()
       .onClick((event) => actions.press(this.itemId, event))
       .onContextPressEvent((event) => actions.context(this.itemId, event));
     if (!deferContent) this.child(content);
-    this.own(() => {
-      if (content.lifecycle !== "disposed") content.dispose();
-    });
     if (dimmed) this.opacity(0.45).cursor("default");
   }
 
   attachContent(): void {
     if (this.#content.parent !== this) this.child(this.#content);
+  }
+
+  preserveContent(): void {
+    this.#retainContent = true;
+  }
+
+  override dispose(): void {
+    if (this.#retainContent && this.#content.parent === this) this.remove(this.#content);
+    super.dispose();
   }
 
   setSelected(value: boolean): void {
@@ -185,6 +195,8 @@ export class IconGrid extends Widget {
   #virtual = false;
   #spacer: Box | null = null;
   #frames: Array<{ frame: Box; record: IconGridRecord }> = [];
+  readonly #pendingTiles = new Set<string>();
+  readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
   #viewportWidth = 320;
   #viewportHeight = 200;
   #tileRowHeight = 32;
@@ -203,8 +215,7 @@ export class IconGrid extends Widget {
   #scrollLeft = 0;
   #scrollTop = 0;
   #ownRing: boolean | null = null;
-  #typePrefix = "";
-  #typeAt = 0;
+  readonly #typeAhead = new ListTypeAhead();
 
   readonly #count = signal(0);
   /** "No items" while it has no tiles. */
@@ -255,6 +266,9 @@ export class IconGrid extends Widget {
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
     this.own(() => this.#releaseFrames());
+    this.own(() => {
+      for (const record of this.#ordered) record.content.dispose();
+    });
     this.#syncFocusRing();
   }
 
@@ -309,13 +323,22 @@ export class IconGrid extends Widget {
     if (record.tile) return record.tile;
     const { opts, content } = record;
     const selectable = opts.selectable !== false;
-    const tile = new IconGridTile(opts.id, selectable, opts.dimmed ?? !selectable, content, {
-      press: (id, event) => this.#pressTile(id, event),
-      context: (id, event) => this.#contextTile(id, event),
-    });
+    const tile = new IconGridTile(
+      opts.id,
+      selectable,
+      opts.dimmed ?? !selectable,
+      content,
+      {
+        press: (id, event) => this.#pressTile(id, event),
+        context: (id, event) => this.#contextTile(id, event),
+      },
+      false,
+      this.#virtual,
+    );
     tile.w(this.#tileWidth);
     tile.setSelected(this.#selection.has(opts.id));
     record.tile = tile;
+    for (const callback of this.#tileNeeded) callback(opts.id, tile);
     return tile;
   }
 
@@ -337,14 +360,24 @@ export class IconGrid extends Widget {
       if (frame.lifecycle === "disposed") continue;
       if (record.tile) frame.remove(record.tile);
       frame.dispose();
+      this.#dropTile(record);
     }
     this.#frames = [];
+  }
+
+  #dropTile(record: IconGridRecord): void {
+    this.#pendingTiles.delete(record.opts.id);
+    record.tile?.dispose();
+    record.tile = null;
   }
 
   #startVirtual(): void {
     this.#virtual = true;
     const note = this.#emptyNote.children[0];
-    for (const record of this.#ordered) if (record.tile?.parent === this) this.remove(record.tile);
+    for (const record of this.#ordered) {
+      record.tile?.preserveContent();
+      if (record.tile?.parent === this) this.remove(record.tile);
+    }
     this.flexCol().relative().p(0);
     const spacer = new Box().relative().minW(0);
     this.#spacer = spacer;
@@ -352,6 +385,8 @@ export class IconGrid extends Widget {
     this.#sizeSpacer();
     this.replaceChildren(note ? [spacer, note] : [spacer]);
     this.#renderWindow();
+    for (const record of this.#ordered)
+      if (record.tile && !record.tile.parent) this.#dropTile(record);
   }
 
   #renderWindow(): void {
@@ -391,6 +426,7 @@ export class IconGrid extends Widget {
         this.#renderWindow();
       });
       frame.child(tile);
+      this.#pendingTiles.delete(record.opts.id);
       tile.setSelected(this.#selection.has(record.opts.id));
       this.#spacer.child(frame);
       this.#frames.push({ frame, record });
@@ -400,13 +436,11 @@ export class IconGrid extends Widget {
   #revealVirtual(index: number): void {
     const row = Math.floor(index / this.#columns());
     const top = row * this.#tileRowHeight;
-    if (
-      top < this.#scrollTop ||
-      top + this.#tileRowHeight > this.#scrollTop + this.#viewportHeight
-    ) {
-      this.#scrollTop = top;
+    const bottom = top + this.#tileRowHeight;
+    if (top < this.#scrollTop || bottom > this.#scrollTop + this.#viewportHeight) {
+      this.#scrollTop = top < this.#scrollTop ? top : Math.max(0, bottom - this.#viewportHeight);
       this.#renderWindow();
-      if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, top);
+      if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, this.#scrollTop);
     }
   }
 
@@ -441,7 +475,35 @@ export class IconGrid extends Widget {
   /** The tile (the box around its content) with this id, if there is one. */
   tileWidget(id: string): Widget | undefined {
     const record = this.#records.get(id);
-    return record ? this.#ensureTile(record) : undefined;
+    if (!record) return undefined;
+    const tile = this.#ensureTile(record);
+    if (this.#virtual && !tile.parent) {
+      this.#pendingTiles.delete(id);
+      this.#pendingTiles.add(id);
+      while (this.#pendingTiles.size > 128) {
+        const oldest = this.#pendingTiles.values().next().value;
+        if (oldest === undefined) break;
+        this.#pendingTiles.delete(oldest);
+        const old = this.#records.get(oldest);
+        if (old?.tile && !old.tile.parent) this.#dropTile(old);
+      }
+    }
+    return tile;
+  }
+
+  /** Runs whenever a tile wrapper is created, including after a virtual row returns. */
+  onTileNeeded(callback: (id: string, tile: Widget) => void): this {
+    this.#tileNeeded.push(callback);
+    return this;
+  }
+
+  /** Brings an item into view before acting on its content (for example, inline rename). */
+  revealTile(id: string): boolean {
+    const record = this.#records.get(id);
+    if (!record) return false;
+    if (this.#virtual) this.#revealVirtual(this.#ordered.indexOf(record));
+    else this.#ensureTile(record).scrollIntoView("nearest");
+    return true;
   }
 
   /** Selects these tiles (and no others); ids that are not selectable tiles are left out. */
@@ -534,27 +596,35 @@ export class IconGrid extends Widget {
             ? 0
             : at + step;
       if (typing) {
-        const now = Date.now();
-        this.#typePrefix =
-          now - this.#typeAt < 750
-            ? this.#typePrefix + input.key.toLowerCase()
-            : input.key.toLowerCase();
-        this.#typeAt = now;
-        const match = this.#ordered.findIndex((record, index) => {
-          if (index <= at || record.opts.selectable === false) return false;
-          const opts = record.opts as IconGridTileOptions & { label?: string; title?: string };
-          return (opts.label ?? opts.title ?? opts.id).toLowerCase().startsWith(this.#typePrefix);
-        });
-        if (match < 0) return true;
-        next = match;
+        next = this.#typeAhead.find(
+          input.key,
+          this.#ordered,
+          at,
+          (record) => {
+            const opts = record.opts as IconGridTileOptions & { label?: string; title?: string };
+            return opts.label ?? opts.title ?? opts.id;
+          },
+          (record) => record.opts.selectable !== false,
+        );
+        if (next < 0) return false;
       }
-      const skip = edge && input.key === "End" ? -1 : page && input.key === "PageUp" ? -1 : step;
+      const skip =
+        input.key === "End" || input.key === "PageUp"
+          ? -1
+          : input.key === "Home" || input.key === "PageDown"
+            ? 1
+            : step;
       while (
         next >= 0 &&
         next < this.#ordered.length &&
         this.#ordered[next]!.opts.selectable === false
       )
         next += skip;
+      if (direction === "left" || direction === "right") {
+        // Horizontal movement stays in the same visual row, as the spatial
+        // search in the small grid does.
+        if (at >= 0 && Math.floor(next / columns) !== Math.floor(at / columns)) return true;
+      }
       const record = this.#ordered[next];
       if (record) {
         this.#applySelection(new Set([record.opts.id]), true);
@@ -585,17 +655,12 @@ export class IconGrid extends Widget {
             : records[0]
           : undefined;
     if (typing) {
-      const now = Date.now();
-      this.#typePrefix =
-        now - this.#typeAt < 750
-          ? this.#typePrefix + input.key.toLowerCase()
-          : input.key.toLowerCase();
-      this.#typeAt = now;
-      next = records.find((record, index) => {
-        if (index <= at) return false;
+      const match = this.#typeAhead.find(input.key, records, at, (record) => {
         const opts = record.opts as IconGridTileOptions & { label?: string; title?: string };
-        return (opts.label ?? opts.title ?? opts.id).toLowerCase().startsWith(this.#typePrefix);
+        return opts.label ?? opts.title ?? opts.id;
       });
+      if (match < 0) return false;
+      next = records[match];
     }
     next ??= current;
     if (next) {
@@ -610,11 +675,12 @@ export class IconGrid extends Widget {
     this.#finishMarquee();
     this.#releaseFrames();
     for (const record of this.#records.values()) {
-      if (record.tile) record.tile.dispose();
-      else record.content.dispose();
+      record.tile?.dispose();
+      record.content.dispose();
     }
     this.#records.clear();
     this.#ordered.length = 0;
+    this.#pendingTiles.clear();
     this.#spacer?.dispose();
     this.#spacer = null;
     this.#virtual = false;

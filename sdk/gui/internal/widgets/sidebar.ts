@@ -3,9 +3,9 @@
 import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { BorrowedContentBox } from "./borrowed-content-box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { ListView } from "./list-view.ts";
-import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -76,6 +76,7 @@ export class Sidebar extends Widget {
 
   #groups: readonly SidebarGroup[] = [];
   #sections: Widget[] = [];
+  readonly #borrowed = new Set<Widget>();
 
   /** Makes the rail with its groups of rows, none picked. */
   constructor(groups: readonly SidebarGroup[] = []) {
@@ -90,7 +91,13 @@ export class Sidebar extends Widget {
       .minW(0)
       .semantics({ role: "navigation" });
 
+    this.own(() => this.#disposeBorrowed());
     this.#build(groups);
+  }
+
+  #disposeBorrowed(): void {
+    for (const widget of this.#borrowed) widget.dispose();
+    this.#borrowed.clear();
   }
 
   #build(groups: readonly SidebarGroup[]): void {
@@ -99,29 +106,27 @@ export class Sidebar extends Widget {
         total + group.items.length + (group.header === undefined ? 0 : 1) + (group.extra ? 1 : 0),
       0,
     );
-    if (
-      count > 100 &&
-      groups.some(
-        (group) =>
-          group.extra ||
-          group.items.some((item) => typeof item.label !== "string" || item.trailing),
-      )
-    )
-      structuralLimit("Sidebar with widget content", count, 100);
     const current = this.#current;
     const pick = (id: string): void => {
       current.set(id);
       for (const callback of this.#changeCallbacks) callback(id);
     };
     for (const section of this.#sections) section.dispose();
+    this.#disposeBorrowed();
     this.#groups = groups;
     if (count > 100) {
-      // Widget-valued labels and extras have ownership in their original row.
-      // They cannot be recreated after a virtual row scrolls out and back in.
       const entries = groups.flatMap((group) => [
         ...(group.header === undefined ? [] : [{ kind: "header" as const, label: group.header }]),
         ...group.items.map((item) => ({ kind: "item" as const, item })),
+        ...(group.extra ? [{ kind: "extra" as const, widget: group.extra }] : []),
       ]);
+      for (const group of groups) {
+        if (group.extra) this.#borrowed.add(group.extra);
+        for (const item of group.items) {
+          if (typeof item.label !== "string") this.#borrowed.add(item.label);
+          if (item.trailing) this.#borrowed.add(item.trailing);
+        }
+      }
       const list = new ListView<number>()
         .picking(false)
         .virtual({ estimateSize: 26, overscan: 8 })
@@ -130,7 +135,9 @@ export class Sidebar extends Widget {
           const entry = entries[index];
           if (entry?.kind === "header")
             row.child(new Text(entry.label).style("section").size(11).padT(8).padX(12).padB(2));
-          else if (entry?.kind === "item") row.child(this.#item(entry.item, current, pick));
+          else if (entry?.kind === "item") row.child(this.#item(entry.item, current, pick, true));
+          else if (entry?.kind === "extra")
+            row.child(new BorrowedContentBox([entry.widget]).child(entry.widget));
         })
         .rows(entries.map((_, index) => ({ id: index, label: "" })))
         .grow()
@@ -224,10 +231,18 @@ export class Sidebar extends Widget {
     return this;
   }
 
-  #item(item: SidebarItemSpec, current: Signal<string | null>, pick: (id: string) => void): Box {
+  #item(
+    item: SidebarItemSpec,
+    current: Signal<string | null>,
+    pick: (id: string) => void,
+    virtual = false,
+  ): Box {
     const enabled = !item.disabled;
+    const borrowed = [typeof item.label === "string" ? null : item.label, item.trailing].filter(
+      (widget): widget is Widget => widget !== null && widget !== undefined,
+    );
     const row = widgetKernel(
-      new Box()
+      (virtual ? new BorrowedContentBox(borrowed) : new Box())
         .flexRow()
         .justify("between")
         .gap(8)

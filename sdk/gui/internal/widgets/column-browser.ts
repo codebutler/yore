@@ -8,6 +8,7 @@
 // program's: it sets `columns` and answers `onItemPress`/`onFocusRequest`.
 
 import { computed, signal } from "../../../std/signal.ts";
+import { ListTypeAhead } from "../list-typeahead.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import type { IconGridKeyInput } from "./icon-grid.ts";
@@ -134,8 +135,7 @@ export class ColumnBrowser extends Widget {
   readonly #specs = signal<readonly ColumnBrowserColumn[]>([]);
   readonly #selected = signal<ReadonlySet<string>>(new Set());
   #focused: string | null = null;
-  #typePrefix = "";
-  #typeAt = 0;
+  readonly #typeAhead = new ListTypeAhead();
   #rowNeeded: ((request: ColumnBrowserRowRequest) => void) | null = null;
   readonly #pressCallbacks: Array<(press: ColumnBrowserItemPress) => void> = [];
   readonly #columnPressCallbacks: Array<(column: string) => void> = [];
@@ -323,24 +323,17 @@ export class ColumnBrowser extends Widget {
       return true;
     }
     if (input.key.length === 1 && !input.shiftKey && /\S/.test(input.key)) {
-      const now = Date.now();
-      this.#typePrefix =
-        now - this.#typeAt < 750
-          ? this.#typePrefix + input.key.toLowerCase()
-          : input.key.toLowerCase();
-      this.#typeAt = now;
       const items = column.spec.items;
       const at = f ? items.findIndex((item) => item.id === f) : -1;
-      for (let step = 1; step <= items.length; step++) {
-        const candidate = items[(at + step) % items.length];
-        if (
-          candidate?.landable !== false &&
-          candidate?.label.toLowerCase().startsWith(this.#typePrefix)
-        ) {
-          move(column, candidate.id);
-          break;
-        }
-      }
+      const to = this.#typeAhead.find(
+        input.key,
+        items,
+        at,
+        (item) => item.label,
+        (item) => item.landable !== false,
+      );
+      if (to < 0) return false;
+      move(column, items[to]?.id);
       return true;
     }
     if (input.key === "ArrowRight") {

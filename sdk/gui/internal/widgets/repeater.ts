@@ -61,7 +61,7 @@ export class Repeater extends Widget {
   #virtual = false;
   #allRows: WidgetNode[] = [];
   #spacer: Box | null = null;
-  #frames: Array<{ frame: Box; row: WidgetNode }> = [];
+  #frames: Array<{ frame: Box; row: WidgetNode; index: number }> = [];
   #visibleRows: WidgetNode[] = [];
   #windowEnd = 0;
   #scrollTop = 0;
@@ -70,8 +70,7 @@ export class Repeater extends Widget {
   #viewportWidth = 0;
   readonly #rowEstimate = 24;
   #measured = new Map<number, number>();
-  #measuredIndexes: number[] = [];
-  #measuredPrefix: number[] = [0];
+  #heightDeltas = new Float64Array(1025);
   #spacerSizePending = false;
   readonly #direction = signal<RepeaterDirection>("column");
   readonly #selectable = signal(false);
@@ -186,9 +185,7 @@ export class Repeater extends Widget {
     const previousSpacer = this.#spacer;
     this.#virtual = true;
     this.#allRows = [...rows];
-    this.#measured.clear();
-    this.#measuredIndexes = [];
-    this.#measuredPrefix = [0];
+    this.#resetMeasurements();
     const note = this.#emptyNote.children[0];
     for (const row of rows) if (row.parent === this) super.remove(row);
     this.#spacer = new Box().relative().minW(0);
@@ -239,7 +236,7 @@ export class Repeater extends Widget {
       });
       frame.child(row);
       spacer.child(frame);
-      this.#frames.push({ frame, row });
+      this.#frames.push({ frame, row, index });
       this.#visibleRows.push(row);
       if (this.#selectable.get() && row instanceof Widget)
         row.selected(row === this.#selectedRow.get());
@@ -248,7 +245,7 @@ export class Repeater extends Widget {
 
   #revealVirtual(index: number): void {
     const top = this.#offset(index);
-    const bottom = this.#offset(index + 1);
+    const bottom = this.#offset(index + 1) - this.#rowGap();
     const horizontal = this.#direction.get() === "row";
     const position = horizontal ? this.#scrollLeft : this.#scrollTop;
     const viewport = horizontal ? this.#viewportWidth : this.#viewportHeight;
@@ -265,7 +262,10 @@ export class Repeater extends Widget {
   }
 
   #sizeSpacer(): void {
-    const total = this.#offset(this.#allRows.length);
+    const total = Math.max(
+      0,
+      this.#offset(this.#allRows.length) - (this.#allRows.length ? this.#rowGap() : 0),
+    );
     if (this.#direction.get() === "row") this.#spacer?.w(total).h("100%");
     else this.#spacer?.h(total).w("100%");
   }
@@ -280,14 +280,40 @@ export class Repeater extends Widget {
   }
 
   #offset(index: number): number {
-    let low = 0;
-    let high = this.#measuredIndexes.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (this.#measuredIndexes[mid]! < index) low = mid + 1;
-      else high = mid;
-    }
-    return index * this.#rowEstimate + this.#measuredPrefix[low]!;
+    let delta = 0;
+    for (let at = index; at > 0; at -= at & -at) delta += this.#heightDeltas[at] ?? 0;
+    return index * (this.#rowEstimate + this.#rowGap()) + delta;
+  }
+
+  #rowGap(): number {
+    const layout = this.state.layout;
+    return this.#direction.get() === "row"
+      ? (layout.columnGap ?? layout.gap ?? 0)
+      : (layout.rowGap ?? layout.gap ?? 0);
+  }
+
+  #resetMeasurements(): void {
+    this.#measured.clear();
+    let capacity = 1024;
+    while (capacity < this.#allRows.length) capacity *= 2;
+    this.#heightDeltas = new Float64Array(capacity + 1);
+  }
+
+  #ensureMeasureCapacity(): void {
+    if (this.#allRows.length < this.#heightDeltas.length) return;
+    const prior = new Map(this.#measured);
+    this.#resetMeasurements();
+    for (const [index, size] of prior) this.#storeMeasurement(index, size);
+  }
+
+  #storeMeasurement(index: number, size: number): void {
+    const old = this.#measured.get(index) ?? this.#rowEstimate;
+    const delta = size - old;
+    if (delta === 0) return;
+    if (size === this.#rowEstimate) this.#measured.delete(index);
+    else this.#measured.set(index, size);
+    for (let at = index + 1; at < this.#heightDeltas.length; at += at & -at)
+      this.#heightDeltas[at] += delta;
   }
 
   #indexAt(offset: number): number {
@@ -295,7 +321,7 @@ export class Repeater extends Widget {
     let high = this.#allRows.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (this.#offset(mid + 1) <= offset) low = mid + 1;
+      if (this.#offset(mid + 1) - this.#rowGap() <= offset) low = mid + 1;
       else high = mid;
     }
     return low;
@@ -303,13 +329,8 @@ export class Repeater extends Widget {
 
   #measureRow(index: number, height: number): void {
     if (this.#measured.get(index) === height) return;
-    this.#measured.set(index, height);
-    this.#measuredIndexes = [...this.#measured.keys()].sort((a, b) => a - b);
-    this.#measuredPrefix = [0];
-    for (const at of this.#measuredIndexes)
-      this.#measuredPrefix.push(
-        this.#measuredPrefix.at(-1)! + this.#measured.get(at)! - this.#rowEstimate,
-      );
+    if (height === this.#rowEstimate && !this.#measured.has(index)) return;
+    this.#storeMeasurement(index, height);
     this.#sizeSpacer();
     this.#renderWindow();
   }
@@ -319,6 +340,7 @@ export class Repeater extends Widget {
   #rowOf(target: number): number {
     const within = (node: WidgetNode): boolean =>
       node.id === target || node.childNodes.some(within);
+    if (this.#virtual) return this.#frames.find(({ row }) => within(row))?.index ?? -1;
     return this.#rows.get().findIndex(within);
   }
 
@@ -390,6 +412,7 @@ export class Repeater extends Widget {
   override append(child: WidgetNode): this {
     if (this.#virtual && !this.#replacing) {
       this.#allRows.push(child);
+      this.#ensureMeasureCapacity();
       this.#scheduleSpacerSize();
       if (this.#allRows.length <= this.#windowEnd + 1) this.#renderWindow();
       return this;
@@ -408,9 +431,7 @@ export class Repeater extends Widget {
   override insert(child: WidgetNode, index: number): this {
     if (this.#virtual && !this.#replacing) {
       this.#allRows.splice(index, 0, child);
-      this.#measured.clear();
-      this.#measuredIndexes = [];
-      this.#measuredPrefix = [0];
+      this.#resetMeasurements();
       this.#scheduleSpacerSize();
       this.#renderWindow();
       return this;
@@ -430,9 +451,7 @@ export class Repeater extends Widget {
       this.#allRows.splice(index, 1);
       this.#rows.set([...this.#allRows]);
       this.#allRows = [...this.#rows.get()];
-      this.#measured.clear();
-      this.#measuredIndexes = [];
-      this.#measuredPrefix = [0];
+      this.#resetMeasurements();
       this.#scheduleSpacerSize();
       this.#renderWindow();
       return true;
@@ -452,9 +471,7 @@ export class Repeater extends Widget {
     this.#direction.set(value);
     if (changed && this.#virtual) {
       this.#releaseFrames();
-      this.#measured.clear();
-      this.#measuredIndexes = [];
-      this.#measuredPrefix = [0];
+      this.#resetMeasurements();
       this.#sizeSpacer();
       this.#renderWindow();
     }

@@ -50,6 +50,30 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("scroll dispatch flushes a replaced row before the renderer paints", () => {
+    const renderer = new RecordingRenderer();
+    const old = new WidgetNode("text");
+    const fresh = new WidgetNode("text");
+    const root = new WidgetNode("column").append(old);
+    root.onScrollEvent(() => {
+      root.replaceChildren([fresh]);
+      old.dispose();
+    });
+    const mounted = root.mount(renderer, "scroll-root");
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: root.id, left: 0, top: 24, width: 200, height: 100 });
+    expect(old.lifecycle).toBe("disposed");
+    expect(renderer.batches.flat()).toContainEqual({
+      type: "children",
+      id: root.id,
+      children: [expect.objectContaining({ id: fresh.id })],
+    });
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: fresh.id, left: 0, top: 0, width: 200, height: 100 });
+    expect(renderer.batches).toHaveLength(0);
+    mounted.dispose();
+  });
+
   test("drops child patches for a subtree removed before flush", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");

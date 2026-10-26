@@ -71,3 +71,28 @@ test("a horizontal repeater windows along its scrolling axis", () => {
   expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
   mounted.dispose();
 });
+
+test("virtual repeaters retain gap, padding, and measured row offsets", () => {
+  const rows = Array.from({ length: 1000 }, () => new Box().h(24));
+  const list = new Repeater().h(200).scrollY().gap(4).padY(10);
+  list.replaceChildren(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "spaced-repeater");
+  const spacer = list.childNodes[0]!;
+  expect(list.state.layout.paddingTop).toBe(10);
+  expect(list.state.layout.paddingBottom).toBe(10);
+  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 27_996 });
+  expect(spacer.childNodes[1]!.state.layout.top).toEqual({ unit: "px", value: 28 });
+  renderer.emit({ type: "resize", id: spacer.childNodes[0]!.id, width: 200, height: 40 });
+  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 28_012 });
+  renderer.emit({
+    type: "scroll",
+    id: list.id,
+    left: 0,
+    top: 900 * 28 + 16,
+    width: 200,
+    height: 200,
+  });
+  expect(rows[900]!.lifecycle).toBe("mounted");
+  mounted.dispose();
+});

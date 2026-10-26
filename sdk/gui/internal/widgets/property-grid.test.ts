@@ -11,7 +11,6 @@ import { ListView } from "./list-view.ts";
 import { Select } from "./select.ts";
 import { TextArea } from "./text-area.ts";
 import { PropertyGrid, type PropertyEdit, type PropertySection } from "./property-grid.ts";
-import { StructuralInputLimitError } from "./structural-input-limit-error.ts";
 import {
   dockCenter,
   dockLayout,
@@ -53,7 +52,7 @@ test("large property grids realize nearby editors and reveal a distant row", () 
   mounted.dispose();
 });
 
-test("large property grids window section captions and cap owned content", () => {
+test("large property grids window section captions and retain owned content", () => {
   const sections = Array.from({ length: 1000 }, (_, index) => ({
     id: `s${index}`,
     label: `Section ${index}`,
@@ -62,11 +61,34 @@ test("large property grids window section captions and cap owned content", () =>
   const mounted = grid.mount(new RecordingRenderer(), "many-sections");
   expect(walk(grid).find((node) => node instanceof ListView)).toBeInstanceOf(ListView);
   mounted.dispose();
-  expect(() =>
-    new PropertyGrid().sections([
-      { id: "owned", content: Array.from({ length: 101 }, () => new Box()) },
-    ]),
-  ).toThrow(StructuralInputLimitError);
+  const content = Array.from({ length: 1000 }, () => new Box());
+  const owned = new PropertyGrid().h(200).sections([{ id: "owned", label: "Owned", content }]);
+  const ownedMount = owned.mount(new RecordingRenderer(), "owned-content");
+  const list = walk(owned).find((node) => node instanceof ListView) as ListView<string>;
+  list.scrollToIndex(900);
+  expect(content[0]!.lifecycle).not.toBe("disposed");
+  expect(walk(owned)).toContain(content[899]!);
+  list.scrollToIndex(1);
+  expect(walk(owned)).toContain(content[0]!);
+  ownedMount.dispose();
+  owned.dispose();
+  expect(content[0]!.lifecycle).toBe("disposed");
+
+  const tools = Array.from({ length: 1000 }, () => new Box());
+  const withTools = new PropertyGrid()
+    .h(200)
+    .sections(
+      tools.map((tool, index) => ({ id: `tool-${index}`, label: `Tool ${index}`, tools: [tool] })),
+    );
+  const toolsMount = withTools.mount(new RecordingRenderer(), "owned-tools");
+  const toolsList = walk(withTools).find((node) => node instanceof ListView) as ListView<string>;
+  toolsList.scrollToIndex(900);
+  expect(tools[0]!.lifecycle).not.toBe("disposed");
+  toolsList.scrollToIndex(0);
+  expect(walk(withTools)).toContain(tools[0]!);
+  toolsMount.dispose();
+  withTools.dispose();
+  expect(tools[0]!.lifecycle).toBe("disposed");
 });
 
 /** The grid row for a property label. */

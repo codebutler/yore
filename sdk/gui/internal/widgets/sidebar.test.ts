@@ -3,7 +3,7 @@ import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { ListView } from "./list-view.ts";
 import { Sidebar } from "./sidebar.ts";
-import { StructuralInputLimitError } from "./structural-input-limit-error.ts";
+import { Text } from "./text.ts";
 
 function walk(node: WidgetNode): WidgetNode[] {
   return [node, ...node.childNodes.flatMap(walk)];
@@ -22,7 +22,7 @@ test("large sidebars keep labels and show only a nearby row window", () => {
   mounted.dispose();
 });
 
-test("many header-only groups are windowed and widget extras are capped", () => {
+test("many header-only groups are windowed and widget extras keep identity", () => {
   const groups = Array.from({ length: 1000 }, (_, index) => ({
     header: `Group ${index}`,
     items: [],
@@ -31,7 +31,45 @@ test("many header-only groups are windowed and widget extras are capped", () => 
   const mounted = sidebar.mount(new RecordingRenderer(), "header-sidebar");
   expect(walk(sidebar).find((node) => node instanceof ListView)).toBeInstanceOf(ListView);
   mounted.dispose();
-  expect(() => new Sidebar([{ items: [], extra: new Box(), header: "Extras" }, ...groups])).toThrow(
-    StructuralInputLimitError,
-  );
+  const extra = new Box();
+  const withExtra = new Sidebar([{ items: [], extra, header: "Extras" }, ...groups]).h(200);
+  const extraMount = withExtra.mount(new RecordingRenderer(), "extra-sidebar");
+  const extraList = walk(withExtra).find((node) => node instanceof ListView) as ListView<number>;
+  extraList.scrollToIndex(900);
+  expect(extra.lifecycle).not.toBe("disposed");
+  extraList.scrollToIndex(1);
+  expect(walk(withExtra)).toContain(extra);
+  extraMount.dispose();
+  withExtra.dispose();
+  expect(extra.lifecycle).toBe("disposed");
+});
+
+test("a Beacon-shaped thousand-feed sidebar keeps label and badge widgets alive", () => {
+  const labels = Array.from({ length: 1000 }, (_, index) => new Text(`Feed ${index}`));
+  const badges = Array.from({ length: 1000 }, (_, index) => new Text(String(index)));
+  const sidebar = new Sidebar([
+    { items: [{ id: "all", label: new Text("All Items"), trailing: new Text("1") }] },
+    {
+      header: "Subscriptions",
+      items: labels.map((label, index) => ({
+        id: `feed:${index}`,
+        label,
+        trailing: badges[index],
+      })),
+    },
+    { header: "Discover", items: [{ id: "discover", label: new Text("Suggested") }] },
+  ]).h(200);
+  const mounted = sidebar.mount(new RecordingRenderer(), "beacon-sidebar");
+  const list = walk(sidebar).find((node) => node instanceof ListView) as ListView<number>;
+  expect(list.visibleRange().end).toBeLessThan(30);
+  list.scrollToIndex(900);
+  expect(labels[0]!.lifecycle).not.toBe("disposed");
+  expect(badges[0]!.lifecycle).not.toBe("disposed");
+  expect(walk(sidebar)).toContain(labels[898]!);
+  list.scrollToIndex(2);
+  expect(walk(sidebar)).toContain(labels[0]!);
+  expect(walk(sidebar)).toContain(badges[0]!);
+  mounted.dispose();
+  sidebar.dispose();
+  expect(labels[0]!.lifecycle).toBe("disposed");
 });

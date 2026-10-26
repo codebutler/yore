@@ -1,0 +1,342 @@
+// A document window's rows are `doc.*` commands: New, Open…, Recents, Save…,
+// Move…, Duplicate, Export, History, Revert to and Name This Version…, in the
+// File group; the window's history is the fallback target of Undo and Redo;
+// and the Command Palette's bridge hands over only the app's `extraMenuItems`.
+
+import { afterEach, expect, test } from "bun:test";
+import { Command } from "../gui/commands.ts";
+import { addEditCommands } from "../gui/internal/edit-commands.ts";
+import { curatedList } from "../gui/internal/palette-model.ts";
+import { readLegacyMenu } from "../gui/internal/palette-model.ts";
+import { menuOpening } from "../gui/internal/menu-tree.ts";
+import { Menu, Window } from "../gui/toolkit.ts";
+import { windowSystem } from "../gui/internal/window-system.ts";
+import { recordingEnvironment } from "../gui/test-environment.ts";
+import { bindStorageHost, type StorageHost } from "../platform/storage-host.ts";
+import {
+  documentLegacyMenu,
+  documentMenu,
+  installDocumentCommands,
+  type DocumentCfg,
+} from "./documents.ts";
+import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+  type WindowHistory,
+} from "./windows/internal/window-policy-state.ts";
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const memory = new Map<string, string>();
+const host: StorageHost = {
+  local: {
+    get: (key) => memory.get(key) ?? null,
+    set: (key, value) => void memory.set(key, value),
+    delete: (key) => void memory.delete(key),
+    clear: () => memory.clear(),
+    entries: () => [...memory],
+  },
+  session: {
+    get: () => null,
+    set: () => {},
+    delete: () => {},
+    clear: () => {},
+    entries: () => [],
+  },
+  onLocalChange: () => () => {},
+};
+let unbind: (() => void) | null = null;
+afterEach(() => {
+  unbind?.();
+  unbind = null;
+  memory.clear();
+});
+
+/** One file, inode "inode-1", with two saved versions. */
+function fakeVfs(path: string, existing: readonly string[] = []) {
+  const watchers = new Set<(event: object) => void>();
+  const vfs = {
+    pathFor: async (id: string) => (id === "inode-1" ? path : null),
+    statById: async () => ({ id: "inode-1", path, modifiedAt: 1 }),
+    stat: async (at: string) => (existing.includes(at) ? { path: at } : null),
+    isWritablePath: () => true,
+    listVersionsById: async () => [
+      { vid: 2, ts: 2000, size: 1, label: "Named" },
+      { vid: 1, ts: 1000, size: 1 },
+    ],
+    watch: (_path: string, handler: (event: object) => void) => {
+      watchers.add(handler);
+      return { cancel: () => void watchers.delete(handler) };
+    },
+  } as unknown as AppVfs;
+  return {
+    vfs,
+    write: () => {
+      for (const watcher of Array.from(watchers)) watcher({ kind: "write", id: "inode-1" });
+    },
+  };
+}
+
+function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: string[] = []) {
+  const files = fakeVfs(path, existing);
+  const env = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "notes.txt", document: true } });
+  env.environment.mount(win);
+  win.setVisibility(true).activate();
+  windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
+  const removeEdit = addEditCommands(win);
+  const cfg: DocumentCfg = {
+    appLabel: "Text",
+    draftBody: { type: "txt", creator: "text", body: "" },
+    open: () => {},
+    vfs: files.vfs,
+    exporter: { formats: ["pdf", "txt"], build: async () => "" },
+    ...extra,
+  };
+  return {
+    env,
+    win,
+    cfg,
+    files,
+    dispose() {
+      removeEdit();
+      env.environment.dispose();
+    },
+  };
+}
+
+function history(log: string[] = []): WindowHistory {
+  let undone = false;
+  const listeners = new Set<() => void>();
+  const changed = () => listeners.forEach((listener) => listener());
+  return {
+    canUndo: () => !undone,
+    undo: () => {
+      undone = true;
+      log.push("undo");
+      changed();
+    },
+    canRedo: () => undone,
+    redo: () => {
+      undone = false;
+      log.push("redo");
+      changed();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    timeline: () => ({ steps: [], applied: 0, enabled: true }) as never,
+  };
+}
+
+const docIds = (win: Window) =>
+  win
+    .commands()
+    .map((c) => c.id)
+    .filter((id) => id.startsWith("doc."));
+
+test("the document commands come in order, in the File group", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    setWindowHistory(win, history());
+    setWindowRevert(win, { apply: () => {} });
+    const stop = installDocumentCommands(win, cfg);
+    await tick();
+    expect(docIds(win)).toEqual([
+      "doc.new",
+      "doc.open",
+      "doc.recents",
+      "doc.save",
+      "doc.move",
+      "doc.duplicate",
+      "doc.export",
+      "doc.history",
+      "doc.revert",
+      "doc.name-version",
+    ]);
+    const doc = win.commands().filter((c) => c.id.startsWith("doc."));
+    expect(doc.every((c) => c.getGroup() === "File")).toBe(true);
+    expect(doc.map((c) => c.getLabel())).toEqual([
+      "New",
+      "Open…",
+      "Recents",
+      "Save…",
+      "Move…",
+      "Duplicate",
+      "Export",
+      "History",
+      "Revert to",
+      "Name This Version…",
+    ]);
+    // Submenus: Recents and Revert fill their Menu as they open; Export lists its formats.
+    expect(win.command("doc.recents")!.getSubmenu()).not.toBeNull();
+    expect(win.command("doc.revert")!.getSubmenu()).not.toBeNull();
+    expect(win.command("doc.export")!.getSubmenu()).not.toBeNull();
+    stop();
+    expect(docIds(win)).toEqual([]);
+  } finally {
+    dispose();
+  }
+});
+
+test("enabled follows the file: a draft saves, a document moves", async () => {
+  const saved = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    installDocumentCommands(saved.win, saved.cfg);
+    await tick();
+    expect(saved.win.command("doc.save")!.isEnabled()).toBe(false);
+    expect(saved.win.command("doc.move")!.isEnabled()).toBe(true);
+    expect(saved.win.command("doc.duplicate")!.isEnabled()).toBe(true);
+    // Nothing else was opened yet: Recents is greyed out.
+    expect(saved.win.command("doc.recents")!.isEnabled()).toBe(false);
+  } finally {
+    saved.dispose();
+  }
+  const draft = fixture("/Home/Library/Text/Drafts/Draft");
+  try {
+    installDocumentCommands(draft.win, draft.cfg);
+    await tick();
+    expect(draft.win.command("doc.save")!.isEnabled()).toBe(true);
+    expect(draft.win.command("doc.move")!.isEnabled()).toBe(false);
+  } finally {
+    draft.dispose();
+  }
+});
+
+test("Recents lists the documents that still exist", async () => {
+  unbind = bindStorageHost(host);
+  memory.set(
+    "yore.document.recents:Text",
+    JSON.stringify(["/Home/Documents/Text/a.txt", "/Home/Documents/Text/gone.txt"]),
+  );
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt", {}, [
+    "/Home/Documents/Text/a.txt",
+  ]);
+  try {
+    installDocumentCommands(win, cfg);
+    await tick();
+    const recents = win.command("doc.recents")!;
+    expect(recents.isEnabled()).toBe(true);
+    const row = recents.menuItem();
+    menuOpening(row);
+    expect(row.items().map((item) => item.getText())).toEqual(["a.txt"]);
+  } finally {
+    dispose();
+  }
+});
+
+test("a history that comes later adds History and Name This Version", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt", { exporter: undefined });
+  try {
+    installDocumentCommands(win, cfg);
+    await tick();
+    expect(docIds(win)).toEqual([
+      "doc.new",
+      "doc.open",
+      "doc.recents",
+      "doc.save",
+      "doc.move",
+      "doc.duplicate",
+    ]);
+    setWindowHistory(win, history());
+    await tick();
+    setWindowRevert(win, { apply: () => {} });
+    await tick();
+    expect(docIds(win).slice(-3)).toEqual(["doc.history", "doc.revert", "doc.name-version"]);
+    setWindowHistory(win, null);
+    setWindowRevert(win, null);
+    await tick();
+    expect(docIds(win)).toHaveLength(6);
+  } finally {
+    dispose();
+  }
+});
+
+test("with no field focused, Undo and Redo run the window's history", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    const log: string[] = [];
+    setWindowHistory(win, history(log));
+    installDocumentCommands(win, cfg);
+    await tick();
+    const undo = win.command("edit.undo")!;
+    const redo = win.command("edit.redo")!;
+    expect(undo.isEnabled()).toBe(true);
+    expect(redo.isEnabled()).toBe(false);
+    expect(undo.run()).toBe(true);
+    expect(log).toEqual(["undo"]);
+    await tick();
+    expect(undo.isEnabled()).toBe(false);
+    expect(redo.isEnabled()).toBe(true);
+    redo.run();
+    expect(log).toEqual(["undo", "redo"]);
+    // A history swapped in later is the target.
+    const second: string[] = [];
+    setWindowHistory(win, history(second));
+    await tick();
+    win.command("edit.undo")!.run();
+    expect(second).toEqual(["undo"]);
+    // And with none, there is nothing to undo.
+    setWindowHistory(win, null);
+    await tick();
+    expect(win.command("edit.undo")!.isEnabled()).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("the palette's Document section is the doc commands, then only extras as legacy", async () => {
+  const extra = () => [new Menu("Print…")];
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt", {
+    extraMenuItems: extra,
+  });
+  try {
+    setWindowHistory(win, history());
+    installDocumentCommands(win, cfg);
+    await tick();
+    const bridge = await documentLegacyMenu(win, cfg);
+    expect(bridge?.items().map((item) => item.getText())).toEqual(["Print…"]);
+    const legacy = await readLegacyMenu(bridge!);
+    const list = curatedList(win, legacy.rows);
+    const commands = list.rows.flatMap((row) => (row.kind === "command" ? [row.command.id] : []));
+    expect(commands.filter((id) => id.startsWith("doc."))).toEqual(docIds(win));
+    // The legacy section holds only the app's own row: each document row once.
+    const labels = list.rows.flatMap((row) => (row.kind === "legacy" ? [row.row.label] : []));
+    expect(labels).toEqual(["Print…"]);
+    // No extras, nothing to bridge.
+    expect(await documentLegacyMenu(win, { ...cfg, extraMenuItems: undefined })).toBeNull();
+  } finally {
+    dispose();
+  }
+});
+
+test("documentMenu is built from the commands", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    setWindowHistory(win, history());
+    setWindowRevert(win, { apply: () => {} });
+    const menu = await documentMenu(win, cfg);
+    const texts = menu
+      .items()
+      .filter((item) => !item.isSeparator())
+      .map((item) => item.getText());
+    expect(texts).toEqual([
+      "New",
+      "Open…",
+      "Recents",
+      "Undo",
+      "Redo",
+      "History",
+      "Move…",
+      "Export",
+      "Duplicate",
+      "Revert to",
+      "Name This Version…",
+    ]);
+    expect(win.commands().some((c) => c instanceof Command && c.id.startsWith("doc."))).toBe(false);
+  } finally {
+    dispose();
+  }
+});

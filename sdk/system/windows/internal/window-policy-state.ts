@@ -46,6 +46,7 @@ interface WindowPolicyState {
 
 const policyByWindow = new WeakMap<Window, WindowPolicyState>();
 const historyListeners = new WeakMap<Window, Set<() => void>>();
+const revertListeners = new WeakMap<Window, Set<() => void>>();
 
 function stateFor(appWindow: Window): WindowPolicyState {
   let state = policyByWindow.get(appWindow);
@@ -88,7 +89,20 @@ export function getWindowHistory(appWindow: Window): WindowHistory | null {
 }
 
 export function setWindowRevert(appWindow: Window, revert: WindowRevert | null): void {
-  stateFor(appWindow).revert = revert;
+  const state = stateFor(appWindow);
+  if (state.revert === revert) return;
+  state.revert = revert;
+  for (const listener of Array.from(revertListeners.get(appWindow) ?? [])) listener();
+}
+
+/** Hear the window's revert policy being installed, swapped, or removed. */
+export function onWindowRevertChange(appWindow: Window, listener: () => void): () => void {
+  let set = revertListeners.get(appWindow);
+  if (!set) revertListeners.set(appWindow, (set = new Set()));
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+  };
 }
 
 export function getWindowRevert(appWindow: Window): WindowRevert | null {

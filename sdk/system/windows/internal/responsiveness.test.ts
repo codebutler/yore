@@ -105,3 +105,19 @@ test("sustained stalls offer Wait/Quit; Wait retries without declaring recovery;
   f.policy.retry();
   expect(f.states).toHaveLength(count);
 });
+
+test("debug A/B switch releases deferral and cancels recovery work", () => {
+  const f = fixture();
+  f.frame(60);
+  f.frame(60);
+  f.frame(60);
+  f.policy.setEnabled(false);
+  expect(f.states.at(-1)).toEqual([false, false]);
+  expect(f.timers.size).toBe(0);
+  f.frame(60);
+  expect(f.states).toHaveLength(2);
+  f.policy.setEnabled(true);
+  f.frame(60);
+  expect(f.states.at(-1)).toEqual([true, true]);
+  f.dispose();
+});

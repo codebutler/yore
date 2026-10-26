@@ -228,7 +228,29 @@
   src: url(../../../../../fonts/MonaspaceKryptonVar.woff2) format('woff2');
 }
 
-/* Iosevka Term Slab — system monospace for editors, Terminal, consoles,
+/* Spleen 8x16 — the default system monospace face: an 8x16 console font in
+   the line of the Linux and BSD text consoles (fcambus/spleen 2.2.0, BSD
+   2-Clause). A pixel face: sharp at 16px (the terminal's size for it) and
+   whole multiples; no bold cut, so bold is faux bold (theme-colors.css). */
+@font-face {
+  font-family: 'Spleen 8x16';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../../../../fonts/Spleen-8x16.woff2) format('woff2');
+}
+
+/* Departure Mono — a system monospace choice: a modern pixel face (OFL),
+   sharp at 11px and its multiples; no bold cut. */
+@font-face {
+  font-family: 'Departure Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../../../../fonts/DepartureMono-Regular.woff2) format('woff2');
+}
+
+/* Iosevka Term Slab — a system monospace choice for editors, Terminal, consoles,
    tables and inline code. The Term spacing keeps symbols within terminal
    cells; these four unmodified faces provide real bold and italics in DOM.
    The CPU renderer registers Regular and synthesizes other styles. */

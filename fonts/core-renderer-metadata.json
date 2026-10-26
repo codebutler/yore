@@ -23,6 +23,29 @@
     }
   },
   {
+    "path": "fonts/Spleen-8x16.woff2",
+    "sha256": "7062d0818b46b713b08ee78e457a3e78659a2b8d3107f609676cef4e5d38aa2c",
+    "names": {
+      "0": "\"Copyright (c) 2018-2026, Frederic Cambus\"",
+      "1": "Spleen 8x16",
+      "5": "Version \"2.2.0\"",
+      "13": null,
+      "14": null
+    }
+  },
+  {
+    "path": "fonts/DepartureMono-Regular.woff2",
+    "sha256": "5b4fed1daa90708aa9c6ee1190abca9dc22164a1c1def0020386e46b61038cfb",
+    "names": {
+      "0": "Copyright 2022–2024 Helena Zhang",
+      "1": "Departure Mono",
+      "5": "Version 1.500;Glyphs 3.3.1 (3343)",
+      "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+      "14": "https://scripts.sil.org/OFL",
+      "16": "Departure Mono"
+    }
+  },
+  {
     "path": "fonts/IosevkaTermSlab-Regular.woff2",
     "sha256": "1fa56b0fbc56d343db47bbffb3391eb12660a0959f8e26ed7ce215c48092ca3d",
     "names": {

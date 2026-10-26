@@ -1408,6 +1408,31 @@ test("a flush that only moves boxes settles in one pass", () => {
   }
 });
 
+test("text measured with old faces measures again once the faces change", () => {
+  let advance = 10;
+  const faces: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style) => ({ width: text.length * advance, height: Number(style.size) }),
+  };
+  const label = new Text("mono");
+  const root = new Box().flexRow().items("start").child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    advance = 12;
+    // Same inputs: the measurement is kept.
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(40);
+    layout.invalidateTextMeasurements();
+    layout.flush(scene, faces);
+    expect(layout.get(label.id).rect.width).toBe(48);
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("a scroll container reserves its scrollbar's gutter only while it overflows", () => {
   const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
   const pane = new Box()

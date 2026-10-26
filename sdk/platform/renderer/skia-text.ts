@@ -26,6 +26,7 @@ export class SkiaText {
   readonly #paragraph: SkiaParagraphText;
   readonly #fonts: NativeFontCollection;
   #disposed = false;
+  #fontRevision = 0;
   readonly #pendingLayouts = new Set<Promise<unknown>>();
 
   constructor(
@@ -110,6 +111,31 @@ export class SkiaText {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     this.#fonts.registerFallbackFont(id, bytes);
     this.#paragraph.invalidateFontCaches();
+    this.#fontRevision++;
+  }
+
+  /** Counts changes to what the faces measure. Layout that measured text
+   *  under an older revision measures it again. */
+  get fontRevision(): number {
+    return this.#fontRevision;
+  }
+
+  /** Point roles at other bundled faces (the system monospace choice), once
+   * in-flight editing layouts have released the shared provider, then
+   * reshape cached text. */
+  async replaceFontStacks(
+    stacks: Readonly<Partial<Record<NonNullable<TypographyState["family"]>, readonly string[]>>>,
+  ): Promise<void> {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    await this.layoutsSettled();
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    for (const [role, stack] of Object.entries(stacks) as [
+      NonNullable<TypographyState["family"]>,
+      readonly string[],
+    ][])
+      if (this.#fonts.has(role)) this.#fonts.replaceStack(role, stack);
+    this.#paragraph.invalidateFontCaches();
+    this.#fontRevision++;
   }
 
   /** Intrinsic text contributions for layout engines, measured with native shaping. */

@@ -2,7 +2,7 @@ import type { WidgetId } from "../renderer/types.ts";
 export type TerminalSessionId = WidgetId | symbol;
 import { loadTerminalKeyEncoder, type TerminalKeyEncoder } from "./key-encoder.ts";
 import { workerHost, type OwnedWorker } from "../worker-host.ts";
-import { TERMINAL_FONT_SIZE } from "../font-assets.ts";
+import { terminalFontSize } from "../font-assets.ts";
 import { isInteractiveTerminal } from "./options.ts";
 import type {
   TerminalSurfaceState,
@@ -23,7 +23,11 @@ import type { TerminalSurfaceEvents } from "./events.ts";
 
 /** Thin async owner. Both painters see the same closed snapshots and operations. */
 export class TerminalSession {
-  readonly fontSize: number;
+  /** A console's own size, or the system monospace face's terminal size,
+   *  which follows a change of face. */
+  get fontSize(): number {
+    return isInteractiveTerminal(this.options) ? terminalFontSize() : (this.options.fontSize ?? 15);
+  }
   readonly worker: Worker;
   readonly #owned: OwnedWorker;
   grid: TerminalGrid | null = null;
@@ -57,7 +61,6 @@ export class TerminalSession {
         else this.#encoder = encoder;
       })
       .catch(() => {});
-    this.fontSize = isInteractiveTerminal(options) ? TERMINAL_FONT_SIZE : (options.fontSize ?? 15);
     this.worker.onmessage = ({ data }: { data: TerminalOutput }) => this.#receive(data);
     this.worker.onerror = (event) => this.#fail(event.message || "Terminal worker stopped");
     this.send({

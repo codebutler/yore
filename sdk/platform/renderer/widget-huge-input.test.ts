@@ -50,14 +50,14 @@ const CHAR_CAP = 32_768,
 const nodeCap = (name: string) => (name === "Sheet" ? 960 : name === "DockLayout" ? 384 : NODE_CAP);
 const originalBuilder = kit.ParagraphBuilder.MakeFromFontCollection;
 const originalInsert = WidgetNode.prototype.insert;
-let activeCleanup: (() => void) | undefined;
+let activeCleanup: (() => Promise<void>) | undefined;
 function restorePatches() {
   kit.ParagraphBuilder.MakeFromFontCollection = originalBuilder;
   WidgetNode.prototype.insert = originalInsert;
 }
-afterEach(() => {
+afterEach(async () => {
   try {
-    activeCleanup?.();
+    await activeCleanup?.();
   } finally {
     restorePatches();
   }
@@ -226,7 +226,7 @@ async function run(
   let scene: RetainedScene | undefined;
   let layout: SceneLayout | undefined;
   let cleaned = false;
-  const cleanup = () => {
+  const cleanup = async () => {
     if (cleaned) return;
     cleaned = true;
     activeCleanup = undefined;
@@ -237,6 +237,7 @@ async function run(
       for (const node of inserted) node.dispose();
       layout?.dispose();
       scene?.dispose();
+      await text.layoutsSettled();
       text.dispose();
     } finally {
       try {
@@ -369,7 +370,7 @@ async function run(
     if (mounted) throw error;
     report("construction (scroll blocked)", error);
   } finally {
-    cleanup();
+    await cleanup();
   }
 }
 

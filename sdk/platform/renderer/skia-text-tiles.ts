@@ -273,7 +273,10 @@ export class SkiaTextTiles {
     paint: StyledParagraphPaint | null,
     scope = this.#defaultScope,
     fallback?: (tile: TextRasterTile) => void,
+    painted?: (ready: boolean) => void,
+    atomic = false,
   ): boolean {
+    painted?.(false);
     if (this.#disposed) return false;
     const visible = visibleTextTiles(canvas, x, y, input.width, metrics);
     if (visible === null) return false;
@@ -286,6 +289,8 @@ export class SkiaTextTiles {
     entry.owners.set(scope, scope.version());
     const epoch = (this.#epochs.get(scope) ?? 0) + 1;
     this.#epochs.set(scope, epoch);
+    const readyTiles: Tile[] = [];
+    let complete = true;
     for (const rect of visible) {
       const key = JSON.stringify(rect);
       let tile = entry.tiles.get(key);
@@ -339,10 +344,12 @@ export class SkiaTextTiles {
           }
         } else this.#notify(entry);
       }
+      if (!tile.image || tile.imageRevision !== entry.revision) complete = false;
       if (tile.image && tile.painted) {
         this.#images.delete(tile);
         this.#images.add(tile);
-        this.#paint(canvas, tile, input, x, y, selection, paint);
+        if (atomic) readyTiles.push(tile);
+        else this.#paint(canvas, tile, input, x, y, selection, paint);
       } else if (tile.attempts > 0 && !tile.pending) fallback?.(rect);
       if (
         tile.imageRevision !== entry.revision &&
@@ -357,6 +364,9 @@ export class SkiaTextTiles {
       }
     }
     this.#pump();
+    if (atomic && complete)
+      for (const tile of readyTiles) this.#paint(canvas, tile, input, x, y, selection, paint);
+    painted?.(complete);
     return true;
   }
   #paint(

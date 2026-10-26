@@ -1,0 +1,62 @@
+sdk/platform/renderer/skia-text-raster.ts
+  s_ca1b4167c58db2::t_0c80da2707c009 1,11,20,54,60,63,91,94,108,125-126,173,179,188,202-204,219-220,246
+  s_ca1b4167c58db2::t_29a745af41a746 127-172,197-201,205-218
+  s_ca1b4167c58db2::t_b1a478bc310f3a 123-124
+sdk/platform/renderer/skia-editor-worker.test.ts
+  s_ca1b4167c58db2::t_b6a9707dc2a42c 1-111,129-142,149-151,154-167
+  s_ca1b4167c58db2::t_fe993307d18c3e 113-128,143-148
+  s_ca1b4167c58db2::t_225c9feb6a0f8c 112,152-153
+blog/2026-10-26-long-lines-belong-in-the-text-worker.md
+  s_ca1b4167c58db2::t_0be68a21bf7382 1-85
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_ca1b4167c58db2::t_29a745af41a746 27-30
+  s_ca1b4167c58db2::t_0c80da2707c009 26,31-32
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_ca1b4167c58db2::t_0c80da2707c009 1,42-43,80,92,106,117-126
+  s_ca1b4167c58db2::t_29a745af41a746 13-18,71-79
+  s_ca1b4167c58db2::t_04f4f339f2188a 12
+docs/repros/skia-editor-long-line.mjs
+  s_ca1b4167c58db2::t_b7de998fa05b2c 126-132,134,136,138,142
+  s_ca1b4167c58db2::t_33162c8f05a02e 1-2,11-15,17,23,25,27-29,31-36,39-46,58-62,65,67-73,75-77,79-84,86-92,103
+  s_ca1b4167c58db2::t_cf2a4271d7d073 104-107,110,122,125,143,145-146,148
+  s_ca1b4167c58db2::t_be81aa5d178ead 3-10,47-55,57,93-100,102
+  s_ca1b4167c58db2::t_a92b21565dad5a 112-113,117-118,120
+  s_ca1b4167c58db2::t_659abdebdd8127 16,18-22,24,26,30,37-38,56,63-64,66,74,78,85,101,108-109,111,114-116,119,121,123-124,133,135,137,139-141,144,147
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_ca1b4167c58db2::t_29a745af41a746 1,3-11,22-24,34,36,39-47,49-54,58,60-72,76-78,83-99
+  s_ca1b4167c58db2::t_35978caffe78cd 2,12-21,25-33,35,37-38,48,55-57,59,73-75,79-82,100-101
+sdk/platform/renderer/skia-editor-paragraphs.ts
+  s_ca1b4167c58db2::t_29a745af41a746 399-403
+  s_ca1b4167c58db2::t_0c80da2707c009 1
+sdk/platform/renderer/skia-editor.ts
+  s_ca1b4167c58db2::t_29a745af41a746 977
+  s_ca1b4167c58db2::t_0c80da2707c009 1,611-619
+  s_ca1b4167c58db2::t_2f53175591c3e8 978
+sdk/platform/renderer/skia-text.ts
+  s_ca1b4167c58db2::t_0c80da2707c009 1-3,14,426,461,470-471,474,489,491-494,496,514-515
+  s_ca1b4167c58db2::t_2f53175591c3e8 439,445,462,500
+  s_ca1b4167c58db2::t_29a745af41a746 433-438,440-444,446-450,463-465,467-469,472-473,475-488,490,495,497-499,501-513,516
+  s_ca1b4167c58db2::t_1812ba2166118b 466,517
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_ca1b4167c58db2::t_3d0747c95c68e3 1-66
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_ca1b4167c58db2::t_3d4fef2003b862 153-180
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_ca1b4167c58db2::t_f31c22092dfaf7 287-357
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a45131776536dbc2d0a08b4137ef49ad45c3da3",
+  "prompts": {},
+  "sessions": {
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -87,7 +87,8 @@ import {
   writePersistentValue,
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
-import { chordMatches, parseChord, shortcutPlatform } from "../../shortcuts.ts";
+import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
+import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
@@ -979,41 +980,78 @@ export class Window extends WindowBody {
       // A held key repeats its command, as it did through Window.onKey.
       this.onKeyEvent((event) => {
         if (event.kind !== "down") return;
-        const sample = {
-          key: event.key,
-          code: event.code,
-          ctrl: event.modifiers.ctrl,
-          meta: event.modifiers.meta,
-          alt: event.modifiers.alt,
-          shift: event.modifiers.shift,
-          inText: event.inText ?? false,
-          inLocalControl: event.inLocalControl ?? false,
-        };
-        // A focused text field or editor answers its editing keys (⌘C, ⌘Z…)
-        // itself: no command takes them from it, the Edit commands included.
-        if (isEditingChord(sample) && this.#editingKeysClaimed(event.id)) return;
-        // A chord that names the Shift a press has beats one that leaves it
-        // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
-        // never Undo's ⌘Z, even while there is nothing to redo.
-        let exactMatch = false;
-        for (const exact of [true, false]) {
-          if (!exact && exactMatch) break;
-          for (const command of untrack(() => this.#commands.get())) {
-            for (const chord of command.getShortcuts()) {
-              const parsed = parseChord(chord);
-              if (exact !== (parsed.shift === sample.shift)) continue;
-              if (!chordMatches(parsed, sample)) continue;
-              exactMatch ||= exact;
-              // A disabled command leaves its key for whoever is next.
-              if (!command.run()) continue;
-              return { type: "consume" };
-            }
-          }
-        }
-        return;
+        return this.#runCommandKeys(
+          {
+            key: event.key,
+            code: event.code,
+            ctrl: event.modifiers.ctrl,
+            meta: event.modifiers.meta,
+            alt: event.modifiers.alt,
+            shift: event.modifiers.shift,
+            inText: event.inText ?? false,
+            inLocalControl: event.inLocalControl ?? false,
+          },
+          event.id,
+        );
       });
+      // With nothing inside focused the content hears no key: the frame's
+      // key handler runs the commands then.
+      this.#frame.setKeyHandler(this.#frameKeys(this.#keyHandler));
     }
     return this;
+  }
+
+  /** Runs the command a key press names, if one is enabled; `focusId` is the
+   *  focused widget the press came from (null: nothing in the window). */
+  #runCommandKeys(sample: ChordSample, focusId: WidgetId | null): WidgetEventResponse | undefined {
+    // A focused text field or editor answers its editing keys (⌘C, ⌘Z…)
+    // itself: no command takes them from it, the Edit commands included.
+    if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId)) return;
+    // A chord that names the Shift a press has beats one that leaves it
+    // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
+    // never Undo's ⌘Z, even while there is nothing to redo.
+    let exactMatch = false;
+    for (const exact of [true, false]) {
+      if (!exact && exactMatch) break;
+      for (const command of untrack(() => this.#commands.get())) {
+        for (const chord of command.getShortcuts()) {
+          const parsed = parseChord(chord);
+          if (exact !== (parsed.shift === sample.shift)) continue;
+          if (!chordMatches(parsed, sample)) continue;
+          exactMatch ||= exact;
+          // A disabled command leaves its key for whoever is next.
+          if (!command.run()) continue;
+          return { type: "consume" };
+        }
+      }
+    }
+    return;
+  }
+
+  /** The frame's key handler: the app's (`onKey`), then — when nothing in
+   *  the window has the focus, so the content heard no key — the commands. */
+  #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
+    if (!this.#commandKeys) return handler;
+    return (info) => {
+      const response = handler?.(info);
+      if (response) return response;
+      const environment = widgetKernel(this).environment;
+      const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
+      if (owner && owner.root === this._root) return;
+      return this.#runCommandKeys(
+        {
+          key: info.key,
+          ...(info.code !== undefined ? { code: info.code } : {}),
+          ctrl: info.ctrl,
+          meta: info.meta,
+          alt: info.alt,
+          shift: info.shift,
+          inText: info.inText,
+          inLocalControl: info.inLocalControl ?? false,
+        },
+        null,
+      );
+    };
   }
 
   /** Whether the widget with this id inside the window, or one around it,
@@ -1815,7 +1853,7 @@ export class Window extends WindowBody {
 
   #setKeyHandler(handler: WindowKeyHandler | null): this {
     this.#keyHandler = handler;
-    this.#frame.setKeyHandler(handler);
+    this.#frame.setKeyHandler(this.#frameKeys(handler));
     return this;
   }
 
@@ -1841,12 +1879,13 @@ export class Window extends WindowBody {
     // The palette lists the view's commands and searches: it goes with them.
     this.#closePalette();
     this.#paletteSearches = searches;
-    if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
     // Commands a view added while it was built go with it; the kernel has
     // already dropped the key handler a view's first command installed.
     const kept = untrack(() => this.#commands.get()).filter((c) => commands.includes(c));
     if (kept.length !== untrack(() => this.#commands.get()).length) this.#commands.set(kept);
     if (!commandKeys) this.#commandKeys = false;
+    // The frame's handler too (it runs the commands only while they have keys).
+    this.#setKeyHandler(handler);
     // So do the toolbar items it offered (the toolbar's arrangement stays).
     const items = untrack(() => this.#toolbarItems.get());
     const leaving = items.filter((item) => !toolbarItems.includes(item));

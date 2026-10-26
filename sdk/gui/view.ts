@@ -72,10 +72,6 @@ export interface ActionMeta {
   readonly label: string;
   /** The command's glyph. */
   readonly icon?: string;
-  /** A key hint for an app's own key table. A `Command` keeps only chords it
-   *  runs on, so a hint alone is not carried over; bind the key with
-   *  `bindKeys` to have the command show it. */
-  readonly shortcut?: string | null;
 }
 
 export interface ViewCx {

@@ -8,7 +8,7 @@ import { themePalette } from "../../../platform/theme-palette.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Button } from "./button.ts";
 import { Slider } from "./slider.ts";
-import { Window } from "./window.ts";
+import { Window, windowSystem } from "./window.ts";
 
 function press(
   renderer: RecordingRenderer,
@@ -216,7 +216,9 @@ test("commands added during a content generation leave with it", () => {
   mounted.dispose();
 });
 
-test("a plain-key chord yields to a focused slider's arrows", () => {
+/** A recording UI environment whose keys go through the keyboard broker,
+ *  the focus owner first. */
+function brokerEnvironment() {
   const renderer = new RecordingRenderer({
     keyboardDelivery: "broker",
     tabExecutor: "shared",
@@ -253,6 +255,11 @@ test("a plain-key chord yields to a focused slider's arrows", () => {
       scheduler.dispose();
     },
   );
+  return { renderer, keyboard, environment };
+}
+
+test("a plain-key chord yields to a focused slider's arrows", () => {
+  const { renderer, keyboard, environment } = brokerEnvironment();
   const slider = new Slider(5, 0, 10, 1);
   const button = new Button("Go");
   const win = new Window({ frame: { name: "window-commands-slider" } });
@@ -291,5 +298,47 @@ test("a plain-key chord yields to a focused slider's arrows", () => {
   inputs.observeFocus({ id: button.id, focused: true });
   key();
   expect(runs).toBe(1);
+  environment.dispose?.();
+});
+
+test("with nothing inside focused, the window's frame runs the commands", () => {
+  const { renderer, keyboard, environment } = brokerEnvironment();
+  const win = new Window({ frame: { name: "window-commands-unfocused" } });
+  win.child(new Button("Go"));
+  let runs = 0;
+  win.addCommand(new Command("go", "Go").shortcut("f5").onRun(() => void runs++));
+  environment.mount(win);
+  win.setVisibility(true);
+  windowSystem(win).selectInputLead(true);
+  const f5 = () =>
+    keyboard.dispatch({
+      kind: "down",
+      key: "F5",
+      code: "F5",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      stopPropagation() {},
+      consume() {},
+    });
+  f5();
+  expect(runs).toBe(1);
+  // The app's own key handler is asked first, and may keep the key.
+  win.onKey((key) => {
+    if (key.key === "F5") key.consume();
+  });
+  f5();
+  expect(runs).toBe(1);
+  win.onKey(null);
+  f5();
+  expect(runs).toBe(2);
+  void renderer;
   environment.dispose?.();
 });

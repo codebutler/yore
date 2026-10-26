@@ -1,0 +1,116 @@
+blog/feed.xml
+  s_d54dc89e99e314::t_409e0e4b76c1e3 43-57
+  s_d54dc89e99e314::t_039be018850d29 42
+sdk/gui/internal/widgets/markdown-view.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 177-187,203-237,333-489,491-501
+sdk/platform/renderer/skia-text-raster-thread.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-152
+sdk/gui/internal/widgets/widget.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 2812-2813,2820-2825
+  s_d54dc89e99e314::t_54b05312f385a1 2826-2827
+sdk/platform/renderer/dom/textarea-edit.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 2-8,50-97
+blog/2026-10-26-a-markdown-viewport-is-not-the-document.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-22
+docs/wren/declarations/gui/content.wren
+  s_d54dc89e99e314::t_409e0e4b76c1e3 602-615
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1,1274,1630-1647
+  s_d54dc89e99e314::t_5dba1b6ef70d15 1648-1649
+docs/wren/SIGNATURES.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 232-233,3292-3293
+sdk/platform/renderer/skia-paragraph.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 237-263,286,340,979-985,1124-1313,1329-1344,2291-2297
+sdk/platform/renderer/skia-text-raster-worker.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-33
+sdk/platform/renderer/skia-api.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 234-236
+sdk/platform/renderer/skia-measure-cache.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 229-300
+sdk/platform/renderer/skia-text-picture-cache.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-128
+sdk/platform/renderer/skia-measure-thread.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 3-4,55,64,97,101-109
+sdk/platform/renderer/skia-text-raster.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-286
+sdk/platform/renderer/skia-text.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 730,734
+blog/2026-10-26-the-invisible-document.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-64
+sdk/platform/renderer/skia-painter.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1,220,1684,1728
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-178
+sdk/platform/renderer/skia-text.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-2,4,14,16,41-43,57-58,60-62,66-75,79,125-129,133-135,287,290-339,457-458,473-478,494-496,516,519-523
+sdk/gui/styled-document.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 5,92-243
+  s_d54dc89e99e314::t_0505187452965d 244
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 33-38
+apps/text/view.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 30,76,86,102-109,131-133,184,208
+blog/2026-10-26-a-paragraph-does-not-own-the-frame.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 89-160
+apps/text/text-model.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 10-11,56-72
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-measurements.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-575
+sdk/platform/renderer/dom/textarea-edit.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 37-112
+sdk/platform/renderer/editor-viewport-lines.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 16,24-25,27-37,39-62
+sdk/platform/renderer/skia-measure-thread.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 3
+sdk/platform/renderer/skia-text-tiles.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-401
+apps/text/text-model.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 8,23-36,80,88-91,105
+apps/text/view.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 87-95
+apps/text/index.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 76-77,98-99,137-140,347-348,385-387,394-398,416,421-433,450-453,464,482-483,487,503-505,516-532,541-547,549,554,564,579,581,788-789
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 13-14,53-80,93-96,201-204,241-242
+sdk/platform/renderer/skia-text-tiles.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-627
+sdk/wren/generated/gui/content/host.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 352-354
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1957-1961
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-632
+docs/wren/declarations/gui/toolkit.wren
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1935-1936,1939-1940
+  s_d54dc89e99e314::t_519f2298104f99 1941
+sdk/platform/renderer/editor-viewport-lines.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1,5,7-38,40-56,65-88
+sdk/platform/renderer/skia-text-raster.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-257
+sdk/gui/internal/widgets/widget-scroll.test.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-20
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1082-1086
+sdk/platform/renderer/dom/code-editor.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 41-46,133-146,341-355,363,1110-1122,1143-1151,1294-1300,1330-1335,1338,1340,1369-1376,1403,1405,1415-1422,1427-1428,1430-1431,1436,1491-1516,1523-1524,1526-1530,1545,1649,1655-1661,1870-1872,1874-1881,1884,1886-1890,1984,1987-2009,2016,2018-2033
+sdk/system/files/binary.ts
+  s_d54dc89e99e314::t_409e0e4b76c1e3 1-15
+apps/help/sdk-index.json
+  s_d54dc89e99e314::t_be0628ab10bc26 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e26a637a2bd3ae74781e5a5f53522839a721dee4",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -245,9 +245,11 @@ export class CommandPalette extends Popover {
       return this.#key(e.key);
     });
     this.openOverlay(environment);
-    this.onDismiss(() => {
+    this.onDismiss((reason) => {
       offKeys();
-      restoreFocus(focus);
+      // A press elsewhere puts the focus where it pressed; a pick or Escape
+      // gives it back to the widget that had it.
+      if (reason !== "outside") restoreFocus(focus);
     });
     const end = this.#input.getValue().length;
     this.#input.focus().setTextSelection({ start: end, end });

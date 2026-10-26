@@ -1,0 +1,28 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_d54dc89e99e314::t_423c35123b5f66 448,478,674,693,861,903-907,999,1093,1197,1230,1363,1800,2460,2721,3254,3281,3343,3545,3667,3910,4044,5440,6766,6952,7045,7057,7171,7182,7309,7426,7514
+  s_d54dc89e99e314::t_a6cc27fb361e84 127,911-918,921-924,930-945,947-953,958-959,963-966,977-979,986-989,7464
+  s_d54dc89e99e314::t_22f0981c0b1621 896-902,908-910,919-920,925-929,946,954-957,960-962,967-976,980-985,990,994,1449,2677,7465-7466
+sdk/platform/renderer/skia-picture-debug.ts
+  s_d54dc89e99e314::t_a6cc27fb361e84 1-33
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_d54dc89e99e314::t_423c35123b5f66 57-63,78
+  s_d54dc89e99e314::t_732bcd7f4e2726 1-56,64-77,79-99
+blog/2026-10-26-a-window-can-keep-its-picture.md
+  s_d54dc89e99e314::t_7452fbfbbe2ac5 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b1d0144d6e060bfcffeb1927c78e93a5107f3b0",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

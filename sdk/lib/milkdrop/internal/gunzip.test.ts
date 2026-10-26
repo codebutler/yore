@@ -23,3 +23,10 @@ test("a corrupt footer is an error, never a short read", async () => {
 test("an empty member gives no bytes", async () => {
   expect(await gunzip(buffer(Bun.gzipSync(new Uint8Array(0))))).toEqual(new Uint8Array(0));
 });
+
+test("gunzip reads a view into a larger buffer", async () => {
+  const gz = Bun.gzipSync(sample);
+  const roomy = new Uint8Array(gz.length + 100);
+  roomy.set(gz, 10);
+  expect(await gunzip(roomy.subarray(10, 10 + gz.length))).toEqual(sample);
+});

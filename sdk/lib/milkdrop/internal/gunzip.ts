@@ -2,13 +2,20 @@
 // held twice while its chunks are joined (DecompressionStream's chunks are
 // written straight into place).
 
-/** The decompressed bytes of one gzip member. */
-export async function gunzip(gz: ArrayBuffer): Promise<Uint8Array> {
+/** The decompressed bytes of one gzip member (a view is read in place). */
+export async function gunzip(gz: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+  const bytes = gz instanceof Uint8Array ? gz : new Uint8Array(gz);
   // ISIZE: the input's size modulo 2^32, the member's last four bytes.
-  const expected = gz.byteLength >= 18 ? new DataView(gz, gz.byteLength - 4).getUint32(0, true) : 0;
+  const expected =
+    bytes.byteLength >= 18
+      ? new DataView(bytes.buffer, bytes.byteOffset + bytes.byteLength - 4, 4).getUint32(0, true)
+      : 0;
   let out = new Uint8Array(expected);
   let at = 0;
-  const reader = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+  const reader = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"))
+    .getReader();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;

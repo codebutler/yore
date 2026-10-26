@@ -13,6 +13,7 @@ import type { MilkdropBootMessage, MilkdropInMessage, MilkdropOutMessage } from 
 import type { WorkerSurfaceValue } from "../../../platform/renderer/worker-surface-contract.ts";
 import { gunzip } from "./gunzip.ts";
 import { createFrameLoop } from "./frame-loop.ts";
+import { readBody, type BodyProgress } from "./read-body.ts";
 
 /** The boot message as it arrives: the canvas bridge attached the surface. */
 type BootWithSurface = MilkdropBootMessage & { readonly canvas: WorkerSurfaceValue };
@@ -38,11 +39,28 @@ function fatal(error: unknown): void {
   post({ type: "fatal", text: describe(error) });
 }
 
+/** How often the pack's download reports its progress at most. */
+const PROGRESS_EVERY_MS = 100;
+let lastProgress: BodyProgress = { loaded: 0, total: null };
+
+function postProgress(progress: BodyProgress): void {
+  lastProgress = progress;
+  post({ type: "progress", loaded: progress.loaded, total: progress.total });
+}
+
 async function loadPack(url: string, log: (text: string) => void): Promise<PresetPack> {
   const started = performance.now();
   const response = await fetch(url);
   if (!response.ok) throw new Error(`MilkDrop's presets did not load (${response.status})`);
-  const gz = await response.arrayBuffer();
+  // Streamed, so the page sees it move (and can tell a stall from a slow link).
+  let posted = -Infinity;
+  const gz = await readBody(response, (progress) => {
+    const now = performance.now();
+    if (now - posted < PROGRESS_EVERY_MS && progress.loaded !== progress.total) return;
+    posted = now;
+    postProgress(progress);
+  });
+  postProgress({ loaded: gz.byteLength, total: lastProgress.total });
   const fetched = performance.now();
   const raw = await gunzip(gz);
   const unpacked = performance.now();
@@ -83,6 +101,8 @@ async function boot(message: BootWithSurface): Promise<void> {
   if (stopped) return installed.dispose();
   host = installed;
   log(`engine ready in ${Math.round(performance.now() - started)} ms`);
+  // The engine is a step of its own: it keeps the page's stall timer alive.
+  postProgress(lastProgress);
   if (size.width !== message.width || size.height !== message.height)
     host.resize(size.width, size.height);
   pack = await packing;

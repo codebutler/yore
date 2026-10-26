@@ -260,3 +260,69 @@ test("suspend reaches the worker, and a suspended session sends no audio", async
     expect(fake.sent("suspend")).toHaveLength(2);
   }
 });
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("loading reports its progress", async () => {
+  const { canvas } = mountedCanvas();
+  const seen: Array<{ loaded: number; total: number | null }> = [];
+  const starting = startMilkdrop(canvas, {
+    signal: new AbortController().signal,
+    onProgress: (progress) => seen.push(progress),
+  });
+  const fake = await worker();
+  fake.emit({ type: "progress", loaded: 0, total: 100 });
+  fake.emit({ type: "progress", loaded: 42, total: 100 });
+  fake.emit({ type: "progress", loaded: 7, total: null });
+  fake.emit({ type: "ready", presets: PRESETS });
+  const session = await starting;
+  // After ready, nothing more is reported.
+  fake.emit({ type: "progress", loaded: 100, total: 100 });
+  expect(seen).toEqual([
+    { loaded: 0, total: 100 },
+    { loaded: 42, total: 100 },
+    { loaded: 7, total: null },
+  ]);
+  await session.dispose();
+});
+
+test("loading fails only after the stall timeout passes with no progress", async () => {
+  const { canvas } = mountedCanvas();
+  const starting = startMilkdrop(canvas, {
+    signal: new AbortController().signal,
+    stallTimeoutMs: 60,
+  });
+  const fake = await worker();
+  let outcome: unknown = "pending";
+  starting.then(
+    () => (outcome = "started"),
+    (error: unknown) => (outcome = error),
+  );
+  // Progress keeps it alive well past one timeout.
+  for (let i = 0; i < 5; i++) {
+    await wait(30);
+    fake.emit({ type: "progress", loaded: i * 10, total: 100 });
+  }
+  expect(outcome).toBe("pending");
+  await wait(150);
+  expect(outcome).toBeInstanceOf(MilkdropUnavailableError);
+  expect((outcome as Error).message).toContain("no progress");
+  expect(fake.sent("quit")).toHaveLength(1);
+});
+
+test("a started session has no stall timeout", async () => {
+  const { canvas } = mountedCanvas();
+  const starting = startMilkdrop(canvas, {
+    signal: new AbortController().signal,
+    stallTimeoutMs: 30,
+  });
+  const fake = await worker();
+  fake.emit({ type: "ready", presets: PRESETS });
+  const session = await starting;
+  const errors: string[] = [];
+  session.onError((error) => errors.push(error.message));
+  await wait(90);
+  expect(errors).toEqual([]);
+  expect(fake.sent("quit")).toHaveLength(0);
+  await session.dispose();
+});

@@ -911,3 +911,22 @@ test("other modes cycle on the first click, focused or not", () => {
   h.click();
   expect(h.store.vizMode.get()).toBe("circle");
 });
+
+test("the loading status shows how far MilkDrop has got", () => {
+  const h = harness(() => new Promise(() => {}));
+  toMilkdrop(h);
+  const status = () => h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"));
+  expect(status()!.getText()).toBe("Loading MilkDrop…");
+  const report = h.starts[0]!.options.onProgress!;
+  report({ loaded: 42, total: 100 });
+  expect(status()!.getText()).toBe("Loading MilkDrop… 42%");
+  report({ loaded: 100, total: 100 });
+  expect(status()!.getText()).toBe("Loading MilkDrop… 100%");
+  report({ loaded: 4_200_000, total: null });
+  expect(status()!.getText()).toBe("Loading MilkDrop… 4.2 MB");
+  // A run that was left reports nothing over the next mode.
+  h.click();
+  h.frame(DOUBLE_CLICK_MS);
+  report({ loaded: 50, total: 100 });
+  expect(h.texts().some((t) => !t.isHidden() && t.getText().startsWith("Loading"))).toBe(false);
+});

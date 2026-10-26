@@ -26,6 +26,7 @@ import { environmentOf } from "../../sdk/gui/environment.ts";
 import {
   startMilkdrop,
   type MilkdropOptions,
+  type MilkdropProgress,
   type MilkdropSession,
 } from "../../sdk/lib/milkdrop.ts";
 import {
@@ -713,7 +714,14 @@ export function createAmpDriver(
     showStatus("Loading MilkDrop…");
     const startedAt = scheduler().now();
     dbg("starting");
-    startSession(canvas, { signal: run.abort.signal, debug: store.milkdropDebug() }).then(
+    startSession(canvas, {
+      signal: run.abort.signal,
+      debug: store.milkdropDebug(),
+      onProgress: (progress) => {
+        if (milkdrop !== run || run.abort.signal.aborted || run.session) return;
+        showStatus(loadingText(progress));
+      },
+    }).then(
       (session) => {
         if (milkdrop !== run || run.abort.signal.aborted) {
           void session.dispose();
@@ -739,6 +747,12 @@ export function createAmpDriver(
         milkdropGone(run, "MilkDrop is unavailable: " + reason);
       },
     );
+  }
+
+  /** "Loading MilkDrop… 42%", or the megabytes so far when the size is unknown. */
+  function loadingText({ loaded, total }: MilkdropProgress): string {
+    if (total) return `Loading MilkDrop… ${Math.min(100, Math.floor((loaded / total) * 100))}%`;
+    return `Loading MilkDrop… ${(loaded / 1_000_000).toFixed(1)} MB`;
   }
 
   /** The run cannot draw (no WebGL2, the engine failed): no canvas, and say

@@ -60,6 +60,8 @@ export type MilkdropInMessage =
 
 /** The worker's messages to the page. */
 export type MilkdropOutMessage =
+  /** Loading moved on: bytes of the preset pack so far, of `total` when known. */
+  | { readonly type: "progress"; readonly loaded: number; readonly total: number | null }
   | { readonly type: "ready"; readonly presets: readonly PresetInfo[] }
   /** A frame was drawn and published: commit the canvas. */
   | { readonly type: "frame" }

@@ -63,12 +63,25 @@ export interface MilkdropSession {
   dispose(): Promise<void>;
 }
 
+/** How far a session's first load has got: bytes of its presets download
+ *  so far, of `total` when the server said (null otherwise). */
+export interface MilkdropProgress {
+  readonly loaded: number;
+  readonly total: number | null;
+}
+
 /** What starting a session needs besides its canvas. */
 export interface MilkdropOptions {
   /** Ends the session (before or after it started). */
   readonly signal: AbortSignal;
   /** Trace the worker's pipeline to the console as `[milkdrop]` lines. */
   readonly debug?: boolean;
+  /** Hears the load move on, until the session starts. The first load
+   *  fetches the engine and about 14 MB of presets. */
+  readonly onProgress?: (progress: MilkdropProgress) => void;
+  /** How long loading may go without any progress before starting fails
+   *  (default 30 seconds). A slow link that keeps moving never fails. */
+  readonly stallTimeoutMs?: number;
 }
 
 /** The analyser window `pushAudio(null)` stands in for. */
@@ -77,7 +90,7 @@ const SILENT_WINDOW = 2048;
 const FALLBACK_SAMPLE_RATE = 48000;
 /** Samples kept for the worker between two frames at most. */
 const MAX_QUEUED = 8192;
-const START_TIMEOUT_MS = 60_000;
+const STALL_TIMEOUT_MS = 30_000;
 const QUIT_GRACE_MS = 300;
 
 /** Starts MilkDrop in `canvas` (a Canvas never handed to anything else);
@@ -110,6 +123,7 @@ export async function startMilkdrop(
   let started = false;
   let disposed = false;
   let suspended = false;
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Audio waiting for the next frame callback (display-paced only).
   let queued = new Uint8Array(0);
@@ -144,7 +158,7 @@ export async function startMilkdrop(
   let disposal: Promise<void> | undefined;
   const dispose = (): Promise<void> =>
     (disposal ??= (async () => {
-      clearTimeout(timer);
+      clearTimeout(stallTimer);
       signal.removeEventListener("abort", abort);
       readyReject(abortError(signal));
       worker.postMessage({ type: "quit" } satisfies MilkdropInMessage);
@@ -181,7 +195,13 @@ export async function startMilkdrop(
     if (data.type === "quit-done") return quitResolve?.();
     if (disposed) return;
     switch (data.type) {
+      case "progress":
+        if (started) break;
+        armStall();
+        options.onProgress?.({ loaded: data.loaded, total: data.total });
+        break;
       case "ready":
+        clearTimeout(stallTimer);
         presets = data.presets.map((preset) => ({ name: preset.name, folder: preset.folder }));
         started = true;
         readyResolve();
@@ -207,9 +227,17 @@ export async function startMilkdrop(
     event.preventDefault();
     if (!disposed) fail(event.message || "the MilkDrop worker failed");
   };
-  const timer = setTimeout(() => {
-    if (!started) fail("MilkDrop did not finish loading within 60 seconds");
-  }, START_TIMEOUT_MS);
+  // Loading fails when it STOPS moving, not when it is slow: every progress
+  // message re-arms the timer.
+  const stallMs = options.stallTimeoutMs ?? STALL_TIMEOUT_MS;
+  function armStall(): void {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      if (!started)
+        fail(`MilkDrop stopped loading (no progress for ${Math.round(stallMs / 1000)} seconds)`);
+    }, stallMs);
+  }
+  armStall();
 
   const boot: MilkdropBootMessage = {
     type: "boot",

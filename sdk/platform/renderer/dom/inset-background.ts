@@ -27,14 +27,16 @@ export class InsetBackground {
       : paint.repeatingLinearGradient
         ? repeatingLinearGradient(paint.repeatingLinearGradient)
         : linearGradient(paint.linearGradient);
-    if (!inset || (!paint.background && !image)) {
+    const wash = paint.overlay && cssColor(paint.overlay);
+    if (!inset || (!paint.background && !image && !wash)) {
       this.#peer.remove();
       return;
     }
     Object.assign(this.#peer.style, {
       inset: `${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px`,
       backgroundColor: paint.background ? cssColor(paint.background) : "transparent",
-      backgroundImage: image ?? "none",
+      backgroundImage:
+        [wash && `linear-gradient(${wash}, ${wash})`, image].filter(Boolean).join(", ") || "none",
       borderRadius: borderRadius(paint.radius) ?? "0px",
     });
     // The peer paints under the content of this node only.

@@ -262,16 +262,34 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     ]);
   else if ("background" in changes)
     out.push(["background-color", changes.background && color(changes.background)]);
-  if ("gridLines" in changes) {
+  if (
+    "overlay" in changes ||
+    "gridLines" in changes ||
+    "linearGradient" in changes ||
+    "repeatingLinearGradient" in changes ||
+    "radialGradient" in changes
+  ) {
+    // The overlay wash is the top image layer, a flat two-stop gradient over
+    // the fill. A ruled-lines fill writes the `background` shorthand, whose
+    // layers a second image would replace, so it keeps its own output.
+    const wash = changes.overlay && !changes.ruledLines ? color(changes.overlay) : undefined;
     const grid = changes.gridLines && gridLineBackground(changes.gridLines);
-    out.push(["background-image", grid?.image], ["background-size", grid?.size]);
+    const image =
+      radialGradient(changes.radialGradient) ??
+      repeatingLinearGradient(changes.repeatingLinearGradient) ??
+      linearGradient(changes.linearGradient) ??
+      grid?.image;
+    out.push([
+      "background-image",
+      wash ? [`linear-gradient(${wash}, ${wash})`, image].filter(Boolean).join(", ") : image,
+    ]);
+    // Sizes cycle across the layers: the wash fills its box, the grid tiles.
+    if ("gridLines" in changes || "overlay" in changes)
+      out.push([
+        "background-size",
+        grid && (wash ? `auto, ${grid.size}, ${grid.size}` : grid.size),
+      ]);
   }
-  if ("linearGradient" in changes)
-    out.push(["background-image", linearGradient(changes.linearGradient)]);
-  if ("repeatingLinearGradient" in changes)
-    out.push(["background-image", repeatingLinearGradient(changes.repeatingLinearGradient)]);
-  if ("radialGradient" in changes)
-    out.push(["background-image", radialGradient(changes.radialGradient)]);
   if ("border" in changes) out.push(["border", rule(changes.border)]);
   if ("borderTop" in changes) out.push(["border-top", rule(changes.borderTop)]);
   if ("borderRight" in changes) out.push(["border-right", rule(changes.borderRight)]);

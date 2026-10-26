@@ -20,6 +20,7 @@ export const TextControlKeySample = defineValue("TextControlKeySample", {
     keyCode: t.num,
     location: t.num,
     inText: t.bool,
+    inLocalControl: t.optional(t.bool),
     repeat: t.bool,
     composing: t.bool,
     modifiers: t.value(EventModifiers),
@@ -39,6 +40,8 @@ export const TextControlKeySample = defineValue("TextControlKeySample", {
     location:
       "Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.",
     inText: "Whether the focus is in a text field.",
+    inLocalControl:
+      "Whether the focus is in a control that uses the key itself (a slider's arrows).",
     repeat: "Whether the key is repeating because it is held down.",
     composing: "Whether an input method is composing text.",
     modifiers: "The modifier keys held.",

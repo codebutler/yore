@@ -2839,9 +2839,13 @@ class Window is Widget {
   // The window's titlebar menu, or null.
   getMenu() as Menu or Null
 
-  // Adds a command to the window: its key chords run it while the window has
-  // the focus, and the title palette and menus can list it. Throws when the
-  // window already has a command with the same id.
+  // Adds a command to the window: its key chords run it (again on every
+  // repeat of a held key) while the window has the focus, and the title
+  // palette and menus can list it. A plain key yields to a text field or a
+  // control that uses the key itself, like a slider's arrows. When two
+  // commands share a chord, the first enabled one added wins. Throws when the
+  // window already has a command with the same id. Commands added while a
+  // view is built leave with that view's content generation.
   addCommand(command as Command) as Window
 
   // Takes the command with this id off the window, and its keys with it.
@@ -4243,6 +4247,10 @@ class TextControlKeySample(of T as Widget) {
 
   // Whether the focus is in a text field.
   inText as Bool
+
+  // Whether the focus is in a control that uses the key itself (a slider's
+  // arrows).
+  inLocalControl as Bool or Null
 
   // Whether the key is repeating because it is held down.
   repeat as Bool

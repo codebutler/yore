@@ -551,6 +551,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
               keyCode: nul(p0.keyCode),
               location: nul(p0.location),
               inText: nul(p0.inText),
+              inLocalControl: nul(p0.inLocalControl),
               repeat: p0.repeat,
               composing: p0.composing,
               modifiers: p0.modifiers,

@@ -911,6 +911,7 @@ What a RichTextEditor's Keys event carries.
 - `keyCode` — `keyCode as Num or Null`. The key's number (65 for A), 0 when the platform has none.
 - `location` — `location as Num or Null`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `inText` — `inText as Bool or Null`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool or Null`. Whether the focus is in a control that uses the key itself (a slider's arrows).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
@@ -3599,7 +3600,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu as Menu)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() as Menu or Null`. The window's titlebar menu, or null.
-- `addCommand(_)` → `gui/toolkit.Window.addCommand` — `addCommand(command as Command)`. Adds a command to the window: its key chords run it while the window has the focus, and the title palette and menus can list it. Throws when the window already has a command with the same id.
+- `addCommand(_)` → `gui/toolkit.Window.addCommand` — `addCommand(command as Command)`. Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation.
 - `removeCommand(_)` → `gui/toolkit.Window.removeCommand` — `removeCommand(id as String)`. Takes the command with this id off the window, and its keys with it.
 - `commands()` → `gui/toolkit.Window.commands` — `commands() as List(of Command)`. The window's commands in the order they were added.
 - `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
@@ -4124,6 +4125,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `keyCode` — `keyCode as Num`. The key's number (65 for A), 0 when the platform has none.
 - `location` — `location as Num`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool or Null`. Whether the focus is in a control that uses the key itself (a slider's arrows).
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.

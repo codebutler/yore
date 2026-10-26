@@ -1646,6 +1646,8 @@ export type WidgetEvent =
       readonly location?: number;
       /** Whether the focus is in a text field. */
       readonly inText?: boolean;
+      /** Whether the focus is in a control that uses the key itself (a slider's arrows). */
+      readonly inLocalControl?: boolean;
       /** Whether the key is repeating because it is held down. */
       readonly repeat: boolean;
       /** Whether an input method is composing text. */

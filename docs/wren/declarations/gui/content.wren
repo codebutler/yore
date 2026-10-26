@@ -1905,6 +1905,10 @@ class RichTextEditorKeysEvent(of T as RichTextEditor) {
   // Whether the focus is in a text field.
   inText as Bool or Null
 
+  // Whether the focus is in a control that uses the key itself (a slider's
+  // arrows).
+  inLocalControl as Bool or Null
+
   // Whether the key is repeating because it is held down.
   repeat as Bool
 

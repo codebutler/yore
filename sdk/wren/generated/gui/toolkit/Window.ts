@@ -205,10 +205,10 @@ export const Window = defineClass("Window", {
     addCommand: method(
       { command: t.handle(Command) },
       t.void,
-      "Adds a command to the window: its key chords run it while the window has the focus, and the title palette and menus can list it. Throws when the window already has a command with the same id.",
+      "Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation.",
       {
         fluent: true,
-        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("save", "Save").shortcut("mod+s"))\nSystem.print(win.command("save").getLabel()) //> Save\n```',
+        docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("save", "Save").shortcut("mod+s").onRun {|e| System.print("saved") })\nSystem.print(win.command("save").getLabel()) //> Save\n```',
       },
     ),
     removeCommand: method(

@@ -3861,6 +3861,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute, OutsidePressRoute {
       keyCode: input.keyCode,
       location: input.location,
       inText: input.inText,
+      inLocalControl: input.inLocalControl,
       repeat: input.repeat,
       composing: input.composing,
       modifiers: {

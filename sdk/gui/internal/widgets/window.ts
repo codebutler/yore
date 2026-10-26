@@ -67,6 +67,13 @@ export interface PageSetup {
   readonly margin?: "normal" | "narrow" | "none";
 }
 
+/** What a window puts back when a content generation ends. */
+interface GenerationMark {
+  readonly handler: WindowKeyHandler | null;
+  readonly commands: readonly Command[];
+  readonly commandKeys: boolean;
+}
+
 /** A key pressed while the window is active (`Window.onKey`). */
 export interface WindowKeySample {
   /** The key's value ("a", "Enter", "ArrowUp"). */
@@ -588,16 +595,20 @@ export class Window extends WindowBody {
   #commandKeys = false;
 
   /**
-   * Adds a command to the window: its key chords run it while the window
-   * has the focus, and the title palette and menus can list it. Throws when
-   * the window already has a command with the same id.
+   * Adds a command to the window: its key chords run it (again on every
+   * repeat of a held key) while the window has the focus, and the title
+   * palette and menus can list it. A plain key yields to a text field or a
+   * control that uses the key itself, like a slider's arrows. When two
+   * commands share a chord, the first enabled one added wins. Throws when
+   * the window already has a command with the same id. Commands added while
+   * a view is built leave with that view's content generation.
    *
    * @example
    * ```wren
    * import "gui/commands" for Command
    * import "gui/toolkit" for Window
    * var win = Window.new().title("Notes")
-   * win.addCommand(Command.new("save", "Save").shortcut("mod+s"))
+   * win.addCommand(Command.new("save", "Save").shortcut("mod+s").onRun {|e| System.print("saved") })
    * System.print(win.command("save").getLabel()) //> Save
    * ```
    */
@@ -608,8 +619,18 @@ export class Window extends WindowBody {
     this.#commands.set([...untrack(() => this.#commands.get()), command]);
     if (!this.#commandKeys) {
       this.#commandKeys = true;
-      this.onKeyStroke((sample) => {
-        if (sample.kind !== "down" || sample.repeat) return;
+      // A held key repeats its command, as it did through Window.onKey.
+      this.onKeyEvent((event) => {
+        if (event.kind !== "down") return;
+        const sample = {
+          key: event.key,
+          ctrl: event.modifiers.ctrl,
+          meta: event.modifiers.meta,
+          alt: event.modifiers.alt,
+          shift: event.modifiers.shift,
+          inText: event.inText ?? false,
+          inLocalControl: event.inLocalControl ?? false,
+        };
         for (const command of untrack(() => this.#commands.get())) {
           for (const chord of command.getShortcuts()) {
             if (!chordMatches(parseChord(chord), sample)) continue;
@@ -1033,12 +1054,22 @@ export class Window extends WindowBody {
    * untouched, so a new generation can be built into the same live window
    * (the dev-loop hot rebuild in sdk/system/windows/toolkit-app.ts). */
   override _contentGenerationMark(): unknown {
-    return this.#keyHandler;
+    const mark: GenerationMark = {
+      handler: this.#keyHandler,
+      commands: untrack(() => this.#commands.get()),
+      commandKeys: this.#commandKeys,
+    };
+    return mark;
   }
 
   override _contentGenerationDisposed(mark: unknown): void {
-    const handler = mark as WindowKeyHandler | null;
+    const { handler, commands, commandKeys } = mark as GenerationMark;
     if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
+    // Commands a view added while it was built go with it; the kernel has
+    // already dropped the key handler a view's first command installed.
+    const kept = untrack(() => this.#commands.get()).filter((c) => commands.includes(c));
+    if (kept.length !== untrack(() => this.#commands.get()).length) this.#commands.set(kept);
+    if (!commandKeys) this.#commandKeys = false;
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */

@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Button } from "./button.ts";
+import { Slider } from "./slider.ts";
 import { Window } from "./window.ts";
 
 function press(
@@ -156,4 +162,134 @@ test("titleCommands round-trips", () => {
   expect(win.getTitleCommands()).toEqual([]);
   expect(win.titleCommands(["a", "separator", "b"])).toBe(win);
   expect(win.getTitleCommands()).toEqual(["a", "separator", "b"]);
+});
+
+test("a repeat keydown runs the command again", () => {
+  const { renderer, button, win, mounted } = setup();
+  let runs = 0;
+  win.addCommand(
+    new Command("down", "Down").shortcut("arrowdown").onRun(() => {
+      runs++;
+    }),
+  );
+  for (const repeat of [false, true, true]) {
+    renderer.emit({
+      type: "key",
+      id: button.id,
+      kind: "down",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+      repeat,
+      composing: false,
+    });
+  }
+  expect(runs).toBe(3);
+  mounted.dispose();
+});
+
+test("commands added during a content generation leave with it", () => {
+  const { renderer, button, win, mounted } = setup();
+  let runs = 0;
+  win.addCommand(new Command("system", "System"));
+  const dispose = win.beginContentGeneration();
+  win.addCommand(
+    new Command("view", "View").shortcut("mod+p").onRun(() => {
+      runs++;
+    }),
+  );
+  press(renderer, button.id, "p", { ctrl: true });
+  expect(runs).toBe(1);
+  dispose();
+  expect(win.commands().map((c) => c.id)).toEqual(["system"]);
+  press(renderer, button.id, "p", { ctrl: true });
+  expect(runs).toBe(1);
+  // The next generation registers the same id again, and its keys work.
+  win.beginContentGeneration();
+  win.addCommand(
+    new Command("view", "View").shortcut("mod+p").onRun(() => {
+      runs += 10;
+    }),
+  );
+  press(renderer, button.id, "p", { ctrl: true });
+  expect(runs).toBe(11);
+  mounted.dispose();
+});
+
+test("a plain-key chord yields to a focused slider's arrows", () => {
+  const renderer = new RecordingRenderer({
+    keyboardDelivery: "broker",
+    tabExecutor: "shared",
+    buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+    checkExecutor: {
+      checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+      radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+    },
+    sliderExecutor: { pointer: "shared", key: "shared" },
+    editingExecutor: "shared",
+    scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
+  });
+  const keyboard = new UiKeyboard();
+  const scheduler = new ManualUiScheduler();
+  const environment = new UiEnvironment(
+    {
+      geometry: { read: () => ({ width: 320, height: 240, scale: 1 }), subscribe: () => () => {} },
+      preferences: {
+        read: () => ({
+          palette: themePalette("light"),
+          colorScheme: "light" as const,
+          reducedMotion: true,
+        }),
+        subscribe: () => () => {},
+      },
+      scheduler,
+      keyboard,
+      assets: { read: async () => new Uint8Array() },
+      fonts: { ready: async () => {} },
+    },
+    (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
+    () => {
+      keyboard.dispose();
+      scheduler.dispose();
+    },
+  );
+  const slider = new Slider(5, 0, 10, 1);
+  const button = new Button("Go");
+  const win = new Window({ frame: { name: "window-commands-slider" } });
+  win.child(slider).child(button);
+  let runs = 0;
+  win.addCommand(
+    new Command("right", "Right").shortcut("arrowright").onRun(() => {
+      runs++;
+    }),
+  );
+  environment.mount(win);
+  win.setVisibility(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  const key = () =>
+    keyboard.dispatch({
+      kind: "down",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      stopPropagation() {},
+      consume() {},
+    });
+  inputs.observeFocus({ id: slider.id, focused: true });
+  key();
+  expect(runs).toBe(0);
+  inputs.observeFocus({ id: slider.id, focused: false });
+  inputs.observeFocus({ id: button.id, focused: true });
+  key();
+  expect(runs).toBe(1);
+  environment.dispose?.();
 });

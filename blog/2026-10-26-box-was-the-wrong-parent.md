@@ -8,7 +8,7 @@ tags: [wrench, toolkit, designer, wren-bindings, refactor]
 summary: >
   Porthole's Panels button vanished from its status bar in the Wrench designer.
   The one-line fix was the third patch for the same bug. The real cause was
-  forty composite widgets inheriting a generic container's layout API, which
+  forty-eight composite widgets inheriting a generic container's layout API, which
   Wrench dutifully replayed. Now only Box has it, and tests make sure it stays
   that way.
 ---
@@ -54,14 +54,15 @@ up with before and after screenshots.
 
 ## The third time
 
-The follow-up said this keeps happening, and asked for a way to not expose
-these properties at all. The tests agreed. Next to the toolbar's test was
+Review called it a recurring problem and sent the work back toward the
+type hierarchy: these widgets should not have the rows in the first place.
+The tests agreed. Next to the toolbar's test was
 one called "split controls keep their pane layout when designer defaults are
 replayed". `SplitView` and `ListDetail` already carried
 `omit=flow,gridColumns`. `MediaControls` did too. Each one had been found and
 patched by itself.
 
-So I counted. Forty classes extended `Box`: `Select`, `Notice`, `DataTable`,
+So I counted. Forty-eight classes extended `Box`: `Select`, `Notice`, `DataTable`,
 `Tree`, `Spacer`, `PropertyGrid`, `DockLayout`, and more. The generated
 designer metadata gave about 28 of them Box's `flow`, `gridColumns` and
 `bordered` rows. And `bordered(false)`, the default, calls `noBorder()`.
@@ -111,8 +112,9 @@ it is never skipped.
 That also explained a change in the new screenshot. The designer draws a
 dashed outline around a control that would otherwise be invisible, such as
 an empty Spacer or empty status text, so you can find and grab it. Those
-outlines had been missing, because the replayed `bordered(false)` left an
-explicit "no border" value that the check read as a border. With the replay
+outlines had been missing. A fresh box has no border at all, but
+`bordered(false)` leaves a zero-width, transparent border value, and the
+outline check reads any border value as "this control draws something". With the replay
 gone, they show up.
 
 ![The same form after the fix: the status bar shows dashed outlines for its empty text and spacer, and the Panels button at the right](assets/box-was-the-wrong-parent/after.png)

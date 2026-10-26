@@ -303,6 +303,17 @@ test("a titlebar right-click no frame handler took reports the frame menu", () =
 
     expect(f.pointer({ x: 60, y }).nativeDefault).toBe("suppress");
     expect(menus).toEqual([[60, y]]);
+    // The title is the titlebar's too (a press on it opens the palette; a
+    // right-click is the frame's menu).
+    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
+    const pill = f.tree.rect(title.id);
+    const titleX = (pill.left + pill.right) / 2;
+    f.pointer({ x: titleX, y: (pill.top + pill.bottom) / 2 });
+    expect(menus).toEqual([
+      [60, y],
+      [titleX, (pill.top + pill.bottom) / 2],
+    ]);
+    menus.splice(1);
     // The body and the caption buttons are not the titlebar.
     f.pointer({ x: 60, y: bar.bottom + 30 });
     expect(menus).toHaveLength(1);

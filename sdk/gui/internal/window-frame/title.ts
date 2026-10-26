@@ -7,7 +7,12 @@ export class WindowTitle extends Widget {
     super("window-title");
   }
 
-  documentTitle(): this {
+  /** A title that opens the window's Command Palette when pressed: an app
+   *  window's (a dialog's stays plain). The `documentTitle` content marker
+   *  tells the renderers it is pressable — a titlebar press on it that never
+   *  becomes a drag is reported as a press, and a double-click on it renames
+   *  rather than rolling the window up. */
+  pressable(): this {
     return this.content({ documentTitle: true })
       .cursor("pointer")
       .hover(new Style().background(accentColor(0.15)))

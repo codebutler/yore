@@ -1303,8 +1303,8 @@ export class DomWindowFrameAttachment {
   }
 
   /** Right-clicks anywhere on the frame, reported as values: where, and
-   *  whether they landed on the titlebar itself (not a caption button or the
-   *  document title) — shared window policy decides what that offers. */
+   *  whether they landed on the titlebar itself (its title included, not a
+   *  caption button) — shared window policy decides what that offers. */
   private onContextMenu(handler: WindowFrameContextHandler): () => void {
     const listener = (nativeEvent: Event) => {
       const event = nativeEvent as MouseEvent;
@@ -1313,7 +1313,7 @@ export class DomWindowFrameAttachment {
         !!this.titlebar &&
         !!target &&
         this.titlebar.contains(target) &&
-        !target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`);
+        !target.closest(WINDOW_CONTROL_HOST_SELECTOR);
       const response = handler({ x: event.clientX, y: event.clientY, titlebar });
       if (response?.type === "consume") {
         event.preventDefault();

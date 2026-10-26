@@ -189,8 +189,9 @@ export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?:
   if (win) frameSystem(win).setIconImage(imageUrl);
 }
 
-// A window's titlebar menu (`Window.menu`): the document machinery's title
-// click, one installation per window.
+// A window's titlebar menu (`Window.menu`), recorded for the Command
+// Palette's legacy section (the title opens the palette, never this menu as a
+// drop-down); one record per window. Goes with the legacy title-menu hooks.
 const titleMenus = new WeakMap<SemanticWindow, () => void>();
 export function setTitleMenu(win: SemanticWindow, menu: Menu | null): void {
   titleMenus.get(win)?.();

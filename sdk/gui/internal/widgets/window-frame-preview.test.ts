@@ -7,7 +7,8 @@ import {
   FRAME_EDGE,
   FRAME_INACTIVE_OPACITY,
 } from "../../../platform/renderer/frame-defaults.ts";
-import { buildApplicationWindow } from "../window-frame/application-window.ts";
+import { buildApplicationWindow as buildFrame } from "../window-frame/application-window.ts";
+import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { Box } from "./box.ts";
 import {
   makeWindowFramePreview,
@@ -50,6 +51,21 @@ function shape(snapshot: RenderSnapshot): unknown {
     content,
     children: snapshot.children.map(shape),
   };
+}
+
+// The real chrome as an active window shows it: its chevron shown (the
+// Window drives it; a preview is a picture of an active window by default).
+function buildApplicationWindow(
+  ...args: Parameters<typeof buildFrame>
+): ReturnType<typeof buildFrame> {
+  const frame = buildFrame(...args);
+  const pending: WidgetNode[] = [frame];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node instanceof WindowTitleChevron) node.shown(true);
+    pending.push(...node.childNodes);
+  }
+  return frame;
 }
 
 test("the preview is a picture: no window frame, window body or frame content", () => {

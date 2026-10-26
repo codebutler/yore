@@ -43,13 +43,21 @@ import type {
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowTitleBar } from "../window-frame/title-bar.ts";
+import { WindowTitle } from "../window-frame/title.ts";
+import { titleChevronShown, WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
 import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
-import { NO_LEGACY, readLegacyMenu, type LegacyMenu } from "../palette-model.ts";
+import {
+  curatedList,
+  NO_LEGACY,
+  readLegacyMenu,
+  type LegacyMenu,
+  type PaletteList,
+} from "../palette-model.ts";
 import {
   openCommandPalette as openPaletteOverlay,
   type CommandPalette,
@@ -265,6 +273,9 @@ export interface WindowSystem {
   closeCommandPalette(): boolean;
   /** The window's open Command Palette, or null. */
   commandPalette(): CommandPalette | null;
+  /** The curated list the window's Command Palette opens on, its legacy
+   *  title menu read (what the title shows with nothing typed). */
+  paletteList(): Promise<PaletteList>;
   /** `frameState()` as a reactive read (null while the frame is not mounted):
    *  an effect that calls it runs again when the state changes. */
   watchFrameState(): Readonly<WindowFrameProjectionState> | null;
@@ -382,6 +393,7 @@ export class Window extends WindowBody {
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
+        paletteList: async () => curatedList(w, (await w.#legacyMenu()).rows),
         watchFrameState: () => {
           w.#frameStateTick.get();
           return w.#frame.lifecycle === "mounted" && w.#frame._root !== null
@@ -475,6 +487,47 @@ export class Window extends WindowBody {
       command: (command) => this.#frame.sendCommand(command),
     });
     widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    this.#wireTitle();
+  }
+
+  // A pressable title (every app window's) opens the Command Palette, hung
+  // under it, on the first press of a click — with no delay, so a
+  // double-click's second press closes it again (a document window then
+  // renames in place: its handler hears the same press after this one). The
+  // chevron after it shows on hover, on the active window and on touch.
+  #wireTitle(): void {
+    let title: WindowTitle | null = null;
+    let chevron: WindowTitleChevron | null = null;
+    const nodes: WidgetNode[] = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node instanceof WindowTitle) title = node;
+      else if (node instanceof WindowTitleChevron) chevron = node;
+      nodes.push(...node.childNodes);
+    }
+    if (!title || !chevron) return;
+    const pill = title;
+    const arrow = chevron;
+    widgetKernel(pill).onPressEvent((event) => {
+      if (this.lifecycle !== "mounted") return;
+      if (event.clickCount > 1) this.#closePalette();
+      else this.#openPalette({ anchor: event.bounds });
+      return;
+    });
+    const hovered = signal(false);
+    pill.onHoverChange((on) => hovered.set(on));
+    this.own(
+      effect(() => {
+        // Touch is the host's to say, readable once mounted (a frame-state
+        // publication follows the mount).
+        this.#frameStateTick.get();
+        const shown = titleChevronShown({
+          hovered: hovered.get(),
+          active: this.#active.get(),
+          touch: this.environment?.services.pointer?.coarse?.() ?? false,
+        });
+        untrack(() => arrow.shown(shown));
+      }),
+    );
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
@@ -628,11 +681,10 @@ export class Window extends WindowBody {
   #menuKeys = false;
 
   /**
-   * Gives the window a titlebar menu: its title opens `menu`'s items, and
-   * their shortcuts pick them while the window has the focus; null takes
-   * it away. Set it before the window is shown — the title's chevron is
-   * built with the frame (a window mounted with `titleMenu: true` has one).
-   * The menu is live: bind its items' state, or fill it from `onOpen`.
+   * Gives the window a titlebar menu: its items show in the title's Command
+   * Palette, and their shortcuts pick them while the window has the focus;
+   * null takes it away. The menu is live: bind its items' state, or fill it
+   * from `onOpen`.
    *
    * @example
    * ```wren
@@ -859,13 +911,21 @@ export class Window extends WindowBody {
         if (this.#palette === palette) this.#palette = null;
       });
     };
-    const menu = legacyTitleMenu?.(this) ?? this.#menu;
+    const menu = this.#legacySource();
     if (!menu) open(NO_LEGACY);
-    else
-      void Promise.resolve(menu)
-        .then((source) => (source ? readLegacyMenu(source) : NO_LEGACY))
-        .then(open);
+    else void this.#legacyMenu().then(open);
     return this;
+  }
+
+  // The legacy titlebar menu the bridge gives for this window, else its
+  // `Window.menu()`.
+  #legacySource(): Menu | Promise<Menu | null> | null {
+    return legacyTitleMenu?.(this) ?? this.#menu;
+  }
+
+  async #legacyMenu(): Promise<LegacyMenu> {
+    const source = await this.#legacySource();
+    return source ? readLegacyMenu(source) : NO_LEGACY;
   }
 
   #closePalette(): boolean {

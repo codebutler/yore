@@ -31,6 +31,7 @@ import {
   windowTitlebarHeight,
   type WindowChrome,
 } from "../window-frame/application-window.ts";
+import { WindowTitleChevron } from "../window-frame/title-chevron.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -54,10 +55,11 @@ export interface WindowFrameLook {
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
-  /** The title carries a menu chevron (the window has a titlebar menu). A
-   *  press on the title is then reported by `onTitlePress`. */
+  /** A press on the title is reported by `onTitlePress` (where the real
+   *  window opens its Command Palette). Every titled frame but a dialog's
+   *  shows the palette's chevron, on the active window. */
   readonly titleMenu?: boolean;
-  /** Document title casing, icon and menu chevron. */
+  /** Document title casing and icon. */
   readonly document?: boolean;
   readonly documentIcon?: string;
 }
@@ -274,6 +276,8 @@ export class WindowFramePreview extends Box {
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
         if (look.active === false && part.kind === "window-title")
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
+        // The chevron shows on an active window (nothing hovers a picture).
+        if (part instanceof WindowTitleChevron) part.shown(look.active !== false);
         if (look.titleMenu && part.kind === "window-title")
           part.cursor("pointer").onClick((sample) => this.#onTitlePress?.(sample));
       }

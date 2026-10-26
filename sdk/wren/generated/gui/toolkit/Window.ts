@@ -108,7 +108,7 @@ export const Window = defineClass("Window", {
     ),
     menu: prop(
       t.optional(t.handle(Menu)),
-      "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
+      "Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.",
       {
         wren: { get: "return this.getMenu()", set: "this.menu(value)" },
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
@@ -195,7 +195,7 @@ export const Window = defineClass("Window", {
     menu: method(
       { menu: t.optional(t.handle(Menu)) },
       t.void,
-      "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
+      "Gives the window a titlebar menu: its items show in the title's Command Palette, and their shortcuts pick them while the window has the focus; null takes it away. The menu is live: bind its items' state, or fill it from `onOpen`.",
       {
         fluent: true,
         nowait: true,

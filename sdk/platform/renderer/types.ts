@@ -995,7 +995,9 @@ export interface ContentState {
   readonly styledText?: StyledTextState;
   /** Leading title text, kept separate from semantic suffix children. */
   readonly windowTitleLabel?: string;
-  /** Marks a document-title pill whose double-click is reserved for rename. */
+  /** Marks a pressable title pill (any app window's: a press opens the
+   *  Command Palette). A press on it that never became a drag is reported
+   *  as a press; its double-click is not the titlebar's roll-up. */
   readonly documentTitle?: boolean;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;

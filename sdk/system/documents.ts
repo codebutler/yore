@@ -1,7 +1,7 @@
-import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // System-level "Document window" helper. Owns:
 //   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
-//   - the click-the-title menu (New / Open / Rename / Move / Duplicate)
+//   - the document menu (New / Open / Move / Duplicate …), shown in the
+//     title's Command Palette, and double-click-the-title rename
 //
 // Wired in by app-mount.js when a mountWindow manifest carries a
 // `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
@@ -37,7 +37,7 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
+import { literalCaption, liveMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
@@ -129,29 +129,6 @@ export async function currentPath(
 ): Promise<string | null> {
   // The semantic Window's key is the window system's.
   return policyCurrentPath(windowSystem(win), vfs);
-}
-
-// Opens the document-window menu anchored to the clicked title region.
-// Entry point app-mount dispatches to from a title click.
-// Renaming lives on the title label (double-click) rather than in the
-// menu. Move is hidden on drafts — the draft → saved-doc flow is to
-// rename in place; an explicit relocate isn't useful while it's still
-// in /Home/Library/<App>/Drafts/.
-export async function openDocumentMenu(
-  win: DocWin,
-  documentCfg: DocumentCfg,
-  anchor: { readonly left: number; readonly bottom: number },
-  shouldOpen: () => boolean = () => true,
-) {
-  const menu = await documentMenu(win, documentCfg);
-  if (readLocalStorage("yore.window.presentationDebug") === "1")
-    console.debug("[window-presentation] document menu ready", {
-      window: win.name(),
-      items: menu.items().length,
-      current: shouldOpen(),
-      anchor,
-    });
-  if (shouldOpen()) openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
 }
 
 /** The document menu as it is now (built on every open; `titleMenu` hands
@@ -357,27 +334,14 @@ export function installDocumentWindow(
       return current().extraMenuItems;
     },
   };
-  let menuRequest = 0;
   windowCfgs.set(win, live);
   installDocumentClose(win, live, options.ownerClose);
-  installDocumentRename(win, live, () => {
-    menuRequest++;
-    closeAllMenus(desktopEnvironment());
-  });
+  // The title's first press opens the Command Palette (the Window does it,
+  // for every app window); a double-click's second press closes it, and the
+  // rename starts here.
+  installDocumentRename(win, live, () => windowSystem(win).closeCommandPalette());
   installDocumentDirtyTracking(win, live);
   installDocumentSession(win);
-  win.own(
-    onWindowTitlePress(win, (clickCount, title) => {
-      if (clickCount > 1) return;
-      const request = ++menuRequest;
-      void openDocumentMenu(
-        win,
-        live,
-        title,
-        () => win.lifecycle === "mounted" && request === menuRequest,
-      );
-    }),
-  );
 }
 
 // Every document window is a session on its file (sdk/system/files.ts
@@ -414,37 +378,33 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
   void documentSessions.get(win)?.then((session) => session?.addParticipants(people));
 }
 
-/** Title-bar menu for a window that is not a document. Peer windows use this
- *  so a closed dock panel can be shown again without New/Open/Save. Mount the
- *  window with `titleMenu: true` — the disclosure chevron is part of the title
- *  pill, which is built once, and this function only wires the click. */
+/** Title-bar menu for a window that is not a document (Surf, a Wren form's
+ *  menu bar): its rows show in the title's Command Palette, through the
+ *  bridge below. Pressing the title opens the palette, never this menu as a
+ *  drop-down. Goes with the legacy title-menu hooks. */
 const auxiliaryMenus = new WeakMap<DocWin, Menu>();
 
 // The Command Palette's bridge to the titlebar menus not yet made of
-// commands: a document window's `extraMenuItems` rows (its standard rows
-// become `doc.*` commands), or an auxiliary title menu. A window with neither
-// falls back to its `Window.menu()`. Goes when those hooks are deleted.
+// commands: a document window's whole document menu (its standard rows and
+// its `extraMenuItems`, until they are `doc.*` commands), or an auxiliary
+// title menu. A window with neither falls back to its `Window.menu()`. Goes
+// when those hooks are deleted.
 bindLegacyTitleMenu((win) => {
   const cfg = documentCfgs.get(win);
-  if (cfg) {
-    const extras = typeof cfg.extraMenuItems === "function" ? cfg.extraMenuItems(win) : [];
-    return extras.length ? new Menu().replaceItems(extras) : null;
-  }
+  if (cfg) return documentMenu(win, cfg);
   return auxiliaryMenus.get(win) ?? null;
 });
 
+/** Records `menu` as the window's legacy title menu, for the Command
+ *  Palette; the returned function forgets it. `opts.blocked` is no longer
+ *  read (the palette opens on every title press). */
 export function installAuxiliaryTitleMenu(
   win: DocWin,
   menu: Menu,
-  opts: { readonly blocked?: () => boolean } = {},
+  _opts: { readonly blocked?: () => boolean } = {},
 ): () => void {
   auxiliaryMenus.set(win, menu);
-  const off = onWindowTitlePress(win, (clickCount, anchor) => {
-    if (clickCount > 1 || opts.blocked?.()) return;
-    openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
-  });
   return () => {
-    off();
     if (auxiliaryMenus.get(win) === menu) auxiliaryMenus.delete(win);
   };
 }
@@ -870,7 +830,9 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
   return `${DOCUMENTS_ROOT}/${appLabel}`;
 }
 
-// Double-click on the title label flips it to a contenteditable field.
+// Double-clicking the title flips its label to an editable field (the
+// first press of the double-click opened the Command Palette; `onStart`
+// closes it).
 // Enter / blur commits; Escape cancels. On commit, a draft is promoted
 // out of /Home/Library/<App>/Drafts/ into /Home/Documents/<App>/<new> —
 // the file stops being a draft and the close-prompt no longer fires.

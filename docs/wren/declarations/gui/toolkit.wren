@@ -2750,18 +2750,16 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
+  // Gives the window a titlebar menu: its items show in the title's Command
+  // Palette, and their shortcuts pick them while the window has the focus;
+  // null takes it away. The menu is live: bind its items' state, or fill it
+  // from `onOpen`.
   menu as Menu or Null
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
+  // Gives the window a titlebar menu: its items show in the title's Command
+  // Palette, and their shortcuts pick them while the window has the focus;
+  // null takes it away. The menu is live: bind its items' state, or fill it
+  // from `onOpen`.
   menu=(value as Menu)
 
   // Sets the commands the title palette lists, in order: command ids, and
@@ -2819,18 +2817,16 @@ class Window is Widget {
   // once; a pick runs the item's Click handlers. The window must be showing.
   popupMenu(menu as Menu, x as Num, y as Num) as Window
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
+  // Gives the window a titlebar menu: its items show in the title's Command
+  // Palette, and their shortcuts pick them while the window has the focus;
+  // null takes it away. The menu is live: bind its items' state, or fill it
+  // from `onOpen`.
   menu() as Window
 
-  // Gives the window a titlebar menu: its title opens `menu`'s items, and
-  // their shortcuts pick them while the window has the focus; null takes it
-  // away. Set it before the window is shown — the title's chevron is built
-  // with the frame (a window mounted with `titleMenu: true` has one). The
-  // menu is live: bind its items' state, or fill it from `onOpen`.
+  // Gives the window a titlebar menu: its items show in the title's Command
+  // Palette, and their shortcuts pick them while the window has the focus;
+  // null takes it away. The menu is live: bind its items' state, or fill it
+  // from `onOpen`.
   menu(menu as Menu) as Window
 
   // The window's titlebar menu, or null.

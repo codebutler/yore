@@ -5866,8 +5866,8 @@ export class SkiaWidgetRenderer
       const contextNodes = contextPath.map((candidate) => attachedSceneNode(tree, candidate));
       const listeners = [...tree.contextMenuListeners];
       // Where on the frame the right-click landed, as the DOM frame reports
-      // it: the titlebar itself (not a caption button, not the document
-      // title), or the Maximize button.
+      // it: the titlebar itself (its title included, not a caption button),
+      // or the Maximize button.
       let titlebar = false;
       let frameControl: WidgetId | null = null;
       for (const candidate of contextPath) {
@@ -5876,7 +5876,6 @@ export class SkiaWidgetRenderer
           frameControl = candidate;
           break;
         }
-        if (node.state.content.documentTitle) break;
         if (node.kind === "window-titlebar") {
           titlebar = true;
           break;

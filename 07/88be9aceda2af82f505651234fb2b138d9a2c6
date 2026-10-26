@@ -1,0 +1,43 @@
+sdk/wren/generated/designer/EmptyState.ts
+  s_b728a7805eb190::t_ad7c03567e095f 131-141
+  s_b728a7805eb190::t_e558167f40413d 130
+sdk/wren/generated/designer/Text.ts
+  s_b728a7805eb190::t_ad7c03567e095f 177-198
+apps/wrench/props.test.ts
+  s_b728a7805eb190::t_bfef2844e11b3e 467-497
+docs/wren/declarations/gui/toolkit.wren
+  s_b728a7805eb190::t_ad7c03567e095f 616-631,1644-1645,1648-1653,1656-1661
+  s_b728a7805eb190::t_25f34d2f77c536 1662
+sdk/wren/generated/gui/toolkit/host.ts
+  s_b728a7805eb190::t_ad7c03567e095f 772-774,776
+sdk/gui/internal/widgets/widget.ts
+  s_b728a7805eb190::t_4c84a03ea52913 2174,2179-2184,2189-2210
+docs/wren/SIGNATURES.md
+  s_b728a7805eb190::t_ad7c03567e095f 2836-2839,3118-3122
+sdk/gui/internal/widgets/text.ts
+  s_b728a7805eb190::t_ad7c03567e095f 6
+  s_b728a7805eb190::t_4c84a03ea52913 81,100-108
+  s_b728a7805eb190::t_f0f595b4943964 109-110
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_b728a7805eb190::t_bfef2844e11b3e 215-254
+apps/wrench/props.ts
+  s_b728a7805eb190::t_ad7c03567e095f 870-875,881-883
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_b728a7805eb190::t_ad7c03567e095f 142-151,1575-1587,1589
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0788be9aceda2af82f505651234fb2b138d9a2c6",
+  "prompts": {},
+  "sessions": {
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

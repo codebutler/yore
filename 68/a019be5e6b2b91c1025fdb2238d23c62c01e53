@@ -1,0 +1,33 @@
+blog/2026-10-26-when-the-gate-got-a-real-host.md
+  s_4edbe0891271f3::t_e129fd88d3c9b7 1-22
+sdk/platform/renderer/widget-huge-input.test.ts
+  s_4edbe0891271f3::t_366b66e01a7f75 122-123,381,389-390,399,401-403
+  s_4edbe0891271f3::t_920cd2a4d49eda 343-351,359-362,364-368
+  s_4edbe0891271f3::t_3cf54b6c39544f 215-224
+  s_4edbe0891271f3::t_c57bba03878e30 19-24,226,228-229,243,263-265,274,280-282,334,342,353-358,363,369-380,391-394,396-398,404
+  s_4edbe0891271f3::t_13b175ca92d90a 382
+  s_4edbe0891271f3::t_9235a83a7f72e9 211-213
+  s_4edbe0891271f3::t_6816cccd699cdc 246-256
+  s_4edbe0891271f3::t_258fb6f253ac9c 383-388
+  s_4edbe0891271f3::t_ddc94a9cbccb86 227,427-428
+  s_4edbe0891271f3::t_24991162c27b38 58,63,65,267,283-284,395,400,471
+  s_4edbe0891271f3::t_47edcedd1326e8 230-242
+sdk/platform/renderer/widget-huge-input-exemptions.ts
+  s_4edbe0891271f3::t_ab059eafa6e6f1 50-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68a019be5e6b2b91c1025fdb2238d23c62c01e53",
+  "prompts": {},
+  "sessions": {
+    "s_4edbe0891271f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e9ab-70b1-a12b-ff7e279d6f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

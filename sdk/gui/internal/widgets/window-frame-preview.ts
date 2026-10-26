@@ -170,7 +170,7 @@ export function makeWindowFramePreview(client: Widget): WindowFramePreview {
  * frame.clientSize({"width": 320, "height": 200})
  * ```
  */
-export class WindowFramePreview extends Box {
+export class WindowFramePreview extends Widget {
   static {
     makePreview = (client) => new WindowFramePreview(client);
   }
@@ -187,7 +187,7 @@ export class WindowFramePreview extends Box {
 
   /** A frame around `client`. */
   private constructor(client: Widget) {
-    super();
+    super("box");
     this.layout(FRAME_DEFAULTS.layout).paint(FRAME_DEFAULTS.paint).flexCol().relative().flexNone();
     // The window's bottom rule: an overlay on the client's last row, above
     // full-bleed content, exactly where a window body draws it.

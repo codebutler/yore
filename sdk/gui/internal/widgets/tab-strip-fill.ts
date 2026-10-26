@@ -3,7 +3,7 @@
 
 import type { Signal } from "../../../std/signal.ts";
 import { effect, signal, untrack } from "../../../std/signal.ts";
-import type { Box } from "./box.ts";
+import type { Widget } from "./widget.ts";
 import { Tab } from "./tab.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
@@ -22,7 +22,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  *  a Wrench Tabs control's Tabs row); the overflow and the strip's effects
  *  are made once and follow the current tabs. */
 export class TabStripFill<T extends string> {
-  readonly #strip: Box;
+  readonly #strip: Widget;
   readonly #current: Signal<T>;
   readonly #variant: TabsVariant;
   readonly #onActivate: ((value: T) => void) | undefined;
@@ -35,7 +35,7 @@ export class TabStripFill<T extends string> {
   readonly #effects: (() => void)[] = [];
 
   constructor(
-    strip: Box,
+    strip: Widget,
     current: Signal<T>,
     variant: TabsVariant,
     onActivate?: (value: T) => void,
@@ -156,7 +156,7 @@ export class TabStripFill<T extends string> {
 
 /** A tablist of `options` (see `TabStripFill`). */
 export function fillTabStrip<T extends string>(
-  strip: Box,
+  strip: Widget,
   options: readonly TabOption<T>[],
   current: Signal<T>,
   variant: TabsVariant,

@@ -106,7 +106,7 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
 }
 
 /** The default row: a compact one-line row for a ListViewItem or a string. */
-class ItemRow<K extends ListKey> extends Box {
+class ItemRow<K extends ListKey> extends Widget {
   readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
   readonly #label = new Text().style("inline").ellipsis().minW(0);
   #leading: WidgetNode | null = null;
@@ -116,7 +116,7 @@ class ItemRow<K extends ListKey> extends Box {
   #muted = false;
 
   constructor(item: ListViewItem<K>) {
-    super();
+    super("box");
     this.#item.set(item);
     this.flexRow()
       .flexNone()

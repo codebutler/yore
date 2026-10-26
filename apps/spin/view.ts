@@ -358,7 +358,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         return box;
       }
       for (const e of entries) {
-        const row: Box =
+        const row: Widget =
           e.kind === "log"
             ? new Box().padY(3).padX(6).mB(2).borderLeft(fg(0.25), 3).text(e.message)
             : new Notice("error")

@@ -14,7 +14,7 @@ A small icon toggle for a status bar — show or hide a sidebar, mute. A click f
 - `static new(_)` (Wren) — `new(look as StatusToggleLook)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
 - `onToggle(_)` → `gui/bars.StatusToggle.onToggle` — `onToggle(fn as Fn(StatusToggleToggleEvent))`. Runs when a click flips the toggle, with its new state.
 
-## NavGroup (class is Box, import "gui/bars")
+## NavGroup (class is Widget, import "gui/bars")
 
 The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.
 
@@ -39,13 +39,13 @@ The back/forward (and home) cluster of a browsing toolbar. Its buttons report `o
 - `onForward(_)` → `gui/bars.NavGroup.onForward` — `onForward(fn as Fn(NavGroupForwardEvent))`. Runs when Forward is pressed.
 - `onHome(_)` → `gui/bars.NavGroup.onHome` — `onHome(fn as Fn(NavGroupHomeEvent))`. Runs when Home is pressed (a cluster made with a Home button).
 
-## ToolbarSeparator (class is Box, import "gui/bars")
+## ToolbarSeparator (class is Widget, import "gui/bars")
 
 A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.
 
 - `static new()` (Wren) — `new()`. Makes a separator.
 
-## Segmented (class is Box, import "gui/bars")
+## Segmented (class is Widget, import "gui/bars")
 
 A control that picks one of a few values: filter buttons (All / Active / Completed), a tab strip over a body the caller owns, or the icon buttons that switch a list between views. Its `value` is the selected segment's; a click (or, on a tab strip, an arrow key) changes it and reports the new one through `onChange`. A strip over panes that should read as one framed control is a `TabbedPane`.
 
@@ -73,13 +73,13 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Segmented.onChange` — `onChange(fn as Fn(SegmentedChangeEvent))`. Runs when the user selects another segment, with its value.
 
-## Toolbar (class is Box, import "gui/bars")
+## Toolbar (class is Widget, import "gui/bars")
 
 A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.
 
 - `static new()` (Wren) — `new()`. Makes an empty toolbar.
 
-## StatusBar (class is Box, import "gui/bars")
+## StatusBar (class is Widget, import "gui/bars")
 
 The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.
 
@@ -201,7 +201,7 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `onTestMarkClick(_)` → `gui/content.CodeEditor.onTestMarkClick` — `onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn as Fn(CodeEditorSelection))`. The link of the data tip shown for this place was clicked.
 
-## Console (class is Box, import "gui/content")
+## Console (class is Widget, import "gui/content")
 
 An output transcript and an optional command line. Evaluation, continuation parsing, and persistence belong to the caller. The command line is a code editor, so Tab indents (and accepts an open completion), as in any.
 
@@ -221,7 +221,7 @@ An output transcript and an optional command line. Evaluation, continuation pars
 - `onHistoryChange(_)` → `gui/content.Console.onHistoryChange` — `onHistoryChange(fn as Fn(ConsoleHistoryChangeEvent))`. The history changed: a line was entered, or it was replaced.
 - `onPromptChange(_)` → `gui/content.Console.onPromptChange` — `onPromptChange(fn as Fn(ConsolePromptChangeEvent))`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
 
-## MarkdownView (class is Box, import "gui/content")
+## MarkdownView (class is Widget, import "gui/content")
 
 A styled document, rendered: headings, lists, tables, code, quotes and images, in a readable look (Help's by default).
 
@@ -317,7 +317,7 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
 - `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
-## MediaControls (class is Box, import "gui/content")
+## MediaControls (class is Widget, import "gui/content")
 
 Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playback; disposing the controls releases only their subscriptions. Space toggles playback, Left/Right seek five seconds, Up/Down adjust volume. The volume slider keeps its own standard slider keyboard behavior.
 
@@ -1548,7 +1548,7 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
-## DataTable (class is Box, import "gui/lists")
+## DataTable (class is Widget, import "gui/lists")
 
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
 
@@ -1715,7 +1715,7 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `onItemDoubleClick(_)` → `gui/lists.ListView.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))`. The user double-clicked a row: its key.
 - `onContentHeightChange(_)` → `gui/lists.ListView.onContentHeightChange` — `onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))`. Reports the rows' total height when it changes (a windowed list).
 
-## ListViewRow (class is Box, import "gui/lists")
+## ListViewRow (class is Widget, import "gui/lists")
 
 A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.
 
@@ -1727,7 +1727,7 @@ A ListView's row around a program's content: `leading`/`trailing` widgets, a `ru
 - `rule()` → `gui/lists.ListViewRow.rule` — `rule()`. Draws a hairline under the row.
 - `rule(_)` → `gui/lists.ListViewRow.rule` — `rule(on as Bool)`. Draws a hairline under the row.
 
-## Select (class is Box, import "gui/lists")
+## Select (class is Widget, import "gui/lists")
 
 A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.
 
@@ -1844,7 +1844,7 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
 - `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
 
-## Sidebar (class is Box, import "gui/lists")
+## Sidebar (class is Widget, import "gui/lists")
 
 A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` is the picked row's id; a pick — even of the row already picked — reports it through `onChange`.
 
@@ -2497,7 +2497,7 @@ An image floating over the cells: a picture by address, or a drawing's SVG marku
 - `alt` — `alt as String or Null`. A picture's description, for screen readers.
 - `markup` — `markup as String or Null`. A drawing's SVG markup.
 
-## Throbber (class is Box, import "gui/status")
+## Throbber (class is Widget, import "gui/status")
 
 A small activity glyph that says something is loading while it is busy.
 
@@ -2510,7 +2510,7 @@ A small activity glyph that says something is loading while it is busy.
 - `isLoading()` → `gui/status.Throbber.isLoading` — `isLoading() as Bool`. Whether it is marked busy.
 - `bindLoading(_)` (Wren) — `bindLoading(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `loading()` that follows a signal.
 
-## StatTile (class is Box, import "gui/status")
+## StatTile (class is Widget, import "gui/status")
 
 A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB". Its `value` is the figure's text.
 
@@ -2524,7 +2524,7 @@ A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB
 - `getValue()` → `gui/status.StatTile.getValue` — `getValue() as String`. The figure's text.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
 
-## Notice (class is Box, import "gui/status")
+## Notice (class is Widget, import "gui/status")
 
 An inline banner with a tinted left rule: an info note, or an error.
 
@@ -2546,7 +2546,7 @@ A small rounded pill for a count or a status ("3", "new"), or — with `dot(size
 - `glow(_)` → `gui/status.Badge.glow` — `glow(blurColor as Color)`. Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
 - `glow(_,_)` → `gui/status.Badge.glow` — `glow(blurColor as Color, ringColor as Color)`. Makes the badge glow: a soft halo in `blurColor` and a 2px ring.
 
-## ShareStatus (class is Box, import "gui/status")
+## ShareStatus (class is Widget, import "gui/status")
 
 The YoreLink chip: while a document is shared, who hosts it and how many are here.
 
@@ -3347,7 +3347,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## FormRow (class is Box, import "gui/toolkit")
+## FormRow (class is Widget, import "gui/toolkit")
 
 A form row: a fixed-width, right-aligned label beside one or more controls.
 
@@ -3405,7 +3405,7 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
-## SearchField (class is Box, import "gui/toolkit")
+## SearchField (class is Widget, import "gui/toolkit")
 
 A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.
 
@@ -3424,13 +3424,13 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.SearchField.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.
 
-## Spacer (class is Box, import "gui/toolkit")
+## Spacer (class is Widget, import "gui/toolkit")
 
 Empty space that grows to push its neighbours apart in a row or column.
 
 - `static new()` (Wren) — `new()`. Makes a spacer.
 
-## TabbedPane (class is Box, import "gui/toolkit")
+## TabbedPane (class is Widget, import "gui/toolkit")
 
 A tab control: a strip of tabs over the pages they show, one widget.
 
@@ -3741,7 +3741,7 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 - `close(_)` → `gui/toolkit.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
-## SplitView (class is Box, import "gui/toolkit")
+## SplitView (class is Widget, import "gui/toolkit")
 
 A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.
 
@@ -4393,7 +4393,7 @@ The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, 
 - `static pinPanel(_,_)` → `gui/tools.Tools.pinPanel` — `pinPanel(value as DockLayoutValue, panel as String) as DockLayoutValue`. Auto-hide a docked panel into the edge strip on `side` (by default the edge it sits nearest). Its docked position is remembered for `unpinPanel`. An auto-hidden panel moves to `side` when one is given.
 - `static pinPanel(_,_,_)` → `gui/tools.Tools.pinPanel` — `pinPanel(value as DockLayoutValue, panel as String, side as "left" or "right" or "top" or "bottom") as DockLayoutValue`. Auto-hide a docked panel into the edge strip on `side` (by default the edge it sits nearest). Its docked position is remembered for `unpinPanel`. An auto-hidden panel moves to `side` when one is given.
 
-## PropertyGrid (class is Box, import "gui/tools")
+## PropertyGrid (class is Widget, import "gui/tools")
 
 The classic property grid: named rows of values, grouped in categories, each value cell its own editor. Give it `sections` (the rows) and `values` (by key); it reports every change as an `onEdit` of `{ key, value, phase }`.
 
@@ -4440,7 +4440,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `onEditValue(_)` → `gui/tools.PropertyGrid.onEditValue` — `onEditValue(fn as Fn(PropertyValueRequest))`. A `dockLayout` row's "…" button (or Enter on the row) was pressed: open an editor, then hand the result to `valueEdited` (nothing, when the user cancelled). Without a handler, such rows are multi-line text — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
 
-## ToolPalette (class is Box, import "gui/tools")
+## ToolPalette (class is Widget, import "gui/tools")
 
 A palette of tools: groups of bevelled icon buttons, laid out N-up, with an options area underneath. Selection is value-only: the palette shows the tool `value` names and reports a pick with `onPick`; the app decides and sets `value` back. Arrow keys move between the buttons.
 
@@ -4485,7 +4485,7 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `onAction(_)` → `gui/tools.ToolPalette.onAction` — `onAction(fn as Fn(ToolPaletteActionEvent))`. An `action` item was pressed.
 - `onToggle(_)` → `gui/tools.ToolPalette.onToggle` — `onToggle(fn as Fn(ToolPaletteToggleEvent))`. A `toggle` item was pressed: the app flips its option and sets `toggled` back.
 
-## Artboard (class is Box, import "gui/tools")
+## Artboard (class is Widget, import "gui/tools")
 
 A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop, with optional resize handles. The size is the program's: a handle drag reports proposals, and the program applies a commit by setting `surfaceSize`.
 
@@ -4506,7 +4506,7 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 - `noResize()` → `gui/tools.Artboard.noResize` — `noResize()`. Removes the resize handles (a read-only view, a fixed size).
 - `onSurfaceResize(_)` → `gui/tools.Artboard.onSurfaceResize` — `onSurfaceResize(fn as Fn(ArtboardResize))`. A handle proposed a size (`preview`), let go (`commit`) or was lost (`cancel`, with the starting size).
 
-## WindowFramePreview (class is Box, import "gui/tools")
+## WindowFramePreview (class is Widget, import "gui/tools")
 
 A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 
@@ -4541,7 +4541,7 @@ Where the chrome sits around the client box, in px. The bottom is 0: the frame's
 - `bottom` — `bottom as Num`. Its height below the client.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## DockLayout (class is Box, import "gui/tools")
+## DockLayout (class is Widget, import "gui/tools")
 
 Dockable panels around one fixed work area, as in an IDE: the user drags a panel by its header to dock it beside another, tab it, pin it to an edge or float it; closed panels come back from the View menu (`viewMenu`).
 
@@ -4620,7 +4620,7 @@ One node of a dock arrangement: a split, a tab group, or the center.
 - `panels` — `panels as List(of String) or Null`. The panels' ids, in tab order.
 - `active` — `active as String or Null`. The id of the panel in front.
 
-## DesignSurface (class is Box, import "gui/tools")
+## DesignSurface (class is Widget, import "gui/tools")
 
 An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay. An `Artboard` makes one (`designSurface`) and shows it as its surface.
 
@@ -4674,7 +4674,7 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `onPreview(_)` → `gui/tools.DesignSurface.onPreview` — `onPreview(fn as Fn(DesignSurfacePreviewEvent))`. A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).
 - `onConnect(_)` → `gui/tools.DesignSurface.onConnect` — `onConnect(fn as Fn(DesignConnect))`. A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.
 
-## DocumentTabs (class is Box, import "gui/tools")
+## DocumentTabs (class is Widget, import "gui/tools")
 
 A strip of document tabs over the panes they show, as in an editor: the app owns the list (`tabs`), the strip reports presses, closes and drags as requests, and each tab's pane is built the first time it is in front (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
 
@@ -4708,7 +4708,7 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
 - `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 
-## DocumentLayout (class is Box, import "gui/tools")
+## DocumentLayout (class is Widget, import "gui/tools")
 
 Document tabs in a grid of groups that split side by side or stacked, as in an editor: the app owns the tab list (`tabs`) and every close (a request), the layout owns where each tab sits (`value`). A tab dragged to a group's edge, or split from its menu, starts a new group; each tab's pane is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving with its tab, while it is hidden.
 
@@ -5206,7 +5206,7 @@ The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
 - `onChange(_)` → `gui/values.ColorPicker.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled in the open panel.
 - `onOpen(_)` → `gui/values.ColorPicker.onOpen` — `onOpen(fn as Fn(ColorPickerOpenEvent))`. Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.
 
-## ColorPickerPanel (class is Box, import "gui/values")
+## ColorPickerPanel (class is Widget, import "gui/values")
 
 The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.
 
@@ -5739,7 +5739,7 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `hasFrame` → `net/remote-desktop-client.RemoteDesktopViewer.hasFrame` — `hasFrame as Bool (read-only)`. Whether a host frame has arrived.
 - `controlling` → `net/remote-desktop-client.RemoteDesktopViewer.controlling` — `controlling as Bool (read-only)`. Whether the host has granted input control.
 - `fitting` → `net/remote-desktop-client.RemoteDesktopViewer.fitting` — `fitting as Bool (read-only)`. Whether the received image fits the pane.
-- `widget()` → `net/remote-desktop-client.RemoteDesktopViewer.widget` — `widget() as Box`. The retained widget to put in a document pane.
+- `widget()` → `net/remote-desktop-client.RemoteDesktopViewer.widget` — `widget() as Widget`. The retained widget to put in a document pane.
 - `open(_)` → `net/remote-desktop-client.RemoteDesktopViewer.open` — `open(address as String) as Bool`. Opens one address; returns false for invalid input or an already opened viewer.
 - `requestOrReleaseControl()` → `net/remote-desktop-client.RemoteDesktopViewer.requestOrReleaseControl` — `requestOrReleaseControl()`. Requests control, or releases an active grant.
 - `sendKey()` → `net/remote-desktop-client.RemoteDesktopViewer.sendKey` — `sendKey()`. Prompts for a special key or key chord.

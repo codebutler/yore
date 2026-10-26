@@ -97,7 +97,7 @@ import { readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
 import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
 import { Window, windowSystem } from "./window.ts";
-import { type Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
 const dbg = (...values: unknown[]) => flagLog(DOC_LAYOUT_DRAG_DEBUG, "doc-layout-drag", ...values);
@@ -277,7 +277,7 @@ interface DragOverlay {
  * @wren-control icon=snap-right size=400x260 min=120x80 event=Activate
  * @wren-category Layout
  */
-export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> extends Box {
+export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> extends Widget {
   readonly #options: DocumentLayoutOptions;
   readonly #shellHost: Box;
   /** Where a pane waits, laid out but invisible, while its tab moves to
@@ -335,7 +335,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   /** An empty layout. Layouts made with one `key` take each other's tabs
    *  (across windows); with a `persistKey` it remembers its arrangement. */
   constructor(options: DocumentLayoutOptions = {}) {
-    super();
+    super("box");
     this.#options = options;
     this.flexCol().minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);

@@ -1,7 +1,6 @@
 // Retained Notice widget (#950).
 
-import { Box } from "./box.ts";
-import { accentColor, dangerColor } from "./widget.ts";
+import { Widget, accentColor, dangerColor } from "./widget.ts";
 
 /**
  * An inline banner with a tinted left rule: an info note, or an error.
@@ -17,10 +16,10 @@ import { accentColor, dangerColor } from "./widget.ts";
  * @wren-category Status
  * @wren-container
  */
-export class Notice extends Box {
+export class Notice extends Widget {
   /** Makes a banner in the "info" (accent) or "error" (danger) tone. */
   constructor(tone: "info" | "error" = "info") {
-    super();
+    super("box");
     if (tone === "error") this.borderLeft(dangerColor(), 3).paintBackground(dangerColor(0.08));
     else this.borderLeft(accentColor(0.5), 3).paintBackground(accentColor(0.06));
   }

@@ -21,11 +21,11 @@
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Box, type BoxFlow } from "./box.ts";
+import { Box } from "./box.ts";
 import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
-import type { Widget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 /** `localStorage["yore.toolbar.overflowDebug"]="1"` traces every reflow:
  *  why it ran, what it measured, what moved (`[toolbar-overflow]`). */
@@ -63,11 +63,11 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
  *   .child(Button.new("Stop").look("tool"))
  * ```
  *
- * @wren-control icon=tool-case size=240x30 min=40x20 omit=flow,gridColumns event=Click
+ * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
  * @wren-category Bars
  * @wren-container flow row own
  */
-export class Toolbar extends Box {
+export class Toolbar extends Widget {
   /** The hidden box overflowed buttons wait in, and the » button — made the
    *  first time the toolbar overflows, so one that never does holds exactly
    *  the app's children. */
@@ -83,16 +83,11 @@ export class Toolbar extends Box {
 
   /** Makes an empty toolbar. */
   constructor() {
-    super("toolbar");
-    super.flow("row");
+    super("box", "toolbar");
+    this.flexRow();
     this.semantics({ role: "toolbar" });
     // Resize events bubble: this hears its own and its children's.
     this.onResize((e) => this.#resized(e.id === this.id ? e.width : null));
-  }
-
-  /** A toolbar always arranges its children from left to right. */
-  override flow(_value: BoxFlow): this {
-    return super.flow("row");
   }
 
   override insert(child: WidgetNode, index: number): this {

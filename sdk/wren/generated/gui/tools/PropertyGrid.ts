@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyGridRowContextEvent } from "./PropertyGridRowContextEvent.ts";
@@ -18,7 +17,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
   description:
     "The classic property grid: named rows of values, grouped in categories, each value cell its own editor. Give it `sections` (the rows) and `values` (by key); it reports every change as an `onEdit` of `{ key, value, phase }`.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { opts: t.optional(t.record({ persistKey: t.optional(t.string) }, "PropertyGridOptions")) },

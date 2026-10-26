@@ -3,8 +3,8 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Text } from "../toolkit/Text.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const StatTile = defineClass("StatTile", {
   module: "gui/status",
@@ -12,7 +12,7 @@ export const StatTile = defineClass("StatTile", {
   description:
     "A small figure with its caption above it — a status panel's \"RX bytes / 1.2 MB\". Its `value` is the figure's text.",
   docs: '```wren\nimport "gui/status" for StatTile\nvar peers = StatTile.new("Peers", "3")\npeers.value = "4"\nSystem.print(peers.value) //> 4\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       { label: t.optional(t.string), value: t.optional(t.string) },

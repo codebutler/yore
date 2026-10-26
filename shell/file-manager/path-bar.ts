@@ -16,7 +16,7 @@ import {
   foregroundColor as fg,
   inputColor as input,
   transparentColor as transparent,
-  type Widget,
+  Widget,
   Style,
   Text,
   Button,
@@ -49,11 +49,11 @@ export interface PathBarOptions {
   canGoUp?: () => boolean;
 }
 
-export class PathBar extends Box {
+export class PathBar extends Widget {
   #setPathImpl: (next: string) => void = () => {};
 
   constructor(options: PathBarOptions) {
-    super();
+    super("box");
     this.#setPathImpl = initializePathBar(this, options);
   }
 

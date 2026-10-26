@@ -2364,7 +2364,7 @@ class TextControl is Widget {
 }
 
 // A form row: a fixed-width, right-aligned label beside one or more controls.
-class FormRow is Box {
+class FormRow is Widget {
   // Makes a row of `labelText` beside the control (or controls).
   construct new()
 
@@ -2501,7 +2501,7 @@ class Style {
 // A search box: a magnifier, a bare text field and a clear button. It keeps
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
-class SearchField is Box {
+class SearchField is Widget {
   // An empty search box; `placeholder` is its hint (default "Find").
   construct new()
 
@@ -2549,13 +2549,13 @@ class SearchField is Box {
 }
 
 // Empty space that grows to push its neighbours apart in a row or column.
-class Spacer is Box {
+class Spacer is Widget {
   // Makes a spacer.
   construct new()
 }
 
 // A tab control: a strip of tabs over the pages they show, one widget.
-class TabbedPane is Box {
+class TabbedPane is Widget {
   // Makes a strip of the tabs `options`, the first selected, over their empty
   // pages.
   construct new()
@@ -3498,7 +3498,7 @@ class Popover is Widget {
 // shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit
 // target. Pixel widths keep the legacy `yore-splitter.*` persistence
 // namespace while ratio splits keep their historical raw key.
-class SplitView is Box {
+class SplitView is Widget {
   // Makes a split of two panes (empty boxes when none are given).
   construct new()
 

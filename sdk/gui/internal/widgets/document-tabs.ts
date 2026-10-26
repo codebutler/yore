@@ -77,7 +77,7 @@ export interface DocumentTab {
  * @wren-control icon=files size=320x200 min=80x40 event=Activate
  * @wren-category Bars
  */
-export class DocumentTabs extends Box {
+export class DocumentTabs extends Widget {
   readonly #bar: Box;
   readonly #strip: Box;
   /** The » menu of the tabs that do not fit, beside the strip. */
@@ -115,7 +115,7 @@ export class DocumentTabs extends Box {
 
   /** An empty strip: give it `tabs`. */
   constructor() {
-    super();
+    super("box");
     this.flexCol().minH(0);
     this.own(() => {
       for (const dispose of this.#scopes.values()) dispose();

@@ -3,7 +3,7 @@
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { THROBBER_SPIN } from "../../../platform/renderer/widget-defaults.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { Box } from "./box.ts";
+import { Widget } from "./widget.ts";
 import { Icon } from "./icon.ts";
 
 /**
@@ -12,12 +12,12 @@ import { Icon } from "./icon.ts";
  * @wren-control icon=loader size=18x18 min=12x12 event=Click
  * @wren-category Status
  */
-export class Throbber extends Box {
+export class Throbber extends Widget {
   readonly #busy = signal(false);
 
   /** Makes a throbber showing the glyph `icon`. */
   constructor(icon = "loader") {
-    super("throbber");
+    super("box", "throbber");
     this.inlineFlex().justify("center");
     const glyph = new Icon(icon).w(18).h(18);
     this.child(glyph);

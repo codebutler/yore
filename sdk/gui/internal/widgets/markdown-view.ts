@@ -46,7 +46,7 @@ import { makeTableCell } from "./table-cell.ts";
 import { makeTableHead } from "./table-head.ts";
 import { makeTableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow } from "./table-row.ts";
-import { accentColor, foregroundColor, type Widget } from "./widget.ts";
+import { accentColor, foregroundColor, Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** Some of a document's look: the fields given replace the default's. */
@@ -162,7 +162,7 @@ function typeface<W extends Widget>(widget: W, family: RunFont): W {
  * @wren-control icon=notebook size=320x200 min=80x60
  * @wren-category Content
  */
-export class MarkdownView extends Box {
+export class MarkdownView extends Widget {
   #look: DocumentLook = DOCUMENT_LOOK;
   #document: StyledDocument = { blocks: [] };
   #resources = new Map<string, DocumentResource>();
@@ -177,7 +177,7 @@ export class MarkdownView extends Box {
 
   /** A view of a document (none: empty until `document`). */
   constructor(document?: StyledDocument) {
-    super();
+    super("box");
     this.flexCol().items("stretch").minW(0);
     // An embed not placed by the current document is out of the tree: the
     // children's dispose would not reach it.

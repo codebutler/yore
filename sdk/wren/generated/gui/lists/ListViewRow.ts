@@ -3,7 +3,7 @@
 
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const ListViewRow = defineClass("ListViewRow", {
@@ -12,7 +12,7 @@ export const ListViewRow = defineClass("ListViewRow", {
   description:
     "A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   methods: {
     leading: method(
       { widget: t.optional(t.handle(WidgetNode)) },

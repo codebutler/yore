@@ -1,10 +1,9 @@
 // Retained tab item infrastructure (#950).
 
 import type { ReadSignal, Signal } from "../../../std/signal.ts";
-import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
-import { autoLength } from "./widget.ts";
+import { Widget, autoLength } from "./widget.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
 
 const STRIP_RECIPE = {
@@ -25,7 +24,7 @@ export function tabStripRecipe(variant: TabsVariant): (typeof STRIP_RECIPE)[Tabs
   return STRIP_RECIPE[variant];
 }
 
-export class Tab<T extends string> extends Box {
+export class Tab<T extends string> extends Widget {
   constructor(
     option: TabOption<T>,
     current: Signal<T>,
@@ -33,7 +32,7 @@ export class Tab<T extends string> extends Box {
     onActivate?: (value: T) => void,
     compact = false,
   ) {
-    super();
+    super("box");
     this.paint({ recipe: TAB_RECIPE[variant] });
     // A compact strip fits more tabs in a narrow window (a pager-sized one).
     if (compact) this.padX(7).gap(4);

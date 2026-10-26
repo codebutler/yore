@@ -27,7 +27,7 @@ import {
   rgbColor,
   windowColor,
   accentColor,
-  type Widget,
+  Widget,
 } from "./widget.ts";
 
 export type { SlideTextEdit } from "../slide-document.ts";
@@ -90,7 +90,7 @@ function copyObject(object: SlideObject): SlideObject {
  * container routes input to it: DesignSurface's `interact`); leaving it
  * reports the edit through `onTextEdit`.
  */
-export class SlideObjectView extends Box {
+export class SlideObjectView extends Widget {
   readonly #object: SlideObject;
   #runs: SlideTextRun[];
   #editor: RichTextEditor | null = null;
@@ -99,7 +99,7 @@ export class SlideObjectView extends Box {
   readonly #presses: (() => void)[] = [];
 
   constructor(object: SlideObject) {
-    super();
+    super("box");
     this.#object = copyObject(object);
     this.#runs =
       this.#object.kind === "text" ? slideTextRuns(this.#object.text, this.#object.runs) : [];

@@ -6,7 +6,7 @@ import { EmptyNote } from "./empty-note.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
-import type { Widget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A tab control: a strip of tabs over the pages they show, one widget.
@@ -48,7 +48,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  * @wren-category Layout
  * @wren-container
  */
-export class TabbedPane<T extends string = string> extends Box {
+export class TabbedPane<T extends string = string> extends Widget {
   /** The tabs. */
   readonly strip: Box;
   /** The pages: a column that claims the remaining space and may shrink
@@ -69,7 +69,7 @@ export class TabbedPane<T extends string = string> extends Box {
   /** Makes a strip of the tabs `options`, the first selected, over their empty pages. */
   constructor(options: readonly TabOption<NoInfer<T>>[] = [], opts: TabsOptions = {}) {
     const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
-    super();
+    super("box");
     this.strip = new Box(tabStripRecipe(variant)).flexNone();
     this.panes = new Box(
       variant === "connected"

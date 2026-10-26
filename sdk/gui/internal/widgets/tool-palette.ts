@@ -50,13 +50,7 @@ import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import {
-  type Widget,
-  accentColor,
-  buttonColor,
-  foregroundColor,
-  transparentColor,
-} from "./widget.ts";
+import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What pressing a palette item does. */
@@ -175,7 +169,7 @@ interface Cell {
  * @wren-control icon=brush size=76x150 min=40x40 event=Pick
  * @wren-category Bars
  */
-export class ToolPalette<T extends string = string> extends Box {
+export class ToolPalette<T extends string = string> extends Widget {
   /** Columns the keyboard walks: fixed, 1 in list view, or the icon view's
    *  live count. */
   readonly #columns: ReadSignal<number>;
@@ -224,7 +218,7 @@ export class ToolPalette<T extends string = string> extends Box {
 
   /** An empty palette; give it `groups`. */
   constructor(options: ToolPaletteOptions = {}) {
-    super();
+    super("box");
     const fixedColumns = Math.max(1, Math.round(options.columns ?? 2));
     const views = options.views ?? null;
     const viewKey = views ? `yore-tool-palette.${views.persistKey}.view` : "";

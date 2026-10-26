@@ -3,7 +3,6 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Menu } from "../toolkit/Menu.ts";
 import { ToolPaletteActionEvent } from "./ToolPaletteActionEvent.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
@@ -19,7 +18,7 @@ export const ToolPalette = defineClass("ToolPalette", {
   description:
     "A palette of tools: groups of bevelled icon buttons, laid out N-up, with an options area underneath. Selection is value-only: the palette shows the tool `value` names and reports a pick with `onPick`; the app decides and sets `value` back. Arrow keys move between the buttons.",
   docs: "",
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor(
       {

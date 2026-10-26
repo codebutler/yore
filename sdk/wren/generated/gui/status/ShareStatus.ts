@@ -3,15 +3,15 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "../toolkit/Box.ts";
 import { Document } from "../document/Document.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const ShareStatus = defineClass("ShareStatus", {
   module: "gui/status",
   wire: "gui/status.ShareStatus",
   description: "The YoreLink chip: while a document is shared, who hosts it and how many are here.",
   docs: 'Put it in a form\'s status bar and give it the form\'s document: it shows\nwhile the document is shared, and a click opens the share sheet (who is\nhere, Copy link, Stop).\n\n```wren\nimport "gui/status" for ShareStatus\nvar chip = ShareStatus.new()\nchip.show({"role": "host", "memberCount": 2})\nchip.clear()\n```',
-  extends: Box,
+  extends: Widget,
   constructors: {
     new: ctor({}, "A YoreLink chip, hidden until something is shared.", { host: true }),
   },

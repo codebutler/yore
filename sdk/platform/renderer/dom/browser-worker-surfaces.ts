@@ -14,6 +14,7 @@ export function createBrowserWorkerSurfaces(kit: CanvasKit): BrowserWorkerSurfac
   const leases = new Set<() => void>();
   let disposed = false;
   return {
+    painterSurfaces: true,
     open(width, height, context, onFrame) {
       if (disposed) throw new Error("Browser worker surfaces are disposed");
       if (context !== "offscreen" && context !== "webgl" && context !== "webgl2")

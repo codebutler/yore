@@ -24,6 +24,7 @@ import {
   _uninstallScriptingBridges,
 } from "../sdk/system/scripting/internal/system-events.ts";
 import { initNetwork } from "./tray/yorenet.ts";
+import { initInternetToast } from "./internet-toast.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
@@ -141,6 +142,9 @@ export async function startDesktop(
     // dial-up status is visible from boot. Must run after initTaskbar() so
     // the tray container exists.
     own(initNetwork());
+    // The Internet uplink's dial toast. Subscribed whether or not TCP/IP is on
+    // at boot, so turning it on later in Settings still narrates the dial.
+    own(initInternetToast());
 
     // Virtual network (vnet): enabled by default, unless the user explicitly
     // turned it off in the TCP/IP control panel. Gate on the persisted flag here

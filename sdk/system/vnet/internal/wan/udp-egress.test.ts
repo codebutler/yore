@@ -44,7 +44,8 @@ class FakeStream {
 }
 class FakeClient {
   connected = true;
-  idle = false;
+  phase = "ready" as const;
+  dialFailed = false;
   opened = [];
   open(type, host, port) {
     const s = new FakeStream();

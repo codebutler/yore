@@ -9,7 +9,8 @@ summary: >
   The virtual network's Internet uplink used to be opt-in, behind a
   "Connect to the Internet?" prompt. Making it the default was a one-word
   change. Doing so also meant every boot would open a WebSocket to a
-  third-party relay, so the Wisp client now dials only on first use.
+  third-party relay, so the Wisp client now dials only on first use, and
+  the dial shows a progress toast like YoreNet's.
 ---
 
 Every guest on Yore's virtual network (Linux, v86, QEMU, the Wine and
@@ -81,6 +82,36 @@ appeared. After `setInternet(false)` the prompt above returned on the next
 lookup. A profile carrying only the old decline flag stayed off and stayed
 quiet.
 
+## Saying something while it dials
+
+Dialing lazily raised the next question: what does the user see during that
+first dial? The honest answer was nothing. The guest's first connection just
+waited, and if the relay was down it failed with nothing on screen. The only
+thing listening to the uplink's state was the TCP/IP panel. The old opt-in
+prompt had at least told people something was going on.
+
+YoreNet already handles this case for its own connections: the dial narrates
+itself in a progress toast. The uplink now does the same. `WispClient` reports
+a `phase` (`idle`, `dialing`, `ready`, `waiting`) plus a `dialFailed` flag,
+vnet re-announces its state on every phase change, and a new shell subscriber
+(`shell/internet-toast.ts`) turns those changes into toasts:
+
+![A toast titled Internet reading "Connecting through Custom relay…" over an indeterminate progress bar](assets/internet-on-by-default/dial-progress.png)
+
+The toast finishes with "Connected." when the relay answers. If the relay
+can't be reached, it is replaced by a notification with a Network Settings
+button:
+
+![A notification reading "Couldn't reach the Internet relay (Custom relay)." with a Network Settings button](assets/internet-on-by-default/dial-failed.png)
+
+A pure step function, `dialToastStep`, holds the rules, and it is unit
+tested. A failure is reported once. While a guest keeps retrying a dead
+relay, the redials stay quiet until one connects, so the user doesn't get a
+toast every ten seconds. A drop after a successful connection says nothing;
+the next dial shows its own progress. The bar is indeterminate on purpose. A
+WebSocket handshake has no stages worth showing, and a bar that pretends to
+know the percentage would be lying.
+
 ## Lessons
 
 - **Changing a default changes everyone's runtime, not just the setting.**
@@ -89,5 +120,8 @@ quiet.
 - **Old answers are data.** A flag written by a prompt that no longer appears
   still records a user's decision. Migrate it; don't let the new default
   overrule it.
+- **Hiding a delay calls for a progress indicator.** Lazy work moves a wait
+  to a moment the user didn't choose, so it needs the same feedback the
+  explicit version had.
 - **Fail closed when the "off" switch can't be saved.** If a setting can't
   be persisted, its fallback should be the one that never surprises the user.

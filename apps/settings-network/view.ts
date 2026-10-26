@@ -74,8 +74,10 @@ interface VnetService {
 interface VnetWanStatus {
   up: boolean;
   endpoint: string;
+  label: string;
   connected: boolean;
-  idle: boolean;
+  phase: "idle" | "dialing" | "ready" | "waiting";
+  dialFailed: boolean;
   tcpFlows: number;
   udpFlows: number;
 }
@@ -668,15 +670,20 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     if (!w || !w.up) return "Uplink off.";
     const flows = w.tcpFlows + w.udpFlows;
     if (w.connected) return `Connected — ${flows} active flow${flows !== 1 ? "s" : ""}.`;
-    return w.idle
-      ? "Ready — connects when a guest first goes online."
-      : "Connecting to the gateway…";
+    if (w.phase === "dialing") return "Connecting to the gateway…";
+    if (w.dialFailed) {
+      return w.phase === "waiting"
+        ? "Couldn't reach the gateway. Trying again…"
+        : "Couldn't reach the gateway. It tries again when a guest goes online.";
+    }
+    return "Ready — connects when a guest first goes online.";
   });
   const wanDotColor = computed(() => {
     const s = vstatus.get();
     if (s.wanError) return accent(0.9);
     const w = s.wan;
     if (w?.connected) return success(1);
+    if (w?.dialFailed) return accent(0.9);
     return w?.up ? accent(0.6) : fg(0.3);
   });
 

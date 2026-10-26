@@ -1,0 +1,19 @@
+scripts/renderer/single-window-policy.test.ts
+  s_d54dc89e99e314::t_61bd5ce8a62279 21-28,54,179-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b24fb1c996f55023a6f41e2d63710e006f503683",
+  "prompts": {},
+  "sessions": {
+    "s_d54dc89e99e314": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a178f2-d02d-7113-8f91-f924cfe95895",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -74,6 +74,34 @@ title became a search box. Every window has one.
 - **Every window has a palette.** Every window has at least the Window
   commands, so clicking any title shows something, Calc's included.
 
+### The document icon is a proxy for the file
+
+A document window's icon before its title stands in for the file itself, the
+way macOS proxy icons do (Eric's decision):
+
+- **Dragging the icon drags the file.** The drag carries the same payload as
+  dragging that file in Filer, so any drop target that takes Filer drags
+  takes this one:
+  - A Filer folder or the desktop follows Filer's rules
+    (`shell/file-manager/drop-action.ts`): the same backend moves, a
+    different backend copies.
+  - **Alt (Option on a Mac) forces a copy.** This key is new, and it applies
+    to Filer and desktop drags too, so all three share one rule.
+  - After a move, the window follows the file through `followById`, as it
+    does after a rename.
+  - Dropping into an app that accepts files (Mail compose, Page) attaches or
+    inserts the file, and dragging out of the browser exports a copy to the
+    host through the existing file-transfer contract.
+  - Dragging a **draft** out of `/Home/Library/<App>/Drafts` promotes it,
+    the same promotion a rename does. *My call.*
+- **Right-click or ⌘-click on the icon** opens a path menu, the file's
+  folders from nearest to `/Home` (notes.txt ← Text ← Documents ← Home).
+  Choosing a folder opens it in Filer with the item selected.
+- **A plain click is a title click**, which opens the palette. A double-click
+  renames.
+- A press that turns into a drag starts a file drag, never a window drag.
+  The rest of the titlebar still moves the window.
+
 ### Window commands (every window)
 
 These commands are in group "Window":

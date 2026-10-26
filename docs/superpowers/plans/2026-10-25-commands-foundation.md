@@ -355,6 +355,60 @@ absent).
   Expected: PASS.
 - [ ] **Step 5: Commit** `feat(gui): every title opens the Command Palette`.
 
+### Task 6b: The document icon is a proxy for the file
+
+**Files:**
+- Modify: `sdk/gui/internal/window-frame/title-icon.ts`. `WindowTitleIcon`
+  becomes a frame part that reports a press, a drag start and a context
+  press as closed frame events. Both renderers report them from the shared
+  chrome tree.
+- Modify: `sdk/gui/internal/widgets/window.ts`, which routes those events to
+  the window system's half.
+- Modify: `sdk/system/documents.ts`.
+  - On a drag start, call the GUI file-transfer contract
+    (`FileDragSnapshot`, through `prepareFileDragSnapshot` in
+    `sdk/system/files/internal/file-transfer.ts`) with the window's current
+    path. The drag is identical to dragging the file's tile in Filer.
+  - A context press opens the path menu.
+  - A drop that moves the file is followed through `followById`.
+  - A draft that is moved out of its Drafts folder is promoted, using the
+    promotion logic that rename already calls.
+- Modify: `shell/file-manager/drop-action.ts`. `dropOnFolder(src, dst, { copy?: boolean })`:
+  `copy: true` skips the move. Filer (`folder-view.ts`) and the desktop
+  (`shell/desktop/surface.ts`) pass `copy` from the drop's Alt modifier. If
+  the closed drop value doesn't carry modifiers yet, add `modifiers.alt` to
+  it in `sdk/gui/internal/drag-drop.ts`; both renderers already see the
+  native event.
+- Test: `sdk/gui/internal/window-frame/title-icon.test.ts`,
+  `sdk/system/documents-proxy.test.ts`, and `shell/file-manager/drop-action.test.ts`
+  (create these if they don't exist).
+
+**Interfaces:**
+- Frame events: `{ type: "title-icon-press", clickCount }`,
+  `{ type: "title-icon-drag-start" }` and `{ type: "title-icon-context", x, y }`.
+- A press on the icon (one that never becomes a drag) is treated as a title
+  press: it opens the palette, and a double-click renames.
+- `documentPathMenu(path): Menu` lists rows from the nearest folder up to
+  `/Home`, each opening Filer on that folder with the item selected.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `test("dragging the icon starts the file's Filer drag")`: the snapshot's
+    paths equal the window's path.
+  - `test("a click on the icon opens the palette; double-click renames")`
+  - `test("Alt forces copy in dropOnFolder")`: with `copy: true` on the same
+    backend, the source still exists.
+  - `test("same backend moves, cross backend copies")`: today's behavior,
+    pinned.
+  - `test("a moved document window follows its file")`
+  - `test("dropping a draft into Documents promotes it")`
+  - `test("the path menu lists the folders up to /Home")`
+- [ ] **Step 2:** Run the three test files. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run the tests,
+  `bun test shell/file-manager shell/desktop sdk/system/documents` and
+  `bun run typecheck`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(system): the document icon is a proxy for its file`.
+
 ### Task 7: The toolbar slot
 
 **Files:**
@@ -645,6 +699,7 @@ so convert them now.
   - Calc's palette, showing the Window section only
   - the chevron on hover versus a non-active window
   - Tile ▸ Left snapping the window
+  - Text's document icon dragged into a Filer folder: the file moves and the window's title follows. Then Alt-drag: the file copies. Then right-click the icon: the path menu, where choosing Documents opens Filer
   - the Maximize button's right-click menu
   - Customize mid-drag, and after Reset
   - Hide Toolbar, then Show Toolbar

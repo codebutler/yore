@@ -48,6 +48,7 @@ import { richReplacementRanges } from "./rich-text-replacements.ts";
 import { prepareSkiaRichProfile } from "./skia-rich-profile.ts";
 import type { RichTextProfileLook } from "./rich-text-profiles.ts";
 import { SkiaRichSurface } from "./skia-rich-surface.ts";
+import { awaitEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
@@ -567,6 +568,24 @@ export class SkiaRichText {
       this.#drawRefusal(canvas);
       return;
     }
+    if (!this.#owner.presented) {
+      const paint = new kit.Paint();
+      try {
+        paint.setColor(foreground);
+        this.services.text.draw(
+          canvas,
+          "Preparing document…",
+          { family: "ui", size: 14 },
+          box.left + 12,
+          box.top + 12,
+          Math.max(0, box.width - 24),
+          paint,
+        );
+      } finally {
+        paint.delete();
+      }
+      return;
+    }
     this.#surface.draw(
       canvas,
       foreground,
@@ -596,6 +615,7 @@ export class SkiaRichText {
             }
           }
         : undefined,
+      this.services.color({ token: this.#editable ? "input" : "window" }),
     );
     canvas.save();
     try {
@@ -646,7 +666,7 @@ export class SkiaRichText {
       const color = this.services.color(
         active ? RICH_TEXT_PAGE_BLOCKS.findActive : RICH_TEXT_PAGE_BLOCKS.findMatch,
       );
-      for (const rect of this.#surface.rangeRects(selection))
+      for (const rect of this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
         marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });
     return marks;
@@ -910,6 +930,24 @@ export class SkiaRichText {
     clientY: number,
     modifiers: EventModifiers,
   ): boolean {
+    try {
+      return this.#contextMenu(x, y, clientX, clientY, modifiers);
+    } catch (error) {
+      if (!(error instanceof EditingGeometryPending)) throw error;
+      this.#geometryInput(() => {
+        this.#contextMenu(x, y, clientX, clientY, modifiers);
+      });
+      return true;
+    }
+  }
+
+  #contextMenu(
+    x: number | null,
+    y: number | null,
+    clientX: number,
+    clientY: number,
+    modifiers: EventModifiers,
+  ): boolean {
     this.#check();
     const snapshot = this.#owner.presented;
     if (!snapshot || this.#refusal) return false;
@@ -993,6 +1031,42 @@ export class SkiaRichText {
     time: number,
     copy = false,
   ): void {
+    if (phase === "move") this.#surface.scrollTowards(x, y);
+    this.#geometryInput(() => this.#pointerInput(phase, x, y, shift, time, copy));
+  }
+
+  #geometryQueue: Promise<void> | null = null;
+  readonly #geometryLifetime = new AbortController();
+  #geometryInput(read: () => void): void {
+    if (!this.#geometryQueue) {
+      try {
+        read();
+        return;
+      } catch (error) {
+        if (!(error instanceof EditingGeometryPending)) throw error;
+      }
+    }
+    const run = (this.#geometryQueue ?? Promise.resolve()).then(() =>
+      awaitEditingGeometry(read, this.#geometryLifetime.signal),
+    );
+    const settled = run
+      .catch((error: unknown) => {
+        if (!this.#disposed) this.services.emit({ type: "rich-text-error", id: this.id, error });
+      })
+      .finally(() => {
+        if (this.#geometryQueue === settled) this.#geometryQueue = null;
+      });
+    this.#geometryQueue = settled;
+  }
+
+  #pointerInput(
+    phase: "down" | "move" | "up" | "cancel",
+    x: number,
+    y: number,
+    shift: boolean,
+    time: number,
+    copy: boolean,
+  ): void {
     this.#check();
     if (this.#refusal) return;
     if (phase === "cancel") {
@@ -1004,8 +1078,10 @@ export class SkiaRichText {
     if (phase === "down") {
       const snapshot = this.#owner.presented;
       if (!snapshot) return;
-      const clicks = this.#clicks.press(x, y, time);
       const hit = this.#surface.hitAt(x, y);
+      const overSelection = this.#surface.overSelection(x, y);
+      const link = this.#linkUnder(x, y);
+      const clicks = this.#clicks.press(x, y, time);
       if (hit.revision !== snapshot.state.revision) return;
       const root = snapshot.presentation.root;
       const caret = shift ? snapshot.selection.anchor : hit.point;
@@ -1019,7 +1095,7 @@ export class SkiaRichText {
       const drag = armsRichTextDrag({
         clicks,
         shift,
-        overSelection: this.#surface.overSelection(x, y),
+        overSelection,
         editable: this.#editable,
       })
         ? { start: { x, y }, drop: null }
@@ -1029,7 +1105,7 @@ export class SkiaRichText {
         html: snapshot.presentation.html,
         origin,
         selection,
-        link: clicks === 1 && !shift ? this.#linkUnder(x, y) : null,
+        link: clicks === 1 && !shift ? link : null,
         clicks,
         object: this.#objectAt(x, y)?.id ?? null,
         drag,
@@ -1042,7 +1118,6 @@ export class SkiaRichText {
     const gesture = this.#pointer;
     if (!gesture) return;
     if (phase === "move") {
-      this.#surface.scrollTowards(x, y);
       const hit = this.#surface.hitAt(x, y);
       if (this.#owner.presented?.presentation.html !== gesture.html) {
         this.#pointer = null;
@@ -1061,6 +1136,7 @@ export class SkiaRichText {
       this.#surface.setProvisional(hit.revision, gesture.selection);
       return;
     }
+    const link = gesture.link && this.#linkUnder(x, y);
     this.#pointer = null;
     if (gesture.drag?.drop) {
       this.#surface.setDropPoint(0, null);
@@ -1070,7 +1146,6 @@ export class SkiaRichText {
     // A click (press and release over the same link) is the link's, as the
     // browser's click event is: the application may open it. The caret moves
     // there either way.
-    const link = gesture.link && this.#linkUnder(x, y);
     if (link && link.path === gesture.link!.path)
       this.services.emit({ type: "rich-text-link", id: this.id, href: link.href });
     // Every click reports the object it was on, or null (the browser's click
@@ -1131,7 +1206,7 @@ export class SkiaRichText {
   /** Whether a viewport position is over a link's text. */
   overLink(x: number, y: number): boolean {
     if (this.#disposed || this.#refusal) return false;
-    return this.#linkUnder(x, y) !== null;
+    return this.#surface.paintGeometry(() => this.#linkUnder(x, y) !== null, false);
   }
 
   /** The link (`<a href>`) drawn under a viewport position, or null: the
@@ -1169,7 +1244,7 @@ export class SkiaRichText {
   caret(): Rect | null {
     // A resize's layout is still being made: no caret until it lands.
     if (this.#refusal || !this.#owner.presented || this.#surface.resizePending) return null;
-    return this.#surface.caret();
+    return this.#surface.paintGeometry(() => this.#surface.caret(), null);
   }
 
   command(action: RichTextAction): RichTextResult | null {
@@ -1486,7 +1561,13 @@ export class SkiaRichText {
   ) {
     const { services } = this;
     return prepareSkiaRichProfile(
-      services.text,
+      {
+        editingLayoutAsync: (...args) =>
+          services.text.richEditingLayout(() => services.invalidate(), ...args),
+        resolveFontFamily: (name) => services.text.resolveFontFamily(name),
+        fontFamilies: (role) => services.text.fontFamilies(role),
+        fontMetrics: (...args) => services.text.fontMetrics(...args),
+      },
       root,
       width,
       { color, icon: () => this.#unsupportedIcon() },
@@ -1559,6 +1640,7 @@ export class SkiaRichText {
           layout.draw(canvas, x, y, visible, this.services.kit);
         },
         release: () => {},
+        ready: (visible: { top: number; bottom: number }) => layout.paintReady(visible),
         unbreakable: layout.unbreakable(),
       };
       return pdfFromImagePages(await this.#pdfPages(picture, page), page);
@@ -1591,13 +1673,25 @@ export class SkiaRichText {
       if (!surface) throw new Error("Rich PDF export could not make a raster surface");
       try {
         const canvas = surface.getCanvas();
-        canvas.clear(kit.WHITE);
         canvas.scale(scale, scale);
         canvas.translate(0, -slice.top / scale);
-        picture.draw(canvas, 0, 0, {
+        const visible = {
           top: slice.top / scale,
           bottom: (slice.top + rows) / scale,
-        });
+        };
+        const started = performance.now();
+        for (;;) {
+          this.#check();
+          this.services.text.beginFrame();
+          await awaitEditingGeometry(() => {
+            canvas.clear(kit.WHITE);
+            picture.draw(canvas, 0, 0, visible);
+          }, this.#geometryLifetime.signal);
+          if (picture.ready(visible)) break;
+          if (performance.now() - started > 5000)
+            throw new Error("Rich PDF paragraph tiles are unavailable");
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
         surface.flush();
         const image = surface.makeImageSnapshot();
         try {
@@ -1623,7 +1717,8 @@ export class SkiaRichText {
     const viewport = this.#viewport;
     if (x < viewport.left || x >= viewport.right || y < viewport.top || y >= viewport.bottom)
       return null;
-    const hit = this.#surface.hitAt(x, y);
+    const hit = this.#surface.paintGeometry(() => this.#surface.hitAt(x, y), null);
+    if (!hit) return null;
     if (hit.revision !== snapshot.state.revision) return null;
     return this.#offsetOf(snapshot.presentation.root, hit.point);
   }
@@ -1810,6 +1905,7 @@ export class SkiaRichText {
   dispose(): Promise<void> {
     if (this.#disposed) return Promise.resolve();
     this.#disposed = true;
+    this.#geometryLifetime.abort(this.#retired);
     this.#blink.dispose();
     return this.#surface.dispose().finally(() => {
       for (const document of this.#arts.values()) document.delete();

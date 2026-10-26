@@ -1,4 +1,9 @@
-import { editingProxy, hasLongEditorLine } from "./skia-editing-proxy.ts";
+import {
+  editingProxy,
+  hasLongEditorLine,
+  EDITOR_LINE_LIMIT,
+  EditingUnavailable,
+} from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
@@ -133,6 +138,7 @@ export class SkiaText {
 
   /** A frame starts drawing (see `SkiaParagraphText.beginFrame`). */
   beginFrame(): void {
+    this.#richUnits = 0;
     if (!this.#disposed) {
       this.#paragraph.beginFrame();
       this.#tiles?.beginFrame();
@@ -447,14 +453,62 @@ export class SkiaText {
     return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
   }
 
-  /** Plain editor surfaces replay pending geometry through their input queue.
-   * Rich layout callers still require an eagerly queryable native owner. */
+  /** Editor surfaces replay pending geometry through their input queue. */
   deferredEditingLayout(
     changed: () => void,
     ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    return this.#deferredEditingLayout(hasLongEditorLine(args[0]), changed, args);
+  }
+
+  /** Rich paragraphs wrap as one shaping unit, including authored hard breaks. */
+  #richUnits = 0;
+  #richYield: Promise<void> | null = null;
+  async richEditingLayout(
+    changed: () => void,
+    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    // A large document made of ordinary paragraphs must also yield. Keep
+    // each paragraph exact/native, but bound their aggregate preparation.
+    if (!this.kit.ParagraphBuilder.runAsync && args[0].length < EDITOR_LINE_LIMIT) {
+      while (this.#richUnits + args[0].length > EDITOR_LINE_LIMIT) {
+        this.#richYield ??= new Promise<void>((resolve) => {
+          const host = globalThis as {
+            requestAnimationFrame?: (callback: () => void) => number;
+            cancelAnimationFrame?: (id: number) => void;
+          };
+          let done = false;
+          let frame: number | undefined;
+          const resume = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            if (frame !== undefined) host.cancelAnimationFrame?.(frame);
+            this.#richUnits = 0;
+            this.#richYield = null;
+            resolve();
+          };
+          // Hidden browser windows may stop receiving frame callbacks; owner
+          // cancellation/retirement must still finish in a bounded time.
+          const timer = setTimeout(resume, host.requestAnimationFrame ? 32 : 0);
+          frame = host.requestAnimationFrame?.(resume);
+        });
+        await this.#richYield;
+      }
+      if (args[6]?.aborted) throw args[6].reason;
+      this.#richUnits += args[0].length;
+    }
+    return this.#deferredEditingLayout(args[0].length >= EDITOR_LINE_LIMIT, changed, args, true);
+  }
+
+  #deferredEditingLayout(
+    large: boolean,
+    changed: () => void,
+    args: Parameters<SkiaParagraphText["editingLayoutAsync"]>,
+    refuseFailure = false,
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    if (!this.#rasterThread || !hasLongEditorLine(args[0]))
+    if (!this.#rasterThread || !large)
       return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
     // Worker builds own a separate font provider. A failed worker must not
     // hold the main-thread font-change barrier while its editor stays open.
@@ -465,7 +519,7 @@ export class SkiaText {
     else owner?.addEventListener("abort", abort, { once: true });
     args[6] = controller.signal;
     this.#workerBuilds.add(controller);
-    return this.#workerEditingLayout(changed, ...args).finally(() => {
+    return this.#workerEditingLayout(changed, ...args, refuseFailure).finally(() => {
       owner?.removeEventListener("abort", abort);
       this.#workerBuilds.delete(controller);
     });
@@ -491,6 +545,7 @@ export class SkiaText {
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
     signal?: AbortSignal,
+    refuseFailure = false,
   ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
     if (signal?.aborted) throw signal.reason;
     const raster = this.#rasterThread!,
@@ -508,7 +563,7 @@ export class SkiaText {
       colors,
       styled,
       wrap: null,
-      editing: true,
+      editing: refuseFailure ? "rich" : true,
     };
     const started = performance.now();
     let metrics;
@@ -532,6 +587,12 @@ export class SkiaText {
           attempt: ++failures,
         });
         if (failures >= 3) {
+          if (refuseFailure) {
+            raster.drop(input);
+            throw new EditingUnavailable("Paragraph shaping is temporarily unavailable", {
+              cause: error,
+            });
+          }
           // Keep stale/loading paint without hammering a deterministic failure.
           // A new document/font generation retries with a fresh owner; both
           // owner cancellation and renderer disposal release this parked build.

@@ -45,13 +45,38 @@ export function hasLongEditorLine(value: string): boolean {
 export class EditingGeometryPending {
   constructor(readonly ready: Promise<void>) {}
 }
-export async function awaitEditingGeometry<T>(read: () => T): Promise<T> {
+/** A worker exhausted its bounded retries; callers may show an explicit excerpt. */
+export class EditingUnavailable extends Error {}
+export async function awaitEditingGeometry<T>(
+  read: () => T,
+  signal?: AbortSignal,
+  maxWaits = Infinity,
+): Promise<T> {
+  let waits = 0;
   for (;;) {
+    if (signal?.aborted) throw signal.reason;
     try {
       return read();
     } catch (error) {
       if (!(error instanceof EditingGeometryPending)) throw error;
-      await error.ready;
+      if (waits++ >= maxWaits)
+        throw new EditingUnavailable("Editor geometry is temporarily unavailable");
+      if (!signal) await error.ready;
+      else
+        await new Promise<void>((resolve, reject) => {
+          if (signal.aborted) {
+            reject(signal.reason);
+            return;
+          }
+          const abort = () => {
+            signal.removeEventListener("abort", abort);
+            reject(signal.reason);
+          };
+          signal.addEventListener("abort", abort, { once: true });
+          void error.ready
+            .then(resolve, reject)
+            .finally(() => signal.removeEventListener("abort", abort));
+        });
     }
   }
 }

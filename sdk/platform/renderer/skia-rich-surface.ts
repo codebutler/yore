@@ -8,6 +8,7 @@ import type {
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import { SkiaRichPresentation, type SkiaRichView } from "./skia-rich-presentation.ts";
 import type { Rect } from "./types.ts";
+import { awaitEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
 
 interface NavigationPlacement {
   readonly revision: number;
@@ -35,6 +36,26 @@ export class SkiaRichSurface {
   /** Where a text drag would drop, drawn as a caret beside the selection. */
   #drop: { revision: number; point: RichTextTreePoint } | null = null;
   #stickyX: number | null = null;
+  readonly #lifetime = new AbortController();
+  readonly #geometryWaits = new Set<Promise<void>>();
+  #painted: ReturnType<SkiaRichPresentation["lease"]> = null;
+
+  /** Paint keeps its last content while exact geometry fills the worker cache. */
+  paintGeometry<T>(read: () => T, fallback: T): T {
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof EditingGeometryPending)) throw error;
+      if (!this.#geometryWaits.has(error.ready)) {
+        this.#geometryWaits.add(error.ready);
+        void error.ready.then(() => {
+          this.#geometryWaits.delete(error.ready);
+          if (!this.#disposed) this.invalidate();
+        });
+      }
+      return fallback;
+    }
+  }
 
   constructor(
     private readonly kit: SkiaApi,
@@ -133,7 +154,22 @@ export class SkiaRichSurface {
   #revealCaret(): void {
     const view = this.#presentation.view;
     if (!view) return;
-    const caret = view.layout.treeCaret(view.selection.focus, this.#affinity);
+    const caret = this.paintGeometry(
+      () => view.layout.treeCaret(view.selection.focus, this.#affinity),
+      null,
+    );
+    if (!caret) {
+      const geometry = this.#geometry;
+      void awaitEditingGeometry(
+        () => view.layout.treeCaret(view.selection.focus, this.#affinity),
+        this.#lifetime.signal,
+      )
+        .then(() => {
+          if (!this.#disposed && geometry === this.#geometry) this.#revealCaret();
+        })
+        .catch(() => {});
+      return;
+    }
     const x = Math.min(this.#scroll.x, caret.left);
     const y = Math.min(this.#scroll.y, caret.top);
     this.#scroll = {
@@ -174,12 +210,16 @@ export class SkiaRichSurface {
     return { ...rect, left, top, right: left + rect.width, bottom: top + rect.height };
   }
 
-  selectAt(x: number, y: number, extend = false) {
+  async selectAt(x: number, y: number, extend = false) {
     const captured = this.#current();
     const geometry = this.#geometry;
-    const point = captured.layout.treeHit(
-      x - this.#viewport.left + this.#scroll.x,
-      y - this.#viewport.top + this.#scroll.y,
+    const point = await awaitEditingGeometry(
+      () =>
+        captured.layout.treeHit(
+          x - this.#viewport.left + this.#scroll.x,
+          y - this.#viewport.top + this.#scroll.y,
+        ),
+      this.#lifetime.signal,
     );
     return this.owner.selectFromHost(async (value) => {
       this.#check();
@@ -356,7 +396,10 @@ export class SkiaRichSurface {
         const view = this.#current();
         if (view.revision !== value.state.revision)
           throw new Error("Native rich navigation requires the current presentation");
-        const next = resolve(view, value.selection.focus);
+        const next = await awaitEditingGeometry(
+          () => resolve(view, value.selection.focus),
+          this.#lifetime.signal,
+        );
         position = next;
         // The shared selection transaction advances revision once. Install its
         // affinity with that presentation, before later queued input reads it.
@@ -395,6 +438,7 @@ export class SkiaRichSurface {
       visible: { readonly top: number; readonly bottom: number },
     ) => void;
     readonly release: () => void;
+    readonly ready: (visible: { top: number; bottom: number }) => boolean;
   } | null {
     this.#check();
     const lease = this.#presentation.lease();
@@ -408,6 +452,7 @@ export class SkiaRichSurface {
         layout.draw(canvas, x, y, visible, this.kit);
       },
       release: lease.release,
+      ready: (visible) => layout.paintReady?.(visible) ?? true,
     };
   }
 
@@ -424,9 +469,10 @@ export class SkiaRichSurface {
       readonly text?: InputColor;
     }[] = [],
     decoration?: (canvas: SkiaCanvas, x: number, y: number) => void,
+    background: InputColor = this.kit.WHITE,
   ): void {
     this.#check();
-    const view = this.#presentation.view;
+    let view = this.#presentation.view;
     if (!view) return;
     const box = this.#viewport;
     const x = box.left - this.#scroll.x,
@@ -440,7 +486,24 @@ export class SkiaRichSurface {
         false,
       );
       const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
-      view.layout.drawBackground(this.kit, canvas, x, y, visible);
+      if (view.layout.paintReady && !view.layout.paintReady(visible)) {
+        // Request this viewport's tiles before deciding whether to replace the
+        // painted lease. Atomic paragraph tiles never expose partial glyphs.
+        view.layout.draw(canvas, x, y, visible, this.kit);
+        if (!view.layout.paintReady(visible) && this.#painted) {
+          paint.setColor(background);
+          canvas.drawRect(this.kit.LTRBRect(box.left, box.top, box.right, box.bottom), paint);
+          view = this.#painted.view;
+        }
+      }
+      if (view === this.#presentation.view && (view.layout.paintReady?.(visible) ?? true)) {
+        if (this.#painted?.view !== view) {
+          this.#painted?.release();
+          this.#painted = this.#presentation.lease();
+        }
+      }
+      const layout = view.layout;
+      this.paintGeometry(() => layout.drawBackground(this.kit, canvas, x, y, visible), undefined);
       for (const { rect, color } of highlights) {
         paint.setColor(color);
         canvas.drawRect(
@@ -448,8 +511,9 @@ export class SkiaRichSurface {
           paint,
         );
       }
-      const selection = this.provisional ?? view.selection;
-      const ranges = view.layout.treeRanges(selection);
+      const selection =
+        view === this.#presentation.view ? (this.provisional ?? view.selection) : view.selection;
+      const ranges = this.paintGeometry(() => layout.treeRanges(selection), []);
       paint.setColor(selectionColor);
       for (const rect of ranges)
         canvas.drawRect(
@@ -487,20 +551,30 @@ export class SkiaRichSurface {
         anchor.path.length === focus.path.length &&
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
-        const rect = view.layout.treeCaret(selection.focus, this.#affinity, true);
-        paint.setColor(caretColor);
-        canvas.drawRect(
-          this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
-          paint,
+        const rect = this.paintGeometry(
+          () => layout.treeCaret(selection.focus, this.#affinity, true),
+          null,
         );
+        if (rect) {
+          paint.setColor(caretColor);
+          canvas.drawRect(
+            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+            paint,
+          );
+        }
       }
       if (this.#drop && this.#drop.revision === view.revision) {
-        const rect = view.layout.treeCaret(this.#drop.point, this.#affinity, true);
-        paint.setColor(caretColor);
-        canvas.drawRect(
-          this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
-          paint,
+        const rect = this.paintGeometry(
+          () => layout.treeCaret(this.#drop!.point, this.#affinity, true),
+          null,
         );
+        if (rect) {
+          paint.setColor(caretColor);
+          canvas.drawRect(
+            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+            paint,
+          );
+        }
       }
     } finally {
       canvas.restore();
@@ -510,6 +584,9 @@ export class SkiaRichSurface {
 
   dispose(): Promise<void> {
     this.#disposed = true;
+    this.#lifetime.abort(this.#retired);
+    this.#painted?.release();
+    this.#painted = null;
     return this.#presentation.dispose();
   }
 }

@@ -1,5 +1,6 @@
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import type { RichTextTreePresentation } from "./rich-text-contract.ts";
+import { awaitEditingGeometry } from "./skia-editing-proxy.ts";
 
 type Layout = Pick<
   SkiaRichDocument,
@@ -16,7 +17,8 @@ type Layout = Pick<
   | "drawBackground"
   | "objects"
   | "dispose"
->;
+> &
+  Partial<Pick<SkiaRichDocument, "paintReady">>;
 
 export interface SkiaRichView {
   readonly revision: number;
@@ -96,8 +98,14 @@ export class SkiaRichPresentation {
         this.#checkRetirement();
         // Validate selection against the shaped tree before publishing any
         // geometry, so a malformed presentation cannot replace a valid view.
-        layout.treeCaret(selection.focus);
-        layout.treeRanges(selection);
+        await Promise.all([
+          awaitEditingGeometry(() => layout!.treeCaret(selection.focus), controller.signal),
+          awaitEditingGeometry(
+            () => layout!.treeCaret(selection.focus, 1, true),
+            controller.signal,
+          ),
+          awaitEditingGeometry(() => layout!.treeRanges(selection), controller.signal),
+        ]);
         installed = Object.freeze({ revision: captured.revision, selection, layout });
         return () => {
           if (controller.signal.aborted) throw controller.signal.reason;

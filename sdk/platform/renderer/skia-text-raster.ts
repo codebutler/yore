@@ -15,9 +15,12 @@ import type { TypographyState } from "./types.ts";
 import type { MeasureRequest } from "./skia-measure-thread.ts";
 import type { WrapBand } from "./float-wrap.ts";
 
+/** Conservative native paragraph allocation budget (128 bytes per input unit). */
+export const TEXT_RASTER_NATIVE_UNIT_LIMIT = 2_097_152;
+
 export interface RasterParagraphInput {
   readonly text: string;
-  readonly editing?: boolean;
+  readonly editing?: boolean | "rich";
   readonly style: TypographyState;
   readonly width: number;
   readonly color: readonly number[];
@@ -110,14 +113,13 @@ export class SkiaTextRaster {
     // Conservative native-layout estimate: glyph IDs/positions, clusters,
     // line records, runs and paragraph copies. Separate from input retention.
     const cost = text.length + context.length;
-    const nativeBytes = (units: number) => units * 128;
-    if (cost > this.limits.units || nativeBytes(cost) > 256 * 1024 * 1024)
+    if (cost > this.limits.units || cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
       throw new Error("Text raster input exceeds retained layout budget");
     while (
       this.#lru.size &&
       (this.#lru.size >= this.limits.entries ||
         this.#units + cost > this.limits.units ||
-        nativeBytes(this.#units + cost) > 256 * 1024 * 1024)
+        this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
     )
       this.#evict(this.#lru.values().next().value!);
     const styledPaint: StyledParagraphPaint = {
@@ -203,21 +205,26 @@ export class SkiaTextRaster {
   ): EditingQueryResult {
     const shape = this.#layout(input).editing;
     if (!shape) throw new Error("Geometry requires an editing paragraph");
+    const bounded = <T>(items: T[]): T[] => {
+      if (input.editing === "rich" && items.length > 8192)
+        throw new Error("Rich paragraph geometry exceeds the response budget");
+      return items;
+    };
     switch (method) {
       case "caret":
         return shape.caret(args[0], args[1] as -1 | 0 | 1, !!args[2]);
       case "ranges":
-        return shape.ranges(args[0], args[1], !!args[2]);
+        return bounded(shape.ranges(args[0], args[1], !!args[2]));
       case "hit":
         return shape.hit(args[0], args[1]);
       case "hitRange":
         return shape.hitRange(args[0], args[1]);
       case "getLineMetrics":
-        return shape.getLineMetrics();
+        return bounded(shape.getLineMetrics());
       case "intrinsic":
         return shape.intrinsic();
       case "placeholders":
-        return shape.placeholders();
+        return bounded(shape.placeholders());
     }
   }
   drop(input: RasterParagraphInput): void {

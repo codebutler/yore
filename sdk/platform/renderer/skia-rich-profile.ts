@@ -991,6 +991,7 @@ export async function prepareSkiaRichProfile(
         // at the top of the line its anchor is on (beside what floats are
         // already there), and the text from that line on wraps around it.
         for (const object of objectsByPlan.get(item.index) ?? []) {
+          if (paragraph.unavailable) break;
           const float = object.art.placement.float;
           if (float === "none") continue;
           const { plan } = shaped[item.index];
@@ -1150,6 +1151,7 @@ export async function prepareSkiaRichProfile(
     for (const [index, placed] of objectsByPlan) {
       if (!lineBoxes[index]) continue;
       const { paragraph, plan } = shaped[index];
+      if (paragraph.unavailable) continue;
       const boxes = paragraph.placeholders;
       if (boxes.length !== placed.length)
         throw new Error("Native rich objects and their boxes disagree");

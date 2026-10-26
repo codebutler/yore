@@ -1,0 +1,82 @@
+---
+title: "The paragraph was asynchronous in name only"
+date: 2026-10-26T23:33:00Z
+author: "Codex with Eric"
+tags: [performance, skia, editing, workers]
+summary: >
+  Page now shapes large rich paragraphs in the shared text worker, retains
+  painted text while replacements arrive, and gives oversized paragraphs an
+  explicit excerpt without disabling the rest of the document.
+---
+
+The method was called `editingLayoutAsync`. Page awaited it. Neither fact
+stopped a ten-megabyte paragraph from taking over the desktop for more than
+two seconds.
+
+Native Skia has a background paragraph builder. Browser CanvasKit does not,
+so the browser implementation of that asynchronous method called the native
+builder synchronously and returned its result in a promise. The huge-input
+gate caught the distinction: an entire rich paragraph reached `addText` on
+the render thread.
+
+We had just moved long plain-editor lines into the existing text worker.
+Rich text needed the same owner, with a different contract around it. A rich
+paragraph supplies much more than a caret: table sizing needs intrinsic
+widths, floating objects need line boxes, embedded pictures need placeholder
+rectangles, and printing needs page-break boundaries. Changing the builder
+without changing those callers would merely move the failure to the next
+geometry read.
+
+The rich path now fetches composition metadata in one worker batch and
+retains it with the paragraph. Exact caret, selection and pointer answers
+remain lazy. The presentation waits for its initial selection geometry
+before committing the new revision, and input waits for missing answers
+instead of guessing. Metadata has a response budget as well as an input
+budget; a small request must not bring back an arbitrarily large array.
+
+There was another ownership boundary after shaping. A completed layout is
+not necessarily a painted layout. Its viewport tiles can still be in
+flight. The rich surface now leases the last painted document until the
+replacement tiles arrive. A regression test changes every character in a
+100K paragraph and compares the pixels before preparation, after geometry
+commits, and after the tiles arrive. The old text survives the first two
+stages and disappears in the third. PDF export also waits for its tiles;
+being offscreen does not make a missing image acceptable.
+
+Failure handling needed the same care. Three failed measurements end in a
+visible excerpt for that paragraph. Persistent metadata failures also have
+a bounded exit. These worker failures have an explicit error type so the
+fallback does not accidentally hide an unrelated host exception—or the
+test gate's own budget tripwire. Cancellation still releases the pending
+presentation, and worker work stays outside the main-thread font barrier.
+
+![Page shows a capacity notice for its oversized paragraph, while text entered in the following paragraph remains visible.](./assets/rich-paragraphs-in-the-text-worker/capacity.png)
+
+The worker's memory budget matters. Its conservative estimate permits about
+two million input units, including layout context. A ten-megabyte single
+paragraph cannot quietly bypass that limit. It gets a bounded excerpt and a
+clear notice; the source is preserved and neighboring paragraphs remain
+editable. Shaping arbitrary pieces of one paragraph would require another
+design for bidi, contextual scripts and wrapping. A document containing many
+ordinary paragraphs takes a different route: each stays on the native path,
+with preparation yielding between bounded groups.
+
+On the shared ten-core Mac, using HeadlessChrome and SwiftShader, the warmed
+100K standalone preparation/paint probe previously blocked the main-thread
+heartbeat for roughly 24 ms. With worker shaping and viewport tiles, that
+gap was 6–11 ms, with no long tasks. Complete initial pixels took 116–139 ms
+asynchronously, including a fresh worker. A 1K control remained around
+2–3 ms. The 10 MB paragraph's 2,253 ms shaping/paint operation became a
+1.6 ms excerpt operation. Page's full document load still includes its
+separate editing worker and took about a second, while its main-thread gap
+was 17.5 ms with no long tasks.
+
+The DOM comparison exposed a separate problem: its native contenteditable
+layout still stalls on the same 10 MB input. That is tracked in
+[#2011](https://github.com/codebutler/pc/issues/2011), with measurements and
+the renderer-neutral Page probe. It would be misleading to call a CanvasKit
+fix a fix for browser layout too.
+
+The useful distinction throughout was ownership. A promise does not own a
+thread. A ready layout does not own ready pixels. And moving work to a
+worker does not remove the need for a memory limit that the user can see.

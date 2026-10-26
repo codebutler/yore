@@ -1324,8 +1324,12 @@ export class SceneLayout {
     return geometry.height;
   }
 
-  /** Whether a box's width is its content's (fit-content), as an auto-width
-   * item that does not grow in a row, or is not stretched in a column. */
+  /** Whether a box's width is its content's (fit-content): an auto-width
+   * item that does not grow in a row, or is not stretched in a column, or
+   * one that grows, stretches or fills a block inside a box whose width is
+   * its content's. A menu's row is stretched across its column, and the
+   * column is as wide as its widest row's content, so the row hugs too
+   * (Skia wrapped every menu label that was wider than the 120px minimum). */
   #hugsWidth(
     scene: RetainedScene,
     styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
@@ -1336,13 +1340,17 @@ export class SceneLayout {
     if (layout.position === "absolute" || layout.position === "fixed")
       return layout.left === undefined || layout.right === undefined;
     const parent = scene.get(id).parent;
-    const outer = parent === null ? undefined : styles.get(parent)?.layout;
-    if (outer?.mode === "row") return (layout.grow ?? 0) <= 0;
+    if (parent === null) return false;
+    const outer = styles.get(parent)?.layout;
+    if (outer?.mode === "row")
+      return (layout.grow ?? 0) <= 0 || this.#hugsWidth(scene, styles, parent);
     if (outer?.mode === "column") {
       const align =
         layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
-      return (align ?? "stretch") !== "stretch";
+      return (align ?? "stretch") !== "stretch" || this.#hugsWidth(scene, styles, parent);
     }
+    if (outer && (outer.mode === undefined || outer.mode === "block"))
+      return this.#hugsWidth(scene, styles, parent);
     return false;
   }
 

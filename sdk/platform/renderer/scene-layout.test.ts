@@ -1407,3 +1407,64 @@ test("a flush that only moves boxes settles in one pass", () => {
     scene.dispose();
   }
 });
+
+test("a menu's rows hug their growing labels through the stretched column of a fit-content surface", () => {
+  // The menu engine's level: a fixed surface, a column with a 120px minimum,
+  // rows stretched across it, each an icon and a `grow()` label. A browser
+  // sizes the column to its widest label; Skia measured every label at its
+  // zero basis and wrapped "Tile Window Left" onto three lines.
+  const wrapping: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (text, style, width) => {
+      const natural = (text.length * Number(style.size)) / 2;
+      const lines =
+        width !== undefined && width < natural ? Math.ceil(natural / Math.max(1, width)) : 1;
+      return { width: Math.min(width ?? Infinity, natural), height: Number(style.size) * lines };
+    },
+  };
+  const menuRow = (label: Text, icon: boolean) => {
+    const row = new Box().flexRow().gap(8).padX(10).padY(6);
+    if (icon) row.child(new Icon("close"));
+    return row.child(label);
+  };
+  const long = new Text("Tile Window Left").style("inline").grow();
+  const short = new Text("Close").style("inline").grow();
+  const column = new Box()
+    .flexCol()
+    .minW(120)
+    .children([menuRow(long, true), menuRow(short, false)]);
+  // A surface is the root of its own scene, as a menu level is.
+  const surface = new Box().fixed().left(10).top(10).child(column);
+  const scene = new RetainedScene(surface.snapshot());
+  const layout = new SceneLayout();
+  // The same rows in a column of a set width still wrap: it does not hug.
+  const narrowLabel = new Text("Tile Window Left").style("inline").grow();
+  const narrow = new Box()
+    .fixed()
+    .left(10)
+    .top(10)
+    .w(100)
+    .child(new Box().flexCol().child(menuRow(narrowLabel, true)));
+  const narrowScene = new RetainedScene(narrow.snapshot());
+  const narrowLayout = new SceneLayout();
+  try {
+    layout.flush(scene, wrapping);
+    narrowLayout.flush(narrowScene, wrapping);
+    const label = layout.get(long.id).rect;
+    // Sixteen characters at 10px, on one line.
+    expect(label.width).toBe(160);
+    expect(label.height).toBe(20);
+    // Padding 10 + icon + gap 8 + label + padding 10.
+    expect(layout.get(surface.id).rect.width).toBe(
+      label.right - layout.get(surface.id).rect.left + 10,
+    );
+    // A shorter row's label grows to the same right edge.
+    expect(layout.get(short.id).rect.right).toBe(label.right);
+    expect(narrowLayout.get(narrowLabel.id).rect.height).toBeGreaterThan(20);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    narrowLayout.dispose();
+    narrowScene.dispose();
+  }
+});

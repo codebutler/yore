@@ -180,6 +180,14 @@ unwound into stores — the audit that closed it is the reference for what
   follows its tail — for long single-column lists; for multi-column tile grids use `contentVisibility(w, h)` +
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
+  `DataTable` and `Tree` window themselves past 400 rows shown
+  (`sdk/gui/internal/row-window.ts`, #1994): a spacer, the rows near the view,
+  a spacer, with the keys, ranges and reveal walking the model, so
+  `rowWidget`/`onRowBuilt` and the drop targets cover only realized rows. A
+  `Table` windows only the rows a `withTableUpdates` batch adds, and only
+  when it scrolls itself; anything else realizes every row as before.
+  `localStorage["yore.toolkit.windowDebug"]="1"` logs each window
+  (`[toolkit-window]`).
 
 ## Toolbars carry tools, not system commands
 
@@ -1526,8 +1534,9 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
   `yorePrint.release()`. Headless Chromium has no print dialog and the revert
   runs on the next tick, so this is the only way to screenshot or PDF-export
   the print document, and it is how the "live UI unchanged" check is taken.
-- **Honest gaps.** Virtualized content (`CodeEditor`, a windowed `ListView`) prints
-  only what it has rendered. Under the flag-gated html-in-canvas compositor
+- **Honest gaps.** Virtualized content (`CodeEditor`, a windowed `ListView`,
+  and a `DataTable`, `Tree` or batched `Table` past 400 rows) prints only what
+  it has rendered. Under the flag-gated html-in-canvas compositor
   windows live inside `layoutsubtree` canvases and print output is unverified.
   Nested scroll regions *inside* the printed subtree keep their own clipping —
   only the target and its ancestors are un-clamped.

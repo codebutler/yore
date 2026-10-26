@@ -1,0 +1,19 @@
+blog/2026-10-26-where-the-skia-hop-went.md
+  s_621d659b617682::t_b9d13feb29775f 1-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d38f33e5acee5a80143f7871bad2dafc2d05fbe7",
+  "prompts": {},
+  "sessions": {
+    "s_621d659b617682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85de6f3d-9c9c-468e-a4a3-34e0ef00779e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

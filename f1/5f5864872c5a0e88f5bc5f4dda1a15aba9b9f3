@@ -1,0 +1,108 @@
+sdk/platform/renderer/skia-text-raster.ts
+  s_ca1b4167c58db2::t_bf0799a7b21878 23,208-212,217,223,227
+  s_ca1b4167c58db2::t_7796b4676a73dc 18-20,116,122
+sdk/platform/renderer/skia-text.ts
+  s_ca1b4167c58db2::t_4191cadee7215c 497
+  s_ca1b4167c58db2::t_993a7260b9b0bc 1-6,465-467,471-473,475,491-496,590
+  s_ca1b4167c58db2::t_7796b4676a73dc 504
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 591
+  s_ca1b4167c58db2::t_86fd1276902888 456,460-464,468-470,498-503,505-507,522
+  s_ca1b4167c58db2::t_2ba5fe2bcbef69 141,474,476-490
+  s_ca1b4167c58db2::t_56a465f3103200 508,511,548,566,592-595
+sdk/platform/renderer/skia-rich-profile.ts
+  s_ca1b4167c58db2::t_e6f647bafc6cb1 994,1154
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 20-21,103-106
+  s_ca1b4167c58db2::t_97ceadf51fdccc 3,101-102,107-108
+sdk/platform/renderer/skia-editing-proxy.test.ts
+  s_ca1b4167c58db2::t_49ce351a3b34e1 6,9-11,18,29-30
+  s_ca1b4167c58db2::t_cd5b17cd92baa9 12-17,19-28
+  s_ca1b4167c58db2::t_3a63557c91a343 31
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_ca1b4167c58db2::t_25ba45a85adf9f 15
+  s_ca1b4167c58db2::t_b012ae44e9cf9b 123-125
+  s_ca1b4167c58db2::t_33c3167c00cfb3 234
+  s_ca1b4167c58db2::t_566acb7c28616a 38
+  s_ca1b4167c58db2::t_7796b4676a73dc 17-18,40,78-80,221,229-231,241,244-251
+  s_ca1b4167c58db2::t_17ecd9f316b6d0 50-51,192-196,232-233,235-240,256-257
+  s_ca1b4167c58db2::t_97ceadf51fdccc 98,105,114-122,126-134,472-473
+  s_ca1b4167c58db2::t_4191cadee7215c 14
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 10-13,16,81-89,197-205,222-228,242-243,252-255,258-260,306,313
+  s_b728a7805eb190::t_fa706c3ad2fb97 474
+sdk/platform/renderer/skia-editing-proxy.ts
+  s_ca1b4167c58db2::t_25ba45a85adf9f 48-49
+  s_ca1b4167c58db2::t_8d9e22371ecb43 62-63
+  s_ca1b4167c58db2::t_86fd1276902888 57,64
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 50-54,65-66,71-79
+  s_ca1b4167c58db2::t_b012ae44e9cf9b 55
+  s_ca1b4167c58db2::t_cd5b17cd92baa9 67-70
+blog/2026-10-26-rich-paragraphs-in-the-text-worker.md
+  s_ca1b4167c58db2::t_c60d0568a193f5 1-82
+sdk/platform/renderer/skia-rich-document.ts
+  s_ca1b4167c58db2::t_4eff69ce27de45 182,199-200
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 183-198
+sdk/platform/renderer/skia-rich-text.ts
+  s_ca1b4167c58db2::t_b012ae44e9cf9b 571-574,587-588,936,940-943,1720-1721
+  s_ca1b4167c58db2::t_b5e22e0ed14fe6 1034
+  s_ca1b4167c58db2::t_51d6d5845727e9 1643,1678,1681-1690,1693-1694
+  s_ca1b4167c58db2::t_86fd1276902888 1564,1567-1570
+  s_ca1b4167c58db2::t_4eff69ce27de45 51,618,669,1035-1041,1048-1049,1059-1062,1082-1084,1098,1108,1139,1209,1247,1908
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 575-586,933-935,937-939,944-949,1042-1047,1050-1058,1063-1068,1565-1566,1691-1692
+  s_4edbe0891271f3::t_13d39df2f0bba9 932,1033
+sdk/platform/renderer/skia-rich-worker.test.ts
+  s_ca1b4167c58db2::t_231ae0c08a3cbf 1-15,19,28-30,38-47,52-59,61,70,74-78,94,96-97,100-103,109,140-147,155-164,168,176-184,194-197,205-214,332-343,347-348,358,367-375
+  s_ca1b4167c58db2::t_4e4ff3100a975d 198-201,203-204,311-314,316-331
+  s_ca1b4167c58db2::t_c6e867920396d1 17-18,35,60,202,219-223,226,241-246,256,259,264-266,271-277,282,288-298
+  s_ca1b4167c58db2::t_46954a3907a37c 16,132-134,224-225,227-240,247-255,257-258,260-263,267-270,278-281,283-287,299-310,315
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 20-27,31-34,36-37,48-51,62-69,71-73,79-93,95,98-99,104-108,110-131,135-139,148-154,165-167,169-175,185-193,215-218,344-346,349-357,359-366
+docs/repros/skia-rich-long-paragraph.mjs
+  s_ca1b4167c58db2::t_922c7a2b992666 99
+  s_ca1b4167c58db2::t_7dedb98b4c90b6 95
+  s_ca1b4167c58db2::t_4091bd67b9d570 115-121,124-129,131-135,139-143,146-158
+  s_ca1b4167c58db2::t_f72afdb053257e 105
+  s_ca1b4167c58db2::t_33c3167c00cfb3 122-123,130,136-137,144-145
+  s_ca1b4167c58db2::t_b5cb21cc677fd7 1-2,5-18,25-29,31,33-52,54-55,64-66,69-71,81-85,88-94,96-98,100-104,106-114
+  s_ca1b4167c58db2::t_44d8bb08912512 3-4
+  s_ca1b4167c58db2::t_27edc7461205e4 138
+  s_ca1b4167c58db2::t_1f21251bf3281a 19-24,30,32,56-63
+  s_ca1b4167c58db2::t_28dd58b0fa19eb 53,67-68,72-80,86-87
+sdk/platform/renderer/skia-rich-surface.ts
+  s_ca1b4167c58db2::t_4eff69ce27de45 41,472,475,489-504,588-589
+  s_ca1b4167c58db2::t_566acb7c28616a 213,505-506,516
+  s_ca1b4167c58db2::t_51d6d5845727e9 441,455
+  s_ca1b4167c58db2::t_97ceadf51fdccc 11
+  s_ca1b4167c58db2::t_b1bd0e3d0daeb3 45-47,157-160,163-169,216-222,399-402,514-515,554-556,558-563,567-569,571-576
+  s_ca1b4167c58db2::t_c6a0bb89c3ecc2 39-40,42-44,48-58,161-162,170-172,564,577,587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f15f5864872c5a0e88f5bc5f4dda1a15aba9b9f3",
+  "prompts": {},
+  "sessions": {
+    "s_4edbe0891271f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a37-e9ab-70b1-a12b-ff7e279d6f7a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b728a7805eb190": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f337449b-13ae-40ce-a839-cac43bbc21c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ca1b4167c58db2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17a0f-0a63-7193-b2a6-2da84001e92e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

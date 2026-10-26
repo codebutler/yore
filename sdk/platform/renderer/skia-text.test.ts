@@ -148,7 +148,7 @@ test("plain preformatted text preserves spaces and hard lines without soft wrapp
   }
 });
 
-test("display role preserves Bitcount color glyphs and fractional browser advances", () => {
+test("display role inks Bitcount in the text colour and keeps fractional browser advances", () => {
   const bytes = new Uint8Array(readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)))
     .buffer;
   const text = new SkiaText(kit, { display: bytes });
@@ -161,7 +161,9 @@ test("display role preserves Bitcount color glyphs and fractional browser advanc
     for (const value of ["0123456789", ".-", "Error"])
       expect(text.measure(value, style).width).toBeGreaterThan(0);
     surface.getCanvas().clear(kit.WHITE);
-    paint.setColor(kit.BLACK);
+    // The display face has no colour tables (fonts/CORE-RENDERER-SOURCE.md): it
+    // inks in the paint, so the theme accent reaches it.
+    paint.setColor(kit.Color(0, 160, 0, 1));
     text.draw(surface.getCanvas(), "Error", style, 10, 10, 280, paint);
     const image = surface.makeImageSnapshot();
     try {
@@ -172,10 +174,14 @@ test("display role preserves Bitcount color glyphs and fractional browser advanc
         alphaType: kit.AlphaType.Unpremul,
         colorSpace: kit.ColorSpace.SRGB,
       })!;
-      let colored = 0;
-      for (let i = 0; i < pixels.length; i += 4)
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
-      expect(colored).toBeGreaterThan(20);
+      let inked = 0,
+        palette = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+      }
+      expect(inked).toBeGreaterThan(20);
+      expect(palette).toBe(0);
     } finally {
       image.delete();
     }
@@ -453,7 +459,7 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
   }
 });
 
-test("ellipsis preserves display color glyphs when truncated", () => {
+test("ellipsis keeps display glyphs inked in the text colour when truncated", () => {
   const display = new Uint8Array(
     readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)),
   ).buffer;
@@ -462,7 +468,7 @@ test("ellipsis preserves display color glyphs when truncated", () => {
   const paint = new kit.Paint();
   try {
     surface.getCanvas().clear(kit.WHITE);
-    paint.setColor(kit.BLACK);
+    paint.setColor(kit.Color(0, 160, 0, 1));
     const style = {
       family: "display",
       size: 20,
@@ -485,10 +491,14 @@ test("ellipsis preserves display color glyphs when truncated", () => {
         alphaType: kit.AlphaType.Unpremul,
         colorSpace: kit.ColorSpace.SRGB,
       })!;
-      let colored = 0;
-      for (let i = 0; i < pixels.length; i += 4)
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) colored++;
-      expect(colored).toBeGreaterThan(10);
+      let inked = 0,
+        palette = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
+        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+      }
+      expect(inked).toBeGreaterThan(10);
+      expect(palette).toBe(0);
     } finally {
       image.delete();
     }

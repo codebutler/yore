@@ -572,6 +572,24 @@ export class SceneLayout {
         }
         if (node.parent !== null && inlineContexts.has(node.parent))
           resolved.layout = { ...resolved.layout, position: "absolute" };
+        else if (
+          parentStyle &&
+          !withinInline &&
+          (parentStyle.layout.mode === undefined || parentStyle.layout.mode === "block") &&
+          (resolved.layout.alignSelf === undefined || resolved.layout.alignSelf === "auto") &&
+          inlineFormattingChild(node)
+        ) {
+          // An inline-level box in a DOM block sits on a line box: it is as
+          // wide as its content (an unwrapped run past the block's edge
+          // overflows it) and placed by the block's text alignment. Yoga's
+          // column would stretch it to the block's width instead, so a
+          // marquee's strip measured as fitting and never scrolled (Amp).
+          const textAlign = parentStyle.paint.typography?.align;
+          resolved.layout = {
+            ...resolved.layout,
+            alignSelf: textAlign === "center" ? "center" : textAlign === "right" ? "end" : "start",
+          };
+        }
         if (isFrameChromeKind(node.kind)) {
           const chrome = frameChromeStyle(
             node.kind,

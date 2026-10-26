@@ -1,0 +1,19 @@
+blog/2026-10-25-box-was-the-wrong-parent.md
+  s_d319f2f50e4c1e::t_83cb965582fb6f 1-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db5109dae37208d957b0d79fc90c1e0dc58cd728",
+  "prompts": {},
+  "sessions": {
+    "s_d319f2f50e4c1e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e0dba151-9f6e-4ff1-8a7d-5ec8ef27075c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

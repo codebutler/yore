@@ -727,11 +727,11 @@ test("worker measurements publish a layout revision and retire with their font g
       maxContentWidth: 5000,
       lines: 50,
     };
-    workers[0].onmessage!({ data: { id: 1, metrics } });
+    workers[0].onmessage!({ data: { id: 1, result: metrics } });
     await Bun.sleep(0);
     expect(changed).toBe(0);
     expect(text.measurementRevision).toBe(0);
-    workers[1].onmessage!({ data: { id: 1, metrics } });
+    workers[1].onmessage!({ data: { id: 1, result: metrics } });
     await Bun.sleep(0);
     expect(changed).toBe(1);
     expect(text.measurementRevision).toBe(1);

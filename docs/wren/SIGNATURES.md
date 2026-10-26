@@ -2833,6 +2833,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `selected=(_)` (Wren) — `selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed as Bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
 - `pressed=(_)` (Wren) — `pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `lineHeight` (Wren) — `lineHeight as String or Num or Length`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `lineHeight=(_)` (Wren) — `lineHeight=(value as String or Num or Length)`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `nowrap` (Wren) — `nowrap as Bool`. Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).
+- `nowrap=(_)` (Wren) — `nowrap=(value as Bool)`. Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).
 - `hidden` (Wren) — `hidden as Bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
@@ -3111,8 +3115,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindPressed(_)` (Wren) — `bindPressed(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `pressed()` that follows a signal.
 - `focusStyle(_)` → `gui/toolkit.Widget.focusStyle` — `focusStyle(style as Style)`. Sets how the widget looks while it has the keyboard focus.
 - `focusWithin(_)` → `gui/toolkit.Widget.focusWithin` — `focusWithin(style as Style)`. Sets how the widget looks while it or anything inside it has the keyboard focus.
-- `lineHeight(_)` → `gui/toolkit.Widget.lineHeight` — `lineHeight(value as String or Num or Length)`. The height of a line of text: a multiple of the text size, a length, or a CSS value.
-- `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
+- `lineHeight(_)` → `gui/toolkit.Widget.lineHeight` — `lineHeight(value as String or Num or Length)`. The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.
+- `getLineHeight()` → `gui/toolkit.Widget.getLineHeight` — `getLineHeight() as Num`. The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple.
+- `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).
+- `nowrap(_)` → `gui/toolkit.Widget.nowrap` — `nowrap(value as Bool)`. Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).
+- `isNowrap()` → `gui/toolkit.Widget.isNowrap` — `isNowrap() as Bool`. Whether the widget keeps its text on one line.
 - `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
 - `pre()` → `gui/toolkit.Widget.pre` — `pre()`. Keeps the text's spaces and line breaks, and does not wrap it.
 - `preLine()` → `gui/toolkit.Widget.preLine` — `preLine()`. Keeps the text's line breaks but runs of spaces collapse; it wraps.

@@ -139,6 +139,16 @@ export const Widget = defineClass("Widget", {
       "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
       { wren: { get: "return this.isPressed()", set: "this.pressed(value)" }, bind: "bindPressed" },
     ),
+    lineHeight: prop(
+      t.oneOf(t.string, t.num, t.value(Length)),
+      'The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      { wren: { get: "return this.getLineHeight()", set: "this.lineHeight(value)" } },
+    ),
+    nowrap: prop(
+      t.bool,
+      "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+      { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" } },
+    ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
@@ -1562,10 +1572,21 @@ export const Widget = defineClass("Widget", {
     lineHeight: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
-      "The height of a line of text: a multiple of the text size, a length, or a CSS value.",
-      { fluent: true },
+      'The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      { fluent: true, nowait: true },
     ),
-    nowrap: method({}, t.void, "Keeps the widget's text on one line.", { fluent: true }),
+    getLineHeight: method(
+      {},
+      t.num,
+      'The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple.',
+    ),
+    nowrap: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+      { fluent: true, nowait: true },
+    ),
+    isNowrap: method({}, t.bool, "Whether the widget keeps its text on one line."),
     normalWhitespace: method(
       {},
       t.void,

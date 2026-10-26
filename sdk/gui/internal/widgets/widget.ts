@@ -2171,19 +2171,43 @@ export class Widget extends WidgetNode {
     return this.#stateStyle("focusWithin", style);
   }
 
-  /** The height of a line of text: a multiple of the text size, a length, or a CSS value. */
+  /** The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value. */
   lineHeight(value: number | Length | string): this {
     return this.paint({
       typography: {
         ...this.state.paint.typography,
-        lineHeight: value === "normal" || typeof value === "number" ? value : length(value),
+        lineHeight:
+          value === "normal" || value === 0
+            ? "normal"
+            : typeof value === "number"
+              ? value
+              : length(value),
       },
     });
   }
 
-  /** Keeps the widget's text on one line. */
-  nowrap(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
+  /** The line height as a multiple of the text size; 0 for "normal" or a line height that is not a multiple. */
+  getLineHeight(): number {
+    const height = this.state.paint.typography?.lineHeight;
+    return typeof height === "number" ? height : 0;
+  }
+
+  /**
+   * Keeps the widget's text on one line. Given false, the text wraps again the
+   * way a Text on a form does (keeping its spaces and line breaks).
+   */
+  nowrap(value = true): this {
+    const typography = this.state.paint.typography;
+    return this.paint({
+      typography: value
+        ? { ...typography, nowrap: true, ...(typography?.preWrap ? { preWrap: false } : {}) }
+        : { ...typography, nowrap: false, preWrap: true },
+    });
+  }
+
+  /** Whether the widget keeps its text on one line. */
+  isNowrap(): boolean {
+    return this.state.paint.typography?.nowrap === true;
   }
 
   /** Explicitly use ordinary whitespace, overriding an inherited pre mode. */

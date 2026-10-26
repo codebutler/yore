@@ -613,6 +613,22 @@ class Widget is WidgetNode {
   // selectedStyle.
   pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight as String or Num or Length
+
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
+  lineHeight=(value as String or Num or Length)
+
+  // Keeps the widget's text on one line. Given false, the text wraps again
+  // the way a Text on a form does (keeping its spaces and line breaks).
+  nowrap as Bool
+
+  // Keeps the widget's text on one line. Given false, the text wraps again
+  // the way a Text on a form does (keeping its spaces and line breaks).
+  nowrap=(value as Bool)
+
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
   hidden as Bool
@@ -1625,12 +1641,24 @@ class Widget is WidgetNode {
   // focus.
   focusWithin(style as Style) as Widget
 
-  // The height of a line of text: a multiple of the text size, a length, or a
-  // CSS value.
+  // The height of a line of text: a multiple of the text size (0 is
+  // "normal"), a length, or a CSS value.
   lineHeight(value as String or Num or Length) as Widget
 
-  // Keeps the widget's text on one line.
+  // The line height as a multiple of the text size; 0 for "normal" or a line
+  // height that is not a multiple.
+  getLineHeight() as Num
+
+  // Keeps the widget's text on one line. Given false, the text wraps again
+  // the way a Text on a form does (keeping its spaces and line breaks).
   nowrap() as Widget
+
+  // Keeps the widget's text on one line. Given false, the text wraps again
+  // the way a Text on a form does (keeping its spaces and line breaks).
+  nowrap(value as Bool) as Widget
+
+  // Whether the widget keeps its text on one line.
+  isNowrap() as Bool
 
   // Explicitly use ordinary whitespace, overriding an inherited pre mode.
   normalWhitespace() as Widget

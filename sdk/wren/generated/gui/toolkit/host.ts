@@ -769,9 +769,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             : a.value,
         );
       },
-      nowrap: (_a, _c) => {
-        o.nowrap();
+      getLineHeight: (_a, _c) => o.getLineHeight(),
+      nowrap: (a, _c) => {
+        o.nowrap(opt(a.value));
       },
+      isNowrap: (_a, _c) => o.isNowrap(),
       normalWhitespace: (_a, _c) => {
         o.normalWhitespace();
       },

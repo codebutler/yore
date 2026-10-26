@@ -3,7 +3,7 @@
 // Paragraph, Heading, Bold, FieldLabel, Legend, SectionHeader, InlineCode and
 // CodeBlock).
 
-import type { TextStyle, TypographyState } from "../../../platform/renderer/types.ts";
+import type { Length, TextStyle, TypographyState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import type { Color } from "../../../std/color.ts";
 import { HEADING_WEIGHT, headingSize } from "../type-scale.ts";
@@ -78,7 +78,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * System.print(title.style) //> section
  * ```
  *
- * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
 export class Text extends Widget {
@@ -95,6 +95,17 @@ export class Text extends Widget {
     super("text");
     this.content({ textStyle: "body" });
     if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+  }
+
+  /**
+   * Sets the height of a line of text: a multiple of the text size (0 is
+   * "normal"), a length, or a CSS value.
+   *
+   * @wren-design min=0 step=0.05
+   * @wren-default 1.2
+   */
+  override lineHeight(value: number | Length | string): this {
+    return super.lineHeight(value);
   }
 
   /** The colour of a one-pixel frame around the text (null: no frame).

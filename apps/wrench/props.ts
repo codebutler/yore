@@ -867,12 +867,20 @@ export class PropertyEditError extends Error {
   override readonly name = "PropertyEditError";
 }
 
+/** `n` to the nearest multiple of `step`, without the float noise (1.05, not 1.0500000000000003). */
+function roundToStep(n: number, step: number): number {
+  const places = (String(step).split(".")[1] ?? "").length;
+  return Number((Math.round(n / step) * step).toFixed(places));
+}
+
 function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
   switch (spec.kind) {
     case "number": {
       const n = Number(value);
       if (!Number.isFinite(n)) throw new PropertyEditError(`${spec.label} must be a number.`);
-      let out = Math.round(n);
+      // A row with a step takes fractions to that step (Line Height, 0.05);
+      // any other is whole.
+      let out = spec.step === undefined ? Math.round(n) : roundToStep(n, spec.step);
       // A commit lands inside the range. A preview of a not-yet-finished
       // number (the "1" in "12") must not be rewritten to the floor, or the
       // grid echoes that floor back into the focused field.

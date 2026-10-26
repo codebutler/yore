@@ -175,6 +175,28 @@ export const TextDesign: DesignerControl = {
       derived: true,
     },
     {
+      key: "lineHeight",
+      label: "Line Height",
+      description:
+        'Sets the height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      kind: "number",
+      min: 0,
+      step: 0.05,
+      setter: "lineHeight",
+      reader: "getLineHeight",
+      default: 1.2,
+    },
+    {
+      key: "nowrap",
+      label: "No Wrap",
+      description:
+        "Keeps the widget's text on one line. Given false, the text wraps again the way a Text on a form does (keeping its spaces and line breaks).",
+      kind: "boolean",
+      setter: "nowrap",
+      reader: "isNowrap",
+      default: false,
+    },
+    {
       key: "style",
       label: "Style",
       description:

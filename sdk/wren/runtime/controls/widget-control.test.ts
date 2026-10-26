@@ -212,6 +212,46 @@ describe("effective-value rows", () => {
   });
 });
 
+describe("Text's Line Height and No Wrap rows", () => {
+  const kind = BUILTIN_CONTROLS.type("Text");
+
+  test("Text has both rows; no other control does", () => {
+    const has = (type: string, key: string) =>
+      BUILTIN_CONTROLS.type(type).props.some((p) => p.key === key);
+    for (const key of ["lineHeight", "nowrap"]) {
+      expect(has("Text", key)).toBe(true);
+      for (const type of ["Box", "Button", "Input", "Checkbox"]) expect(has(type, key)).toBe(false);
+    }
+  });
+
+  test("a new Text reads Line Height 1.2 (what a form's label is given) and wraps", () => {
+    const control = kind.build("run", kind.defaultProps("label1"));
+    expect(kind.defaultProps("label1")).toMatchObject({ lineHeight: 1.2, nowrap: false });
+    expect(control.get("lineHeight")).toBe(1.2);
+    expect(control.get("nowrap")).toBe(false);
+    expect(control.widget.getLineHeight()).toBe(1.2);
+    control.dispose();
+  });
+
+  test("stored values reach the widget; turning No Wrap off puts back the wrapping", () => {
+    const control = kind.build("run", {
+      ...kind.defaultProps("label1"),
+      lineHeight: 1.05,
+      nowrap: true,
+    });
+    expect(control.widget.getLineHeight()).toBe(1.05);
+    expect(control.widget.isNowrap()).toBe(true);
+    expect(control.widget.state.paint.typography?.preWrap).toBeFalsy();
+    control.set("nowrap", false);
+    expect(control.widget.isNowrap()).toBe(false);
+    expect(control.widget.state.paint.typography?.preWrap).toBe(true);
+    control.set("lineHeight", 0);
+    expect(control.widget.getLineHeight()).toBe(0);
+    expect(control.widget.state.paint.typography?.lineHeight).toBe("normal");
+    control.dispose();
+  });
+});
+
 describe("Accessible Name", () => {
   test("every control has an Accessible Name row; most have no name of their own", () => {
     for (const kind of CONTROL_TYPES) {

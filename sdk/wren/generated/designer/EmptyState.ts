@@ -128,6 +128,18 @@ export const EmptyStateDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "lineHeight",
+      label: "Line Height",
+      description:
+        'Sets the height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
+      kind: "number",
+      min: 0,
+      step: 0.05,
+      setter: "lineHeight",
+      reader: "getLineHeight",
+      default: 1.2,
+    },
+    {
       key: "style",
       label: "Style",
       description:

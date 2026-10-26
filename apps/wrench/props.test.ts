@@ -464,6 +464,37 @@ describe("a derived row's default follows the control's other rows", () => {
   });
 });
 
+describe("number rows", () => {
+  test("a row with a step takes fractions to that step; one without rounds to integers", () => {
+    let d = applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_b"], "lineHeight", "1.05");
+    expect(controlById(d, "c_b")?.props.lineHeight).toBe(1.05);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_b"], "lineHeight", "1.123");
+    expect(controlById(d, "c_b")?.props.lineHeight).toBe(1.1);
+    d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_b"], "rounded", "7.4");
+    expect(controlById(d, "c_b")?.props.rounded).toBe(7);
+  });
+
+  test("Line Height is a stepped number row on Text, 1.2 by default, and No Wrap a switch", () => {
+    const rows = specsFor(BUILTIN_CONTROLS, doc(), ["c_b"]);
+    expect(rows.find((r) => r.key === "lineHeight")).toMatchObject({
+      label: "Line Height",
+      kind: "number",
+      min: 0,
+      step: 0.05,
+    });
+    expect(rows.find((r) => r.key === "nowrap")).toMatchObject({
+      label: "No Wrap",
+      kind: "boolean",
+    });
+    const defaults = defaultsFor(BUILTIN_CONTROLS, doc(), ["c_b"]);
+    expect(defaults).toMatchObject({ lineHeight: 1.2, nowrap: false });
+    expect(valuesFor(BUILTIN_CONTROLS, doc(), ["c_b"]).values.lineHeight).toBe(1.2);
+    expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).some((r) => r.key === "lineHeight")).toBe(
+      false,
+    );
+  });
+});
+
 describe("form start position (F7)", () => {
   test("StartUpPosition is Center or Remember position; there is no Left/Top", () => {
     let d = blankForm();

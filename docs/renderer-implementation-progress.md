@@ -427,6 +427,11 @@ those font settings. A pixel test verifies colored glyph pixels, not merely a
 successful font constructor. Glyph coverage includes digits, decimal/minus and
 `Error`; VT323 symbol checks remain in place.
 
+Later (October 2026) the display face lost its `COLR`/`CPAL` tables so it
+draws in the text colour and can follow the theme accent
+(`fonts/CORE-RENDERER-SOURCE.md`). The pixel test now checks that the glyphs
+are drawn in the paint colour, with no palette colour left.
+
 Inherited letter spacing now preserves computed pixels when child font size
 changes: the window's 14px/.03em becomes .42px in the 26px display, while authored
 18px/.05em button spacing remains .9px. This matches inspected DOM values. The

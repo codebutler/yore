@@ -472,9 +472,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .size(14)
         .opacity(0.65)
         .lineHeight(1.3)
-        .text(
-          "Used in terminals, code editors, consoles, and code blocks. Changing it restarts the desktop.",
-        ),
+        .text("Used in terminals, code editors, consoles, and code blocks."),
     );
 
   const effects = new Frame("Window effects")

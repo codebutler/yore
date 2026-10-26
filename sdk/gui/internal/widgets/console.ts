@@ -10,11 +10,14 @@ import {
   accentColor,
   foregroundColor,
   inputColor,
+  px,
   transparentColor,
   warningColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
+import { onCoreMonoFontChange } from "../../../platform/font-assets.ts";
+import { codeEditorType } from "../../../platform/renderer/code-editor-presentation.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
@@ -105,6 +108,7 @@ export class Console extends Box {
   /** Measured row heights aligned with `#entries`, before and after virtualization. */
   #rowHeights: number[] = [];
   readonly #padY: number;
+  #stopCodeType: (() => void) | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -123,14 +127,18 @@ export class Console extends Box {
         .selectable()
         .padX(transcript ? 8 : 10)
         .padY(this.#padY)
-        .size(transcript ? 15 : 13)
-        .lineHeight(transcript ? 1.3 : 1.5)
         .preWrap()
         .wordBreak("break-word")
         .foreground(foregroundColor()),
     ).semantics({ label: "Console output" });
-    if (transcript) this.#output.background(inputColor());
-    else this.#output.codeFont();
+    if (transcript) this.#output.background(inputColor()).size(15).lineHeight(1.3);
+    else {
+      // A code console's text is set like a code editor's, in the system
+      // monospace face's code type, and follows that face when it changes.
+      this.#output.codeFont();
+      this.#applyCodeType();
+      this.#stopCodeType = onCoreMonoFontChange(() => this.#applyCodeType());
+    }
     this.#observeScroll(this.#output);
     widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {
       void this.#openCopyMenu(clientX, clientY);
@@ -306,6 +314,19 @@ export class Console extends Box {
     this.#rowHeights = [];
     if (this.lifecycle === "mounted") this.#output.scrollTo(0, 0);
     return this;
+  }
+
+  #applyCodeType(): void {
+    const { size, lineHeight } = codeEditorType(false);
+    this.#output
+      .size(size)
+      .lineHeight(typeof lineHeight === "number" ? lineHeight : px(lineHeight.value));
+  }
+
+  override dispose(): void {
+    this.#stopCodeType?.();
+    this.#stopCodeType = null;
+    super.dispose();
   }
 
   /** Drop the current transcript widgets. `replaceChildren` only detaches

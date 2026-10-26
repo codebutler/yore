@@ -12,6 +12,13 @@ import type { TypographyState } from "../types.ts";
  *  (inherited). */
 export function fauxBoldFaceCss(family: TypographyState["family"]): [string, string][] {
   if (family === undefined) return [];
+  // The system monospace face can change while text is shown, and only a
+  // pixel face lacks a bold cut: read it from the theme (theme-colors.css).
+  if (family === "mono" || family === "code")
+    return [
+      ["--yore-faux-bold", "var(--mono-faux-bold, 0)"],
+      ["--yore-font-synthesis", "var(--mono-font-synthesis, auto)"],
+    ];
   const faux = fauxBold(family);
   return [
     ["--yore-faux-bold", faux ? "1" : "0"],
@@ -41,9 +48,10 @@ export function domFontFamily(
     case "ui":
       return ui;
     // One monospace face: "code" is the programming-text spelling of it.
+    // Through the variable, so text already styled follows a face change.
     case "mono":
     case "code":
-      return MONO_FONT_STACK;
+      return `var(--font-mono, ${MONO_FONT_STACK})`;
     case "classic-mono":
       return "'Courier','Courier New',monospace";
     case "serif":

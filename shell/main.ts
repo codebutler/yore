@@ -5,7 +5,7 @@ import {
 import "./bootstrap-preferences.ts";
 import { resetBrowserDatabases } from "../sdk/platform/browser-session-reset.ts";
 import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
-import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { browserPageHost } from "../sdk/platform/browser-page-host.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
 import "./bootstrap-mono-font.ts";
@@ -47,7 +47,9 @@ const releaseSession = bindSessionHost(
     restart(action) {
       if (action === "logoff") browserStorage.session.set("yore.session.loggedOut", "1");
       releaseSession();
-      reloadPage();
+      // stop() has already released every browser host binding (the page
+      // host included), so reload through the browser page itself.
+      browserPageHost.reload();
     },
   }),
 );

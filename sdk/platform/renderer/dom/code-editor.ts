@@ -29,10 +29,13 @@ import {
   codeEditorGutterWidth,
   codeEditorInsets,
   codeEditorLineNumberWidth,
+  codeEditorLinePitch,
+  codeEditorType,
 } from "../code-editor-presentation.ts";
+import { onCoreMonoFontChange } from "../../font-assets.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
 import type { TextRangeFormat } from "../types.ts";
-import { MONO_FONT_STACK } from "../../font-assets.ts";
+import { domFontFamily } from "./dom-fonts.ts";
 import { iconAsset } from "../icon-assets.ts";
 import { cssColor } from "./css-color.ts";
 import { textareaEdit } from "./textarea-edit.ts";
@@ -189,9 +192,7 @@ export class CodeEditorSurface {
       overflow: "auto",
       color: "rgb(var(--c-fg))",
       background: state.transparentBackground ? "transparent" : "var(--bg-input, var(--bg-window))",
-      fontFamily: MONO_FONT_STACK,
-      fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
-      lineHeight: String(EDITOR.lineHeight),
+      fontFamily: domFontFamily("mono"),
       letterSpacing: "0",
     });
     Object.assign(this.#text.style, {
@@ -223,9 +224,7 @@ export class CodeEditorSurface {
       color: "rgb(var(--c-fg))",
       background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${(1 - EDITOR.gutterAccentMix) * 100}%, rgb(var(--c-accent)))`,
       borderRight: `1px solid rgb(var(--c-fg) / ${EDITOR.gutterBorderOpacity})`,
-      fontFamily: MONO_FONT_STACK,
-      fontSize: `${state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize}px`,
-      lineHeight: String(EDITOR.lineHeight),
+      fontFamily: domFontFamily("mono"),
     });
     Object.assign(this.#gutterMarks.style, {
       position: "absolute",
@@ -460,18 +459,34 @@ export class CodeEditorSurface {
     );
     this.#viewport.addEventListener("scroll", () => this.#render(), options);
     document.fonts.addEventListener("loadingdone", () => this.#render(), options);
+    this.#applyType();
+    const stopType = onCoreMonoFontChange(() => {
+      this.#applyType();
+      this.#render();
+    });
+    this.#abort.signal.addEventListener("abort", stopType, { once: true });
     this.#observer = new ResizeObserver(() => this.#render());
     this.#observer.observe(host);
     this.#observer.observe(this.#viewport);
     queueMicrotask(() => this.#render());
   }
 
+  /** Set the text in the system monospace face's code type (codeEditorType),
+   *  again whenever that face changes. */
+  #applyType(): void {
+    const transparent = this.#state.transparentBackground === true;
+    const { size, lineHeight } = codeEditorType(transparent);
+    const leading = typeof lineHeight === "number" ? String(lineHeight) : `${lineHeight.value}px`;
+    for (const element of [this.#viewport, this.#gutter]) {
+      element.style.fontSize = `${size}px`;
+      element.style.lineHeight = leading;
+    }
+    this.#input.style.height = `${Math.round(codeEditorLinePitch(transparent))}px`;
+  }
+
   update(state: CodeEditorState): void {
     this.#state = state;
-    const fontSize = state.transparentBackground ? EDITOR.transparentFontSize : EDITOR.fontSize;
-    this.#viewport.style.fontSize = `${fontSize}px`;
-    this.#gutter.style.fontSize = `${fontSize}px`;
-    this.#input.style.height = state.transparentBackground ? "16px" : "20px";
+    this.#applyType();
     this.#viewport.style.background = state.transparentBackground
       ? "transparent"
       : "var(--bg-input, var(--bg-window))";

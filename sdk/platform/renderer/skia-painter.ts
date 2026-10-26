@@ -22,10 +22,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import {
-  CODE_EDITOR_PRESENTATION as EDITOR,
-  codeEditorInsets,
-} from "./code-editor-presentation.ts";
+import { codeEditorInsets, codeEditorType } from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
   MENU_CARET,
@@ -1546,14 +1543,14 @@ export class SkiaPainter {
             // field centres its line in the box, as a native input does.
             const field = node.kind === "text-field" || node.kind === "text-area";
             const transparent = node.state.content.codeEditor?.transparentBackground === true;
+            // A code editor sets its text in the monospace face's code type.
+            const code = codeEditorType(transparent);
             const size =
               field && typeof style.typography?.size === "number"
                 ? style.typography.size
                 : field
                   ? 14
-                  : transparent
-                    ? EDITOR.transparentFontSize
-                    : EDITOR.fontSize;
+                  : code.size;
             // A field also sets its face and leading in its recipe's type (a
             // note pad's handwriting, whose ruled lines follow the leading).
             // A face the host does not bundle (Buzz's chat face) keeps the
@@ -1580,7 +1577,7 @@ export class SkiaPainter {
                   (typeof leading === "object" && leading.unit === "px"))
                   ? leading
                   : node.kind === "code-editor" || transparent
-                    ? EDITOR.lineHeight
+                    ? code.lineHeight
                     : 1.4,
               align: style.typography?.align,
               ...(field && typeof style.typography?.letterSpacing === "number"

@@ -2,7 +2,7 @@
 // Command Palette's curated list with nothing typed, live submenus
 // expanded. Command rows read as menu rows (label, action, check, submenu),
 // so a test finds "Open…" or "Export ▸ Markdown" wherever the palette lists
-// it — a legacy title-menu row today, a `doc.*` command later.
+// it — a `doc.*` command, or a legacy row (an app's `extraMenuItems`).
 import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import type { MenuItem } from "../../sdk/gui/internal/menu-engine.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";

@@ -331,6 +331,11 @@ export interface WindowSystem {
   closeCommandPalette(): boolean;
   /** The window's open Command Palette, or null. */
   commandPalette(): CommandPalette | null;
+  /** Hears the Command Palette about to open, before it reads the window's
+   *  commands: state that is read live (a policy's predicate, a history's
+   *  counts) is brought up to date here; what a handler returns is awaited
+   *  only by `paletteList()`. Returns the disposer. */
+  onPaletteOpening(handler: () => void | Promise<void>): Dispose;
   /**
    * Keeps a press on the title from doing anything while `blocked` answers
    * true (a modal the window system does not know of, like a Wren program's
@@ -479,13 +484,20 @@ export class Window extends WindowBody {
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
+        onPaletteOpening: (handler) => {
+          w.#paletteOpening.add(handler);
+          return () => void w.#paletteOpening.delete(handler);
+        },
         blockTitlePress: (blocked) => {
           w.#titleBlocks.add(blocked);
           return () => void w.#titleBlocks.delete(blocked);
         },
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
         refreshTitleIconExport: () => w.#refreshTitleIconExport(),
-        paletteList: async () => curatedList(w, (await w.#legacyMenu()).rows),
+        paletteList: async () => {
+          await Promise.all(Array.from(w.#paletteOpening, (handler) => handler()));
+          return curatedList(w, (await w.#legacyMenu()).rows);
+        },
         watchFrameState: () => {
           w.#frameStateTick.get();
           return w.#frame.lifecycle === "mounted" && w.#frame._root !== null
@@ -1367,8 +1379,11 @@ export class Window extends WindowBody {
     return null;
   }
 
+  readonly #paletteOpening = new Set<() => void | Promise<void>>();
+
   #openPalette(request: WindowCommandPaletteRequest): this {
     this.#closePalette();
+    for (const handler of Array.from(this.#paletteOpening)) void handler();
     const ticket = ++this.#paletteRequest;
     const environment = this.requireEnvironment();
     const open = (legacy: LegacyMenu) => {

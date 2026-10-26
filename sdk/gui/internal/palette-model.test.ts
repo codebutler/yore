@@ -92,6 +92,57 @@ test("a window with only Window commands has no Toolbar rows and no All Commands
   ]);
 });
 
+test("a document window's Document section is Undo, Redo, then its doc commands", () => {
+  const document = [
+    cmd("edit.undo", "Undo", "Edit"),
+    cmd("edit.redo", "Redo", "Edit"),
+    cmd("edit.copy", "Copy", "Edit"),
+    cmd("doc.new", "New", "File"),
+    cmd("doc.open", "Open…", "File"),
+  ];
+  const full = [...document, ...windowCommands(), cmd("print", "Print…")];
+  expect(shapes(curatedList(windowOf(full, ["print"])))).toEqual([
+    "command:edit.undo",
+    "command:edit.redo",
+    "command:doc.new",
+    "command:doc.open",
+    "separator",
+    "command:print",
+    "separator",
+    "command:window.minimize",
+    "command:window.close",
+    "separator",
+    "all-commands",
+  ]);
+  // A window without doc commands leaves Undo and Redo to All Commands.
+  expect(shapes(curatedList(windowOf([...windowCommands(), document[0]!])))).toEqual([
+    "command:window.minimize",
+    "command:window.close",
+    "separator",
+    "all-commands",
+  ]);
+});
+
+test("doc and edit commands alone are no commands of the window's own: no Toolbar rows", () => {
+  const commands = [
+    ...document2(),
+    ...windowCommands(),
+    cmd("toolbar.show", "Hide Toolbar", "Toolbar"),
+    cmd("toolbar.customize", "Customize Toolbar…", "Toolbar"),
+  ];
+  const rows = shapes(curatedList(windowOf(commands)));
+  expect(rows).not.toContain("command:toolbar.show");
+  expect(rows).not.toContain("command:toolbar.customize");
+});
+
+function document2(): Command[] {
+  return [
+    cmd("edit.undo", "Undo", "Edit"),
+    cmd("edit.redo", "Redo", "Edit"),
+    cmd("doc.new", "New", "File"),
+  ];
+}
+
 test("all commands groups under headers", () => {
   const commands = [
     cmd("print", "Print…", "File"),

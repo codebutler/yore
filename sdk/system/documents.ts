@@ -174,6 +174,13 @@ interface DocumentCommandSet {
   facts(): DocumentFacts;
 }
 
+/** Whether the window's revert policy is installed and on now (read live:
+ *  Text turns it off while a share is active). */
+function revertAllowed(win: DocWin): boolean {
+  const policy = getWindowRevert(win);
+  return !!policy && (policy.enabled ? !!policy.enabled() : true);
+}
+
 function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): DocumentCommandSet {
   const vfs = documentVfs(documentCfg);
   let found: DocumentFacts = {
@@ -215,15 +222,18 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     liveMenu("Revert to", () => {
       const inode = windowSystem(win).instanceKey();
       if (!inode) return [];
-      return found.versions
-        .slice(0, REVERT_MENU_LIMIT)
-        .map((v) =>
-          new Menu(
-            v.label
-              ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
-              : new Date(v.ts).toLocaleString(),
-          ).onClick(() => void doRevert(win, documentCfg, String(inode), v.vid, v.ts, v.label)),
-        );
+      return found.versions.slice(0, REVERT_MENU_LIMIT).map((v) =>
+        new Menu(
+          v.label
+            ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
+            : new Date(v.ts).toLocaleString(),
+        ).onClick(() => {
+          // The policy's predicate again: the row may be older than a
+          // collaboration session that began since.
+          if (!revertAllowed(win)) return;
+          void doRevert(win, documentCfg, String(inode), v.vid, v.ts, v.label);
+        }),
+      );
     }),
   );
   // Name This Version… — keep the document as it is now as a named version
@@ -246,10 +256,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     }
     // Revert: a live predicate (off during a collab session, where a whole-doc
     // restore would clobber peers), and nothing to go back to is nothing.
-    const policy = getWindowRevert(win);
-    revert.enabled(
-      policy ? (policy.enabled ? !!policy.enabled() : true) && versions.length > 0 : false,
-    );
+    revert.enabled(revertAllowed(win) && versions.length > 0);
     nameVersion.enabled(!!path && writable);
   };
 
@@ -344,11 +351,13 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
     reconcile();
     set.apply();
   };
-  const refresh = () => {
-    if (!active) return;
+  const refresh = (): Promise<void> => {
+    if (!active) return Promise.resolve();
     update();
-    void set.refresh().then(
-      () => active && reconcile(),
+    return set.refresh().then(
+      () => {
+        if (active) reconcile();
+      },
       (error) => console.warn("[document] commands failed:", error),
     );
   };
@@ -368,8 +377,10 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
   win.onEditCommand((operation) => {
     const history = active ? getWindowHistory(win) : null;
     if (!history) return;
-    if (operation === "undo") history.undo();
-    else if (operation === "redo") history.redo();
+    // The history's own answer, read now: it may have changed since the
+    // command was last enabled (a history with no `subscribe`).
+    if (operation === "undo" && history.canUndo()) history.undo();
+    else if (operation === "redo" && history.canRedo()) history.redo();
   });
   let unsubscribe: () => void = () => {};
   const watchHistory = () => {
@@ -378,11 +389,17 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       getWindowHistory(win)?.subscribe?.(() => changes.set(untrack(() => changes.get()) + 1)) ??
       (() => {});
     changes.set(untrack(() => changes.get()) + 1);
-    refresh();
+    void refresh();
   };
 
   const id = windowSystem(win).instanceKey();
   const stops = [
+    // The palette is about to read the commands: bring the live reads (the
+    // revert predicate, the history's counts) and the file's facts up to date.
+    windowSystem(win).onPaletteOpening(() => {
+      changes.set(untrack(() => changes.get()) + 1);
+      return refresh();
+    }),
     onWindowHistoryChange(win, watchHistory),
     onWindowRevertChange(win, refresh),
     id
@@ -394,7 +411,7 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       : () => {},
   ];
   win.onActiveChange((on) => {
-    if (on) refresh();
+    if (on) void refresh();
   });
   watchHistory();
   const dispose = () => {
@@ -708,8 +725,8 @@ const auxiliaryMenus = new WeakMap<DocWin, Menu>();
 
 // The Command Palette's bridge to the titlebar menus not yet made of
 // commands: a document window's `extraMenuItems` (its standard rows are
-// `doc.*` commands), or an auxiliary title menu. A window with neither falls back to its `Window.menu()`. Goes
-// when those hooks are deleted.
+// `doc.*` commands), or an auxiliary title menu. A window with neither falls
+// back to its `Window.menu()`. Goes when those hooks are deleted.
 bindLegacyTitleMenu((win) => {
   const cfg = documentCfgs.get(win);
   if (cfg) return documentLegacyMenu(win, cfg);

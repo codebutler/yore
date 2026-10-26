@@ -271,6 +271,21 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
   }
 });
 
+test("a document window's doc commands are no app's own: no Toolbar commands", async () => {
+  const host = fixture(true);
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    win.addCommand(new Command("doc.open", "Open…").group("File"));
+    expect(win.command("toolbar.show")).toBeNull();
+    expect(win.command("toolbar.customize")).toBeNull();
+    // An app's own command still brings them.
+    win.addCommand(new Command("bold", "Bold"));
+    expect(win.command("toolbar.show")).not.toBeNull();
+  } finally {
+    host.dispose();
+  }
+});
+
 test("the Toolbar commands come with a command of the app's own, and toggle the strip", async () => {
   const release = bindTestStorage(new Map());
   const host = fixture(true);

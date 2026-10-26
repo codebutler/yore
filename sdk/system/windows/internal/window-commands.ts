@@ -176,8 +176,10 @@ export function addToolbarCommands(win: Window): Dispose {
       (command) =>
         command.getGroup() !== WINDOW_COMMAND_GROUP &&
         command.getGroup() !== TOOLBAR_COMMAND_GROUP &&
-        // The system's own editing commands (Undo, Copy…) are no app's.
-        !command.id.startsWith("edit."),
+        // The system's own editing commands (Undo, Copy…) and a document
+        // window's document commands are no app's.
+        !command.id.startsWith("edit.") &&
+        !command.id.startsWith("doc."),
     );
     untrack(() => {
       if (!own) return remove();

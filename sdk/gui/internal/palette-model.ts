@@ -3,7 +3,8 @@
 // draws these lists and runs what is picked.
 //
 // With nothing typed the palette shows a window's curated list, in sections
-// told apart by command id: the document system's `doc.*` commands, the
+// told apart by command id: a document window's Undo and Redo (`edit.undo`,
+// `edit.redo`) and the document system's `doc.*` commands, the
 // app's own `titleCommands`, the rows of a legacy titlebar menu (the bridge
 // below), the `toolbar.*` commands, and the `window.*` commands — then All
 // Commands when the sections leave any command out (`edit.*`, and anything
@@ -78,9 +79,16 @@ export const ALL_COMMANDS = "All Commands";
 const OTHER_GROUP = "Other";
 const PATH_JOIN = " ▸ ";
 
-/** Whether the window has commands of its own (not only Window and Toolbar ones). */
+/** Whether the window has commands of its own: not only the system's Window,
+ *  Toolbar and Edit commands and a document window's `doc.*` ones. */
 function hasOwnCommands(commands: readonly Command[]): boolean {
-  return commands.some((c) => !c.id.startsWith("window.") && !c.id.startsWith("toolbar."));
+  return commands.some(
+    (c) =>
+      !c.id.startsWith("window.") &&
+      !c.id.startsWith("toolbar.") &&
+      !c.id.startsWith("edit.") &&
+      !c.id.startsWith("doc."),
+  );
 }
 
 /** The commands a palette may list: labeled, and not the palette itself.
@@ -128,7 +136,7 @@ function legacyRow(item: MenuItem): PaletteRow {
 }
 
 /**
- * A window's curated list: Document, the app's title commands, the legacy
+ * A window's curated list: Document (a document window's Undo, Redo and `doc.*` commands), the app's title commands, the legacy
  * menu's rows, Toolbar (only when the window has commands of its own),
  * Window, then All Commands when those sections leave a command out.
  */
@@ -151,8 +159,14 @@ export function curatedList(window: PaletteWindow, legacy: readonly MenuItem[] =
       if (command) app.push(commandRow(command));
     }
   }
+  // A document window's Document section opens with Undo and Redo, as the
+  // document menu did, then its `doc.*` commands.
+  const document = byPrefix("doc.");
+  const undoRedo = document.length
+    ? commands.filter((c) => c.id === "edit.undo" || c.id === "edit.redo").map(commandRow)
+    : [];
   const rows = [
-    ...section(byPrefix("doc.")),
+    ...section([...undoRedo, ...document]),
     ...section(app),
     ...section(legacy.map(legacyRow)),
     ...section(byPrefix("toolbar.")),

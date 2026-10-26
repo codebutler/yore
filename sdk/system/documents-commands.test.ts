@@ -81,6 +81,10 @@ function fakeVfs(path: string, existing: readonly string[] = []) {
 function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: string[] = []) {
   const files = fakeVfs(path, existing);
   const env = recordingEnvironment(800);
+  const box = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
+  const command = env.renderer.command.bind(env.renderer);
+  env.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect: box } : command(tree, request);
   const win = new Window({ frame: { name: "notes.txt", document: true } });
   env.environment.mount(win);
   win.setVisibility(true).activate();
@@ -336,6 +340,74 @@ test("documentMenu is built from the commands", async () => {
       "Name This Version…",
     ]);
     expect(win.commands().some((c) => c instanceof Command && c.id.startsWith("doc."))).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("a share that starts while the window stays active refuses Revert", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    let sharing = false;
+    const flushed: string[] = [];
+    setWindowRevert(win, {
+      enabled: () => !sharing,
+      flush: () => void flushed.push("flush"),
+      apply: () => {},
+    });
+    installDocumentCommands(win, cfg);
+    await tick();
+    const revert = win.command("doc.revert")!;
+    expect(revert.isEnabled()).toBe(true);
+
+    // A share begins; nothing told the commands. The shown state is stale,
+    // but a row from the old list refuses to run.
+    sharing = true;
+    expect(revert.isEnabled()).toBe(true);
+    const row = revert.menuItem();
+    menuOpening(row);
+    row.items()[0]!.click();
+    await tick();
+    expect(flushed).toEqual([]);
+
+    // The palette opening reads the policy again.
+    windowSystem(win).openCommandPalette();
+    expect(revert.isEnabled()).toBe(false);
+    windowSystem(win).closeCommandPalette();
+
+    // And it comes back when the share ends.
+    sharing = false;
+    windowSystem(win).openCommandPalette();
+    await tick();
+    expect(revert.isEnabled()).toBe(true);
+    windowSystem(win).closeCommandPalette();
+  } finally {
+    dispose();
+  }
+});
+
+test("opening the palette re-reads a history that cannot say it changed", async () => {
+  const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
+  try {
+    let undoable = false;
+    const log: string[] = [];
+    setWindowHistory(win, {
+      canUndo: () => undoable,
+      undo: () => void log.push("undo"),
+      canRedo: () => false,
+      redo: () => {},
+    });
+    installDocumentCommands(win, cfg);
+    await tick();
+    expect(win.command("edit.undo")!.isEnabled()).toBe(false);
+    undoable = true;
+    windowSystem(win).openCommandPalette();
+    expect(win.command("edit.undo")!.isEnabled()).toBe(true);
+    windowSystem(win).closeCommandPalette();
+    // Running it asks the history once more.
+    undoable = false;
+    win.command("edit.undo")!.run();
+    expect(log).toEqual([]);
   } finally {
     dispose();
   }

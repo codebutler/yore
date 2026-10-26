@@ -1,0 +1,22 @@
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-measurements.md
+  s_b651f3ce5be8bc::t_e0d136f6518193 1-575
+docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+  s_b651f3ce5be8bc::t_cacb6e76659fc1 204
+  s_b651f3ce5be8bc::t_444cdf33950189 94-98,186-189,205-211,218,220,244-249,255-258,273-290,300-303,337-364,374,378-403,421-422,433,438-458,477-481,509-512,589-601,604-607
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce9a8980ebd0bfdc41e3d6805c80fa69b681a966",
+  "prompts": {},
+  "sessions": {
+    "s_b651f3ce5be8bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1979ff23-ee21-438b-830e-258f5fd7cdca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -10,6 +10,13 @@ import {
   listViewportHeight,
 } from "../list-navigation.ts";
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
+import {
+  WINDOW_ROWS,
+  revealTop,
+  uniformWindow,
+  windowDebug,
+  type RowWindow,
+} from "../row-window.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon, type IconComposite, type IconName } from "./icon.ts";
@@ -166,6 +173,15 @@ export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
 const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
+/** One row the tree shows (its branch open all the way up), in order. */
+interface FlatRow {
+  readonly node: TreeNode;
+  readonly depth: number;
+  readonly open: boolean;
+}
+// A row: 16px text or glyph and 3px padding above and below, until a
+// realized row reports its own height.
+const ROW_ESTIMATE = 22;
 /** A right-click on a row (or on the tree's empty area: "root"), and where. */
 export interface TreeContext {
   /** What was clicked: a branch, a leaf, or the empty area. */
@@ -445,8 +461,27 @@ export class Tree extends Widget {
    *  once the pointer really moves (not on press: a Ctrl-click must still
    *  toggle). */
   #dragSelects = false;
+  /** Row widgets by node id. Every row shown, plus rows under a branch that
+   *  closed (kept for when it opens again); a windowed tree keeps only the
+   *  realized ones. */
   #rows = new Map<string, TreeRow>();
-  #visibleRows: TreeRow[] = [];
+  /** The rows shown, in order (every open branch's children), and where
+   *  each id is among them. The keys walk this, not the widgets. */
+  #flat: readonly FlatRow[] = [];
+  #flatIndex = new Map<string, number>();
+  /** The row widgets in the tree now: every row, or (windowed) the rows
+   *  `#shown.start` up to `#shown.end`. */
+  #realized: TreeRow[] = [];
+  // Windowing: past WINDOW_ROWS rows shown, the tree holds a spacer, the
+  // rows near the view and a spacer. Rows are one line high.
+  #windowed = false;
+  #shown: RowWindow = { start: 0, end: 0 };
+  #scrollTop = 0;
+  #scrollLeft = 0;
+  #viewportHeight = 0;
+  #rowHeight = ROW_ESTIMATE;
+  #spacers: readonly [Box, Box] | null = null;
+  #remeasure: ReturnType<typeof setTimeout> | undefined;
   #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   #toggleCallbacks: Array<(id: string, expanded: boolean) => void> = [];
   #contextCallbacks: Array<(detail: TreeContext) => void> = [];
@@ -511,9 +546,22 @@ export class Tree extends Widget {
       // finishes when it is laid out. Resize events bubble; only the
       // tree's own counts, and registering is what makes the renderer watch.
       .onResize(({ id, height }) => {
-        if (id === this.id && height > 0 && this.#pendingReveal !== null) this.#revealPending();
+        if (id !== this.id) return;
+        if (height !== this.#viewportHeight) {
+          this.#viewportHeight = Math.max(0, height);
+          if (this.#windowed) this.#renderWindow();
+        }
+        if (height > 0 && this.#pendingReveal !== null) this.#revealPending();
+      })
+      .onScrollEvent((event) => {
+        if (event.id !== this.id) return;
+        this.#scrollLeft = event.left;
+        if (!this.#windowed || event.top === this.#scrollTop) return;
+        this.#scrollTop = Math.max(0, event.top);
+        this.#renderWindow();
       });
     this.own(() => {
+      clearTimeout(this.#remeasure);
       for (const row of this.#rows.values()) row.dispose();
       this.#rows.clear();
     });
@@ -758,9 +806,11 @@ export class Tree extends Widget {
   beginRename(id: string): boolean {
     if (!this.#renameCallbacks.length || this.#renaming()) return false;
     const node = this.#find(id);
-    const row = this.#rows.get(id);
-    if (!node || node.renamable === false || !row || !this.#visibleRows.includes(row)) return false;
+    if (!node || node.renamable === false || !this.#flatIndex.has(id)) return false;
+    // Reveal first: a windowed tree realizes the row as it scrolls to it.
     this.#reveal(id);
+    const row = this.#rows.get(id);
+    if (!row || !this.#realized.includes(row)) return false;
     row.beginRename((name, refocus) => {
       // Enter and Escape return the keys to the tree. A click-away blur must
       // not: the control the user clicked already holds focus.
@@ -809,22 +859,22 @@ export class Tree extends Widget {
 
   #render(): void {
     const known = new Set<string>();
-    const visit = (nodes: readonly TreeNode[]): void => {
+    const flat: FlatRow[] = [];
+    const visit = (nodes: readonly TreeNode[], depth: number, shown: boolean): void => {
       for (const node of nodes) {
         if (known.has(node.id)) throw new Error(`duplicate tree node id: ${node.id}`);
         known.add(node.id);
-        if (node.children) visit(node.children);
+        const open = node.children !== undefined && this.#expanded.has(node.id);
+        if (shown) flat.push({ node, depth, open });
+        if (node.children) visit(node.children, depth + 1, shown && open);
       }
     };
-    visit(this.#nodes);
-    const rows: TreeRow[] = [];
-    // Rows own their bindings. Built under the caller's owner (an app that
-    // drives `nodes()` from an effect), a re-run of that effect would dispose
-    // every row's `selected` binding and freeze the highlight.
-    root(() => this.#renderNodes(this.#nodes, 0, rows));
-    this.#visibleRows = rows;
-    this.#empty.set(rows.length === 0);
-    this.replaceChildren([...rows, ...this.#emptyNote.children]);
+    visit(this.#nodes, 0, true);
+    this.#flat = flat;
+    this.#flatIndex = new Map(flat.map((row, index) => [row.node.id, index]));
+    this.#windowed = flat.length > WINDOW_ROWS;
+    this.#empty.set(flat.length === 0);
+    this.#realize(this.#window());
     for (const [id, row] of this.#rows) {
       if (known.has(id)) continue;
       row.dispose();
@@ -832,52 +882,126 @@ export class Tree extends Widget {
     }
   }
 
-  #renderNodes(nodes: readonly TreeNode[], depth: number, rows: TreeRow[]): void {
-    for (const node of nodes) {
-      const branch = node.children !== undefined;
-      const open = branch && this.#expanded.has(node.id);
-      let row = this.#rows.get(node.id);
-      if (!row) {
-        row = new TreeRow(node, {
-          // The press is consumed, so the browser will not focus the tree;
-          // a click puts the keys here (SelectList's rule) so the arrows
-          // that follow walk the tree instead of reaching the window.
-          select: (id, modifiers) => {
-            this.focus();
-            return this.#multi ? this.#pressMulti(id, modifiers) : this.#selectRow(id);
-          },
-          toggle: (id) => this.#toggleTwisty(id),
-          context: (id, event) => this.#contextRow(id, event),
-          drag: (id, event) => this.#dragRow(id, event),
-          // A modified double-click is two selection gestures, not a rename.
-          // With onActivate the double-click opens the row instead (rename
-          // stays on F2 and beginRename).
-          activate: (id, modifiers) => {
-            if (this.#multi && (modifiers.toggle || modifiers.range)) return undefined;
-            if (this.#activateCallbacks.length) {
-              for (const callback of this.#activateCallbacks) callback(id);
-              return { type: "consume" };
-            }
-            return this.beginRename(id) ? { type: "consume" } : undefined;
-          },
-          rowToggle: (id, toggle, on) => {
-            for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
-            return { type: "consume" };
-          },
-        });
-        this.#rows.set(node.id, row);
+  /** The rows to realize: all, or (windowed) the ones near the view. */
+  #window(): RowWindow {
+    const count = this.#flat.length;
+    if (!this.#windowed) return { start: 0, end: count };
+    const max = Math.max(0, count * this.#rowHeight - this.#viewportHeight);
+    this.#scrollTop = Math.min(this.#scrollTop, max);
+    return uniformWindow(count, this.#scrollTop, this.#viewportHeight, this.#rowHeight);
+  }
+
+  /** A scroll or resize of a windowed tree: realize the rows that now show. */
+  #renderWindow(): void {
+    if (!this.#windowed) return;
+    const range = this.#window();
+    if (range.start === this.#shown.start && range.end === this.#shown.end) return;
+    this.#realize(range);
+  }
+
+  /** Puts the rows `range` of `#flat` in the tree (between spacers when
+   *  windowed). A windowed tree disposes the rows it no longer shows. */
+  #realize(range: RowWindow): void {
+    if (this.#windowed && (range.start !== this.#shown.start || range.end !== this.#shown.end))
+      windowDebug("Tree", "rows", range.start, range.end, "of", this.#flat.length);
+    this.#shown = range;
+    const rows: TreeRow[] = [];
+    // Rows own their bindings. Built under the caller's owner (an app that
+    // drives `nodes()` from an effect), a re-run of that effect would dispose
+    // every row's `selected` binding and freeze the highlight.
+    root(() => {
+      for (let index = range.start; index < range.end; index++)
+        rows.push(this.#rowFor(this.#flat[index]!));
+    });
+    this.#realized = rows;
+    if (this.#windowed) {
+      const spacers = (this.#spacers ??= [new Box().flexNone(), new Box().flexNone()]);
+      spacers[0].h(range.start * this.#rowHeight);
+      spacers[1].h((this.#flat.length - range.end) * this.#rowHeight);
+      this.replaceChildren([spacers[0], ...rows, spacers[1], ...this.#emptyNote.children]);
+      // Only the window's rows are kept, and one being renamed.
+      const kept = new Set(rows);
+      for (const [id, row] of this.#rows) {
+        if (kept.has(row) || row.renaming) continue;
+        row.dispose();
+        this.#rows.delete(id);
       }
-      row.update(
-        node,
-        depth,
-        open,
-        this.#multi ? this.#valueSet.has(node.id) : node.id === this.#selected,
-        this.#dndEnabled || this.#reorder !== null,
-      );
-      row.ring(this.#ringOn(node.id));
-      rows.push(row);
-      if (open && node.children) this.#renderNodes(node.children, depth + 1, rows);
+    } else {
+      this.replaceChildren([...rows, ...this.#emptyNote.children]);
+      for (const spacer of this.#spacers ?? []) spacer.dispose();
+      this.#spacers = null;
     }
+  }
+
+  /** The widget for a shown row, made on first need, updated to `entry`. */
+  #rowFor(entry: FlatRow): TreeRow {
+    const { node, depth, open } = entry;
+    let row = this.#rows.get(node.id);
+    if (!row) {
+      row = new TreeRow(node, {
+        // The press is consumed, so the browser will not focus the tree;
+        // a click puts the keys here (SelectList's rule) so the arrows
+        // that follow walk the tree instead of reaching the window.
+        select: (id, modifiers) => {
+          this.focus();
+          return this.#multi ? this.#pressMulti(id, modifiers) : this.#selectRow(id);
+        },
+        toggle: (id) => this.#toggleTwisty(id),
+        context: (id, event) => this.#contextRow(id, event),
+        drag: (id, event) => this.#dragRow(id, event),
+        // A modified double-click is two selection gestures, not a rename.
+        // With onActivate the double-click opens the row instead (rename
+        // stays on F2 and beginRename).
+        activate: (id, modifiers) => {
+          if (this.#multi && (modifiers.toggle || modifiers.range)) return undefined;
+          if (this.#activateCallbacks.length) {
+            for (const callback of this.#activateCallbacks) callback(id);
+            return { type: "consume" };
+          }
+          return this.beginRename(id) ? { type: "consume" } : undefined;
+        },
+        rowToggle: (id, toggle, on) => {
+          for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
+          return { type: "consume" };
+        },
+      });
+      if (this.#windowed) {
+        const made = row;
+        made.onResize(({ id, height }) => {
+          if (id === made.id && height > 0 && this.#windowed) this.#adoptRowHeight(height);
+        });
+      }
+      this.#rows.set(node.id, row);
+    }
+    row.update(
+      node,
+      depth,
+      open,
+      this.#multi ? this.#valueSet.has(node.id) : node.id === this.#selected,
+      this.#dndEnabled || this.#reorder !== null,
+    );
+    row.ring(this.#ringOn(node.id));
+    return row;
+  }
+
+  /** A realized row's height, once laid out: spacers and the window follow
+   *  it on the next turn. */
+  #adoptRowHeight(height: number): void {
+    if (Math.abs(height - this.#rowHeight) < 0.5) return;
+    this.#rowHeight = height;
+    if (this.#remeasure !== undefined) return;
+    this.#remeasure = setTimeout(() => {
+      this.#remeasure = undefined;
+      if (!this.#windowed || this.lifecycle === "disposed") return;
+      windowDebug("Tree", "row height", this.#rowHeight);
+      this.#realize(this.#window());
+    }, 0);
+  }
+
+  /** Rows per page, for PageUp/PageDown. */
+  #pageSize(): number {
+    if (this.#windowed) return listPageSize(this.#viewportHeight, this.#rowHeight);
+    return listPageSize(listViewportHeight(this), this.#realized[0]?.measure().height ?? 0);
   }
 
   /** Roving selection: the focused tree owns the arrow keys (WAI-ARIA tree
@@ -888,19 +1012,15 @@ export class Tree extends Widget {
   #navigate(event: KeyNavigationSample): boolean {
     const { shift, alt, ctrl, meta } = event.modifiers;
     const selected = this.#selected === null ? null : this.#find(this.#selected);
-    const index = this.#visibleRows.findIndex((row) => row.nodeId === this.#selected);
+    const index = this.#flatIndexOf(this.#selected);
     const key = listNavigationKey(event);
     if (key) {
-      const page =
-        key === "PageUp" || key === "PageDown"
-          ? listPageSize(listViewportHeight(this), this.#visibleRows[0]?.measure().height ?? 0)
-          : 1;
-      const next =
-        this.#visibleRows[listNavigationIndex(key, index, this.#visibleRows.length, page)];
+      const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
+      const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
       // A clamped press at either end re-selects nothing (no duplicate
       // onSelect: Help would push history, Filer would re-navigate).
-      if (next && (next.nodeId !== this.#selected || this.#collapsesSelection(next.nodeId)))
-        this.#keyboardSelect(next.nodeId);
+      if (next !== undefined && (next !== this.#selected || this.#collapsesSelection(next)))
+        this.#keyboardSelect(next);
       return true;
     }
     if (shift || alt || ctrl || meta) return false;
@@ -943,11 +1063,16 @@ export class Tree extends Widget {
   /** Visible rows from `from` to `to` inclusive, in that direction; just
    *  `[to]` when `from` is not on screen. */
   #range(from: string, to: string): string[] {
-    const ids = this.#visibleRows.map((row) => row.nodeId);
-    const a = ids.indexOf(from);
-    const b = ids.indexOf(to);
+    const a = this.#flatIndexOf(from);
+    const b = this.#flatIndexOf(to);
     if (a < 0 || b < 0) return [to];
-    return a <= b ? ids.slice(a, b + 1) : ids.slice(b, a + 1).reverse();
+    const ids = this.#flat.slice(Math.min(a, b), Math.max(a, b) + 1).map((row) => row.node.id);
+    return a <= b ? ids : ids.reverse();
+  }
+
+  /** Where `id` is among the rows shown; -1 when it is not shown. */
+  #flatIndexOf(id: string | null): number {
+    return id === null ? -1 : (this.#flatIndex.get(id) ?? -1);
   }
 
   /** Report a proposal and move the focus/anchor. The rows repaint when the
@@ -1000,25 +1125,22 @@ export class Tree extends Widget {
     if (alt) return false;
     const mod = ctrl || meta;
     if (event.key === " " && !shift) {
-      if (this.#selected !== null && this.#visibleRows.some((r) => r.nodeId === this.#selected))
+      if (this.#selected !== null && this.#flatIndex.has(this.#selected))
         this.#toggleValue(this.#selected);
       return true;
     }
     if (!shift && !mod) return false;
     const key = listNavigationKey({ key: event.key, modifiers: NO_KEY_MODIFIERS });
     if (!key) return false;
-    const index = this.#visibleRows.findIndex((row) => row.nodeId === this.#selected);
-    const page =
-      key === "PageUp" || key === "PageDown"
-        ? listPageSize(listViewportHeight(this), this.#visibleRows[0]?.measure().height ?? 0)
-        : 1;
-    const next = this.#visibleRows[listNavigationIndex(key, index, this.#visibleRows.length, page)];
-    if (!next) return true;
-    if (shift) this.#extend(next.nodeId, false);
+    const index = this.#flatIndexOf(this.#selected);
+    const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
+    const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
+    if (next === undefined) return true;
+    if (shift) this.#extend(next, false);
     else {
-      this.#selected = next.nodeId;
+      this.#selected = next;
       this.#paintRing();
-      this.#reveal(next.nodeId);
+      this.#reveal(next);
     }
     return true;
   }
@@ -1047,13 +1169,13 @@ export class Tree extends Widget {
   #keepSelectionVisible(): void {
     const id = this.#selected;
     if (id === null || this.#revealing) return;
-    if (this.#visibleRows.some((row) => row.nodeId === id)) return;
+    if (this.#flatIndex.has(id)) return;
     if (!this.#find(id)) return;
     let cursor = id;
     while (cursor) {
       const parent = this.#parentOf(cursor);
       if (!parent) return;
-      if (this.#visibleRows.some((row) => row.nodeId === parent.id)) {
+      if (this.#flatIndex.has(parent.id)) {
         // A visibility repair, not a choice. onSelect would navigate the
         // caller (Filer's refresh calls expanded() and then value()).
         this.#selected = parent.id;
@@ -1072,8 +1194,36 @@ export class Tree extends Widget {
   }
 
   #reveal(id: string): void {
+    if (this.#windowed) {
+      const index = this.#flatIndexOf(id);
+      if (index >= 0) this.#scrollWindowTo(index, "nearest");
+      return;
+    }
     const row = this.#rows.get(id);
-    if (row?.lifecycle === "mounted" && this.#visibleRows.includes(row)) row.scrollIntoView();
+    if (row?.lifecycle === "mounted" && this.#realized.includes(row)) row.scrollIntoView();
+  }
+
+  /** Scrolls a windowed tree so the row at `index` shows ("nearest": the
+   *  least scrolling; "center": in the middle unless it already shows), and
+   *  realizes the rows there. Rows are one height, so this is arithmetic. */
+  #scrollWindowTo(index: number, block: "nearest" | "center"): void {
+    const top = index * this.#rowHeight;
+    const nearest = revealTop(this.#scrollTop, this.#viewportHeight, top, this.#rowHeight);
+    const next =
+      block === "center" && nearest !== this.#scrollTop
+        ? Math.max(0, top - Math.max(0, this.#viewportHeight - this.#rowHeight) / 2)
+        : nearest;
+    const moved = next !== this.#scrollTop;
+    if (moved) {
+      this.#scrollTop = next;
+      this.#renderWindow();
+      if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, this.#scrollTop);
+    }
+    // A tree that grows to its rows is scrolled by its pane instead (Help's):
+    // its own scroll never moves, so the realized row scrolls that one in.
+    const row = this.#rows.get(this.#flat[index]!.node.id);
+    if (row?.lifecycle === "mounted" && this.#realized.includes(row))
+      row.scrollIntoView(moved ? "nearest" : block);
   }
 
   /** Reveal `#pendingReveal`: open its collapsed ancestors, report them,
@@ -1107,8 +1257,8 @@ export class Tree extends Widget {
     }
     // Scrolled only now, with the rows the app finally left: an earlier
     // scroll would be clamped away while a partial set shortened the tree.
-    const row = this.#rows.get(id);
-    if (!row || !this.#visibleRows.includes(row)) {
+    const index = this.#flatIndexOf(id);
+    if (index < 0) {
       // The app closed an ancestor again: its call, not ours to fight.
       this.#pendingReveal = null;
       return;
@@ -1117,6 +1267,12 @@ export class Tree extends Widget {
     const box = this.#layoutRect(this.id);
     if (box && box.height <= 0) return;
     this.#pendingReveal = null;
+    if (this.#windowed) {
+      this.#scrollWindowTo(index, "center");
+      return;
+    }
+    const row = this.#rows.get(id);
+    if (!row) return;
     const view = box && this.#viewport(box);
     const rect = this.#layoutRect(row.id);
     if (view && rect && rect.top >= view.top && rect.bottom <= view.bottom) return;
@@ -1321,7 +1477,8 @@ export class Tree extends Widget {
   #insertionAt(id: string, ids: readonly string[], x: number, y: number): TreeInsertion | null {
     const root = this.measure();
     if (x < root.left || x > root.right || y < root.top || y > root.bottom) return null;
-    for (const row of this.#visibleRows) {
+    // The pointer is over the view, and every row there is realized.
+    for (const row of this.#realized) {
       const bounds = row.measure();
       if (y < bounds.top || y > bounds.bottom) continue;
       const node = this.#find(row.nodeId);
@@ -1368,7 +1525,7 @@ export class Tree extends Widget {
   #dropTargetAt(x: number, y: number): TreeDropTarget {
     const root = this.measure();
     if (x < root.left || x > root.right || y < root.top || y > root.bottom) return undefined;
-    for (const row of this.#visibleRows) {
+    for (const row of this.#realized) {
       const bounds = row.measure();
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       const node = this.#find(row.nodeId);

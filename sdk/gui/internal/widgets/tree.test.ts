@@ -1068,3 +1068,109 @@ test("an outside multi-selection reveals its new focus row; an answer does not",
   expect(toggles).toEqual(["c:open"]);
   mounted.dispose();
 });
+
+// ── Windowing (#1994) ──────────────────────────────────────────────────────
+
+const leaves = (count: number, prefix = "n"): TreeNode[] =>
+  Array.from({ length: count }, (_, i) => {
+    const id = `${prefix}${String(i).padStart(5, "0")}`;
+    return { id, label: id };
+  });
+
+function bigFixture(nodes: TreeNode[], viewport = 22 * 10) {
+  const renderer = new RecordingRenderer();
+  const tree = new Tree().nodes(nodes);
+  const mounted = tree.mount(renderer, "window");
+  renderer.emit({ type: "resize", id: tree.id, width: 200, height: viewport });
+  const selects: string[] = [];
+  const toggles: string[] = [];
+  tree.onSelect((id) => selects.push(id));
+  tree.onToggle((id, open) => toggles.push(`${id}:${open ? "open" : "shut"}`));
+  const inputs = renderer.mounts[0].inputs;
+  const realized = () =>
+    tree.childNodes.map((row) => row.state.semantics.label).filter((l): l is string => !!l);
+  const scrollTops = () =>
+    renderer.commands.flatMap((c) => (c.type === "scroll-to" && c.id === tree.id ? [c.top] : []));
+  inputs.observeFocus({ id: tree.id, focused: true });
+  return { renderer, tree, mounted, inputs, selects, toggles, realized, scrollTops };
+}
+
+test("A tree realizes only the rows near the view past 400 rows shown", () => {
+  const { renderer, tree, mounted, realized } = bigFixture(leaves(5000));
+  expect(realized()[0]).toBe("n00000");
+  expect(realized().length).toBeLessThan(30);
+  expect(tree.childNodes[0]!.state.layout.height).toEqual({ unit: "px", value: 0 });
+  renderer.emit({ type: "scroll", id: tree.id, left: 0, top: 22 * 3000, width: 200, height: 220 });
+  expect(realized()).toContain("n03000");
+  expect(realized()).not.toContain("n00000");
+  expect(realized().length).toBeLessThan(30);
+  const first = Number(realized()[0]!.slice(1));
+  expect(tree.childNodes[0]!.state.layout.height).toEqual({ unit: "px", value: first * 22 });
+  mounted.dispose();
+});
+
+test("A tree of 400 rows shown or fewer realizes every row", () => {
+  const { tree, mounted, realized } = bigFixture(leaves(400));
+  expect(realized()).toHaveLength(400);
+  expect(tree.childNodes).toHaveLength(400);
+  mounted.dispose();
+});
+
+test("Opening a branch past 400 rows windows the tree; closing it brings every row back", () => {
+  const nodes: TreeNode[] = [
+    { id: "big", label: "big", children: leaves(1000) },
+    ...leaves(5, "t"),
+  ];
+  const { tree, mounted, realized, inputs } = bigFixture(nodes);
+  expect(realized()).toEqual(["big", "t00000", "t00001", "t00002", "t00003", "t00004"]);
+  tree.expanded(["big"]);
+  expect(realized().length).toBeLessThan(30);
+  inputs.key(key("End"));
+  expect(realized().at(-1)).toBe("t00004");
+  tree.expanded([]);
+  expect(realized()).toHaveLength(6);
+  mounted.dispose();
+});
+
+test("Keys walk past the window: End, Home and PageDown select, realize and scroll", () => {
+  const { tree, mounted, inputs, selects, realized, scrollTops } = bigFixture(leaves(5000));
+  tree.value("n00000");
+  inputs.key(key("End"));
+  expect(selects.at(-1)).toBe("n04999");
+  expect(realized()).toContain("n04999");
+  expect(scrollTops().at(-1)).toBe(22 * 5000 - 220);
+  inputs.key(key("Home"));
+  expect(selects.at(-1)).toBe("n00000");
+  expect(scrollTops().at(-1)).toBe(0);
+  inputs.key(key("PageDown"));
+  inputs.key(key("PageDown"));
+  expect(selects.at(-1)).toBe("n00020");
+  expect(realized()).toContain("n00020");
+  expect(scrollTops().at(-1)).toBe(22 * 21 - 220);
+  mounted.dispose();
+});
+
+test("value() reveals a row deep in a closed branch of a windowed tree", () => {
+  const nodes: TreeNode[] = [
+    ...leaves(2000),
+    { id: "box", label: "box", children: leaves(50, "x") },
+  ];
+  const { tree, mounted, toggles, realized, scrollTops } = bigFixture(nodes);
+  tree.value("x00040");
+  expect(toggles).toEqual(["box:open"]);
+  expect(realized()).toContain("x00040");
+  // Centred: row 2041 of 2051.
+  expect(scrollTops().at(-1)).toBe(22 * 2041 - (220 - 22) / 2);
+  mounted.dispose();
+});
+
+test("Shift+End in a windowed multi-select tree proposes rows it never realized", () => {
+  const { tree, mounted, inputs } = bigFixture(leaves(5000));
+  const proposals: string[][] = [];
+  tree.multiSelect().onSelectionChange((selection) => proposals.push([...selection.values]));
+  tree.values(["n00000"]);
+  inputs.key({ ...key("End"), shift: true });
+  expect(proposals.at(-1)).toHaveLength(5000);
+  expect(proposals.at(-1)!.at(-1)).toBe("n04999");
+  mounted.dispose();
+});

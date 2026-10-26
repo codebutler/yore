@@ -24,7 +24,6 @@ export const HUGE_INPUT_EXEMPTIONS: readonly HugeInputExemption[] = [
   ),
   ...[
     "Table",
-    "Tree",
     "ColumnBrowser",
     "IconGrid",
     "Repeater",

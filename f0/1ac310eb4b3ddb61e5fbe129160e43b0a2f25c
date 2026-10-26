@@ -1,0 +1,22 @@
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_dbd5e4a8fb647e::t_71de925c59e5ca 22,107-121
+  s_dbd5e4a8fb647e::t_aad25587abf2b6 122
+sdk/gui/internal/widgets/empty-note.ts
+  s_dbd5e4a8fb647e::t_243ef780e8f254 8,28-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f01ac310eb4b3ddb61e5fbe129160e43b0a2f25c",
+  "prompts": {},
+  "sessions": {
+    "s_dbd5e4a8fb647e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50fb9848-0446-49f5-8e00-317eebba3639",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

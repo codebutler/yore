@@ -192,9 +192,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .flexNone()
     .children([statusSelect, statusDot.absolute().left(6).top("50%").mT(-3).noPointer()]);
 
-  // The avatar spans the name and status lines beside it, in a thin frame
-  // that sets its pale tile off from the header tint.
-  const SELF_AVATAR = 40;
+  // The avatar sits centred beside the name and status lines with room
+  // around it, in a thin frame that sets its pale tile off from the header
+  // tint. 30px keeps the identicon's 5×5 cells whole pixels.
+  const SELF_AVATAR = 30;
   const selfIcon = new Box().w(SELF_AVATAR).h(SELF_AVATAR).outline(accent(0.45), 1, 1);
   {
     const id = store.me();
@@ -203,10 +204,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
 
   const selfHeader = new Box()
     .flexRow()
-    .items("start")
-    .gap(8)
-    .padX(8)
-    .padY(6)
+    .items("center")
+    .gap(10)
+    .padX(10)
+    .padY(8)
     .borderBottom(accent(0.3))
     .background(accent(0.04))
     .flexNone()

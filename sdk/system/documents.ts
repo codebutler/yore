@@ -642,6 +642,23 @@ export function launchDocumentDialog(
   return launch;
 }
 
+/** Remember `path` among the app's recent documents, for an app that opens
+ *  documents without a document window (a document window records its own). */
+export function noteDocumentRecent(documentCfg: DocumentCfg, path: string): void {
+  noteRecent(documentCfg, path);
+}
+
+/** The app's recent documents as stored, newest first, without checking that
+ *  they still exist (`presentRecents` does) — for a menu built as it opens. */
+export function storedDocumentRecents(documentCfg: DocumentCfg): string[] {
+  return loadRecents(documentCfg);
+}
+
+/** Forget `path` among the app's recent documents, or all of them. */
+export function forgetDocumentRecent(documentCfg: DocumentCfg, path?: string): void {
+  saveRecents(documentCfg, path ? loadRecents(documentCfg).filter((p) => p !== path) : []);
+}
+
 async function openDocumentDialog(
   documentCfg: DocumentCfg,
   win: DocWin,
@@ -899,7 +916,8 @@ export async function presentRecents(documentCfg: DocumentCfg): Promise<string[]
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
   try {
-    return JSON.parse(readLocalStorage(recentsKey(documentCfg)) || "[]");
+    const stored: unknown = JSON.parse(readLocalStorage(recentsKey(documentCfg)) || "[]");
+    return Array.isArray(stored) ? stored.filter((p): p is string => typeof p === "string") : [];
   } catch {
     return [];
   }

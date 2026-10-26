@@ -85,7 +85,6 @@
   "apps/filer/index.ts -> sdk/system/files/internal/file-opener.ts",
   "apps/filer/store.ts -> shell/file-manager/places-tree.ts  // the one sanctioned apps \u2192 shell edge (plan \u00a7 2.2, decision 6)",
   "apps/filer/view.ts -> shell/file-manager/folder-view.ts  // the one sanctioned apps \u2192 shell edge (plan \u00a7 2.2, decision 6)",
-  "apps/flash/flash-window.ts -> sdk/platform/storage.ts",
   "apps/flash/flash-window.ts -> sdk/system/files/internal/file-handlers.ts",
   "apps/help/wren-store.ts -> sdk/wren/reference.ts",
   "apps/hud-grid/index.ts -> sdk/platform/viewport.ts",

@@ -189,7 +189,7 @@ export async function showDocumentDialog(
   // ── Existing: the file picker's browse view, filtered ────────────────
   const existingChoice = choiceSignal("existing");
   const browse = createBrowseView({
-    startPath: existingStartFolder(recents),
+    startPath: existingStartFolder(recents, cfg.startFolder),
     multi: false,
     selectableTypes: null,
     acceptFolders: false,

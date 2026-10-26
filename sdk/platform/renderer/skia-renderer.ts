@@ -124,6 +124,7 @@ import {
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import { noteWindowPicture, forgetWindowPicture } from "./skia-picture-debug.ts";
 import { windowBudget } from "../window-budget.ts";
 import { frameDebug, frameDebugUnmount } from "./skia-frame-debug.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
@@ -444,7 +445,7 @@ export class SkiaTree {
     changed: () => {
       if (this.stopped) return;
       this.syncImages();
-      this.target.invalidate?.();
+      this.invalidate();
     },
     highlight: (id, placement) => {
       if (!this.stopped && this.scene.has(id))
@@ -474,7 +475,7 @@ export class SkiaTree {
       return ids;
     },
     changed: () => {
-      if (!this.stopped) this.target.invalidate?.();
+      if (!this.stopped) this.invalidate();
     },
     debug: () => {
       try {
@@ -670,7 +671,7 @@ export class SkiaTree {
             return response.type !== "consume" && response.type !== "prevent-default";
           },
         },
-        () => this.target.invalidate?.(),
+        () => this.invalidate(),
         this.target.palette,
         this.target.colorScheme === "dark",
         id,
@@ -689,7 +690,7 @@ export class SkiaTree {
         this.target.kit,
         this.target.text,
         (request) => this.inputs.editing!(id, request),
-        () => this.target.invalidate?.(),
+        () => this.invalidate(),
         this.target.retire,
         this.inputs.prepareEditingNavigation
           ? (session, right, extend) =>
@@ -857,7 +858,7 @@ export class SkiaTree {
             const color = resolveThemeColor(value, palette, palette.foreground, "light");
             return this.target.kit.Color(...color.rgb, color.opacity);
           },
-          invalidate: () => this.target.invalidate?.(),
+          invalidate: () => this.invalidate(),
           keyboardPlatform: this.editingHost?.keyboardPlatform,
           clipboard: this.editingHost
             ? {
@@ -892,14 +893,110 @@ export class SkiaTree {
   }
 
   readonly editingHost: SkiaTarget["editingHost"];
+  readonly target: SkiaTarget;
+  /** A completed window raster, owned by this mounted lifetime. */
+  cachedPicture: Image | null = null;
+  #pictureInputs: unknown = null;
+  #paintRevision = 0;
+  #layoutRevision = 0;
+
+  invalidate(): void {
+    this.#paintRevision++;
+    this.target.invalidate?.();
+  }
+
+  /** Reuse only a complete presentation. Animated paints continue sampling
+   * their clock; asynchronous producers invalidate this tree alone. */
+  paintCached(canvas: SkiaCanvas): void {
+    const paint = (canvas: SkiaCanvas) =>
+      this.painter.paint(
+        canvas,
+        this.scene,
+        this.layout,
+        this.pendingSliderProjections,
+        this.progressStarts,
+      );
+    // Other roots may intentionally paint outside their layout bounds. Window
+    // frames use the same 16px capture gutter as window-effect snapshots.
+    if (
+      this.scene.get(this.scene.rootId).kind !== "application-window" ||
+      this.windowMirrors.size
+    ) {
+      paint(canvas);
+      return;
+    }
+    const { kit, scale } = this.target;
+    const inputs = {
+      scene: this.scene.revision,
+      layout: this.#layoutRevision,
+      paint: this.#paintRevision,
+      fonts: this.target.text.fontRevision,
+      images: this.images.revision,
+      masks: this.masks.revision,
+      palette: this.target.palette,
+      colorScheme: this.target.colorScheme,
+      reducedMotion: this.target.reducedMotion,
+      scale,
+      hover: this.hover,
+      hoverLink: this.hoverLink,
+      scrollbarHover: this.scrollbarHover,
+      focus: this.focus,
+      focusVisible: this.focusVisible,
+      active: this.active,
+    };
+    const reuse =
+      this.cachedPicture !== null &&
+      !this.painter.animating &&
+      !this.widgetMotion.active &&
+      plainEqual(inputs, this.#pictureInputs);
+    noteWindowPicture(this.scene.rootId, reuse);
+    if (!reuse) {
+      const rect = this.layout.get(this.scene.rootId).rect;
+      const backing = canvas.makeSurface({
+        width: Math.max(1, Math.ceil((rect.width + 32) * scale)),
+        height: Math.max(1, Math.ceil((rect.height + 32) * scale)),
+        alphaType: kit.AlphaType.Premul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
+      // Allocation pressure must not suppress the window's presentation.
+      if (!backing) {
+        paint(canvas);
+        return;
+      }
+      try {
+        const target = backing.getCanvas();
+        target.clear(kit.TRANSPARENT);
+        target.scale(scale, scale);
+        target.translate(16 - rect.left, 16 - rect.top);
+        paint(target);
+        const next = backing.makeImageSnapshot();
+        this.cachedPicture?.delete();
+        this.cachedPicture = next;
+        this.#pictureInputs = plainClone(inputs);
+      } finally {
+        backing.dispose();
+      }
+    }
+    const rect = this.layout.get(this.scene.rootId).rect;
+    canvas.save();
+    try {
+      canvas.translate(rect.left - 16, rect.top - 16);
+      canvas.scale(1 / scale, 1 / scale);
+      canvas.drawImage(this.cachedPicture!, 0, 0);
+    } finally {
+      canvas.restore();
+    }
+  }
 
   constructor(
     root: RenderSnapshot,
-    readonly target: SkiaTarget,
+    target: SkiaTarget,
     readonly events: WidgetEventSink,
     readonly inputs: WidgetHostInputSink,
     progressStart?: number,
   ) {
+    this.target = target;
     const clipboard = target.editingHost;
     let pastedLink = false;
     this.editingHost = clipboard
@@ -993,7 +1090,7 @@ export class SkiaTree {
         if (!target.assets) return Promise.reject(new Error("Skia target has no asset service"));
         return target.assets.read(source, signal);
       },
-      () => target.invalidate?.(),
+      () => this.invalidate(),
       {
         rasterizeSvg: target.assets?.rasterizeSvg,
         makeSvg: target.kit.MakeSVG ? (bytes) => target.text.makeSvg(bytes) : undefined,
@@ -1097,7 +1194,7 @@ export class SkiaTree {
             type: result.state === "ready" ? "image-load" : "image-error",
             id: node.id,
           });
-          if (!this.stopped) this.target.invalidate?.();
+          if (!this.stopped) this.invalidate();
         })
         .catch((error) => {
           console.error("Skia image notification failed", error);
@@ -1130,7 +1227,7 @@ export class SkiaTree {
           this.reportedImageErrors.add(source);
           console.error("[skia-images] Unable to paint mask", result.error);
         }
-        if (result.state === "ready") this.target.invalidate?.();
+        if (result.state === "ready") this.invalidate();
       });
     });
     for (const id of this.maskSources.keys()) {
@@ -1263,7 +1360,7 @@ export class SkiaTree {
           attachedSceneNode(this, id)?.state.content.canvasSurface?.profile ?? "",
         ),
       () => {
-        if (!this.stopped) this.target.invalidate?.();
+        if (!this.stopped) this.invalidate();
       },
       (value) => {
         const color = resolveThemeColor(
@@ -1349,6 +1446,7 @@ export class SkiaTree {
     } finally {
       budget.end(charge);
     }
+    this.#layoutRevision++;
     this.#flushedInputs = plainClone({ ...inputs, left: this.left, top: this.top });
     if (started) noteFlush(performance.now() - started, this.layout.size);
   }
@@ -1699,7 +1797,7 @@ export class SkiaTree {
       width: metrics.scrollWidth,
       height: metrics.scrollHeight,
     });
-    if (!this.stopped) this.target.invalidate?.();
+    if (!this.stopped) this.invalidate();
   }
 
   scrollIntoView(id: WidgetId, block: "nearest" | "start" | "center" | "end"): void {
@@ -2359,7 +2457,7 @@ export class SkiaWidgetRenderer
     if (tree.stopped) return;
     this.#reconcileInput(tree);
     this.#reconcileFileDrag(tree, patches);
-    if (paperAppearanceChanged && !tree.stopped) tree.target.invalidate?.();
+    if (paperAppearanceChanged && !tree.stopped) tree.invalidate();
   }
 
   observeProgressMotion(tree: SkiaTree, reduced?: boolean): void {
@@ -2576,13 +2674,7 @@ export class SkiaWidgetRenderer
       try {
         canvas.scale(scale, scale);
         canvas.translate(tree.left, tree.top);
-        tree.painter.paint(
-          canvas,
-          tree.scene,
-          tree.layout,
-          tree.pendingSliderProjections,
-          tree.progressStarts,
-        );
+        tree.paintCached(canvas);
       } finally {
         canvas.restore();
         budget.end(charge);
@@ -2626,7 +2718,7 @@ export class SkiaWidgetRenderer
       if (tree.visible && !presented.has(tree) && !tree.stopped)
         for (const worker of [...tree.workerCanvases.values(), ...tree.drawingCanvases.values()])
           if (worker.due) {
-            tree.target.invalidate?.();
+            tree.invalidate();
             break;
           }
     const due: Array<{ tree: SkiaTree; id: WidgetId }> = [];
@@ -3159,7 +3251,7 @@ export class SkiaWidgetRenderer
         validateCanvasSurfaceAction(profile, command.action);
         if (command.action.type === "stop-mirror") {
           tree.windowMirrors.delete(command.id);
-          tree.target.invalidate?.();
+          tree.invalidate();
           return { type: "none" };
         }
         if (command.action.type === "mirror-window") {
@@ -3186,7 +3278,7 @@ export class SkiaWidgetRenderer
           if (!(rect.width > 0 && rect.height > 0)) return none;
           const scale = Math.min(maxWidth / rect.width, maxHeight / rect.height, 1);
           tree.windowMirrors.set(command.id, source);
-          tree.target.invalidate?.();
+          tree.invalidate();
           return {
             type: "canvas-mirror",
             width: Math.max(1, Math.round(rect.width * scale)),
@@ -3248,7 +3340,7 @@ export class SkiaWidgetRenderer
           const drawing = tree.drawingCanvases.get(command.id);
           if (drawing) {
             drawing.due = true;
-            tree.target.invalidate?.();
+            tree.invalidate();
             return { type: "none" };
           }
           acceptWorkerCanvasFrame(tree, command.id);
@@ -3450,7 +3542,7 @@ export class SkiaWidgetRenderer
         tree.geometryIssuedRevision === revision &&
         this.#trees.get(tree.scene.rootId) === tree
       )
-        tree.target.invalidate?.();
+        tree.invalidate();
     }
   }
 
@@ -3572,7 +3664,7 @@ export class SkiaWidgetRenderer
         ) {
           tree.clientDecorated = command.appearance.clientDecorated;
           tree.flush(true);
-          tree.target.invalidate?.();
+          tree.invalidate();
         }
         return { type: "none" };
       case "set-carried":
@@ -3815,7 +3907,7 @@ export class SkiaWidgetRenderer
     if (previous?.id === next?.id && previous?.axis === next?.axis && previous?.part === next?.part)
       return;
     tree.scrollbarHover = next;
-    tree.target.invalidate?.();
+    tree.invalidate();
   }
 
   #pointerBoundaries(
@@ -3949,7 +4041,7 @@ export class SkiaWidgetRenderer
     // straight onto another in the same text changes neither the hover path
     // nor the cursor, so nothing else asks for that draw.
     tree.hoverLink = next;
-    tree.target.invalidate?.();
+    tree.invalidate();
   }
 
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
@@ -5345,7 +5437,7 @@ export class SkiaWidgetRenderer
       tree.hoverPointerId = null;
       changed = true;
     }
-    if (changed) attempt(() => tree.target.invalidate?.());
+    if (changed) attempt(() => tree.invalidate());
   }
 
   #cancelHostPointer(tree: SkiaTree, snapshot: SkiaHostPointerSnapshot, failures: unknown[]): void {
@@ -6671,7 +6763,7 @@ export class SkiaWidgetRenderer
         input.type !== "text",
         input.type === "text" && input.source === "paste",
       );
-      terminal.tree.target.invalidate?.();
+      terminal.tree.invalidate();
       return true;
     }
     const rich = this.#focusedRichText();
@@ -6857,7 +6949,7 @@ export class SkiaWidgetRenderer
       throw new Error("Button pressed projection requires a Button");
     if (pressed) this.#setKeyPressed(tree, id);
     else if (tree.keyPressed === id) this.#setKeyPressed(tree, null);
-    tree.target.invalidate?.();
+    tree.invalidate();
   }
 
   prepareCheckProjection(
@@ -6950,7 +7042,7 @@ export class SkiaWidgetRenderer
         if (phase !== "committed") throw new Error(`Check projection cannot publish from ${phase}`);
         validate();
         phase = "published";
-        if (snapshots.length) tree.target.invalidate?.();
+        if (snapshots.length) tree.invalidate();
       },
     };
   }
@@ -6962,7 +7054,7 @@ export class SkiaWidgetRenderer
       throw new Error("Check pressed projection requires a check control");
     if (pressed) tree.checkPressed.add(id);
     else tree.checkPressed.delete(id);
-    tree.target.invalidate?.();
+    tree.invalidate();
   }
 
   prepareSliderProjection(
@@ -7076,7 +7168,7 @@ export class SkiaWidgetRenderer
           throw new Error(`Slider projection cannot publish from ${phase}`);
         validate();
         phase = "published";
-        tree.target.invalidate?.();
+        tree.invalidate();
       },
     };
   }
@@ -7087,7 +7179,7 @@ export class SkiaWidgetRenderer
       throw new Error("Slider active projection requires a Slider");
     if (active) tree.sliderActive.add(id);
     else tree.sliderActive.delete(id);
-    tree.target.invalidate?.();
+    tree.invalidate();
   }
 
   releaseSliderCapture(tree: SkiaTree, id: WidgetId, operation: number, pointerId: number): void {
@@ -7214,7 +7306,7 @@ export class SkiaWidgetRenderer
           throw new Error(`Window frame projection cannot publish from ${phase}`);
         phase = "published";
         if (!owns() || tree.frameProjectionAcceptedRevision !== input.revision) return;
-        tree.target.invalidate?.();
+        tree.invalidate();
       },
     };
   }
@@ -7331,7 +7423,7 @@ export class SkiaWidgetRenderer
       for (const [id, source] of other.windowMirrors)
         if (source === tree) {
           other.windowMirrors.delete(id);
-          other.target.invalidate?.();
+          other.invalidate();
         }
     }
     tree.contextMenuListeners.clear();
@@ -7369,6 +7461,9 @@ export class SkiaWidgetRenderer
     tree.media.dispose();
     tree.images.dispose();
     tree.masks.dispose();
+    forgetWindowPicture(tree.scene.rootId);
+    tree.cachedPicture?.delete();
+    tree.cachedPicture = null;
     tree.painter.dispose();
     tree.imageSources.clear();
     tree.imageJobs.clear();
@@ -7416,7 +7511,7 @@ function acceptWorkerCanvasFrame(tree: SkiaTree, id: WidgetId): void {
   // callback. A browser snapshot can arrive after the worker's commit event;
   // this notification makes that final frame visible without polling.
   worker.due = true;
-  tree.target.invalidate?.();
+  tree.invalidate();
 }
 
 function closeWorkerCanvas(worker: { lease: SkiaWorkerSurfaceLease; image: Image | null }): void {

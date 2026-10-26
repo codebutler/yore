@@ -1,0 +1,21 @@
+sdk/gui/styled-document.test.ts
+  s_44c7477a6dac3f::t_c65477ac8230c7 119-130
+sdk/gui/internal/widgets/widget.ts
+  s_44c7477a6dac3f::t_e4829dcbfabe73 2814-2817
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94b403aa16b5ebb7bf2f4a50a26a07f4a4ea65f2",
+  "prompts": {},
+  "sessions": {
+    "s_44c7477a6dac3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a17822-3f99-7c92-974c-12f1336d6a4b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

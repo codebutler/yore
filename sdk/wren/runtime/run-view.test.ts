@@ -1,7 +1,7 @@
 // Flow layout at run time: Spacing/Justify reach the flow box, and a flowed
 // child's Left/Top/Width/Height follow the rectangle the toolkit measured.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { addControl, blankForm, setProp } from "./form-model.ts";
@@ -84,6 +84,8 @@ describe("run view grid rows", () => {
     expect(rows(setProp(doc, "c_row", "flow", "column"))).toBeUndefined();
   });
   test("a stored Row Sizes the Box refuses leaves automatic rows; the form still builds", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     let doc = flowForm();
     doc = setProp(doc, "c_row", "flow", "grid");
     for (const bad of ["abc", "1 x", "0", "-1"])

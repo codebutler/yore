@@ -4,7 +4,7 @@
 // program made is recognized as its type. The generated designer metadata
 // (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
 import { designTypeOf } from "./widget-control.ts";
 import { CONTROL_TYPES } from "./registry.ts";
@@ -240,15 +240,19 @@ describe("Text's Line Height and No Wrap rows", () => {
   test("stored values reach the widget; turning No Wrap off puts back the wrapping", () => {
     const control = kind.build("run", {
       ...kind.defaultProps("label1"),
+      text: "a\nb",
       lineHeight: 1.05,
       nowrap: true,
     });
     expect(control.widget.getLineHeight()).toBe(1.05);
     expect(control.widget.isNowrap()).toBe(true);
-    expect(control.widget.state.paint.typography?.preWrap).toBeFalsy();
+    // Its typed line breaks and spaces stay, without wrapping.
+    expect(control.widget.getText()).toBe("a\nb");
+    expect(control.widget.state.paint.typography).toMatchObject({ pre: true, preWrap: false });
     control.set("nowrap", false);
     expect(control.widget.isNowrap()).toBe(false);
     expect(control.widget.state.paint.typography?.preWrap).toBe(true);
+    expect(control.widget.state.paint.typography?.pre).toBeFalsy();
     control.set("lineHeight", 0);
     expect(control.widget.getLineHeight()).toBe(0);
     expect(control.widget.state.paint.typography?.lineHeight).toBe("normal");
@@ -384,6 +388,28 @@ describe("derived rows (@wren-default auto)", () => {
     const zero = kind.build("run", { padX: 0 });
     expect(zero.get("padX")).toBe(0);
     zero.dispose();
+  });
+});
+
+describe("a stored value its setter refuses", () => {
+  test("warns once, naming the control, row, value and error, and the control still builds", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const box = BUILTIN_CONTROLS.type("Box");
+      const props = { flow: "grid", gridRowSizes: "no such rows", bordered: true };
+      for (let i = 0; i < 3; i++) {
+        const control = box.build("design", props);
+        expect(control.get("bordered")).toBe(true);
+        control.dispose();
+      }
+      expect(warn).toHaveBeenCalledTimes(1);
+      const text = warn.mock.calls[0]!.map(String).join(" ");
+      expect(text).toContain("Box");
+      expect(text).toContain("gridRowSizes");
+      expect(text).toContain("no such rows");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

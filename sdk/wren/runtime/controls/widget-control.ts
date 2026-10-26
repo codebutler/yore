@@ -449,6 +449,26 @@ const GENERATED_CLASSES = new Map<string, unknown>(
   ),
 );
 
+/** The stored values already reported as refused: a designer replays every
+ *  row on each edit, and one bad value would warn each time. A cache of what
+ *  was said, not state any control reads. */
+const REFUSED = new Set<string>();
+
+/** A stored value a setter refused (a hand-edited file, an older save, or a
+ *  setter bug) is reported once; `yore.wrench.propsDebug` adds the error's
+ *  stack on every replay. */
+function warnRefused(type: string, key: string, value: PropValue, error: unknown): void {
+  const said = `${type}.${key}=${JSON.stringify(value)}`;
+  const message = error instanceof Error ? error.message : String(error);
+  if (!REFUSED.has(said)) {
+    if (REFUSED.size >= 256) REFUSED.clear();
+    REFUSED.add(said);
+    console.warn(`[wrench-props] ${type} ${key} = ${JSON.stringify(value)} refused: ${message}`);
+  }
+  if (storage.get("yore.wrench.propsDebug") === "1")
+    console.debug("[wrench-props]", `${said} refused:`, error);
+}
+
 /** A control type for one widget's designer metadata. */
 export function widgetControlType(design: DesignerControl): ControlType {
   const Cls = WIDGETS[design.widget];
@@ -623,8 +643,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
       try {
         put(key, value);
       } catch (error) {
-        if (storage.get("yore.wrench.propsDebug") === "1")
-          console.debug("[wrench-props]", `${key} = ${JSON.stringify(value)} refused:`, error);
+        warnRefused(design.widget, key, value, error);
       }
     }
     if (mode === "design") designOutline(widget);

@@ -1548,6 +1548,32 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
+## ColumnBrowser (class is Widget, import "gui/lists")
+
+Miller columns: a row of lists, each the contents of the branch picked in the list before it. The program sets the stack with `columns`, marks what is chosen with `selectedItems`, and hears presses (`onItemPress`). The branches on the way to the last column stay highlighted.
+
+- `static new()` (Wren) — `new()`. An empty browser.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
+- `focusedItem=(_)` (Wren) — `focusedItem=(value as String)`. The entry the arrow keys move from (null: none yet).
+- `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
+- `selectedItems(_)` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems(ids as List(of String))`. Marks the chosen entries (highlighted, like the open branches).
+- `focusedItem()` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem()`. The entry the arrow keys move from (null: none yet).
+- `focusedItem(_)` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem(id as String)`. The entry the arrow keys move from (null: none yet).
+- `getFocusedItem()` → `gui/lists.ColumnBrowser.getFocusedItem` — `getFocusedItem() as String or Null`. The entry the arrow keys move from.
+- `handleKey(_)` → `gui/lists.ColumnBrowser.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves with an arrow key from the focused entry: Up and Down within its column, Right into the column it opened, Left back to its branch. True when the key was one the browser uses.
+- `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
+- `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
+- `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
+- `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
+- `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
+- `onFocusRequest(_)` → `gui/lists.ColumnBrowser.onFocusRequest` — `onFocusRequest(fn as Fn(ColumnBrowserFocusRequestEvent))`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+
 ## DataTable (class is Widget, import "gui/lists")
 
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
@@ -1869,6 +1895,47 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn as Fn(SidebarChangeEvent))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn as Fn(SidebarItemContext))`. Runs when a row is right-clicked, with its id and where.
 
+## ColumnBrowserColumn (value, import "gui/lists")
+
+One column: the contents of a branch.
+
+- `id` — `id as String`. The branch it shows: the id of an item in the column before it (the first column's is the root's).
+- `label` — `label as String`. What it is called, for accessibility.
+- `items` — `items as List(of ColumnBrowserItem)`. Its entries, in order. Passing the same list again keeps its rows.
+- `error` — `error as String or Null`. Shown instead of the items when the column could not be listed.
+
+## ColumnBrowserRowRequest (value, import "gui/lists")
+
+A row the browser asks its program to fill (`onRowNeeded`).
+
+- `column` — `column as String`. The column it is in.
+- `item` — `item as ColumnBrowserItem`. The entry it shows.
+- `index` — `index as Num`. Where it is in its column.
+- `row` — `row as ListViewRow`. The row to fill: content with `child`, a glyph with `leading`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserItemPress (value, import "gui/lists")
+
+A press on an entry.
+
+- `column` — `column as String`. The column it is in.
+- `id` — `id as String`. The entry's id.
+- `clickCount` — `clickCount as Num`. 1 for a click, 2 for a double-click.
+- `shift` — `shift as Bool`. Shift was held.
+- `ctrl` — `ctrl as Bool`. Control was held.
+- `meta` — `meta as Bool`. Command (macOS) or Windows key was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserContext (value, import "gui/lists")
+
+A right-click on an entry, a column, or the strip past the last column.
+
+- `column` — `column as String or Null`. The column (null past the last one).
+- `id` — `id as String or Null`. The entry (null on a column's empty space).
+- `x` — `x as Num`. Its x.
+- `y` — `y as Num`. Its y.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DataTableRowClick (value, import "gui/lists")
 
 A row was clicked (or reached by the keys): which, and with what modifiers.
@@ -1986,6 +2053,30 @@ Where a sidebar row was right-clicked: its id and the pointer's position.
 - `id` — `id as String`. The row's id.
 - `clientX` — `clientX as Num`. The pointer's x on the page.
 - `clientY` — `clientY as Num`. The pointer's y on the page.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserItem (value, import "gui/lists")
+
+One entry in a column.
+
+- `id` — `id as String`. What tells it apart; unique across the browser (a path).
+- `label` — `label as String`. The row's text.
+- `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
+- `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
+- `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## ColumnBrowserColumnPressEvent (value, import "gui/lists")
+
+What a ColumnBrowser's ColumnPress event carries.
+
+- `column` — `column as String`. The user pressed a column's empty space: the id of its branch.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColumnBrowserFocusRequestEvent (value, import "gui/lists")
+
+What a ColumnBrowser's FocusRequest event carries.
+
+- `id` — `id as String`. An arrow key moved to an entry (`handleKey`); the program focuses it.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DataTableRowDblClickEvent (value, import "gui/lists")

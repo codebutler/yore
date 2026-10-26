@@ -131,6 +131,85 @@ class Lists {
   static treeBranchIds(nodes as List(of TreeNode)) as List(of String)
 }
 
+// Miller columns: a row of lists, each the contents of the branch picked in
+// the list before it. The program sets the stack with `columns`, marks what
+// is chosen with `selectedItems`, and hears presses (`onItemPress`). The
+// branches on the way to the last column stay highlighted.
+class ColumnBrowser is Widget {
+  // An empty browser.
+  construct new()
+
+  // Sets the stack of columns, left to right. A column whose id stays where
+  // it was keeps its rows and scroll; it is filled again only when its items
+  // or error change. A new last column scrolls into view.
+  columns as List(of ColumnBrowserColumn)
+
+  // Sets the stack of columns, left to right. A column whose id stays where
+  // it was keeps its rows and scroll; it is filled again only when its items
+  // or error change. A new last column scrolls into view.
+  columns=(value as List(of ColumnBrowserColumn))
+
+  // The entry the arrow keys move from (null: none yet).
+  focusedItem as String or Null
+
+  // The entry the arrow keys move from (null: none yet).
+  focusedItem=(value as String)
+
+  // The width of every column (200 by default).
+  columnWidth(px as Num) as ColumnBrowser
+
+  // Sets the stack of columns, left to right. A column whose id stays where
+  // it was keeps its rows and scroll; it is filled again only when its items
+  // or error change. A new last column scrolls into view.
+  columns(value as List(of ColumnBrowserColumn)) as ColumnBrowser
+
+  // The stack of columns.
+  getColumns() as List(of ColumnBrowserColumn)
+
+  // Marks the chosen entries (highlighted, like the open branches).
+  selectedItems(ids as List(of String)) as ColumnBrowser
+
+  // The entry the arrow keys move from (null: none yet).
+  focusedItem() as ColumnBrowser
+
+  // The entry the arrow keys move from (null: none yet).
+  focusedItem(id as String) as ColumnBrowser
+
+  // The entry the arrow keys move from.
+  getFocusedItem() as String or Null
+
+  // Moves with an arrow key from the focused entry: Up and Down within its
+  // column, Right into the column it opened, Left back to its branch. True
+  // when the key was one the browser uses.
+  handleKey(input as IconGridKeyInput) as Bool
+
+  // Scrolls an entry's row into view.
+  revealItem(id as String) as ColumnBrowser
+
+  // The row showing an entry, once built (a program wires file drags on it).
+  itemWidget(id as String) as Widget or Null
+
+  // The column showing a branch (a program makes it a drop target).
+  columnWidget(id as String) as Widget or Null
+
+  // Fills each row as the program's own: the browser hands it the row
+  // (`e.row`) and the entry it shows. The browser draws the chevron, the
+  // highlight and the muted dimming; without a handler a row shows its label.
+  onRowNeeded(fn as Fn(ColumnBrowserRowRequest))
+
+  // The user pressed an entry (`e.clickCount` 2 for a double-click).
+  onItemPress(fn as Fn(ColumnBrowserItemPress))
+
+  // The user pressed a column's empty space: the id of its branch.
+  onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))
+
+  // The user right-clicked an entry, a column or past the last column.
+  onContextMenu(fn as Fn(ColumnBrowserContext))
+
+  // An arrow key moved to an entry (`handleKey`); the program focuses it.
+  onFocusRequest(fn as Fn(ColumnBrowserFocusRequestEvent))
+}
+
 // A table of rows under sortable, resizable, reorderable column headers —
 // Filer's list view, Mail's message list. Rows are values (`data`): an id and
 // cells. The app keeps the selection (a row's `selected`); clicks and the
@@ -1113,6 +1192,82 @@ class Sidebar is Widget {
   onItemContextMenu(fn as Fn(SidebarItemContext))
 }
 
+// One column: the contents of a branch.
+class ColumnBrowserColumn {
+  // The branch it shows: the id of an item in the column before it (the first
+  // column's is the root's).
+  id as String
+
+  // What it is called, for accessibility.
+  label as String
+
+  // Its entries, in order. Passing the same list again keeps its rows.
+  items as List(of ColumnBrowserItem)
+
+  // Shown instead of the items when the column could not be listed.
+  error as String or Null
+}
+
+// A row the browser asks its program to fill (`onRowNeeded`).
+class ColumnBrowserRowRequest(of T as ColumnBrowser) {
+  // The column it is in.
+  column as String
+
+  // The entry it shows.
+  item as ColumnBrowserItem
+
+  // Where it is in its column.
+  index as Num
+
+  // The row to fill: content with `child`, a glyph with `leading`.
+  row as ListViewRow
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A press on an entry.
+class ColumnBrowserItemPress(of T as ColumnBrowser) {
+  // The column it is in.
+  column as String
+
+  // The entry's id.
+  id as String
+
+  // 1 for a click, 2 for a double-click.
+  clickCount as Num
+
+  // Shift was held.
+  shift as Bool
+
+  // Control was held.
+  ctrl as Bool
+
+  // Command (macOS) or Windows key was held.
+  meta as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A right-click on an entry, a column, or the strip past the last column.
+class ColumnBrowserContext(of T as ColumnBrowser) {
+  // The column (null past the last one).
+  column as String or Null
+
+  // The entry (null on a column's empty space).
+  id as String or Null
+
+  // Its x.
+  x as Num
+
+  // Its y.
+  y as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // A row was clicked (or reached by the keys): which, and with what modifiers.
 class DataTableRowClick(of T as DataTable) {
   // The row's id.
@@ -1321,6 +1476,42 @@ class SidebarItemContext(of T as Sidebar) {
 
   // The pointer's y on the page.
   clientY as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// One entry in a column.
+class ColumnBrowserItem {
+  // What tells it apart; unique across the browser (a path).
+  id as String
+
+  // The row's text.
+  label as String
+
+  // It opens a column of its own (a folder): its row ends in a chevron.
+  branch as Bool or Null
+
+  // The arrow keys may land on it (true unless false).
+  landable as Bool or Null
+
+  // Dims the row (an entry that cannot be chosen).
+  muted as Bool or Null
+}
+
+// What a ColumnBrowser's ColumnPress event carries.
+class ColumnBrowserColumnPressEvent(of T as ColumnBrowser) {
+  // The user pressed a column's empty space: the id of its branch.
+  column as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a ColumnBrowser's FocusRequest event carries.
+class ColumnBrowserFocusRequestEvent(of T as ColumnBrowser) {
+  // An arrow key moved to an entry (`handleKey`); the program focuses it.
+  id as String
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

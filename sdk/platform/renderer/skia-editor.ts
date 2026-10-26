@@ -36,6 +36,17 @@ const pendingEditorLayout = Symbol("Pending editor layout");
 
 const TEST_MARK_COLORS = CODE_EDITOR_TEST_MARK_COLORS;
 
+// Source characters the projection rewrites before shaping: CR (a lone one
+// is the line break the session counts; one before LF draws nothing), tab
+// (spaces to the next stop), and the four characters SkParagraph breaks a
+// line at that the session does not — vertical tab, form feed and the
+// Unicode line and paragraph separators. The DOM's `white-space: pre` keeps
+// those inside their line, so Skia draws each as one blank column; shaped
+// raw, a block grew taller than its newline count and the fixed-strut
+// layout refused it (a binary or a form-fed text file took the desktop down).
+const PROJECTED_CHARACTERS = /[\r\t\v\f\u2028\u2029]/;
+const INLINE_BREAKS = new Set(["\v", "\f", "\u2028", "\u2029"]);
+
 /** Projection only: the toolkit session supplied through execute owns text,
  * selection, composition and undo. This object owns viewport and shaping. */
 export class SkiaEditorSurface {
@@ -782,7 +793,7 @@ export class SkiaEditorSurface {
         !this.password &&
         hints.size === 0 &&
         view.hiddenFolds.length === 0 &&
-        !/[\r\t]/.test(source)
+        !PROJECTED_CHARACTERS.test(source)
       ) {
         // An unchanged projection has identity offsets. Avoid copying every
         // UTF-16 unit into two number arrays just to represent that identity.
@@ -801,7 +812,7 @@ export class SkiaEditorSurface {
           ]),
         ].sort((a, b) => a - b);
         let boundary = 0;
-        const special = /[\r\t]/g;
+        const special = new RegExp(PROJECTED_CHARACTERS.source, "g");
         let nextSpecial = this.password
           ? source.length
           : (special.exec(source)?.index ?? source.length);
@@ -832,7 +843,7 @@ export class SkiaEditorSurface {
             });
           }
           while (boundaries[boundary] <= i) boundary++;
-          if (i < source.length && (this.password || (source[i] !== "\r" && source[i] !== "\t"))) {
+          if (i < source.length && (this.password || !PROJECTED_CHARACTERS.test(source[i]))) {
             if (nextSpecial < i) {
               special.lastIndex = i;
               nextSpecial = special.exec(source)?.index ?? source.length;
@@ -854,6 +865,7 @@ export class SkiaEditorSurface {
           if (!this.password && c === "\r" && source[i + 1] === "\n") rendered = "";
           else if (!this.password && c === "\r") rendered = "\n";
           else if (!this.password && c === "\t") rendered = " ".repeat(4 - (column % 4));
+          else if (!this.password && INLINE_BREAKS.has(c)) rendered = " ";
           original.append(i, rendered.length, 0);
           text += rendered;
           column = rendered === "\n" ? 0 : column + rendered.length;

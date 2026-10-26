@@ -51,6 +51,27 @@ test("native class fields define own properties without calling an inherited set
   expect(child.called).toBeUndefined();
 });
 
+test("uninitialized and declared fields keep native semantics", () => {
+  const out = transpileSource(
+    "class Fields { x: number; declare y: number; } return new Fields();",
+    "/shell/fields.ts",
+  );
+  const fields = new Function(out)() as { x?: number; y?: number };
+  expect(Object.hasOwn(fields, "x")).toBe(true);
+  expect(fields.x).toBeUndefined();
+  expect(Object.hasOwn(fields, "y")).toBe(false);
+});
+
+test("native field initializers run before parameter-property assignments", () => {
+  const out = transpileSource(
+    "class Fields { w = this.a + 1; constructor(public a: number) {} } return new Fields(2);",
+    "/shell/fields.ts",
+  );
+  const fields = new Function(out)() as { a: number; w: number };
+  expect(fields.a).toBe(2);
+  expect(Number.isNaN(fields.w)).toBe(true);
+});
+
 test("service worker transform options stay in sync with the testable twin", () => {
   const options = (source: string) => {
     const match = source.match(/transform\(src, \{([\s\S]*?)\n\s*\}\)/);
@@ -60,4 +81,15 @@ test("service worker transform options stay in sync with the testable twin", () 
   const twin = readFileSync(new URL("./transpile.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../../sw.js", import.meta.url), "utf8");
   expect(options(worker)).toBe(options(twin));
+});
+
+test("other Sucrase paths keep native ES transforms disabled too", () => {
+  for (const path of [
+    "../../vite.config.mts",
+    "../../scripts/check-ts-import-extensions.mjs",
+    "../../apps/legacy-classic-worker-syntax.test.ts",
+  ]) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(source).toMatch(/transforms:[^\n]+\n\s*disableESTransforms: true,/);
+  }
 });

@@ -219,12 +219,15 @@ selected control — or on the form itself when nothing is selected.
   **Cancel** or `Escape` puts it back.
 - Checking a Radio clears the others in its container (the form, or the
   Frame or Box it sits in).
-- A Button's **Default** is pressed by Enter anywhere on the form, and its
-  **Cancel** by Escape; one Button on a form has each.
+- A Button's **Default** is pressed by Enter anywhere on the form (unless
+  another button or a multi-line box has the focus), and its **Cancel** by
+  Escape; one Button on a form has each. From code:
+  `okButton.defaultButton = true`, `cancelButton1.cancelButton = true`.
 - An `&` in a Button's, Checkbox's, Radio's or Text's text marks its
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
-  Label's access key focuses the control after it in the Tab order; turn
-  its **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
+  Label's access key focuses the control its code names with
+  `nameLabel.labelFor(nameText)` (in the form's Load); turn its
+  **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
 - A Label's **Format** reads its text as **Plain** (as written) or
   **Markdown**: `Saved **report.txt**` shows *report.txt* in bold, and
   `*italic*`, `` `code` `` and links work too. A Markdown label has no

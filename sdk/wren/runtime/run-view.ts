@@ -116,8 +116,6 @@ export interface RunView {
   setEnabled(id: string, enabled: boolean): void;
   /** The container a control sits in (null = the form). */
   parentOf(id: string): string | null;
-  /** Whether every container around the control is visible and enabled. */
-  reachable(id: string): boolean;
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
@@ -605,13 +603,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     },
     parentOf(id) {
       return parents.get(id) ?? null;
-    },
-    reachable(id) {
-      for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
-        const c = controls.get(up);
-        if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
-      }
-      return true;
     },
     addControl(control, parent, slot) {
       const { spec } = control;

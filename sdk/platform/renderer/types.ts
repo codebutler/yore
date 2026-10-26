@@ -1151,6 +1151,12 @@ export interface ControlState {
    *  Tab stop. Shared policy reads this before its pointer-down focus
    *  request; the DOM renderer stops the native press from focusing. */
   readonly pressFocus?: "focus" | "keep";
+  /** A button its window presses for a key nothing else took: "default"
+   *  for Enter (unless a button or a multi-line field has the focus),
+   *  "cancel" for Escape. Shared policy finds the first eligible one in the
+   *  window, after the focused control, the window's shortcuts and access
+   *  keys have had the key. */
+  readonly windowAction?: "default" | "cancel";
 }
 
 export interface SemanticsState {

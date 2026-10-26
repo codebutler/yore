@@ -26,6 +26,19 @@ export const Button = defineClass("Button", {
       'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
       { wren: { get: "return this.getIconName()", set: "this.iconName(value)" } },
     ),
+    defaultButton: prop(
+      t.bool,
+      "Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.",
+      {
+        wren: { get: "return this.isDefaultButton()", set: "this.defaultButton(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar ok = Button.new("OK").defaultButton(true)\nSystem.print(ok.defaultButton) //> true\n```',
+      },
+    ),
+    cancelButton: prop(
+      t.bool,
+      "Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.",
+      { wren: { get: "return this.isCancelButton()", set: "this.cancelButton(value)" } },
+    ),
     menu: prop(
       t.handle(Menu),
       "Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.",
@@ -53,6 +66,24 @@ export const Button = defineClass("Button", {
       'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
       { fluent: true, nowait: true },
     ),
+    defaultButton: method(
+      { on: t.bool },
+      t.void,
+      "Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar ok = Button.new("OK").defaultButton(true)\nSystem.print(ok.defaultButton) //> true\n```',
+      },
+    ),
+    isDefaultButton: method({}, t.bool, "Whether Enter presses the button (`defaultButton`)."),
+    cancelButton: method(
+      { on: t.bool },
+      t.void,
+      "Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.",
+      { fluent: true, nowait: true },
+    ),
+    isCancelButton: method({}, t.bool, "Whether Escape presses the button (`cancelButton`)."),
     getIconName: method({}, t.string, 'The glyph it shows ("" for none).'),
     iconSize: method(
       { px: t.num },

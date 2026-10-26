@@ -44,7 +44,7 @@ forms:
           Click: addButtonClick
         props:
           text: "&Add"
-          default: true
+          defaultButton: true
       - id: c_search
         type: Input
         name: searchText

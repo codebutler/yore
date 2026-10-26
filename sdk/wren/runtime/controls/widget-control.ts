@@ -95,8 +95,8 @@ function stored(value: unknown): PropValue {
 // ── Wrench's own rows ──────────────────────────────────────────────────────
 // What the designer knows about a control that the widget does not: its
 // name, where it is and how it sizes (the form places it), its Tab order,
-// the set it belongs to, drag and drop (runtime-routed until the toolkit
-// has a drag), and a Button's Default/Cancel (the form's Enter and Escape).
+// the set it belongs to, and drag and drop (runtime-routed until the
+// toolkit has a drag).
 
 interface WrenchRow {
   readonly spec: PropSpec;
@@ -198,31 +198,6 @@ const INTERACTIVE: readonly WrenchRow[] = [
       min: 0,
       description: "The control's position in the form's Tab order.",
     },
-  },
-];
-
-/** A Button's form-wide switches. */
-const BUTTON: readonly WrenchRow[] = [
-  {
-    spec: {
-      key: "default",
-      label: "Default",
-      kind: "boolean",
-      exclusive: true,
-      description:
-        "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
-    },
-    default: false,
-  },
-  {
-    spec: {
-      key: "cancel",
-      label: "Cancel",
-      kind: "boolean",
-      exclusive: true,
-      description: "Whether Escape clicks this button at run time. One per form.",
-    },
-    default: false,
   },
 ];
 
@@ -340,7 +315,6 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     ...PLACEMENT,
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
-    ...(design.widget === "Button" ? BUTTON : []),
     ...(design.widget === "Text" ? LABEL : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),
     ...(design.widget === "DataTable" ? DATA_TABLE : []),

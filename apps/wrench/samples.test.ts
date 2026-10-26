@@ -253,8 +253,8 @@ describe("Desk Setup", () => {
 
 test("Stopwatch marks Start as default and Reset as cancel in its design", () => {
   const controls = load("stopwatch.wrench").controls;
-  expect(controls.find((c) => c.name === "startButton")?.props.default).toBe(true);
-  expect(controls.find((c) => c.name === "resetButton")?.props.cancel).toBe(true);
+  expect(controls.find((c) => c.name === "startButton")?.props.defaultButton).toBe(true);
+  expect(controls.find((c) => c.name === "resetButton")?.props.cancelButton).toBe(true);
 });
 
 async function addressBookLabels(sample: TestRun): Promise<string[]> {

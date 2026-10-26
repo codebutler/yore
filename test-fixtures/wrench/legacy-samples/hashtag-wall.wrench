@@ -55,7 +55,7 @@ forms:
           Click: postButtonClick
         props:
           text: "&Post"
-          default: true
+          defaultButton: true
       - id: c_status
         type: Text
         name: status

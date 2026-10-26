@@ -219,7 +219,6 @@ import {
 } from "./prelude.ts";
 import {
   accessKeyOf,
-  canActivateControl,
   errorReports,
   uncompiledLibrary,
   genericKeyDefault,
@@ -2905,15 +2904,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
-  /** Visible, enabled, and not inside a hidden or disabled container. */
-  function activatable(c: RunControl): boolean {
-    return canActivateControl({
-      visible: c.instance.widget.isVisible(),
-      enabled: c.instance.widget.isEnabled(),
-      reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
-    });
-  }
-
   /** Every key stroke in a run window, after the focused control's host
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied
@@ -2994,19 +2984,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // Enter on a focused Button clicks THAT button; in a multi-line box it
       // is a new line. Anywhere else it clicks the Default button.
       if (from && (from.spec.type === "Button" || from.spec.type === "TextArea")) return false;
-      return pressFlag(f, "default");
+      return f.win?.pressWindowAction("default") ?? false;
     }
-    if (sample.key === "Escape") return pressFlag(f, "cancel");
-    return false;
-  }
-
-  function pressFlag(f: RunForm, flag: "default" | "cancel"): boolean {
-    for (const c of f.view?.controls.values() ?? []) {
-      if (c.instance.get(flag) !== true) continue;
-      if (!activatable(c)) return false;
-      c.instance.press();
-      return true;
-    }
+    if (sample.key === "Escape") return f.win?.pressWindowAction("cancel") ?? false;
     return false;
   }
 

@@ -2105,6 +2105,24 @@ class Button is Widget {
   // `standard` button shows it before its caption.
   iconName=(value as String)
 
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton as Bool
+
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton=(value as Bool)
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton as Bool
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton=(value as Bool)
+
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
   // bind its items' state, or fill it from its `onOpen`, and the open menu
@@ -2132,6 +2150,21 @@ class Button is Widget {
   // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
   // `standard` button shows it before its caption.
   iconName(name as String) as Button
+
+  // Makes the button its window's default button: Enter presses it when
+  // nothing else took the key (a button or a multi-line field with the focus
+  // keeps its own Enter). One per window; the first one wins.
+  defaultButton(on as Bool) as Button
+
+  // Whether Enter presses the button (`defaultButton`).
+  isDefaultButton() as Bool
+
+  // Makes the button its window's cancel button: Escape presses it when
+  // nothing else took the key. One per window; the first one wins.
+  cancelButton(on as Bool) as Button
+
+  // Whether Escape presses the button (`cancelButton`).
+  isCancelButton() as Bool
 
   // The glyph it shows ("" for none).
   getIconName() as String

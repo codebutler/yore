@@ -88,6 +88,11 @@ export const WidgetNode = defineClass("WidgetNode", {
       t.bool,
       "Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.",
     ),
+    pressWindowAction: method(
+      { action: t.enum(["default", "cancel"]) },
+      t.bool,
+      "Presses the widget's window's default button (\"default\", Enter's) or cancel button (\"cancel\", Escape's), as the key does when nothing else takes it — for a host that held the key while its own handler decided. True when there was one to press.",
+    ),
     measure: method(
       {},
       t.value(Rect),

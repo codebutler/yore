@@ -38,7 +38,7 @@ forms:
           Click: addButtonClick
         props:
           text: "&Add…"
-          default: true
+          defaultButton: true
       - id: c_edit
         type: Button
         name: editButton
@@ -215,7 +215,7 @@ forms:
           Click: okButtonClick
         props:
           text: OK
-          default: true
+          defaultButton: true
       - id: c_cancel
         type: Button
         name: cancelButton
@@ -228,7 +228,7 @@ forms:
           Click: cancelButtonClick
         props:
           text: Cancel
-          cancel: true
+          cancelButton: true
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent

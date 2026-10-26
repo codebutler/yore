@@ -200,18 +200,6 @@ export function holdKey(
   return windowKey(sample) && (controlListens || formListens);
 }
 
-/** An access key, Enter (Default) or Escape (Cancel) may activate a control
- *  only when the control itself and every container around it is visible and
- *  enabled. `reachable` is that ancestor check (a hidden or disabled Frame
- *  or Box). */
-export function canActivateControl(control: {
-  readonly visible: boolean;
-  readonly enabled: unknown;
-  readonly reachable: boolean;
-}): boolean {
-  return control.visible && control.enabled !== false && control.reachable;
-}
-
 /** An access-key chord's letter or digit (Alt+S → "s"), read from the
  *  physical key so a Mac's Option-composed character does not hide it. */
 export function accessKeyOf(sample: {

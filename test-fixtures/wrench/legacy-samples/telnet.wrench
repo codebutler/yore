@@ -305,7 +305,7 @@ forms:
           Click: connect
         props:
           text: "&Connect"
-          default: true
+          defaultButton: true
       - id: f_connectc_cancelButton
         type: Button
         name: cancelButton
@@ -318,7 +318,7 @@ forms:
           Click: cancel
         props:
           text: Cancel
-          cancel: true
+          cancelButton: true
     tray:
       - id: t_favorites
         kind: Store

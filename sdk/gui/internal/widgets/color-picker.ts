@@ -35,7 +35,7 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
  * }
  * ```
  *
- * @wren-control icon=colors-swatch size=30x22 min=16x16 omit=text,font,foreground event=Change
+ * @wren-control icon=colors-swatch size=30x22 min=16x16 omit=text,font,foreground,defaultButton,cancelButton event=Change
  * @wren-category Values
  */
 export class ColorPicker extends Button {

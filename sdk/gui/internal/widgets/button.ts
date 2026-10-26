@@ -338,6 +338,49 @@ export class Button extends Widget {
     return this;
   }
 
+  /**
+   * Makes the button its window's default button: Enter presses it when
+   * nothing else took the key (a button or a multi-line field with the
+   * focus keeps its own Enter). One per window; the first one wins.
+   *
+   * @wren-design label=Default exclusive=form
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button
+   * var ok = Button.new("OK").defaultButton(true)
+   * System.print(ok.defaultButton) //> true
+   * ```
+   */
+  defaultButton(on: boolean): this {
+    return this.#windowAction("default", on);
+  }
+
+  /** Whether Enter presses the button (`defaultButton`). */
+  isDefaultButton(): boolean {
+    return this.state.control.windowAction === "default";
+  }
+
+  /**
+   * Makes the button its window's cancel button: Escape presses it when
+   * nothing else took the key. One per window; the first one wins.
+   *
+   * @wren-design label=Cancel exclusive=form
+   */
+  cancelButton(on: boolean): this {
+    return this.#windowAction("cancel", on);
+  }
+
+  /** Whether Escape presses the button (`cancelButton`). */
+  isCancelButton(): boolean {
+    return this.state.control.windowAction === "cancel";
+  }
+
+  #windowAction(action: "default" | "cancel", on: boolean): this {
+    const current = this.state.control.windowAction;
+    if (on) return this.control({ windowAction: action });
+    return current === action ? this.control({ windowAction: undefined }) : this;
+  }
+
   /** The glyph it shows ("" for none). */
   getIconName(): string {
     return this.#iconName ?? "";

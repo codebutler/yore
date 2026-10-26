@@ -384,7 +384,7 @@ forms:
           Click: confirmClick
         props:
           text: Add
-          default: true
+          defaultButton: true
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, KeySample, PressSample

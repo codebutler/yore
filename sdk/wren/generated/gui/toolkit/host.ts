@@ -1417,6 +1417,14 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
       iconName: (a, _c) => {
         o.iconName(a.name);
       },
+      defaultButton: (a, _c) => {
+        o.defaultButton(a.on);
+      },
+      isDefaultButton: (_a, _c) => o.isDefaultButton(),
+      cancelButton: (a, _c) => {
+        o.cancelButton(a.on);
+      },
+      isCancelButton: (_a, _c) => o.isCancelButton(),
       getIconName: (_a, _c) => o.getIconName(),
       iconSize: (a, _c) => {
         o.iconSize(a.px);

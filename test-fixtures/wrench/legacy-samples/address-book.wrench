@@ -402,7 +402,7 @@ forms:
           Click: okButtonClick
         props:
           text: OK
-          default: true
+          defaultButton: true
       - id: card_c_cancel
         type: Button
         name: cancelButton
@@ -415,7 +415,7 @@ forms:
           Click: cancelButtonClick
         props:
           text: Cancel
-          cancel: true
+          cancelButton: true
       - id: c_notesText
         type: TextArea
         name: notesText

@@ -92,7 +92,7 @@ forms:
           Click: signButtonClick
         props:
           text: "&Sign"
-          default: true
+          defaultButton: true
       - id: c_status
         type: Text
         name: status

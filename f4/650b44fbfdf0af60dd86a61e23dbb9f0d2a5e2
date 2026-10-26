@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-25-amp-milkdrop.md
+  s_7f3554450b605a::t_a99e66b21bd20c 1-351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4650b44fbfdf0af60dd86a61e23dbb9f0d2a5e2",
+  "prompts": {},
+  "sessions": {
+    "s_7f3554450b605a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f40c53-a374-407d-8341-7a02c28e2546",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}
